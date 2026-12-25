@@ -47,7 +47,7 @@ input[type=checkbox] { width: 14px; height: 14px; margin: 0; }
 #over, #marks { pointer-events: none; }
 #marks { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
 #stage.pointing #map { cursor: crosshair; }
-#stage.flying > :is(#map, #over, #marks, #scale, #where, #measure, #route, #journey, #card) { visibility: hidden; }
+#stage.flying > :is(#map, #over, #marks, #scale, #where, #pins, #measure, #route, #journey, #card) { visibility: hidden; }
 .mark { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 12px; background: var(--accent); color: #fff; border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,0.4); font-weight: 700; font-size: 12px; line-height: 20px; text-align: center; pointer-events: auto; cursor: grab; }
 
 #tools, .card, #find-box input, #note { background: var(--card); box-shadow: 0 1px 6px rgba(40,30,20,0.25); }
@@ -113,7 +113,7 @@ input[type=checkbox] { width: 14px; height: 14px; margin: 0; }
 #find-box input { width: 100%; height: 32px; }
 /* No room beside the tools: the field goes under them, and the cards under it. */
 .narrow #find-box { left: 12px; right: auto; top: 52px; z-index: 5; }
-.narrow > :is(#measure, #route, #journey, #fly) { top: 92px; }
+.narrow > :is(#pins, #measure,#route, #journey, #fly) { top: 92px; }
 .ends { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
 .ends > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .end { display: flex; align-items: flex-start; gap: 7px; }
@@ -123,6 +123,11 @@ input[type=checkbox] { width: 14px; height: 14px; margin: 0; }
 .ends .turn { flex: none; padding: 6px 8px; font-size: 15px; }
 .trouble { margin-top: 8px; color: #8a2a1a; }
 .keep { float: right; font-size: 13px; font-weight: 400; border: 1px solid var(--line); padding: 3px 9px; }
+.mark.pin { width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 8px; }
+#pins { left: 12px; top: 54px; width: 232px; }
+#pins input { display: block; width: 100%; margin-bottom: 6px; }
+#pins .line { display: flex; justify-content: space-between; margin: 0 -9px -4px; }
+#pins .line button:first-child { color: var(--muted); }
 #measure { left: 12px; top: 54px; width: 232px; }
 #measure .sum { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 #measure .sum span { width: 46px; color: var(--muted); }

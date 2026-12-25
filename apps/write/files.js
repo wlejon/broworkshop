@@ -16,7 +16,7 @@ import { cssOf, newSettings, settingsOf } from './paper.js';
 const fs = require('fs').promises, path = require('path');
 
 export const OPENS = 'Documents|docx;docm;html;htm;md;markdown;txt';
-export const SAVES = 'Documents|html;docx;md;txt';
+export const SAVES = 'Documents|docx;html;md;txt';
 export const EPUB = 'EPUB|epub';
 
 export const extOf = (file) => path.extname(file).slice(1).toLowerCase();
@@ -104,6 +104,9 @@ function epub(doc, settings) {
     const css = cssOf(looks).replace(/\.prose figcaption/g, '[data-style="caption"]').replace(/\.prose /g, '') + '\n[data-style="TOC Heading"] { font-size: 1.3em; font-weight: 600; }';
     return { bytes: bro.doc.toBytes(blocks, { format: 'epub', split: 1, language: settings.language, css, properties: { ...options.properties, creator: settings.author || undefined } }), lost };
 }
+
+/** The kind of file for a document that has none yet: Word's, which others can open, or a web page where Word would lose some of it. */
+export const kindFor = ({ doc, settings, comments }) => (toDocx(doc, settings, { comments }).lost.length ? 'html' : 'docx');
 
 /** Write a file; `pageOf` (pages.js) tells the pages a Word file says until Word works them out. Gives what it could not keep, in words. */
 export async function writeFile(file, { doc, settings, comments }, { pageOf = null } = {}) {

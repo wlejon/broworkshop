@@ -57,10 +57,11 @@ function paragraphs(blocks, look, lost, level = 0, bullet = false) {
     return out;
 }
 
+const b0 = (cell) => cell.children[0]?.attrs || {};
 const tableOf = (deck, i, table) => ({
-    ...place(i), header: table.children[0].children.every((c) => c.attrs.header), headerFill: color(deck, 'soft'), lineColor: color(deck, 'dim'),
+    ...place(i), ...(table.attrs.widths ? { widths: table.attrs.widths.map((w) => w * IN) } : {}), header: table.children[0].children.every((c) => c.attrs.header), headerFill: color(deck, 'soft'), lineColor: color(deck, 'dim'),
     table: table.children.map((row) => row.children.map((c) => ({
-        runs: c.children.flatMap((b, n) => [...(n ? [{ text: '\n' }] : []), ...b.children.filter((x) => x.isInline).map(runOf)]), color: color(deck, 'ink'), size: i.look?.size || 18, bold: c.attrs.header,
+        runs: c.children.flatMap((b, n) => [...(n ? [{ text: '\n' }] : []), ...b.children.filter((x) => x.isInline).map(runOf)]), color: color(deck, 'ink'), size: i.look?.size || 18, bold: c.attrs.header, ...(c.attrs.valign ? { valign: c.attrs.valign } : {}), ...(b0(c).align ? { align: b0(c).align } : {}),
         ...(c.attrs.colspan > 1 ? { colspan: c.attrs.colspan } : {}), ...(c.attrs.rowspan > 1 ? { rowspan: c.attrs.rowspan } : {}), ...(c.attrs.fill ? { fill: c.attrs.fill } : {}),
     }))),
 });
@@ -199,12 +200,12 @@ function sizeOf(given) {
     return [...by].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
-function tableDoc(rows) {
+function tableDoc(rows, { header: headed = true, widths = null } = {}) {
     const cell = (c, header) => {
         const v = typeof c === 'object' && c ? c : { text: String(c ?? '') };
-        return { type: 'cell', attrs: { header, colspan: v.colspan || 1, rowspan: v.rowspan || 1, ...(hex(v.fill) ? { fill: v.fill } : {}) }, children: docOf(v.runs ? [{ runs: v.runs }] : v.text).children };
+        return { type: 'cell', attrs: { header, colspan: v.colspan || 1, rowspan: v.rowspan || 1, ...(hex(v.fill) ? { fill: v.fill } : {}), ...(v.valign ? { valign: v.valign } : {}) }, children: docOf(v.runs ? [{ runs: v.runs, align: v.align }] : String(v.text ?? '').split('\n').map((text) => ({ ...v, text }))).children };
     };
-    return fromJSON({ type: 'doc', children: [{ type: 'table', children: rows.map((r, y) => ({ type: 'row', children: r.map((c) => cell(c, y === 0)) })) }] }).toJSON();
+    return fromJSON({ type: 'doc', children: [{ type: 'table', attrs: { widths }, children: rows.map((r, y) => ({ type: 'row', children: r.map((c) => cell(c, headed && y === 0)) })) }] }).toJSON();
 }
 
 const TYPES = [[0x89, 'png'], [0xff, 'jpeg'], [0x47, 'gif'], [0x42, 'bmp']];
@@ -228,7 +229,10 @@ export function fromOffice(read) {
             if (!type && !sizeOfPicture(o.image)) return lost.add('pictures of a kind it does not know'), null;
             return { kind: 'image', ...at, src: dataURL(o.image, type || 'png'), alt: o.alt || '' };
         }
-        if (o.table) return { kind: 'text', ...at, doc: tableDoc(o.table), look: { size: 16 } };
+        if (o.table) {
+            const cells = o.table.map((r) => r.map((c) => (c && typeof c === 'object' && c.size ? { ...c, size: pt(c.size) } : c))), size = sizeOf(cells.flat().filter((c) => c && typeof c === 'object')) || pt(18);
+            return { kind: 'text', ...at, doc: tableDoc(cells.map((r) => r.map((c) => (c && c.size === size ? { ...c, size: undefined } : c))), { header: o.header, widths: o.widths?.every((v) => v > 0) ? o.widths.map((v) => Math.round(v * k)) : null }), look: { size } };
+        }
         const said = o.text !== undefined && listed(o.text).length, size = said && sizeOf(scaled(o.text)), look = { ...(size ? { size } : {}), ...(o.valign ? { valign: o.valign } : {}) };
         if (o.shape) return { kind: 'shape', shape: o.shape, ...at, ...(hex(o.fill) ? { fill: o.fill } : {}), ...outline(o.line), ...(said ? { doc: docOf(scaled(o.text)), look } : {}) };
         return said ? { kind: 'text', ...at, doc: docOf(scaled(o.text)), look, ...(hex(o.fill) ? { fill: o.fill } : {}), ...outline(o.line) } : null;
@@ -241,8 +245,8 @@ export function fromOffice(read) {
             items.push({ id: name, kind: 'text', role: name, ...own, doc: docOf(words, points), ...(size ? { look: { size } } : {}) });
         };
         const layout = s.subtitle != null ? 'Title' : s.content != null ? 'Title and text' : s.title != null ? 'Title only' : 'Blank';
-        role('title', s.title, false);
-        role('text', s.subtitle ?? s.content, s.subtitle == null);
+        role('title', s.frames?.title ?? s.title, false);
+        role('text', s.frames?.subtitle ?? s.frames?.content ?? s.subtitle ?? s.content, s.subtitle == null);
         (s.items || []).forEach((o) => {
             const made = itemOf(o);
             if (made) items.push({ id: `item${items.length + 1}`, ...Object.fromEntries(Object.entries(made).filter(([, v]) => v !== undefined)) });

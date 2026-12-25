@@ -139,6 +139,11 @@ test('a row is as high as its text, and a text goes on over the empty cells besi
     blank([['A long title that wants room', null, null], ['x']]); at('A1'); const plain = grid.Y.get(0); doc.change('Size', (book, s) => s.style('A1', { size: 24 })); check(grid.Y.get(0) > plain * 1.5, String(grid.Y.get(0))); eq(grid.Y.get(1), plain);
     clickOn('#undo'); eq(grid.Y.get(0), plain); at('A1'); pick('#align', 'Wrap'); check(grid.Y.get(0) > plain * 2, 'wrapped');
 });
+test('the block found from an empty cell beside it does not have that cell', () => {
+    blank([['Item', 'Spent'], ['Rent', 900], ['Food', 350]]);
+    for (const [r, c] of [[3, 0], [1, 2], [3, 2], [1, 0]]) eq(doc.region(r, c), { r0: 0, c0: 0, r1: 2, c1: 1 }, `from ${r}, ${c}`);
+    eq(doc.region(9, 9), { r0: 9, c0: 9, r1: 9, c1: 9 });
+});
 test('a table is sorted, charted and counted without its total', () => {
     blank([['Trip'], [], ['What', 'Cost'], ['Train', 124], ['Hotel', 310], ['Food', 96], ['Total', null]]); at('B7'); clickOn('#total'); eq(grid.editor.text, '=SUM(B4:B6)'); key('Enter'); eq(value('B7'), 530);
     at('B4'); pick('#data', 'Sort Z'); eq(doc.sheet.rows('A4:A7').flat(), ['Hotel', 'Train', 'Food', 'Total']);

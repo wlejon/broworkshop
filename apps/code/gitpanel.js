@@ -24,7 +24,8 @@ export class GitPanel {
         this.files = h('div#git-files');
         this.head = h('div.head');
         this.log = h('div#git-log');
-        el.append(h('div.form', null, this.message, h('div.line', null, this.go, h('label', { title: 'Put what is staged into the last commit' }, this.amend, ' Change the last one'))), this.count, this.files, this.head, this.log);
+        this.form = h('div.form', null, this.message, h('div.line', null, this.go, h('label', { title: 'Put what is staged into the last commit' }, this.amend, ' Change the last one')));
+        el.append(this.form, this.count, this.files, this.head, this.log);
         this.message.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); this.commit(); } });
         this.files.addEventListener('click', (e) => this.press(e));
         this.files.addEventListener('contextmenu', (e) => {
@@ -59,6 +60,7 @@ export class GitPanel {
         this.rows = [];
         this.count.textContent = !this.app.root ? 'Open a folder to see its repository.' : !repo ? 'This folder is not in a git repository.' : why || (state && !state.files.length ? 'Nothing is changed.' : '');
         this.count.hidden = !this.count.textContent;
+        this.form.hidden = !repo;
         this.go.disabled = !state;
         this.go.textContent = this.whole().length ? 'Commit all' : 'Commit';
         this.go.title = this.whole().length ? 'Commit all that is changed (Ctrl+Enter)' : 'Commit what is staged (Ctrl+Enter)';

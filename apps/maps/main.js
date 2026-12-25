@@ -13,6 +13,7 @@ import { Journey } from './journey.js';
 import { LayerList } from './layers.js';
 import { isMap, readMap, written } from './mapfile.js';
 import { offerNames } from '/lib/kit/names.js';
+import { Pins } from './pins.js';
 import { Printer } from './print.js';
 import { Route } from './route.js';
 import { COLOURS, entryOf } from './styles.js';
@@ -24,7 +25,7 @@ const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 class App {
     constructor() {
-        this.el = ids('side', 'open', 'save', 'more', 'address-form', 'url', 'layers', 'stage', 'map', 'over', 'marks', 'land', 'tools', 'terrain', 'print', 'find', 'measure', 'route', 'journey', 'fly', 'card', 'scale', 'where', 'note', 'printer');
+        this.el = ids('side', 'open', 'save', 'more', 'address-form', 'url', 'layers', 'stage', 'map', 'over', 'marks', 'land', 'tools', 'terrain', 'print', 'find', 'pins', 'measure', 'route', 'journey', 'fly', 'card', 'scale', 'where', 'note', 'printer');
         this.prefs = prefStore('maps.v1', { paper: 'A4' });
         this.recent = recentFiles('maps');
         this.file = null;         // the .map it is kept as
@@ -35,6 +36,7 @@ class App {
         this.view = bro.geo.view(this.el.map, { bounds: SHEET, padding: 0, maxZoom: 20, background: SEA, onchange: () => { if (this.tool) this.moved(); },onerror: (e) => this.note(`A tile could not be read: ${e.message}`, 'bad') });
         this.list = new LayerList(this, this.el.layers);
         this.look = new Look(this);
+        this.pins = new Pins(this);
         this.measure = new Measure(this);
         this.route = new Route(this);
         this.journey = new Journey(this);
@@ -69,6 +71,7 @@ class App {
         if (item.tiles) item.tiles.close();
         this.list.render();
         if (this.tool === this.look) this.look.show([]);
+        if (this.tool === this.pins) this.pins.escape();
         if (this.tool === this.route && this.route.item === item) this.route.escape();
         this.again();
     }
@@ -297,6 +300,7 @@ class App {
     moved() {
         this.showHouses();
         this.drawOver();
+        this.pins.moved();
         this.route.moved();
         this.journey.moved();
         const { scale } = this.el, one = 40075016.7 * Math.cos(this.view.center[1] * Math.PI / 180) / (256 * 2 ** this.view.zoom);
@@ -436,6 +440,8 @@ class App {
         }
         if (typing) return;
         if (key === 'm') this.use(this.tool === this.measure ? 'look' : 'measure');
+        else if (key === 'p') this.use(this.tool === this.pins ? 'look' : 'pins');
+        else if (this.tool === this.pins && this.pins.on >= 0 && key === 'delete') this.pins.take();
         else if (key === 'r') this.use(this.tool === this.route ? 'look' : 'route');
         else if (key === 'j') this.use(this.tool === this.journey ? 'look' : 'journey');
         else if (key === 't') this.fly.toggle();

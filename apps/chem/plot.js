@@ -33,7 +33,7 @@ export class Plot {
         if (!this.spectrum) { this.drawing = null; const { ctx, h: hh } = fitCanvas(this.canvas, { width: w, height: high }); ctx.clearRect(0, 0, w, hh); ctx.fillStyle = '#6a7280'; ctx.font = '15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(this.error || '', w / 2, hh / 2); return; }
         // Enlarged multiplets stand above the axis and take from its height, down to a point; then one scrolls.
         let d = drawSpectrum(this.spectrum, { width: w, height: high, molecule: false });
-        if (d.height > high) d = drawSpectrum(this.spectrum, { width: w, height: Math.max(170, 2 * high - d.height), molecule: false });
+        if (d.height > high) d = drawSpectrum(this.spectrum, { width: w, height: Math.max(140, 2 * high - d.height), molecule: false });
         this.drawing = d; this.paint();
     }
     isLit(p) { const lit = this.hooks.lit(); return lit.size > 0 && p.atoms.some((i) => lit.has(i)); }

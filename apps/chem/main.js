@@ -77,6 +77,7 @@ function model() {
     const s = desk.slow, empty = !desk.sketch.size;
     if (empty || s) space.show(empty ? null : s.model);
     if (space.model) space.light(desk.lit);
+    el.turning.parentNode.hidden = !space.model;
     el.modelsays.textContent = empty ? '' : !s ? 'Working out its shape…' : !s.model ? 'No model' : s.model.fair ? 'One possible shape' : 'This shape could not be made well';
     el.modelsays.title = !s ? '' : !s.model ? upper(s.modelWhy) : s.model.fair ? 'By usual lengths and angles, not calculated: single bonds may stand turned otherwise' : upper(s.model.why);
 }

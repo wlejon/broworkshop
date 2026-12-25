@@ -8,8 +8,10 @@
 //                                    group region: total = sum(cases)
 //                                    sort total desc
 //                                    take 10
+//                                    tidy        (one spelling for each word, odd dates read)
 
 import { Frame, frame, loadTable, parseTable } from '/lib/frame/index.js';
+import { oneWay } from '/lib/frame/oneway.js';
 import { CellError } from './cells.js';
 
 const FROM = /^from\s+([A-Za-z_$][\w$]*)\s*$/, FILE = /^file\s+(\S.*?)\s*$/;
@@ -37,6 +39,7 @@ function named(text, line) {
 const words = (text) => text.split(',').map((w) => w.trim()).filter(Boolean);
 
 const VERBS = {
+    tidy: (t) => oneWay(t).table,
     filter: (t, rest) => t.filter(rest),
     derive: (t, rest, line) => t.derive(named(rest, line)),
     window: (t, rest, line) => { const m = /^(.*?)(?:\s+order\s+(.+))?$/.exec(rest); return t.window(named(m[1], line), m[2] ? { order: m[2] } : {}); },

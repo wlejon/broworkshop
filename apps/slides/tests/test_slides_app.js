@@ -1,6 +1,6 @@
 // The app: the mouse and keys on a slide, writing, faults and their remedies,
 // presenting in two windows, files there and back, the PDF, the examples.
-import { check, eq, near, test, done, frames, waitFor, press, shot, text, typeInto } from '/lib/kit/test.js';
+import { check, clickOn, eq, near, test, done, frames, waitFor, press, shot, text, typeInto } from '/lib/kit/test.js';
 import { boundsOf, checkDeck, placed, stepsOf, textOf, words } from '/lib/deck/index.js';
 import { app, started } from '/app/main.js';
 import { docOf, fromOffice, toOffice } from '/app/office.js';
@@ -155,6 +155,42 @@ try {
         press('Escape');
         eq(app.slide.items.length, n, 'a text without words goes');
         shot('writing');
+    });
+
+    test('Tab goes from the title to the text, and through a table that is put in', () => {
+        fresh('Title and text');
+        press('w');
+        textInput('What we need');
+        press('Tab');
+        textInput('A cake stall');
+        eq(app.slide.items.map((i) => textOf(i).trim()), ['What we need', 'A cake stall']);
+        press('Tab');
+        check(stage.editing, 'the last text is not left');
+        fresh('Object');
+        clickOn('#insert');
+        clickOn('#menu .grid i[data-x="3"][data-y="2"]');
+        frames(2);
+        ['Stall', 'From', 'Who', 'Cakes', '10:00', 'Anna'].forEach((word, i) => {
+            if (i) press('Tab');
+            textInput(word);
+        });
+        const table = () => app.item.doc.children[0], said = (n) => n.text || (n.children || []).map(said).join('');
+        eq(table().children.map((r) => r.children.map(said)), [['Stall', 'From', 'Who'], ['Cakes', '10:00', 'Anna']]);
+        check(app.item.role, 'in the place the layout has for it');
+        clickOn($$('.float button').find((b) => b.textContent === 'Table'));
+        pickMenu('Row below');
+        eq(table().children.length, 3);
+        press('Escape');
+        fresh('Title only');
+        const id = app.insertTable(3, 3), { h } = itemOf(id);
+        stage.edit(id);
+        clickOn($$('.float button').find((b) => b.textContent === 'Table'));
+        pickMenu('Row below');
+        check(itemOf(id).h > h + 30, 'its box goes with its rows');
+        press('Escape');
+        known();
+        eq(app.faults.get(app.slide).filter((f) => f.id === id).map((f) => f.what), []);
+        shot('table');
     });
 
     test('a click in a picked text writes in it, one beside lets go', () => {
@@ -398,4 +434,13 @@ try {
     app.prefs.restore(saved);
     fs.rmSync(root, { recursive: true, force: true });
 }
+test('a title and a table from another program keep their look', () => {
+    const cell = (text, more) => ({ text, ...more }), bytes = bro.slides.toBytes([{ title: { text: 'Small', size: 24, x: 1, y: 0.5, w: 8, h: 0.4 }, items: [{ x: 1, y: 1, w: 6, h: 1, widths: [4, 2], table: [[cell('Site', { color: '#ffffff', size: 24 }), cell('Mean', { color: '#ffffff', size: 24 })], [cell('Pier', { size: 24 }), cell('120', { size: 24, align: 'right', color: '#aa0000' })]] }] }]);
+    const { deck } = fromOffice(bro.slides.read(bytes)), item = deck.slides[0].items.find((i) => i.doc?.children[0]?.type === 'table'), rows = item.doc.children[0].children, at = (y, x) => rows[y].children[x];
+    const marks = (c) => Object.fromEntries((c.children[0].children[0].marks || []).map((m) => [m.type, m.attrs]));
+    eq(item.look.size, 24); eq(marks(at(0, 0)).color.color.toLowerCase(), '#ffffff'); eq(marks(at(1, 1)).color.color.toLowerCase(), '#aa0000'); eq(at(1, 1).children[0].attrs.align, 'right');
+    const title = deck.slides[0].items.find((i) => i.role === 'title'); eq(title.look.size, 24); near(title.h / title.w, 0.05, 0.005);
+    const [a, b] = item.doc.children[0].attrs.widths; check(Math.abs(a - 2 * b) <= 2, `${a} and ${b}`);
+});
+
 done('slides');

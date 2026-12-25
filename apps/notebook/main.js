@@ -22,6 +22,8 @@ export const EXAMPLES = { pendulum: 'A pendulum beyond small angles', test: 'Wha
 const seal = (text) => { let a = 0x811c9dc5, b = 0x9e3779b9; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x85ebca6b); b ^= b >>> 13; } return `${text.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`; };
 const hasCode = (cells) => cells.some((c) => c.kind === 'js' || (c.kind === 'prose' && c.source.includes('{=')));
 
+const TABLES = 'csv;tsv;jsonl;ndjson;parquet;arrow;feather;xlsx;xls;ods';   // files that are tables, dropped or opened in a cell
+
 class App {
     constructor() {
         this.prefs = prefStore('notebook.v1', { recent: [], allowed: [] });
@@ -29,7 +31,7 @@ class App {
         const style = h('style');
         style.textContent = CONTENT_CSS;
         document.head.append(style);
-        this.page = new Page($('#page'), { onChange: () => this.touched(), onSteps: () => this.steps() });
+        this.page = new Page($('#page'), { onChange: () => this.touched(), onSteps: () => this.steps(), onTable: (view) => this.fill(view) });
         this.runners = makeRunners({ folder: () => (this.file ? path.dirname(this.file) : ''), held: () => this.held });
         this.put({ about: {}, cells: [] });
         this.wire();
@@ -72,7 +74,7 @@ class App {
             const [file] = e.defaultPrevented ? [] : e.dataTransfer.files;
             if (!file?.path) return;
             e.preventDefault();
-            if (/^(csv|tsv)$/.test(extOf(file.path))) this.table(file.path); else this.openFile(file.path);
+            if (TABLES.split(';').includes(extOf(file.path))) this.table(file.path); else this.openFile(file.path);
         });
         bro.app.addEventListener?.('instance', (e) => { const [file] = this.given(e.argv, e.cwd); if (file) this.openFile(file); });
     }
@@ -198,12 +200,24 @@ class App {
     async makeTo(file) {
         try { await settled(this.nb); await fs.writeFile(file, bytesOf(this.nb, extOf(file))); this.note(`Made ${nameOf(file)}`); return true; } catch (error) { this.note(`${nameOf(file)} could not be made: ${error.message}`, 'error'); return false; }
     }
+    /** What a cell that reads this table holds: `{ name, source }`. */
+    reading(file) {
+        const near = this.file && path.dirname(file) === path.dirname(this.file), name = this.page.freeName(stemOf(file).replace(/[^\w$]+/g, '_').replace(/^(\d)/, '_$1') || 'data');
+        return { name, source: `file ${near ? nameOf(file) : file.replace(/\\/g, '/')}` };
+    }
+    /** A file for the empty cell of data that is written in. */
+    async fill(view) {
+        const [file] = [].concat(await showOpenFileDialogAsync(`Open a table|${TABLES}`, false) || []);
+        if (!file) return;
+        const { name, source } = this.reading(file);
+        view.finish(); this.page.remember(); this.nb.edit(view.cell, { source, name });
+    }
     /** A cell that reads a table which was dropped on the page. */
     table(file) {
-        const near = this.file && path.dirname(file) === path.dirname(this.file), name = this.page.freeName(stemOf(file).replace(/[^\w$]+/g, '_').replace(/^(\d)/, '_$1') || 'data');
+        const { name, source } = this.reading(file);
         this.page.finish(); this.page.remember();
         const at = this.page.on ? this.nb.cells.indexOf(this.page.on.cell) + 1 : this.nb.cells.length;
-        this.nb.insert(at, makeCell('data', `file ${near ? nameOf(file) : file.replace(/\\/g, '/')}`, { name }));
+        this.nb.insert(at, makeCell('data', source, { name }));
     }
 }
 

@@ -61,9 +61,9 @@ export class Panels {
     }
 
     whole({ touched: t, overview: o, impact }) {
-        const { app } = this, { spec, picture: { view } } = app, out = [h('h2', null, spec.title || app.folder.name)], { facts } = spec, notes = spec.problems || [];
+        const { app } = this, { spec, picture: { view } } = app, out = o ? [] : [h('h2', null, spec.title || app.folder.name)], { facts } = spec, notes = (spec.problems || []).length ? h('div.facts', null, spec.problems.map((p) => h('p.k-note', null, p.what))) : null;
         if (view.kind === 'modules' && !view.focus && !view.among) out.push(h('div.acts', null, this.explaining(view.within || '', view.within ? 'Explain this folder' : 'Explain')));
-        if (notes.length) out.push(h('div.facts', null, notes.map((p) => h('p.k-note', null, p.what))));
+        if (!o) out.push(notes);
         if (view.kind === 'states' && facts.found) out.push(list('State machines', facts.found, (f) => row(f.name, { sub: f.file, side: f.states, tone: f.name === facts.name && f.file === facts.file ? 'on' : '', onclick: this.goes({ kind: 'states', file: f.file, variable: f.name }) })));
         if (impact) out.push(...this.impact(impact));
         if (t) out.push(list('Tests that reach it', t.tests, (f) => row(nameOf(f), { sub: f, onclick: this.opens(f) })), list('Uses it', t.near, (r) => this.joined(r, t.picture)), list('Farther away', t.far, (r) => row(r.name, { sub: `by way of ${r.by}`, side: r.distance, onclick: this.opens(r.file, r.line) })));
@@ -71,7 +71,7 @@ export class Panels {
             out.push(h('div.facts', null, [count(o.files, 'source file'), count(o.lines, 'line'), o.functions && count(o.functions, 'function'), o.classes && count(o.classes, 'class', 'classes'), o.circles && count(o.circles, 'circle')].filter(Boolean).join(', ')));
             const file = (f, side) => row(nameOf(f), { sub: f, side, onclick: () => app.act(() => app.showId('modules', f)) });
             out.push(list('Imported by the most', o.used, (u) => file(u.file, u.by)), list('Largest', o.largest, (f) => file(f.file, number(f.lines))));
-            out.push(list('Imports that lead nowhere', o.missing, (m) => row(m.to, { sub: `${m.from}:${m.line}`, onclick: this.opens(m.from, m.line) })));
+            out.push(list('Imports that lead nowhere', o.missing, (m) => row(m.to, { sub: `${m.from}:${m.line}`, onclick: this.opens(m.from, m.line) })), notes);
         }
         return out;
     }

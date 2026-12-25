@@ -20,6 +20,13 @@ settle(started, 'the start');
 for (const b of app.buffers.list.slice()) app.closeTab(b);
 
 try {
+    // A profile that was used before opens with its folder.
+    if (!app.root) test('with nothing open there is a folder to open, and nothing to run or commit', () => {
+        frames(2);
+        eq(text('#files button'), 'Open a folder'); check(document.getElementById('run').hidden, 'nothing to run');
+        app.showSide('git'); frames(2); check(!document.getElementById('git-message').offsetWidth, 'nothing to commit'); app.showSide('files');
+    });
+
     test('a folder', () => {
         settle(app.openRoot(root), 'the folder');
         frames(2);

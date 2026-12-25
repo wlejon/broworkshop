@@ -49,6 +49,7 @@ input:focus { border-color: var(--accent); }
 .link { color: var(--accent); }
 .error { color: var(--error); } .warning { color: var(--warning); } .info, .hint { color: var(--muted); }
 .quiet { padding: 8px; color: var(--muted); }
+#files .form { padding: 4px; } #files .all { height: 26px; padding: 0 12px; border-radius: 4px; background: var(--selected); }
 
 .fresh { color: var(--fresh); } .dim { opacity: 0.6; }
 .row .code { flex: none; width: 14px; text-align: center; color: var(--muted); font-family: var(--mono); font-size: 12px; }

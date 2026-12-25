@@ -73,6 +73,7 @@ await test('drawn by hand: parts are dragged onto the sheet and wired', () => {
     clickOn('#new'); frames(1); clickOn([...document.querySelectorAll('#menu .row')][0]); frames(2); eq(desk.now.d.parts.size, 0); shot('empty');
     const r = document.querySelector('#sheet').getBoundingClientRect(), at = (u, v) => [r.left + u * r.width, r.top + v * r.height];
     drag(button('Resistor'), at(0.35, 0.4)); drag(button('LED'), at(0.6, 0.4)); eq([...desk.now.d.parts.keys()], ['R1', 'D1']); frames(2);
+    eq([...document.querySelectorAll('#wrong .what')].map((e) => e.textContent), ['No ground', 'Loose endsR1, D1'], 'one row for all loose ends, and none for a supply that is not there yet');
     drag(pinAt('R1', '2'), pinAt('D1', 'A')); const net = desk.now.d.part('R1').net('2'); check(net && net === desk.now.d.part('D1').net('A'), 'they are joined');
     drag(button('Plus'), pinAt('R1', '1')); drag(button('Ground'), pinAt('D1', 'K')); eq([desk.now.d.part('R1').net('1'), desk.now.d.part('D1').net('K')], ['VCC', 'GND']); eq(desk.faults.filter((f) => f.level === 'wrong').map((f) => f.says), []); shot('by-hand');
     // It runs from the VCC of the sheet; for a board it is offered a plug.

@@ -103,7 +103,11 @@ group region: total = sum(ill), days = count()
 sort total desc
 select region, total
 take 10
+tidy
 ```
+
+`tidy` gives words that differ only in capitals or spaces one spelling, and reads dates written another way where only one day can be meant.
+Under a table, "+ Chart" puts in a cell with a first figure of it, and "+ Tidy up" one with that step.
 
 ## Keys
 

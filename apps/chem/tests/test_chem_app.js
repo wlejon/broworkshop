@@ -36,6 +36,9 @@ await test('bonds in turn: single, double, triple, as far as their atoms allow',
     tool('O'); on({ atom: 1 }); is('CO'); tool('single'); on(bondOf(0, 1)); is('C=O'); on(bondOf(0, 1)); is('CO');
     tool('triple'); on(bondOf(0, 1)); check(/Oxygen 2 has 3 bonds/.test(text('#side')), text('#side')); check(/more bonds/i.test(document.querySelector('#modelsays').title), text('#modelsays')); away(); shot('wrong'); clickOn('#undo');
 });
+await test('a bond begun a little beside an atom goes on from it', () => {
+    clickOn('#fresh'); check(!document.querySelector('.turning').offsetWidth, 'nothing to turn yet'); tool('single'); const [x, y] = middle(); drag([x, y], [x + 44, y]); const [a, b] = paper.page({ atom: 1 }); drag([a + 12, b + 12], [a + 60, b + 30]); is('CCC'); tool('erase'); click(a + 2, b - 17); frames(1); is('CCC'); tool('single'); settled(); check(document.querySelector('.turning').offsetWidth, 'a model to turn');
+});
 await test('a group from its menu, and grams as moles', () => {
     chem.draw('benzene'); clickOn('#view-draw'); frames(3); clickOn('#group'); clickOn(Array.from(document.querySelectorAll('#menu .row')).find((r) => r.textContent === 'Nitro')); eq(text('#group'), 'Nitro'); on({ atom: 0 }); is('[O-][N+](=O)c1ccccc1'); tool('single'); check(/Group/.test(text('#group')), 'another tool');
     clickOn('#grams'); textInput('12.311'); near(Number(document.querySelector('#moles').value), 100, 0.1); clickOn('#moles'); textInput('50'); near(Number(document.querySelector('#grams').value), 6.156, 0.002); away();

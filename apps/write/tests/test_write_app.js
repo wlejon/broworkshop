@@ -183,6 +183,18 @@ try {
         eq([session.block.node.type, session.block.node.attrs.style], ['heading', null]);
     });
 
+    test('a first save proposes a Word file, and a web page where Word would lose a chart', () => {
+        const ask = globalThis.showSaveFileDialogAsync, asked = [];
+        globalThis.showSaveFileDialogAsync = async (_, name) => { asked.push(name); return null; };
+        try {
+            open('# Summer fair\n\nOn Saturday.');
+            settle(app.save(), 'asking');
+            open(node('doc', null, paragraph('Text.'), node('figure', { source: CHART }, 'Sold')));
+            settle(app.save(), 'asking');
+        } finally { globalThis.showSaveFileDialogAsync = ask; }
+        eq(asked, ['Summer fair.docx', 'Untitled.html']);
+    });
+
     test('only what the place needs', () => {
         open('a [link](https://a.b) here\n\n| x | y |\n| --- | --- |\n| 1 | 2 |');
         eq(document.querySelectorAll('.float').length, 0);
@@ -192,6 +204,8 @@ try {
         session.select(session.lines()[1].pos);
         frames(1);
         check($('.float[aria-label="Table"]') && document.querySelectorAll('.float').length === 1, 'the table bar alone');
+        const bar = $('.float').getBoundingClientRect(), under = $('#text table').getBoundingClientRect(), next = $('#text table').nextElementSibling;
+        if (!next || !next.textContent.trim()) check(bar.top >= under.bottom, 'it stands under a table with nothing below, off the lines before it');
         check($('#outline').hidden && $('#styles').hidden, 'no panels');
         session.select(session.lines()[0].pos);
         frames(1);

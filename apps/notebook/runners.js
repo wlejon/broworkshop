@@ -1,6 +1,8 @@
 // runners.js: what each kind of cell gives and takes, and what running it does (graph.js).
 
 import { CellError, isName, readSliders } from './cells.js';
+import { oneWay } from '/lib/frame/oneway.js';
+import { firstChart } from './chart.js';
 import { chemNames, runChem } from './chem.js';
 import { dataNames, runData } from './data.js';
 import { geometryNames, runGeometry } from './geometry.js';
@@ -32,7 +34,7 @@ export function makeRunners({ folder = () => '', held = () => false } = {}) {
         },
         data: {
             names: (cell) => (cell.name && !isName(cell.name) ? { defines: [], uses: [], problem: `"${cell.name}" is no name` } : dataNames(cell.source, cell.name)),
-            async run(cell, scope) { const t = await runData(cell.source, scope, folder()); return { values: new Map(cell.name ? [[cell.name, t]] : []), outputs: [tablePiece(t, cell.name)] }; },
+            async run(cell, scope) { const t = await runData(cell.source, scope, folder()); return { values: new Map(cell.name ? [[cell.name, t]] : []), outputs: [{ ...tablePiece(t, cell.name), chart: firstChart(t, cell.name), untidy: !!cell.name && oneWay(t).changed.length > 0 }] }; },
         },
         slider: {
             names(cell) {

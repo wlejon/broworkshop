@@ -60,7 +60,7 @@ export class Paper {
     /** Fits only where something has come to stand outside of what is seen. */
     keep() { const [w, hh] = this.size; if (this.hooks.sketch().atoms.some((a) => { const [x, y] = this.pixel(a); return x < 12 || y < 12 || x > w - 12 || y > hh - 12; })) this.fit(); else this.paint(); }
 
-    /** { atom } or { bond } under a place, or null. */
+    /** { atom } or { bond } under a place, or null. Less than half a bond beside an atom nothing new is meant, so that is the atom too. */
     under(p, but = -1) {
         const s = this.hooks.sketch(), r = Math.max(0.3, 9 / this.view.k);
         let best = null, least = r;
@@ -68,6 +68,9 @@ export class Paper {
         if (best || but >= 0) return best;
         least = Math.max(0.2, 7 / this.view.k);
         s.bonds.forEach((b, k) => { const A = s.atoms[b.a], B = s.atoms[b.b], u = { x: B.x - A.x, y: B.y - A.y }, t = ((p.x - A.x) * u.x + (p.y - A.y) * u.y) / (u.x ** 2 + u.y ** 2 || 1), d = t < 0.1 || t > 0.9 ? Infinity : far(p, { x: A.x + t * u.x, y: A.y + t * u.y }); if (d < least) { least = d; best = { bond: k }; } });
+        if (best || this.tool[3].kind === 'erase') return best;
+        least = 0.5;
+        s.atoms.forEach((a, i) => { const d = far(a, p); if (d < least) { least = d; best = { atom: i }; } });
         return best;
     }
     /** After the drawing has changed: what is under the mouse now, so that key can follow key. */

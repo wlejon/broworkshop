@@ -80,6 +80,7 @@ test('a midnight tick is midnight in its zone, over a change of the clocks', () 
     check(t.length >= 4, t.length);
     for (const ms of t) eq(writeTime(ms, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, 'Europe/Berlin'), '00:00');
     eq(timeTicks(Date.UTC(2020, 0, 1), Date.UTC(2024, 0, 1), 4, 'UTC').unit, 'year');
+    eq(timeTicks(Date.UTC(2026, 6, 1), Date.UTC(2026, 6, 3), 9, 'UTC', true).ticks.length, 3, 'days have no hours');
 });
 
 // --- colour ---
@@ -119,6 +120,11 @@ test('a mark is chosen for the data', () => {
     eq(type([{ d: '2025-01-01', v: 1 }, { d: '2025-01-02', v: 2 }]), 'line');
     throws(() => figure(rows, { x: 'nope', y: 'b' }), /no column "nope".*a, b, k, n/);
     throws(() => figure(rows, { x: 'a', colour: 'k' }), /no option "colour"/);
+});
+test('a point of a line with gaps on both sides is a dot', () => {
+    const dots = (y) => (F.figure({ x: y.map((_, i) => i), y }, { x: 'x', y: 'y', mark: 'line' }).svg().match(/<circle/g) || []).length;
+    eq([dots([45, null, 61, 70]), dots([1, 2, 3]), dots([5, null, 7])], [1, 0, 2]);
+    eq((F.figure({ x: [1, 2, 3, 3], y: [4, null, 6, 6] }, { x: 'x', y: 'y', mark: 'line' }).svg().match(/<circle/g) || []).length, 2, 'two on one spot are one');
 });
 test('dots lie where the scales say', () => {
     const p = figure([{ x: 0, y: 0 }, { x: 10, y: 10 }], { x: 'x', y: 'y' }).drawn.panels[0], t = p.targets[0];

@@ -5,8 +5,8 @@
 
 import { $, asButton, clear, h, trackDrag } from '/lib/kit/dom.js';
 import { codeEditor } from '/lib/code/index.js';
-import { H, W, boundsOf, boxOf, color, drawItem, drawSlide, dropItems, isDark, isEmpty, placed, stepsOf, textOf, words, wordsOn } from '/lib/deck/index.js';
-import { proseEditor } from '/lib/prose/index.js';
+import { H, W, boundsOf, boxOf, color, drawItem, drawSlide, dropItems, isDark, isEmpty, isTable, placed, stepsOf, textOf, words, wordsOn } from '/lib/deck/index.js';
+import { gridAt, listAt, proseEditor } from '/lib/prose/index.js';
 import { faultMenu } from './faults.js';
 
 const PAD = 26, NEAR = 6, LEAST = 12;
@@ -381,6 +381,18 @@ export class Stage {
         if (item?.kind === 'text' || item?.kind === 'shape') this.edit(item.id);
     }
 
+    /** From a text that is written in to the next one; not where Tab is for a list or a table. */
+    nextText(by) {
+        const { ed, id } = this.editing || {}, { items } = this.app.slide;
+        if (!ed || !ed.host.contains(document.activeElement) || listAt(ed.doc, ed.selection.head) || gridAt(ed.doc, ed.selection.head)) return false;
+        for (let i = items.findIndex((o) => o.id === id) + by; items[i]; i += by) {
+            if (items[i].kind !== 'text') continue;
+            this.edit(items[i].id);
+            return true;
+        }
+        return false;
+    }
+
     /** Change what an item says. `all` false is a click on a picked one, which only texts take. */
     edit(id, all = true) {
         const item = this.placedOf(id), { app } = this;
@@ -400,10 +412,16 @@ export class Stage {
         hold.querySelector('.still').remove();
         const group = `text ${id} ${++this.edits}`, ed = proseEditor(hold, { json: doc, hint: item.hint || 'Text', label: item.hint || 'Text on the slide', rules: true });
         this.editing = { id, el, ed, group };
-        ed.on('change', () => app.set({ doc: ed.session.json() }, group, true, [id]));
+        // A table's box goes with its rows.
+        const tall = () => {
+            const table = isTable({ doc: ed.session.json() }) && hold.querySelector('table'), now = this.placedOf(id);
+            return table && table.offsetHeight + 2 > now.h ? { h: Math.min(table.offsetHeight + 2, H - now.y) } : {};
+        };
+        ed.on('change', () => app.set({ doc: ed.session.json(), ...tall() }, group, true, [id]));
         ed.on('select', () => app.context.update());
         ed.focus();
-        ed.run('selectAll');
+        if (isTable(item)) ed.session.select(ed.session.lines()[0].pos);
+        else ed.run('selectAll');
         this.drawOver();
         app.context.update();
     }

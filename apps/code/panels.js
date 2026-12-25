@@ -218,7 +218,7 @@ export class ProblemsPanel {
     }
 
     /** Why nothing is found in this file, when what would look is not there. */
-    missing() { const s = this.app.servers.current; return s && s.state === 'missing' ? `Mistakes in this file are not looked for: that takes ${s.name}, which is not installed.` : ''; }
+    missing() { const s = this.app.servers.current; return s && s.state === 'missing' ? `Needs ${s.name}, which is not installed.` : ''; }
 
     update() {
         const files = this.app.servers.problems();

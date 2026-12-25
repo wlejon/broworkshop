@@ -157,5 +157,14 @@ test('new books: a currency of one\'s own, the usual categories, and a new one w
     eq(desk.book.entries[1].postings.map((p) => [p.account, p.amount, p.currency]), [['Expenses:Glazes', 8640, 'GBP'], ['Assets:Bank', -8640, 'GBP']]); eq(desk.faults, []);
     pick('#file', 'Your details'); check(document.querySelector('#f-currency').disabled, 'what is written down keeps its currency'); press('Escape'); frames(2);
 });
+test('an invoice of new books asks for one\'s own details until they are there', () => {
+    globalThis.confirm = () => true;
+    pick('#file', 'New book'); frames(3);
+    tell('invoice Mill Bakery 3 hours at 45, 14 days');
+    check(document.querySelector('#own-details'), 'offered at the invoice'); shot('own_details');
+    clickOn('#own-details'); frames(2); typeInto('#f-name', 'Ann Vale'); typeInto('#f-city', 'Merrowan'); clickOn('#dialog button.main'); frames(4);
+    check(!document.querySelector('#own-details'), 'and no more once they are there');
+    check(text('.sheet, .paper, main, body').includes('Ann Vale'), 'they stand on the invoice');
+});
 
 done('books app');

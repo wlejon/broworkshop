@@ -8,6 +8,11 @@
 #menu .row.set > :first-child { font-weight: 600; }
 #menu .key { color: var(--dim, #6e6e73); }
 #menu hr { border: none; border-top: 1px solid var(--line, #d5d5da); margin: 5px 4px; }
+#menu .grid { padding: 6px 10px 3px; }
+#menu .grid .cells { display: grid; grid-template-columns: repeat(8, 18px); gap: 3px; }
+#menu .grid .cells i { width: 18px; height: 18px; border: 1px solid var(--line, #d5d5da); border-radius: 2px; }
+#menu .grid .cells i.on { background: var(--on, #d6e4f4); border-color: var(--accent, #0a66c2); }
+#menu .grid span { color: var(--dim, #6e6e73); }
 #menu .swatches { display: flex; gap: 5px; padding: 5px 10px; }
 #menu .swatches button { width: 20px; height: 20px; padding: 0; border: 1px solid rgba(0, 0, 0, 0.18); }
 #dialog { position: fixed; z-index: 40; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.18); }

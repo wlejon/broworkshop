@@ -34,7 +34,7 @@ came to have twelve notes, with figures, tables, formulas, citations and an inde
   Word files (`.docx`) keep nearly all: captions, references and listings are Word's own fields, citations the
   fields of Zotero with their works in them, comments with their replies and tracked changes what they are, so a review can go
   there and back; charts and diagrams become pictures. A comment Word has on a picture is on the text after it here. The numbers of headings are text there. Markdown and plain text keep less. The status line says
-  what was left out.
+  what was left out. A document that has no file yet is offered as `.docx`, and as `.html` where Word would lose some of it.
 - **PDF** (Ctrl+P): the same pages as an archive file (PDF/A, PDF/UA) with tags, links and bookmarks.
 - **EPUB**: a file for each chapter, with changes accepted. What would be a page's number is a name or a link.
 
