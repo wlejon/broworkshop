@@ -9,13 +9,15 @@ const { abs, max, min, round, exp, hypot } = Math;
 export const RATES = [1, 60, 600, 3600, 86400];
 export const RATE_NAMES = { 1: 'as it is', 60: 'a minute a second', 600: '10 minutes a second', 3600: 'an hour a second', 86400: 'day by day' };
 const PLANET = /\b(mercury|venus|mars|jupiter|saturn|uranus|neptune)\b/, turned = (a) => ((a + 540) % 360 + 360) % 360 - 180, upper = (s) => s[0].toUpperCase() + s.slice(1);
+/** With a true minus, and none before a zero. */
+export const magnitudeText = (m) => (round(m * 10) / 10 || 0).toFixed(1).replace('-', '\u2212');
 
 export class Desk {
     /** `tell(what)` is called with 'look' (anything to be drawn), 'state' (place, day, choices), 'dial', 'way' or 'calendar'. */
     constructor(place, tell = () => {}) {
         Object.assign(this, { tell, place, t: Date.now(), az: 180, alt: 28, fov: 95, playing: false, rate: 600, back: 1, days: 0, red: false, birthday: null, picked: null, follow: null, comets: [], comet: null, way: null, night: null, calendar: null, trail: [], aim: null });
         this.show = { lines: true, names: true, milkyway: true, ecliptic: false, ground: true };
-        this.dialOf = { kind: 'table', facing: 180, tilt: 60, width: 200, height: 200, time: 'zone' };
+        this.dialOf = { kind: 'table', facing: 180, tilt: 60, width: 140, height: 140, time: 'zone' };
     }
     /** What the dome draws. */
     get picture() { return { place: this.place, t: this.t, az: this.az, alt: this.alt, fov: this.fov, red: this.red, show: this.show, picked: this.picked, way: this.way, comets: this.comet ? [this.comet] : [] }; }
@@ -79,7 +81,7 @@ export class Desk {
     }
     /** What is to be known of something that was pointed at: { title, rows: [[what, value]], thing }. */
     card(hit) {
-        const { place, t } = this, thing = hit.body ? { body: hit.body } : hit.comet ? { comet: hit.comet } : { star: hit.star }, object = hit.kind === 'moon of Jupiter' ? null : this.objectOf(thing), rows = [['Magnitude', hit.magnitude.toFixed(1).replace('-', '\u2212')]];
+        const { place, t } = this, thing = hit.body ? { body: hit.body } : hit.comet ? { comet: hit.comet } : { star: hit.star }, object = hit.kind === 'moon of Jupiter' ? null : this.objectOf(thing), rows = [['Magnitude', magnitudeText(hit.magnitude)]];
         if (hit.kind === 'moon of Jupiter') return { title: hit.name, rows: [['A moon of', 'Jupiter']], thing: { body: 'jupiter' } };
         const o = observe(object, place, t), day = dayStart(place, t), r = risings(object, place, day, day + DAY), at = (list) => (list.length ? clock(place, list[0]) : null);
         rows.push(['Stands', `${round(o.seen)}° up, ${compass(o.az)} (${round(o.az)}°)`]);
@@ -143,8 +145,9 @@ export class Desk {
         this.calendar = { year, events, done: false }; this.tell('calendar');
         for (let m = 1; m <= 12; m++) {
             events.push(...almanac(place, wallTo(place, year, m, 1), m === 12 ? wallTo(place, year + 1, 1, 1) : wallTo(place, year, m + 1, 1)));
+            this.tell('calendar');
             await wait();
-            if (this.job !== job) throw new Error('Given up, as another place or year was asked for');
+            if (this.job !== job) throw Object.assign(new Error('Given up, as another place or year was asked for'), { givenUp: true });
         }
         this.calendar = { year, events, done: true }; this.tell('calendar');
         return this.calendar;
@@ -188,7 +191,7 @@ export class Desk {
         if (task.do === 'calendar') { const { events } = await this.setYear(task.year); return { text: `${events.length} events of ${task.year} over ${this.place.name}. They can be saved for your calendar.`, tab: 'calendar' }; }
         if (task.do === 'way') return { text: this.setWay(task.what, task.from, task.to), tab: 'way' };
         if (task.do === 'map') { const e = solarEclipses(this.t, this.t + 5 * 365 * DAY).find((x) => x.central); return { text: `The next one with a path, on ${dateText(this.place, e.t)}.`, map: e }; }
-        if (task.do === 'tonight') { const at = task.place || this.place, n = tonight(at, task.day ?? this.nightDay(at)); if (!task.place) { if (task.day !== null) this.t = n.darkFrom ?? n.sunset ?? task.day; this.night = n; this.tell('state'); } return { text: n.text.split('\n')[0], items: n.items, place: task.place || this.place, tab: task.place ? null : 'night' }; }
+        if (task.do === 'tonight') { const at = task.place || this.place, n = tonight(at, task.day ?? this.nightDay(at)); if (!task.place) { if (task.day !== null) this.t = n.darkFrom ?? n.sunset ?? task.day; this.night = n; this.tell('state'); } return { text: n.text.split('\n')[0], items: n.items, night: n, place: task.place || this.place, tab: task.place ? null : 'night' }; }
         if (task.do === 'describe') return { text: this.describe() };
         if (task.do === 'look') { this.keep(); if (task.t !== null) this.t = task.t; return { text: this.lookAt(task.thing, { follow: task.follow, near: task.near }) }; }
         if (task.do === 'go') { this.keep(); if (task.place) this.setPlace(task.place); if (task.t !== null) this.setTime(task.t); this.tell('state'); return { text: this.sayTime() }; }
