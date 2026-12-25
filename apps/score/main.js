@@ -64,7 +64,7 @@ class App {
 
     wire() {
         // A button does not take the keys from the page.
-        document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
+        document.addEventListener('mousedown', (e) => { this.tabbed = false; if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
         $('#file').addEventListener('click', () => this.fileMenu());
         for (const id of ['print', 'undo', 'redo', 'perform', 'mix']) $(`#${id}`).addEventListener('click', () => this.run(id));
         $('#rewind').addEventListener('click', () => this.toStart());
@@ -84,6 +84,9 @@ class App {
         desk.addEventListener('drop', (e) => { const f = e.dataTransfer && [...e.dataTransfer.files][0]; if (f && f.path) { e.preventDefault(); if (this.mayLeave()) this.attempt(() => this.open(f.path)); } });
     }
     keydown(e) {
+        // A control that Tab came to has its own keys; the others are the music's.
+        if (e.key === 'Tab') this.tabbed = true;
+        if (this.tabbed && e.target && (e.target.tagName === 'BUTTON' ? /^(?: |Enter)$/ : e.target.type === 'range' ? /^(?:Arrow|Page|Home|End)/ : /^$/).test(e.key)) return;
         if (e.defaultPrevented || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') && e.target.type !== 'range') return;
         const letter = !e.ctrlKey && !e.metaKey && !e.altKey && /^[a-g]$/i.test(e.key) ? e.key.toUpperCase() : '';
         if (letter) { e.preventDefault(); this.letter(letter, e.shiftKey); return; }

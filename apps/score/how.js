@@ -3,7 +3,7 @@
 
 import { clear, h } from '/lib/kit/dom.js';
 import { RULES, STYLES, overrule, perform, writeMidi } from '/lib/perform/index.js';
-import { menu } from './tools.js';
+import { focusKept, menu } from './tools.js';
 
 const path = require('path');
 const CHOICES = { trill: ['main', 'upper'], grace: ['before', 'on'], roll: ['before', 'on'], turn: ['on', 'after'], pedal: ['harmony', 'half'], bow: ['down', 'up'] };
@@ -46,7 +46,8 @@ export class How {
     refresh() { if (this.open && this.drawn !== String(this.bar)) this.draw(); }
     decisions() { const { bar } = this; return this.performance.decisions.filter((d) => bar === null || d.bar === bar); }
 
-    draw() {
+    draw() { const refocus = focusKept(this.host); this.fill(); refocus(); }
+    fill() {
         const { host, app, bar } = this, top = this.drawn === String(bar) ? host.scrollTop : 0;
         this.drawn = String(bar);
         clear(host);

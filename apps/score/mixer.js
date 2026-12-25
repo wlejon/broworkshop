@@ -4,6 +4,7 @@
 import { audioContext, saveWav } from '/lib/kit/audio.js';
 import { clear, h } from '/lib/kit/dom.js';
 import { HALLS, MANNERS, kindOf, mix, stemsOf } from '/lib/mixdown/index.js';
+import { focusKept } from './tools.js';
 
 const path = require('path');
 const title = (n) => n[0].toUpperCase() + n.slice(1), signed = (v) => `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}${Math.abs(Math.round(v * 10) / 10)}`;
@@ -72,7 +73,8 @@ export class Mixer {
     }
     progress() { const bar = this.host.querySelector('.progress i'), what = this.host.querySelector('.doing'); if (bar && this.busy) { bar.style.width = `${Math.round(this.busy.share * 100)}%`; what.textContent = this.busy.what; } }
 
-    draw() {
+    draw() { const refocus = focusKept(this.host); this.fill(); refocus(); }
+    fill() {
         const { host, app, result, busy } = this, { data } = app.prefs, heard = app.edit.score.parts.filter((p) => app.player.heard(p)), manner = MANNERS[heard.length ? kindOf(heard) : 'solo'];
         clear(host);
         const hall = h('select', { 'aria-label': 'Hall' }, h('option', { value: '' }, `${title(manner.hall)} (suggested)`), ...Object.keys(HALLS).map((k) => h('option', { value: k }, title(k))));
