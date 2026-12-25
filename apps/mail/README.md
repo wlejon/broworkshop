@@ -4,6 +4,7 @@ Your mail, as conversations, with seven days of your calendar beside it. It spea
 
 - **Nothing is sent until you click Send**, or give it a time with Send later. Reply, Forward and the answers to an invitation open as a mail you can read and change first. Enter in a field sends nothing, and no rule does.
 - **Search** goes through all your mail, also without the server. A word is found by its beginning; `"a phrase"`, `from:`, `to:`, `subject:`, `file:` and `-without` narrow it.
+- The list says how each conversation goes on, whether files came with it (the clip), and the folder how many are unread.
 - **Attachments** open beside the mail: PDF, Word, Excel and PowerPoint files and their open kin, pictures, text and mail.
 - **Rules** move, star or mark as read what arrives in the inbox, while Mail is open. Mail that was there before is left alone unless you click Use now.
 - Mail is shown as text. Nothing in it runs and no pictures are fetched, so a sender does not learn that you read it.

@@ -1,8 +1,10 @@
 // How people, times and errors are shown.
 
+const mail = require('mail');
+
 const same = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-export const clockOf = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export const clockOf = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** Short, for a list: the time today, the day this year, else the date. */
 export function when(date, now = new Date()) {
@@ -16,6 +18,12 @@ export function when(date, now = new Date()) {
 export const whenFully = (date) => (date ? `${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}, ${clockOf(date)}` : '');
 
 export const nameOf = (who) => (who ? who.name || who.address : 'Nobody named');
+
+/** The same, but 'me' for `me`. */
+export const calledBy = (who, me) => (who && who.address.toLowerCase() === me.address.toLowerCase() ? 'me' : nameOf(who));
+
+/** How a mail begins, on one line: what it says itself, before what it answers. */
+export const opening = (text) => mail.splitReply(text).reply.replace(/\s+/g, ' ').trim().slice(0, 160);
 
 /** 'Ann <ann@example.com>, bob@example.com', as a field of addresses has it. */
 export function addressLine(list) {

@@ -159,6 +159,12 @@ export class Store {
         return item && item.key === key ? item : null;
     }
 
+    /** What a list says of a message besides its head: how its text begins, and its files' names (an invitation is none). Null when it is not kept. */
+    glance(account, { folder, uid }) {
+        const row = this.get('SELECT head, substr(body, 1, 600) AS start FROM message WHERE account = ? AND folder = ? AND uid = ?', account, folder, uid);
+        return row ? { start: row.start, files: (JSON.parse(row.head).files || []).filter((name) => !/(\.ics|^application\/ics)$/i.test(name)) } : null;
+    }
+
     /** The folders something is kept of. */
     folders(account) { return this.all('SELECT DISTINCT folder FROM message WHERE account = ? ORDER BY folder', account).map((r) => r.folder); }
 

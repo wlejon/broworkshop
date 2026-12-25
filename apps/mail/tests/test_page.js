@@ -70,6 +70,8 @@ function signIn(where, before) {
     check(ours(added) && !JSON.stringify(added).includes('secret') && !('pass' in added), 'without its password');
     check(row('Lunch').textContent.includes('(3)'), 'what was sent belongs to the conversation');
     check(row('Lunch').classList.contains('new'), 'it has something new');
+    eq(text('.unread'), '2', 'how many are unread');
+    until(() => text(row('Lunch').querySelector('.start')) === 'At the harbour.', 'how the newest begins, without what it answers');
     shot('inbox');
     return added;
 }
@@ -77,9 +79,11 @@ function signIn(where, before) {
 function reading() {
     clickOn(row('Lunch'));
     until(() => /At the harbour\./.test(text('#thread')), 'the newest is open');
-    check(!/Where\?/.test(text('#thread')), 'and the rest folded, the quote too');
+    check(!Array.from(document.querySelectorAll('.inside')).some((b) => /Where\?/.test(b.textContent)), 'and the rest folded, the quote too');
     until(() => !inbox('Re: Lunch'), 'it is read now');
     until(() => !row('Lunch').classList.contains('new'), 'and shown so');
+    until(() => text('.unread') === '1', 'one fewer is unread');
+    eq(Array.from(document.querySelectorAll('.letter > header b'), (b) => b.textContent), ['Bob', 'me', 'Bob']);
 }
 
 function answering() {
@@ -101,6 +105,7 @@ function answering() {
     eq([sent.to, sent.message.text.trim(), sent.message.inReplyTo], [['bob@example.com'], 'I will be there.', [second.messageId]], 'as it was written');
     eq(servers.folders.get('Sent').length, 2, 'a copy is kept');
     until(() => row('Lunch').textContent.includes('(4)'), 'and shown');
+    until(() => /I will be there\./.test(text('.letter:last-of-type .text')), 'under the conversation that is open too');
     check(servers.folders.get('INBOX').some((m) => m.flags.has('\\Answered')), 'the mail is marked as answered');
 }
 

@@ -83,6 +83,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--m
 .talk .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .talk time { flex: none; color: var(--soft); font-size: 12px; }
 .talk .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+.talk .start { color: var(--soft); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip { flex: none; display: flex; align-items: center; color: var(--soft); }
+#boxes button { display: flex; gap: 8px; }
+#boxes button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#boxes .unread { color: var(--main); font-size: 12px; }
 .talk.new .who, .talk.new .what { font-weight: 600; color: var(--text); }
 
 /* ---- a conversation, and what is being written ---- */
@@ -93,12 +98,17 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #thread > * { flex: none; }
 .letter { background: var(--card); border: 1px solid var(--line); border-radius: 9px; }
 .letter > header { display: flex; gap: 10px; padding: 9px 13px; cursor: pointer; }
-.letter > header b { font-weight: 600; }
+.letter > header b { font-weight: 600; flex: none; }
+.letter > header .start { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.letter:has(.inside > *) > header .start { visibility: hidden; }
+.letter .inside > .plain { margin: 0 0 10px 7px; }
+.letter .rule-for { margin-left: auto; }
 .letter > header time { color: var(--soft); font-size: 12px; }
 .letter .to { padding: 0 13px; }
 .letter .text { padding: 8px 13px 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .letter .quoted { color: var(--soft); border-left: 3px solid var(--line); margin: 0 13px 12px; padding-left: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .letter .files, .letter .invite { padding: 0 13px 12px; }
+.letter .to + .invite { padding-top: 8px; }
 .invite > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 
 #compose { flex: 1 1 50%; min-height: 260px; display: flex; flex-direction: column; gap: 7px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--card); }

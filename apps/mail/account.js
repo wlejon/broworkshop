@@ -41,6 +41,7 @@ export class Account {
         this.at = '';           // the folder open on the server
         this.shown = '';        // the one to hear of new mail in
         this.size = null;       // how much was in it when it was last listed
+        this.unread = new Map(); // how many of a folder nobody has read, when it was last listed
         this.tail = Promise.resolve();
         this.read = new Map();
         const hasCalendar = options.dav && !this.offline;
@@ -149,6 +150,7 @@ export class Account {
             const newest = await this.newest(client, path, '', asked);
             more = this.found > many;
             const out = await this.ruled(client, path, newest);
+            this.unread.set(path, (await client.search({ unseen: true })).length);
             if (this.shown === path) this.size = sizeOf(client);
             const sent = this.role('sent');
             if (!sent || sent.path === path) return out;
@@ -346,6 +348,9 @@ export class Account {
         return message;
     }
 
+    /** How a message begins and what files came with it, as far as it is kept. */
+    glance(item) { return (this.store && this.store.glance(this.id, item)) || { start: '', files: [] }; }
+
     // Each folder's part of `items`, with that folder open.
     async each(items, run) {
         await this.job(async (client) => {
@@ -362,6 +367,9 @@ export class Account {
     async mark(items, flag, on = true) {
         if (!items.length) return;
         await this.each(items, (client, uids) => client.setFlags(uids, on ? { add: flag } : { remove: flag }));
+        if (flag === 'seen') {
+            for (const m of items) if (isSeen(m) !== on && this.unread.has(m.folder)) this.unread.set(m.folder, Math.max(0, this.unread.get(m.folder) + (on ? -1 : 1)));
+        }
         for (const item of items) item.flags = item.flags.filter((f) => f.toLowerCase() !== '\\' + flag).concat(on ? '\\' + flag : []);
         if (this.store) this.store.flags(this.id, items);
     }
