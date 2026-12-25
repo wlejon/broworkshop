@@ -15,7 +15,7 @@
 export function agentOf({ desk, view, wanted, loop, open, sample, look, select, askNow, findPlant, filterChanged, looped, store, filteredPart, openBeside, compareWith, byOrders, makeReport }) {
     const describe = () => {
         const { rec } = desk, poles = loop.poles.map((p) => `${+p[0].toPrecision(3)}${Math.abs(p[1]) > 1e-9 ? `${p[1] < 0 ? '-' : '+'}${+Math.abs(p[1]).toPrecision(3)}i` : ''}`).join(', ');
-        return [rec ? `${rec.name}: ${rec.x.length} samples at ${rec.rate} a second, ${+rec.seconds.toPrecision(5)} s${rec.columns.length ? `; column ${rec.column} of ${rec.columns.join(', ')}` : ''}. Seen: ${view.from} to ${view.to} s${view.select ? `, selected ${view.select.join(' to ')}` : ''}.` : 'Nothing is open.', wanted.filter ? `Filter: ${JSON.stringify(wanted.spec)}. ${wanted.filter.check().text}` : 'No filter.', `Loop: ${loop.code}, poles ${poles}. ${loop.text}`].join('\n');
+        return [rec ? `${rec.name}: ${rec.x.length} samples at ${rec.rate} a second, ${+rec.seconds.toPrecision(5)} s${rec.columns.length ? `; column ${rec.column} of ${rec.columns.join(', ')}` : ''}. Seen: ${view.from} to ${view.to} s${view.select ? `, selected ${view.select.join(' to ')}` : ''}.` : 'Nothing is open.', wanted.filter ? `Filter: ${JSON.stringify(wanted.spec)}. ${wanted.check().text}` : 'No filter.', `Loop: ${loop.code}, poles ${poles}. ${loop.text}`].join('\n');
     };
     const need = () => { if (!desk.rec) throw new Error('scope: nothing is open'); }, looping = () => { looped(); return `${loop.code}\n${loop.text}`; };
     return {
@@ -25,7 +25,7 @@ export function agentOf({ desk, view, wanted, loop, open, sample, look, select, 
         look: (from, to) => { need(); look(from, to); return describe(); },
         select: (from = null, to = null) => { need(); select(from, to); return describe(); },
         ask: (question = '') => { need(); return askNow(question).answer; },
-        filter: (spec) => { need(); if (spec) wanted.set(spec); else wanted.kind('none'); filterChanged(true); if (wanted.wrong) throw new Error(`scope: ${wanted.wrong}`); return wanted.filter ? wanted.filter.check().text : 'No filter.'; },
+        filter: (spec) => { need(); if (spec) wanted.set(spec); else wanted.kind('none'); filterChanged(true); if (wanted.wrong) throw new Error(`scope: ${wanted.wrong}`); return wanted.filter ? wanted.check().text : 'No filter.'; },
         save: (path) => { need(); if (!wanted.filter) throw new Error('scope: there is no filter to save by'); return store(path, filteredPart(0, desk.rec.x.length)); },
         beside: async (path) => { need(); await openBeside(path); return describe(); },
         compare: (column, o = {}) => { need(); return compareWith(column, o).text; },

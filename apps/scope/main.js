@@ -140,11 +140,12 @@ function overlay() {
     if (to - from <= MOST) desk.filtered = { extremes: new Extremes(filteredPart(from, to)), from };
 }
 function filterSays() {
-    const { filter: f, wrong, spec: s } = wanted, p = $('#filter-says');
+    const { filter: f, wrong } = wanted, p = $('#filter-says'), shaped = !['none', 'hum'].includes(wanted.type);
+    $('#method').hidden = $('#ripple').parentNode.hidden = !shaped; $('#both').parentNode.hidden = $('#keep-filtered').hidden = wanted.type === 'none';
     $('#type').value = wanted.type; $('#method').value = wanted.method; $('#ripple').value = String(wanted.ripple); $('#ripple-is').textContent = `${wanted.ripple} dB`;
-    p.className = wrong ? 'warn' : ''; p.textContent = wrong || (f ? f.check().text : '');
-    $('#curve').title = f ? 'Drag the ring, the square or the curve' : '';
-    $('#filter-more').hidden = !f; if (f) $('#filter-code').textContent = `design({ rate: ${+s.rate.toPrecision(6)}, pass: ${JSON.stringify(s.pass)}, stop: ${JSON.stringify(s.stop)}, ripple: ${s.ripple}, attenuation: ${s.attenuation}, method: '${s.method}' })`;
+    p.className = wrong ? 'warn' : ''; p.textContent = wrong || (f ? wanted.check().text : '');
+    $('#curve').title = !f ? '' : shaped ? 'Drag the ring, the square or the curve' : 'Drag the square to where it hums';
+    $('#filter-more').hidden = !f; if (f) $('#filter-code').textContent = wanted.code;
     $('#hear-filtered').disabled = $('#keep-filtered').disabled = !f;
 }
 function filterChanged(done) {
@@ -228,7 +229,9 @@ function askNow(question) {
             drawn.hidden = !drawn.hidden; row.classList.toggle('open', !drawn.hidden);
             if (!drawn.hidden && at !== null && (at + late < view.from || at + late > view.to)) { const wide = view.to - view.from; look(at + late - wide / 2, at + late + wide / 2); }
         }) });
-        return h('div.found', { dataset: { kind: f.kind } }, row, drawn);
+        // Hum is what one wants gone: the filter for just that is a press away.
+        const q = f.numbers, out = f.kind === 'hum' && h('button.out', { type: 'button', onclick: () => attempt(() => { wanted.set({ hum: q.folded ? q.f : q.mains, of: q.folded ? [1] : q.parts.map((p) => p.k) }); tabs.select('filter'); filterChanged(true); }) }, 'Take it out');
+        return h('div.found', { dataset: { kind: f.kind } }, row, out || null, drawn);
     };
     box.append(...first.map(card), ...(question && others.length ? [h('h3', null, 'Also in it')] : []), ...others.map(card));
     // What has a frequency or a time is marked where it is.
@@ -294,7 +297,7 @@ function makeReport({ title = $('#report-title').value.trim() || 'What was found
     const { filter } = wanted;
     return (desk.report = reportOf({
         rec, study: desk.study, pair, orders: o, part: stretch(),
-        filter: filter && { code: $('#filter-code').textContent, check: () => filter.check(), figure: (q) => filter.figure(q) },
+        filter: filter && { code: $('#filter-code').textContent, check: () => wanted.check(), figure: (q) => filter.figure(q) },
         loop: desk.looped ? { num: loop.num, den: loop.den, delay: loop.delay, text: loop.text, code: loop.code, simulated: loop.run } : null,
     }, { title, note }));
 }
