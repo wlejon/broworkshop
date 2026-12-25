@@ -27,9 +27,9 @@ came to have twelve notes, with figures, tables, formulas, citations and an inde
 - **Review**: comments are beside their lines, with replies. While changes are tracked, the one the caret is
   in can be accepted or rejected there. Compare with a file shows what is other than in an earlier version as tracked
   changes.
-- **Spelling**: wrong words are underlined; a right click, or F7, shows what was meant. Review has where the words
-  are from: a Hunspell dictionary (`.dic` with its `.aff`), your own texts, and the words you said are right. With
-  none of these only slips beside a word the document has often are marked ([lib/spell](../../lib/spell/README.md)).
+- **Spelling**: wrong words are underlined; a right click, or F7, shows what was meant. It uses the system's
+  dictionary in your language; Review > Dictionaries has the other languages, a Hunspell dictionary of your own
+  (`.dic` with its `.aff`), and words learnt from your texts. With no dictionary at all only slips beside a word the document has often are marked ([lib/spell](../../lib/spell/README.md)).
 - **Files**: a web page (`.html`) keeps everything, comments, tracked changes, styles and paper too.
   Word files (`.docx`) keep nearly all: captions, references and listings are Word's own fields, citations the
   fields of Zotero with their works in them, comments with their replies and tracked changes what they are, so a review can go

@@ -2,14 +2,18 @@
 
 Spelling: which words are wrong, and what was meant. No dictionary comes with it. What it knows is from
 
+- **the machine**: the spell checker of Windows and macOS (`bro.spelling`), and on Linux the dictionaries in
+  `/usr/share/hunspell`;
 - **Hunspell dictionaries** (`.dic` and `.aff`, as LibreOffice and Firefox have them) that the user opens;
 - **texts** the user has: a word list with how often each word is there, and for English its endings;
 - a **personal dictionary**, words the user said are right, or wrong.
 
 ```js
-import { Speller, SpellStore, Dictionary, learnFrom } from '/lib/spell/index.js';
+import { Speller, SpellStore, Dictionary, learnFrom, systemLanguages, systemWords } from '/lib/spell/index.js';
 
 const speller = new Speller({ keyboard: 'qwerty' });    // or qwertz, azerty, rows of keys
+const { all, language } = await systemLanguages();      // what the machine has, and the user's of it, or ''
+if (language) speller.add(await systemWords(language));
 speller.add(new Dictionary(affBytes, dicBytes, 'en_GB'));
 speller.add(learnFrom([text, text]));
 speller.verdict('wrod');            // 'right', 'wrong', or 'unsure'
@@ -50,6 +54,7 @@ numbered sets, compounds by flags, `KEEPCASE`, `FORBIDDENWORD`, `NEEDAFFIX`, `CI
 |------|------|
 | `index.js` | `Speller` |
 | `affix.js`, `dictionary.js` | affix rules, those of English too; Hunspell dictionaries |
+| `system.js` | the machine's own dictionaries |
 | `wordlist.js` | words learnt from texts |
 | `distance.js` | how far apart two words are, by the keyboard |
 | `store.js` | all of it kept in a folder |
