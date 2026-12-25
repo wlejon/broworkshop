@@ -345,7 +345,7 @@ export class Timeline {
             ctx.font = '11px system-ui, sans-serif';
             const name = nameOf(film, c) + (typeof c.speed === 'number' && c.speed !== 1 ? `  ${c.speed}×` : c.speed ? '  ⤳' : ''), at = Math.max(x, HEAD) + 5;
             ctx.fillStyle = 'rgba(0,0,0,0.55)';
-            if (kind === 'video') ctx.fillRect(at - 5, y + 1, Math.min(w, ctx.measureText(name).width + 10), 15);
+            if (kind === 'video' || kind === 'image') ctx.fillRect(at - 5, y + 1, Math.min(w, ctx.measureText(name).width + 10), 15);
             ctx.fillStyle = '#eef1f7';
             ctx.fillText(name, at, y + (h < 30 ? h / 2 : 9));
         }

@@ -1,6 +1,6 @@
 // The app on files made here: rendering and reading back to the frame, adding, cutting by
 // keys and by mouse, properties, undo, saving. Nothing is played aloud.
-import { check, done, eq, frames, near, press, shot, test, text, waitFor } from '/lib/kit/test.js';
+import { check, done, eq, frames, near, press, setValue, shot, test, text, waitFor } from '/lib/kit/test.js';
 import { Mixer, Pool, addMedia, addTrack, contactSheet, endOf, findClip, findCuts, mixFilm, newFilm, place, probeMedia, register, renderFilm, savePicture, validate } from '/lib/film/index.js';
 import { app, started } from '/app/main.js';
 
@@ -236,6 +236,8 @@ try {
         app.seek(0);
         press('t');
         check(app.film.tracks.some((t) => t.clips.some((c) => c.kind === 'text')), 'a title');
+        const title = () => app.film.tracks.flatMap((t) => t.clips).find((c) => c.kind === 'text'), shade = document.querySelector('select[aria-label="Shadow"]');
+        check(title().style.shadow, 'it is read on a light picture'); eq(shade.value, 'soft'); setValue(shade, 'none'); check(!title().style.shadow, 'without its shadow'); app.undo();
         // Without it, which would stand over the gap that is to be found.
         app.undo();
         app.seek(8);
