@@ -145,7 +145,8 @@ export class Refactorings {
         if (plan.refused) app.note(plan.refused, 'warning'); else this.look(first);
     }
 
-    look(c) { this.app.compare(c.before || '', `${nameOf(c.file)}: now, and after "${this.plan.title}"`, { modified: c.after, path: c.file }); }
+    look(c) { this.app.compare(c.before || '', `${nameOf(c.file)}: now, and after "${this.plan.title}"`, { modified: c.after, path: c.file, plan: true }); this.seen = c; }
+    lookAgain() { const { plan, seen } = this; if (plan && !plan.refused && plan.changes.includes(seen)) this.look(seen); }
 
     async apply() {
         const { app, plan } = this;

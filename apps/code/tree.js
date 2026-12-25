@@ -23,6 +23,7 @@ export class Tree {
 
     async setRoot(root) {
         this.root = root;
+        this.renames = [];          // [from, to], to be taken back
         this.dirs.clear();
         await this.read(root);
         this.draw();
@@ -95,6 +96,7 @@ export class Tree {
     }
 
     key(e) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); this.undo(); return; }
         const i = Math.max(0, this.list.findIndex((r) => keyOf(r.path) === this.at)), r = this.list[i];
         if (!r) return;
         const go = (k) => { this.at = keyOf(this.list[Math.max(0, Math.min(this.list.length - 1, k))].path); this.draw(); this.showRow(); };
@@ -147,9 +149,26 @@ export class Tree {
         const to = path.join(path.dirname(r.path), name);
         await this.change(async () => {
             if (keyOf(to) !== keyOf(r.path) && await fs.stat(to).then(() => true, () => false)) throw new Error(`${name} is there already`);
-            await fs.rename(r.path, to);
-            this.app.buffers.moved(r.path, to);
+            await this.move(r.path, to);
+            this.renames.push([r.path, to]);
+            this.at = keyOf(to);
         }, r.path, to);
+        this.el.focus();
+    }
+    async move(from, to) { await fs.rename(from, to); this.app.buffers.moved(from, to); }
+
+    /** Ctrl+Z here: the last file or folder that was renamed has its name back. */
+    async undo() {
+        const last = this.renames.pop();
+        if (!last) return;
+        const [from, to] = last;
+        await this.change(async () => {
+            if (keyOf(to) !== keyOf(from) && await fs.stat(from).then(() => true, () => false)) throw new Error(`${nameOf(from)} is there again: ${nameOf(to)} keeps its name`);
+            await this.move(to, from);
+            this.app.note(`${nameOf(to)} is ${nameOf(from)} again`);
+        }, from, to);
+        this.at = keyOf(from);
+        this.draw();
     }
 
     async remove(r) {
