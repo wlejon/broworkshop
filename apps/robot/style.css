@@ -23,7 +23,9 @@
 .note.bad { border-color: var(--k-err); }
 .note button { flex: none; padding: 0 8px; border: 0; background: none; color: var(--k-muted); font-size: 18px; }
 .working { position: absolute; z-index: 2; left: 14px; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
-.under { flex: none; height: 40%; max-height: 330px; min-height: 230px; display: flex; flex-direction: column; border-top: 1px solid var(--k-border); }
+.under.graphs { height: 40%; max-height: 330px; min-height: 230px; }
+#graphs[aria-pressed=true] { background: rgba(92, 157, 255, 0.25); }
+.under { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--k-border); }
 #play { width: 72px; }
 .bar input[type=range] { flex: 1; min-width: 60px; }
 #clock { min-width: 92px; font-variant-numeric: tabular-nums; }

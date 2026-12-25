@@ -9,7 +9,7 @@ import { diffView, findConflicts, mergeView, showConflicts } from '/lib/code/dif
 import { actions, keys } from './actions.js';
 import { agentOf } from './agent.js';
 import { Asks } from './asks.js';
-import { Buffers, keyOf, nameOf, path, relative, slashes, watchFolder } from './disk.js';
+import { Buffers, isInside, keyOf, nameOf, path, relative, slashes, watchFolder } from './disk.js';
 import { Debug } from './debug.js';
 import { DebugPanel } from './debugpanel.js';
 import { Formatter } from './format.js';
@@ -209,10 +209,13 @@ class App extends Emitter {
         const there = await require('fs').promises.stat(root).catch(() => null);
         if (!there || !there.isDirectory()) { if (!quiet) this.note(`${root} is not a folder`, 'error'); return; }
         if (this.unwatch) this.unwatch();
+        const was = this.root;
         this.root = this.editor.options.folder = root;
         this.files = null;
         this.unwatch = watchFolder(root, (paths) => this.changedOnDisk(paths), (e) => this.note(`Not watching the folder: ${e.message}`, 'warning'));
         await this.tree.setRoot(root);
+        // The tabs of the folder before go with it, but for what is not saved.
+        if (was) for (const b of this.buffers.list.slice()) if (b.path && isInside(was, b.path) && !isInside(root, b.path) && !this.buffers.dirty(b)) this.closeTab(b);
         const recent = [root, ...this.prefs.data.recent.filter((r) => keyOf(r) !== keyOf(root))].slice(0, 8);
         this.prefs.set({ root, recent });
         document.title = `${nameOf(root)} - Code`;
@@ -349,6 +352,8 @@ class App extends Emitter {
     // ── What is around it ───────────────────────────────────────────────────
 
     showSide(name, open = true) {
+        // What a refactoring would change is over the editor only beside its own panel.
+        if (this.comparing && this.comparing.plan && name !== 'refactor') this.endCompare();
         for (const b of el.sides.children) { b.classList.toggle('on', b.dataset.side === name); b.setAttribute('aria-selected', String(b.dataset.side === name)); }
         for (const p of SIDES) el[p].classList.toggle('on', p === name);
         if (open) el.side.classList.remove('closed');
@@ -356,6 +361,7 @@ class App extends Emitter {
         this.problemsPanel.shown = name === 'problems';
         this.gitPanel.shown = name === 'git';
         if (name === 'git') this.gitPanel.show();
+        if (name === 'refactor' && !this.comparing) this.refactorings.lookAgain();
         if (name === 'outline') this.outlinePanel.update();
         if (name === 'problems') this.problemsPanel.update();
         if (name === 'search' && open) this.searchPanel.focus();
@@ -427,14 +433,14 @@ class App extends Emitter {
      * With `modified`, a text, that is shown in its place, to look at; `path` is then the file it
      * was. `git` says that it is what is staged or what is not, as { kind, file } (gitlines.js).
      */
-    compare(original, title, { modified = this.active && this.active.doc, path: file = this.active ? this.active.path : '', git = null } = {}) {
+    compare(original, title, { modified = this.active && this.active.doc, path: file = this.active ? this.active.path : '', git = null, plan = false } = {}) {
         if (modified === null) return;
         if (this.comparing) this.endCompare();
         const own = this.active && modified === this.active.doc;
         el.compare.hidden = false;
         el.editor.style.visibility = 'hidden';
         const view = diffView(el.compare, { original, modified, ...this.settings.editorOptions(), folder: this.root, language: own ? this.editor.language : '', readOnly: !own, commands: this.commands(), keys: [...keys, ...this.settings.keys], path: file });
-        this.comparing = { view, title, git, path: file };
+        this.comparing = { view, title, git, plan, path: file };
         this.welcome();
         this.notice();
         this.reviewing.shown();

@@ -2,16 +2,23 @@
 // chosen, and the design. A form writes into the site's text; what is typed goes there after a moment.
 
 import { clear, h } from '/lib/kit/dom.js';
-import { ask, menu } from '/lib/kit/float.js';
+import { ask, form, menu } from '/lib/kit/float.js';
 import { isText } from './text.js';
-import { FORMS, change, headOf, insert, put, read, remove, setHead, take, titleOf, turn } from './blocks.js';
+import { FORMS, change, fieldOf, headOf, insert, put, read, remove, setHead, take, titleOf, turn } from './blocks.js';
 
 const LOOKS = [['plain', 'Plain', 255], ['warm', 'Warm', 45], ['crisp', 'Crisp', 200], ['paper', 'Paper', 25], ['manual', 'Manual', 265]], CORNERS = { plain: 8, warm: 3, crisp: 12, paper: 0, manual: 6 };
 const slugOf = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const two = (n) => String(n).padStart(2, '0'), dayIn = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+/** When something begins and ends as fields of its page: without a time it is all day, and an end before the beginning is on the next day. */
+function timesOf(day, from, to) {
+    if (!from) return [['start', day], ['end', '']];
+    const next = () => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+    return [['start', `${day}T${from}`], ['end', to ? `${to > from ? day : next()}T${to}` : '']];
+}
 let ids = 0;
 
 export class Side {
-    /** `act`: now(), built(), page(), later(make, said), settle(), push(project, said, file), openPage(path), attempt(fn), pickPicture(), picked(i). */
+    /** `act`: now(), built(), page(), later(make, said), settle(), push(project, said, file), openPage(path), attempt(fn), pickPictures(several), picked(i). */
     constructor(box, act) { Object.assign(this, { box, act, tab: 'page', part: null, key: '' }); }
     get file() { return this.act.built()?.pages.find((p) => p.path === this.act.page())?.from || ''; }
     get text() { this.act.settle(); const t = this.act.now().get(this.file); return typeof t === 'string' ? t : ''; }
@@ -40,8 +47,8 @@ export class Side {
 
     pages() {
         const { act } = this, list = h('div.rows'), here = act.page(), more = h('button', { type: 'button', id: 'addpage', 'aria-haspopup': 'menu' }, '+ Page');
-        const lists = Object.entries(this.options?.collections || {}).filter(([, c]) => c.layout !== 'event');
-        more.onclick = () => { if (!lists.length) { act.attempt(() => this.addPage()); return; } menu(more, [{ title: 'Page…', run: () => act.attempt(() => this.addPage()) }, ...lists.map(([name, c]) => ({ title: `New in "${c.title || name}"…`, run: () => act.attempt(() => this.addPage(name)) }))]); };
+        const all = Object.entries(this.options?.collections || {}), lists = all.filter(([, c]) => c.layout !== 'event'), dates = all.filter(([, c]) => c.layout === 'event');
+        more.onclick = () => { if (!all.length) { act.attempt(() => this.addPage()); return; } menu(more, [{ title: 'Page…', run: () => act.attempt(() => this.addPage()) }, ...lists.map(([name, c]) => ({ title: `New in "${c.title || name}"…`, run: () => act.attempt(() => this.addPage(name)) })), ...dates.map(([name]) => ({ title: 'Date…', run: () => act.attempt(() => this.addDate(name)) }))]); };
         for (const p of [...act.built()?.pages || []].filter((x) => x.file !== '/404.html').sort((x, y) => (x.path < y.path ? -1 : 1))) {
             const row = h(`button.row${p.path === here ? '.on' : ''}`, { type: 'button', title: p.path, dataset: { page: p.path }, onclick: () => act.attempt(() => { this.part = null; return act.openPage(p.path); }) }, h('span', { style: { paddingLeft: `${12 * Math.max(0, p.path.split('/').length - 3)}px` } }, p.path === '/' ? `${p.title} (first page)` : p.title));
             const dots = p.from && p.path !== '/' && h('button.dots', { type: 'button', 'aria-label': `What to do with ${p.title}`, 'aria-haspopup': 'menu' }, '⋯');
@@ -49,6 +56,26 @@ export class Side {
             list.append(h('div.line', null, row, dots));
         }
         this.box.append(h('h2', null, h('span', null, 'Pages'), isText(act.now()) ? more : null), list);
+    }
+    /** Asks for a date; answers its `{ file, text }` for a collection, or null. */
+    askDate(list) {
+        const input = (type, value = '') => h('input', { type, value }), what = h('input', { type: 'text', placeholder: 'Summer concert' }), day = input('date', dayIn(14)), from = input('time', '19:00'), to = input('time', '21:00'), place = h('input', { type: 'text', placeholder: 'The hall, town' }), about = h('input', { type: 'text', placeholder: 'What it is, and who may come' });
+        return form('A new date', 'Add', [['What', what], ['Day', day], ['From', from], ['To', to], ['Where', place], ['In a sentence', about]], () => {
+            const title = what.value.trim(), slug = slugOf(title);
+            if (!slug) throw new Error('Say what it is');
+            if (!day.value) throw new Error('It needs a day');
+            // The address leaves the day at the beginning out: of the same name again, it has the day at its end.
+            const again = [...this.act.now().keys()].some((n) => n.startsWith(`${list}/`) && n.slice(list.length + 1).replace(/^\d{4}-\d\d-\d\d-/, '') === `${slug}.md`), file = `${list}/${day.value}-${slug}${again ? `-${day.value}` : ''}.md`, words = about.value.trim();
+            if (this.act.now().has(file)) throw new Error('There is one of that name on that day');
+            let text = '---\ntitle: x\ndescription: \n---\n\n' + (words || 'Write here what there is to say.') + '\n';
+            for (const [key, v] of [['title', title], ['description', words || `Everybody is welcome to ${title}${again ? ` on ${day.value}` : ''}.`], ...timesOf(day.value, from.value, to.value), ['place', place.value.trim()]]) if (v) text = setHead(text, key, v);
+            return { file, text };
+        });
+    }
+    async addDate(list) {
+        const got = await this.askDate(list); if (!got) return;
+        this.part = null;
+        await this.act.push(new Map(this.act.now()).set(got.file, got.text), 'a date was added', got.file);
     }
     async addPage(list = '') {
         const { act } = this; act.settle();
@@ -78,12 +105,24 @@ export class Side {
     }
     adding(anchor) {
         const { act } = this, o = this.options, own = Object.entries(o.collections || {}), posts = own.find(([, c]) => c.layout !== 'event'), events = own.find(([, c]) => c.layout === 'event'), images = this.images;
-        const body = { gallery: images.length && `title: Pictures\n${images.slice(0, 3).map((n) => `### ${n}\npicture: ${n}\nalt: ${n}`).join('\n')}`, listing: posts && `title: ${posts[1].title || 'Latest'}\nfrom: ${posts[0]}\ncount: 3`, dates: events && `title: ${events[1].title || 'Next dates'}\nfrom: ${events[0]}\ncount: 5`, find: o.search && 'title: Search' };
-        menu(anchor, Object.entries(FORMS).filter(([kind, f]) => f.first || body[kind]).map(([kind, f]) => ({ title: f.name, run: () => {
-            const { file, text } = this, first = f.first || body[kind], n = read(text).parts.length;
+        const shown = (names) => `title: Pictures\n${names.map((n) => { const words = n.replace(/[-_]+/g, ' '); return `### ${words}\npicture: ${n}\nalt: ${words}`; }).join('\n')}`;
+        const body = { listing: posts && `title: ${posts[1].title || 'Latest'}\nfrom: ${posts[0]}\ncount: 3`, dates: events && `title: ${events[1].title || 'Next dates'}\nfrom: ${events[0]}\ncount: 5`, find: o.search && 'title: Search' };
+        const add = (kind, first, more = []) => {
+            const { file, text } = this, n = read(text).parts.length;
             this.part = n;
-            act.attempt(() => act.push(new Map(act.now()).set(file, insert(text, n, kind === 'text' ? first : `::: ${kind}\n${first}\n:::`)), `${f.name} was added`));
-        } })));
+            return act.push(new Map([...act.now(), ...more]).set(file, insert(text, n, kind === 'text' ? first : `::: ${kind}\n${first}\n:::`)), `${FORMS[kind].name} was added`).then(() => { if (this.part === n) act.picked(n); });
+        };
+        // What there is nothing of yet is asked for first.
+        const begun = {
+            gallery: async () => { const names = images.length ? images.slice(0, 3) : await act.pickPictures(true); if (names.length) await add('gallery', shown(names)); },
+            dates: async () => {
+                if (body.dates) { await add('dates', body.dates); return; }
+                const got = await this.askDate('dates'); if (!got) return;
+                const s = this.options, title = 'Dates';
+                await add('dates', `title: ${title}\nfrom: dates\ncount: 5`, [[got.file, got.text], ['site.json', `${JSON.stringify({ ...s, menu: [...(s.menu || []), [title, '/dates/']], collections: { ...s.collections, dates: { title, description: `When and where, by ${s.name}.`, layout: 'event' } } }, null, 2)}\n`]]);
+            },
+        };
+        menu(anchor, Object.entries(FORMS).filter(([kind, f]) => f.first || body[kind] || begun[kind]).map(([kind, f]) => ({ title: f.name + (kind === 'gallery' && !images.length || kind === 'dates' && !body.dates ? '…' : ''), run: () => act.attempt(() => (begun[kind] ? begun[kind]() : add(kind, f.first || body[kind]))) })));
     }
 
     // ---- Forms ----
@@ -104,7 +143,7 @@ export class Side {
     }
     picture(o, save, again) {
         const { act } = this, s = this.choice(o.fields.picture || '', [['', 'None'], ...this.images.map((n) => [n, n]), ['?', 'Choose a file…']], (v) => act.attempt(async () => {
-            const name = v === '?' ? await act.pickPicture() : v;
+            const name = v === '?' ? (await act.pickPictures(false))[0] : v;
             if (name === undefined) { s.value = o.fields.picture || ''; return; }
             o.fields.picture = name; if (name && !o.fields.alt) o.fields.alt = name.replace(/[-_]+/g, ' '); save(); again();
         }));
@@ -138,7 +177,13 @@ export class Side {
     head() {
         const { act, file } = this, { title, description } = headOf(this.text), set = (key) => (v) => act.later(() => new Map(act.now()).set(file, setHead(act.now().get(file), key, v)), 'the title was changed'), path = act.page(), o = this.options, inMenu = (o.menu || []).some(([, to]) => to === path);
         this.top('Title and summary');
-        this.box.append(this.field('Title', this.line(title, set('title'))), this.field('Summary, as a search engine shows it', this.area(description, set('description'), 4)),
+        const start = fieldOf(this.text, 'start'), when = [];
+        if (start) {
+            const input = (type, value) => h('input', { type, value, onchange: () => save() }), day = input('date', start.slice(0, 10)), from = input('time', start.slice(11, 16)), to = input('time', fieldOf(this.text, 'end').slice(11, 16));
+            const save = () => { if (day.value) act.later(() => new Map(act.now()).set(file, timesOf(day.value, from.value, to.value).reduce((t, [key, v]) => setHead(t, key, v), act.now().get(file))), 'the date was changed'); };
+            when.push(this.field('Day', day), this.field('From', from), this.field('To', to), this.field('Where', this.line(fieldOf(this.text, 'place'), set('place'))));
+        }
+        this.box.append(this.field('Title', this.line(title, set('title'))), ...when, this.field('Summary, as a search engine shows it', this.area(description, set('description'), 4)),
             path === '/' ? '' : h('label.tick', null, h('input', { type: 'checkbox', checked: inMenu, onchange: (e) => this.setSite((s) => { s.menu = (s.menu || []).filter(([, to]) => to !== path); if (e.target.checked) s.menu.push([headOf(this.text).title, path]); }) }), 'In the menu'));
     }
     section(i) {

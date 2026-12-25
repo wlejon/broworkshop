@@ -145,6 +145,7 @@ try {
         settle(asked, 'the plan');
         eq(app.refactorings.plan.changes.length, 2);
         check(app.comparing && /could not be told/.test(text('#refactor')), 'shown first');
+        app.showSide('files'); check(!app.comparing, 'the editor again beside another panel'); app.showSide('refactor'); check(app.comparing, 'and shown again beside its own');
         frames(3);
         shot('refactor');
         clickOn('#refactor button');

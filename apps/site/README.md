@@ -7,6 +7,7 @@ large at the right, as on a phone, a tablet or a computer, by day or dark. At th
 
 - **Page**: the pages, and the sections of the one that is open. A section is changed in a form; a click on the words of the
   page opens the form at those words, a double click follows a link. Sections are moved, copied and removed in their ⋯ menu.
+  *Pictures* takes files, *Next dates* a first date, with a page of its own and a calendar file; more dates come from *+ Page*.
 - **Design**: look, colour, corners, room, the site's name and address, the menu.
 - **Text**: the files themselves.
 

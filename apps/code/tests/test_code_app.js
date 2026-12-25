@@ -69,6 +69,23 @@ try {
         waitFor(() => app.tree.list.some((r) => r.name === 'added.txt'), 'the row', 8000);
     });
 
+    test('a rename in the tree is taken back, and another folder takes the tabs of this one', () => {
+        settle(app.openFile(path.join(root, 'notes.md'), { keep: true }), 'a file');
+        const asked = app.tree.rename(app.tree.list.find((r) => r.name === 'notes.md'));
+        waitFor(() => app.palette.close, 'the question');
+        app.palette.close({ text: 'words.md' });
+        settle(asked, 'the rename');
+        check(fs.existsSync(path.join(root, 'words.md')) && app.active.name === 'words.md', 'renamed, and its tab too');
+        keyDown('z', { ctrlKey: true }); keyUp('z', { ctrlKey: true });
+        waitFor(() => fs.existsSync(path.join(root, 'notes.md')) && app.active.name === 'notes.md', 'its name again');
+        const other = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-code-other-')), open = app.buffers.list.filter((b) => b.path).map((b) => b.path);
+        settle(app.openRoot(other), 'another folder');
+        eq(app.buffers.list.filter((b) => b.path && !app.buffers.dirty(b)).length, 0);
+        settle(app.openRoot(root), 'the folder');
+        for (const file of open) settle(app.openFile(file, { keep: true }), 'its tabs');
+        fs.rmSync(other, { recursive: true });
+    });
+
     test('searching the folder', () => {
         app.showSide('search');
         app.searchPanel.query.value = 'hello';

@@ -112,13 +112,16 @@ const stage = new Stage($('desk'), {
 });
 const side = new Side($('side'), {
     now, later, settle, push, attempt, openPage, built: () => desk.built, page: () => desk.page, picked: (i) => stage.light(i, i !== null),
-    pickPicture: async () => {
-        const [from] = [].concat((await showOpenFileDialogAsync('Picture|png;jpg;jpeg;webp;svg')) || []); if (!from) return undefined;
-        const ending = path.extname(from).toLowerCase(), base = slug(path.basename(from, path.extname(from))) || 'picture', had = now();
-        let name = base; for (let n = 2; [...had.keys()].some((k) => k.replace(/\.\w+$/, '') === `images/${name}`); n++) name = `${base}-${n}`;
-        push(new Map(had).set(`images/${name}${ending}`, ending === '.svg' ? fs.readFileSync(from, 'utf8') : new Uint8Array(fs.readFileSync(from))), 'a picture was added', '', true);
-        join = true;                     // it and the section it goes to are one step
-        return name;
+    /** Files taken in as pictures of the site; their names, or none. */
+    pickPictures: async (several) => {
+        const files = [].concat((await showOpenFileDialogAsync('Picture|png;jpg;jpeg;webp;svg', several)) || []);
+        return files.map((from) => {
+            const ending = path.extname(from).toLowerCase(), base = slug(path.basename(from, path.extname(from))) || 'picture', had = now();
+            let name = base; for (let n = 2; [...had.keys()].some((k) => k.replace(/\.\w+$/, '') === `images/${name}`); n++) name = `${base}-${n}`;
+            push(new Map(had).set(`images/${name}${ending}`, ending === '.svg' ? fs.readFileSync(from, 'utf8') : new Uint8Array(fs.readFileSync(from))), 'a picture was added', '', true);
+            join = true;                 // it and the section it goes to are one step
+            return name;
+        });
     },
 });
 

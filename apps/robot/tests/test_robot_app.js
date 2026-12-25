@@ -38,6 +38,7 @@ await test('every arm of the list stands free, reaches all boxes and the pile, a
 });
 await test('sentences are taken apart, or refused', () => {
     const s = desk.now, of = (t) => understand(t, s, robot.robots);
+    eq(of('go to 40, 20, 30'), { do: 'go', to: [0.4, 0.2, 0.3] }, 'as in the fields'); eq(of('go to 40, 20, 30 cm').to, [0.4, 0.2, 0.3]);
     eq(of('stack the three boxes on the pallet'), { do: 'carry', way: 'stack', things: [2, 3, 4], on: 1 }); eq(of('put box 2 on box 1'), { do: 'carry', way: 'put', things: [3], on: 2 }); eq(of('put box 1 at 30, 10 cm'), { do: 'carry', way: 'at', things: [2], at: [0.3, 0.1] });
     eq(of('go to 0.4, 0.2, 0.3 with 3 kg in 1 s'), { do: 'go', to: [0.4, 0.2, 0.3], within: 1, hold: 3 }); eq(of('down 5 cm'), { do: 'go', by: [0, 0, -0.05].map((v) => v || 0) }); eq(of('can it reach 0.9, 0.3, 0.4?'), { do: 'go', to: [0.9, 0.3, 0.4], ask: true });
     eq(['go home', 'undo', 'what stops it?', 'how much can it carry?', 'can it carry 5 kg?', 'use the cart', 'take box 3 away', 'the boxes weigh 4 kg'].map((t) => of(t).do), ['joints', 'undo', 'ask', 'ask', 'ask', 'robot', 'change', 'change']);
@@ -60,7 +61,7 @@ await test('three boxes are stacked on the pallet, played with what is under it'
     const carry = take.carries[1]; setValue('#along', (carry.from + carry.to) / 2); frames(20); check(!take.playing && take.holds() === carry.thing, 'halted with a box in the hand'); check(/box/.test(text('#point')), text('#point')); shot('stacking');
     clickOn('#play'); const t = take.t; frames(20); check(take.t > t, 'it goes on'); clickOn('#play'); desk.play(false, take.duration); frames(20); shot('stacked');
     // Out of the page for a real controller, read back, and the same motion within the same limits.
-    for (const ending of ['script', 'json', 'yaml']) { const file = robot.save(path.join(dir, `stacking.${ending}`)), r = robot.readBack(file); check(r.ok && r.limits.ok && r.same.off < 1e-3, `${ending}: ${r.text}`); check(/Read back/.test(noted()), noted()); eq(r.program.steps.filter((x) => x.do === 'grip').map((x) => x.close), [true, false, true, false, true, false]); }
+    for (const ending of ['script', 'json', 'yaml']) { const file = robot.save(path.join(dir, `stacking.${ending}`)), r = robot.readBack(file); check(r.ok && r.limits.ok && r.same.off < 1e-3, `${ending}: ${r.text}`); check(/Not tried on a real robot/.test(noted()), noted()); eq(r.program.steps.filter((x) => x.do === 'grip').map((x) => x.close), [true, false, true, false, true, false]); }
     clickOn('#undo'); near(thing('box 1').at[2], 0, 1e-9); check(document.querySelector('#under').hidden, 'nothing is shown'); clickOn('#redo'); check(thing('box 1').at[2] > 0.03, 'done again');
 });
 await test('a place to go to; and what stops it, in a sentence', () => {

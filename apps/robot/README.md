@@ -10,11 +10,12 @@ a pallet and three boxes. The six-axis and the SCARA arm's numbers are plausible
 gone to, put on another thing or removed; *+ Add* puts a box, a wall or a post on the table. *Hand* takes the arm's hand to a place, in
 centimetres from the arm's foot, with a load and within a time if wanted. A mapped floor has a button for each room.
 
-**In words**, in the box at the top, the same and a little more: `stack the three boxes on the pallet`, `put box 1 at 0.3, 0`,
-`go to 0.4, 0.2, 0.3 with 3 kg in 1 s`, `down 5 cm`, `turn joint 1 to 40 degrees`, `a box of 2 kg at 0.3, 0`, `the boxes weigh 4 kg`;
-a cart: `map this floor`, `go to the bunk room`, `drive to 1.2, 4`, `the cart is 60 cm wide`. `can it reach 0.9, 0.3, 0.4?`
+**In words**, in the box at the top, the same and a little more: `stack the three boxes on the pallet`, `put box 1 at 30, 0 cm`,
+`go to 40, 20, 30 cm with 3 kg in 1 s`, `down 5 cm`, `turn joint 1 to 40 degrees`, `a box of 2 kg at 30, 0 cm`, `the boxes weigh 4 kg`;
+a cart: `map this floor`, `go to the bunk room`, `drive to 1.2, 4`, `the cart is 60 cm wide`. `can it reach 90, 30, 40 cm?`
 shows it and changes nothing. Questions: `what stops it?`, `how much can it carry?`. These are fixed forms (`words.js`); what fits none
-is refused, with examples. Places are metres from the arm's foot: x forward, y to the left, z up.
+is refused, with examples. Places are counted from the arm's foot: x forward, y to the left, z up; without a unit they are metres, or centimetres where
+metres would be off any table.
 
 **Two arms** face each other over a pallet and six boxes, share out the boxes and work at the same time: `stack the boxes in two piles` (one to
 three), `stack boxes 1, 2 and 4 in one pile`, `put the boxes back`. Both begin and end at home; an arm waits there while the other is in its way.
@@ -25,7 +26,7 @@ The strips show each arm's fastest and hardest pressed joint, and how far the ar
 Boxes and the cart are dragged with the left button. Elsewhere dragging turns the view, the middle button shifts it, the wheel
 goes nearer.
 
-**The motion** is played with three strips under it: the speed and the torque of each joint in percent of what it may, and how near the
+**The motion** is played under the robot; *Graphs* adds three strips: the speed and the torque of each joint in percent of what it may, and how near the
 arm comes to anything. Red lines are the limits; the colours are those beside the sliders. Pressing in a strip goes to that time.
 For a cart the strips are its speed, how far off it takes itself to be, and the room about it. A box is taken from above, by a hand
 that holds whatever it stands over; how it is gripped is not reckoned. Where the drives do not bear a motion it is made slower, down to a quarter.

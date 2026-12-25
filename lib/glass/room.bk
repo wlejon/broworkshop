@@ -1,0 +1,441 @@
+// A stone room with a leaded window in its wall, seen from inside: the glass against the sky, the sun's light through it on
+// floor and walls and in the air, and what the lit stone gives back to the rest. room.js runs these.
+//
+// Metres. x right, y up, z into the room; the window's wall is z = 0 and faces +z. A light's glass lies at z = -sill.
+
+import std::math::*;
+
+pub struct Room {
+    size: vec4<f32>,        // half width, height, depth; w: how many lights
+    eye: vec4<f32>,         // w: tangent of half the height of the view
+    right: vec4<f32>,
+    up: vec4<f32>,
+    ahead: vec4<f32>,
+    sun: vec4<f32>,         // towards it; w: the size of its disc (radians)
+    sunlight: vec4<f32>,    // w: dust in the air, scattered per metre
+    zenith: vec4<f32>,      // the sky's light; w: how much cloud
+    rim: vec4<f32>,         // at the horizon; w: how high the trees stand (as a slope)
+    wall: vec4<f32>,        // sill: how deep the glass lies, splay, mullions' half gap; w: 1 for limewashed walls
+    stone: vec4<f32>,       // colour of the stone; w: light from elsewhere
+    glass: vec4<f32>,       // wide, high (m), foot above the floor; w: texels to the metre
+    grid: vec4<f32>,        // patches: across, along; w: samples
+    more: vec4<f32>,        // x: which picture of a run this is, y: bars' spacing (m), z: how far the clouds have gone, w: how many boxes stand in the room
+}
+
+fn hash2(p: vec2<f32>) -> f32 {
+    var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+fn noise2(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash2(i + vec2<f32>(0.0, 1.0)), hash2(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+fn fbm2(p: vec2<f32>, octaves: i32) -> f32 {
+    var a = 0.5; var s = 0.0; var n = 0.0; var q = p;
+    for (var i: i32 = 0; i < octaves; i += 1) { s += a * noise2(q); n += a; a *= 0.5; q = vec2<f32>(q.x * 1.6 + q.y * 1.2, q.y * 1.6 - q.x * 1.2) + 17.7; }
+    return s / n;
+}
+
+// How far outside a pointed light of this size a place is (m, below 0 inside); y from its foot.
+fn arch(p: vec2<f32>, wide: f32, high: f32) -> f32 {
+    let h = wide * 0.5;
+    let spring = high - wide * 0.8660254;
+    if (p.y > spring) { return length(vec2<f32>(abs(p.x) + h, p.y - spring)) - wide; }
+    return max(abs(p.x) - h, -p.y);
+}
+// The nearest light to x, and its middle.
+fn middle(r: Room, x: f32) -> vec2<f32> {
+    let step = r.glass.x + r.wall.z * 2.0;
+    let k = clamp(floor(x / step + r.size.w * 0.5), 0.0, r.size.w - 1.0);
+    return vec2<f32>((k - (r.size.w - 1.0) * 0.5) * step, k);
+}
+// The opening through the wall at depth z (0 at the room's face, -sill at the glass, and a little beyond it outside).
+fn opening(r: Room, p: vec3<f32>) -> f32 {
+    let m = middle(r, p.x);
+    let wider = r.wall.y * clamp(1.0 + p.z / r.wall.x, 0.0, 1.0);
+    return arch(vec2<f32>(p.x - m.x, p.y - r.glass.z), r.glass.x, r.glass.y) - wider;
+}
+
+fn texel(s: read_store<vec4<f32>, 1>, base: i32, w: i32, h: i32, x: i32, y: i32) -> vec4<f32> {
+    if (x < 0 || y < 0 || x >= w || y >= h) { return vec4<f32>(0.0); }
+    return s[base + y * w + x];
+}
+fn smooth_at(s: read_store<vec4<f32>, 1>, base: i32, w: i32, h: i32, q: vec2<f32>) -> vec4<f32> {
+    let i = floor(q - 0.5); let f = q - 0.5 - i; let x = i.x as i32; let y = i.y as i32;
+    return mix(mix(texel(s, base, w, h, x, y), texel(s, base, w, h, x + 1, y), f.x), mix(texel(s, base, w, h, x, y + 1), texel(s, base, w, h, x + 1, y + 1), f.x), f.y);
+}
+// The window at p (on the glass's plane), as coarse as a texel of `level`; dark where there is none. All lights lie one after another
+// in a store, `stride` texels each; `levels` holds where each level begins, and its size.
+fn look(s: read_store<vec4<f32>, 1>, levels: read_store<vec4<i32>, 1>, r: Room, stride: i32, p: vec2<f32>, level: f32) -> vec4<f32> {
+    let m = middle(r, p.x);
+    let u = vec2<f32>(p.x - m.x + r.glass.x * 0.5, r.glass.z + r.glass.y - p.y);
+    if (u.x < -0.02 || u.y < -0.02 || u.x > r.glass.x + 0.02 || u.y > r.glass.y + 0.02) { return vec4<f32>(0.0); }
+    let k = clamp(level, 0.0, levels[0].w as f32 - 1.0);
+    let a = levels[k as i32]; let b = levels[min(k as i32 + 1, levels[0].w - 1)];
+    let base = (m.y as i32) * stride;
+    let fine = smooth_at(s, base + a.x, a.y, a.z, u * r.glass.w / exp2(floor(k)));
+    if (fract(k) < 0.01) { return fine; }
+    return mix(fine, smooth_at(s, base + b.x, b.y, b.z, u * r.glass.w / exp2(floor(k) + 1.0)), fract(k));
+}
+
+// What is outside, in a direction: sky, a tree line, the ground; blurred by `soft`, as uneven glass shows it.
+fn outside(r: Room, d: vec3<f32>, soft: f32) -> vec3<f32> {
+    let high = clamp(d.y, 0.0, 1.0);
+    var c = mix(r.rim.xyz, r.zenith.xyz, pow(high, 0.45));
+    let q = d.xy / max(-d.z, 0.05);
+    c *= mix(1.0, 0.72 + 0.65 * smoothstep(0.3, 0.75, fbm2(q * vec2<f32>(1.6, 3.2) + vec2<f32>(r.more.z, 0.0), 4)), r.zenith.w);
+    // Trees with the sky in their crowns, and grass.
+    let crown = r.rim.w * (0.55 + 0.75 * fbm2(vec2<f32>(q.x * 1.7 + 3.0, 0.7), 4));
+    let leaf = fbm2(q * 9.0, 3) * 0.10;
+    let tree = 1.0 - smoothstep(-0.035 - soft, 0.035 + soft, q.y - crown + leaf - 0.05);
+    let field = mix(vec3<f32>(0.16, 0.20, 0.07), vec3<f32>(0.05, 0.075, 0.03), smoothstep(-0.1, 0.08, q.y)) * (r.zenith.xyz + r.rim.xyz + r.sunlight.xyz * 0.12 * max(r.sun.y, 0.0));
+    c = mix(c, field, tree);
+    // About the sun the sky is bright, and the glass spreads its disc.
+    let a = acos(clamp(dot(d, r.sun.xyz), -1.0, 1.0));
+    let up = smoothstep(-0.02, 0.03, r.sun.y) * (1.0 - 0.75 * tree);
+    c += r.sunlight.xyz * up * (0.10 * exp(-a * 5.0) + 0.55 * exp(-a * 16.0) + 9.0 * exp(-a * a / (0.0016 + soft * soft * 0.25)));
+    return c;
+}
+
+// What stands in the room: boxes, two of `things` each: its low corner (w: what it is made of), its high one.
+struct Box { t: f32, n: vec3<f32>, which: i32 }
+fn boxes(r: Room, things: read_store<vec4<f32>, 1>, o: vec3<f32>, d: vec3<f32>, far: f32) -> Box {
+    var b: Box; b.t = far; b.n = vec3<f32>(0.0); b.which = -1;
+    let v = 1.0 / select(abs(d) < vec3<f32>(1e-6), vec3<f32>(1e-6), d);
+    for (var i: i32 = 0; i < (r.more.w as i32); i += 1) {
+        let p = (things[i * 2].xyz - o) * v; let q = (things[i * 2 + 1].xyz - o) * v;
+        let lo = min(p, q); let hi = max(p, q);
+        let a = max(lo.x, max(lo.y, lo.z)); let e = min(hi.x, min(hi.y, hi.z));
+        if (a < e && a > 0.0005 && a < b.t) { b.t = a; b.which = i; b.n = -sign(d) * select(lo >= vec3<f32>(a), vec3<f32>(1.0), vec3<f32>(0.0)); }
+    }
+    return b;
+}
+
+// The sun at p through the window: its disc is wide, so a place on the floor sees the window blurred, the more the further off.
+fn sunned(r: Room, cast: read_store<vec4<f32>, 1>, levels: read_store<vec4<i32>, 1>, things: read_store<vec4<f32>, 1>, stride: i32, p: vec3<f32>, many: i32, turn: f32) -> vec3<f32> {
+    let s = r.sun.xyz;
+    if (s.z > -0.02 || s.y < 0.0) { return vec3<f32>(0.0); }
+    let t = (p.z + r.wall.x) / -s.z;
+    if (t <= 0.0) { return vec3<f32>(0.0); }
+    let on = p + s * t;
+    if (abs(on.x) > r.size.w * (r.glass.x * 0.5 + r.wall.z) || on.y < r.glass.z - 0.05 || on.y > r.glass.z + r.glass.y + 0.05) { return vec3<f32>(0.0); }
+    // The reveals on both sides of the glass hold some of it back.
+    let inner = select(p.z > 0.0, smoothstep(0.012, -0.012, opening(r, p + s * (p.z / -s.z))), 1.0);
+    let beyond = on + s * (0.22 / -s.z);
+    let m = middle(r, on.x);
+    let outer = smoothstep(0.02, -0.02, arch(vec2<f32>(beyond.x - m.x, beyond.y - r.glass.z), r.glass.x + 0.03, r.glass.y + 0.03));
+    if (inner * outer <= 0.0) { return vec3<f32>(0.0); }
+    let wide = t * r.sun.w * 0.5 + 0.0015;
+    let level = log2(max(1.0, wide * r.glass.w * 1.6 / sqrt(many as f32)));
+    var sum = vec3<f32>(0.0);
+    for (var i: i32 = 0; i < many; i += 1) {
+        let a = i as f32 * 2.399963 + turn; let q = wide * sqrt((i as f32 + 0.5) / many as f32);
+        // The disc, thrown slantwise on the window.
+        let w = on.xy + vec2<f32>(cos(a) * q / max(0.25, -s.z), sin(a) * q);
+        if (p.z > 0.0 && r.more.w > 0.5 && boxes(r, things, p, normalize(vec3<f32>(w.x, w.y, on.z) - p), t).which >= 0) { continue; }
+        // The iron bars, as wide as the blur of one of these looks at least.
+        var bar = 1.0;
+        if (r.more.y > 0.0) { let soft = wide / sqrt(many as f32); let b = r.more.y * 0.5 - abs(fract((w.y - r.glass.z) / r.more.y) - 0.5) * r.more.y; bar = 1.0 - min(1.0, 0.008 / (0.008 + soft)) * (1.0 - smoothstep(0.004, 0.012 + soft, b)); }
+        sum += look(cast, levels, r, stride, w, level).xyz * bar;
+    }
+    return r.sunlight.xyz * sum * (inner * outer / many as f32);
+}
+
+// The window as a lamp: the sky's light through its colours, falling on p with normal n; gathered from a coarse picture of it.
+fn skied(r: Room, lamp: read_store<vec4<f32>, 1>, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    var sum = vec3<f32>(0.0);
+    let nx = r.grid.z as i32; let step = r.glass.x + r.wall.z * 2.0; let lights = r.size.w as i32;
+    for (var k: i32 = 0; k < lights; k += 1) { for (var i: i32 = 0; i < nx; i += 1) {
+        let row = i / 3; let col = i % 3; let rows = nx / 3;
+        let c = lamp[k * nx + i];
+        let q = vec3<f32>((k as f32 - (r.size.w - 1.0) * 0.5) * step + ((col as f32 + 0.5) / 3.0 - 0.5) * r.glass.x, r.glass.z + (row as f32 + 0.5) / rows as f32 * r.glass.y, -r.wall.x);
+        let d = q - p; let l2 = max(dot(d, d), 0.02); let u = d / sqrt(l2);
+        let area = r.glass.x / 3.0 * r.glass.y / rows as f32;
+        // Through the wall's thickness only so far aside.
+        let aside = smoothstep(1.0, 0.45, abs(u.x) / max(-u.z, 0.01) * r.wall.x / (r.glass.x * 0.5 + r.wall.y));
+        sum += c.xyz * (max(dot(u, n), 0.0) * max(-u.z, 0.0) * area / (3.14159 * l2 + area) * select(p.z < 0.0, 1.0, aside));
+    } }
+    return sum;
+}
+
+struct Hit { t: f32, n: vec3<f32>, kind: i32 }      // 0 floor, 1 the window's wall, 2 a side wall, 3 the back, 4 the vault, 5 the reveal, 6 glass
+
+fn meet(r: Room, o: vec3<f32>, d: vec3<f32>) -> Hit {
+    var h: Hit; h.t = 1e9; h.n = vec3<f32>(0.0, 1.0, 0.0); h.kind = 0;
+    if (d.y < 0.0) { h.t = -o.y / d.y; }
+    if (d.y > 0.0) { let t = (r.size.y - o.y) / d.y; if (t < h.t) { h.t = t; h.n = vec3<f32>(0.0, -1.0, 0.0); h.kind = 4; } }
+    if (abs(d.x) > 1e-6) { let t = (sign(d.x) * r.size.x - o.x) / d.x; if (t < h.t) { h.t = t; h.n = vec3<f32>(-sign(d.x), 0.0, 0.0); h.kind = 2; } }
+    if (d.z > 0.0) { let t = (r.size.z - o.z) / d.z; if (t < h.t) { h.t = t; h.n = vec3<f32>(0.0, 0.0, -1.0); h.kind = 3; } }
+    if (d.z < 0.0) {
+        let t = -o.z / d.z;
+        if (t < h.t) {
+            h.t = t; h.n = vec3<f32>(0.0, 0.0, 1.0); h.kind = 1;
+            let p = o + d * t;
+            if (opening(r, p) < 0.0) {
+                let deep = r.wall.x / -d.z;
+                let at = middle(r, p.x).y;
+                let g = p + d * deep;
+                if (opening(r, g) < 0.0 && middle(r, g.x).y == at) { h.t = t + deep; h.kind = 6; return h; }
+                var a = 0.0; var b = deep;
+                for (var i: i32 = 0; i < 22; i += 1) { let c = (a + b) * 0.5; if (opening(r, p + d * c) < 0.0) { a = c; } else { b = c; } }
+                let q = p + d * a; let e = 0.002;
+                h.t = t + a; h.kind = 5;
+                h.n = -normalize(vec3<f32>(opening(r, q + vec3<f32>(e, 0.0, 0.0)) - opening(r, q - vec3<f32>(e, 0.0, 0.0)), opening(r, q + vec3<f32>(0.0, e, 0.0)) - opening(r, q - vec3<f32>(0.0, e, 0.0)), opening(r, q + vec3<f32>(0.0, 0.0, e)) - opening(r, q - vec3<f32>(0.0, 0.0, e))));
+            }
+        }
+    }
+    return h;
+}
+
+struct Stone { colour: vec3<f32>, rise: vec2<f32>, polish: f32 }
+
+// Worked stone at q (m) on a surface: slabs or blocks with their joints, each of its own bed, worn. `rise` tips the normal.
+fn worked(q: vec2<f32>, block: vec2<f32>, joint: f32, worn: f32, salt: f32) -> Stone {
+    let row = floor(q.y / block.y); let far = row * 0.5 + hash2(vec2<f32>(row, salt)) * 0.6;
+    let col = floor(q.x / block.x + far); let id = vec2<f32>(col, row) + salt;
+    let f = vec2<f32>(fract(q.x / block.x + far) * block.x, fract(q.y / block.y) * block.y);
+    let edge = min(min(f.x, block.x - f.x), min(f.y, block.y - f.y)) + (fbm2(q * 21.0, 3) - 0.5) * 0.014;
+    let gap = 1.0 - smoothstep(joint * 0.4, joint * 1.5, edge);
+    let tone = hash2(id * 1.37 + 0.5); let warm = hash2(id * 2.11 + 4.0);
+    let bed = fbm2(q * vec2<f32>(3.0, 9.0) + id * 7.0, 4); let pit = fbm2(q * 42.0, 3);
+    var s: Stone;
+    s.colour = mix(vec3<f32>(0.86, 0.82, 0.74), vec3<f32>(1.06, 0.98, 0.84), warm) * (0.72 + 0.42 * tone) * (0.80 + 0.40 * bed) * (0.88 + 0.24 * pit) * (1.0 - 0.62 * gap);
+    let e = 0.004;
+    let bump = vec2<f32>(fbm2((q + vec2<f32>(e, 0.0)) * 26.0, 4) - fbm2((q - vec2<f32>(e, 0.0)) * 26.0, 4), fbm2((q + vec2<f32>(0.0, e)) * 26.0, 4) - fbm2((q - vec2<f32>(0.0, e)) * 26.0, 4)) * 0.16;
+    let dish = vec2<f32>(f.x / block.x - 0.5, f.y / block.y - 0.5) * worn * (1.0 + tone);
+    s.rise = bump + dish + (vec2<f32>(hash2(id + 8.0), hash2(id + 9.0)) - 0.5) * 0.03 * worn * 8.0;
+    s.polish = clamp((1.0 - gap) * (0.5 + 0.8 * (bed - 0.3)), 0.0, 1.0);
+    return s;
+}
+
+// The five faces of the room as patches: floor, window's wall, two sides, back. Vault too, as the sixth.
+fn patch_at(r: Room, i: i32) -> vec4<f32> {     // xyz; w: its area
+    let n = r.grid.x as i32; let face = i / (n * n); let c = i % (n * n);
+    let u = ((c % n) as f32 + 0.5) / n as f32; let v = ((c / n) as f32 + 0.5) / n as f32; let nn = n as f32 * n as f32;
+    let w = r.size.x * 2.0; let h = r.size.y; let d = r.size.z;
+    if (face == 0) { return vec4<f32>((u - 0.5) * w, 0.0, v * d, w * d / nn); }
+    if (face == 1) { return vec4<f32>((u - 0.5) * w, v * h, 0.0, w * h / nn); }
+    if (face == 2) { return vec4<f32>(-r.size.x, v * h, u * d, h * d / nn); }
+    if (face == 3) { return vec4<f32>(r.size.x, v * h, u * d, h * d / nn); }
+    if (face == 4) { return vec4<f32>((u - 0.5) * w, v * h, d, w * h / nn); }
+    return vec4<f32>((u - 0.5) * w, h, v * d, w * d / nn);
+}
+fn facing(face: i32) -> vec3<f32> {
+    if (face == 0) { return vec3<f32>(0.0, 1.0, 0.0); }
+    if (face == 1) { return vec3<f32>(0.0, 0.0, 1.0); }
+    if (face == 2) { return vec3<f32>(1.0, 0.0, 0.0); }
+    if (face == 3) { return vec3<f32>(-1.0, 0.0, 0.0); }
+    if (face == 4) { return vec3<f32>(0.0, 0.0, -1.0); }
+    return vec3<f32>(0.0, -1.0, 0.0);
+}
+
+// How much of the light a face gives back.
+fn gives(r: Room, face: i32) -> vec3<f32> { return min(r.stone.xyz * select(face == 0 || r.wall.w < 0.5, 0.85, 1.28), vec3<f32>(0.86)); }
+
+// The window's coarse picture lit by the sky behind it.
+@kernel @grid(2)
+fn k_lamp(g: grid<2>, r: Room, lamp: write_store<vec4<f32>, 1>, through: read_store<vec4<f32>, 1>, levels: read_store<vec4<i32>, 1>, stride: i32) {
+    let k = g.y(); let i = g.x(); let nx = r.grid.z as i32; let rows = nx / 3;
+    let x = (k as f32 - (r.size.w - 1.0) * 0.5) * (r.glass.x + r.wall.z * 2.0) + (((i % 3) as f32 + 0.5) / 3.0 - 0.5) * r.glass.x;
+    let y = r.glass.z + ((i / 3) as f32 + 0.5) / rows as f32 * r.glass.y;
+    let t = look(through, levels, r, stride, vec2<f32>(x, y), log2(r.glass.x * r.glass.w / 3.0));
+    // Light from high up comes down to the floor, light off the grass goes up: the middle of both.
+    let sky = r.zenith.xyz * 0.55 + r.rim.xyz * 0.45 + r.sunlight.xyz * (0.05 * smoothstep(0.0, -0.4, r.sun.z) * max(r.sun.y, 0.0));
+    lamp[k * nx + i] = vec4<f32>(t.xyz * sky * 3.14159, 1.0);
+}
+
+// What each patch gets from sun and sky, and then from the others.
+@kernel @grid(1)
+fn k_first(g: grid<1>, r: Room, light: write_store<vec4<f32>, 1>, cast: read_store<vec4<f32>, 1>, lamp: read_store<vec4<f32>, 1>, levels: read_store<vec4<i32>, 1>, things: read_store<vec4<f32>, 1>, stride: i32) {
+    let i = g.x(); let n = r.grid.x as i32; let face = i / (n * n); let p = patch_at(r, i); let to = facing(face);
+    var s = vec3<f32>(0.0);
+    let du = sqrt(p.w) * 0.5;
+    if (face != 1) {
+        for (var k: i32 = 0; k < 16; k += 1) {
+            let o = (vec2<f32>((k % 4) as f32, (k / 4) as f32) - 1.5) * 0.5 * du;
+            var q = p.xyz;
+            if (face == 0 || face == 5) { q += vec3<f32>(o.x, 0.0, o.y); } else if (face == 4) { q += vec3<f32>(o.x, o.y, 0.0); } else { q += vec3<f32>(0.0, o.y, o.x); }
+            s += sunned(r, cast, levels, things, stride, q, 6, 0.0) * (max(dot(to, r.sun.xyz), 0.0) / 16.0);
+        }
+        s += skied(r, lamp, p.xyz + to * 0.01, to);
+    }
+    light[i] = vec4<f32>(s, p.w);
+}
+@kernel @grid(1)
+fn k_bounce(g: grid<1>, r: Room, out: write_store<vec4<f32>, 1>, first: read_store<vec4<f32>, 1>, before: read_store<vec4<f32>, 1>) {
+    let i = g.x(); let n = r.grid.x as i32; let all = n * n * 6; let face = i / (n * n); let p = patch_at(r, i); let to = facing(face);
+    var s = vec3<f32>(0.0);
+    for (var k: i32 = 0; k < all; k += 1) {
+        let other = k / (n * n);
+        if (other == face) { continue; }
+        let q = patch_at(r, k); let d = q.xyz - p.xyz; let l2 = dot(d, d); let u = d / sqrt(max(l2, 1e-4));
+        s += before[k].xyz * gives(r, other) * (max(dot(u, to), 0.0) * max(-dot(u, facing(other)), 0.0) * q.w / (3.14159 * l2 + q.w));
+    }
+    out[i] = vec4<f32>(first[i].xyz + s, p.w);
+}
+
+// The light the room's stone sends to p.
+fn given_back(r: Room, light: read_store<vec4<f32>, 1>, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let m = r.grid.x as i32; let all = m * m * 6;
+    var s = vec3<f32>(0.0);
+    for (var k: i32 = 0; k < all; k += 1) {
+        let q = patch_at(r, k); let d = q.xyz - p; let l2 = dot(d, d) + 1e-4; let u = d / sqrt(l2);
+        s += light[k].xyz * gives(r, k / (m * m)) * (max(dot(u, n), 0.0) * max(-dot(u, facing(k / (m * m))), 0.0) * q.w / (3.14159 * l2 + q.w * 1.5));
+    }
+    // From elsewhere in the building: warm with its stone, more from behind and from above.
+    return s + vec3<f32>(1.10, 1.0, 0.86) * (r.stone.w * 3.14159 * (0.75 + 0.25 * n.z + 0.2 * n.y));
+}
+
+@kernel @grid(2)
+fn k_see(g: grid<2>, r: Room, out: write_store<vec4<f32>, 1>, through: read_store<vec4<f32>, 1>, form: read_store<vec4<f32>, 1>, cast: read_store<vec4<f32>, 1>, levels: read_store<vec4<i32>, 1>,
+         lamp: read_store<vec4<f32>, 1>, light: read_store<vec4<f32>, 1>, things: read_store<vec4<f32>, 1>, stride: i32, flat_stride: i32, width: i32, height: i32, top: i32) {
+    let x = g.x(); let y = g.y() + top;
+    let many = max(1, r.grid.w as i32);
+    var sum = vec3<f32>(0.0);
+    for (var s: i32 = 0; s < many; s += 1) {
+        let j = fract(vec2<f32>(0.7548777, 0.5698403) * (s as f32 + 0.5) + 0.25);
+        let rnd = hash2(vec2<f32>(x as f32 + s as f32 * 17.0 + fract(r.more.x * 0.618) * 531.0, y as f32 + s as f32 * 5.0));
+        let v = vec2<f32>((x as f32 + j.x) * 2.0 - width as f32, height as f32 - (y as f32 + j.y) * 2.0) / height as f32 * r.eye.w;
+        let d = normalize(r.ahead.xyz + r.right.xyz * v.x + r.up.xyz * v.y);
+        let o = r.eye.xyz;
+        var h = meet(r, o, d);
+        let thing = boxes(r, things, o, d, h.t); if (thing.which >= 0) { h.t = thing.t; h.n = thing.n; h.kind = 7; }
+        let p = o + d * h.t;
+        let px = h.t * 2.0 * r.eye.w / height as f32;
+        var c = vec3<f32>(0.0);
+        if (h.kind == 6) {
+            let m = middle(r, p.x); let u = vec2<f32>(p.x - m.x + r.glass.x * 0.5, r.glass.z + r.glass.y - p.y) * r.glass.w;
+            let level = max(0.0, log2(px * r.glass.w / -d.z));
+            let t = look(through, levels, r, stride, p.xy, level);
+            let w = levels[0].y; let high = levels[0].z;
+            let f = smooth_at(form, (m.y as i32) * flat_stride, w, high, u);
+            // The faces of the glass turn the ray; what it scatters shows the whole sky at once.
+            let bent = normalize(d + vec3<f32>(-f.x, f.y, 0.0) * 0.05 * (1.0 - min(f.z, 1.0)));
+            let seen = outside(r, bent, 0.02);
+            let all = (r.zenith.xyz * 0.6 + r.rim.xyz * 0.3) + r.sunlight.xyz * 0.16 * smoothstep(-0.02, 0.1, r.sun.y) * max(-r.sun.z, 0.0) * (0.4 + 0.6 * pow(max(dot(d, r.sun.xyz), 0.0), 6.0));
+            // Trees and hedge stand before the lower window but some way off, softened: the glass is to be looked at, not through.
+            var bar = 1.0;
+            if (r.more.y > 0.0) { let b = abs(fract((p.y - r.glass.z) / r.more.y) - 0.5) * r.more.y; bar = 1.0 - 0.985 * smoothstep(r.more.y * 0.5 - 0.0085 - px, r.more.y * 0.5 - 0.0065, b); }
+            c = t.xyz * mix(seen, all, clamp(0.10 + t.w * 0.95, 0.0, 1.0)) * bar;
+            // Lead, seen by the light of the room and by what creeps round its edges.
+            let n = normalize(vec3<f32>(f.x, -f.y, 1.0));
+            let room = given_back(r, light, vec3<f32>(p.x, p.y, 0.02), n);
+            c += room * vec3<f32>(0.20, 0.21, 0.23) * clamp(f.z, 0.0, 1.0);
+        } else {
+            var n = h.n; var k: Stone; var q = p.xy; var t1 = vec3<f32>(1.0, 0.0, 0.0); var t2 = vec3<f32>(0.0, 1.0, 0.0);
+            if (h.kind == 0 || h.kind == 4) { q = p.xz; t2 = vec3<f32>(0.0, 0.0, 1.0); }
+            if (h.kind == 2) { q = p.zy; t1 = vec3<f32>(0.0, 0.0, 1.0); }
+            if (h.kind == 5) { q = vec2<f32>(p.z * 1.7 + p.x * 0.3, p.y); t1 = vec3<f32>(0.0, 0.0, 1.0); }
+            if (h.kind == 0) { k = worked(q, vec2<f32>(0.92, 0.61), 0.006, 0.045, 3.0); }
+            else if (h.kind == 5) { k = worked(q, vec2<f32>(3.0, 0.36), 0.0035, 0.0, 11.0); }
+            else if (h.kind == 7) {
+                // Oak: grain along the longest way of the board.
+                let lo = things[thing.which * 2].xyz; let size = things[thing.which * 2 + 1].xyz - lo; let at = p - lo;
+                if (size.x >= size.y && size.x >= size.z) { q = vec2<f32>(at.x, at.y + at.z); t1 = vec3<f32>(1.0, 0.0, 0.0); t2 = select(abs(h.n.y) > 0.5, vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 1.0, 0.0)); }
+                else if (size.y >= size.z) { q = vec2<f32>(at.y, at.x + at.z); t1 = vec3<f32>(0.0, 1.0, 0.0); t2 = select(abs(h.n.x) > 0.5, vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0)); }
+                else { q = vec2<f32>(at.z, at.y + at.x); t1 = vec3<f32>(0.0, 0.0, 1.0); t2 = select(abs(h.n.y) > 0.5, vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0)); }
+                q += thing.which as f32 * 3.7;
+                let ring = fbm2(vec2<f32>(q.x * 0.9, q.y * 16.0) + fbm2(q * vec2<f32>(0.8, 3.0), 3) * 3.0, 3); let pore = fbm2(vec2<f32>(q.x * 7.0, q.y * 260.0), 2);
+                k.colour = mix(vec3<f32>(0.30, 0.17, 0.085), vec3<f32>(0.56, 0.35, 0.18), smoothstep(0.25, 0.75, ring)) * (0.75 + 0.45 * pore);
+                k.rise = vec2<f32>(0.0, (pore - 0.5) * 0.10); k.polish = 0.6;
+            }
+            else {
+                k = worked(q, vec2<f32>(0.62, 0.31), 0.005, 0.02, 20.0 + h.kind as f32);
+                if (r.wall.w > 0.5) {
+                    // Limewash over rough plaster, brushed on; dressed stone shows about the openings.
+                    var lime = 1.0;
+                    if (h.kind == 1) { let row = floor(q.y / 0.31); lime = smoothstep(-0.004, 0.004, opening(r, vec3<f32>(p.x, p.y, 0.0)) - 0.17 - 0.12 * fract(row * 0.5) * 2.0 * select(q.y < r.glass.z + r.glass.y - r.glass.x * 0.87, 1.0, 0.0) + (fbm2(q * 14.0, 2) - 0.5) * 0.02); }
+                    let e = 0.012; let hand = fbm2(q * 2.3, 4);
+                    let slope = vec2<f32>(fbm2((q + vec2<f32>(e, 0.0)) * 5.0, 5) - fbm2((q - vec2<f32>(e, 0.0)) * 5.0, 5), fbm2((q + vec2<f32>(0.0, e)) * 5.0, 5) - fbm2((q - vec2<f32>(0.0, e)) * 5.0, 5));
+                    let brush = fbm2(vec2<f32>(q.x * 3.0 + hand * 4.0, q.y * 26.0), 2);
+                    k.colour = mix(k.colour, vec3<f32>(1.28, 1.27, 1.25) * (0.86 + 0.14 * hand + 0.10 * brush), lime);
+                    k.rise = mix(k.rise, slope * 0.55, lime);
+                }
+            }
+            let fade = clamp(0.012 / px, 0.0, 1.0);
+            n = normalize(n - (t1 * k.rise.x + t2 * k.rise.y) * fade);
+            let a = p + h.n * 0.004;
+            let sun = sunned(r, cast, levels, things, stride, a, 14, rnd * 6.2832);
+            // What stands near keeps off some of the light that comes from all sides.
+            var open = 1.0;
+            if (r.more.w > 0.5) {
+                var shut = 0.0; let b1 = normalize(cross(h.n, select(abs(h.n.y) > 0.9, vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0)))); let b2 = cross(h.n, b1);
+                for (var i: i32 = 0; i < 8; i += 1) { let w = (i as f32 + rnd) / 8.0; let z = fract(i as f32 * 0.618034 + rnd * 7.31) * 6.2832; let f = normalize(b1 * (cos(z) * sqrt(w)) + b2 * (sin(z) * sqrt(w)) + h.n * sqrt(1.0 - w)); let b = boxes(r, things, a, f, 1.6); if (b.which >= 0) { shut += 1.0 - 0.5 * b.t / 1.6; } }
+                open = 1.0 - shut / 8.0;
+            }
+            var e = sun * max(dot(n, r.sun.xyz), 0.0) + (skied(r, lamp, a, n) + given_back(r, light, a, n)) * open;
+            // Corners get less.
+            let corner = (1.0 - 0.45 * exp(-(r.size.x - abs(p.x)) * 5.0)) * (1.0 - 0.45 * exp(-max(p.z, 0.0) * 5.0) * select(h.kind == 0, 0.0, 1.0)) * (1.0 - 0.4 * exp(-p.y * 5.0) * select(h.kind == 0, 1.0, 0.0));
+            c = e * select(h.kind == 7, k.colour, r.stone.xyz * k.colour * corner) / 3.14159;
+            // Floors worn smooth give the window back a little, at a low look most.
+            if (h.kind == 0) {
+                let b = reflect(d, normalize(vec3<f32>(0.0, 1.0, 0.0) - (t1 * k.rise.x + t2 * k.rise.y) * 0.35 * fade));
+                let f = 0.04 + 0.96 * pow(1.0 - max(dot(-d, n), 0.0), 5.0);
+                if (b.z < 0.0) { let on = a + b * ((a.z + r.wall.x) / -b.z); if (opening(r, a + b * (a.z / -b.z)) < 0.0) { let t = look(through, levels, r, stride, on.xy, 4.5); c += t.xyz * (r.zenith.xyz * 0.5 + r.rim.xyz * 0.5) * f * 0.45 * k.polish; } }
+            }
+        }
+        // Dust in the air between, lit where the sun crosses it.
+        if (r.sunlight.w > 0.0 && r.sun.y > 0.0) {
+            // Only where the window's light can be: its height and its breadth, followed back along the sun's way, are planes.
+            var near = 0.0; var far = min(h.t, 20.0); let way = r.sun.xyz / max(-r.sun.z, 0.02);
+            let y0 = o.y + way.y * (o.z + r.wall.x); let y1 = d.y + way.y * d.z; let x0 = o.x + way.x * (o.z + r.wall.x); let x1 = d.x + way.x * d.z;
+            let half = r.size.w * (r.glass.x * 0.5 + r.wall.z);
+            let a0 = (r.glass.z - y0) / select(abs(y1) < 1e-5, 1e-5, y1); let a1 = (r.glass.z + r.glass.y - y0) / select(abs(y1) < 1e-5, 1e-5, y1);
+            let b0 = (-half - x0) / select(abs(x1) < 1e-5, 1e-5, x1); let b1 = (half - x0) / select(abs(x1) < 1e-5, 1e-5, x1);
+            near = max(near, max(min(a0, a1), min(b0, b1))); far = min(far, min(max(a0, a1), max(b0, b1)));
+            if (far > near) {
+                var dust = vec3<f32>(0.0); let steps = 20;
+                for (var i: i32 = 0; i < steps; i += 1) { let t = near + (far - near) * (i as f32 + fract(rnd + s as f32 / many as f32)) / steps as f32; let q = o + d * t; if (q.z > 0.0) { dust += sunned(r, cast, levels, things, stride, q, 1, 0.0); } }
+                let to = dot(d, r.sun.xyz); let phase = 0.0796 * (1.0 - 0.42) / pow(1.42 - 1.296 * to + 0.0001, 1.5) + 0.03;
+                c += dust * ((far - near) / steps as f32 * r.sunlight.w * phase);
+            }
+        }
+        sum += c;
+    }
+    out[y * width + x] = vec4<f32>(sum / many as f32, 1.0);
+}
+
+@kernel @grid(1)
+fn k_join(g: grid<1>, out: write_store<vec4<f32>, 1>, one: read_store<vec4<f32>, 1>, base: i32) { out[base + g.x()] = one[g.x()]; }
+
+// Half the size, blurred, for the glow of what is bright.
+@kernel @grid(2)
+fn k_down(g: grid<2>, out: write_store<vec4<f32>, 1>, big: read_store<vec4<f32>, 1>, width: i32, height: i32, half: i32, first: i32) {
+    var s = vec4<f32>(0.0); var n = 0.0;
+    for (var j: i32 = -1; j < 3; j += 1) { for (var i: i32 = -1; i < 3; i += 1) {
+        let x = clamp(g.x() * 2 + i, 0, width - 1); let y = clamp(g.y() * 2 + j, 0, height - 1);
+        let w = select(i == -1 || i == 2, 1.0, 3.0) * select(j == -1 || j == 2, 1.0, 3.0);
+        var c = big[y * width + x]; if (first == 1) { c = min(c, vec4<f32>(60.0)); }
+        s += c * w; n += w;
+    } }
+    out[g.y() * half + g.x()] = s / n;
+}
+@kernel @grid(2)
+fn k_up(g: grid<2>, out: rw_store<vec4<f32>, 1>, small: read_store<vec4<f32>, 1>, width: i32, sw: i32, sh: i32, share: f32) {
+    let q = (vec2<f32>(g.x() as f32, g.y() as f32) + 0.5) * 0.5;
+    let i = floor(q - 0.5); let f = q - 0.5 - i;
+    let x0 = clamp(i.x as i32, 0, sw - 1); let x1 = clamp(i.x as i32 + 1, 0, sw - 1); let y0 = clamp(i.y as i32, 0, sh - 1); let y1 = clamp(i.y as i32 + 1, 0, sh - 1);
+    let s = mix(mix(small[y0 * sw + x0], small[y0 * sw + x1], f.x), mix(small[y1 * sw + x0], small[y1 * sw + x1], f.x), f.y);
+    let at = g.y() * width + g.x();
+    out[at] = mix(out[at], s, share);
+}
+
+// To a picture: exposure, a shoulder that keeps the colour of bright glass, sRGB.
+@kernel @grid(2)
+fn k_print(g: grid<2>, out: write_store<u32, 1>, film: read_store<vec4<f32>, 1>, width: i32, height: i32, open: f32, corner: f32, turn: f32) {
+    let at = g.y() * width + g.x();
+    let v = vec2<f32>(g.x() as f32 / width as f32 - 0.5, g.y() as f32 / height as f32 - 0.5);
+    var c = max(film[at].xyz, vec3<f32>(0.0)) * (open * (1.0 - corner * dot(v, v) * 1.6));
+    let most = max(c.x, max(c.y, c.z)) + 1e-6;
+    // By its brightest part, so that a red stays red; what is far over goes to white by and by.
+    let kept = most * (1.0 + most / 16.0) / (1.0 + most * 0.92);
+    let each = c * (1.0 + c / 16.0) / (1.0 + c * 0.92);
+    c = mix(c / most * kept, each, 0.35);
+    c = select(c < vec3<f32>(0.0031308), c * 12.92, 1.055 * pow(max(c, vec3<f32>(1e-6)), vec3<f32>(1.0 / 2.4)) - 0.055);
+    let grain = (hash2(vec2<f32>(g.x() as f32 + turn * 7.0, g.y() as f32 + turn * 3.0)) - 0.5) / 255.0 * 1.6;
+    let b = clamp((c + grain) * 255.0 + 0.5, vec3<f32>(0.0), vec3<f32>(255.0));
+    out[at] = (b.x as u32) | ((b.y as u32) << 8u) | ((b.z as u32) << 16u) | 0xff000000u;
+}
