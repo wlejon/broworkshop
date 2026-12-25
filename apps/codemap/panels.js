@@ -26,7 +26,7 @@ export class Panels {
 
     /** Asks for what a panel shows and shows it, unless something else was asked for it meanwhile. */
     async fill(name, ask, make) {
-        const mine = this.asked[name] = {}, el = this.el[name], slow = setTimeout(() => { if (this.asked[name] === mine) clear(el).append(h('div.facts', null, 'Being worked out ...')); }, SLOW);
+        const mine = this.asked[name] = {}, el = this.el[name], slow = setTimeout(() => { if (this.asked[name] === mine) clear(el).append(h('div.facts', null, 'Working…')); }, SLOW);
         try {
             const got = await ask();
             if (this.asked[name] === mine) this.put(name, make(got));
@@ -86,10 +86,10 @@ export class Panels {
         const { git: g, place, thing: s } = n, out = [h('h2', null, n.title)];
         if (place) out.push(row(`${place.file}:${place.line}`, { onclick: this.opens(place.file, place.line), data: { place: '1' } }));
         out.push(h('div.facts', null, [n.what, n.lines ? count(n.lines, 'line') : '', n.files > 1 ? count(n.files, 'file') : ''].filter(Boolean).join(', ')));
-        if (g) out.push(h('div.facts', { title: g.subject }, `${g.own ? 'The file: ' : ''}${count(g.count, 'commit')}, the last ${ago(g.last, g.now)} by ${g.author}: ${g.subject}`));
+        if (g) out.push(h('div.facts', { title: g.subject }, `${g.own ? 'The file: ' : ''}${count(g.count, 'commit')}, the last ${ago(g.last, g.now)} by ${g.author}`));
         if (!s) { if (n.folder) out.push(h('div.acts', null, this.explaining(n.folder, 'Explain this folder'))); return out; }
         const act = (label, title, view) => h('button.small', { title, onclick: this.goes(view) }, label);
-        out.push(h('div.acts', null, act('Round it', 'What it uses and what uses it (double click)', round({ kind: s.picture }, s.id)), s.picture !== 'classes' && s.picture !== 'tables' ? act('What uses it', 'All that leads here, step by step', round({ kind: s.picture }, s.id, { depth: 3, way: 'in' })) : null, act('A change touches', 'All that could notice a change to it', { kind: 'touch', of: s.id, picture: s.picture }), s.file ? act('Its file', 'The file among the others', round({ kind: 'modules' }, s.file)) : null, s.built ? act('Its files', 'What it is built from (double click)', s.built) : null, s.explained ? this.explaining(s.id) : null));
+        out.push(h('div.acts', null, act('Neighbours', 'What it uses and what uses it (double click)', round({ kind: s.picture }, s.id)), s.picture !== 'classes' && s.picture !== 'tables' ? act('All users', 'All that leads here, step by step', round({ kind: s.picture }, s.id, { depth: 3, way: 'in' })) : null, act('What a change affects', 'All that could notice a change to it', { kind: 'touch', of: s.id, picture: s.picture }), s.file ? act('Show its file', 'The file among the others', round({ kind: 'modules' }, s.file)) : null, s.built ? act('Its files', 'What it is built from (double click)', s.built) : null, s.explained ? this.explaining(s.id) : null));
         out.push(list('Used by', n.uses, (l) => this.joined(l, s.picture)), list('Uses', n.needs, (l) => this.joined(l, s.picture)), list('In it', n.holds, (q) => row(q.name, { sub: q.kind, side: `:${q.line}`, onclick: this.opens(q.file, q.line) })));
         out.push(list('Changed with it', n.together, (t) => row(nameOf(t.path), { sub: t.path, side: `${t.both} of ${t.of}`, title: `In ${t.both} of the ${t.of} commits that changed it`, onclick: t.here ? this.opens(t.path) : null })));
         return out;
@@ -131,10 +131,11 @@ export class Panels {
         const { app } = this, { history, comparison: c } = app;
         if (!app.desk) { this.put('versions', []); return null; }
         const refs = history ? history.refs : [], recent = history ? history.recent : [];
-        const pick = h('select#version', { 'aria-label': 'A version' }, h('option', { value: '' }, history ? 'Compare with ...' : 'No versions in git'), refs.map((r) => h('option', { value: r }, r)), recent.map((k) => h('option', { value: k.hash }, `${k.hash.slice(0, 7)} ${ago(k.time)}: ${k.subject.slice(0, 60)}`)));
+        const pick = h('select#version', { 'aria-label': 'A version' }, h('option', { value: '' }, history ? 'Compare with…' : 'No versions in git'), refs.map((r) => h('option', { value: r }, r)), recent.map((k) => h('option', { value: k.hash }, `${k.hash.slice(0, 7)} ${ago(k.time)}: ${k.subject.slice(0, 60)}`)));
         pick.value = c && (refs.includes(c.with) || recent.some((k) => k.hash === c.with)) ? c.with : '';
         pick.addEventListener('change', () => { if (pick.value) app.act(() => app.compareWith(pick.value)); });
-        const out = [pick, h('div.acts', null, h('button.small#version-folder', { onclick: () => app.act(() => app.askCompare()) }, 'Another folder ...'), history ? h('button.small#version-impact', { title: 'What is not committed yet, or the commit chosen above: what it touches, and which tests to run first', onclick: () => app.act(() => app.impactOf(pick.value)) }, 'What it touches') : null, c ? h('button.small', { onclick: this.goes({ kind: 'compare', with: c.with }) }, 'Show both') : null)];
+        const out = [pick, h('div.acts', null, h('button.small#version-folder', { onclick: () => app.act(() => app.askCompare()) }, 'Another folder…'), history ? h('button.small#version-impact', { title: 'What is not committed yet, or the commit chosen above: what it touches, and which tests to run first', onclick: () => app.act(() => app.impactOf(pick.value)) }, pick.value ? 'What it affects' : 'What is not committed') : null, c ? h('button.small', { onclick: this.goes({ kind: 'compare', with: c.with }) }, 'Show both') : null)];
+        if (!c) out.push(list('Commits', recent, (k) => row(k.subject, { sub: `${ago(k.time)}, ${k.hash.slice(0, 7)}`, onclick: () => app.act(() => app.compareWith(k.hash)) })));
         if (c) {
             const differs = (p) => () => app.act(() => app.differs(p)), file = (tone) => (p) => row(nameOf(p), { sub: p, tone, onclick: differs(p) }), thing = (tone, with2 = '') => (s) => row(s.name, { sub: `${s.file}:${s.line}`, tone, onclick: () => app.act(() => app.code(s.file, s.line, with2)) });
             const parts = [

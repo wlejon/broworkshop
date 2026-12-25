@@ -37,7 +37,7 @@ el.note.querySelector('button').onclick = () => note('');
 async function attempt(fn) {
     try { return await fn(); } catch (e) {
         // One thing given up for another needs no words of its own.
-        if (e.given) { app.status.ok('Stopped'); return undefined; }
+        if (e.given) { app.status.ok(e.byHand ? 'Stopped' : ''); return undefined; }
         note(say.cap(String(e.message || e).replace(/^(?:strength|building|bro\.cad): /, '')), true);
         app.status.error(''); show(); facts();
         return undefined;
@@ -96,7 +96,7 @@ function busy() {
     clearInterval(clock);
     if (!last) clock = setInterval(() => { some.textContent = `${Math.round((performance.now() - from) / 1000)} s`; }, 1000);
 }
-el.working.querySelector('button').onclick = () => desk.giveUp();
+el.working.querySelector('button').onclick = () => desk.giveUp(true);
 
 /** Turns to 'part', 'stress', 'movement', 'ring' or 'buckle'; what is not known yet is looked for first. */
 function turn(mode) {

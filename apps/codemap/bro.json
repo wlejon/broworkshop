@@ -2,7 +2,7 @@
   "title": "Codemap",
   "id": "codemap",
   "name": "Codemap",
-  "description": "A folder of code as pictures one walks into: modules, classes, calls, targets, tables, states, and what a change would touch",
+  "description": "See how a folder of code fits together, and what uses what",
   "width": 1440,
   "height": 900,
   "minWidth": 820,

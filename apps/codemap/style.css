@@ -1,29 +1,29 @@
 /* Codemap: the picture in the middle, what is chosen at its left, its code at its right. */
 
-/* Beside a picture whose names are as large as a page's text, small letters look lost. */
-body { --k-size: 14px; }
-.k-header h1 { font-size: 18px; }
-.k-header { align-items: center; padding: 10px var(--k-pad); }
+[hidden] { display: none !important; }
+#file { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+#file b { font-size: 15px; font-weight: 600; }
 button.small { font-size: 13px; padding: 3px 10px; }
-#kinds > button { font-size: 14px; padding: 5px 12px; }
-#where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }
 #kinds { display: flex; gap: 2px; }
-#kinds:empty { display: none; }
-#saves { display: flex; gap: 4px; }
+#kinds > button { padding: 5px 11px; background: none; border-color: transparent; color: var(--k-muted); }
+#kinds > button:hover { color: var(--k-text); }
+#kinds > button.active { background: var(--k-btn); color: var(--k-text); }
+/* Nothing to look at yet: only what opens a folder. */
+.none #kinds, .none #search, .none #look, .none #save, .none .k-side { display: none; }
 
-#search { position: relative; width: 380px; }
-#find { width: 100%; }
+#search { position: relative; flex: 0 1 280px; min-width: 150px; }
+#find { width: 100%; height: 32px; }
 #found {
     position: absolute; right: 0; top: calc(100% + 4px); width: 560px; max-height: 60vh; overflow-y: auto; z-index: 30;
     background: var(--k-surface); border: 1px solid var(--k-border-hi); border-radius: 8px; padding: 4px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
 }
 
-.k-side { width: 320px; padding: 0 0 10px; gap: 0; }
+.k-side { width: 290px; padding: 0 0 10px; gap: 0; }
 .k-side > section { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .k-side h2 { margin: 0; font-size: 16px; font-weight: 600; font-family: var(--k-font-ui); overflow-wrap: anywhere; }
 .k-side h3 {
-    margin: 8px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--k-dim);
+    margin: 12px 0 0; font-size: 13px; font-weight: 600; color: var(--k-text);
     display: flex; gap: 6px;
 }
 .k-side h3 > span { color: var(--k-muted); }
@@ -49,14 +49,15 @@ button.row.cut .row-name { color: var(--k-err); }
 .k-main { position: relative; }
 #path { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--k-border); flex: none; min-height: 36px; }
 #crumbs { display: flex; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; }
+#back, #forward { font-size: 17px; line-height: 1; }
 #crumbs > button { background: none; border: none; padding: 2px 4px; color: var(--k-accent); }
 #crumbs > button:last-of-type { color: var(--k-text); font-weight: 600; }
 #crumbs > i { color: var(--k-dim); font-style: normal; }
 #picture { flex: 1; min-height: 0; min-width: 0; position: relative; background: #15171c; }
 /* The next picture is put under the one that is seen. */
 #picture > .diagram { position: absolute !important; left: 0; top: 0; }
-#welcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--k-bg); }
-#recent { display: flex; flex-direction: column; width: 420px; }
+#welcome { position: absolute; inset: 0; background: var(--k-bg); }
+#working { position: absolute; z-index: 2; left: 14px; bottom: 12px; padding: 8px 14px; border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); }
 #nothing { position: absolute; left: 24px; right: 24px; top: 60px; }
 
 #code-grip { width: 5px; flex: none; cursor: col-resize; background: var(--k-border); }

@@ -47,13 +47,13 @@ try {
 } catch (e) { withGit = false; console.log(`    no git here (${e.message}): what needs it is left out`); }
 
 try {
-    app.prefs.set({ colour: 'kind', size: false, tests: false, recent: [] });
+    app.prefs.set({ colour: 'kind', size: false, tests: false });
     settle(app.look({ colour: 'kind', size: false, tests: false }), 'the settings');
 
     test('a folder is opened, brackets in its name and all', () => {
         settle(app.openFolder(repo), 'the folder');
         eq(app.view, { kind: 'modules' }); eq([...document.querySelectorAll('#kinds button')].map((b) => b.textContent), ['Modules', 'Classes', 'Calls', 'States']);
-        check(app.seen('src/main.js') && q('#welcome').hidden, 'its modules'); check(/boxes, \d+ lines/.test(text('#status')), text('#status'));
+        check(app.seen('src/main.js') && q('#welcome').hidden, 'its modules'); check(/boxes, \d+ links/.test(text('#status')), text('#status'));
         const f = app.d.check().filter((x) => x.severity === 'error');
         check(!f.length, f.map((x) => x.what).join(' | '));
         if (withGit) { settle(app.learned, 'its history'); eq(app.history.commits, 2); eq(text('#git'), '2 commits'); }
@@ -115,11 +115,11 @@ try {
     });
     test('sizes, tests and colours', () => {
         go({ kind: 'modules' });
-        set('#size', true); check(/line/.test(node('src/main.js').detail), 'lines told'); set('#size', false);
-        set('#tests', true); check(app.seen('tests/test_main.js'), 'tests taken in'); set('#tests', false); check(!app.seen('tests/test_main.js'), 'and left out');
+        settle(app.look({ size: true }), 'another look'); check(/line/.test(node('src/main.js').detail), 'lines told'); settle(app.look({ size: false }), 'another look');
+        settle(app.look({ tests: true }), 'another look'); check(app.seen('tests/test_main.js'), 'tests taken in'); settle(app.look({ tests: false }), 'another look'); check(!app.seen('tests/test_main.js'), 'and left out');
         if (!withGit) return;
-        set('#colour', 'often'); check(node('src/box.js').fill !== node('src/store/load.js').fill, 'two changes are not one'); shot('often');
-        set('#colour', 'together'); hit('src/box.js'); check(/with it 100%/.test(node('src/main.js').detail), 'changed with it'); set('#colour', 'kind');
+        settle(app.look({ colour: 'often' }), 'another look'); check(node('src/box.js').fill !== node('src/store/load.js').fill, 'two changes are not one'); shot('often');
+        settle(app.look({ colour: 'together' }), 'another look'); hit('src/box.js'); check(/with it 100%/.test(node('src/main.js').detail), 'changed with it'); settle(app.look({ colour: 'kind' }), 'another look');
     });
     if (withGit) test('compared with the commit before', () => {
         const first = git('rev-list', '--max-parents=0', 'HEAD');

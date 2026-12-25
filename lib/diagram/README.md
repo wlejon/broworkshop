@@ -84,6 +84,7 @@ Second argument of `diagram`, or fields of the spec; the options go first.
 | `routing` | `ortho`, `spline`, `straight` |
 | `layout` | another than the type's: `layered tree radial stress force circle pack` |
 | `gap` | px between layers, or `{ layer, node, edge }` |
+| `fold` | cuts a layer into several where it makes the whole more than so many times as broad as deep, 1 for about square; 0, never, unless given |
 | `size`, `pad`, `margin`, `aspect`, `columns` | text px; inside groups; round the whole; width to height of what is packed; boxes in a row of `pack` |
 | `largest` | how much a small diagram is enlarged to fill its host, 1.5 |
 | `slice` | no more than so many parts (a node, an edge, a label) are put on the page in one frame, 0 for all at once; `drawn` is a promise of the whole |
