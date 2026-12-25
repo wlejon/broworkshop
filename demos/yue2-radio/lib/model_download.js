@@ -47,12 +47,15 @@ export function createModelDownload(deps) {
     function refresh() {
         const miss = deps.missing();
         row.hidden = !modelsApi() || (!miss.length && !ctl);
-        if (!ctl) {
-            btn.hidden = false;
-            btn.textContent = label();
-            cancel.hidden = true;
-        }
-        if (miss.some((k) => !sizes[k] && !asked[k])) sizeUp();
+        show();
+        // For a mere size nobody is asked whether the network may be used.
+        if (miss.some((k) => !sizes[k] && !asked[k]) && !bro.app.permissions.undecided.includes('net')) sizeUp();
+    }
+    function show() {
+        if (ctl) return;
+        btn.hidden = false;
+        btn.textContent = label();
+        cancel.hidden = true;
     }
 
     // Each folder's size is asked once (a listing request, about a second).
@@ -66,9 +69,9 @@ export function createModelDownload(deps) {
             try {
                 const a = await m.available(MODEL_FOLDERS[k]);
                 if (a) sizes[k] = a.bytes;
-            } catch (e) { asked[k] = false; /* offline: asked again on the next refresh */ }
+            } catch (e) { asked[k] = false; /* offline: asked again on the next refresh, which this is not */ }
         }
-        refresh();
+        show();
     }
 
     async function run() {
