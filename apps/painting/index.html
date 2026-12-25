@@ -13,6 +13,7 @@
     <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
     <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
     <button id="gallery">Gallery</button>
+    <button id="from-photo" title="A photo beside the page, to paint from">Photo</button>
     <div class="k-spacer"></div>
     <div id="views" class="views" role="group" aria-label="How the painting is shown"></div>
     <button id="picture" class="main">Export picture</button>
@@ -30,11 +31,14 @@
       </section>
     </aside>
     <main class="k-main">
+      <div class="desk">
+      <div id="photo" aria-label="Photo to paint from" hidden></div>
       <div class="k-viewport" id="easel">
         <canvas id="page"></canvas><canvas id="seen" hidden></canvas>
         <div id="ring" aria-hidden="true" hidden></div>
         <div id="hint">Drag on the page to paint</div>
         <div id="zoom"><button data-by="-1" aria-label="Smaller">−</button><button id="fit" title="Fit the page (0)">100%</button><button data-by="1" aria-label="Larger">+</button></div>
+      </div>
       </div>
       <div class="replay" id="replay" inert>
         <button id="play">▶ Replay</button>

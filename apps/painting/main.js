@@ -9,10 +9,12 @@ import { BRUSHES, MEDIA } from '/lib/paint/brush.js';
 import { tracker } from '/lib/paint/hand.js';
 import { mixer, recipe } from '/lib/paint/palette.js';
 import { greyed, mirrored, squinted } from '/lib/paint/look.js';
+import { recentFiles } from '/lib/kit/start.js';
+import { colourAt, isPicture, photoStand, PICTURES } from '/app/photo.js';
 import { showTools, trialOf } from '/app/trials.js';
 import { GALLERY } from '/app/gallery/index.js';
 
-const fs = require('fs');
+const fs = require('fs'), recent = recentFiles('painting');
 const status = statusLine('#status'), page = $('#page'), seen = $('#seen'), easel = $('#easel'), ring = $('#ring');
 const PAGE = { width: 1200, height: 900 }, EMPTY = ['smudge', 'blend', 'eraser', 'scrape'], WET = ['watercolour', 'ink'], FIRST = 'painting';
 const TOOLS = {
@@ -63,12 +65,13 @@ function circle() {
     ring.style.width = ring.style.height = `${d}px`;
     ring.style.left = `${pointer[0] - r.left - d / 2}px`; ring.style.top = `${pointer[1] - r.top - d / 2}px`;
 }
+const asSeen = (im) => ({ values: () => greyed(im, 5), squint: () => squinted(im), flipped: () => mirrored(im) }[state.view]?.() ?? im);
 function draw() {
     const p = state.painting;
     if (!p) return;
     p.show(page);
     if (state.view === 'painting') return;
-    const im = p.image(), out = state.view === 'values' ? greyed(im, 5) : state.view === 'squint' ? squinted(im) : mirrored(im);
+    const im = p.image(), out = asSeen(im);
     if (seen.width !== im.width || seen.height !== im.height) { seen.width = im.width; seen.height = im.height; }
     seen.getContext('2d').putImageData(out, 0, 0);
 }
@@ -196,16 +199,9 @@ function match(color) {
 }
 /** The colour of the painting at a place on it. */
 function take([x, y]) {
-    const im = state.painting.image(), k = im.width / state.painting.width, sum = [0, 0, 0];
-    let n = 0;
-    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
-        const u = Math.round(x * k) + i, v = Math.round(y * k) + j;
-        if (u < 0 || v < 0 || u >= im.width || v >= im.height) continue;
-        for (let c = 0; c < 3; c++) sum[c] += im.data[(v * im.width + u) * 4 + c];
-        n++;
-    }
+    const im = state.painting.image(), k = im.width / state.painting.width, color = colourAt(im, x * k, y * k);
     drop(false);
-    if (n) match('#' + sum.map((s) => Math.round(s / n).toString(16).padStart(2, '0')).join(''));
+    if (color) match(color);
 }
 function drop(is) { state.dropper = is; $('#dropper').classList.toggle('active', is); circle(); }
 /** The colours painted with, to take up again. */
@@ -276,21 +272,41 @@ for (const name of Object.keys(BRUSHES)) $('#brush').appendChild(h('option', { v
             h(`input#p-${n}`, { type: 'range', min: '0', max: '1.5', step: '0.01', value: '0', oninput: (e) => { state.paint = { ...state.paint, [n]: +e.target.value }; mixed(); } })));
     }
 }
-const views = segmented('#views', { painting: 'Normal', values: 'Values', squint: 'Squint', flipped: 'Mirror' }, { value: 'painting', title: (v) => ({ painting: 'As it is', values: 'Five greys: where it is light and dark', squint: 'Blurred, as with half shut eyes', flipped: 'Left for right' }[v]), onChange: (v) => { state.view = v; seen.hidden = v === 'painting'; dirty = true; } });
+const views = segmented('#views', { painting: 'Normal', values: 'Values', squint: 'Squint', flipped: 'Mirror' }, { value: 'painting', title: (v) => ({ painting: 'As it is', values: 'Five greys: where it is light and dark', squint: 'Blurred, as with half shut eyes', flipped: 'Left for right' }[v]), onChange: (v) => { state.view = v; seen.hidden = v === 'painting'; dirty = true; photo.draw(); } });
+/** A photo to paint from. Its colours are taken as they are, also from its values or its mirror image. */
+export const photo = photoStand($('#photo'), {
+    take: (color) => { drop(false); match(color); },
+    seen: (im, own) => (own ? (state.view === 'flipped' ? mirrored(im) : im) : asSeen(im)),
+    changed: () => { $('#from-photo').classList.toggle('active', !!photo.path); photo.place(); place(); },
+});
+function photograph() {
+    if (photo.path) { photo.close(); return; }
+    const path = pickFile(`Picture|${PICTURES}`);
+    if (path) try { photo.open(path); } catch (e) { status.error(e); }
+}
 
 // ── files ──
 export async function save(as = false) {
     const path = (!as && state.file) || await pickSaveFileAsync('Painting|json', `${state.name}.json`);
     if (!path) return;
     const name = baseName(path).replace(/\.json$/i, '');
-    try { fs.writeFileSync(path, state.painting.save({ title: name })); state.changed = false; called(name, path); status.ok(`Saved as ${baseName(path)}`); } catch (e) { status.error(e); }
+    try { fs.writeFileSync(path, state.painting.save({ title: name, ...(photo.path ? { photo: photo.path } : {}) })); state.changed = false; called(name, path); recent.add(path); status.ok(`Saved as ${baseName(path)}`); } catch (e) { status.error(e); }
 }
 /** A saved painting from its text. */
-export const openText = (text, path = null) => busy('Painting it again…', async () => { const all = JSON.parse(text); await put(await openPainting(all), path ? baseName(path).replace(/\.json$/i, '') : all.title ?? 'Untitled', path); });
+export const openText = (text, path = null) => busy('Painting it again…', async () => {
+    const { photo: beside, ...all } = JSON.parse(text);
+    await put(await openPainting(all), path ? baseName(path).replace(/\.json$/i, '') : all.title ?? 'Untitled', path);
+    if (path) recent.add(path);
+    // The photo it was painted from, if that is still there.
+    photo.close();
+    if (beside && fs.existsSync(beside)) try { photo.open(beside); } catch { /* the painting is there without it */ }
+});
 function open() {
     if (!mayGo()) return;
     const path = pickFile('Painting|json');
-    if (!path) return;
+    if (path) openPath(path);
+}
+function openPath(path) {
     let text;
     try { text = fs.readFileSync(path, 'utf8'); } catch (e) { status.error(e); return; }
     openText(text, path);
@@ -320,12 +336,22 @@ function shelf() {
     document.body.append(box);
     rows.querySelector('button').focus();
 }
+const lastOnes = () => recent.files.filter((f) => f !== state.file).map((f) => ({ title: baseName(f).replace(/\.json$/i, ''), run: () => { if (mayGo()) openPath(f); } }));
 $('#file').addEventListener('click', () => menu($('#file'), [
-    { title: 'New…', key: `${MOD}N`, run: begun }, { title: 'Open…', key: `${MOD}O`, run: open }, null,
+    { title: 'New…', key: `${MOD}N`, run: begun }, { title: 'Open…', key: `${MOD}O`, run: open }, ...(lastOnes().length ? [{ title: 'Open recent', more: lastOnes() }] : []), null,
     { title: 'Save', key: `${MOD}S`, run: () => save() }, { title: 'Save as…', run: () => save(true) }, { title: 'Export picture…', key: `${MOD}E`, run: picture },
 ]));
 $('#gallery').addEventListener('click', shelf);
 $('#picture').addEventListener('click', picture);
+$('#from-photo').addEventListener('click', photograph);
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => {
+    const path = [...(e.dataTransfer?.files ?? [])].map((f) => f.path).find(Boolean);
+    if (!path) return;
+    e.preventDefault();
+    if (isPicture(path)) try { photo.open(path); } catch (err) { status.error(err); }
+    else if (mayGo()) openPath(path);
+});
 window.addEventListener('beforeunload', (e) => { if (!mayGo()) e.preventDefault(); });
 
 rowKeys('#layers', '.item');
@@ -357,7 +383,7 @@ easel.addEventListener('wheel', (e) => {
     const r = easel.getBoundingClientRect();
     zoomTo(state.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
 }, { passive: false });
-window.addEventListener('resize', place);
+window.addEventListener('resize', () => { photo.place(); place(); });
 const typing = (e) => e.target.matches?.('input:not([type=range]), select, textarea') || document.querySelector('#dialog, #shelf');
 const KEYS = { z: (e) => (e.shiftKey ? redo() : undo()), y: redo, s: (e) => save(e.shiftKey), o: open, n: begun, e: picture };
 window.addEventListener('keydown', (e) => {

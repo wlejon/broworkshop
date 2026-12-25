@@ -58,6 +58,15 @@
 #used:empty { display: none; }
 #used button { width: 24px; height: 24px; padding: 0; border-radius: 5px; border: 1px solid var(--k-border-hi); }
 
+#from-photo.active { background: var(--k-btn-hover); }
+.desk { flex: 1; min-height: 0; display: flex; background: #6e6e6e; }
+#photo { flex: 0 1 44%; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--k-border); }
+#photo[hidden] { display: none; }
+#photo header { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 12px; background: var(--k-bg); font-size: 13px; color: var(--k-muted); }
+#photo header span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#photo header button { min-width: 28px; height: 26px; padding: 0; border: 0; background: none; }
+#photo .stand { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+#photo canvas { flex: none; cursor: crosshair; }
 #easel { background: #6e6e6e; touch-action: none; cursor: default; }
 #easel > canvas { width: auto; height: auto; box-shadow: 0 3px 16px rgba(0, 0, 0, 0.45); }
 #page { cursor: crosshair; }
