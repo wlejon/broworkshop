@@ -19,9 +19,11 @@ test('dragging selects, and the spectrum is of that', () => {
     const r = q('#map').getBoundingClientRect(); wheel(r.left + r.width / 2, r.top + 20, -1); frames(2); check(view.to - view.from < 1.4, 'the wheel goes nearer'); clickOn('#all'); frames(2); near(view.to - view.from, 6, 1e-3);
 });
 test('a question is answered, and what was found is marked', () => {
-    typeInto('#words', 'is there mains hum?'); clickOn('#ask'); waitFor(() => desk.study && !desk.busy, 'the answer', 60000); frames(3);
-    check(/50 Hz mains hum/.test(text('#answer')), text('#answer')); check(desk.tones.some((f) => Math.abs(f - 50) < 1), `marked: ${desk.tones}`);
+    typeInto('#words', 'is there mains hum?'); keyDown('Enter'); keyUp('Enter'); waitFor(() => desk.study && !desk.busy, 'the answer', 60000); frames(3);
+    check(/^Mains hum.*50 Hz/.test(text('#findings .found')), text('#findings .found')); check(desk.tones.some((f) => Math.abs(f - 50) < 1), `marked: ${desk.tones}`);
     clickOn('#findings .found button'); frames(4); check(q('#findings .found canvas'), 'its figure'); shot('asked');
+    clickOn('#findings .found button'); frames(2); check(q('#findings .drawn').hidden, 'and away again');
+    desk.study = null; clickOn('#ask'); waitFor(() => desk.study && !desk.busy, 'the findings', 60000); eq(q('#findings').querySelectorAll('.found').length, desk.study.findings.length);
 });
 test('a filter is drawn by hand, and does what its curve says', () => {
     tab('filter'); setValue('#type', 'highpass'); frames(2); check(wanted.filter, wanted.wrong);

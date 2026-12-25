@@ -3,7 +3,9 @@
 import { boot } from '/lib/kit/app.js';
 import { clipPlayer, micRecorder, saveWav } from '/lib/kit/audio.js';
 import { $, clear, h, trackDrag } from '/lib/kit/dom.js';
-import { tabs as makeTabs } from '/lib/kit/ui.js';
+import { menu } from '/lib/kit/float.js';
+import { found, tabs as makeTabs } from '/lib/kit/ui.js';
+import { wordsBox } from '/lib/kit/words.js';
 import { writeCSV } from '/lib/frame/csv.js';
 import { frame } from '/lib/frame/table.js';
 import { between, followed, identify, orders, pulses, spectrum, study, turnsOf } from '/lib/signal/index.js';
@@ -13,6 +15,7 @@ import { Curve, Wanted } from './curve.js';
 import { across, drawMap, drawTrace, Extremes, hertz, LEFT, scaleOf } from './draw.js';
 import { Loop, LoopView } from './loop.js';
 import { reportOf } from './report.js';
+import { placeOf, rowOf } from './rows.js';
 import { openFile, Recording, SAMPLES, SOUNDS, TABLES } from './sources.js';
 
 let extremes = null, wants = false;
@@ -23,6 +26,8 @@ const view = { from: 0, to: 1, select: null, head: null, marks: [] }, wanted = n
 const desk = { rec: null, turn: 0, spectrum: null, filtered: null, study: null, pair: null, orders: null, looped: false, report: null, tones: [], playing: null, recording: null, busy: false, scale: scaleOf(1, true) };
 
 function attempt(fn) { try { const r = fn(); return r && typeof r.then === 'function' ? r.catch((e) => app.status.error(e)) : r; } catch (e) { app.status.error(e); return undefined; } }
+/** Says that it is at work, and works once that has been drawn. */
+function soon(words, fn) { if (!desk.rec || desk.busy) return; desk.busy = true; app.status.busy(words); setTimeout(() => { attempt(fn); desk.busy = false; }, 30); }
 /** Draws once in the next frame, however often it is asked. */
 function redraw() { if (!wants) { wants = true; requestAnimationFrame(() => { wants = false; draw(); }); } }
 
@@ -132,8 +137,9 @@ function overlay() {
 function filterSays() {
     const { filter: f, wrong, spec: s } = wanted, p = $('#filter-says');
     $('#type').value = wanted.type; $('#method').value = wanted.method; $('#ripple').value = String(wanted.ripple); $('#ripple-is').textContent = `${wanted.ripple} dB`;
-    p.className = wrong ? 'warn' : ''; p.textContent = wrong || (f ? f.check().text : 'Choose a kind, then drag the ring and the square in the spectrum, or the curve itself.');
-    $('#filter-code').hidden = !f; if (f) $('#filter-code').textContent = `design({ rate: ${+s.rate.toPrecision(6)}, pass: ${JSON.stringify(s.pass)}, stop: ${JSON.stringify(s.stop)}, ripple: ${s.ripple}, attenuation: ${s.attenuation}, method: '${s.method}' })`;
+    p.className = wrong ? 'warn' : ''; p.textContent = wrong || (f ? f.check().text : '');
+    $('#curve').title = f ? 'Drag the ring, the square or the curve' : '';
+    $('#filter-more').hidden = !f; if (f) $('#filter-code').textContent = `design({ rate: ${+s.rate.toPrecision(6)}, pass: ${JSON.stringify(s.pass)}, stop: ${JSON.stringify(s.stop)}, ripple: ${s.ripple}, attenuation: ${s.attenuation}, method: '${s.method}' })`;
     $('#hear-filtered').disabled = $('#keep-filtered').disabled = !f;
 }
 function filterChanged(done) {
@@ -195,20 +201,28 @@ function askNow(question) {
     if (cut) b = a + most;
     const part = rec.part(a, b), s = study(part, question, { unit: rec.unit }), late = part.t ? 0 : a;
     desk.study = s;
-    $('#answer').textContent = `${cut ? `Of the first ${sayTime(most)}: ` : ''}${question ? s.answer : s.about.text}`;
-    const box = clear($('#findings')), first = question ? s.asked : s.findings;
-    for (const f of [...first, ...s.findings.filter((q) => !first.includes(q))]) {
-        const card = h('div.found', { dataset: { kind: f.kind } }, h('span', null, f.text)), drawn = h('div'), put = () => { f.figure({ theme: 'dark', width: 380, height: 280 }).mount(drawn, { fit: true }); };
-        if (f.figure) card.append(h('button.small', { onclick: (e) => attempt(() => { put(); e.target.remove(); }) }, 'Figure'), drawn);
-        box.append(card);
-    }
+    const box = clear($('#findings')), first = question ? s.asked : s.findings, others = s.findings.filter((q) => !first.includes(q));
+    $('#answer').textContent = [cut ? `The first ${sayTime(most)}` : '', !s.findings.length ? 'Nothing stands out' : question && !first.length ? 'Nothing of that kind' : ''].filter(Boolean).join(': ');
+    // A row opens to its figure, and goes to where it is when that is out of sight.
+    const card = (f) => {
+        const drawn = h('div.drawn', { hidden: true }), row = found({ ...rowOf(f, rec.unit), go: () => attempt(() => {
+            const at = placeOf(f);
+            if (f.figure && !drawn.firstChild) f.figure({ theme: 'dark', width: 380, height: 280 }).mount(drawn, { fit: true });
+            drawn.hidden = !drawn.hidden; row.classList.toggle('open', !drawn.hidden);
+            if (!drawn.hidden && at !== null && (at + late < view.from || at + late > view.to)) { const wide = view.to - view.from; look(at + late - wide / 2, at + late + wide / 2); }
+        }) });
+        return h('div.found', { dataset: { kind: f.kind } }, row, drawn);
+    };
+    box.append(...first.map(card), ...(question && others.length ? [h('h3', null, 'Also in it')] : []), ...others.map(card));
     // What has a frequency or a time is marked where it is.
     desk.tones = s.findings.flatMap(({ kind, numbers: q }) => (kind === 'hum' && q.parts ? q.parts.map((p) => p.f) : ['tone', 'resonance', 'folding'].includes(kind) || kind === 'hum' ? [q.f] : [])).slice(0, 12);
     view.marks = s.findings.flatMap(({ numbers: q }) => q.times || (q.jumps || []).map((j) => j.at)).map((t) => t + late).slice(0, 400);
     redraw();
     return s;
 }
-$('#question').addEventListener('submit', (e) => { e.preventDefault(); if (!desk.rec || desk.busy) return; desk.busy = true; app.status.busy('Looking...'); setTimeout(() => { attempt(() => { askNow($('#words').value.trim()); app.status.ok('Looked at'); }); desk.busy = false; }, 30); });
+const analyse = (question) => soon('Analysing…', () => { const n = askNow(question).findings.length; app.status.ok(n ? `${n} finding${n > 1 ? 's' : ''}` : 'Nothing stands out'); });
+$('#ask').onclick = () => analyse($('#words').value.trim());
+wordsBox('#words', { suggest: ['Is there mains hum?', 'Which tones are in it?', 'Is something knocking?', 'Does it repeat?', 'Does it drift?', 'Is the recording sound?', 'Where does it ring?'], run: analyse });
 
 // --- the loop -------------------------------------------------------------------------------------------------------------------------
 const numbers = (text) => { const v = text.split(/[\s,;]+/).filter(Boolean).map(Number); if (!v.length || v.some((q) => !Number.isFinite(q))) throw new Error(`"${text}" is not a list of numbers`); return v; }, limit = (text, none) => (text.trim() === '' ? none : numbers(text)[0]);
@@ -249,8 +263,6 @@ function byOrders({ by = 'signal', column = null, perTurn = 1, from = null, to =
     $('#orders-says').textContent = r.text; drawn('#orders-figure', r.figure({ theme: 'dark', width: 380, height: 660 })); drawn('#orders-map', r.map({ theme: 'dark', width: 380, height: 300 }));
     return r;
 }
-/** Says that it is at work, and works once that has been drawn. */
-const soon = (words, fn) => { if (!desk.rec || desk.busy) return; desk.busy = true; app.status.busy(words); setTimeout(() => { attempt(fn); desk.busy = false; }, 30); };
 $('#compare').onclick = () => soon('Comparing...', () => { compareWith($('#second').value, { speed: limit($('#travels').value, null), spacing: limit($('#spacing').value, null) }); app.status.ok('Compared'); });
 $('#second-file').onclick = () => attempt(async () => { const [path] = [].concat((await showOpenFileDialogAsync(`Recordings and tables|${SOUNDS};${TABLES}`)) || []); if (path) await openBeside(path); });
 async function openBeside(path) { const two = await openFile(path); if (!desk.rec) throw new Error('open the first recording first'); show(desk.rec.beside(two)); app.status.ok(`${two.name} is beside it`); return desk.rec; }
@@ -281,9 +293,8 @@ $('#open').onclick = () => attempt(async () => { const [path] = [].concat((await
 document.addEventListener('dragover', (e) => e.preventDefault());
 document.addEventListener('drop', (e) => { const f = e.dataTransfer && [...e.dataTransfer.files].map((q) => q.path).find(Boolean); if (f) { e.preventDefault(); attempt(() => open(f)); } });
 $('#column').onchange = () => attempt(() => show(desk.rec.pick($('#column').value)));
-function sample(id) { show(SAMPLES.find((s) => s.id === id).make()); app.status.ok('An example, made up here'); }
-for (const s of SAMPLES) $('#samples').append(h('option', { value: s.id }, s.title));
-$('#samples').onchange = () => { const id = $('#samples').value; $('#samples').value = ''; if (id) attempt(() => sample(id)); };
+function sample(id) { show(SAMPLES.find((s) => s.id === id).make()); app.status.ok('An example'); }
+$('#samples').onclick = () => menu($('#samples'), SAMPLES.map((s) => ({ title: s.title, run: () => attempt(() => sample(s.id)) })));
 
 const RATE = 48000, SEEN = 4;
 /** While recording, the last few seconds are shown ten times a second. `live: false` opens no device, for tests. */
