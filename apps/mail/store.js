@@ -47,6 +47,7 @@ export class Store {
     constructor(path) {
         this.db = new DatabaseSync(path);
         this.db.exec(TABLES);
+        this.ready = new Map();     // the statements used, by their text
         /** Whether there is an index of words: not every SQLite can. */
         this.words = true;
         try {
@@ -55,9 +56,20 @@ export class Store {
     }
 
     close() { this.db.close(); }
-    get(sql, ...values) { return this.db.prepare(sql).get(...values); }
-    all(sql, ...values) { return this.db.prepare(sql).all(...values); }
-    run(sql, ...values) { return this.db.prepare(sql).run(...values); }
+    get(sql, ...values) { return this.statement(sql).get(...values); }
+    all(sql, ...values) { return this.statement(sql).all(...values); }
+    run(sql, ...values) { return this.statement(sql).run(...values); }
+
+    // Reading a statement takes longer than looking up one mail with it.
+    statement(sql) {
+        let one = this.ready.get(sql);
+        if (!one) {
+            if (this.ready.size >= 100) this.ready.clear();
+            this.ready.set(sql, one = this.db.prepare(sql));
+        }
+        return one;
+    }
+
     together(task) { return this.db.transaction(task)(); }
 
     // ---- messages -------------------------------------------------------------

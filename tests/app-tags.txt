@@ -103,6 +103,7 @@ demos/fitted-world/tests/*.js               grant=files
 tools/csg-sculptor/tests/test_main.js       grant=files
 tools/media-inspector/tests/test_main.js    grant=files
 tools/mesh-viewer/tests/test_main.js        grant=files
+apps/talk/tests/test_silent.js              grant=spawn
 tools/procwatch/tests/test_smoke.js         grant=files
 tools/synth/tests/test_synth_ui.js          grant=files
 # reads back the <a download> file bro saved in ~/Downloads

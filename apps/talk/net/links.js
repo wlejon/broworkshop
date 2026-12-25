@@ -15,14 +15,15 @@ export class Links {
     /**
      * @param {Object} o
      * @param {function(): {id, boot, name, port}} o.me who this end is
+     * @param {function(string)} o.onSign something came from this id, if only that it is there
      * @param {function(Object)} o.onUp { id, boot, name, address, port }: a link is ready
      * @param {function(string)} o.onDown the link to this id is gone
      * @param {function(string, Object)} o.onMessage
      * @param {number} [o.patience] ms without a word before a link counts as dead
      * @param {boolean} [o.alone] this machine only, for tests
      */
-    constructor({ me, onUp, onDown, onMessage, patience = 7000, alone = false }) {
-        Object.assign(this, { me, onUp, onDown, onMessage, patience, alone });
+    constructor({ me, onUp, onDown, onMessage, onSign, patience = 7000, alone = false }) {
+        Object.assign(this, { me, onUp, onDown, onMessage, onSign, patience, alone });
         this.server = null;
         this.port = 0;
         this.all = new Set();    // every socket, those without a name yet too
@@ -102,6 +103,7 @@ export class Links {
         try { m = JSON.parse(data); } catch (_) { return; }
         if (!m || typeof m !== 'object') return;
         c.heard = Date.now();
+        if (c.id) this.onSign(c.id);
         if (m.t === 'ping') return;
         if (c.id) return this.onMessage(c.id, m);
         if (m.t !== 'hello' || !text(m.id, 64) || !text(m.boot, 64) || !text(m.name, 60)) return this.drop(c);

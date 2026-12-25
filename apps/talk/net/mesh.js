@@ -66,6 +66,10 @@ export class Mesh {
             onUp: (who) => this.linked(who),
             onDown: (who) => this.unlinked(who),
             onMessage: (who, m) => this.signalled(who, m),
+            onSign: (who) => {
+                const p = this.people.get(who);
+                if (p) p.heard = Date.now();
+            },
             patience: this.times.deadLink,
             alone,
         });
@@ -223,7 +227,6 @@ export class Mesh {
     signalled(id, m) {
         const p = this.people.get(id);
         if (!p) return;
-        p.heard = Date.now();
         if (m.t === 'bye') {
             this.left.add(p.boot);
             this.forget(p);
@@ -240,6 +243,7 @@ export class Mesh {
                 state: (connected) => {
                     p.connected = connected;
                     if (!connected) p.loud = 0;
+                    else Object.assign(p, { heard: Date.now(), away: false });
                     if (this.people.has(p.id)) this.on.change(p);
                 },
                 track: (kind, track) => this.on.track(p, kind, track),
@@ -278,7 +282,9 @@ export class Mesh {
             }
         }
         for (const p of Array.from(this.people.values())) {
-            if (p.connected) p.heard = now;
+            // A connection is seen to break seconds after the last sign over it, and
+            // the wait for another goes from that sign, not from when it was seen.
+            if (p.connected) p.heard = Math.max(p.heard, now - t.quiet);
             const quiet = now - p.heard;
             if (quiet > (this.joined ? t.forget : t.quiet)) { this.forget(p); continue; }
             if (quiet > t.quiet && !p.away) {

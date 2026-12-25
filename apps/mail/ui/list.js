@@ -55,24 +55,52 @@ export function clip(files) {
     return sign;
 }
 
-/** Says `threads`, or the words given in place of them; `older`, when there are more, is called to have them. */
+const rows = new WeakMap();       // a row's node: the conversation it shows, and all that it says of it
+const openings = new WeakMap();   // of glances
+
+function openingOf(glance) {
+    if (!openings.has(glance)) openings.set(glance, opening(glance.start));
+    return openings.get(glance);
+}
+
+/**
+ * Says `threads`, or the words given in place of them; `older`, when there are
+ * more, is called to have them. A row that says what it said stays as it is.
+ */
 export function showThreads(root, threads, { me, path, chosen, choose, older, glance }) {
     const top = root.scrollTop;
-    clear(root);
     if (typeof threads === 'string') {
+        clear(root);
         root.appendChild(h('p.soft', null, threads));
         return;
     }
+    const had = new Map();
+    for (const node of Array.from(root.children)) {
+        if (rows.has(node)) had.set(node.dataset.key, node);
+        else node.remove();
+    }
+    let next = root.firstChild;
     for (const thread of threads) {
         const fresh = thread.messages.some((m) => (!path || m.folder === path) && !isSeen(m));
         const count = thread.messages.length, last = thread.messages[count - 1], files = thread.messages.flatMap((m) => glance(m).files);
-        root.appendChild(h('button.talk', {
-            class: [fresh && 'new', thread.key === chosen && 'chosen'].filter(Boolean).join(' '), dataset: { key: thread.key }, onclick: () => choose(thread),
-        },
-        h('div.top', null, h('span.who', null, people(thread, me) + (count > 1 ? ` (${count})` : '')), files.length > 0 && clip(files), h('time', null, when(last.date))),
-        h('div.what', null, (thread.messages.some(isFlagged) ? '\u2605 ' : '') + (thread.messages[0].subject || 'No subject')),
-        h('div.start', null, opening(glance(last).start))));
+        const who = people(thread, me) + (count > 1 ? ` (${count})` : ''), time = when(last.date), start = openingOf(glance(last));
+        const what = (thread.messages.some(isFlagged) ? '\u2605 ' : '') + (thread.messages[0].subject || 'No subject');
+        const says = [who, time, what, start, ...files].join('\n');
+        let node = had.get(String(thread.key));
+        if (node && rows.get(node).says === says) had.delete(node.dataset.key);
+        else {
+            node = h('button.talk', { dataset: { key: thread.key }, onclick: () => rows.get(node).choose() },
+                h('div.top', null, h('span.who', null, who), files.length > 0 && clip(files), h('time', null, time)),
+                h('div.what', null, what),
+                h('div.start', null, start));
+        }
+        rows.set(node, { says, choose: () => choose(thread) });
+        node.classList.toggle('new', fresh);
+        node.classList.toggle('chosen', thread.key === chosen);
+        if (node === next) next = node.nextSibling;
+        else root.insertBefore(node, next);
     }
+    for (const node of had.values()) node.remove();
     if (older) root.appendChild(h('button#older', { onclick: older }, 'Older mail'));
     root.scrollTop = top;
 }
