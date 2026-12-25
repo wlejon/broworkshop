@@ -63,7 +63,7 @@ const words = wordsBox(el.words, { suggest: EXAMPLES.make.slice(1, 7), run: (sen
 function suggestions() {
     const { d } = desk.now, parts = [...d.parts.values()], first = parts.find((p) => p.kind === 'R'), lamp = parts.find((p) => p.def.led), net = desk.now.probes[0] || [...d.nets().keys()].find((n) => !d.volts().has(n));
     return [
-        ...(first ? [['Another value', `${first.ref} is 4k7`]] : []), ['Add a part', 'add a 10k resistor'],
+        ...(lamp && first ? [['Change', 'make it brighter']] : []), ...(first ? [['Another value', `${first.ref} is 4k7`]] : []), ['Add a part', 'add a 10k resistor'],
         ...(net ? [['Ask', `what is the voltage on ${net}?`]] : []), ...(lamp ? [['Ask', `how much current goes through ${lamp.ref}?`]] : []), ['Ask', 'how much does it take?'],
         ...EXAMPLES.make.slice(0, 3).map((s) => ['Another circuit', s]),
     ];
