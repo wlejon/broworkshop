@@ -14,7 +14,7 @@ import { FORMS, read, titleOf } from './blocks.js';
 import { Side } from './side.js';
 import { Stage } from './stage.js';
 import { TEMPLATES, begin } from './templates.js';
-import { build, isText, mendProject, placeIn } from './text.js';
+import { build as buildNow, isText, mendProject, placeIn } from './text.js';
 import { SAMPLES } from './samples.js';
 
 const app = boot({ title: 'Site' }), fs = require('fs'), path = require('path'), $ = (id) => document.getElementById(id), WIDTHS = [360, 768, 1280];
@@ -24,6 +24,14 @@ const editor = codeEditor('#code', { value: '', language: 'markdown', theme: 'da
 const desk = { states: [], at: -1, file: '', page: '/', width: 1280, dark: false, tab: 'page', built: null, wrong: '', busy: false, report: null, whole: null, folder: null, name: '', known: new Set(), saved: null, fresh: null, small: false };
 let staged = null, waiting = [], timer = 0, quiet = 0, join = false, wanted = 0, running = null, press = 0;
 const now = () => staged || desk.states[desk.at]?.project || new Map(), words = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`, upper = (t) => t[0].toUpperCase() + t.slice(1);
+
+/** What a project makes. A project is never changed, so the last few made serve again: when one is opened, and going back and on. */
+const made = new Map();
+function build(project) {
+    const built = made.get(project) || buildNow(project);
+    made.delete(project); made.set(project, built); if (made.size > 8) made.delete(made.keys().next().value);
+    return built;
+}
 
 // ---- What is said ----
 
