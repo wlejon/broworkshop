@@ -221,9 +221,7 @@ export class Run {
     /** The call that a solid came from. One that was only given names since is found by its shape. */
     recordOf(solid) {
         if (this.made.has(solid)) return this.made.get(solid);
-        const v = solid.volume, b = solid.bounds, alike = (o) => Math.abs(o.volume - v) <= 1e-9 * v && [0, 1, 2].every((k) => Math.abs(o.bounds.min[k] - b.min[k]) + Math.abs(o.bounds.max[k] - b.max[k]) < 1e-7);
-        let found = null;
-        for (let i = this.records.length - 1; i >= 0 && !found; i--) if (this.records[i].out instanceof Solid && alike(this.records[i].out)) found = this.records[i];
+        const found = this.records.findLast((r) => r.out instanceof Solid && r.out.sameAs(solid)) || null;
         this.made.set(solid, found);
         return found;
     }
