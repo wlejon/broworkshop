@@ -79,7 +79,8 @@ test('money in the file is money in the report, and a column without a name has 
     const csv = path.join(dir, 'takings.csv'), xlsx = path.join(dir, 'takings.xlsx'), book = bro.sheet.create(), s = book.sheets.length ? book.sheet(0) : book.add('Takings');
     fs.writeFileSync(csv, rows.map((r, i) => r.map((v, j) => (i && j === 2 ? `£${v.toFixed(2)}` : v)).join(',')).join('\n'));
     s.setRows('A3', rows); s.style('C4:C63', { format: '[$£-809]#,##0.00' }); fs.writeFileSync(xlsx, book.toBytes());
-    for (const file of [csv, xlsx]) {
+    // (openPath writes a path with /, on Windows too.)
+    for (const file of [csv, xlsx].map((p) => p.replace(/\\/g, '/'))) {
         openPath(file); waitFor(() => $('#dialog'), 'the form', 8000); eq([...$('#q-about').options].find((o) => o.value === 'shop_kind').textContent, 'Shop kind');
         setValue('#q-about', 'taken'); clickOn('#dialog .main'); waitFor(() => state.doc.table === file, 'the report', 8000); frames(3);
         eq(state.doc.columns.taken, { unit: '£' }); check(/£\d+\.\d/.test(text('#sheet')), text('#sheet').slice(0, 400));
