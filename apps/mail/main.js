@@ -209,26 +209,27 @@ function list() {
         me: here.account.me, path: here.search ? '' : here.path, chosen: here.chosen, choose: read, glance: (m) => here.account.glance(m),
         older: here.more && (() => {
             here.many += STEP;
-            keptFirst(here);
+            if (!here.account.offline) keptFirst(here);
             refresh();
         }),
     });
 }
 
-// What is kept of a folder is shown at once; the server is asked after.
+// What is kept of a folder is shown at once; the server is asked after. False when nothing is.
 function keptFirst(at) {
     const { items, more } = at.account.kept(at.path, at.many);
-    if (!items.length) return;
+    if (!items.length) return false;
     at.threads = conversations(items, at.path);
     at.more = more;
     list();
+    return true;
 }
 
 async function refresh() {
     const at = here, { account, path, search, many } = at;
     if (!search && account.offline) {
+        if (keptFirst(at)) return;
         at.threads = 'Nothing here';
-        keptFirst(at);
         return list();
     }
     if (!search && at.threads === 'Loading') keptFirst(at);

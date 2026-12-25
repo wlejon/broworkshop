@@ -45,6 +45,7 @@ export class Account {
         this.unread = new Map(); // how many of a folder nobody has read, when it was last listed
         this.tail = Promise.resolve();
         this.read = new Map();
+        this.glances = new Map(); // glance() of the messages kept, by their keys
         const hasCalendar = options.dav && !this.offline;
         this.dav = hasCalendar ? new calendar.CalDavClient({ url: options.dav, auth: this.auth }) : null;
         this.calendars = null;
@@ -356,7 +357,15 @@ export class Account {
     }
 
     /** How a message begins and what files came with it, as far as it is kept. */
-    glance(item) { return (this.store && this.store.glance(this.id, item)) || { start: '', files: [] }; }
+    glance(item) {
+        let known = this.glances.get(item.key);
+        if (known) return known;
+        known = this.store && this.store.glance(this.id, item);
+        if (!known) return { start: '', files: [] };
+        if (this.glances.size >= 5000) this.glances.clear();
+        this.glances.set(item.key, known);
+        return known;
+    }
 
     // Each folder's part of `items`, with that folder open.
     async each(items, run) {
