@@ -61,6 +61,8 @@ test('steps put on a hollowed box by hand stay on their faces and edges at any s
     deed(face('<y'), 'Hole');
     deed((s) => { const [data] = s.edges({ near: [30, -20, 10] }); return { kind: 'edge', data, point: data.mid }; }, 'Round');
     check(!/near/.test(code), code);
+    // The hole is in the wall it was put in, and not in the one behind it, also when the walls are made thicker.
+    for (const wall of ['wall = 6', 'wall = 2']) eq(new Run(code.replace(/wall = [\d.]+/, wall)).value.faces({ type: 'cylinder', axis: 'y', inward: true }).length, 1, wall);
     for (const [w, d, high] of [[60, 40, 20], [140, 40, 20], [60, 130, 70], [35, 30, 60]]) {
         const run = new Run(code.replace('width = 60, depth = 40, height = 20', `width = ${w}, depth = ${d}, height = ${high}`)), s = run.value;
         check(!run.error && s.check().ok, run.error || 'sound');

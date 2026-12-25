@@ -10,7 +10,7 @@ examine(part).problems;             // "'slab:bottom' hangs over by 90° at 12, 
 const [best] = orient(part);        // { down, hanging, support, contact, height, seconds, solid }, the best way up first
 const p = print(part, { down: 'best', plastic: 'PETG', printer: 'plain 220', quality: 'normal', infill: 0.2 });
 
-p.describe();                       // "2 h 5 min, 31.2 g of PETG (10.21 m), 140 layers of 0.2 mm"
+p.describe();                       // "2 h 5 min, 31 g of PETG (10 m), 140 layers of 0.2 mm"
 p.seconds; p.grams; p.metres; p.cost;
 p.write('part.gcode');              // or .stl, .3mf: the part as it stands on the bed
 scene.createMesh(p.mesh(60));       // the beads up to a layer, coloured by what they are for

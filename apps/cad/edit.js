@@ -86,6 +86,20 @@ export function placeOn(face, point) {
     return [p.x, y].map((a) => round(d[0] * a[0] + d[1] * a[1] + d[2] * a[2]));
 }
 
+/**
+ * How deep a hole is to go that begins at a place on a flat face: through the wall that is there, and not on through one behind
+ * it that nobody looked at. Null where there is no other: such a hole goes through at any size of the part.
+ */
+export function throughFirst(solid, face, point) {
+    const p = cad.plane(face), n = p.normal, r = 0.02, far = 2 * Math.hypot(...solid.bounds.size), from = point.map((v, k) => v - p.origin[k]), y = [0, 1, 2].map((k) => n[(k + 1) % 3] * p.x[(k + 2) % 3] - n[(k + 2) % 3] * p.x[(k + 1) % 3]);
+    const at = [p.x, y].map((a) => from[0] * a[0] + from[1] * a[1] + from[2] * a[2]), needle = cad.extrude(cad.circle(r, { at }), { plane: p, from: -far, to: 0 });
+    const walls = solid.intersect(needle).lumps().map((s) => { const thick = s.volume / (Math.PI * r * r), c = [...s.center].map((v, k) => v - point[k]); return { thick, at: -(c[0] * n[0] + c[1] * n[1] + c[2] * n[2]) - thick / 2 }; }).sort((a, b) => a.at - b.at);
+    if (walls.length < 2) return null;
+    const [one, two] = walls, end = one.at + one.thick;
+    // As deep again as the wall is thick, so that it goes through a thicker one too, and never near the next.
+    return round(end + Math.min(one.thick, (two.at - end) / 3), 0.1);
+}
+
 /** What can be done with what is picked: [{ title, name, sizes(k), make }], `k` making the sizes smaller where they are too much. */
 export function deeds(solid, item) {
     if (item.kind === 'edge') {
@@ -100,7 +114,7 @@ export function deeds(solid, item) {
     if (item.data.type === 'plane') {
         const [x, y] = placeOn(item.data, item.point), at = [['X', x], ['Y', y]];
         out.push(
-            { title: 'Hole', name: 'hole', sizes: (k) => [['', round(size * k, 0.1)], ...at], make: (part, [d, u, v], name) => `${part}.hole({ on: ${by}, at: [${u}, ${v}], diameter: ${d}, name: '${name}' })` },
+            { title: 'Hole', name: 'hole', sizes: (k) => { const deep = throughFirst(solid, item.data, item.point); return [['', round(size * k, 0.1)], ...at, ...(deep ? [['Depth', deep]] : [])]; }, make: (part, [d, u, v, deep], name) => `${part}.hole({ on: ${by}, at: [${u}, ${v}], diameter: ${d}, ${deep ? `depth: ${deep}, flat: true, ` : ''}name: '${name}' })` },
             { title: 'Boss', name: 'boss', sizes: (k) => [['', round(1.5 * size * k, 0.1)], ['Height', round(size * k, 0.1)], ...at], make: (part, [d, high, u, v], name) => `${part}.add(cad.extrude(cad.circle(${d} / 2, { at: [${u}, ${v}] }), ${high}, { plane: ${part}.face(${by}), name: '${name}' }))` },
             { title: 'Pocket', name: 'pocket', sizes: (k) => [['Width', round(2 * size * k, 0.1)], ['Length', round(2 * size * k, 0.1)], ['Depth', round(0.5 * size * k, 0.1)], ...at], make: (part, [w, l, deep, u, v], name) => `${part}.subtract(cad.extrude(cad.rect(${w}, ${l}, { at: [${u}, ${v}] }), { plane: ${part}.face(${by}), from: -${deep}, to: 0.1, name: '${name}' }))` },
             { title: 'Hollow out', name: 'wall', sizes: (k) => [['', round(Math.max(1, 0.4 * size) * k, 0.1)]], make: (part, [t]) => `${part}.shell(${t}, { open: ${by} })` },
