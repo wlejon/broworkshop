@@ -85,6 +85,19 @@ showConflicts(editor);     // the conflict marks git leaves in a file, with what
 change back. `view.hideSame(true)` folds away what did not change, and what is folded on one side is
 folded on the other. With `wrap`, or `view.setWrap(true)`, both sides wrap at the same column.
 
+`mergeCode(base, ours, theirs, { file })` of `merge/index.js` merges JavaScript, TypeScript, JSON, CSS, C, C++ and Markdown by what is in them, and
+`mergeView` shows what it made. Functions, members, imports, cases, keys, elements, rules and sections are found by their names wherever they stand: both sides
+may add some at one place, and one may move or rename what the other changes. Inside a body it goes by lines, and where those clash by words. What both changed
+the same way is there once; what they changed differently is a conflict whose marks name it and have all three versions. In JavaScript a name that one side changed is changed where the
+other began to use it, and `broken` has names that no longer mean anything or are declared twice. Other files, and JSX, go by lines.
+
+For git on a command line, `merge/git-driver.js`; `bronze` runs it, and it ends with 0 when nothing is left to settle:
+
+```
+git config --global merge.structure.driver "bronze run D:/broworkshop/lib/code/merge/git-driver.js -- %O %A %B %P"
+echo "*.js merge=structure" >> .gitattributes
+```
+
 ## Debugging
 
 ```js
@@ -204,6 +217,9 @@ runners and compilers print.
 | `find.js`, `complete.js`, `snippets.js`, `hover.js`, `popup.js` | what lies over the text |
 | `scan.js` | searching the text a stretch at a time; after an edit only the lines it touched are searched again |
 | `diff.js`, `diffview.js`, `lsp/`, `debug/` | comparing, merging, language servers, debuggers |
+| `merge/three.js`, `merge/items.js` | the merge by structure, and texts as lists of things |
+| `merge/script.js`, `css.js`, `cpp.js`, `markdown.js` | what the things of each language are |
+| `merge/driver.js`, `merge/git-driver.js` | the merge as git asks for it |
 | `skim.js`, `names.js` | a file read quickly for its names, and an index of many |
 | `js/parse.js`, `js/scope.js` | JavaScript as a tree, and what each name in it means |
 | `js/refactor.js`, `js/modules.js`, `js/project.js` | refactorings in one file and over many, and which file imports which |

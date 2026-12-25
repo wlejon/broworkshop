@@ -61,6 +61,8 @@ code.stage('src/a.js', { hunks: ['k3x9'], reason: 'null is no url' })
   over 100,000 characters leaves out the files in `patchLeft`.
 - **`tests`** are the test files that the change can reach, the nearest first: run those. `by: 'calls'` follows who calls what was changed,
   `'imports'` only who imports its file, `'name'` (in folders of more than 4000 files) who has its name. None is no proof that nothing tests it: `testsWhy` says when it is not known.
+- **`conflict(file).merged`** is the file merged by its functions, imports and keys. With `conflicts: 0` and nothing in `broken` read it and give its `text` to
+  `settle`; else settle what `places` names, where the marks have ours, base and theirs.
 - **`review()`** before a commit shows what you changed as somebody else would read it. Its risks are questions, and none of them is no
   proof: it knows how lines look, and names. A `line` with `side: 'old'` is one of the text before.
 - **`given: 'maybe'`** in `callers`: one side of a choice, a variable that is given the value above, or an argument left out; `why` says which.
