@@ -4,8 +4,13 @@
 import { BLOCKS, body, Garment, tailor } from '/lib/tailor/index.js';
 import { cm } from '/lib/tailor/curve.js';
 import { outOf } from '/lib/tailor/hand.js';
-import { clothOf, lookOf } from './prints.js';
-import { answer, bodyFor, understand } from './words.js';
+import { Lost, told } from '/lib/kit/plainly.js';
+import { clothOf, CLOTHS, COLOURS, lookOf, mix } from './prints.js';
+import { asked, wish } from './wishes.js';
+import { answer, bodyFor, EXAMPLES, understand } from './words.js';
+
+/** The words a spelling is mended by. */
+const KNOWN = [...EXAMPLES.make, ...EXAMPLES.change, ...EXAMPLES.ask, ...CLOTHS, ...Object.keys(COLOURS), ...Object.keys(BLOCKS), 'shorter tighter wider narrower bigger smaller darker lighter sleeves pockets neckline collar elastic trousers curtains stripes dots checks plain gathered straight waist hips chest chinos jeans round boat neck'];
 
 const metres = (g) => `${(g.lay.buy / 100).toFixed(1)} m of ${g.pattern.fabric.name}`;
 /** A plan as plain data, for the worker and for a file. */
@@ -83,14 +88,26 @@ export class Desk {
 
     /** Does what a sentence says. Gives the reply, or throws what was not understood or cannot be. */
     say(sentence) {
-        const g = this.garment, u = understand(sentence, g && g.plan.block), told = ({ said, more }) => [`${said[0].toUpperCase()}${said.slice(1)}.`, ...more].join('\n');
+        const g = this.garment, { got, took } = wish(sentence, g, (text, shade) => {
+            if (shade) { const f = lookOf(this.need().plan.fabric), { said, more } = this.look({ color: mix(f.color, shade > 0 ? '#f6f2ea' : '#15171c', 0.3) }); return [`${said.replace('another', shade > 0 ? 'a lighter' : 'a darker').replace(/^i/, 'I')}.`, ...more].join('\n'); }
+            try { return this.heeds(text); } catch (e) {
+                // The library names all there is; here one line is enough.
+                const m = /^tailor: '(.+)' is not understood/s.exec(e.message);
+                throw m ? new Lost(m[1], 'What can be changed are lengths, sleeves, neckline, pockets, the fit, the size and the cloth') : e;
+            }
+        }, KNOWN);
+        return told(took, got);
+    }
+    /** One sentence in the words of words.js. */
+    heeds(sentence) {
+        const g = this.garment, u = understand(sentence, g && g.plan.block), done = ({ said, more }) => [`${said[0].toUpperCase()}${said.slice(1)}.`, ...more].join('\n');
         switch (u.do) {
             case 'undo': return this.step(-1) ? `Back to: ${this.now.said}.` : 'There is nothing to undo.';
             case 'redo': return this.step(1) ? `Again: ${this.now.said}.` : 'There is nothing to do again.';
             case 'ask': return this.ask(sentence);
-            case 'drafted': return told(this.take(garmentOf({ ...this.need().plan, moves: [] }), 'it is as it was drafted'));
-            case 'pull': { const q = this.need().pattern.get(u.piece); return told(this.pull({ piece: u.piece, edge: u.edge }, outOf(q, u.edge).map((v) => v * u.by))); }
-            case 'make': return told(this.make(u.block, u));
+            case 'drafted': return done(this.take(garmentOf({ ...this.need().plan, moves: [] }), 'it is as it was drafted'));
+            case 'pull': { const q = this.need().pattern.get(u.piece); return done(this.pull({ piece: u.piece, edge: u.edge }, outOf(q, u.edge).map((v) => v * u.by))); }
+            case 'make': return done(this.make(u.block, u));
             default: {
                 let next = this.need();
                 const said = [];
@@ -104,11 +121,11 @@ export class Desk {
                 if (u.options) next = next.change('', u.options);
                 if (u.rest) { next = next.change(u.rest); said.push(u.rest); }
                 if (!said.length && !u.options) throw new Error('Nothing in that changes it');
-                return told(this.take(next, said.join(', ') || 'changed'));
+                return done(this.take(next, said.join(', ') || 'changed'));
             }
         }
     }
-    ask(question) { return answer(question, this.garment, this.hung && this.hung.garment === this.garment ? this.hung.report : null); }
+    ask(question) { return (this.garment && asked(question, this.garment)) || answer(question, this.garment, this.hung && this.hung.garment === this.garment ? this.hung.report : null); }
 
     // ---- On the figure ----
 

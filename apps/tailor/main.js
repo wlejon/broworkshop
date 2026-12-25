@@ -53,8 +53,7 @@ function tell(sentence) {
 }
 wordsBox(el.words, {
     suggest: [...EXAMPLES.change.map((s) => ['', s]), ...EXAMPLES.ask.map((s) => ['', capital(s)]), ...EXAMPLES.make.map((s) => ['Another garment', s])],
-    // What else could be said is in the list under the box.
-    run: (s) => { try { tell(s); } catch (e) { app.status.error(plain(e).replace(/ is not understood\..*$/s, ' is not understood')); throw e; } },
+    run: (s) => { try { tell(s); } catch (e) { app.status.error(plain(e)); throw e; } },
 });
 
 const panel = new Panel(el.garment, el.measures, {

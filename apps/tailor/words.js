@@ -1,6 +1,7 @@
 // apps/tailor/words.js: a sentence taken apart: which garment, for whom, of what cloth; what is left goes to lib/tailor,
 // which knows lengths, sleeves, pockets and the like. What nobody knows is refused with examples, never guessed at.
 
+import { Lost } from '/lib/kit/plainly.js';
 import { BLOCKS, MEASURES, sized } from '/lib/tailor/index.js';
 import { cm } from '/lib/tailor/curve.js';
 import { hours } from '/lib/tailor/guide.js';
@@ -8,7 +9,7 @@ import { CLOTHS, COLOURS, mix } from './prints.js';
 
 export const EXAMPLES = {
     make: ['a knee-length half-circle skirt with pockets, in linen, for 68 / 96', 'a blue striped shirt for a man, chest 102, neck 40', 'a gathered dress in viscose, size 40', 'a loose T-shirt for a girl of 6', 'a tote bag 40 cm wide, in red canvas'],
-    change: ['5 cm longer', 'looser', 'without pockets', 'in dark green corduroy', 'gingham', 'waist 72', 'let the side out 1 cm'],
+    change: ['make it longer', 'looser', 'add pockets', 'size 42', 'in dark green corduroy', 'gingham', 'waist 72', 'let the side out 1 cm'],
     ask: ['how much cloth does it take?', 'where is it tight?', 'how long does it take to sew?', 'what is there to buy?'],
 };
 const N = '(\\d+(?:[.,]\\d+)?)', num = (s) => parseFloat(s.replace(',', '.'));
@@ -94,7 +95,7 @@ export function understand(sentence, has = null) {
     if (/^shorts$/i.test(noun?.word || '')) t.s += ' shorts ';
     const block = fresh ? noun.block : has, bib = t.take('with (?:a )?bib') ? { bib: true } : null, who = person(t, block), wears = look(t);
     if (block === 'jacket') t.take('lined');
-    if (!block) throw new Error(`Which garment is it to be? There are ${Object.keys(BLOCKS).join(', ')}. For example: "${EXAMPLES.make[0]}"`);
+    if (!block) throw new Error(`Which garment is it to be? There are ${Object.keys(BLOCKS).join(', ')}`);
     const rest = t.s.replace(/ (?:in|for|with|of|to|as)(?= *(?:[,.]|$))/gi, ' ').replace(/\s*,(?:\s*,)*\s*/g, ', ').replace(/^[ ,]+|[ ,]+$/g, '').replace(/\s+/g, ' ');
     return { do: fresh ? 'make' : 'change', block, who, look: wears, options: bib, rest };
 }
@@ -107,7 +108,7 @@ export function answer(question, g, worn = null) {
     const q = question.toLowerCase().replace(/[?.!]+$/, '').trim();
     if (!g) return 'There is no garment yet.';
     if (/how much|metres?|meters?|cloth|fabric/.test(q) && !/buy|shop/.test(q)) return `${(g.lay.buy / 100).toFixed(1)} m of ${g.pattern.fabric.name}, ${cm(g.lay.fabric.width)} cm wide; the pieces cover ${Math.round(g.lay.used * 100)} % of it.${Object.entries(g.lays).filter(([n, l]) => n !== 'main' && l.buy).map(([n, l]) => ` And ${(l.buy / 100).toFixed(1)} m of ${n}.`).join('')}`;
-    if (/buy|shop/.test(q)) return `To buy: ${listed(g.shopping)}.`;
+    if (/buy|shop|\bneed\b|needle|thread|material/.test(q)) return `To buy: ${listed(g.shopping)}.`;
     if (/how long|time|hours|minutes/.test(q)) return `Cutting out takes about ${hours(g.time.cutting)}, sewing ${hours(g.time.sewing)}.`;
     if (/tight|pull|strain|sag|fit|hang|sit/.test(q)) { if (!g.body) return 'It is worn by nobody.'; const room = g.pattern.girths.map((k) => `${k.where} ${cm(k.garment - k.body)} cm`), words = worn ? worn.words : null; return `${words === null ? 'It is still being hung on the figure.' : words.length ? words.map((s) => `${s}.`).join('\n') : 'On the figure it neither pulls nor sags.'}\nRoom: ${listed(room)}.`; }
     if (/wrong|fault|problem|check|right|ok\b/.test(q)) return g.problems.length ? g.problems.map((s, i) => `${i + 1}. ${s}.`).join('\n') : 'The seams match, it goes on, there is room to move, and every step can be reached.';
@@ -115,6 +116,6 @@ export function answer(question, g, worn = null) {
     const step = g.pattern.steps.findIndex((s) => q.includes(s.id) || q.includes(s.id.replace(/s$/, '')));
     if (step >= 0) return `Step ${step + 1}: ${g.pattern.steps[step].text}`;
     if (/pieces?|parts?/.test(q)) return `${g.pattern.real.length} pieces: ${listed(g.pattern.real.map((p) => p.name))}.`;
-    if (/how|what|describe/.test(q)) return g.summary;
-    throw new Error(`No answer to that. What can be asked: ${EXAMPLES.ask.map((e) => `"${e}"`).join(', ')}`);
+    if (/^(?:describe|what (?:is (?:it|this|that)|have i|do i have|does it look like))\b/.test(q)) return g.summary;
+    throw new Lost(question, 'Ask how much cloth it takes, where it is tight, how long it is, or what there is to buy');
 }

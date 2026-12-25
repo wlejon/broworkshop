@@ -122,7 +122,20 @@ await test('the steps in order, each with its drawing', () => {
 await test('strain where it is tight, and what is refused', () => {
     tell('a close skirt for 74 / 98 in denim'); drag({ piece: 'front', edge: 'side' }, [-2.6, 0]); hung();
     check(desk.garment.problems.some((s) => /hip/.test(s)), desk.garment.problems.join(' ')); check(document.querySelector('#found .k-found'), 'and a row says so'); setValue('#strain', true); frames(4); check(space.strain && !document.querySelector('#scale').hidden); shot('strain'); setValue('#strain', false);
-    refused('with a hood', /not understood/); refused('with long sleeves', /not something that a skirt has/); refused('zip of 900', /./);
+    refused('with a hood', /no pattern for a hood/); refused('dance', /Not understood/); refused('with long sleeves', /not something that a skirt has/); refused('zip of 900', /./);
+});
+await test('said without knowing the trade: longer, pockets, size 12, jeans', () => {
+    const b = () => desk.garment.body;
+    tell('a skirt for a woman, size 40'); const was = options().length; tell('make it longer'); near(options().length, was + 5, 0.01); tell('could you make it a bit shorter?'); near(options().length, was + 2.5, 0.01); tell('it is too long'); near(options().length, was - 2.5, 0.01);
+    eq(options().pockets, false); tell('add pockets'); eq(options().pockets, true); refused('add pockets', /already/); tell('make it knee length and add pockets'); eq(options().pockets, true); tell('remove the pockets'); eq(options().pockets, false);
+    eq(['size 12', 'US 12', 'UK 14', 'size M', 'size 44'].map((s) => { tell(s); return b().name; }), ['size 40', 'size 44', 'size 42', 'size 40', 'size 44']);
+    tell('bigger'); eq(b().name, 'size 46'); const waist = b().waist; tell('make the waist looser'); near(b().waist, waist + 2, 0.01); tell('2 inches longer'); near(options().length > was, true, 0);
+    const color = desk.garment.plan.fabric.color; tell('darker'); check(desk.garment.plan.fabric.color !== color); tell('make it blue with white dots'); eq(desk.garment.plan.fabric.print, 'dots');
+    tell('a pair of jeans for a man, waist 34'); eq([desk.garment.plan.block, desk.garment.pattern.fabric.name, b().kind], ['trousers', 'denim', 'man']); near(b().waist, 86.4, 0.2); tell('make them wider'); eq(options().leg, 'wide');
+    tell('a t-shirt for a 6 year old girl'); eq([b().kind, b().height], ['child', 117]); tell('longer sleeves'); check(typeof options().sleeves === 'number');
+    tell('a big cushion'); eq(options().width, 60); tell('make it bigger'); eq(options().width, 69);
+    for (const [s, how] of [['in silk', /viscose/], ['a bra', /no pattern/], ['add buttons', /cannot be drawn/], ['a different colour', /Say which/], ['what is the meaning of life?', /Not understood/]]) refused(s, how);
+    check(/69 cm wide/.test(tell('how big is it?'))); tell('a close skirt for 74 / 98 in denim'); hung();
 });
 await test('questions', () => {
     check(/m of denim/.test(tell('how much cloth does it take?'))); check(/Room:/.test(tell('where is it tight?'))); check(/sewing/.test(tell('how long does it take?'))); check(/To buy/.test(tell('what is there to buy?'))); check(/hip 98/.test(tell('what measures is it for?')));
@@ -140,7 +153,7 @@ await test('files: the pattern in its true size, and the garment again', () => {
     throws(() => tailor.save(at('a.doc')), /not \.doc/); fs.writeFileSync(at('b.json'), '{}'); throws(() => tailor.open(at('b.json')), /no pattern/);
 });
 await test('for agents', async () => {
-    check(tailor.grips.some((g) => g.piece === 'front' && g.edge === 'side')); throws(() => tailor.drag({ piece: 'hood', edge: 'side' }, [1, 0]), /nothing to drag/); throws(() => tailor.say('with a hood'), /not understood/);
+    check(tailor.grips.some((g) => g.piece === 'front' && g.edge === 'side')); throws(() => tailor.drag({ piece: 'hood', edge: 'side' }, [1, 0]), /nothing to drag/); throws(() => tailor.say('with a hood'), /no pattern for a hood/);
     check(/8/.test(tailor.set({ flare: 8 }))); eq(options().flare, 8); check(/Steps/.test(tailor.describe())); tailor.undo(); check(options().flare !== 8);
     hung();
     for (const v of ['front', 'side', 'back', 'cloth', 'pattern']) { const p = path.join(dir, `${v}.png`); check((await tailor.view(v, { path: p })).includes(p)); check(fs.statSync(p).size > 3000, v); }

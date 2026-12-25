@@ -24,7 +24,9 @@ cloth with the print they are cut from: match points lie on its repeat, so that 
 **In words**, in the box above, all of it can be said as well. `a knee-length half-circle skirt with pockets, in linen, for 68 / 96` makes one: two numbers are waist and hip
 for a skirt, trousers or an apron, chest and waist for what is worn above; three are chest, waist and hip. `size 40`, `for a man, chest 102, neck 40`, `for a girl of 6`
 say for whom. Then `5 cm longer`, `looser`, `without pockets`, `in dark green corduroy`, `gingham`, `waist 72`, `let the side out 1 cm`, `as drafted` (without what was
-moved by hand). Questions are answered under the figure: `how much cloth does it take?`, `where is it tight?`.
+moved by hand). What one says without knowing the trade is put into these words first (`wishes.js`): `add pockets`, `make it longer` (5 cm), `bigger` (the next size), `make the
+waist looser`, `darker`, `jeans`, inches, letters for sizes, and American and British sizes; the reply says what was taken. Questions are answered under the figure:
+`how much cloth does it take?`, `where is it tight?`, `how long is it?`.
 
 An agent drives it through `tailor`:
 
