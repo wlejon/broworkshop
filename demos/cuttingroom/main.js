@@ -180,12 +180,17 @@ const fitScreen = () => { const v = $('#view'), k = Math.min((v.clientWidth - 28
 new ResizeObserver(fitScreen).observe($('#view'));
 const folder = data('cuttingroom'), here = (path) => { try { return require('fs').existsSync(path); } catch { return false; } };
 show(film); showHeads(); requestAnimationFrame(tick);
-const ready = (async () => {
+async function resume() {
     const kept = localStorage.getItem('film'); let next = null;
     if (kept) { const k = JSON.parse(kept); if (k.media.length && k.media.every((m) => here(m.path))) next = k; }
     if (!next && here(`${folder}/winter.mp4`)) {
         const lengths = {}; await Promise.all([...FILES.v.map((n) => [n, 'v']), ...FILES.a.map((n) => [n, 'a'])].map(async ([n, k]) => { lengths[n] = (await lengthOfFile(`${folder}/${n}.${k === 'v' ? 'mp4' : 'flac'}`, k)).seconds; })); next = farShore(folder, lengths, FPS);
     }
     if (next) await open(next); else $('#pace').textContent = 'Add files, or drop them here';
-})();
+}
+// The film is made of files anywhere: until it may read them, it opens when asked to, so that the question comes with its reason.
+let ready = Promise.resolve();
+if (bro.app.permissions.undecided.includes('files')) {
+    const b = document.createElement('button'); b.textContent = localStorage.getItem('film') ? 'Open the last film' : 'Open the sample film'; b.onclick = () => { ready = resume(); }; $('#pace').replaceChildren('Add files, or ', b);
+} else ready = resume();
 window.room = { app, player, line, ready, open, add };
