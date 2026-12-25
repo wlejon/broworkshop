@@ -24,8 +24,9 @@ const PLAY ='<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5v11L
 
 class App {
     constructor() {
-        this.prefs = prefStore('score.v1', { zoom: 1, size: 'A4', path: '', soundfont: '', style: '', hall: '', target: 0 });
+        this.prefs = prefStore('score.v1', { zoom: 0, size: 'A4', path: '', soundfont: '', style: '', hall: '', target: 0 });
         this.recent = recentFiles('score');
+        this.fitting = 1;
         this.edit = new Edit(S.create({ title: 'Untitled', composer: '', parts: ['Piano'], bars: 16, tempo: 100 }));
         this.path = '';
         this.dirty = false;
@@ -35,6 +36,7 @@ class App {
         this.last = null;               // the place of the note written last
         this.value = { base: 4, dots: 0, alter: null };
         this.shown = null;              // the one part on the page
+        this.edit.where = () => ({ entry: this.entry, chosen: this.chosen, bars: this.bars, last: this.last, near: this.near });
         this.clip = null;
         this.player = new Player(this);
         this.keyboard = new Keyboard(this);
@@ -43,10 +45,11 @@ class App {
         this.parts = new Parts($('#parts'), this);
         this.how = new How($('#how'), this);
         this.mixer = new Mixer($('#mixer'), this);
-        this.edit.onchange((label) => this.changed(label));
+        this.edit.onchange((label, place) => this.changed(label, place));
         this.wire();
     }
-    get zoom() { return this.prefs.data.zoom; }
+    /** The page's size. Unless one was chosen it is the natural one, or as wide as there is room for. */
+    get zoom() { return this.prefs.data.zoom || this.fitting; }
     get size() { return PAPER[this.prefs.data.size] ? this.prefs.data.size : 'A4'; }
     get playing() { return this.player.playing; }
 
@@ -69,7 +72,8 @@ class App {
         $('#keyboard').addEventListener('click', () => this.listen());
         $('#smaller').addEventListener('click', () => this.run('smaller'));
         $('#larger').addEventListener('click', () => this.run('larger'));
-        $('#zoom').addEventListener('click', () => this.setZoom(1));
+        $('#zoom').addEventListener('click', () => this.run('fit'));
+        new ResizeObserver(() => this.fit()).observe(this.page.desk);
         $('#keys').addEventListener('click', () => this.run('help'));
         rowKeys('#parts', 'div.title');
         rowKeys('#how', '.decision');
@@ -102,8 +106,12 @@ class App {
 
     // ---- drawing ------------------------------------------------------------------------
 
-    changed(label) {
-        if (label !== 'Open') this.dirty = true;
+    /** Whether there is anything to save: not when all was undone. */
+    get dirty() { return this.clean !== this.edit.text; }
+    set dirty(on) { this.clean = on ? null : this.edit.text; }
+    changed(label, place) {
+        // Back where one was: after undoing a wrong note the right one goes in its place.
+        if (place) Object.assign(this, place);
         this.mixer.changed();
         if (this.quiet) { this.player.mix(); this.parts.draw(); this.status(); return; }
         const { score } = this.edit, there = (p) => { try { return !!this.edit.find(p).event; } catch (_) { return false; } };
@@ -114,6 +122,7 @@ class App {
         this.how.changed();
         this.player.stop();
         this.draw();
+        if (place && (this.entry || this.chosen[0])) this.page.reveal(this.entry || this.chosen[0]);
     }
     draw() {
         this.page.draw();
@@ -165,7 +174,15 @@ class App {
         this.noteTimer = setTimeout(() => { note.textContent = ''; }, warn ? 9000 : 4000);
     }
     said() { this.status(); }
-    setZoom(z) { this.prefs.set({ zoom: Math.max(0.4, Math.min(3, z)) }); this.draw(); }
+    /** 0 for as wide as there is room for. */
+    setZoom(z) { this.prefs.set({ zoom: z && Math.max(0.4, Math.min(3, z)) }); this.draw(); }
+    // A panel was opened, or the window made smaller.
+    fit() {
+        const room = Math.max(0.4, Math.min(1, this.page.room()));
+        if (Math.abs(room - this.fitting) < 0.005) return;
+        this.fitting = room;
+        if (!this.prefs.data.zoom) this.draw();
+    }
     /** One part alone on the page, or null for all. */
     show(part) { this.shown = part; this.draw(); }
 

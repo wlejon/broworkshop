@@ -14,7 +14,7 @@ A notation editor over `bro.score` (bro's `docs/score-api.js`). Run it with `bro
 - **Choosing**: click a note, Shift for a stretch, Ctrl for one more, a drag for a box, a click beside the notes
   for a bar. Arrows move notes along the key, with Alt by
   semitones, with Ctrl by octaves; so does dragging them.
-- **Text**: Ctrl+L types lyrics (space for the next note, a hyphen within a word), Ctrl+K a chord symbol,
+- **Text**: Ctrl+L types lyrics (space for the next note, a hyphen within a word; a pasted line goes to the notes word by word), Ctrl+K a chord symbol,
   Ctrl+T words. A click above the music types the title, at the right the composer.
 - **Parts**, at the side: instruments, loudness, Mute and Solo, place from left to right; the menu "⋯" shows one part alone on the page.
   They sound with bro's own instruments, or those of a SoundFont.

@@ -73,7 +73,7 @@ export const actions = [
     { id: 'larger', title: 'Larger', key: 'mod+=', run: (app) => app.setZoom(app.zoom * 1.15) },
     { id: 'largerToo', title: '', key: 'mod++', run: (app) => app.setZoom(app.zoom * 1.15) },
     { id: 'smaller', title: 'Smaller', key: 'mod+-', run: (app) => app.setZoom(app.zoom / 1.15) },
-    { id: 'natural size', title: 'Natural size', key: 'mod+0', run: (app) => app.setZoom(1) },
+    { id: 'fit', title: 'Natural size, or as wide as there is room for', key: 'mod+0', run: (app) => app.setZoom(0) },
     { id: 'help', title: 'What the keys do', key: 'f1', run: (app) => help(app) },
     { id: 'leave', title: 'Leave', key: 'escape', run: (app) => app.leave() },
 ];

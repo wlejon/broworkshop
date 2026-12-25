@@ -57,6 +57,21 @@ try {
         press('Escape');
     });
 
+    test('after a wrong note is undone, the right one goes in its place', () => {
+        app.use(S.parse('@title Test\n@part Violin\nr:1 | r:1 |]'));
+        check(!app.dirty, 'nothing to save');
+        app.setEntry({ part: 0, bar: 0, voice: 0, at: '0' });
+        for (const k of 'cda') press(k);
+        press('z', 0x40);
+        eq([app.entry.bar, String(app.entry.at)], [0, '1/2']);
+        press('e');
+        eq(notes(), ['C5', 'D5', 'E5']);
+        for (let i = 0; i < 3; i++) press('z', 0x40);
+        eq([String(app.entry.at), app.dirty], ['0', false], 'where it began, and all is as it was saved');
+        for (let i = 0; i < 3; i++) press('z', 0x41);
+        eq([notes().length, String(app.entry.at), app.dirty], [3, '3/4', true], 'and again');
+    });
+
     test('choosing on the page', () => {
         app.use(S.parse('@title Test\n@part Violin\nC5:4 D5 E5 F5 | G5 A5 B5 C6 |]'));
         frames(2);
@@ -128,6 +143,25 @@ try {
         press('Escape');
         eq([...app.edit.score.events(0)].map((x) => (x.event.lyrics || []).map((l) => l.text + (l.hyphen ? '-' : '')).join()), ['Glo-', 'ri', 'a', '']);
         check(!document.getElementById('typing'), 'the field is gone');
+        app.use(S.parse('@title Test\n@part Voice\nC5:4 D5 E5 F5 |]'));
+        app.choose([{ part: 0, bar: 0, voice: 0, at: '0' }]);
+        press('l', CTRL);
+        textInput('Low the ri-ver');
+        press('Escape');
+        eq([...app.edit.score.events(0)].map((x) => (x.event.lyrics || []).map((l) => l.text + (l.hyphen ? '-' : '')).join()), ['Low', 'the', 'ri-', 'ver'], 'a pasted line');
+    });
+
+    test('the page is as wide as there is room for', () => {
+        const wide = () => document.querySelector('#paper .sheet').getBoundingClientRect(), desk = () => document.querySelector('#desk').getBoundingClientRect();
+        eq(document.querySelector('#zoom').textContent, '100%');
+        resize(900, 700);
+        waitFor(() => wide().right <= desk().right, 'all of the page is seen');
+        check(app.zoom < 1 && app.zoom > 0.6, app.zoom);
+        app.run('larger');
+        check(wide().right > desk().right, 'larger is as asked for');
+        app.run('fit');
+        resize(1280, 800);
+        waitFor(() => app.zoom === 1, 'natural again');
     });
 
     test('what cannot be done is said and changes nothing', () => {

@@ -194,6 +194,19 @@ export class Tools {
             else if (e.key === 'Escape') { e.preventDefault(); finish(!!next); }
             else if (next && (e.key === ' ' || e.key === '-')) { e.preventDefault(); if (e.key === '-' && field.value) field.value += '-'; if (finish(true)) next(); }
         });
+        // Several words at once, pasted or spoken: each to its note.
+        if (next) field.addEventListener('input', () => {
+            const [, first, rest] = /^\s*([^\s-]+(?:-|\s+))(.*)$/s.exec(field.value) || [];
+            if (first === undefined) return;
+            field.value = first.trim();
+            if (!finish(true)) return;
+            next();
+            const on = this.field;
+            if (!rest.trim()) return;
+            if (!on || on === field) { this.app.say(`There is no note left for “${rest.trim()}”`, true); return; }
+            on.value = rest;
+            on.dispatchEvent(new Event('input'));
+        });
         field.addEventListener('blur', () => finish(true));
         this.field = field;
         app.page.paper.append(field);
