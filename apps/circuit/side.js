@@ -60,7 +60,7 @@ export class Side {
             was = now; this.shown = s;
             const { ctx: c, w, h: high } = fitCanvas(canvas), k = Math.min((w - 8) / 128, (high - 8) / 64), x0 = (w - 128 * k) / 2, y0 = (high - 64 * k) / 2;
             c.fillStyle = '#05070a'; c.fillRect(0, 0, w, high);
-            if (!s || !s.on) { c.fillStyle = '#818d9e'; c.font = '13px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(!this.desk.run ? 'It does not run' : s && s.written ? 'It is being cleared' : 'dark', w / 2, high / 2 + 4); return; }
+            if (!s || !s.on) { c.fillStyle = '#818d9e'; c.font = '13px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(!this.desk.run ? 'It does not run' : s && s.written ? 'Starting\u2026' : 'Nothing shown yet', w / 2, high / 2 + 4); return; }
             c.fillStyle = '#a9dcff';
             for (let y = 0; y < s.height; y++) for (let x = 0; x < 128; x++) if (s.lit(x, y)) c.fillRect(x0 + x * k, y0 + y * k, k * 0.92, k * 0.92);
         });
