@@ -271,7 +271,7 @@ function save(dir = desk.folder) {
 }
 const pick = async (from) => [].concat((await showOpenFolderDialogAsync(from || '')) || [])[0];
 const saveAs = () => attempt(async () => { const dir = await pick(); if (dir) save(roomIn(dir, slug(desk.name) || 'site')); });
-const saving = () => (desk.folder ? attempt(() => save()) : saveAs()), opening = () => attempt(async () => { const dir = await pick(); if (dir) await open(dir); });
+const saving = () => (desk.folder ? attempt(() => save()) : saveAs()), opening = () => attempt(async () => { const dir = await pick(); if (dir) await openSoon(dir); });
 /** Writes the finished site into a folder, once no page of it has an error; `anyway` leaves the judging out. */
 async function publish(dir, { anyway = false } = {}) {
     settle(); await running;
@@ -316,12 +316,20 @@ function fresh() {
         if (site) await opened(site, 'a new site');
     });
 }
+/** Opens what a click asked for, once a frame has said so: the first one of a launch takes half a second. */
+async function soon(name, run) {
+    const from = $('start').hidden;
+    $('start').hidden = true; $('body').hidden = false; working(`Opening ${name}`);
+    await new Promise((shown) => requestAnimationFrame(() => requestAnimationFrame(shown)));
+    try { return await run(); } catch (e) { if (!desk.states.length) { $('start').hidden = from; $('body').hidden = true; } throw e; } finally { if (!running) working(''); }
+}
+const openSoon = (dir) => attempt(() => soon(path.basename(dir), () => open(dir)));
 function sample(name) { if (!SAMPLES[name]) throw new Error(`There is no example ${name}; there are ${Object.keys(SAMPLES).join(', ')}`); return opened(new Map(SAMPLES[name]), `the example ${name}`); }
-const samples = Object.keys(SAMPLES).map((name) => [name, () => attempt(() => sample(name))]);
+const samples = Object.keys(SAMPLES).map((name) => [name, () => attempt(() => soon(name, () => sample(name)))]);
 $('menu-file').onclick = () => {
     const none = $('body').hidden, before = recent.files.filter((f) => none || f !== desk.folder).slice(0, 5);
     menu($('menu-file'), [{ title: 'New site…', run: fresh }, { title: 'Open folder…', key: 'Ctrl+O', run: opening }, { title: 'Save', key: 'Ctrl+S', off: none, run: saving }, { title: 'Save in another folder…', off: none, run: saveAs }, null, { title: 'Check all pages', off: none, run: () => attempt(judgeAll) }, { title: 'Small notes too', on: desk.small, off: none || !desk.report?.faults.some((f) => f.severity === 'note'), run: () => { desk.small = !desk.small; list(); } }, { title: 'Publish somewhere else…', off: none || !mineOut(), run: () => publishing(true) },
-        ...(none ? [] : [null]), ...samples.map(([title, run]) => ({ title: `Example: ${title}`, run })), ...(before.length ? [null] : []), ...before.map((f) => ({ title: path.basename(f), run: () => attempt(() => open(f)) }))]);
+        ...(none ? [] : [null]), ...samples.map(([title, run]) => ({ title: `Example: ${title}`, run })), ...(before.length ? [null] : []), ...before.map((f) => ({ title: path.basename(f), run: () => openSoon(f) }))]);
 };
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if (stage.chosen) choose(null); else if (side.part !== null && desk.tab === 'page') { settle(); side.part = null; side.show(); } return; }
@@ -359,5 +367,5 @@ try {
     if (there) { const disk = filesIn(folder); if (disk.size !== project.size || [...project].some(([k, v]) => typeof v === 'string' && disk.get(k) !== v)) desk.saved = null; desk.known = new Set(disk.keys()); showText(); }
 } catch {
     $('body').hidden = true; $('start').hidden = false; document.body.classList.add('empty');
-    startScreen($('start'), { begin: [['New site', fresh], ['Open folder…', opening]], recent: recent.files, open: (dir) => attempt(() => open(dir)), examples: samples });
+    startScreen($('start'), { begin: [['New site', fresh], ['Open folder…', opening]], recent: recent.files, open: openSoon, examples: samples });
 }
