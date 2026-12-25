@@ -1,5 +1,4 @@
 /* apps/scope: time, spectrogram and spectrum under each other; questions, filter and loop at the right. */
-.k-header button, .k-header select { height: 27px; }
 .k-header [hidden], .stage [hidden] { display: none; }
 .stage { padding: 0; overflow: hidden; }
 /* Before anything is open: the start alone, or with it a controller, which needs no recording. */
@@ -28,6 +27,7 @@ body:not(.at-start) #start, .at-start .stage, .at-start .k-header, .at-start:not
 .pane { overflow-x: hidden; }
 #findings h3 { margin: 12px 10px 4px; font-size: 13px; font-weight: 600; color: var(--k-muted); }
 #findings .open { background: var(--k-surface); }
+.found .out { margin: 0 10px 8px; }
 .drawn { padding: 4px 10px 12px; }
 .pane summary { cursor: pointer; color: var(--k-muted); }
 .pane details pre { margin-top: 8px; }

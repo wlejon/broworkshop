@@ -81,7 +81,7 @@ input[type=range] { border: 0; padding: 0; background: none; height: 20px; }
 #told ul { margin: 8px 0 0; padding-left: 17px; font-size: 13px; color: var(--muted); }
 #told li { margin-bottom: 3px; }
 
-#changes { flex: none; max-height: 190px; overflow: auto; padding: 8px 8px 10px 12px; border-top: 1px solid var(--line); }
+#changes { flex: none; max-height: min(190px, 17vh); overflow: auto; padding: 8px 8px 10px 12px; border-top: 1px solid var(--line); }
 #changes h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
 #changes .what { flex: 1; min-width: 0; margin-left: -6px; padding: 4px 6px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #changes button:last-child { flex: none; padding: 4px 9px; color: var(--muted); }

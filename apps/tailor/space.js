@@ -10,11 +10,12 @@ export class Space {
         this.canvas = canvas;
         this.vp = sceneViewport(canvas, { orbit: { target: [0, 0.9, 0], dist: 3, fov: 30, near: 0.05, far: 60 }, controls: { minDist: 0.4, maxDist: 12 } });
         const scene = this.scene = this.vp.scene;
-        scene.createLight({ type: 'directional', direction: [-0.55, -1, -0.8], color: [1, 0.97, 0.92], intensity: 3, castsShadow: true });
-        scene.createLight({ type: 'directional', direction: [0.8, -0.35, 0.2], color: [0.82, 0.89, 1], intensity: 0.9, castsShadow: false });
+        scene.createLight({ type: 'directional', direction: [-0.55, -1, -0.8], color: [1, 0.97, 0.92], intensity: 3.4, castsShadow: true });
+        // The side away from it is lit well enough that the cloth has its own colour there too.
+        scene.createLight({ type: 'directional', direction: [0.85, -0.3, -0.45], color: [0.92, 0.95, 1], intensity: 1.3, castsShadow: false });
         scene.setMSAA(4);
         scene.setToneMap({ mode: 'agx' });
-        scene.setAmbient({ color: [0.55, 0.58, 0.63], intensity: 0.55 });
+        scene.setAmbient({ color: [0.6, 0.61, 0.63], intensity: 1 });
         this.stage = scene.createMesh({ mesh: 'cylinder', radius: 0.75, halfHeight: 0.02, segments: 96, color: '#8d9094', roughness: 0.95 });
         this.group = scene.createNode();
         Object.assign(this, { nodes: [], solid: null, fabric: null, strain: false, turning: true, turn: 0.45, framed: '' });

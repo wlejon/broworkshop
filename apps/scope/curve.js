@@ -3,26 +3,30 @@
 // Dragged, each moves its edge; the curve itself moves them all.
 
 import { $, trackDrag } from '/lib/kit/dom.js';
-import { design } from '/lib/signal/index.js';
+import { design, Filter, notch } from '/lib/signal/index.js';
 import { axes, begin, hertz, INK, logTicks, ticks } from './draw.js';
 
 const TOP = 10, LOW = -110;
-/** The edges of each kind, from low to high: p for pass, s for stop. */
-const EDGES = { lowpass: ['p0', 's0'], highpass: ['s0', 'p0'], bandpass: ['s0', 'p0', 'p1', 's1'], bandstop: ['p0', 's0', 's1', 'p1'] };
+/** How wide what goes with a hum is, in Hz: enough for mains that are not quite steady, too little for a note. */
+const WIDE = 3;
+/** The edges of each kind, from low to high: p for pass, s for stop; f is what a hum hums at. */
+const EDGES = { hum: ['f0'], lowpass: ['p0', 's0'], highpass: ['s0', 'p0'], bandpass: ['s0', 'p0', 'p1', 's1'], bandstop: ['p0', 's0', 's1', 'p1'] };
 
 /** What is asked of the filter, and the filter that does it: `filter` (null for none), `wrong` (why there is none). */
 export class Wanted {
-    constructor() { this.type = 'none'; this.method = 'elliptic'; this.ripple = 1; this.attenuation = 60; this.edges = {}; this.rate = 1; this.filter = null; this.wrong = null; this.turn = 0; }
+    constructor() { this.type = 'none'; this.method = 'elliptic'; this.ripple = 1; this.attenuation = 60; this.edges = {}; this.of = [1, 2, 3]; this.rate = 1; this.filter = null; this.wrong = null; this.turn = 0; }
     get names() { return EDGES[this.type] || []; }
     /** Another kind, its edges put where they can be seen. */
     kind(type) {
         this.type = type;
+        if (type === 'hum') { this.edges = { f0: Math.min(50, 0.2 * this.rate) }; this.of = [1, 2, 3]; return this.make(); }
         const top = this.rate / 2, at = type === 'lowpass' ? [0.1, 0.16] : type === 'highpass' ? [0.02, 0.032] : [0.03, 0.045, 0.12, 0.18];
         this.edges = Object.fromEntries(this.names.map((k, i) => [k, at[i] * top]));
         return this.make();
     }
-    /** From a specification as design() takes it. */
+    /** From a specification as design() takes it, or { hum: Hz, of: which of its multiples, 1 for itself }. */
     set(spec) {
+        if (spec.hum) { this.type = 'hum'; this.edges = { f0: spec.hum }; this.of = spec.of || [1, 2, 3]; return this.make(); }
         const two = Array.isArray(spec.pass), p = [spec.pass].flat(), s = [spec.stop].flat();
         if ([...p, ...s].some((v) => !Number.isFinite(v)) || p.length !== s.length) throw new Error('a filter here is given by `pass` and `stop`, one edge each or two, in Hz');
         this.type = spec.type || (two ? (s[0] > p[0] ? 'bandstop' : 'bandpass') : s[0] < p[0] ? 'highpass' : 'lowpass');
@@ -30,10 +34,19 @@ export class Wanted {
         for (const k of ['method', 'ripple', 'attenuation']) if (spec[k] !== undefined) this[k] = spec[k];
         return this.make();
     }
-    get spec() { if (this.type === 'none') return null; const { edges: e, rate, method, ripple, attenuation } = this, two = this.names.length > 2, r = (v) => +v.toPrecision(4); return { rate, pass: two ? [r(e.p0), r(e.p1)] : r(e.p0), stop: two ? [r(e.s0), r(e.s1)] : r(e.s0), ripple, attenuation, method }; }
+    /** What a hum's filter takes out, in Hz. */
+    get lines() { return this.of.map((k) => +(k * this.edges.f0).toPrecision(4)).filter((f) => f < 0.49 * this.rate); }
+    /** { ok, text } of the filter there is. */
+    check() { return this.type === 'hum' ? { ok: true, text: `Takes out ${this.lines.join(', ')} Hz.` } : this.filter.check(); }
+    get code() {
+        const s = this.spec, rate = +s.rate.toPrecision(6);
+        if (this.type === 'hum') return `[${this.lines.join(', ')}].reduce((x, f) => notch(f, { rate: ${rate}, q: f / ${WIDE} }).both(x), x)`;
+        return `design({ rate: ${rate}, pass: ${JSON.stringify(s.pass)}, stop: ${JSON.stringify(s.stop)}, ripple: ${s.ripple}, attenuation: ${s.attenuation}, method: '${s.method}' })`;
+    }
+    get spec() { if (this.type === 'none') return null; if (this.type === 'hum') return { rate: this.rate, hum: this.edges.f0, of: this.of }; const { edges: e, rate, method, ripple, attenuation } = this, two = this.names.length > 2, r = (v) => +v.toPrecision(4); return { rate, pass: two ? [r(e.p0), r(e.p1)] : r(e.p0), stop: two ? [r(e.s0), r(e.s1)] : r(e.s0), ripple, attenuation, method }; }
     make() {
         this.filter = null; this.wrong = null; this.turn++;
-        if (this.type !== 'none') try { this.filter = design(this.spec); } catch (e) { if (!e.kind) throw e; this.wrong = e.message; }
+        if (this.type !== 'none') try { this.filter = this.type === 'hum' ? new Filter({ sos: this.lines.map((f) => notch(f, { rate: this.rate, q: f / WIDE }).sos[0]), rate: this.rate, method: 'notch' }) : design(this.spec); } catch (e) { if (!e.kind) throw e; this.wrong = e.message; }
         return this;
     }
     /** One edge to f, kept between its neighbours. */

@@ -59,13 +59,13 @@ export function bodyFor(who, had = null) {
     if (kind !== 'child' && !all.chest && !all.waist && !all.hip) { const b = sized(kind, kind === 'man' ? 50 : 40); return { kind, name: b.name, ...b.given, ...all }; }
     return { kind, name: '', ...all };
 }
-/** Cloth, colour and print, struck out of the text: { cloth, color, print } with what was said. */
+/** Cloth, colour and print, struck out of the text: { cloth, color, called, print } with what was said; `called` is the colour in words. */
 function look(t) {
     const out = {}, names = CLOTHS.slice().sort((a, b) => b.length - a.length), more = { cotton: 'cotton poplin', wool: 'wool flannel', poplin: 'cotton poplin', cord: 'corduroy' };
     let m = t.take(names.concat(Object.keys(more)).join('|'));
     if (m) out.cloth = more[m[0].toLowerCase()] || names.find((n) => n === m[0].toLowerCase());
     for (const [form, name] of PRINTED) if ((m = t.take(form))) { out.print = name; break; }
-    if ((m = t.take(`(light |pale |dark |deep )?(${Object.keys(COLOURS).join('|')}|gray)(?: and white)?`))) { const c = COLOURS[m[2].toLowerCase() === 'gray' ? 'grey' : m[2].toLowerCase()]; out.color = !m[1] ? c : /light|pale/i.test(m[1]) ? mix(c, '#f6f2ea', 0.45) : mix(c, '#15171c', 0.4); }
+    if ((m = t.take(`(light |pale |dark |deep )?(${Object.keys(COLOURS).join('|')}|gray)(?: and white)?`))) { const c = COLOURS[m[2].toLowerCase() === 'gray' ? 'grey' : m[2].toLowerCase()]; out.color = !m[1] ? c : /light|pale/i.test(m[1]) ? mix(c, '#f6f2ea', 0.45) : mix(c, '#15171c', 0.4); out.called = `${m[1] || ''}${m[2]}`.toLowerCase(); }
     t.take('(?:that|which) (?:meet|match)(?: at the (?:sides?|seams?))?|matched|cloth|fabric|colou?r|print');
     return Object.keys(out).length ? out : null;
 }

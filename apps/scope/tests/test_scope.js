@@ -31,6 +31,11 @@ test('a question is answered, and what was found is marked', () => {
     clickOn('#findings .found button'); frames(2); check(q('#findings .drawn').hidden, 'and away again');
     desk.study = null; clickOn('#ask'); waitFor(() => desk.study && !desk.busy, 'the findings', 60000); eq(q('#findings').querySelectorAll('.found').length, desk.study.findings.length);
 });
+test('a hum that was found is taken out, and the notes stay', () => {
+    clickOn(button('Take it out', '#findings')); frames(3); eq(q('#type').value, 'hum'); eq(text('#filter-says'), 'Takes out 50, 150 Hz.'); shot('hum');
+    const g = (f) => 2 * wanted.filter.gain(f); check(g(50) < -60 && g(150) < -60 && g(196) > -0.1 && g(247) > -0.1, `${[50, 150, 196, 247].map(g)}`);
+    check(/notch\(f/.test(text('#filter-code')) && !page.describe().includes('undefined'), page.describe()); page.filter(null);
+});
 test('a filter is drawn by hand, and does what its curve says', () => {
     tab('filter'); setValue('#type', 'highpass'); frames(2); check(wanted.filter, wanted.wrong);
     const at = (name) => curve.handles.find((h) => h.name === name), go = (name, f, db) => { const h = at(name); drag('#curve', { x: h.x, y: h.y }, { x: curve.X(f), y: curve.Y(db) }); };
@@ -93,7 +98,7 @@ test('a recording is kept, all of it or a part, and not lost by the way', () => 
     check(/•/.test(text('#name')), text('#name')); const was = desk.rec; clickOn('#open'); frames(2); clickOn(button('Examples', '#menu')); frames(2); clickOn(button('Heater', '#menu')); frames(3); eq([asked, desk.rec === was], [1, true], 'it asks first');
     app.select(0.2, 0.5); near(save('The selection', 'part.wav').channels[0].length, 0.3 * 48000, 2); check(/•/.test(text('#name')), 'a part is not all');
     page.filter({ pass: 200, stop: 400 }); const cut = save('The selection, 300 ms, filtered', 'cut.wav').channels[0]; near(cut.length, 0.3 * 48000, 2); check(size(cut) < 0.05, `1000 Hz is gone: ${size(cut)}`); page.filter(null);
-    eq(save('All of it', 'all.wav').channels[0].length, desk.rec.x.length); eq(text('#name'), 'all.wav'); eq(app.recent.files.slice(0, 3).map((f) => f.split('/').pop()), ['all.wav', 'cut.wav', 'part.wav']);
+    eq(save('All of it', 'all.wav').channels[0].length, desk.rec.x.length); eq(text('#name'), 'all.wav'); eq(app.recent.files.slice(0, 3).map((f) => f.split(/[\\/]/).pop()), ['all.wav', 'cut.wav', 'part.wav']);
     clickOn('#open'); frames(2); shot('open'); clickOn(button('part.wav', '#menu')); waitFor(() => desk.rec.name === 'part.wav', 'one of the last'); eq(asked, 1, 'it is saved: no question');
     globalThis.confirm = ask; app.recent.prefs.restore(recent); fs.rmSync(dir, { recursive: true, force: true });
 });

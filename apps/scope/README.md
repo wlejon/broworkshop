@@ -10,7 +10,7 @@ spectrogram and as a spectrum together. It is the page of [lib/signal](../../lib
   the questions and what is heard are of the selection, or without one of what is seen. While the microphone records the last four seconds are shown.
 - **Findings.** Analyse lists what `study` finds, a row each: what, how much, and a badge where it is a fault of the recording. A row opens to its figure
   and has the whole sentence as its tooltip; a question puts what bears on it first. Frequencies and times are marked in the plots.
-- **Filter.** Choose a kind, then drag the ring (where the pass band ends), the square (where the stop band begins, and
+- **Filter.** *Take it out* at a hum that was found filters away just its lines, 3 Hz about each. Or choose a kind, then drag the ring (where the pass band ends), the square (where the stop band begins, and
   how deep) or the curve itself. The filtered signal is drawn over the other; heard, it changes when the drag ends. What is sampled too slowly to be heard
   is played faster, and the status line says how much.
 - **Control.** A plant as a numerator and a denominator, highest power first, with dead time. The ringed pair of poles is dragged

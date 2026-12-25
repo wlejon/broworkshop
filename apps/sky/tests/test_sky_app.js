@@ -96,8 +96,9 @@ await test('planets near by: Saturn with its rings, Jupiter with its moons, the 
     go('Oslo', '2027-01-16T20:00Z', 180, 30); sky.look('moon', { fov: 1.4 }); frames(3); check(dome.hits.find((h) => h.body === 'moon').r > 80, 'large'); shot('moon');
 });
 await test('a sundial for a wall, to print and to cut', () => {
-    go('Oslo', '2027-01-08T12:00Z', 180, 30); const said = tell('A sundial for a wall facing 195'); check(/facing south \(195°\)/.test(said), said); check(!document.querySelector('#dial').hidden && /leaves the plate/.test(text('#dialtext')), text('#dialtext')); shot('sundial');
-    setValue('#kind', 'leaning'); setValue('#tilt', 60); check(!document.querySelector('#tiltrow').hidden && /leaning, 60°/.test(text('#dialtext')), text('#dialtext')); setValue('#width', 20); eq(desk.dialOf.width, 140, 'a plate too small is refused'); eq(document.querySelector('#width').value, '140');
+    const drawn = () => document.querySelector('#plan').getAttribute('aria-label');
+    go('Oslo', '2027-01-08T12:00Z', 180, 30); const said = tell('A sundial for a wall facing 195'); check(/facing south \(195°\)/.test(said), said); check(!document.querySelector('#dial').hidden && /leaves the plate/.test(drawn()), drawn()); shot('sundial');
+    setValue('#kind', 'leaning'); setValue('#tilt', 60); check(!document.querySelector('#tiltrow').hidden && /leaning, 60°/.test(drawn()), drawn()); setValue('#width', 20); eq(desk.dialOf.width, 140, 'a plate too small is refused'); eq(document.querySelector('#width').value, '140');
     sky.dial({ kind: 'table' }); const of = (n) => path.join(dir, n); for (const n of ['dial.pdf', 'dial.svg', 'dial.png', 'dial.dxf', 'dial.stl']) { sky.dial({}, of(n)); check(fs.statSync(of(n)).size > 3000, n); } check(/<svg[^>]*width="[\d.]+mm"/.test(fs.readFileSync(of('dial.svg'), 'utf8')), 'in true size');
     for (const kind of ['table', 'wall', 'leaning']) { sky.dial({ kind }, of('page.pdf')); const file = bro.pdf.open(of('page.pdf')), page = file.page(1); eq(file.pageCount, 1, kind); check(/true size|sundial/i.test(page.text()), page.text().slice(0, 80)); near(page.width, 595.3, 1, kind); near(page.height, 841.9, 1, kind); } throws(() => sky.dial({}, of('dial.doc')), /saved as/);
 });

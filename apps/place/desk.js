@@ -82,7 +82,7 @@ export class Desk {
 
     placeOf(changes) {
         if (!this.places.has(changes)) {
-            const { notes, ...parts } = applied(this.parts, changes), place = new Place({ ...parts, bounds: parts.bounds || this.before.box });
+            const { notes, ...parts } = applied(this.parts, changes), place = new Place({ ...parts, bounds: this.before.bounds });
             place.assumed.unshift(...notes);
             place.parts = parts;
             this.places.set(changes, place);
@@ -103,8 +103,16 @@ export class Desk {
         this.changes = changes;
         return this.again();
     }
-    /** Puts changes in: one or several. */
-    add(...changes) { return this.set([...this.changes, ...changes.map((c) => ({ ...c, id: c.id || this.next++ }))]); }
+    /** Puts changes in: one or several. A building whose name another has gets a number, so that each can be asked for. */
+    add(...changes) {
+        const all = [...this.changes], taken = (name) => all.some((c) => c.kind === 'building' && c.name === name);
+        for (const c of changes) {
+            let { name } = c;
+            if (c.kind === 'building') for (let k = 2; taken(name); k++) name = `${c.name} ${k}`;
+            all.push({ ...c, ...(name === undefined ? {} : { name }), id: c.id || this.next++ });
+        }
+        return this.set(all);
+    }
     remove(id) { return this.set(this.changes.filter((c) => c.id !== id)); }
     /** Undoes (-1) or does again (1). */
     step(by) {

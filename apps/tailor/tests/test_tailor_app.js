@@ -97,6 +97,7 @@ await test('measures by hand; one that is cleared is worked out again', () => {
 });
 await test('cloth, print and colour: worn, laid, and the stripes matched', () => {
     tell('a striped shirt for a man, chest 102, neck 40, arm 66'); clickOn('#prints button[data-print="check"]'); frames(2); eq(desk.garment.pattern.fabric.repeat, [10, 10]);
+    tell('in dark red'); check(/^In dark red /.test(reply()), reply());
     clickOn('#colours button[aria-label="green"]'); setValue('#cloths', 'flannel'); eq([desk.garment.pattern.fabric.name, desk.garment.pattern.fabric.print, desk.garment.plan.fabric.color], ['flannel', 'check', tailor.colours.green]);
     clickOn('#tabs button[data-tab="cloth"]'); frames(3); check(covered('cloth') > 0.15); shot('cloth');
     for (const q of desk.garment.lay.placed) if (q.piece.match) { const at = q.to(q.piece.match); for (const i of [0, 1]) near(at[i] / 10 - Math.round(at[i] / 10), 0, 1e-6, `${q.name} on the checks`); }
