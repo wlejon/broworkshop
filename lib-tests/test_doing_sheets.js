@@ -5,7 +5,7 @@
 //      `animals` or `things` alone, or the sentence of that number (1 to 12) alone, to doing-<n>.png; everything when it is left out.
 import { createPainting } from '/lib/paint/painting.js';
 import { looker, together } from '/lib/paint/look.js';
-import { solid } from '/lib/paint/solid.js';
+import { posed, solid } from '/lib/paint/solid.js';
 import { camera } from '/lib/paint/plan.js';
 import { underpaint } from '/lib/paint/passage.js';
 import { gather, paintGroup } from '/lib/paint/group.js';
@@ -43,7 +43,8 @@ const inRows = (made) => {
         underpaint(p, '#cfc6b4', { how: 'flat', medium: 'gouache' });
         p.use({ medium: 'gouache', brush: 'filbert', layer: 'things' });
         some.forEach((it, i) => {
-            const s = boxed(solid(it.thing.parts, { scale: 100, cells: 50 })), big = Math.max((s[2] - s[0]) / 100, (s[3] - s[1]) / 100, 0.1), away = 6, focal = 165 / big * away, high = 1.2 * Math.min(1, big), foot = 290 + (i >> 3) * 310, cam = camera({ horizon: foot - high * focal / away, center: 100 + (i % 8) * 200, height: high, focal });
+            // (Measured turned as it is painted, and put with its middle in the middle of its place.)
+            const s = boxed(solid(posed(it.thing.parts, { turn: [0.6, 0, 0] }), { scale: 100, cells: 50 })).map((v) => v / 100), big = Math.max(s[2] - s[0], s[3] - s[1], 0.1), away = Math.max(6, big * 5), px = 160 / big, focal = px * away, high = 1.2 * Math.min(1, big), foot = 280 + (i >> 3) * 310, cam = camera({ horizon: foot - high * px, center: 100 + (i % 8) * 200 - (s[0] + s[2]) / 2 * px, height: high, focal });
             paintGroup(p, gather(cam, [{ called: it.called, thing: it.thing, at: [0, away], face: 0.6 }], { page: [1600, 640], cells: 170 }), { looks: { [it.called]: it.looks }, much: 0, seed: i + n });
         });
     }]);
@@ -51,7 +52,7 @@ const inRows = (made) => {
 
 if (!bro.kernel?.gpu) console.log('  nothing is painted without a GPU');
 else {
-    if (wants('animals')) await page(inRows([...Object.keys(FOUR), ...Object.keys(BIRDS)].flatMap((k, i) => ['stand', ['sleep', 'eat', 'run', 'sit', 'walk'][i % 5]].map((doing) => ({ called: `${k}${doing}`, ...creature(k, { doing, seed: i }) })))), 'tests/out/shots/paint-animals.png', 1, 1);
+    if (wants('animals')) await page(inRows([...Object.keys(FOUR), ...Object.keys(BIRDS)].flatMap((k, i) => ['stand', 'sleep', ['eat', 'run', 'sit', 'walk'][i % 4]].map((doing) => ({ called: `${k}${doing}`, ...creature(k, { doing, seed: i }) })))), 'tests/out/shots/paint-animals.png', 1, 1);
     if (wants('things')) await page(inRows(Object.keys(THINGS).map((k) => ({ called: k, ...object(k) }))), 'tests/out/shots/paint-things.png', 1, 1);
     const one = (said, n) => { const it = paintingOf(said); return [`${n}`, it.sheet, it.paint, it.plan]; };
     if (only === null) for (let i = 0; i < SENTENCES.length; i += 4) await page(SENTENCES.slice(i, i + 4).map((s, k) => one(s, i + k + 1)), `tests/out/shots/paint-doing-${i + 1}.png`, 2, 0.5);

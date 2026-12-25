@@ -45,7 +45,7 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 | `creatures.js` | Animals and birds, standing, walking, running, eating, sitting, lying, asleep: `creature('hen', { doing: 'eat' })`. |
 | `styles.js` | One picture in one material or another (`STYLES`): gouache, oil, pastel, ink and wash, a lino print. |
 | `group.js` | Several people and things under one light: `gather`, which says what is wrong with them, and `paintGroup`. |
-| `animals.js` | A dog or a cat, sitting or standing: `beast`, `paintFur`, `paintMuzzle`. |
+| `animals.js` | A dog or a cat, sitting, standing, walking, running, eating, lying or asleep: `beast`, `paintFur`, `paintMuzzle`. |
 | `hand.js` | `gesture(points, 'flick')`: pressure, speed, tremor and drift along a line. `tracker()` for a pointer. `hatch()`. |
 | `brush.js` | `BRUSHES` (bundles of hairs) and `MEDIA` (how each lies, moves and dries). Any number of either can be given with a stroke. |
 | `paper.js` | The sheet: washes, glazes, masking fluid, and `draw()` for any medium. `keep()` and its `restore()` go back to a moment. |
