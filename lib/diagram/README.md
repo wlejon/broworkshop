@@ -98,12 +98,23 @@ Second argument of `diagram`, or fields of the spec; the options go first.
 | `move(ids, dx, dy)`, `relayout()` | what is moved by hand or dragged stays where it is put, until `relayout` |
 | `select(ids)`, `focus(ids)`, `fit(ids)`, `zoom(by)` | `focus` dims all but these and what they are joined to |
 | `on(name, fn)` | `click`, `open` (double click), `hover`: `{ kind, id, data }` or null; `select`, `move`, `change`, `view`. Returns the function that ends it |
-| `svg()`, `pixels({ scale })`, `save(path)` | |
+| `svg()`, `pixels({ scale })`, `png({ scale })`, `save(path)` | text, RGBA, the bytes of a file, a file |
+| `laid()`, `standing()` | for a Worker, see below |
 | `box(id)`, `scene`, `width`, `height` | where things are, in the diagram's px |
 | `describe()` | every node and edge with its place, as text |
 
 Edges are called `a->b`, the second of a pair `a->b#2`, unless they have an `id`.
 Keys: arrows choose the next node, `+` `-` `0` zoom, Escape lets go.
+
+**In a Worker.** All but the element works in a Worker too, and a diagram that was laid out there is shown by the page without
+laying it out again. `laid()` is the whole of it as plain data, to be sent in one message; `diagram(it)` and `set(it)` take it like a spec, with the
+theme and settings it was laid out with. For a new picture that is to stay near the old one the page sends `standing()`, which is the option `near`
+over there. What is dragged meanwhile stays where it was put.
+
+```js
+postMessage({ laid: diagram(spec, { theme: 'dark', near }).laid() });   // in the Worker
+d.set(e.data.laid);                                                     // on the page
+```
 
 ## check()
 
@@ -145,8 +156,12 @@ nearest whose path ends so. A method belongs to its class wherever it is written
 includes; a call of a virtual method leads on to what overrides it (kind `override`), and one of a function that several systems have their
 own of leads to all of them. Overloads are one. What templates and macros make is not known.
 
-For a large folder, `new Index(Sources.folder(root), dir).fill()` from `store.js` reads a file at each step and keeps what it
-read in `dir`, so that the next time only changed files are read; the Sources are then given to the functions above.
+For a large folder, `for await (const { done, of } of new Index(src, dir).read())` from `store.js`, with `src = Sources.folder(root)`,
+reads its files in Workers and keeps what it read in `dir`, adding to it as it goes, so that the next time only changed files are
+read, also after one that was stopped; where none changed only a short list of them is. `src` is then given to the functions above. `all()` does the same at once and without Workers.
+
+Of a folder on disk is left out what its `.gitignore` files name, folders called `build`, `dist`, `vendor`, `third_party`, `generated`
+and the like, minified files, and files over 1 MB; `src.leftOut()` says what that was.
 
 All but `states` clip alike. Folders are opened, the fullest first, while no more than `max` nodes are seen (36; 24 of classes
 and tables); a closed one is a grey box that says how much it holds. Links between boxes are thicker for more; what a
@@ -170,8 +185,8 @@ groups never overlap. An edge's label is a node of its own in the layers. `tree.
 finishes edges and labels with `edges.js` into a scene, which `render.js` writes as SVG, `view.js`
 shows and `check.js` looks through.
 
-In `from-code/`, `sources.js` reads files, `tokens.js` cuts them with `lib/code`'s lexer, `js.js` finds what a file
+In `from-code/`, `sources.js` finds and reads files, `scan.js` cuts them into tokens (`lexed.js`, with `lib/code`'s lexer, does for `states.js` and `sql.js`), `js.js` finds what a file
 imports, defines and calls, `python.js`, `rust.js` and `cpp.js` (with `cpp-tokens.js` and `cpp-body.js`) do in the same shape (`languages.js` chooses), `project.js` finds
-which file and thing a name means, `program.js` does for C++, `store.js` keeps what was read, and `clip.js` chooses what is seen.
+which file and thing a name means, `program.js` does for C++, `store.js` keeps what was read (`packed.js` a file as a line of text, `reading.js` its Worker), and `clip.js` chooses what is seen.
 
-Tests: `tests/test_diagram_layout.js`, `test_diagram_read.js`, `test_diagram_page.js`, `test_diagram_from_code.js`, `test_diagram_cpp.js`, under `lib-tests`.
+Tests: `tests/test_diagram_layout.js`, `test_diagram_read.js`, `test_diagram_page.js`, `test_diagram_laid.js` (with its Worker `laying.js`), `test_diagram_from_code.js`, `test_diagram_cpp.js`, `test_diagram_index.js`, under `lib-tests`.

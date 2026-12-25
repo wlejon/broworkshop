@@ -4,15 +4,25 @@
 //
 // Things are called as in the pictures: a file by its path, what is in it by
 // `path/name` or `path/Class/method`, a target and a table as from-code has them.
+//
+// What is asked decides what is worked out: a question about files needs only their imports, one
+// about a folder that changed only the calls that could lead there. What takes long is worked
+// out once for all files, tests too (`whole`), and kept by saved.js.
 
+import { callsAmong, fileOf, plainly } from '/lib/diagram/from-code/calls.js';
+import { classesAmong, factsOf } from '/lib/diagram/from-code/classes.js';
 import { calls, classes, modules, states, tables, targets } from '/lib/diagram/from-code/index.js';
 import { TOP } from '/lib/diagram/from-code/js.js';
-import { CPP, HEADER, isCode } from '/lib/diagram/from-code/languages.js';
+import { CPP, isCode } from '/lib/diagram/from-code/languages.js';
+import { importsAmong, importsWithin } from '/lib/diagram/from-code/modules.js';
 import { Project } from '/lib/diagram/from-code/project.js';
 import { folderOf, isTest, Sources } from '/lib/diagram/from-code/sources.js';
-import { COUNTED, linesOf, signsOf } from '/lib/diagram/from-code/store.js';
+import { isCounted, linesOf, signsOf } from '/lib/diagram/from-code/store.js';
+import { Saved } from './saved.js';
 
-const HOLDS_STATES = COUNTED, LISTS = /(?:^|\/)CMakeLists\.txt$/i, SCHEMA = /\.(?:sql|ddl)$/i;
+const LISTS = /(?:^|\/)CMakeLists\.txt$/i, SCHEMA = /\.(?:sql|ddl)$/i;
+/** The last name of `ui::Box::` and of `this.box`. */
+const last = (s) => { const t = s.endsWith('::') ? s.slice(0, -2) : s, i = Math.max(t.lastIndexOf(':'), t.lastIndexOf('.')); return i < 0 ? t : t.slice(i + 1); };
 
 /** The pictures there are: what makes each, what it takes, and what it is made from. */
 export const KINDS = {
@@ -21,15 +31,18 @@ export const KINDS = {
     calls: { label: 'Calls', says: 'which function calls which', make: calls, takes: ['within', 'among', 'focus', 'depth', 'way', 'tests', 'max'], fits: (p) => isCode(p), noun: 'function' },
     targets: { label: 'Targets', says: 'what CMake builds and links', make: targets, takes: ['within', 'among', 'focus', 'depth', 'way', 'tests', 'max'], fits: (p) => LISTS.test(p), noun: 'target' },
     tables: { label: 'Tables', says: 'the tables SQL makes and their keys', make: tables, takes: ['within', 'among', 'focus', 'depth', 'max'], fits: (p) => SCHEMA.test(p), noun: 'table' },
-    states: { label: 'States', says: 'a state machine in the code', make: states, takes: ['file', 'variable'], fits: (p) => HOLDS_STATES.test(p), noun: 'state' },
+    states: { label: 'States', says: 'a state machine in the code', make: states, takes: ['file', 'variable'], fits: isCounted, noun: 'state' },
 };
 const bare = (id) => id.replace(/\/\*?$/, '');
 const quiet = (make, none) => { try { return make(); } catch { return none; } };
 
 export class Atlas {
-    /** `src` is a folder's path or Sources; `tests` true takes tests in like other code. */
-    constructor(src, { tests = false } = {}) {
-        this.src = Sources.of(src); this.tests = tests; this.made = new Map();
+    /**
+     * `src` is a folder's path or Sources; `tests` true takes tests in like other code. `brief` is for one or two
+     * questions: where all calls are not known they are answered from a part, which a page would soon ask for again.
+     */
+    constructor(src, { tests = false, brief = false } = {}) {
+        this.src = Sources.of(src); this.tests = tests; this.brief = brief; this.made = new Map();
         const all = [...this.src.files.keys()];
         this.kinds = Object.keys(KINDS).filter((k) => all.some(KINDS[k].fits));
         // Of a program in C++ the first question is what is built of it, and from what.
@@ -38,7 +51,13 @@ export class Atlas {
     }
 
     /** The same files with tests or without. */
-    with(tests) { return tests === this.tests ? this : new Atlas(this.src, { tests }); }
+    with(tests) {
+        if (tests === this.tests) return this;
+        if (tests) return this.whole;
+        const a = new Atlas(this.src, { brief: this.brief });
+        a.made.set('whole', this);
+        return a;
+    }
     keep(what, make) { if (!this.made.has(what)) this.made.set(what, make()); return this.made.get(what); }
 
     /** The spec of a picture, for a view `{ kind, within, among, focus, depth, way, file, variable, packages, max }`. */
@@ -48,6 +67,7 @@ export class Atlas {
         const o = {};
         for (const t of k.takes) if (view[t] !== undefined && view[t] !== null && view[t] !== '') o[t] = view[t];
         if (k.takes.includes('tests')) o.tests = this.tests;
+        if (this.project && /^(?:modules|classes|calls)$/.test(view.kind)) return k.make(this.project, view.kind === 'modules' ? { ...o, known: this.graph } : o);
         if (view.kind !== 'states' || o.file) return k.make(this.src, o);
         const [src, note] = this.likely, spec = k.make(src, o);
         if (note) spec.problems.push({ what: note, remedy: '', severity: 'note' });
@@ -56,7 +76,7 @@ export class Atlas {
     /** The files a state machine is looked for in: all of a small folder, of a large one those that say most of states. */
     get likely() {
         return this.keep('likely', () => {
-            const all = this.among('').filter((p) => HOLDS_STATES.test(p)), most = 80;
+            const all = this.among('').filter(isCounted), most = 80;
             if (all.length <= most) return [this.src, ''];
             const count = all.map((p) => [this.src.keep('signs', p, () => signsOf(this.src.text(p))), p]).filter(([n]) => n > 1).sort((a, b) => b[0] - a[0]).slice(0, most);
             if (!count.length) return [this.src, ''];
@@ -70,16 +90,65 @@ export class Atlas {
 
     get code() { return this.keep('code', () => [...this.src.files.keys()].some(isCode)); }
     get project() { return this.keep('project', () => (this.code ? new Project(this.src, { tests: this.tests }) : null)); }
+    /** The files of code that are asked about. */
+    get own() { return this.keep('own', () => new Set(this.project ? this.project.files : [])); }
+    /** Whether a thing is in one of those. */
+    mine(id) { return this.own.has(fileOf(this.src, id)); }
+    /** What saved.js has of this folder, null where nothing is kept. */
+    get saved() { return this.tests ? this.keep('saved', () => Saved.of(this.src.index)) : this.whole.saved; }
+    /** A part of the whole that takes long: as it was saved, or made and put there. */
+    _long(name, make) { const { saved } = this, had = saved && saved.get(name); if (had) return had; const got = make(); if (saved) saved.put(name, got); return got; }
+    /** Writes what was worked out for the next time; answers whether there was something. */
+    save() {
+        const { saved, whole } = this;
+        if (!saved || !saved.changed) return false;
+        // Where things are is known once calls are.
+        if (saved.has('calls')) for (const f of whole.own) if (!saved.has(`in ${f}`)) saved.put(`in ${f}`, whole.listOf(f));
+        return saved.write();
+    }
+
     /** The facts of all imports: `links`, `circles`, `entries`, `missing`, `packages`. */
-    get graph() { return this.keep('graph', () => (this.code ? modules(this.src, { tests: this.tests, max: 4 }).facts : { links: [], circles: [], entries: [], missing: [], packages: new Map() })); }
+    get graph() {
+        return this.keep('graph', () => {
+            if (!this.code) return { links: [], circles: [], entries: [], missing: [], outer: new Map(), packages: new Map() };
+            const { files } = this.project, g = importsWithin(files, this.tests ? this._long('graph', () => importsAmong(this.project)) : this.whole.graph);
+            return { ...g, packages: new Map([...g.outer].map(([n, u]) => [n, u.size])) };
+        });
+    }
     /** The imports alone, without the links from a header to the file of its name. */
     get importing() { return this.keep('importing', () => this.graph.links.filter((l) => l.kind !== 'body')); }
-    get calling() { return this.keep('calling', () => (this.code ? quiet(() => calls(this.src, { tests: this.tests, max: 4 }).facts.calls, []) : [])); }
-    get classy() { return this.keep('classy', () => (this.code ? quiet(() => classes(this.src, { tests: this.tests, max: 4 }).facts, { classes: [], links: [] }) : { classes: [], links: [] })); }
-    get building() { return this.keep('building', () => (this.kinds.includes('targets') ? quiet(() => targets(this.src, { tests: true, max: 4 }).facts, { targets: [], links: [] }) : { targets: [], links: [] })); }
+    get calling() { return this.keep('calling', () => (!this.code ? [] : this.tests ? this._long('calls', () => plainly(callsAmong(this.project).links)) : this.whole.calling.filter((l) => this.mine(l.from) && this.mine(l.to)))); }
+    get classy() {
+        return this.keep('classy', () => {
+            if (!this.code) return { classes: [], links: [] };
+            if (this.tests) return this._long('classes', () => factsOf(classesAmong(this.project)));
+            const { classes: all, links } = this.whole.classy;
+            return { classes: all.filter((c) => this.own.has(c.file)), links: links.filter((l) => this.mine(l.from) && this.mine(l.to)) };
+        });
+    }
+    get building() {
+        if (!this.tests) return this.whole.building;
+        return this.keep('building', () => (this.kinds.includes('targets') ? this._long('targets', () => { const f = quiet(() => targets(this.src, { tests: true, max: 4 }).facts, { targets: [], links: [] }); return { targets: f.targets, links: f.links }; }) : { targets: [], links: [] }));
+    }
     get storing() { return this.keep('storing', () => (this.kinds.includes('tables') ? quiet(() => tables(this.src, { max: 4 }).facts, { tables: [], links: [] }) : { tables: [], links: [] })); }
     /** With the tests, for what a change touches. */
-    get whole() { return this.tests ? this : this.keep('whole', () => new Atlas(this.src, { tests: true })); }
+    get whole() { return this.tests ? this : this.keep('whole', () => new Atlas(this.src, { tests: true, brief: this.brief })); }
+
+    /** Whether a part of all calls will do: some files have just changed, so that what was saved does not hold. */
+    get partly() { const { index } = this.src, { whole } = this; return this.brief && this.code && !!index && index.fresh > 0 && index.known > index.fresh * 4 && !whole.made.has('calling') && !(whole.saved && whole.saved.has('calls')); }
+    /** Calls and links of classes that begin (`way` 'from') or end ('to') in some files; others may be among them. */
+    joining(way, files) {
+        if (!this.partly) return { calls: this.calling, classes: this.classy.links };
+        const p = this.project, some = files.filter((f) => this.own.has(f));
+        if (way === 'from') { const only = new Set(some); return { calls: plainly(callsAmong(p, { files: some }).links), classes: factsOf(classesAmong(p, { only: (f) => only.has(f) })).links }; }
+        // A call has the name of what it calls, or one that an import or an export gave it, or is on something that has.
+        const names = new Set();
+        for (const f of some) { const { units, classes: own, exports } = p.parsed(f); for (const u of units.values()) names.add(last(u.name)); for (const c of own.values()) { names.add(last(c.name)); for (const m of c.units.keys()) names.add(m); } for (const n of exports.keys()) names.add(n); }
+        for (const f of p.files) { for (const i of p.imports(f)) for (const n of i.names) if (n.as && n.as !== n.name) names.add(n.as); if (CPP.test(f)) for (const a of p.raw(f).alias) if (names.has(last(a.to))) names.add(a.name); }
+        names.delete('constructor'); names.delete(TOP);
+        const wanted = (name, on) => names.has(name) || on === 'super' || (on.length > 1 && on !== 'this' && names.has(last(on)));
+        return { calls: plainly(callsAmong(p, { wanted }).links), classes: factsOf(classesAmong(p, { wanted: (n) => names.has(last(n)) })).links };
+    }
 
     /** All links of a kind of picture, each at least `{ from, to }`. */
     linksOf(kind) { return { modules: this.importing, classes: this.classy.links, calls: this.calling, targets: this.building.links, tables: this.storing.links }[kind] || []; }
@@ -101,24 +170,46 @@ export class Atlas {
     /** Everything that has a name: [{ name, id, kind, picture, file, line, of }]. */
     get symbols() {
         return this.keep('symbols', () => {
-            const out = [], files = this.project ? this.project.files : [];
-            for (const f of files) {
-                out.push({ name: f.split('/').pop(), id: f, kind: 'file', picture: 'modules', file: f, line: 1 });
-                const { units, classes: own } = this.project.parsed(f);
-                for (const [name, u] of units) if (name !== TOP) out.push({ name, id: `${f}/${name}`, kind: 'function', picture: 'calls', file: f, line: u.line + 1 });
-                for (const [name, c] of own) {
-                    out.push({ name, id: `${f}/${name}`, kind: c.kind, picture: 'classes', file: f, line: c.line + 1 });
-                    for (const [m, u] of c.units) out.push({ name: m, id: `${f}/${name}/${m}`, kind: 'method', picture: 'calls', file: u.file || f, line: u.line + 1, of: name });
-                }
-            }
-            for (const t of this.building.targets) if (t.id) out.push({ name: t.name, id: t.id, kind: 'target', picture: 'targets', file: t.file, line: t.line });
-            for (const t of this.storing.tables) out.push({ name: t.name, id: t.id, kind: t.kind, picture: 'tables', file: t.file, line: t.line });
+            const out = [];
+            for (const f of this.own) for (const s of this.symbolsOf(f)) out.push(s);
+            return out.concat(this.others);
+        });
+    }
+    /** Targets and tables. */
+    get others() {
+        return this.keep('others', () => [
+            ...this.building.targets.filter((t) => t.id).map((t) => ({ name: t.name, id: t.id, kind: 'target', picture: 'targets', file: t.file, line: t.line })),
+            ...this.storing.tables.map((t) => ({ name: t.name, id: t.id, kind: t.kind, picture: 'tables', file: t.file, line: t.line })),
+        ]);
+    }
+    /** What is in a file, itself first; nothing for one that is not asked about. */
+    symbolsOf(f) {
+        if (!this.own.has(f)) return [];
+        if (!this.tests) return this.whole.symbolsOf(f);
+        return this.keep(`symbols ${f}`, () => {
+            const { saved } = this, out = [this._file(f)];
+            // A function has no class, a class its kind, a method the class it is of.
+            for (const [name, line, kind, of, file] of (saved && saved.get(`in ${f}`)) || this.listOf(f)) out.push(of ? { name, id: `${f}/${of}/${name}`, kind, picture: 'calls', file: file || f, line, of } : { name, id: `${f}/${name}`, kind, picture: kind === 'function' ? 'calls' : 'classes', file: f, line });
             return out;
         });
     }
-    get byId() { return this.keep('byId', () => { const m = new Map(); for (const s of this.symbols) m.set(`${s.picture}\n${s.id}`, s); return m; }); }
+    /** The same as plain lists: [name, line, kind, class or 0, file or 0]. */
+    listOf(f) {
+        const { units, classes: own } = this.project.parsed(f), out = [];
+        for (const [name, u] of units) if (name !== TOP) out.push([name, u.line + 1, 'function', 0, 0]);
+        for (const [name, c] of own) { out.push([name, c.line + 1, c.kind, 0, 0]); for (const [m, u] of c.units) out.push([m, u.line + 1, 'method', name, u.file && u.file !== f ? u.file : 0]); }
+        return out;
+    }
+    _file(f) { return this.whole.keep(`file ${f}`, () => ({ name: f.split('/').pop(), id: f, kind: 'file', picture: 'modules', file: f, line: 1 })); }
     /** The thing with an id in a picture. A class in the picture of calls is the class. */
-    symbol(kind, id) { return this.byId.get(`${kind}\n${id}`) || (kind === 'calls' ? this.byId.get(`classes\n${id}`) : null) || null; }
+    symbol(kind, id) {
+        if (kind === 'targets' || kind === 'tables') return this.keep('others by id', () => new Map(this.others.map((s) => [`${s.picture}\n${s.id}`, s]))).get(`${kind}\n${id}`) || null;
+        if (kind === 'modules') return this.own.has(id) ? this._file(id) : null;
+        const f = fileOf(this.src, id);
+        if (f === id || !this.own.has(f)) return null;
+        const all = this.whole.keep(`by id ${f}`, () => new Map(this.whole.symbolsOf(f).map((s) => [`${s.picture}\n${s.id}`, s])));
+        return all.get(`${kind}\n${id}`) || (kind === 'calls' ? all.get(`classes\n${id}`) : null) || null;
+    }
 
     /** Things whose names fit what is looked for, the best first. Several words must all be in the name or the path. */
     find(query, { limit = 40, kind = '' } = {}) {
@@ -139,6 +230,7 @@ export class Atlas {
     }
     /** The one thing a name means; throws, and names some, when it is none or several. */
     one(name) {
+        if (this.own.has(name)) return this._file(name);
         // ui::Box::turn of C++: the namespace is in no id, so it is left off step by step.
         if (/^[\w:~]+$/.test(name) && name.includes('::')) for (let rest = name; ; rest = rest.slice(rest.indexOf('::') + 2)) {
             const i = rest.lastIndexOf('::'), got = this.symbols.filter((s) => s.name === rest || (i > 0 && s.of === rest.slice(0, i) && s.name === rest.slice(i + 2)));
@@ -188,7 +280,7 @@ export class Atlas {
     }
     /** The sources in a folder: what is counted and coloured for it. */
     among(dir) {
-        const all = this.keep('sources', () => [...this.src.files.keys()].filter((p) => (HOLDS_STATES.test(p) || LISTS.test(p) || SCHEMA.test(p)) && (this.tests || !isTest(p))).sort());
+        const all = this.keep('sources', () => this.src.paths.filter((p) => (isCounted(p) || LISTS.test(p) || SCHEMA.test(p)) && (this.tests || !isTest(p))));
         return dir ? all.filter((p) => p.startsWith(`${dir}/`)) : all;
     }
     lines(paths) { let n = 0; for (const p of paths) n += this.src.keep('lines', p, () => linesOf(this.src.text(p))); return n; }
@@ -215,11 +307,12 @@ export class Atlas {
         const out = new Map(), add = (l, what, file, line) => { const id = l[other], key = `${id}\n${what}`, had = out.get(key); if (had) had.count += l.count || 1; else out.set(key, { id, file, line, what, count: l.count || 1 }); };
         const written = (picture, l) => { const p = this.placeOf(picture, l.from); return [l.file || (p ? p.file : ''), l.line || (p ? p.line : 1)]; };
         if (s.kind === 'file') for (const l of this.graph.links) if (l[at] === s.id) add(l, { type: 'types only', lazy: 'when needed', worker: 'as a worker', mod: 'declares it', export: 'gives it on', body: 'is written there' }[l.kind] || 'imports', l.from, l.line);
-        const own = s.kind === 'target' ? this.building.links : s.picture === 'tables' ? this.storing.links : s.picture === 'classes' ? this.classy.links : [];
+        const near = s.picture === 'calls' || s.picture === 'classes' ? this.joining(at, [fileOf(this.src, s.id)]) : null;
+        const own = s.kind === 'target' ? this.building.links : s.picture === 'tables' ? this.storing.links : s.picture === 'classes' ? near.classes : [];
         for (const l of own) if (l[at] === s.id) add(l, { link: 'links', depends: 'after it', key: 'key', reads: 'reads', extends: 'extends', implements: 'implements', has: 'has' }[l.kind] || l.kind, ...written(s.picture, l));
         // A class is made by calling its constructor, and used by calling any of its methods.
         const parts = s.picture === 'classes' ? (id) => id === s.id || id.startsWith(`${s.id}/`) : (id) => id === s.id;
-        if (s.picture === 'calls' || s.picture === 'classes') for (const l of this.calling) if (parts(l[at]) && !(s.picture === 'classes' && parts(l[other]))) add(l, s.picture === 'classes' && at === 'to' ? `calls ${/\/constructor$/.test(l.to) || l.to === s.id ? 'new' : l.to.split('/').pop()}` : l.kind === 'override' ? 'may run it' : 'calls', ...written('calls', l));
+        if (near) for (const l of near.calls) if (parts(l[at]) && !(s.picture === 'classes' && parts(l[other]))) add(l, s.picture === 'classes' && at === 'to' ? `calls ${/\/constructor$/.test(l.to) || l.to === s.id ? 'new' : l.to.split('/').pop()}` : l.kind === 'override' ? 'may run it' : 'calls', ...written('calls', l));
         return [...out.values()].sort((a, b) => b.count - a.count || (a.id < b.id ? -1 : 1));
     }
 
@@ -233,7 +326,9 @@ export class Atlas {
         const back = new Map(), distance = new Map(), rows = [];
         for (const l of links) { if (!back.has(l.to)) back.set(l.to, []); back.get(l.to).push(l); }
         // A class is all of its methods, and what they do among themselves is not told of.
-        const first = [...new Set([s.id, ...links.flatMap((l) => [l.from, l.to]).filter(own)])];
+        const inside = new Set([s.id]);
+        if (s.picture === 'classes' || s.kind === 'folder') for (const l of links) { if (own(l.from)) inside.add(l.from); if (own(l.to)) inside.add(l.to); }
+        const first = [...inside];
         for (const id of first) distance.set(id, 0);
         for (let edge = first, d = 1; edge.length; d++) {
             const more = [];
@@ -256,7 +351,7 @@ export class Atlas {
         return {
             name: this.src.name, root: this.src.root || '', files: files.length, lines: this.lines(files), pictures: this.kinds,
             classes: this.classy.classes.length, functions: this.symbols.filter((s) => s.picture === 'calls').length, targets: this.building.targets.length, tables: this.storing.tables.length,
-            circles: g.circles.length, begin: g.entries, missing: g.missing,
+            circles: g.circles.length, begin: g.entries, missing: g.missing, left: this.src.leftOut(),
             largest: files.map((f) => ({ file: f, lines: this.lines([f]) })).sort((a, b) => b.lines - a.lines).slice(0, 10),
             used: [...users].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([file, by]) => ({ file, by })),
         };

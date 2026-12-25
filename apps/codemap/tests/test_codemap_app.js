@@ -12,16 +12,22 @@ const root = path.join(require('os').tmpdir(), `bro-codemap-test-${Date.now()}`)
 const write = (name, body) => { const f = path.join(repo, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };
 const settle = (promise, what, ms = 30000) => { let state = 0, error = null, value; Promise.resolve(promise).then((v) => { value = v; state = 1; }, (e) => { error = e; state = 2; }); waitRealtime(() => state, what, ms); if (state === 2) throw error; return value; };
 const git = (...args) => { const r = settle(run('git', args, repo), `git ${args[0]}`); if (r.code) throw new Error(`git ${args[0]}: ${r.error}`); return r.text.trim(); };
+/** Until all that was asked for is on the page; the answers come from a Worker. */
+const calm = () => { settle(app.idle(), 'the page to have its answers'); frames(1); };
+const go = (view) => { const there = settle(app.go(view), 'a picture'); calm(); return there; };
+const press2 = (sel) => { clickOn(sel); calm(); }, set = (sel, v) => { setValue(sel, v); calm(); };
 /** A real click on a node, after a walk's short rest. */
 const hit = (id) => {
     frames(30);
     const b = app.d.box(id), { view } = app.d, r = view.svg.getBoundingClientRect();
     check(b, `${id} is in the picture`);
     click(r.left + view.tx + (b.x + b.w / 2) * view.k, r.top + view.ty + (b.y + b.h / 2) * view.k, 0);
-    frames(2);
+    frames(2); calm();
 };
-const rows = (pane) => [...document.querySelectorAll(`#${pane} button.row .row-name`)].map((e) => e.textContent);
+const rows = (pane) => [...document.querySelectorAll(`#${pane} button.row .row-name`)].map((e) => e.textContent), node = (id) => app.spec.nodes.find((n) => n.id === id);
 const saved = app.prefs.snapshot(), { codemap } = globalThis;
+/** What an agent is told, or why it is not. */
+const told = (name, ...args) => settle(codemap[name](...args), name), refused = (name, ...args) => { try { told(name, ...args); } catch (e) { return e.message; } return ''; };
 
 write('src/main.js', "import { load } from './store/load.js';\nimport { Box } from './box.js';\nexport function start() {\n    const b = new Box();\n    b.open(load());\n}\nstart();\n");
 write('src/box.js', 'export class Box {\n    open(x) { return this.turn(x); }\n    turn(x) { return x; }\n}\n');
@@ -42,7 +48,7 @@ try {
 
 try {
     app.prefs.set({ colour: 'kind', size: false, tests: false, recent: [] });
-    app.look({ colour: 'kind', size: false, tests: false });
+    settle(app.look({ colour: 'kind', size: false, tests: false }), 'the settings');
 
     test('a folder is opened, brackets in its name and all', () => {
         settle(app.openFolder(repo), 'the folder');
@@ -50,8 +56,8 @@ try {
         check(app.seen('src/main.js') && q('#welcome').hidden, 'its modules'); check(/boxes, \d+ lines/.test(text('#status')), text('#status'));
         const f = app.d.check().filter((x) => x.severity === 'error');
         check(!f.length, f.map((x) => x.what).join(' | '));
-        if (withGit) { settle(app.learned, 'its history'); eq(app.history.commits.length, 2); eq(text('#git'), '2 commits'); }
-        frames(5); shot('modules');
+        if (withGit) { settle(app.learned, 'its history'); eq(app.history.commits, 2); eq(text('#git'), '2 commits'); }
+        calm(); check(/source file/.test(text('#here')), text('#here')); frames(5); shot('modules');
     });
     test('a click on a file shows its code, and what uses it', () => {
         hit('src/box.js');
@@ -60,79 +66,112 @@ try {
         frames(5); shot('code');
     });
     test('a click on a box of many goes in, back comes out', () => {
-        app.go({ kind: 'modules', max: 3 });
+        go({ kind: 'modules', max: 3 });
         check(app.seen('src/store/'), app.spec.nodes.map((n) => n.id).join(', '));
         hit('src/store/');
         eq(app.view.within, 'src/store'); check(app.seen('src/store/load.js'), 'what is in it'); check(/store/.test(text('#crumbs')), text('#crumbs'));
-        clickOn('#back'); check(!app.view.within && app.seen('src/store/'), 'out again'); eq(app.chosen, ['src/store/'], 'where one came from');
-        clickOn('#forward'); eq(app.view.within, 'src/store');
-        press('Backspace'); eq(app.view.within, 'src', 'one folder out');
+        press2('#back'); check(!app.view.within && app.seen('src/store/'), 'out again'); eq(app.chosen, ['src/store/'], 'where one came from');
+        press2('#forward'); eq(app.view.within, 'src/store');
+        press('Backspace'); calm(); eq(app.view.within, 'src', 'one folder out');
+    });
+    test('of several pictures asked for at once the newest comes, and two steps back are two', () => {
+        const { at } = app.walk, first = app.go({ kind: 'classes' }), last = app.go({ kind: 'calls' });
+        eq([settle(first, 'the first'), settle(last, 'the last')], [null, true]); eq([app.view.kind, app.kind, app.walk.at], ['calls', 'calls', at + 1]);
+        go({ kind: 'classes' }); app.back(); settle(app.back(), 'two steps'); calm(); eq(app.walk.at, at);
+        eq(settle(app.go({ kind: 'modules', within: 'nowhere' }), 'none'), false); check(/nothing is in "nowhere"/.test(text('#status')) && app.walk.at === at && app.spec, 'what cannot be drawn takes nothing away');
     });
     test('search finds a function and shows it with what uses it', () => {
-        typeInto('#find', 'load'); frames(2);
+        typeInto('#find', 'load'); calm();
         check(!q('#found').hidden && rows('found')[0] === 'load', rows('found').join(', '));
-        press('Enter'); frames(2);
+        press('Enter'); calm();
         eq(app.view, { kind: 'calls', focus: 'src/store/load.js/load', depth: 1, way: 'both' }); eq(app.chosen, ['src/store/load.js/load']);
         check(app.seen('src/main.js/start') && app.seen('src/store/save.js/save'), 'those who call it'); eq([app.pane.file, app.pane.line], ['src/store/load.js', 2]);
         check(q('#found').hidden, 'the list is gone'); shot('found');
     });
     test('a name in C++ is known to the pictures, one in Go is found by its letters', () => {
-        const c = settle(codemap.uses('quick_sum'), 'its uses');
+        const c = told('uses', 'quick_sum'); calm();
         eq(c.at, 'src/native/fast.cpp:1'); eq(c.by.map((p) => `${p.id} ${p.at}`), ['src/native/fast.cpp/twice src/native/fast.cpp:4']); eq(text('#here h2'), 'quick_sum');
         settle(app.names.whole(), 'the names');
-        const u = settle(codemap.uses('quickSum'), 'its uses');
+        const u = told('uses', 'quickSum'); calm();
         eq(u.at, 'src/native/fast.go:1'); check(u.by.some((p) => p.at === 'src/native/fast.go:5'), JSON.stringify(u.by)); eq(text('#here h2'), 'quickSum');
     });
     test('a folder is explained beside the picture, and a question answered', () => {
-        app.go({ kind: 'modules', within: 'src/store' }); app.select([]); app.panels.here();
-        clickOn('#here [data-explain]'); eq(text('#here h2'), 'src/store'); check(rows('here').includes('load.js') && rows('here').includes('load'), rows('here').join(', ')); shot('explain');
-        const said = settle(codemap.explain('src/store'), 'a page'); check(/Where others come in:\n- src\/store\/load\.js:1, imported by 1 file from outside for load/.test(said), said);
-        eq(settle(codemap.ask('what uses Box', { json: true }), 'an answer').links.map((l) => l.id), ['src/main.js/start', 'src/main.js/start']);
+        go({ kind: 'modules', within: 'src/store' }); app.select([]); calm();
+        press2('#here [data-explain]'); eq(text('#here h2'), 'src/store'); check(rows('here').includes('load.js') && rows('here').includes('load'), rows('here').join(', ')); shot('explain');
+        const said = told('explain', 'src/store'); check(/Where others come in:\n- src\/store\/load\.js:1, imported by 1 file from outside for load/.test(said), said);
+        eq(told('ask', 'what uses Box', { json: true }).links.map((l) => l.id), ['src/main.js/start', 'src/main.js/start']);
     });
     test('what a change would touch', () => {
-        const t = settle(codemap.touches('src/store/save.js'), 'its reach');
-        check(/3 things in 2 files, and 1 test file/.test(t), t); eq(app.view.kind, 'touch'); check(app.seen('tests/test_main.js'), 'the test is seen');
+        const t = told('touches', 'src/store/save.js'); calm();
+        check(/3 things in 2 files, and 1 test file/.test(t), t); eq(app.view.kind, 'touch'); check(app.seen('tests/test_main.js'), 'the test is seen'); check(rows('here').includes('test_main.js'), rows('here').join(', '));
         hit('tests/test_main.js'); eq(app.pane.file, 'tests/test_main.js'); shot('touch');
     });
     test('circles are listed with the import that ends each', () => {
-        clickOn('#tabs [data-tab=circles]');
+        press2('#tabs [data-tab=circles]');
         eq(q('#circles [data-cut]').querySelector('.row-name').textContent, 'save.js -> load.js');
-        clickOn('#circles [data-cut]'); eq([app.pane.file, app.pane.line], ['src/store/save.js', 1]);
-        clickOn('#circles [data-circle]'); eq(app.view.among, ['src/store/load.js', 'src/store/save.js']); eq(app.spec.edges.filter((e) => e.tone === 'red').length, 2);
-        clickOn('#tabs [data-tab=here]');
+        press2('#circles [data-cut]'); eq([app.pane.file, app.pane.line], ['src/store/save.js', 1]);
+        press2('#circles [data-circle]'); eq(app.view.among, ['src/store/load.js', 'src/store/save.js']); eq(app.spec.edges.filter((e) => e.tone === 'red').length, 2);
+        press2('#tabs [data-tab=here]');
     });
     test('sizes, tests and colours', () => {
-        app.go({ kind: 'modules' });
-        setValue('#size', true); check(/line/.test(app.spec.nodes.find((n) => n.id === 'src/main.js').detail), 'lines told'); setValue('#size', false);
-        setValue('#tests', true); check(app.seen('tests/test_main.js'), 'tests taken in'); setValue('#tests', false); check(!app.seen('tests/test_main.js'), 'and left out');
+        go({ kind: 'modules' });
+        set('#size', true); check(/line/.test(node('src/main.js').detail), 'lines told'); set('#size', false);
+        set('#tests', true); check(app.seen('tests/test_main.js'), 'tests taken in'); set('#tests', false); check(!app.seen('tests/test_main.js'), 'and left out');
         if (!withGit) return;
-        setValue('#colour', 'often'); check(app.spec.nodes.find((n) => n.id === 'src/box.js').fill !== app.spec.nodes.find((n) => n.id === 'src/store/load.js').fill, 'two changes are not one'); shot('often');
-        setValue('#colour', 'together'); hit('src/box.js'); check(/with it 100%/.test(app.spec.nodes.find((n) => n.id === 'src/main.js').detail), 'changed with it'); setValue('#colour', 'kind');
+        set('#colour', 'often'); check(node('src/box.js').fill !== node('src/store/load.js').fill, 'two changes are not one'); shot('often');
+        set('#colour', 'together'); hit('src/box.js'); check(/with it 100%/.test(node('src/main.js').detail), 'changed with it'); set('#colour', 'kind');
     });
     if (withGit) test('compared with the commit before', () => {
         const first = git('rev-list', '--max-parents=0', 'HEAD');
         write('src/extra.js', "import { save } from './store/save.js';\nexport const extra = () => save(2);\n");
         settle(app.again(), 'read again');
-        const said = settle(codemap.compare(first), 'the other version');
+        const said = told('compare', first); calm();
         check(/New files \(1\):\n- src\/extra\.js/.test(said) && /Changed files \(2\)/.test(said), said);
-        eq(app.view, { kind: 'compare', with: first }); eq(app.spec.nodes.find((n) => n.id === 'src/extra.js').tone, 'green'); check(rows('versions').includes('extra.js'), rows('versions').join(', '));
+        eq(app.view, { kind: 'compare', with: first }); eq(node('src/extra.js').tone, 'green'); check(rows('versions').includes('extra.js'), rows('versions').join(', '));
         hit('src/box.js'); check(app.pane.diff && app.pane.diff.hunks.length === 1, 'what differs in it'); shot('compare');
-        let no = null; try { settle(app.compareWith('no-such-version'), 'none'); } catch (e) { no = e; } check(no && /no version "no-such-version"/.test(no.message), `${no}`);
-        const h = settle(codemap.history('src/box.js'), 'history'); eq(h.commits.map((c) => c.subject), ['Second', 'First']);
+        const no = refused('compare', 'no-such-version'); check(/no version "no-such-version"/.test(no), no);
+        eq(told('history', 'src/box.js').commits.map((c) => c.subject), ['Second', 'First']);
     });
     test('saved as a picture, a page and words', () => {
-        app.go({ kind: 'modules' });
+        go({ kind: 'modules' });
         const at = (e) => path.join(root, `out.${e}`), head = (e, n) => fs.readFileSync(at(e)).subarray(0, n);
-        for (const e of ['svg', 'png', 'pdf', 'md']) { codemap.save(at(e)); check(fs.statSync(at(e)).size > 300, e); }
+        for (const e of ['svg', 'png', 'pdf', 'md']) { told('save', at(e)); check(fs.statSync(at(e)).size > 300, e); }
         check(/^<svg|^<\?xml/.test(fs.readFileSync(at('svg'), 'utf8')), 'SVG'); eq([...head('png', 4)], [0x89, 0x50, 0x4e, 0x47]); eq(String.fromCharCode(...head('pdf', 5)), '%PDF-');
         check(/- src\/main\.js:1/.test(fs.readFileSync(at('md'), 'utf8')), 'words with places');
-        let no = ''; try { codemap.save(at('doc')); } catch (e) { no = e.message; } check(/not \.doc/.test(no), no);
+        const no = refused('save', at('doc')); check(/not \.doc/.test(no), no);
     });
     test('an agent walks with calls, and is told what does not go', () => {
         check(/touches\(name\)/.test(codemap.help()), 'help');
-        check(/start/.test(codemap.show({ kind: 'calls', focus: 'load' })), 'calls round one'); eq(app.view.focus, 'src/store/load.js/load');
-        check(/^# /.test(codemap.back()), 'back'); eq(codemap.find('Box.turn')[0].at, 'src/box.js:3');
-        let no = ''; try { codemap.show({ kind: 'modules', within: 'nowhere' }); } catch (e) { no = e.message; } check(/nothing is in "nowhere"/.test(no), no); check(app.spec && app.view.within !== 'nowhere', 'one stays where one was');
+        check(/start/.test(told('show', { kind: 'calls', focus: 'load' })), 'calls round one'); eq(app.view.focus, 'src/store/load.js/load');
+        check(/^# /.test(told('back')), 'back'); eq(told('find', 'Box.turn')[0].at, 'src/box.js:3');
+        const no = refused('show', { kind: 'modules', within: 'nowhere' }); check(/nothing is in "nowhere"/.test(no), no); check(app.spec && app.view.within !== 'nowhere', 'one stays where one was');
+    });
+    test('a folder that is opened while another is read takes its place', () => {
+        const first = app.openFolder(path.join(repo, 'src')), last = app.openFolder(repo);
+        eq(settle(first, 'the first'), null); check(settle(last, 'the last').name === 'shop (new)' && app.seen('src/main.js'), 'the last one'); calm();
+        let no = ''; try { settle(app.openFolder(path.join(root, 'nowhere')), 'none'); } catch (e) { no = e.message; } check(/there is no folder/.test(no) && app.desk && app.seen('src/main.js'), `what is open stays: ${no}`);
+    });
+    test('the page goes on while a larger folder is read and drawn', () => {
+        // How long the longest frame took, with all that the page did in it. The times are said, for on a machine
+        // that is busy with other things frames are long too; only what is far too long fails.
+        const lib = path.resolve(bro.appDir, '../../lib'), slow = [], { show } = app;
+        let shown = 0;
+        app.show = (...args) => { const t = perf.now(); show.apply(app, args); shown = Math.max(shown, perf.now() - t); };
+        const during = (what, start) => {
+            let over = false, error = null, most = 0;
+            shown = 0;
+            const end = Date.now() + 60000, frame = (work) => { const t = perf.now(); work(); most = Math.max(most, perf.now() - t); wallSleep(4); };
+            frame(() => { start().then(() => { over = true; }, (e) => { error = e; over = true; }); });
+            while (!over && Date.now() < end) frame(() => advanceTime(16));
+            if (error || !over) throw error || new Error(`${what} did not end`);
+            slow.push([what, Math.round(most), Math.round(shown)]);
+        };
+        during('open', () => app.openFolder(lib)); for (const kind of ['calls', 'classes', 'modules']) during(kind, () => app.go({ kind }));
+        during('circles', () => { app.tabs.select('circles'); return app.idle(); }); during('search', () => app.search('load')); app.shut();
+        during('colour', () => app.look({ colour: 'often' })); during('save', () => app.save(path.join(root, 'large.png')));
+        delete app.show;
+        console.log(`    longest frame while: ${slow.map(([w, ms, put]) => `${w} ${ms} ms${put ? ` (${put} to put the picture on the page)` : ''}`).join(', ')}; ${text('#status')}`);
+        check(app.folder.name === 'lib' && slow.every(([, ms]) => ms < 1000), 'the page stood still');
     });
 } finally {
     app.prefs.restore(saved);

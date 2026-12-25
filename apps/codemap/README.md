@@ -12,8 +12,9 @@ A folder of code as pictures one walks into. `bro apps/codemap`, or `bro apps/co
 The pictures are [lib/diagram](../../lib/diagram/README.md)'s, and so is what they can know: a call is followed
 where the code says what is called, and not guessed at.
 
-What was read is kept in the app's cache folder, a line for each file with its time and size; the next time only
-files that changed are read. Folders of fewer than 100 files are read afresh.
+The code is read, worked out and laid out as pictures in a Worker, and a large folder's files are read in several, so that the page goes on meanwhile. Only a PDF is printed by the page itself. What one sees stays
+until the next picture is there; of several asked for one after another only the newest is shown. What was read is kept in the app's cache folder, a line for each file with its time and size, and is
+added to while it reads; the next time only files that changed are read, also after a reading that was stopped. Folders of fewer than 100 files are read afresh.
 
 ## Walking
 
@@ -48,17 +49,20 @@ Commits of more than 40 files do not count for that. The newest 3000 commits are
 
 **Save** writes the picture as it is, on white, as SVG, PNG or PDF; boxes moved by hand are back in their places. **Words** is the same as text.
 
-Nothing in the folder or its repository is ever changed. Built, hidden and brought-in folders (`build`, `dist`,
-`node_modules`, `.git`, ...) are passed over.
+Nothing in the folder or its repository is ever changed. Built, hidden, generated and brought-in folders (`build`, `dist`,
+`node_modules`, `third_party`, `.git`, ...), what `.gitignore` names, minified files and files over 1 MB are passed over; the overview says what that was.
 
 ## Questions from a command line
 
 ```bash
-bro-headless apps/codemap apps/codemap/ask.js -- --in ../shop --ask "what uses Store.save"
-bro-headless apps/codemap apps/codemap/ask.js -- --in ../shop --ask "what does a change to src/net touch" --json
+bro-headless --grant files,declared,spawn apps/codemap apps/codemap/ask.js -- --in ../shop --ask "what uses Store.save"
+bro-headless --grant files,declared,spawn apps/codemap apps/codemap/ask.js -- --in ../shop --ask "what does a change to src/net touch" --json
 ```
 
-The answer is on stdout, everything else on stderr. `--ask` may be there several times; `--json` gives one object a
+All imports, calls and places that were worked out are kept too, and hold until a file changes; after a change
+to a few files a question is answered from the calls that could matter to it.
+
+The answer is on stdout, everything else on stderr: what was read and left out, and how long each step took. `--ask` may be there several times; `--json` gives one object a
 line; without `--in` it is the folder one is in; `--tests` takes tests in like other code. It ends with 1 when a question has no answer.
 
 | Question | Answers |
@@ -80,7 +84,7 @@ bro-ctl -s codemap eval 'codemap.help()'
 bro-ctl -s codemap eval 'codemap.touches("src/store/save.js")'
 ```
 
-`codemap.help()` lists the calls. The ones to begin with:
+`codemap.help()` lists the calls. All but `help()` answer with a promise. The ones to begin with:
 
 | Call | Answers |
 |------|---------|
@@ -100,8 +104,9 @@ What takes longer than a few seconds answers `{ job, state }`; `job(id)` asks ag
 | File | What |
 |------|------|
 | `main.js`, `panels.js`, `pane.js` | the page: the picture, what is at its left, the code |
+| `desk.js`, `desk-worker.js`, `remote.js` | all that the page asks for, as plain data; the Worker it is in; the page's end of that |
 | `walk.js` | views as data, the way there and back |
-| `atlas.js` | names, places, uses, reach |
+| `atlas.js`, `saved.js` | names, places, uses, reach; what of it is kept |
 | `breaks.js`, `compare.js` | circles and what ends them; two versions |
 | `explain.js`, `asks.js`, `ask.js` | a folder in words; questions and answers; the command line |
 | `git.js`, `history.js`, `look.js` | git's log and old versions; what it says of files; colours and sizes |

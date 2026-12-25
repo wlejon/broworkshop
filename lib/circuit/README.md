@@ -31,7 +31,7 @@ sheets of the very parts that are bought before a board is ordered; `Board.descr
 | | |
 |---|---|
 | values | `4k7` `100n` `2R2` `3V3`; M is mega and m milli. `nearest(x, 'E24')`, `divider({ from, to, total })`, `isSold` |
-| parts | `partNames()` lists them: R, C, CP (electrolytic), L, diodes, LEDs, transistors, regulators, op-amps, NE555, 74HC logic, four families of microcontrollers. Made as asked for: `header-6`, `header-2x3`, `screw-2`, `zener-5V1`. `addPart` and `addFootprint` add your own |
+| parts | `partNames()` lists them: R, C, CP (electrolytic), L, diodes, LEDs, transistors, regulators, op-amps, NE555, 74HC logic, four families of microcontrollers, a thermometer, a display and a servo to plug in. Made as asked for: `header-6`, `header-2x3`, `screw-2`, `zener-5V1`. `addPart` and `addFootprint` add your own |
 | options | `fp` `V` `W` `tol` `esr` `type` `at` `turn` `side` `closed` `wiper` `load` `note` `maker` |
 | pins left open | `PB3=nc`, or `nc=*` for all that are not named |
 | within it | `sub name ports ... end`, placed by `X1 name nets`; its parts become `X1_R1`, its nets `X1.mid`. The ground is one, and so are supplies said before it is placed |
@@ -111,18 +111,34 @@ r.high('light');  r.part('D1').amps;  pc.text;  warm.log;  at.measure().hertz;
 r.check().problems;                                 // pins that give too much, a program that ran away; .notes: what is not simulated
 ```
 
-- `wiring` finds what each pin is for from what hangs on it: LEDs, transistors, buttons, voltages to measure, the serial line and the two-wire bus. `uses` says it where the design does not.
+- `wiring` finds what each pin is for from what hangs on it: LEDs, transistors, buttons, voltages to measure, the serial line, the two-wire bus and SPI. `uses` says it where the design does not.
 - The C has names from the nets: `light_on()`, `button_down()`, `level_millivolts()`, `fan_set(128)`, and `millis()`, `uart_text()`, `i2c_read()`. Pins that nothing holds get their pull-ups.
-- `rig` runs a compiled program in an ATmega328P with the circuit calculated round it, brought to the very cycle at which a pin is switched, read or measured. Its pins are resistances: 30 Ω up, 25 Ω down, 35 kΩ for a pull-up.
-  Simulated are the instructions with their cycles, ports, the three timers, pin interrupts, the serial line, the converter, the two-wire bus as master, and the EEPROM. The bus and the serial line work by the voltages of their nets, so a missing pull-up shows.
-- Not simulated: SPI, the watchdog, `CLKPR` and timers clocked from a pin, which are noted when a program uses them; and input capture and the comparator, which are not. The chip takes a constant current, and a crystal always swings.
-- C and simulation are for the ATmega328P alone. `assemble` is a small assembler for where there is no compiler.
+- C and simulation are for the ATmega328P and the ATtiny85; `CHIPS` has what their pins can do. The C for the ATtiny85 does the two-wire bus by the pins themselves. `assemble(text, { chip })` is a small assembler for where there is no compiler.
+- `rig` runs a compiled program in the chip with the circuit calculated round it, brought to the very cycle at which a pin is switched, read or measured. Its pins are resistances: 30 Ω up, 25 Ω down, 35 kΩ for a pull-up.
+  Simulated are the instructions with their cycles, ports, timers, pin interrupts, the converter, the watchdog, the EEPROM, and as masters the serial line, SPI, the two-wire bus and USI. The buses work by the voltages of their nets, so a missing pull-up shows.
+  Where there are several microcontrollers on a board, `ref` says which one runs; the others stand still.
+- Not simulated: SPI, USI and the two-wire bus as slaves, `CLKPR`, and timers clocked from a pin, which are noted when a program uses them; and input capture and the comparator, which are not. The chip takes a constant current, and a crystal always swings.
+- A pin's current is averaged over 10 µs before it is held against 20 and 40 mA: loading a small capacitance is no fault.
+
+These parts do what they do in the design, by the bits at their pins; `r.peer('U2')` is the one called U2. Elsewhere they are made as peers, with the nets they are on.
+
+| part | peer | |
+|---|---|---|
+| `DS18B20` | `thermometer({ line })` | `.celsius` to set, also as a function of the time; `.log`. The conversion takes its 750 ms |
+| `OLED-128x64` | `display({ sda, scl })`, or `{ sck, mosi, dc, cs }` | an SSD1306: `.screen.picture`, `.text`, `.rows`, `.lit(x, y)`. It stays dark without its charge pump, and says what was never cleared |
+| `74HC595` | `register({ data, clock, latch, outputs })` | `.value`; its outputs drive their nets |
+| `servo` | `servo({ signal, power })` | `.angle`, `.width`, `.period`; it takes 0.25 A from `power` while it moves |
+| | `spi({ sck, mosi, miso, cs, answer })`, `i2c`, `serial`, `probe` | a device made to measure, a terminal, and the edges of a net |
+
+A whole picture on the two-wire bus is some 20,000 edges, each of them calculated; draw a part of it to prove a program.
+
 - Register addresses, fuses and what the peripherals do are from memory of the data sheet.
 
 ## Files
 
 `units`, `parts`, `design`, `checks`: the circuit. `models`, `bench`, `measure`: the bench. `symbols`, `signs`, `cells`, `schematic`, `wires`, `shapes`: the schematic and
 pictures. `footprints`, `place`, `route`, `copper`, `print`, `board`, `fab`: the board. `extract`: its resistances. `solid`: the board in the round.
-`firmware/`: `wiring` and `source` read the wires and write the C; `avr`, `mega328`, `serial328` are the chip, `asm` the assembler, `live` the circuit carried on in time, `rig` and `peers` the two together.
+`firmware/`: `wiring` and `source` read the wires and write the C; `avr` is the core, `chip`, `timers`, `serial328` and `spi` what is round it,
+`mega328` and `tiny85` the chips and `chips` the table of them; `asm` is the assembler, `live` the circuit carried on in time, `rig` the two together, `peers` and `real` what is plugged in.
 `examples/circuits.js` has a supply, a speech filter, a board with an ATmega328P and a headphone amplifier.
 Tests: `bash scripts/validate.sh --tests lib/circuit`.

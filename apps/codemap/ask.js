@@ -1,7 +1,7 @@
 // ask.js — questions about a folder of code from a command line, answered on stdout:
 //
-//   bro-headless apps/codemap apps/codemap/ask.js -- --ask "what uses Store.save" --in ../shop
-//   bro-headless apps/codemap apps/codemap/ask.js -- --ask "what does a change to src/net touch" --json
+//   bro-headless --grant files,declared,spawn apps/codemap apps/codemap/ask.js -- --ask "what uses Store.save" --in ../shop
+//   bro-headless --grant files,declared,spawn apps/codemap apps/codemap/ask.js -- --ask "what does a change to src/net touch" --json
 //
 // --ask may be there several times. --in is the folder, else the one the command is given in.
 // --json gives one object for each question, a line each. --tests takes tests in like other code.
@@ -37,15 +37,23 @@ try {
     // One that is not understood is said before thousands of files are read.
     const asked = o.ask.map((q) => { try { return meant(q); } catch (e) { fail(q, e); bad = true; return null; } });
     if (asked.some(Boolean)) {
-        const src = Sources.folder(dir.replace(/\\/g, '/')), index = new Index(src, bro.app.cacheDir).all(), atlas = new Atlas(src, { tests: o.tests });
-        console.log(`${dir}: ${index.fresh} files read, ${index.known} known from before, ${Date.now() - begun} ms`);
-        let history = null;
-        if (asked.some((m) => m && m.git) && repoOf(dir)) try { const log = await new Git(dir).log(); if (log.length) history = new History(log); } catch (e) { console.log(`git: ${e.message}`); }
+        const src = Sources.folder(dir.replace(/\\/g, '/')), index = new Index(src, bro.app.cacheDir), since = () => `${Date.now() - begun} ms`;
+        console.log(`${dir}: ${src.files.size} files found, ${since()}`);
+        // Git is at work while the files are read.
+        const log = asked.some((m) => m && m.git) && repoOf(dir) ? new Git(dir).log({ keep: bro.app.cacheDir }).catch((e) => { console.log(`git: ${e.message}`); return []; }) : [];
+        let said = begun;
+        for await (const { done, of } of index.read()) if (Date.now() - said > 2000) { said = Date.now(); console.log(`${done} of ${of} files, ${since()}`); }
+        console.log(`${index.fresh} files read, ${index.known} known from before, ${since()}`);
+        if (src.leftOut()) console.log(src.leftOut());
+        for (const n of src.notes.slice(0, 10)) console.log(n);
+        const commits = await log, history = commits.length ? new History(commits) : null, atlas = new Atlas(src, { tests: o.tests, brief: true });
+        if (history) console.log(`${commits.length} commits, ${since()}`);
         o.ask.forEach((q, i) => {
             if (!asked[i]) return;
             try { const { text, ...data } = answer(atlas, q, history); put(json ? JSON.stringify(data) : text); } catch (e) { fail(q, e); bad = true; }
+            console.log(`"${q}" after ${since()}`);
         });
-        console.log(`answered after ${Date.now() - begun} ms`);
+        if (atlas.save()) console.log(`what was found out is kept, ${since()}`);
     }
 } catch (e) { fail('', e); bad = true; }
 if (bad) process.exit(1);

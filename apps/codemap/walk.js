@@ -52,9 +52,11 @@ export class Walk {
     /** `{ view, chosen, look }`: `look` is where the picture was seen from. */
     get step() { return this.steps[this.at] || null; }
     get view() { return this.step && this.step.view; }
+    /** Whether one is at a view. */
+    is(view) { return !!this.step && alike(this.step.view, view); }
     /** Goes to a view; what was gone back from is forgotten. False when one is there already. */
     go(view) {
-        if (this.step && alike(this.step.view, view)) return false;
+        if (this.is(view)) return false;
         this.steps.length = this.at + 1;
         this.steps.push({ view, chosen: [], look: null });
         if (this.steps.length > 100) this.steps.shift();

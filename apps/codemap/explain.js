@@ -49,26 +49,28 @@ export function explain(atlas, what = '', history = null) {
         const s = atlas.symbol(picture, l.to);
         if (s) into(gives, s.id, () => ({ id: s.id, name: s.of ? `${s.of}.${s.name}` : s.name, kind: s.kind, file: s.file, line: s.line, by: new Set() })).by.add(l.from);
     };
-    for (const l of atlas.calling) users(l, 'calls');
-    for (const l of atlas.classy.links) users(l, 'classes');
+    const { calls, classes } = atlas.joining('to', files);
+    for (const l of calls) users(l, 'calls');
+    for (const l of classes) users(l, 'classes');
 
     const leans = new Map(), packages = new Map();
     for (const l of going) { const folder = folderOf(l.to) || l.to, e = into(leans, folder, () => ({ folder, files: new Map(), by: new Set() })); e.files.set(l.to, (e.files.get(l.to) || 0) + 1); e.by.add(l.from); }
-    if (atlas.project) for (const f of files) if (atlas.project.files.includes(f)) for (const i of atlas.project.imports(f)) { const to = atlas.project.resolve(i.from, f); if (to.package) into(packages, to.package, () => ({ name: to.package, by: new Set() })).by.add(f); }
+    if (atlas.project) for (const f of files) if (atlas.own.has(f)) for (const i of atlas.project.imports(f)) { const to = atlas.project.resolve(i.from, f); if (to.package) into(packages, to.package, () => ({ name: to.package, by: new Set() })).by.add(f); }
 
     const parts = new Map();
     if (!file) for (const f of files) { const rest = dir ? f.slice(dir.length + 1) : f, i = rest.indexOf('/'); if (i > 0) into(parts, rest.slice(0, i), () => ({ folder: `${dir ? `${dir}/` : ''}${rest.slice(0, i)}`, files: [] })).files.push(f); }
-    const lead = (d, list) => {
+    const lead = (d, within) => {
+        const list = new Set(within);
         const readme = ['README.md', 'readme.md', 'Readme.md'].map((n) => (d ? `${d}/${n}` : n)).find((p) => atlas.src.has(p)), said = readme ? readmeOf(kept(readme)) : '';
         if (said) return { text: said, file: readme };
         // Else the file that stands for the folder: by its name, or the one most used.
-        const name = (d.split('/').pop() || '').toLowerCase(), used = top(new Map([...entries].filter(([p]) => list.includes(p))), (e) => e.by.size, 1)[0];
-        for (const f of [...list.filter((p) => folderOf(p) === d && (/^(?:index|main|mod|lib|__init__|app)\.\w+$/.test(p.split('/').pop()) || p.split('/').pop().replace(/\.\w+$/, '').toLowerCase() === name)), ...(used ? [used.file] : [])]) { const s = headOf(kept(f)); if (s) return { text: s, file: f }; }
+        const name = (d.split('/').pop() || '').toLowerCase(), used = top(new Map([...entries].filter(([p]) => list.has(p))), (e) => e.by.size, 1)[0];
+        for (const f of [...within.filter((p) => folderOf(p) === d && (/^(?:index|main|mod|lib|__init__|app)\.\w+$/.test(p.split('/').pop()) || p.split('/').pop().replace(/\.\w+$/, '').toLowerCase() === name)), ...(used ? [used.file] : [])]) { const s = headOf(kept(f)); if (s) return { text: s, file: f }; }
         return null;
     };
     const whole = atlas.whole.importing, tests = new Set(whole.filter((l) => isTest(l.from) && own(l.to) && !isTest(l.to)).map((l) => l.from)), begin = new Map();
     for (const f of atlas.graph.entries) if (some.has(f)) begin.set(f, { file: f, line: 1, what: 'nothing imports it' });
-    for (const s of atlas.symbols) if (s.name === 'main' && s.kind === 'function' && some.has(s.file)) begin.set(s.file, { file: s.file, line: s.line, what: 'main()' });
+    for (const f of files) for (const s of atlas.symbolsOf(f)) if (s.name === 'main' && s.kind === 'function') begin.set(s.file, { file: s.file, line: s.line, what: 'main()' });
     // In C++ no source is included; only those that make a program begin one.
     for (const [f, b] of begin) if (CPP.test(f) && b.what !== 'main()') begin.delete(f);
 

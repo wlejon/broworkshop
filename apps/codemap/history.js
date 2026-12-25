@@ -5,6 +5,13 @@ const DAY = 86400000;
 /** How long ago, in steps that a colour can stand for: [days, words], the newest first. */
 export const AGES = [[7, 'changed within a week'], [30, 'within a month'], [90, 'within three months'], [365, 'within a year'], [Infinity, 'longer ago']];
 export const OFTEN = [[40, '40 changes and more'], [15, '15 and more'], [6, '6 and more'], [2, '2 and more'], [0, 'one or none']];
+/** What the boxes of a picture can be coloured by; look.js does it. */
+export const COLOURS = {
+    kind: { label: 'What it is', says: 'as the picture has it' },
+    age: { label: 'Last change', says: 'how long ago git saw the last change' },
+    often: { label: 'How often changed', says: 'how many commits changed it' },
+    together: { label: 'Changed with the chosen', says: 'the share of its commits that changed the other too' },
+};
 /** A commit that changes more files than this says nothing of what belongs together. */
 const SWEEP = 40;
 

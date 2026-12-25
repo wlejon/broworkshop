@@ -77,6 +77,6 @@ export function compareText(c, most = 80) {
 /** The whole folder in numbers. */
 export function overviewText(o) {
     const list = (title, rows) => (rows.length ? ['', title, ...rows.map((r) => `- ${r}`)] : []);
-    return [`# ${o.name}`, '', `${plural(o.files, 'source file')}, ${plural(o.lines, 'line')}${o.functions ? `, ${plural(o.functions, 'function')}` : ''}${o.classes ? `, ${plural(o.classes, 'class', 'classes')}` : ''}${o.targets ? `, ${plural(o.targets, 'target')}` : ''}${o.tables ? `, ${plural(o.tables, 'table')}` : ''}, ${plural(o.circles, 'circle')} of imports.`, `Pictures: ${o.pictures.join(', ')}. Root: ${o.root}`,
+    return [`# ${o.name}`, '', `${plural(o.files, 'source file')}, ${plural(o.lines, 'line')}${o.functions ? `, ${plural(o.functions, 'function')}` : ''}${o.classes ? `, ${plural(o.classes, 'class', 'classes')}` : ''}${o.targets ? `, ${plural(o.targets, 'target')}` : ''}${o.tables ? `, ${plural(o.tables, 'table')}` : ''}, ${plural(o.circles, 'circle')} of imports.`, `Pictures: ${o.pictures.join(', ')}. Root: ${o.root}`, ...(o.left ? [o.left] : []),
         ...list('Imported by the most:', o.used.map((u) => `${u.file}, by ${u.by}`)), ...list('Largest:', o.largest.map((f) => `${f.file}, ${plural(f.lines, 'line')}`)), ...list('Nothing imports:', o.begin.slice(0, 20)), ...list('Imports that lead nowhere:', o.missing.slice(0, 20).map((m) => `${m.from}:${m.line} "${m.to}"`)), ''].join('\n');
 }

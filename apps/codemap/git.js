@@ -2,6 +2,7 @@
 // files as they were in one. Nothing here changes a repository.
 
 import { isSkipped, LARGEST, Sources } from '/lib/diagram/from-code/sources.js';
+import { short } from '/lib/diagram/from-code/store.js';
 
 const fs = require('fs'), path = require('path');
 
@@ -67,7 +68,22 @@ export class Git {
         return r.text;
     }
 
-    async log({ most = 3000 } = {}) { return parseLog(await this.git(['log', `-n${most}`, '--relative', '--name-status', '-z', '-M', LOG, '--', '.'])); }
+    /** The newest commits. With a folder `keep` what git said is kept there, and the next time it is only asked for what is newer. */
+    async log({ most = 3000, keep = '' } = {}) {
+        const read = (range) => this.git(['log', `-n${most}`, '--relative', '--name-status', '-z', '-M', LOG, ...range, '--', '.']);
+        if (!keep) return parseLog(await read([]));
+        const head = (await this.git(['rev-parse', '--verify', 'HEAD'])).trim(), file = `${keep}/log-${short(this.dir)}.txt`, first = `codemap log 1\t${most}\t${this.dir}\t`;
+        let had = '', text = null;
+        try { if (fs.existsSync(file)) had = fs.readFileSync(file, 'utf8'); } catch { /* git is asked for all */ }
+        const end = had.indexOf('\n'), was = had.startsWith(first) ? had.slice(first.length, end) : '';
+        if (was === head) return parseLog(had.slice(end + 1)).slice(0, most);
+        // Where history was written anew the old commits are not under the new ones.
+        if (was) try { await this.git(['merge-base', '--is-ancestor', was, head]); text = `${await read([`${was}..${head}`])}${had.slice(end + 1)}`; } catch { text = null; }
+        const commits = parseLog(text ?? (text = await read([head]))).slice(0, most), part = `${file}.${Date.now().toString(36)}.part`;
+        // A few commits are asked for sooner than they are kept.
+        if (commits.length > 200) try { fs.mkdirSync(keep, { recursive: true }); fs.writeFileSync(part, `${first}${head}\n${text}`); fs.renameSync(part, file); } catch { try { fs.rmSync(part, { force: true }); } catch { /* it was not made */ } }
+        return commits;
+    }
 
     /** Branches and tags, those with the newest commits first. */
     async refs() { return (await this.git(['for-each-ref', '--sort=-committerdate', '--count=60', '--format=%(refname:short)', 'refs/heads', 'refs/tags', 'refs/remotes'])).split('\n').filter((r) => r && !/\/HEAD$|^origin$/.test(r)); }

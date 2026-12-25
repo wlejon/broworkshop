@@ -3,6 +3,8 @@
 // Run: scripts/validate.sh --tests apps/codemap
 
 import { check, done, eq, test, throws } from '/lib/kit/test.js';
+import { Sources } from '/lib/diagram/from-code/sources.js';
+import { Index } from '/lib/diagram/from-code/store.js';
 import { answer, meant, QUESTIONS } from '/app/asks.js';
 import { Atlas } from '/app/atlas.js';
 import { explain, explainText, headOf, readmeOf } from '/app/explain.js';
@@ -61,6 +63,24 @@ test('a folder in a page of words', () => {
 test('what a file says of itself', () => {
     eq(headOf('// a.js — does a thing. And\n// another.\n//\n// Not this.\ncode();'), 'does a thing. And another.'); eq(headOf('/**\n * Boxes.\n */\nclass A {}'), 'Boxes.'); eq(headOf('"""Keeps things.\n\nmore"""\n'), 'Keeps things.');
     eq(headOf('// Copyright 2020 X\ncode'), ''); eq(headOf('#include <a>\nint b;'), ''); eq(headOf('# Runs it.\nimport x\n'), 'Runs it.'); eq(readmeOf('# T\n\nshort\n\n> quoted text that is long enough here\n'), '');
+});
+
+test('answered from a part, from all, and from what was kept, it is the same', () => {
+    const fs = require('fs'), path = require('path'), root = path.join(require('os').tmpdir(), `bro-codemap-part-${Date.now()}`).replace(/\\/g, '/'), src = `${root}/src`, kept = `${root}/kept`;
+    const files = { ...FILES, 'web/box.js': 'export default class Box { turn() { return side(); } }\nexport function side() { return 1; }\nexport { side as edge };\n', 'web/main.js': "import Crate, { edge as rim } from './box.js';\nimport * as all from './box.js';\nexport function run() { const b = new Crate(); b.turn(); rim(); all.side(); }\n", 'web/more.js': "import Box from './box.js';\nexport class Big extends Box { turn() { return super.turn(); } }\n", 'web/a.js': '', 'web/b.js': '', 'web/c.js': '' };
+    const questions = ['explain web/box.js', 'explain src/store', 'what uses Store.save', 'what does run use', 'what uses side', 'what uses web/box.js/Box', 'what does a change to web/box.js touch', 'explain web'];
+    const open = (brief) => { const s = Sources.folder(src), index = new Index(s, kept, { least: 0 }).all(); return [new Atlas(s, { brief }), index]; }, all = (a) => questions.map((q) => answer(a, q).text);
+    try {
+        for (const [p, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(`${src}/${p}`), { recursive: true }); fs.writeFileSync(`${src}/${p}`, t); }
+        open(false); fs.writeFileSync(`${src}/web/a.js`, 'export const a = 1;\n');
+        const s = Sources.folder(src), i = new Index(s, kept, { least: 0 }).all(), part = new Atlas(s, { brief: true }), full = new Atlas(s);
+        eq(i.fresh, 1); check(part.partly && !full.partly, 'only the brief one takes a part');
+        const a = all(part), b = all(full); questions.forEach((q, k) => eq(a[k], b[k], q)); check(!part.whole.made.has('calling'), 'and never asked for all calls');
+        check(/main\.js\/run/.test(b[4]) && /main\.js\/run/.test(b[5]), `through other names:\n${b[4]}${b[5]}`);
+        check(full.save() && !full.save(), 'kept once');
+        const [again] = open(true); check(!again.partly && again.whole.saved.has('calls'), 'what was kept holds'); all(again).forEach((t, k) => eq(t, b[k], questions[k])); check(!again.src.kept.has('program\n'),'without reading C++ again');
+        fs.writeFileSync(`${src}/web/b.js`, 'export const b = 1;\n'); check(!open(true)[0].whole.saved.has('calls'), 'and not after a change');
+    } finally { try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* the system clears it */ } }
 });
 
 done('codemap asks');

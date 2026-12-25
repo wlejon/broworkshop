@@ -5,13 +5,6 @@ import { called } from '/lib/diagram/from-code/calls.js';
 import { clip, specOf } from '/lib/diagram/from-code/clip.js';
 import { AGES, ago, OFTEN } from './history.js';
 
-export const COLOURS = {
-    kind: { label: 'What it is', says: 'as the picture has it' },
-    age: { label: 'Last change', says: 'how long ago git saw the last change' },
-    often: { label: 'How often changed', says: 'how many commits changed it' },
-    together: { label: 'Changed with the chosen', says: 'the share of its commits that changed the other too' },
-};
-
 /** One hue from the ground up to the strongest, so that more is more of the same colour: dark, then light theme. */
 const RAMP = { dark: ['#262b36', '#4a3a26', '#7a5520', '#b5761b', '#f2a33a'], light: ['#eef0f4', '#fbe3c2', '#f5c17c', '#e6923a', '#b95f0c'] };
 const RIM = { dark: '#7b8496', light: '#8b94a5' };
@@ -46,7 +39,7 @@ function linesOf(n, atlas, view, facts) {
 }
 
 /**
- * A spec with colours and sizes. `colour` is one of COLOURS, `size` true sizes by lines, `history` a History
+ * A spec with colours and sizes. `colour` is one of COLOURS in history.js, `size` true sizes by lines, `history` a History
  * (without it nothing of git is shown), `chosen` the files that 'together' is about, `theme` 'dark' or 'light'.
  */
 export function dressed(spec, { atlas, view, colour = 'kind', size = false, history = null, chosen = [], theme = 'dark' }) {
