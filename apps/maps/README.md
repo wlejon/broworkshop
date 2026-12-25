@@ -3,7 +3,7 @@
 Geographic files on a map. Run it with `bro apps/maps`, or `bro apps/maps <files>`. Reading, measuring,
 drawing and printing are the engine's `bro.geo` (`docs/geo-api.js` and the three beside it in bro).
 
-Without a file it shows Hallemark, a country made in code each time. It goes when a file from elsewhere is opened.
+Without a file it shows Hallemark, a country made in code: in a Worker the first time, then kept in the app's cache. It goes when a file from elsewhere is opened.
 
 - **Files**: GeoJSON, TopoJSON, shapefiles, KML, KMZ, GPX, FlatGeobuf, WKT, WKB, CSV with a longitude and
   latitude, NMEA, GeoTIFF, GTFS timetables (`.zip`), OpenStreetMap (`.osm.pbf`, `.osm`), PMTiles, MBTiles, and networks that
@@ -50,6 +50,6 @@ Without a file it shows Hallemark, a country made in code each time. It goes whe
 | `fly.js`, `ground.js` | the flight in 3D, and the map's layers as its landscape |
 | `print.js` | the sheet |
 | `films/evening.js` | forty seconds over Hallemark at evening, made by a line at its top; `--sheet` for one picture of its frames only |
-| `country/` | Hallemark: land worn down by its rivers (`land.js`), rivers, towns and shires (`country.js`), roads and rail (`roads.js`), its houses (`buildings.js`), its timetable as GTFS (`timetable.js`), names |
+| `country/` | Hallemark: land worn down by its rivers (`land.js`), rivers, towns and shires (`country.js`), roads and rail (`roads.js`), its houses (`buildings.js`), its timetable as GTFS (`timetable.js`), names; made away from the page and kept (`worker.js`, `kept.js`) |
 
 Tests: `bash scripts/validate.sh --tests apps/maps`.

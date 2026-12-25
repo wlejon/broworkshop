@@ -6,7 +6,8 @@ import { menu } from '/lib/kit/float.js';
 import { prefStore } from '/lib/kit/prefs.js';
 import { recentFiles } from '/lib/kit/start.js';
 import { housesOf } from './country/buildings.js';
-import { COUNTRY, makeCountry, SEA, SHEET } from './country/country.js';
+import { COUNTRY, SEA, SHEET } from './country/country.js';
+import { country } from './country/kept.js';
 import { FILTER, openAddress, openFile } from './files.js';
 import { Fly } from './fly.js';
 import { Journey } from './journey.js';
@@ -116,7 +117,7 @@ class App {
         const turn = this.making = (this.making || 0) + 1;
         this.note(`Making ${COUNTRY}…`, 'stay');
         await settled();
-        for await (const part of makeCountry()) {
+        for await (const part of country()) {
             if (turn !== this.making) return;
             const { id, name, as, layer, raster } = part;
             if (looks && !looks[id]) continue;

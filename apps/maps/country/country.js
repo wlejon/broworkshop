@@ -218,12 +218,11 @@ function buildShires({ z, flow }, places, names) {
 // ---- all of it -----------------------------------------------------------------------------------
 
 /**
- * Makes the country a layer at a time, the lowest first, giving the page a frame
- * between them: { id, name, as, layer or raster }.
+ * Makes the country a layer at a time, the lowest first: { id, name, as, layer or raster }.
+ * It takes seconds, so the page has it from a Worker (kept.js).
  */
-export async function* makeCountry(seed = SEED) {
-    const geo = bro.geo, names = namer(dice(seed + 20)), frame = () => new Promise((r) => { requestAnimationFrame(() => r()); });
-    await frame();
+export function* makeCountry(seed = SEED) {
+    const geo = bro.geo, names = namer(dice(seed + 20));
     const { z, land, lakes, depth } = shapeLand(seed);
 
     // Twice as fine, with the shores eased and some roughness on the hills.
@@ -234,7 +233,6 @@ export async function* makeCountry(seed = SEED) {
     heights.setBand(0, v);
     heights.name = 'Heights';
     yield { id: 'heights', name: 'Heights', as: 'relief', raster: heights };
-    await frame();
 
     const ground = geo.contours(heights, { levels: [0, 9000], bands: true });
     const deep = finer(depth.map((d) => Math.max(-4, Math.min(4, d))), 'bilinear'), inLake = deep.band(0);
@@ -260,7 +258,6 @@ export async function* makeCountry(seed = SEED) {
     const woods = forest.take(Array.from(large.keys()).filter((i) => large[i] > 1.2e6));
     woods.name = 'Forest';
     yield { id: 'forest', name: 'Forest', as: 'park', layer: woods };
-    await frame();
 
     // Rivers, from the ground as it is drawn.
     const dry = geo.raster({ like: heights, values: v.map((a) => (a > 0 ? a : NaN)) }), drains = geo.drainage(dry), share = (CELL / 2) ** 2;
@@ -281,14 +278,12 @@ export async function* makeCountry(seed = SEED) {
     const coast = geo.borders(ground);
     coast.name = 'Coast';
     yield { id: 'coast', name: 'Coast', as: 'coast', layer: coast };
-    await frame();
 
     const shires = buildShires(base, places, names), whole = geo.clip(shires, ground), lines = geo.clip(geo.borders(shires, 'inner'), ground);
     lines.name = 'Shire borders';
     yield { id: 'borders', name: lines.name, as: 'border', layer: lines };
     const rail = buildRail(base, places).layer('Railway');
     yield { id: 'rail', name: 'Railway', as: 'rail', layer: rail };
-    await frame();
 
     const roads = geo.merge([buildRoads(base, places).layer('Roads'), streets]);
     roads.name = 'Roads';
