@@ -4,11 +4,15 @@
 // bro lays the text out on the pages itself, from CSS for paper: `@page` with the
 // margins, the head and the foot, notes as `float: footnote`, page numbers as
 // `target-counter`. The window's pages (pages.js) follow the same rules on the
-// same measures, so a line is on the same page in both.
+// same measures, so a line is on the same page in both. A figure that floats to
+// the next page there does so here: it is shifted to room that is made for it
+// where that page begins, and is still read where it stands.
 
 import { h } from '/lib/kit/dom.js';
-import { nodeAt, toHTML } from '/lib/prose/index.js';
+import { nodeAt, text, toHTML } from '/lib/prose/index.js';
 import { headline } from './paper.js';
+
+const MARK = '\uE000';         // stands in the markup where a page begins in a line of text, until there is room for a figure
 
 const string = (s) => `"${s.replace(/["\\]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
 
@@ -50,11 +54,49 @@ function tighten(root) {
     }
 }
 
+/** A block with `MARK` in its text at `offset` from where its content starts, or as it is when that is not in a line of text. */
+function marked(n, offset) {
+    const [i, at] = n.childAt(offset), c = n.children[i], put = (...kids) => n.copy([...n.children.slice(0, i), ...kids, ...n.children.slice(i + 1)]);
+    if (!c) return n;
+    if (!n.isTextblock) return at === offset || !c.children.length ? n : put(marked(c, offset - at - 1));
+    const sign = text(MARK, c.marks);
+    return c.isText && offset > at ? put(c.cutText(0, offset - at), sign, c.cutText(offset - at, c.text.length)) : put(sign, c);
+}
+
+/** The element of the node that begins `offset` into a block, whose element is `el`. */
+function elementIn(n, el, offset) {
+    while (offset > 0) {
+        const [i, at] = n.childAt(offset - 1);
+        [n, el, offset] = [n.children[i], el.children[i], offset - 1 - at];
+    }
+    return el;
+}
+
+/** Shift the figures that float (pages.js) to the page after, and make room where its text begins. */
+function float(blocks, doc, floats) {
+    for (const f of floats) Object.assign(blocks[f.block].style, { position: 'relative', top: `${f.down}px`, marginBottom: `${-f.height}px` });
+    for (const end of new Set(floats.map((f) => f.end))) {
+        const el = blocks[end.block], range = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let words = range.nextNode();
+        while (words && !words.data.includes(MARK)) words = range.nextNode();
+        if (words) {
+            const after = words.splitText(words.data.indexOf(MARK));
+            after.data = after.data.slice(1);
+            after.before(h('span.room', { style: `height: ${end.room}px` }));
+        } else elementIn(doc.children[end.block], el, end.offset).before(h('div', { style: `height: ${end.room}px` }));
+    }
+}
+
 /** The document as one element that `bro.pdf.print` lays out. It is only drawn on paper. */
 export function printRoot(app) {
-    const { ed, pages, settings } = app, { doc } = ed.session, root = h('div#print.prose', { lang: settings.language });
-    root.innerHTML = toHTML(doc, { say: app.book().sayer({ paper: true, pageOf: (pos) => pages.pageOf(pos) }) });
+    const { ed, pages, settings } = app, { doc } = ed.session, root = h('div#print.prose', { lang: settings.language }), floats = pages.floats();
+    const begins = new Map(floats.filter((f) => f.end.offset).map((f) => [f.end.block, f.end.offset]));
+    const said = begins.size ? doc.copy(doc.children.map((c, i) => (begins.has(i) ? marked(c, begins.get(i) - 1) : c))) : doc;
+    root.innerHTML = toHTML(said, { say: app.book().sayer({ paper: true, pageOf: (pos) => pages.pageOf(pos) }) });
     tighten(root);
+    if (floats.length) float([...root.children], doc, floats);
+    // What a formula is known by to who does not see it.
+    for (const el of root.querySelectorAll('[data-latex] > math')) el.setAttribute('aria-label', el.parentNode.dataset.latex || el.getAttribute('alttext') || el.textContent);
     for (const el of root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, figcaption')) if (!el.firstChild) el.append(document.createElement('br'));
     for (const el of root.querySelectorAll('div[data-latex]')) el.classList.add('prose-formula');
     for (const el of root.querySelectorAll('span[data-latex]')) el.classList.add('prose-math');

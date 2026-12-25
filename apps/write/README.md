@@ -1,11 +1,13 @@
 # Write
 
 A word processor, made of [`lib/prose`](../../lib/prose/README.md). Run it with `bro apps/write`, or
-`bro apps/write <file>`.
+`bro apps/write <file>`. `examples/twelve-notes.html` is a long document with nearly all of this in it: how the octave
+came to have twelve notes, with figures, tables, formulas, citations and an index.
 
 - **Pages**: the text lies on its paper as it will be printed. A paragraph goes on over a page's end with at
   least two lines on each side, a heading stays with what follows it, a table is cut between rows, and
-  footnotes are at the foot of their page. File > Page has the paper, the margins, and the header and
+  footnotes are at the foot of their page. A figure with a caption that a page has no room for is at the top of the
+  next one, and the text after it fills the page; File > Numbers, language, citations can turn that off. File > Page has the paper, the margins, and the header and
   footer (`left | middle | right`, with `{page}`, `{pages}`, `{title}`, `{chapter}` and `{date}`); a double click on
   one opens it too. A long document is laid out a little in each frame, and after a change only from there on.
 - **Styles**: the bar names the style of the line. Change styles opens them at the right, where the one the
@@ -30,8 +32,8 @@ A word processor, made of [`lib/prose`](../../lib/prose/README.md). Run it with 
   none of these only slips beside a word the document has often are marked ([lib/spell](../../lib/spell/README.md)).
 - **Files**: a web page (`.html`) keeps everything, comments, tracked changes, styles and paper too.
   Word files (`.docx`) keep nearly all: captions, references and listings are Word's own fields, citations the
-  fields of Zotero with their works in them, comments and tracked changes what they are; charts and diagrams
-  become pictures. The numbers of headings are text there. Markdown and plain text keep less. The status line says
+  fields of Zotero with their works in them, comments with their replies and tracked changes what they are, so a review can go
+  there and back; charts and diagrams become pictures. A comment Word has on a picture is on the text after it here. The numbers of headings are text there. Markdown and plain text keep less. The status line says
   what was left out.
 - **PDF** (Ctrl+P): the same pages as an archive file (PDF/A, PDF/UA) with tags, links and bookmarks.
 - **EPUB**: a file for each chapter, with changes accepted. What would be a page's number is a name or a link.
@@ -64,4 +66,5 @@ a line, and `**bold**`, `$x^2$` and the like in it, become what they say; Backsp
 | `docx.js`, `docx-read.js` | the document as blocks for Word files and EPUB; Word files read |
 | `spell.js` | spelling |
 
-Tests: `bash scripts/validate.sh --tests apps/write`. They write in the system's temporary folder.
+Tests: `bash scripts/validate.sh --tests apps/write`. They write in the system's temporary folder;
+the example's PDF and pictures of its pages are left in `tests/out`.

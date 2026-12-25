@@ -34,7 +34,7 @@ export const SCRIPT = `
     TOM: And he says, *sit*.
     MIA sits on the seat. She holds the umbrella over Tom. TOM leans back. She looks at the tree. (0.4)
     [bus] TOM looks left. While MIA looks left. (0.9) TOM looks right. While MIA looks right. (1.2)
-    MIA is worried. She looks at the tree.
+    MIA is worried. She looks at the tree. While TOM leans out a little to the left.
     MIA: What does he say *now*?
     TOM looks at the tree. TOM is shy. (0.7) TOM leans out to the left. TOM looks at Mia. (0.2)
     TOM: He says that was your *bus*.
@@ -56,7 +56,7 @@ export const LINES = linesOf(SCRIPT, CAST);
 export const playOf = once((takes) => createPlay({
     script: SCRIPT, takes,
     cast: Object.fromEntries(Object.entries(CAST).map(([n, c]) => [n, { ...c, person: PEOPLE[n]() }])),
-    places: { stop: { x: -190 }, seat: { x: -20, seat: 88 } },
+    places: { stop: { x: -190 }, seat: { x: -42, seat: 88 } },
     things: { tree: { x: 40, y: -92, z: -8, hold: 'cradle', grip: [0, -34, 0], lap: [26, -72, 24], tall: 230 }, umbrella: { by: 'mia', hold: 'dangle', opened: 'aloft', hand: 'R', tall: 40 } },
 }), 4);
 

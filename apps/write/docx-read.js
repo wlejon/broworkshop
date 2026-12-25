@@ -5,7 +5,8 @@
 //
 // What docx.js writes is found again as what it was: numbered headings, captions,
 // references, citations with their works, the index and the listings. The same
-// signs are in the files of Word and of Zotero.
+// signs are in the files of Word and of Zotero. A comment on a picture or a
+// formula goes to the text after it: here only text has comments.
 
 import { STYLES, citing, cleaned, textOf } from '/lib/cite/index.js';
 import { mark, node, paragraph, safeLink, text } from '/lib/prose/index.js';
@@ -77,6 +78,7 @@ class In {
         this.deepest = 0;
         this.indexed = false;
         this.pending = null;
+        this.adrift = [];               // comments on what holds none here, for the next text there is
         this.survey(content.blocks);
         const language = LANGUAGES.map(([l]) => l).find((l) => [wordsIn(l).figure, wordsIn(l).table].some((w) => this.labels.has(w)) && [...this.labels].every((w) => [wordsIn(l).figure, wordsIn(l).table].includes(w))) || 'en';
         this.words = wordsIn(language);
@@ -163,7 +165,9 @@ class In {
             if (i) out.push(node('break').withMarks(this.marks(r)));
             if (s) out.push(text(s, this.marks(r)));
         });
-        for (const r of runs) {
+        const first = this.adrift.length ? runs.find((r) => r.text?.trim() && !r.instr) : null;
+        for (let r of runs) {
+            if (r === first) r = { ...r, comments: [...new Set([...(r.comments || []), ...this.adrift.splice(0)])] };
             const put = (type, attrs, look = r) => out.push(node(type, attrs).withMarks(this.marks(look)));
             if (r.image !== undefined) {
                 const src = pictureSrc(r.image);
@@ -211,18 +215,40 @@ class In {
         return { align: b.align && b.align !== 'left' ? b.align : null, indent: b.indent > 0 && !(b.firstIndent < 0) ? Math.min(12, Math.round(b.indent / 24)) : 0, change };
     }
 
+    /** Keep the comments on pieces that are no text here. */
+    drift(runs) { this.adrift.push(...runs.flatMap((r) => r.comments || [])); }
+
+    /**
+     * The break at the end of the last of the lines `out` was changed, and no line
+     * follows: when all of the last ones was put in or taken out, it is the break
+     * before the first of them that was.
+     */
+    leave(out) {
+        const change = this.pending, type = change?.kind === 'insert' ? 'inserted' : 'deleted';
+        this.pending = null;
+        for (let i = out.length - 1; change && i >= 0; i--) {
+            const n = out[i];
+            if ((n.type !== 'paragraph' && n.type !== 'heading') || !n.children.every((c) => c.marks.some((m) => m.type === type))) return;
+            if (n.attrs.change) continue;
+            out[i] = n.withAttrs({ change });
+            return;
+        }
+    }
+
     // ── Blocks ──
 
     all(list) {
         const out = [];
         for (let i = 0; i < list.length; i++) {
             const b = list[i], listing = this.listing(list, i);
+            if (listing || !['heading', 'paragraph', 'list', 'quote'].includes(b.type) || isCaption(b) || formulaOf(b) || isPicture(b)) this.leave(out);
             if (listing) {
                 out.push(listing.node);
                 i = listing.last;
                 this.pending = null;
             } else if (isCaption(b) && (list[i + 1]?.type === 'table' || isPicture(list[i + 1]) || out.at(-1)?.type === 'figure')) {
                 const { id, runs } = captionOf(b), last = out.at(-1);
+                if (list[i + 1]?.type === 'table') this.drift(runsOf(b));
                 if (list[i + 1]?.type === 'table') out.push(...this.block(list[++i], { id, caption: wordsOf(runs).trim() }));
                 else if (last?.type === 'figure' && !last.children.length) out.splice(-1, 1, node('figure', { ...last.attrs, id }, this.inline(runs)));
                 else if (isPicture(list[i + 1])) out.push(node('figure', { ...this.figure(list[++i]).attrs, id }, this.inline(runs)));
@@ -245,6 +271,7 @@ class In {
                 const formula = formulaOf(b);
                 if (formula || isPicture(b)) {
                     this.pending = null;
+                    if (formula) this.drift(runsOf(b));
                     return [formula || this.figure(b)];
                 }
                 const name = lookName(b.style), style = name === 'Normal' || /^(toc|index) ?(\d|heading)$|^bibliography$/i.test(name) ? null : name;
@@ -268,6 +295,7 @@ class In {
 
     figure(b) {
         const r = isPicture(b);
+        this.drift([r]);
         return node('figure', { src: pictureSrc(r.image), alt: r.alt || '', width: r.width || null, height: r.height || null, align: b.align === 'left' || b.align === 'right' ? b.align : null });
     }
 
@@ -289,7 +317,9 @@ class In {
         const kept = b.rows.filter((r) => !(r.changes || []).some((c) => kindOf(c) === 'delete')), valigns = ['top', 'middle', 'bottom'];
         const rows = kept.map((row) => node('row', null, row.cells.map((c) => {
             this.pending = null;
-            return node('cell', { colspan: c.colspan || 1, rowspan: c.rowspan || 1, header: !!row.header, fill: c.fill || null, valign: valigns.includes(c.valign) ? c.valign : null }, this.all(c.blocks));
+            const inside = this.all(c.blocks);
+            this.leave(inside);
+            return node('cell', { colspan: c.colspan || 1, rowspan: c.rowspan || 1, header: !!row.header, fill: c.fill || null, valign: valigns.includes(c.valign) ? c.valign : null }, inside);
         })));
         this.pending = null;
         // Columns that share the page alike need no widths of their own.
@@ -384,10 +414,13 @@ function entryOf(instr) {
 
 const threadOf = (c) => ({ id: String(c.id), ...whoOf(c), text: c.text || '', done: !!c.done, replies: (c.replies || []).map((r) => ({ ...whoOf(r), text: r.text || '' })) });
 
-/** `{ doc, settings, comments }` of what `bro.doc.read` gave. */
+/** `{ doc, settings, comments, lost }` of what `bro.doc.read` gave; `lost` says in words what has no place here. */
 export function fromDocx(content) {
-    const file = new In(content), doc = node('doc', null, file.all(content.blocks)), references = [...file.references.values()];
+    const file = new In(content), blocks = file.all(content.blocks);
+    file.leave(blocks);
+    const doc = node('doc', null, blocks), references = [...file.references.values()];
     const settings = settingsOf({ ...file.settings, references, ...(references.length ? { citeStyle: file.citeStyle() } : {}) });
     const comments = Object.fromEntries((content.comments || []).filter((c) => file.used.has(String(c.id))).map((c) => [String(c.id), threadOf(c)]));
-    return { doc, settings, comments };
+    const away = (content.comments || []).length - Object.keys(comments).length;
+    return { doc, settings, comments, lost: away ? [away === 1 ? 'a comment that is on no text' : `${away} comments that are on no text`] : [] };
 }

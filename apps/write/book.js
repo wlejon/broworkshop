@@ -157,7 +157,7 @@ export class Book {
 
     /**
      * For `toHTML` and `toMarkdown`, which ask of nodes in order. On `paper` the
-     * pages are left to the printing, by links of the class `to` (at the end of a
+     * pages are left to the printing, by links of the class `at` (at the end of a
      * line) and `pg`; `pageOf` then only tells which places of the index are on one page.
      */
     sayer({ paper = false, pageOf = null } = {}) {
@@ -209,8 +209,8 @@ export class Book {
     lines(attrs, items, { paper, pageOf }, dress) {
         const line = (i) => {
             const { words, look = '' } = dress(i);
-            return paper ? `<p class="line"${look}><a class="to" href="#${i.key}">${escape(words)}</a></p>`
-                : `<p class="line"${look}><a href="#${i.key}">${escape(words)}</a><span class="dots"></span><span>${pageOf ? pageOf(i.pos) : ''}</span></p>`;
+            const page = paper ? `<a class="at" href="#${i.key}"></a>` : `<span>${pageOf ? pageOf(i.pos) : ''}</span>`;
+            return `<p class="line"${look}><a href="#${i.key}">${escape(words)}</a><span class="dots"></span>${page}</p>`;
         };
         return this.head(attrs) + (items.length ? items.map(line).join('') : this.none(paper, 'Nothing to list yet'));
     }

@@ -1,0 +1,37 @@
+/* apps/site: the text at the left; at the right the page at three widths with pins at what was found, and the findings under it. */
+.k-header button, .k-header select, .files button, .files select, .files input, .bar select { height: 27px; }
+
+.text { flex: none; width: 38%; min-width: 380px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--k-border); }
+.files, .bar { flex: none; display: flex; gap: 8px; align-items: center; margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--k-border); }
+.files select { flex: 1; min-width: 0; }
+.files input { width: 120px; min-width: 0; padding: 0 8px; }
+.editor { flex: 1; min-height: 0; position: relative; }
+
+.stage { padding: 0; overflow: hidden; }
+.bar .k-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk { flex: 1; min-height: 160px; overflow: auto scroll; display: flex; align-items: flex-start; gap: 16px; padding: 16px; background: #c9cdd4; }
+.sheet { flex: none; position: relative; }
+.sheet h2 { margin: 0 0 6px; font: 600 12px var(--k-font-ui); color: #2a303b; }
+.page { position: relative; background: #fff; }
+.page canvas { display: block; }
+.page.link { cursor: pointer; }
+
+.pin { position: absolute; width: 22px; height: 22px; padding: 0; border: 2px solid #fff; border-radius: 11px; background: #b3261e; color: #fff; font: 700 11px/18px var(--k-font-ui); text-align: center; cursor: pointer; }
+.pin.warning { background: #8a5300; }
+.pin.note { background: #44546a; }
+.pin:hover { filter: brightness(1.2); }
+.pin:focus-visible, .pin.on { outline: 3px solid #1f6feb; }
+.ring { position: absolute; border: 2px solid #1f6feb; pointer-events: none; }
+.card { position: absolute; z-index: 3; width: 270px; padding: 10px 12px; border: 1px solid #2c3c57; border-radius: 6px; background: var(--k-surface); color: var(--k-text); font: 13px/1.45 var(--k-font-ui); overflow-wrap: anywhere; pointer-events: none; }
+
+.findings { flex: none; height: 200px; overflow-y: auto; padding: 10px 12px; border-top: 1px solid var(--k-border); font: 13px/1.45 var(--k-font-ui); }
+.findings p { margin: 0 0 6px; }
+.findings .good { color: var(--k-ok); }
+.findings .bad { padding-left: 9px; border-left: 2px solid var(--k-err); }
+.finding { display: flex; gap: 10px; align-items: flex-start; width: 100%; height: auto; margin: 0 0 2px; padding: 5px 8px; border: 1px solid transparent; background: none; color: var(--k-text); font: inherit; text-align: left; white-space: normal; }
+.finding:hover, .finding.on { background: var(--k-btn); border-color: var(--k-border-hi); }
+.finding b { flex: none; width: 66px; color: var(--k-err); font-weight: 600; }
+.finding.warning b { color: var(--k-warn); }
+.finding.note b { color: var(--k-muted); }
+.finding span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.finding i { flex: none; max-width: 190px; color: var(--k-muted); font-style: normal; }

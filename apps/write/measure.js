@@ -17,6 +17,8 @@
 
 import { Grid } from '/lib/prose/index.js';
 
+const AHEAD = 64;       // blocks measured with one question
+
 export function notesIn(node) {
     const out = [];
     node.walk((n) => {
@@ -47,11 +49,45 @@ export class Measure {
         return m && m.node === part.node ? m : null;
     }
 
-    of(part) { return this.known(part) || this.take(part); }
+    /**
+     * What is known of the top block `parts[i]`, which is measured first when it has
+     * to be. Asking the page where text is takes as long for one line as for many,
+     * so the plain lines of text after it are asked for with it.
+     */
+    of(parts, i) {
+        const known = this.known(parts[i]), list = [];
+        if (known) return known;
+        for (let k = i; k < parts.length && list.length < AHEAD && isPlain(parts[k]) && !this.known(parts[k]); k++) list.push(parts[k]);
+        if (list.length < 2) return this.take(parts[i]);
+        const rects = this.rectsOf(list);
+        let n = 0;
+        for (const part of list) {
+            const box = part.dom.getBoundingClientRect(), own = [];
+            while (n < rects.length && rects[n].top + rects[n].height / 2 < box.bottom) own.push(rects[n++]);
+            this.take(part, box, own);
+        }
+        return this.known(parts[i]);
+    }
 
-    /** Take the gaps out of the blocks that are to be measured: in a line that has changed they are not where it wraps. */
+    /** Where the text of blocks one after another is, from above to below. */
+    rectsOf(list) {
+        const range = document.createRange(), last = list[list.length - 1].dom;
+        range.setStartBefore(list[0].dom);
+        range.setEndAfter(last);
+        // The boxes of the blocks themselves are first.
+        let boxes = 1;
+        for (let el = list[0].dom; el !== last; el = el.nextElementSibling) boxes++;
+        return [...range.getClientRects()].slice(boxes);
+    }
+
+    /** Take the gaps out of the blocks that are to be measured: in a line that has changed they are not where it wraps. Floats among them go back to their place. */
     close() {
         const { view } = this, { doc } = view.session, { kids } = view.root;
+        const afloat = view.floats.filter((f) => {
+            const part = kids[doc.childAt(f.pos)[0]];
+            return part && this.known(part);
+        });
+        if (afloat.length !== view.floats.length) view.setFloats(afloat);
         const stay = view.gaps.filter((g) => {
             const [i, start] = doc.childAt(g.pos);
             return !kids[i] || (start === g.pos && !g.row) || this.known(kids[i]);
@@ -65,8 +101,9 @@ export class Measure {
         return Math.abs(part.dom.getBoundingClientRect().height - gaps - this.known(part).box) > (part.node.type === 'table' ? 3 : 0.75);
     }
 
-    take(part) {
-        const box = part.dom.getBoundingClientRect(), units = this.unitsOf(part, 0, (y) => y - box.top);
+    /** Measure a block; `rects` is where its text is when that was asked for already. */
+    take(part, box = part.dom.getBoundingClientRect(), rects = null) {
+        const units = this.unitsOf(part, 0, (y) => y - box.top, rects);
         const made = { node: part.node, units, box: box.height, height: box.height + this.edge(part).margin };
         this.made.set(part, made);
         return made;
@@ -85,11 +122,11 @@ export class Measure {
 
     // ── Units ──
 
-    unitsOf(part, at, flat) {
+    unitsOf(part, at, flat, rects = null) {
         const { node, dom } = part;
         if (node.type === 'table') return this.rowsOf(part, at, flat);
         if (node.type === 'listing' && dom.children.length) return this.listed(dom, at, flat);
-        if (part.runs && node.type !== 'figure') return this.linesOf(part, at, flat);
+        if (part.runs && node.type !== 'figure') return this.linesOf(part, at, flat, rects);
         if (!part.kids) return [this.whole(dom, at, flat, { ends: node.type === 'pageBreak', notes: notesIn(node) })];
         const out = [];
         let inner = at + 1;
@@ -127,16 +164,16 @@ export class Measure {
         return out;
     }
 
-    linesOf(part, at, flat) {
+    linesOf(part, at, flat, rects) {
         const { node, dom } = part, edge = this.edge(part), whole = this.whole(dom, at, flat, { keep: node.type === 'heading', breaks: this.breaks(node), notes: notesIn(node) });
         whole.ink = whole.top + edge.top;
         whole.bottom -= edge.bottom;
         if (node.type === 'heading') return [whole];
-        const lines = this.lines(part, flat), n = lines.length;
+        const lines = linesAt(rects || this.textRects(part), flat), n = lines.length;
         // Two lines stay together at the start and at the end.
         if (n < 4) return [whole];
         const starts = [];
-        const startOf = (i) => at + 1 + (starts[i] ??= this.lineStart(part, i));
+        const startOf = (i) => at + 1 + (starts[i] ??= this.lineStart(part, lines[i].top - whole.top));
         // The line is higher than its letters; a page ends between two of them.
         return lines.map((l, i) => {
             const top = i ? (lines[i - 1].bottom + l.top) / 2 : whole.ink;
@@ -147,36 +184,31 @@ export class Measure {
         });
     }
 
-    /** The lines a text is on, by the boxes of its letters. */
-    lines(part, flat) {
-        const rects = [], lines = [];
-        for (const run of part.runs) {
-            if (run.kind === 'gap') continue;
-            const range = document.createRange();
-            if (run.kind === 'text') range.selectNodeContents(run.dom);
-            else range.selectNode(run.dom);
-            for (const r of range.getClientRects()) if (r.height) rects.push([flat(r.top), flat(r.top) + r.height]);
-        }
-        rects.sort((a, b) => a[0] - b[0]);
-        for (const [top, bottom] of rects) {
-            const last = lines[lines.length - 1];
-            // What lies beside the middle of the line is on it, whatever its size.
-            if (last && (top + bottom) / 2 < last.bottom) {
-                last.bottom = Math.max(last.bottom, bottom);
-                last.top = Math.min(last.top, top);
-            } else lines.push({ top, bottom });
-        }
-        return lines;
+    /** Where the text of a line of text and the atoms in it are; there are no gaps in it. */
+    textRects(part) {
+        const out = [];
+        if (!part.runs.length) return out;
+        const range = document.createRange();
+        range.selectNodeContents(part.hold);
+        if (part.filler) range.setEndBefore(part.filler);
+        if (part.runs.some((r) => r.kind === 'text')) out.push(...range.getClientRects());
+        // Each atom by itself: it can be all there is, or higher than the text it is among.
+        for (const run of part.runs) if (run.kind === 'atom') out.push(...run.dom.getClientRects());
+        return out;
     }
 
-    /** How far into its text line `i` of a part starts, with gaps in it or without. */
-    lineStart(part, i) {
-        const { view } = this, start = view.startOf(part) + 1, box = part.dom.getBoundingClientRect();
+    /** How far into its text the line of a part starts whose letters begin `top` px under the part's top, with gaps in it or without. */
+    lineStart(part, top) {
+        const box = part.dom.getBoundingClientRect(), range = document.createRange();
         const gaps = part.runs.filter((r) => r.kind === 'gap').map((r) => r.dom.getBoundingClientRect());
         const flat = (y) => y - box.top - gaps.reduce((sum, g) => sum + (g.top < y - 0.5 ? g.height : 0), 0);
-        const { top } = this.lines(part, flat)[i];
         const middle = (n) => {
-            const range = view.rangeOf(start + n, start + n + 1), r = range && [...range.getClientRects()].find((x) => x.height);
+            const run = part.runs.find((r) => n < r.start + r.size);
+            if (run.kind === 'text') {
+                range.setStart(run.dom, n - run.start);
+                range.setEnd(run.dom, n - run.start + 1);
+            }
+            const r = [...(run.kind === 'text' ? range : run.dom).getClientRects()].find((x) => x.height);
             return r ? flat(r.top) + r.height / 2 : -Infinity;
         };
         let low = 0, high = part.node.inside - 1;
@@ -187,6 +219,23 @@ export class Measure {
         }
         return low;
     }
+}
+
+/** A line of text with nothing but text in it. */
+const isPlain = ({ node, runs }) => (node.type === 'paragraph' || node.type === 'heading') && node.inside > 0 && runs.every((r) => r.kind === 'text');
+
+/** The lines that boxes of letters and atoms are on. */
+function linesAt(rects, flat) {
+    const lines = [], spans = [...rects].filter((r) => r.height).map((r) => [flat(r.top), flat(r.top) + r.height]).sort((a, b) => a[0] - b[0]);
+    for (const [top, bottom] of spans) {
+        const last = lines[lines.length - 1];
+        // What lies beside the middle of the line is on it, whatever its size.
+        if (last && (top + bottom) / 2 < last.bottom) {
+            last.bottom = Math.max(last.bottom, bottom);
+            last.top = Math.min(last.top, top);
+        } else lines.push({ top, bottom });
+    }
+    return lines;
 }
 
 /** A first row that is a table's header. */

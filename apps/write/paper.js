@@ -19,11 +19,11 @@ export const LOOKS = {
     Caption: { size: 9.5, color: '#6e6e73' },
 };
 
-/** `numbers`: headings are numbered; `references`: the works that can be cited, as CSL-JSON, in the style `citeStyle` (lib/cite). */
+/** `numbers`: headings are numbered; `floats`: a figure a page has no room for goes to the top of the next, with text in its place; `references`: the works that can be cited, as CSL-JSON, in the style `citeStyle` (lib/cite). */
 export const newSettings = () => ({
     page: { size: 'A4', landscape: false, margin: { top: 72, right: 72, bottom: 72, left: 72 } },
     header: '', footer: '{page}', firstPage: true, title: '', author: '', language: 'en', looks: structuredClone(LOOKS),
-    numbers: false, references: [], citeStyle: 'apa',
+    numbers: false, floats: true, references: [], citeStyle: 'apa',
 });
 
 /** Settings with what `given` leaves out as it is by default. */

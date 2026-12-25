@@ -39,6 +39,39 @@ function citationField({ items, as }, references, said, n) {
 
 const inQuotes = (s) => s.replace(/[\\":]/g, '\\$&');
 
+/**
+ * The change at the end of each line. Word has a line's break at its end, this
+ * document at the start of the line after. The first lines after a figure or a
+ * table, and in a cell, have no line before them: such a line and those that go
+ * on from it have it at their own end, which comes to the same when they are
+ * accepted or rejected.
+ */
+function endsOf(doc, lines) {
+    const alone = new Set(), tables = [], ends = lines.map(() => null);
+    let apart = true, own = false;
+    doc.walk((n, pos) => {
+        if (n.isInline) return false;
+        while (tables.length && pos >= tables.at(-1)) {
+            tables.pop();
+            apart = true;
+        }
+        if (n.type === 'table') tables.push(pos + n.size);
+        if (n.isTextblock) {
+            if (apart) alone.add(pos);
+            apart = n.type === 'figure' || n.type === 'code';
+            return false;
+        }
+        if (n.type === 'cell' || n.isAtom) apart = true;
+        return true;
+    });
+    lines.forEach(({ node, pos }, i) => {
+        const { change } = node.attrs;
+        own = !!change && (own || alone.has(pos));
+        if (change) ends[own ? i : i - 1] = change;
+    });
+    return ends;
+}
+
 class Out {
     constructor(doc, settings, { comments = {}, pageOf = null, epub = false } = {}) {
         Object.assign(this, { settings, comments, pageOf, epub, lost: new Set(), next: 0, line: 0, anchors: new Map() });
@@ -46,8 +79,7 @@ class Out {
         this.words = this.book.words;
         this.wide = textWidth(settings);
         const lines = textblocks(doc);
-        // Word has a line's break at its end, this document at the start of the line after.
-        this.ends = lines.slice(1).map((l) => l.node.attrs.change);
+        this.ends = endsOf(doc, lines);
         // What the index of a book without pages leads to: the line an entry is in, by its name or by that of its first entry.
         const keys = new Map(this.book.of('entry').map((i) => [i.pos, i.key]));
         for (const { node, pos } of lines) {
@@ -95,7 +127,7 @@ class Out {
             case 'text': return [{ ...look, text: n.text }];
             case 'break': return [{ ...look, text: '\n' }];
             case 'math': return [this.formula(a, look)];
-            case 'note': return [{ note: a.text || ' ', ...(look.changes ? { changes: look.changes } : {}) }];
+            case 'note': return [{ note: a.text || ' ', ...(look.changes ? { changes: look.changes } : {}), ...(look.comments ? { comments: look.comments } : {}) }];
             case 'image': return [this.picture(a, look)].filter(Boolean);
             case 'cite': return this.cite(this.item(n), look);
             case 'ref': return this.ref(this.item(n), look);

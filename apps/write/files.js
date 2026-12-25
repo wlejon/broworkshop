@@ -47,7 +47,7 @@ function pictures(doc, folder, out) {
 
 const STORE = /<script type="application\/json" id="write-document">([\s\S]*?)<\/script>/;
 
-/** Read a file: `{ doc, settings, comments }`. */
+/** Read a file: `{ doc, settings, comments }`, of a Word file also `lost`, what was left out, in words. */
 export async function readFile(file) {
     const kind = kindOf(file), folder = path.dirname(file);
     if (kind === 'docx') return fromDocx(bro.doc.read(file, { changes: true }));
@@ -84,9 +84,9 @@ function page(doc, settings, comments) {
     const book = new Book(doc, settings), say = book.sayer({ paper: true }), titles = new Map(book.items.filter((i) => i.key).map((i) => [i.key, book.labelOf(i) || i.name]));
     const said = (node) => {
         const made = say(node);
-        if (!made?.html || !/class="pg"/.test(made.html)) return made;
+        if (!made?.html || !/class="(pg|at)"/.test(made.html)) return made;
         let n = 0;
-        const html = made.html.replace(/<p[ >]|<a class="pg"[^>]*href="#([^"]*)"><\/a>/g, (all, key) => {
+        const html = made.html.replace(/<span class="dots"><\/span><a class="at"[^>]*><\/a>/g, '').replace(/<p[ >]|<a class="pg"[^>]*href="#([^"]*)"><\/a>/g, (all, key) => {
             if (!key) { n = 0; return all; }
             return `<a href="#${key}">${node.type === 'ref' ? escaped(titles.get(key)) : ++n}</a>`;
         });

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Site</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Site</h1>
+    <button id="open">Open folder</button>
+    <select id="samples" aria-label="Examples"><option value="">Examples</option></select>
+    <button id="save">Save text</button>
+    <button id="undo" disabled>Undo</button>
+    <button id="redo" disabled>Redo</button>
+    <div class="k-spacer"></div>
+    <button id="judge">Judge all pages</button>
+    <button id="mend">Mend</button>
+    <button id="publish">Publish</button>
+  </header>
+  <div class="k-body">
+    <section class="text" aria-label="The site's text">
+      <form class="files" id="new">
+        <select id="file" aria-label="File"></select>
+        <input id="name" type="text" autocomplete="off" spellcheck="false" placeholder="about.md" aria-label="Name of a new file">
+        <button>Add</button>
+        <button type="button" id="remove">Remove</button>
+      </form>
+      <div class="editor" id="code"></div>
+    </section>
+    <main class="k-main stage">
+      <div class="bar">
+        <select id="page" aria-label="Page"></select>
+        <select id="width" aria-label="Widths"><option value="">360, 768 and 1280 px</option><option value="360">360 px</option><option value="768">768 px</option><option value="1280">1280 px</option></select>
+        <select id="side" aria-label="Light or dark"><option value="light">Light</option><option value="dark">Dark</option></select>
+        <span class="k-sub" id="where"></span>
+      </div>
+      <div class="desk" id="desk"></div>
+      <section class="findings" id="findings" aria-label="Findings"></section>
+    </main>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting</span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

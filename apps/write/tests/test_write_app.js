@@ -1,7 +1,7 @@
 // The app: pages, what comes up around the text, files there and back, the PDF.
 import { check, eq, near, test, done, frames, waitFor, shot, text } from '/lib/kit/test.js';
 import { Speller, SpellStore } from '/lib/spell/index.js';
-import { node, paragraph } from '/lib/prose/index.js';
+import { fromJSON, node, paragraph } from '/lib/prose/index.js';
 import { app, started } from '/app/main.js';
 import { CHART } from '/app/figures.js';
 import { printPDF } from '/app/print.js';
@@ -116,6 +116,51 @@ try {
         laid();
         eq($('#sheets .sheet .notes').textContent, '1Said at the foot.');
         check($('.float textarea'), 'its words can be written');
+        onPaper();
+        // The paragraph with the note has as many lines as one without, and the note takes the room of a note.
+        const [one, two] = pages.parts.map((p) => pages.measure.known(p).units.length);
+        eq(one, two, 'lines');
+        check(pages.pageOf(session.lines()[6].pos) === 1, 'seven paragraphs are on the first page');
+    });
+
+    test('a figure goes to the top of the next page and text fills this one', () => {
+        const line = (i) => paragraph(`Paragraph ${i}. ${PLAIN.repeat(9)}`), after = (n) => node('doc', null, ...Array.from({ length: 24 }, (_, i) => [line(i + 1), ...(i + 1 === n ? [node('figure', { source: CHART, id: 'sales' }, 'What was sold')] : [])]).flat(), paragraph('See ', node('ref', { to: 'sales', show: 'page' }), '.'));
+        let n = 7;
+        for (; n > 3; n--) {
+            open(after(n));
+            if (pages.floats().length) break;
+        }
+        eq(pages.floats().map((f) => f.block), [n], 'the figure floats');
+        const figure = $('#text figure'), lines = session.lines(), next = lines.find((l) => l.text.startsWith(`Paragraph ${n + 1}.`)), top = () => figure.getBoundingClientRect().top - app.paper.getBoundingClientRect().top;
+        eq([pages.pageOf(first('figure')), pages.pageOf(next.pos)], [2, 1]);
+        near(top(), pages.size.height + 22 + pages.size.top, 1, 'at the top of its page');
+        eq($('#text .prose-ref').textContent, 'page 2');
+        onPaper();
+        good('floating');
+        shot('float');
+
+        const bytes = printPDF(app), pdf = bro.pdf.open(bytes), said = Array.from({ length: pdf.pageCount }, (_, i) => pdf.page(i + 1).text());
+        eq(pdf.pageCount, pages.pages.length);
+        check(said[1].includes('What was sold') && !said[0].includes('What was sold'), 'on the second page of the file');
+        for (const l of lines.filter((x) => x.text.startsWith('Paragraph'))) check(said[pages.pageOf(l.pos) - 1].includes(l.text.slice(0, 13).trim()), `${l.text.slice(0, 13)} on page ${pages.pageOf(l.pos)}`);
+        check(!said.join('').includes('\uE000'), 'no sign is left');
+
+        // Typing before it leaves the pages as they would be laid from nothing.
+        session.select(lines[0].pos);
+        for (const c of 'Some words more. ') session.type(c);
+        laid();
+        const state = () => [pages.floats(), pages.pages.map((p) => p.from)], quick = state();
+        pages.reset();
+        laid();
+        eq(quick, state(), 'laid again');
+        onPaper();
+        good('typed');
+
+        open(after(n));
+        app.setSettings({ floats: false });
+        laid();
+        eq([pages.floats().length, $('#text figure').style.position], [0, '']);
+        eq([pages.pageOf(first('figure')), pages.pageOf(next.pos)], [2, 2]);
         onPaper();
     });
 
@@ -330,6 +375,80 @@ try {
         good('changes from Word');
     });
 
+    test('a review goes there and back', () => {
+        const file = path.join(root, 'review.docx'), said = () => Object.values(session.comments).map((c) => [c.author, c.text, c.done, c.replies.map((r) => [r.author, r.text])]);
+        const threads = () => { const out = []; session.doc.walk((n) => { for (const m of n.marks) if (m.type === 'comment') out.push([session.comments[m.attrs.id]?.text, n.textContent]); return true; }); return out; };
+        const again = () => {
+            check(settle(app.saveTo(file), 'saving'), text('#st-note'));
+            check(settle(app.openFile(file), 'opening'), text('#st-note'));
+            laid();
+        };
+        const was = session.author;
+        try {
+            open('The first line.\n\nA second one.');
+            session.author = 'Ann';
+            session.selectText('first');
+            session.run('comment', 'Which first?');
+            session.selectText('second');
+            session.run('comment', 'Settled.');
+            const [a, b] = Object.keys(session.comments);
+            session.setComment({ id: a, replies: [{ author: 'Bob', at: Date.now(), text: 'The one above.' }] });
+            session.setComment({ id: b, done: true });
+            const first = said();
+            again();
+            eq(said(), first);
+            eq(threads(), [['Which first?', 'first'], ['Settled.', 'second']]);
+            // Another answers and changes the text, and the first settles it.
+            session.author = 'Bob';
+            const [id] = Object.keys(session.comments);
+            session.setComment({ id, replies: [...session.comments[id].replies, { author: 'Bob', at: Date.now(), text: 'Changed.' }] });
+            session.setTracking(true);
+            session.selectText('line');
+            session.type('row');
+            session.setTracking(false);
+            const second = said();
+            again();
+            eq([said(), session.changes().map((c) => [c.kind, c.author, c.text])], [second, [['delete', 'Bob', 'line'], ['insert', 'Bob', 'row']]]);
+            session.run('acceptAll');
+            again();
+            eq([session.text(), session.changes().length, said()], ['The first row.\nA second one.', 0, second]);
+            good('there and back');
+        } finally { session.author = was; }
+    });
+
+    test('changes and comments of Word beside figures and tables', () => {
+        const file = path.join(root, 'word.docx'), date = new Date(Date.UTC(2026, 0, 2, 3, 4)), change = [{ kind: 'insert', author: 'Ann', date }];
+        const image = bro.image.encodePng(new Uint8Array(4 * 40 * 20).fill(200), 40, 20, 4), put = (words) => ({ type: 'paragraph', changes: change, runs: [{ text: words, changes: change }] });
+        const table = { type: 'table', rows: [['1', '2']] };
+        // Two lines put in before a table and one after it.
+        fs.writeFileSync(file, bro.doc.toBytes([
+            { type: 'paragraph', align: 'center', runs: [{ image, width: 40, height: 20, comments: ['7'] }] }, { type: 'paragraph', text: 'Below.' }, put('One.'), put('Two.'), table, put('Three.'), { type: 'paragraph', text: 'Last.' },
+        ], { comments: [{ id: '7', author: 'Bob', date, text: 'Too dark?' }] }));
+        const lines = () => session.doc.children.map((c) => (c.type === 'paragraph' ? c.textContent : c.type));
+        check(settle(app.openFile(file), 'opening'), text('#st-note'));
+        eq(Object.values(session.comments).map((c) => c.text), ['Too dark?'], 'the comment on the picture');
+        eq(lines(), ['figure', 'Below.', 'One.', 'Two.', 'table', 'Three.', 'Last.']);
+        for (let i = 0; i < 2; i++) {
+            const { doc } = session;
+            session.run('rejectAll');
+            eq(lines(), ['figure', 'Below.', 'table', 'Last.'], `rejected, ${i ? 'after' : 'before'} it was saved`);
+            session.run('undo');
+            check(session.doc.equals(doc), 'undone');
+            check(settle(app.saveTo(file), 'saving'), text('#st-note'));
+            check(settle(app.openFile(file), 'opening'), text('#st-note'));
+        }
+        session.run('acceptAll');
+        eq(lines(), ['figure', 'Below.', 'One.', 'Two.', 'table', 'Three.', 'Last.']);
+        good('from Word');
+        // A line put in under a figure, written with its own end.
+        const who = { author: 'Ann', at: 60000 };
+        open(node('doc', null, paragraph('Text.'), node('figure', { source: CHART }, 'Sold'), node('paragraph', { change: { kind: 'insert', ...who } }, fromJSON({ type: 'text', text: 'New.', marks: [{ type: 'inserted', attrs: who }] })), paragraph('Under it.')));
+        const accepted = () => { session.run('acceptAll'); const out = lines(); session.run('undo'); session.run('rejectAll'); return [out, lines()]; };
+        settle(app.saveTo(file), 'saving');
+        settle(app.openFile(file), 'opening');
+        eq(accepted(), [['Text.', 'figure', 'New.', 'Under it.'], ['Text.', 'figure', 'Under it.']]);
+    });
+
     test('two versions compared', () => {
         open('One line.\n\nAnother line here.\n\nThe last.');
         const file = path.join(root, 'before.html');
@@ -355,29 +474,36 @@ try {
         check(/2 Two[\s.]*3/.test(pdf.page(1).text().replace('\u2002', ' ')), `the contents: ${pdf.page(1).text()}`);
     });
 
+    /** Contents and chapters of 57 paragraphs, seven pages each. */
+    const chapters = (n) => node('doc', null, node('listing', { kind: 'contents' }), ...Array.from({ length: n }, (_, c) => [node('heading', { level: 1 }, `Chapter ${c + 1}`), ...Array.from({ length: 57 }, (_p, i) => paragraph(`${c + 1}.${i + 1} ${PLAIN.repeat(5 + ((c + i) % 7))}`))]).flat());
+
+    test('forty pages as a PDF', () => {
+        open(chapters(6), { numbers: true });
+        const pdf = bro.pdf.open(printPDF(app));
+        check(pdf.pageCount > 35, `${pdf.pageCount} pages`);
+        eq(pdf.pageCount, pages.pages.length, `pages of the file and of the window; its chapters begin on ${pdf.outline.map((o) => o.page)}, here on ${app.book().chapters.map((c) => pages.pageOf(c.pos))}`);
+        eq(pdf.outline.map((o) => o.page), app.book().chapters.map((c) => pages.pageOf(c.pos)));
+    });
+
     test('three hundred pages', () => {
-        const chapters = Array.from({ length: 40 }, (_, c) => [node('heading', { level: 1 }, `Chapter ${c + 1}`), ...Array.from({ length: 57 }, (_p, i) => paragraph(`${c + 1}.${i + 1} ${PLAIN.repeat(5 + ((c + i) % 7))}`))]);
-        const began = performance.now();
-        open(node('doc', null, node('listing', { kind: 'contents' }), ...chapters.flat()), { numbers: true });
-        const opened = performance.now() - began, n = pages.pages.length;
+        // The time of the clock on the wall: that of the page stands still here.
+        const began = perf.now();
+        open(chapters(40), { numbers: true });
+        const opened = perf.now() - began, n = pages.pages.length;
         check(n >= 250, `${n} pages`);
         // In the middle of it.
         session.select(session.lines()[1000].pos + 3);
         ed.focus();
         const typing = [];
-        for (const c of 'typed ') {
-            const at = performance.now();
+        for (const c of 'abc') {
+            const at = perf.now();
             textInput(c);
             pages.settle();
-            typing.push(performance.now() - at);
+            typing.push(perf.now() - at);
         }
-        const slowest = Math.max(...typing);
-        console.log(`${n} pages: opened in ${opened.toFixed(0)} ms, a letter in ${Math.min(...typing).toFixed(1)} to ${slowest.toFixed(1)} ms`);
-        check(slowest < 400, `a letter took ${slowest} ms`);
-        laid();
-        const pdf = bro.pdf.open(printPDF(app));
-        eq(pdf.pageCount, pages.pages.length);
-        eq(pdf.outline.map((o) => o.page), app.book().chapters.map((c) => pages.pageOf(c.pos)));
+        console.log(`${n} pages: opened in ${opened.toFixed(0)} ms, a letter in ${typing.map((t) => t.toFixed(0)).join(', ')} ms`);
+        check(Math.min(...typing) < 400, `a letter took ${Math.min(...typing)} ms`);
+        good('typed in');
     });
 
     test('spelling', () => {

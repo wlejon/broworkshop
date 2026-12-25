@@ -187,9 +187,10 @@ class App {
 
     /** Change what a document has besides its text (paper.js). */
     setSettings(patch) {
+        const { floats } = this.settings;
         this.settings = { ...this.settings, ...patch };
         this.touched();
-        if (patch.page || patch.looks) return this.lookAgain();
+        if (patch.page || patch.looks || this.settings.floats !== floats) return this.lookAgain();
         // Its text may say something else, and its pages at their head and foot.
         this.pages.rounds = 0;
         this.pages.ask();
@@ -256,7 +257,9 @@ class App {
     async openFile(file) {
         if (!this.mayLeave()) return false;
         try {
-            this.load(await readFile(file), file);
+            const read = await readFile(file);
+            this.load(read, file);
+            if (read.lost?.length) this.note(`Opened, without ${read.lost.join(' and ')}`);
         } catch (e) {
             this.note(`${nameOf(file)} could not be read: ${e.message}`, 'error');
             return false;

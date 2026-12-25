@@ -155,6 +155,7 @@ export async function bookDialog(app) {
     const { settings } = app, own = !STYLES[settings.citeStyle];
     const got = await ask('Book', [
         { name: 'numbers', label: 'Number the headings', kind: 'check', value: settings.numbers },
+        { name: 'floats', label: 'Fill the page before a figure that needs the next', kind: 'check', value: settings.floats },
         { name: 'author', label: 'Author', value: settings.author },
         { name: 'language', label: 'Language', kind: 'choice', choices: LANGUAGES, value: settings.language },
         { name: 'citeStyle', label: 'Citations', kind: 'choice', value: own ? 'own' : settings.citeStyle, choices: [...Object.keys(STYLES).map((s) => [s, styleName(s)]), ...(own ? [['own', styleName(settings.citeStyle)]] : []), ['file', 'Another style (.csl)...']] },

@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Twelve Notes</title>
+<script type="application/json" id="write-document">{
+"settings": {
+  "title": "Twelve Notes", "author": "Write", "language": "en", "numbers": true, "citeStyle": "apa",
+  "header": "{title} | {chapter}", "footer": "{page}", "firstPage": false,
+  "looks": {
+    "Title": { "font": "Segoe UI", "size": 34, "bold": true, "line": 1.15, "before": 120, "after": 8 },
+    "Subtitle": { "font": "Segoe UI", "size": 15, "color": "#6e6e73", "line": 1.35, "after": 40 },
+    "Heading 1": { "font": "Segoe UI", "size": 21, "bold": true, "line": 1.25, "before": 14, "after": 12, "page": true }
+  },
+  "references": [
+    { "id": "aaron", "type": "book", "title": "Toscanello in musica", "author": [{ "family": "Aaron", "given": "Pietro" }], "issued": { "date-parts": [[1523]] }, "publisher": "Bernardino and Matteo de Vitali" },
+    { "id": "barbour", "type": "book", "title": "Tuning and temperament: A historical survey", "author": [{ "family": "Barbour", "given": "J. Murray" }], "issued": { "date-parts": [[1951]] }, "publisher": "Michigan State College Press" },
+    { "id": "bosanquet", "type": "book", "title": "An elementary treatise on musical intervals and temperament", "author": [{ "family": "Bosanquet", "given": "R. H. M." }], "issued": { "date-parts": [[1876]] }, "publisher": "Macmillan" },
+    { "id": "cohen", "type": "book", "title": "Quantifying music: The science of music at the first stage of the Scientific Revolution, 1580–1650", "author": [{ "family": "Cohen", "given": "H. F." }], "issued": { "date-parts": [[1984]] }, "publisher": "D. Reidel" },
+    { "id": "duffin", "type": "book", "title": "How equal temperament ruined harmony (and why you should care)", "author": [{ "family": "Duffin", "given": "Ross W." }], "issued": { "date-parts": [[2007]] }, "publisher": "W. W. Norton" },
+    { "id": "dunne", "type": "article-journal", "title": "Pianos and continued fractions", "author": [{ "family": "Dunne", "given": "Edward" }, { "family": "McConnell", "given": "Mark" }], "issued": { "date-parts": [[1999]] }, "container-title": "Mathematics Magazine", "volume": "72", "issue": "2", "page": "104-115" },
+    { "id": "ellis", "type": "article-journal", "title": "On the musical scales of various nations", "author": [{ "family": "Ellis", "given": "Alexander J." }], "issued": { "date-parts": [[1885]] }, "container-title": "Journal of the Society of Arts", "volume": "33", "page": "485-527" },
+    { "id": "euler", "type": "book", "title": "Tentamen novae theoriae musicae", "author": [{ "family": "Euler", "given": "Leonhard" }], "issued": { "date-parts": [[1739]] }, "publisher": "Academia Scientiarum, St. Petersburg" },
+    { "id": "fletcher", "type": "article-journal", "title": "Normal vibration frequencies of a stiff piano string", "author": [{ "family": "Fletcher", "given": "Harvey" }], "issued": { "date-parts": [[1964]] }, "container-title": "The Journal of the Acoustical Society of America", "volume": "36", "issue": "1", "page": "203-209" },
+    { "id": "galilei", "type": "book", "title": "Discorso intorno all’opere di messer Gioseffo Zarlino", "author": [{ "family": "Galilei", "given": "Vincenzo" }], "issued": { "date-parts": [[1589]] }, "publisher": "Giorgio Marescotti" },
+    { "id": "gurney", "type": "article-journal", "title": "An Old Babylonian treatise on the tuning of the harp", "author": [{ "family": "Gurney", "given": "O. R." }], "issued": { "date-parts": [[1968]] }, "container-title": "Iraq", "volume": "30", "issue": "2", "page": "229-233" },
+    { "id": "hardy", "type": "book", "title": "An introduction to the theory of numbers", "author": [{ "family": "Hardy", "given": "G. H." }, { "family": "Wright", "given": "E. M." }], "issued": { "date-parts": [[2008]] }, "edition": "6", "publisher": "Oxford University Press" },
+    { "id": "helmholtz", "type": "book", "title": "On the sensations of tone as a physiological basis for the theory of music", "author": [{ "family": "Helmholtz", "given": "Hermann L. F." }], "translator": [{ "family": "Ellis", "given": "Alexander J." }], "issued": { "date-parts": [[1885]] }, "edition": "2", "publisher": "Longmans, Green" },
+    { "id": "huygens", "type": "article-journal", "title": "Lettre touchant le cycle harmonique", "author": [{ "family": "Huygens", "given": "Christiaan" }], "issued": { "date-parts": [[1691]] }, "container-title": "Histoire des ouvrages des sçavans" },
+    { "id": "jorgensen", "type": "book", "title": "Tuning", "author": [{ "family": "Jorgensen", "given": "Owen H." }], "issued": { "date-parts": [[1991]] }, "publisher": "Michigan State University Press" },
+    { "id": "mcdermott", "type": "article-journal", "title": "Indifference to dissonance in native Amazonians reveals cultural variation in music perception", "author": [{ "family": "McDermott", "given": "Josh H." }, { "family": "Schultz", "given": "Alan F." }, { "family": "Undurraga", "given": "Eduardo A." }, { "family": "Godoy", "given": "Ricardo A." }], "issued": { "date-parts": [[2016]] }, "container-title": "Nature", "volume": "535", "page": "547-550" },
+    { "id": "mersenne", "type": "book", "title": "Harmonie universelle", "author": [{ "family": "Mersenne", "given": "Marin" }], "issued": { "date-parts": [[1636]] }, "publisher": "Sébastien Cramoisy" },
+    { "id": "perlman", "type": "book", "title": "Unplayed melodies: Javanese gamelan and the genesis of music theory", "author": [{ "family": "Perlman", "given": "Marc" }], "issued": { "date-parts": [[2004]] }, "publisher": "University of California Press" },
+    { "id": "plomp", "type": "article-journal", "title": "Tonal consonance and critical bandwidth", "author": [{ "family": "Plomp", "given": "R." }, { "family": "Levelt", "given": "W. J. M." }], "issued": { "date-parts": [[1965]] }, "container-title": "The Journal of the Acoustical Society of America", "volume": "38", "issue": "4", "page": "548-560" },
+    { "id": "railsback", "type": "article-journal", "title": "Scale temperament as applied to piano tuning", "author": [{ "family": "Railsback", "given": "O. L." }], "issued": { "date-parts": [[1938]] }, "container-title": "The Journal of the Acoustical Society of America", "volume": "9", "issue": "3", "page": "274" },
+    { "id": "rasch", "type": "chapter", "title": "Tuning and temperament", "author": [{ "family": "Rasch", "given": "Rudolf" }], "editor": [{ "family": "Christensen", "given": "Thomas" }], "issued": { "date-parts": [[2002]] }, "container-title": "The Cambridge history of Western music theory", "page": "193-222", "publisher": "Cambridge University Press" },
+    { "id": "sethares1993", "type": "article-journal", "title": "Local consonance and the relationship between timbre and scale", "author": [{ "family": "Sethares", "given": "William A." }], "issued": { "date-parts": [[1993]] }, "container-title": "The Journal of the Acoustical Society of America", "volume": "94", "issue": "3", "page": "1218-1228" },
+    { "id": "sethares2005", "type": "book", "title": "Tuning, timbre, spectrum, scale", "author": [{ "family": "Sethares", "given": "William A." }], "issued": { "date-parts": [[2005]] }, "edition": "2", "publisher": "Springer" },
+    { "id": "werckmeister", "type": "book", "title": "Musicalische Temperatur", "author": [{ "family": "Werckmeister", "given": "Andreas" }], "issued": { "date-parts": [[1691]] }, "publisher": "Theodor Philipp Calvisius" },
+    { "id": "zarlino", "type": "book", "title": "Le istitutioni harmoniche", "author": [{ "family": "Zarlino", "given": "Gioseffo" }], "issued": { "date-parts": [[1558]] }, "publisher": "Venice" }
+  ]
+},
+"comments": {}
+}</script>
+</head>
+<body>
+<p data-style="Title">Twelve Notes</p>
+<p data-style="Subtitle">Why the octave is divided as it is, and what every way of dividing it has to give up</p>
+<p>A piano has twelve keys to the octave, and not one interval on it except the octave itself is quite in tune. Neither fact
+is an accident, and neither is a matter of taste alone. Both follow from one small piece of arithmetic: no power of three is a
+power of two.</p>
+<p>This is an account of that arithmetic and of what musicians have done about it. It begins with two strings and the ratio of
+their lengths, follows a chain of fifths round a circle that does not close, and looks at four ways of hiding the gap. It then
+asks why twelve notes and not some other number, and what is heard of all this on a real instrument, whose strings do not
+keep to the arithmetic either.</p>
+<p>No more is needed than fractions, and logarithms in a few places. Every number in the tables can be worked out again from
+the formulas beside them.</p>
+<div data-page-break></div>
+<div data-listing="contents" data-levels="2"></div>
+<div data-page-break></div>
+<div data-listing="figures" data-title="Figures"></div>
+<div data-listing="tables" data-title="Tables"></div>
+
+<h1 data-id="ratios">Two strings</h1>
+<p>Stretch two like strings side by side with the same weight, and make one of them two thirds as long as the other. Plucked
+together they give the interval called a fifth<span data-entry="fifth"></span>, the opening of <em>Twinkle, Twinkle, Little
+Star</em>. Make the shorter one half as long, and the interval is an octave<span data-entry="octave"></span>: so alike are the two
+notes that nearly every musical tradition gives them one name.</p>
+<p>That simple lengths give agreeing notes is very old knowledge. A clay tablet from Ur, of about 1800 BC, tells how to
+bring a harp from one tuning to another by way of its fifths and fourths, correcting the one interval that is not
+clear<span data-entry="Babylonian tuning"></span> <span data-cite='[{"id":"gurney"}]'></span>. The Greeks tied the intervals to
+numbers and credited Pythagoras<span data-entry="Pythagoras"></span> with the discovery. The legend says that he heard
+it in the hammers of a smithy and tested it with weights hung from strings. The test cannot have been made, for it does not work: as <span
+data-cite='[{"id":"galilei"}]' data-as="name"></span><span data-entry="Galilei, Vincenzo"></span> pointed out, a string gives the octave
+under four times the weight and not under twice.<sup data-note="Vincenzo was a lutenist and the father of Galileo, who may well have helped him hang the weights."></sup></p>
+
+<h2>What a string does</h2>
+<p>What the ear follows is not length but the number of swings in a second, the frequency<span data-entry="frequency"></span>. For a
+string of length <span data-latex="L"></span>, stretched with the force <span data-latex="T"></span>, each metre of which
+weighs <span data-latex="\mu"></span>, it is</p>
+<div data-latex="f = \frac{1}{2L}\sqrt{\frac{T}{\mu}}" data-id="string"></div>
+<p>In words, the rule is in the great work of <span data-cite='[{"id":"mersenne"}]' data-as="name"></span><span
+data-entry="Mersenne, Marin"></span>, who counted the swings of ropes long enough to be watched. Equation <span data-ref="string"></span>
+explains both the length and the weight: half the length doubles the frequency, and so does four times the force. It also shows why
+the lengths were enough for two thousand years. With everything else alike, the ratio of two frequencies is the ratio of two
+lengths turned over, and a ratio is all that an interval is. The fifth is 3 : 2 whether its lower note is the lowest on
+an organ or the highest on a violin.</p>
+<p>A string does more than swing as a whole. It swings at the same time in halves, thirds, quarters and so on, and so gives,
+over its own frequency <span data-latex="f"></span>, the fainter tones <span data-latex="2f, 3f, 4f"></span> and upwards.
+These are its harmonics<span data-entry="harmonics"></span>. <span data-ref="harmonics"></span> shows where the first
+sixteen of them fall when each is brought down by octaves into the one above the string’s own note. The simple intervals are
+already in the single note.</p>
+<figure data-id="harmonics" data-source='{"kind":"chart","data":"Harmonic,Cents,Note\n1,0,C\n2,0,C\n3,702,G\n4,0,C\n5,386,E\n6,702,G\n7,969,7th\n8,0,C\n9,204,D\n10,386,E\n11,551,11th\n12,702,G\n13,841,13th\n14,969,7th\n15,1088,B\n16,0,C","spec":{"x":{"value":"Cents","label":"Place in the octave, in hundredths of a piano&apos;s semitone","domain":[-40,1200],"ticks":[0,200,400,600,800,1000,1200]},"y":{"value":"Harmonic","label":"Harmonic","ticks":[1,4,8,12,16]},"layers":[["dot",{}],["text",{"text":"Note"}]]}}'><div class="prose-drawn" aria-label="The first sixteen harmonics of a string by their place in the octave. Most fall near C, E, G, D or B; the seventh, eleventh and thirteenth lie between the keys of a piano" data-height="300"></div><figcaption>The first sixteen harmonics of a C, brought into one octave. The 7th, 11th and 13th are not near any key of a piano</figcaption></figure>
+
+<h2 data-id="cents">Measuring intervals</h2>
+<p>To put one interval on another, their ratios are multiplied. A fifth and a fourth make <span data-latex="\tfrac{3}{2} \times
+\tfrac{4}{3} = 2"></span>, an octave. The ear, though, seems to add: two octaves are heard as twice one, not as its square. A
+measure that adds where ratios multiply is a logarithm, and the one in use is the cent<span data-entry="cent"></span>, made by
+<span data-cite='[{"id":"ellis"}]' data-as="name"></span><span data-entry="Ellis, Alexander"></span> so that an octave has 1200 and
+each of the piano’s semitones 100:</p>
+<div data-latex="c = 1200 \, \log_2 \frac{f_2}{f_1}" data-id="cent"></div>
+<p>A pure fifth is then 701.955 cents, and a piano’s fifth, seven semitones, is 700. A trained ear can just tell notes
+some five cents apart when one follows the other. When they sound together it can tell far less, for a
+reason that comes in the next section.</p>
+<table data-id="intervals">
+<caption>The simple intervals, pure and on a piano</caption>
+<tr><th>Interval</th><th align="right">Ratio</th><th align="right">Cents</th><th align="right">On a piano</th><th align="right">Piano too wide by</th><th align="right">Euler’s degree</th></tr>
+<tr><td>Octave</td><td align="right">2 : 1</td><td align="right">1200.0</td><td align="right">1200</td><td align="right">0.0</td><td align="right">2</td></tr>
+<tr><td>Fifth</td><td align="right">3 : 2</td><td align="right">702.0</td><td align="right">700</td><td align="right">−2.0</td><td align="right">4</td></tr>
+<tr><td>Fourth</td><td align="right">4 : 3</td><td align="right">498.0</td><td align="right">500</td><td align="right">+2.0</td><td align="right">5</td></tr>
+<tr><td>Major third</td><td align="right">5 : 4</td><td align="right">386.3</td><td align="right">400</td><td align="right">+13.7</td><td align="right">7</td></tr>
+<tr><td>Major sixth</td><td align="right">5 : 3</td><td align="right">884.4</td><td align="right">900</td><td align="right">+15.6</td><td align="right">7</td></tr>
+<tr><td>Minor third</td><td align="right">6 : 5</td><td align="right">315.6</td><td align="right">300</td><td align="right">−15.6</td><td align="right">8</td></tr>
+<tr><td>Minor sixth</td><td align="right">8 : 5</td><td align="right">813.7</td><td align="right">800</td><td align="right">−13.7</td><td align="right">8</td></tr>
+<tr><td>Whole tone</td><td align="right">9 : 8</td><td align="right">203.9</td><td align="right">200</td><td align="right">−3.9</td><td align="right">8</td></tr>
+<tr><td>Major seventh</td><td align="right">15 : 8</td><td align="right">1088.3</td><td align="right">1100</td><td align="right">+11.7</td><td align="right">10</td></tr>
+<tr><td>Semitone</td><td align="right">16 : 15</td><td align="right">111.7</td><td align="right">100</td><td align="right">−11.7</td><td align="right">11</td></tr>
+</table>
+<p>The last column but one of <span data-ref="intervals"></span> is the trouble of this book in small. The fifths and fourths of a piano are
+all but perfect. Its thirds and sixths<span data-entry="third" data-sub="on a piano"></span>, on which the chords of European music
+rest, are off by seven or eight times as much.</p>
+
+<h2 data-id="roughness">Why small numbers agree</h2>
+<p>Why should 3 : 2 please and 45 : 32 not? For a long time the answer was that number itself pleased. <span
+data-cite='[{"id":"zarlino"}]' data-as="name"></span><span data-entry="Zarlino, Gioseffo"></span> took the numbers from one to six for
+the source of all consonance, which let the thirds in as well as the fifths of the Greeks. <span data-cite='[{"id":"euler"}]'
+data-as="name"></span><span data-entry="Euler, Leonhard"></span> made a formula of it. Write the least common multiple of the ratio’s
+two terms as a product of primes, <span data-latex="n = p_1^{a_1} p_2^{a_2} \cdots"></span>; the interval’s degree is</p>
+<div data-latex="\Gamma(n) = 1 + \sum_k a_k \, (p_k - 1)" data-id="euler"></div>
+<p>and the lower the degree, the sweeter the interval. The last column of <span data-ref="intervals"></span> has the degrees. They put
+the intervals in much the order a musician would, and explain nothing.</p>
+<p>The explanation is one of Hermann von Helmholtz’s<span data-entry="Helmholtz, Hermann von"></span>. Two tones that
+are nearly alike beat<span data-entry="beats"></span>: they swell and fade as many times a second as their frequencies differ. Slow beats
+are a pleasant wavering, fast ones a roughness<span data-entry="roughness"></span>. Now two notes on strings are two whole rows of
+harmonics. When the ratio of the notes is 3 : 2, the third harmonic of the lower is the second of the upper, the sixth is the
+fourth, and so on: they fall on each other and are still. Move one note a little and each of these pairs begins to beat <span
+data-cite='[{"id":"helmholtz","at":"10","label":"chapter"}]'></span>. The smaller the numbers, the more pairs meet, and the stronger they
+are.</p>
+<p>How rough two tones are depends on how far apart they are, and this has been measured. <span data-cite='[{"id":"plomp"}]'
+data-as="name"></span> played pairs of pure tones, without harmonics, to listeners who had no training. The pairs were judged worst
+when they differed by about a quarter of what is called the critical band<span data-entry="critical band"></span>, the width of the
+ear’s own filters, and not at all bad beyond the whole of it. <span data-ref="rough"></span> is a curve fitted to such
+measurements, for a tone of 440 Hz.</p>
+<figure data-id="rough" data-source='{"kind":"chart","data":"Apart,Roughness\n0,0\n5,0.435\n10,0.715\n15,0.883\n20,0.970\n25,1\n30,0.990\n35,0.953\n40,0.900\n45,0.837\n50,0.770\n60,0.634\n70,0.509\n80,0.401\n90,0.312\n100,0.241\n120,0.140\n150,0.060\n200,0.014","spec":{"x":{"value":"Apart","label":"How far apart the two tones are, in Hz"},"y":{"value":"Roughness","label":"Roughness, of the greatest"},"layers":[["line",{"curve":"smooth"}]]}}'><div class="prose-drawn" aria-label="The roughness of two pure tones rises steeply from nothing to its greatest when they are about 26 hertz apart, and falls away slowly to nearly nothing at 200 hertz" data-height="280"></div><figcaption>The roughness of a pure tone near one of 440 Hz, by the formula of Sethares (1993)</figcaption></figure>
+<p>With this curve and the harmonics of a given sound, the roughness of any interval can be added up. For sounds like those of
+strings the sum has narrow valleys at just the simple ratios <span data-cite='[{"id":"sethares1993"}]'></span>. That is a great deal: it
+says why the ratios matter, and that they matter only for sounds whose harmonics are whole multiples. It is not everything. The Tsimane’
+of the Bolivian lowlands, who have had little to do with Western music, hear roughness as others do but find
+consonant chords no pleasanter than dissonant ones <span data-cite='[{"id":"mcdermott"}]'></span>.<span data-entry="consonance"
+data-sub="and culture"></span> What is smooth is a matter of physics and of ears. That smooth is good is a custom.</p>
+
+<h1 data-id="circle">The circle that does not close</h1>
+<p>An instrument with fixed notes has to have them chosen. The oldest way is to take the simplest interval after the octave and go on by
+it. From C a fifth up is G, from G it is D, then A, E and B; whenever the notes climb out of the octave they are brought back into it. This is
+Pythagorean tuning<span data-entry="Pythagorean tuning"></span>, and it can be done by ear, because a pure fifth is still and a false one
+beats.</p>
+<p>After five notes there is a scale much of the world knows, the one on the black keys of a piano. After seven there are the white
+keys. After twelve, something seems about to happen: the next note is nearly the first.</p>
+<figure data-id="chain" data-source='{"kind":"diagram","text":"layout: circle\nC -> G -> D -> A -> E -> B -> F♯ -> C♯ -> G♯\nE♭ -> B♭ -> F -> C\nG♯ --> E♭: the wolf"}'><div class="prose-drawn" aria-label="Twelve notes in a circle: each arrow is a pure fifth, from E flat through C round to G sharp. The last step, from G sharp to E flat, is dashed and called the wolf" data-width="380"></div><figcaption>Eleven pure fifths and what is left over</figcaption></figure>
+
+<h2>The comma</h2>
+<p>Nearly, but not quite. Twelve fifths up and seven octaves down leave</p>
+<div data-latex="\left(\frac{3}{2}\right)^{12} \times \frac{1}{2^7} = \frac{3^{12}}{2^{19}} = \frac{531\,441}{524\,288} \approx 1.01364" data-id="comma"></div>
+<p>which is 23.46 cents, about a quarter of a semitone. It is called the Pythagorean comma<span data-entry="comma"
+data-sub="Pythagorean"></span>. And no patience helps. If some number of fifths ever made a whole number of octaves, then
+<span data-latex="3^m = 2^n"></span> would hold for some <span data-latex="m"></span> and <span data-latex="n"></span> above zero. But
+every power of three is odd and every power of two is even. The chain never closes, neither at twelve nor at twelve million.</p>
+<p>So a keyboard with twelve notes, tuned in pure fifths, has eleven of them. Where the chain is cut, usually between G♯ and E♭ as in <span
+data-ref="chain"></span>, the last fifth has to take up the whole comma. It is 678.5 cents wide and beats so angrily that it was named the
+wolf<span data-entry="wolf fifth"></span>.</p>
+
+<h2 data-id="syntonic">The third that nobody asked for</h2>
+<p>As long as music was sung in one line, or in fifths and fourths, the wolf could be kept out of the way. The worse trouble was in the
+thirds. Four fifths up from C lead to E, and the third they make is</p>
+<div data-latex="\left(\frac{3}{2}\right)^4 \times \frac{1}{2^2} = \frac{81}{64} \quad\text{where the ear would have}\quad \frac{5}{4} = \frac{80}{64}"></div>
+<p>The two differ by 81 : 80, or 21.51 cents: the syntonic comma<span data-entry="comma" data-sub="syntonic"></span>. A third that is
+wide by so much is no resting place, and theorists of the Middle Ages indeed classed it among the dissonances or half-way to
+them.<sup data-note="There is an exception that later tuners made use of. The two commas are nearly alike, so eight fifths down make a third that is only 1.95 cents narrow. In the Pythagorean tuning of twelve notes four such thirds appear, on B, F♯, C♯ and G♯: those whose chain of fifths crosses the wolf."></sup></p>
+<p>Here is the whole of the problem. The prime numbers 2, 3 and 5 give the octave, the fifth and the third, and none of them can be made
+from the others. A tuning in which every one of these intervals is pure, called just intonation<span
+data-entry="just intonation"></span>, needs endlessly many notes. Singers and players of the violin can have them, moving each note a little as the chord
+asks. A keyboard has twelve, and something must give.</p>
+<p>The rest is bookkeeping, and it is worth saying what the books contain:</p>
+<ul>
+<li>Twelve fifths round the circle are too wide by 23.46 cents together. That much must be taken out somewhere.</li>
+<li>Every major third is made of four of the fifths. To be pure, the four must be too narrow by 21.51 cents together.</li>
+<li>The first demand is made once for the whole circle, the second for each of twelve overlapping stretches of it. They
+cannot all be met.</li>
+</ul>
+
+<h1 data-id="temperament">Where to put the comma</h1>
+<p>To temper<span data-entry="temperament"></span> an interval is to put it out of tune on purpose, by a little, for the sake of another. Every
+temperament is an answer to the question of where the comma should go. Three answers have mattered most: to sacrifice some keys to
+the rest, to sacrifice every key a little but not alike, and to sacrifice all alike.</p>
+
+<h2 data-id="meantone">Meantone: some keys for the rest</h2>
+<p>By 1500 the third had become the heart of harmony, and tuners set out to save it. If four fifths make a third that is
+21.51 cents too wide, let each of them be a quarter of that too narrow. The fifth is then the fourth root of five:</p>
+<div data-latex="q = \sqrt[4]{5} \approx 1.49535, \qquad 1200 \log_2 q \approx 696.58 \text{ cents}" data-id="meanfifth"></div>
+<p>This is quarter-comma meantone<span data-entry="meantone"></span>, so called because its whole tone is just half of the pure third, the
+mean of the two sizes that pure tuning has. <span data-cite='[{"id":"aaron"}]' data-as="name"></span><span
+data-entry="Aaron, Pietro"></span> gave instructions that are usually read so, and with its relatives it was the tuning of keyboards for more
+than two centuries <span data-cite='[{"id":"barbour"},{"id":"rasch"}]'></span>. It is also easy to do by ear, since only one step needs
+judgement:</p>
+<ol>
+<li>Tune C to the fork, and E above it as a pure third, without beats.</li>
+<li>Tune G, D and A between them, so that the four fifths C–G–D–A–E are all narrow by the same small amount.</li>
+<li>Tune all that is left as pure thirds: B and E♭ from G, F♯ and B♭ from D, C♯ and F from A, and G♯ from E.</li>
+</ol>
+<p>Eight of the major thirds are pure. The fifths are 5.4 cents narrow, which gives the chords a gentle life. The price is paid at the far side of the
+circle. Twelve such fifths fall short of seven octaves, now by 41 cents, so the wolf between G♯ and E♭ is that much
+wider than its sisters, 737.6 cents. The four thirds that cross it are 427.4 cents and unusable. A meantone keyboard has
+eight good major chords and eight good minor ones, and then a cliff.</p>
+<p>It has a virtue as well that equal steps have lost. Its semitones are of two sizes, 117.1 and 76.0 cents, and G♯ is not A♭ but a
+note of its own. Some organs and harpsichords had both, on a key cut in two<span data-entry="split keys"></span>.</p>
+
+<h2 data-id="well">Well temperament: all keys, not alike</h2>
+<p>As composers went further from C they met the cliff more often. Toward 1700 organ builders and theorists sought tunings in
+which every key could be played, though not every key would sound the same. The best known is the third of those printed
+by <span data-cite='[{"id":"werckmeister"}]' data-as="name"></span><span data-entry="Werckmeister, Andreas"></span>. It narrows four of the
+fifths, C–G, G–D, D–A and B–F♯, by a quarter of the Pythagorean comma each, and leaves the other eight pure. The comma is
+gone, the wolf with it, and the circle closes.</p>
+<p>Such tunings are called well temperaments<span data-entry="well temperament"></span>. The keys round C have quiet thirds, those opposite have bright and restless
+ones, and to go from one to the other is to feel the light change. Bach’s<span data-entry="Bach, Johann Sebastian"></span>
+<em>Well-Tempered Clavier</em> of 1722 has a prelude and a fugue in every key. Which tuning he had in mind he did not say, and there are
+many proposals; that it was some well temperament and not the equal one is now widely held <span
+data-cite='[{"id":"duffin"},{"id":"rasch"}]'></span>.</p>
+<table data-id="scales">
+<caption>Four tunings of the octave, in cents above C</caption>
+<tr><th>Note</th><th align="right">Pythagorean</th><th align="right">Meantone</th><th align="right">Werckmeister III</th><th align="right">Equal</th></tr>
+<tr><td>C</td><td align="right">0.0</td><td align="right">0.0</td><td align="right">0.0</td><td align="right">0</td></tr>
+<tr><td>C♯</td><td align="right">113.7</td><td align="right">76.0</td><td align="right">90.2</td><td align="right">100</td></tr>
+<tr><td>D</td><td align="right">203.9</td><td align="right">193.2</td><td align="right">192.2</td><td align="right">200</td></tr>
+<tr><td>E♭</td><td align="right">294.1</td><td align="right">310.3</td><td align="right">294.1</td><td align="right">300</td></tr>
+<tr><td>E</td><td align="right">407.8</td><td align="right">386.3</td><td align="right">390.2</td><td align="right">400</td></tr>
+<tr><td>F</td><td align="right">498.0</td><td align="right">503.4</td><td align="right">498.0</td><td align="right">500</td></tr>
+<tr><td>F♯</td><td align="right">611.7</td><td align="right">579.5</td><td align="right">588.3</td><td align="right">600</td></tr>
+<tr><td>G</td><td align="right">702.0</td><td align="right">696.6</td><td align="right">696.1</td><td align="right">700</td></tr>
+<tr><td>G♯</td><td align="right">815.6</td><td align="right">772.6</td><td align="right">792.2</td><td align="right">800</td></tr>
+<tr><td>A</td><td align="right">905.9</td><td align="right">889.7</td><td align="right">888.3</td><td align="right">900</td></tr>
+<tr><td>B♭</td><td align="right">996.1</td><td align="right">1006.8</td><td align="right">996.1</td><td align="right">1000</td></tr>
+<tr><td>B</td><td align="right">1109.8</td><td align="right">1082.9</td><td align="right">1092.2</td><td align="right">1100</td></tr>
+</table>
+
+<h2 data-id="bill">The bill is always the same</h2>
+<p><span data-ref="thirds"></span> sets the four tunings side by side by what they do to the major third<span data-entry="third"
+data-sub="in four tunings"></span> on each note. They could hardly look more different, and yet they have something exactly in common.</p>
+<figure data-id="thirds" data-source='{"kind":"chart","data":"Tuning,Key,Error\nPythagorean,E♭,21.506\nPythagorean,B♭,21.506\nPythagorean,F,21.506\nPythagorean,C,21.506\nPythagorean,G,21.506\nPythagorean,D,21.506\nPythagorean,A,21.506\nPythagorean,E,21.506\nPythagorean,B,-1.954\nPythagorean,F♯,-1.954\nPythagorean,C♯,-1.954\nPythagorean,G♯,-1.954\nMeantone,E♭,0\nMeantone,B♭,0\nMeantone,F,0\nMeantone,C,0\nMeantone,G,0\nMeantone,D,0\nMeantone,A,0\nMeantone,E,0\nMeantone,B,41.059\nMeantone,F♯,41.059\nMeantone,C♯,41.059\nMeantone,G♯,41.059\nWerckmeister III,E♭,15.641\nWerckmeister III,B♭,9.776\nWerckmeister III,F,3.911\nWerckmeister III,C,3.911\nWerckmeister III,G,9.776\nWerckmeister III,D,9.776\nWerckmeister III,A,15.641\nWerckmeister III,E,15.641\nWerckmeister III,B,15.641\nWerckmeister III,F♯,21.506\nWerckmeister III,C♯,21.506\nWerckmeister III,G♯,21.506\nEqual,E♭,13.686\nEqual,B♭,13.686\nEqual,F,13.686\nEqual,C,13.686\nEqual,G,13.686\nEqual,D,13.686\nEqual,A,13.686\nEqual,E,13.686\nEqual,B,13.686\nEqual,F♯,13.686\nEqual,C♯,13.686\nEqual,G♯,13.686","spec":{"x":{"value":"Key","label":"The major third on"},"y":{"value":"Error","label":"Cents too wide"},"facet":{"wrap":"Tuning","columns":2},"mark":"bar"}}'><div class="prose-drawn" aria-label="How far the major third on each of the twelve notes is from pure, in four tunings. Pythagorean: 21.5 cents wide on eight notes and nearly pure on four. Meantone: pure on eight and 41 cents wide on four. Werckmeister: from 4 cents on C and F to 21.5 on F sharp, C sharp and G sharp. Equal: 13.7 on all" data-height="430"></div><figcaption>How much too wide the major third is on each note, the notes in the order of fifths</figcaption></figure>
+<p>Let the twelve fifths of any tuning, going round, be <span data-latex="q_1"></span> to <span data-latex="q_{12}"></span> cents. The
+circle closes over seven octaves, so they add up to 8400. The third on the <span data-latex="i"></span>th note is made of the four fifths
+from there on, less two octaves. Add up all twelve thirds, and each fifth has been counted four times:</p>
+<div data-latex="\sum_{i=1}^{12} t_i = 4 \sum_{i=1}^{12} q_i - 12 \times 2400 = 4 \times 8400 - 28\,800 = 4800" data-id="sum"></div>
+<p>The average major third is therefore 400 cents, 13.7 too wide, in every tuning with twelve notes that ever was or will be. <em>A
+temperament cannot make thirds better. It can only decide who has them.</em> Meantone gives eight keys everything and leaves the whole
+debt to four. Werckmeister graduates it. Equal temperament sends everybody the same bill.<sup data-note="The same sum for minor thirds, each of them two octaves less three fifths, gives 300 cents on the average, 15.6 too narrow."></sup></p>
+<p>Nothing in equation <span data-ref="sum"></span> says that the fair way is the best. It is the best if all keys are to be used
+alike. For music that stays near C it is a poor bargain, since good thirds are given to keys that are never played.</p>
+
+<h1 data-id="why">Why twelve</h1>
+<p>So far there were twelve notes because the chain of fifths nearly closes there. Is twelve a good place to stop, or only the first that is not
+bad? The question has a clean answer.</p>
+
+<h2>Dividing the octave evenly</h2>
+<p>Let the octave be cut into <span data-latex="N"></span> equal steps<span data-entry="equal divisions of the octave"></span>. The fifth has to be
+some whole number <span data-latex="k"></span> of them, and it will be good if <span data-latex="k/N"></span> is close to</p>
+<div data-latex="\log_2 \tfrac{3}{2} = 0.584\,962\,500\,7\ldots" data-id="target"></div>
+<p>This number is irrational, for the reason in <span data-ref="circle"></span>, so no division hits it. How near the best one comes for
+each <span data-latex="N"></span> is in <span data-ref="best"></span>. More steps ought to help, and on the whole they do. But what strikes
+the eye is how good twelve is among its neighbours. To do better than its two cents one has to go to twenty-nine.</p>
+<figure data-id="best" data-source='{"kind":"chart","data":"Steps,Error,Fifth\n7,16.241,Better than with fewer steps\n8,48.045,Not better\n9,35.288,Not better\n10,18.045,Not better\n11,47.410,Not better\n12,1.955,Better than with fewer steps\n13,36.507,Not better\n14,16.241,Not better\n15,18.045,Not better\n16,26.955,Not better\n17,3.927,Not better\n18,31.378,Not better\n19,7.218,Not better\n20,18.045,Not better\n21,16.241,Not better\n22,7.136,Not better\n23,23.694,Not better\n24,1.955,Not better\n25,18.045,Not better\n26,9.647,Not better\n27,9.156,Not better\n28,16.241,Not better\n29,1.493,Better than with fewer steps\n30,18.045,Not better\n31,5.181,Not better\n32,10.545,Not better\n33,11.046,Not better\n34,3.927,Not better\n35,16.241,Not better\n36,1.955,Not better\n37,11.559,Not better\n38,7.218,Not better\n39,5.737,Not better\n40,11.955,Not better\n41,0.484,Better than with fewer steps\n42,12.331,Not better\n43,4.281,Not better\n44,7.136,Not better\n45,8.622,Not better\n46,2.393,Not better\n47,12.593,Not better\n48,1.955,Not better\n49,8.249,Not better\n50,5.955,Not better\n51,3.927,Not better\n52,9.647,Not better\n53,0.068,Better than with fewer steps","spec":{"x":{"value":"Steps","label":"Equal steps to the octave","ticks":[7,12,17,19,24,29,31,34,41,46,53]},"y":{"value":"Error","label":"Cents from a pure fifth"},"color":{"value":"Fifth","scheme":{"Better than with fewer steps":"#0a66c2","Not better":"#b9bec6"}},"mark":"bar"}}'><div class="prose-drawn" aria-label="How far the best fifth is from pure when the octave has 7 to 53 equal steps. With 12 it is 2 cents off, and only 29, 41 and 53 steps do better" data-height="310"></div><figcaption>The best fifth in each equal division, from 7 steps to 53</figcaption></figure>
+
+<h2 data-id="fractions">The best fractions</h2>
+<p>That the good divisions are few and far between is no chance. Every number can be written as a continued fraction<span
+data-entry="continued fraction"></span>, a whole number and one over a whole number and one over a whole number, and so on:</p>
+<div data-latex="\log_2 \tfrac{3}{2} = \cfrac{1}{1 + \cfrac{1}{1 + \cfrac{1}{2 + \cfrac{1}{2 + \cfrac{1}{3 + \cfrac{1}{1 + \cdots}}}}}}" data-id="cf"></div>
+<p>Stop after each step and there is a row of fractions, the convergents:</p>
+<div data-latex="\frac{1}{1}, \quad \frac{1}{2}, \quad \frac{3}{5}, \quad \frac{7}{12}, \quad \frac{24}{41}, \quad \frac{31}{53}, \quad \frac{179}{306}, \quad \ldots"></div>
+<p>These are the best there are: any fraction that comes nearer than one of them must have a larger denominator <span
+data-cite='[{"id":"hardy","at":"10","label":"chapter"}]'></span>. Read as music they say <em>of five steps take three</em>, <em>of twelve take
+seven</em>, <em>of fifty-three take thirty-one</em>. Five is the scale of the black keys and twelve is both colours together. Seven,
+the white keys, lies half-way: 4/7 is what comes between 1/2 and 3/5.<sup data-note="Adding the tops and the bottoms of two neighbouring convergents gives a fraction between them, here (1 + 3)/(2 + 5) = 4/7. Those got this way are the next best. In the same manner 17/29 lies between 7/12 and 24/41, which is why 29 stands out in the figure though it is no convergent."></sup> The
+step after twelve is a long one, because the next number in the fraction, the 3, is not small. A large number there means that stopping just
+before it was a good moment <span data-cite='[{"id":"dunne"}]'></span>.</p>
+
+<h2 data-id="others">And the thirds?</h2>
+<p>All this looked at the fifth alone. The third asks for a denominator of its own, and a good division has to suit both. In <span
+data-ref="both"></span> the pure fifth and the pure third are in the middle of the cross, and nearer to it is better.</p>
+<figure data-id="both" data-source='{"kind":"chart","data":"Steps,Fifth,Third\n\"12, 24\",-1.955,13.686\n7,-16.241,-43.457\n17,3.927,-33.373\n19,-7.218,-7.367\n22,7.136,-4.496\n29,1.493,-13.900\n31,-5.181,0.783\n34,3.927,1.921\n41,0.484,-5.826\n43,-4.281,4.384\n50,-5.955,-2.314\n53,-0.068,-1.408","spec":{"x":{"value":"Fifth","label":"The fifth, in cents too wide"},"y":{"value":"Third","label":"The major third, in cents too wide"},"layers":[["rule",{"x":0}],["rule",{"y":0}],["dot",{}],["text",{"text":"Steps"}]]}}'><div class="prose-drawn" aria-label="The error of the fifth against that of the major third for twelve equal divisions. Twelve has a good fifth and a wide third; 19, 31 and 34 are good at both, and 53 is nearest to pure" data-height="360"></div><figcaption>Fifths and thirds of some equal divisions. The pure intervals are where the lines cross</figcaption></figure>
+<p>Twelve is seen to be a specialist. Its fifth is excellent and its third is poor. Several other divisions do better by both
+taken together, and each of them has had its champions:</p>
+<table data-id="divisions">
+<caption>Equal divisions that have been used or proposed</caption>
+<tr><th align="right">Steps</th><th align="right">One step, cents</th><th align="right">Fifth off by</th><th align="right">Third off by</th><th>What it is like</th></tr>
+<tr><td align="right">12</td><td align="right">100.0</td><td align="right">−2.0</td><td align="right">+13.7</td><td>The piano. All but pure fifths, bright thirds</td></tr>
+<tr><td align="right">19</td><td align="right">63.2</td><td align="right">−7.2</td><td align="right">−7.4</td><td>Very nearly meantone with a third of a comma; its minor thirds are pure</td></tr>
+<tr><td align="right">31</td><td align="right">38.7</td><td align="right">−5.2</td><td align="right">+0.8</td><td>Quarter-comma meantone, closed into a circle</td></tr>
+<tr><td align="right">41</td><td align="right">29.3</td><td align="right">+0.5</td><td align="right">−5.8</td><td>Pythagorean fifths with usable thirds</td></tr>
+<tr><td align="right">53</td><td align="right">22.6</td><td align="right">−0.1</td><td align="right">−1.4</td><td>Just intonation for most purposes; one step is about a comma</td></tr>
+</table>
+<p>The division into 31 was worked out by <span data-cite='[{"id":"huygens"}]' data-as="name"></span><span
+data-entry="Huygens, Christiaan"></span>, who saw that it is meantone in all but name, without the wolf. The one into 53 was built:
+<span data-cite='[{"id":"bosanquet"}]' data-as="name"></span><span data-entry="Bosanquet, Robert"></span> describes a harmonium
+whose keys, in ranks that climb away from the player, give all of them. It is in tune, and almost nobody has learnt to play it.</p>
+<p>That is the last argument for twelve, and not a mathematical one. A hand spans an octave. In it there can be some twelve keys wide enough
+for a finger. The next division with a better fifth has twenty-nine, and the next in which the fifth and the third are both better
+has forty-one. Twelve is the last good number that fits the hand.</p>
+
+<h1 data-id="equal">Equal temperament</h1>
+<p>If all twelve steps are to be alike<span data-entry="equal temperament"></span> and to make an octave together, each must be the
+twelfth root of two:</p>
+<div data-latex="s = \sqrt[12]{2} \approx 1.059463, \qquad f_n = 440 \times 2^{n/12} \text{ Hz}" data-id="semitone"></div>
+<p>where <span data-latex="n"></span> counts the semitones up from the A that tuning forks give, and down below zero. That A is a
+convention too<span data-entry="concert pitch"></span>. France fixed it at 435 Hz by decree in 1859; 440 was agreed in London in 1939 and became an ISO standard in 1955.</p>
+<table data-id="frequencies">
+<caption>The octave from middle C in equal temperament</caption>
+<tr><th>Note</th><th align="right">n</th><th align="right">Hz</th><th>Note</th><th align="right">n</th><th align="right">Hz</th></tr>
+<tr><td>C</td><td align="right">−9</td><td align="right">261.63</td><td>F♯</td><td align="right">−3</td><td align="right">369.99</td></tr>
+<tr><td>C♯</td><td align="right">−8</td><td align="right">277.18</td><td>G</td><td align="right">−2</td><td align="right">392.00</td></tr>
+<tr><td>D</td><td align="right">−7</td><td align="right">293.66</td><td>G♯</td><td align="right">−1</td><td align="right">415.30</td></tr>
+<tr><td>E♭</td><td align="right">−6</td><td align="right">311.13</td><td>A</td><td align="right">0</td><td align="right">440.00</td></tr>
+<tr><td>E</td><td align="right">−5</td><td align="right">329.63</td><td>B♭</td><td align="right">1</td><td align="right">466.16</td></tr>
+<tr><td>F</td><td align="right">−4</td><td align="right">349.23</td><td>B</td><td align="right">2</td><td align="right">493.88</td></tr>
+</table>
+
+<h2 data-id="history">A long road to the obvious</h2>
+<p>The idea was never hard. The number was. Euclid’s tools cannot cut an octave in twelve, for they give no cube roots. In China
+Zhu Zaiyu<span data-entry="Zhu Zaiyu"></span> published the string lengths in 1584, worked out to many places; in the
+Netherlands Simon Stevin<span data-entry="Stevin, Simon"></span> did the same some twenty years later, as far as is known without having heard of
+him <span data-cite='[{"id":"barbour"},{"id":"cohen"}]'></span>.</p>
+<figure data-id="time" data-source='{"kind":"diagram","text":"timeline\n1523 : Aaron on meantone\n1584 : Zhu Zaiyu finds equal steps\n1636 : Mersenne on strings\n1691 : Werckmeister and Huygens\n1885 : Ellis counts in cents"}'><div class="prose-drawn" aria-label="A row of dates: 1523 Aaron on meantone, 1584 Zhu Zaiyu finds equal steps, 1636 Mersenne on strings, 1691 Werckmeister and Huygens, 1885 Ellis counts in cents"></div><figcaption>Some of the dates in this account</figcaption></figure>
+<p>Players of the lute<span data-entry="lute"></span> had got there by another way. A fret crosses all strings, so frets that are not nearly
+equal give octaves that are false between one string and the next. Makers used a rule of thumb: from each fret to the next, go one eighteenth of the length that is left<span
+data-entry="rule of eighteen"></span>. That is a semitone of 18 : 17, or 98.95 cents, and an error of one cent in a hundred is less than a
+finger’s pressure makes. For a string of length <span data-latex="L"></span> the exact place of the <span
+data-latex="n"></span>th fret, measured from the nut, is</p>
+<div data-latex="x_n = L \left(1 - 2^{-n/12}\right)" data-id="fret"></div>
+<table data-id="frets">
+<caption>Frets on a string of 650 mm, in mm from the nut</caption>
+<tr><th align="right">Fret</th><th align="right">Exact</th><th align="right">By eighteenths</th><th align="right">Fret</th><th align="right">Exact</th><th align="right">By eighteenths</th></tr>
+<tr><td align="right">1</td><td align="right">36.5</td><td align="right">36.1</td><td align="right">7</td><td align="right">216.2</td><td align="right">214.3</td></tr>
+<tr><td align="right">2</td><td align="right">70.9</td><td align="right">70.2</td><td align="right">8</td><td align="right">240.5</td><td align="right">238.5</td></tr>
+<tr><td align="right">3</td><td align="right">103.4</td><td align="right">102.4</td><td align="right">9</td><td align="right">263.5</td><td align="right">261.4</td></tr>
+<tr><td align="right">4</td><td align="right">134.1</td><td align="right">132.8</td><td align="right">10</td><td align="right">285.2</td><td align="right">283.0</td></tr>
+<tr><td align="right">5</td><td align="right">163.0</td><td align="right">161.6</td><td align="right">11</td><td align="right">305.7</td><td align="right">303.4</td></tr>
+<tr><td align="right">6</td><td align="right">190.4</td><td align="right">188.7</td><td align="right">12</td><td align="right">325.0</td><td align="right">322.6</td></tr>
+</table>
+<p>For keyboards the change came late. Equal temperament was known, argued over and by many disliked. How late it came is
+disputed; <span data-cite='[{"id":"jorgensen"}]' data-as="name"></span> holds that what the tuners of the nineteenth century called equal was
+still a mild well temperament, and that the true one had to wait for the twentieth.</p>
+
+<h2 data-id="beats">Tuning by counting</h2>
+<p>Nobody hears the twelfth root of two. What can be heard are beats<span data-entry="beats" data-sub="in tuning"></span>, and
+they can be counted. If two notes <span data-latex="f_1 &lt; f_2"></span> are nearly in the ratio <span data-latex="p : q"></span>, with
+<span data-latex="p > q"></span>, then the <span data-latex="p"></span>th harmonic of the lower and the <span data-latex="q"></span>th of the
+upper nearly meet, and beat</p>
+<div data-latex="b = \left| \, q f_2 - p f_1 \, \right|" data-id="beat"></div>
+<p>times a second. For the fifth from middle C to G equation <span data-ref="beat"></span> gives <span data-latex="|2 \times 391.995 - 3
+\times 261.626| \approx 0.89"></span>, or eight beats in nine seconds. A tuner makes the fifth pure and then lowers the G until it wavers
+at that speed. <span data-ref="beating"></span> has the rest.</p>
+<table data-id="beating">
+<caption>Beats above middle C in equal temperament</caption>
+<tr><th>Interval</th><th>Notes</th><th align="right">Ratio</th><th align="right">Beats a second</th></tr>
+<tr><td>Fifth</td><td>C–G</td><td align="right">3 : 2</td><td align="right">0.9</td></tr>
+<tr><td>Fourth</td><td>C–F</td><td align="right">4 : 3</td><td align="right">1.2</td></tr>
+<tr><td>Major third</td><td>C–E</td><td align="right">5 : 4</td><td align="right">10.4</td></tr>
+<tr><td>Major sixth</td><td>C–A</td><td align="right">5 : 3</td><td align="right">11.9</td></tr>
+<tr><td>Minor third</td><td>C–E♭</td><td align="right">6 : 5</td><td align="right">14.1</td></tr>
+<tr><td>Minor sixth</td><td>C–A♭</td><td align="right">8 : 5</td><td align="right">16.5</td></tr>
+</table>
+<p>Here is the reason, promised in <span data-ref="cents"></span>, why chords forgive so much. An error in a chord is not heard as a wrong
+pitch. It is heard as a beat, and a beat takes time. The fifth of a piano needs more than a second for a single one; in most music the
+chord is gone before that. The third’s ten beats a second are heard at once, as the shimmer that is part of the piano’s
+sound.</p>
+
+<h1 data-id="real">What a piano does with it</h1>
+<p>Everything until now took it for granted that the harmonics of a string are whole multiples of its lowest frequency. For a thin gut string that is
+very nearly so. For the steel of a piano it is not.</p>
+
+<h2 data-id="stretch">Stiff strings</h2>
+<p>A steel wire is a string and a little of a bar. It resists being bent, and the more so the shorter the waves on it. Its
+harmonics are therefore sharp, the higher the sharper<span data-entry="inharmonicity"></span>:</p>
+<div data-latex="f_n = n f_0 \sqrt{1 + B n^2}" data-id="stiff"></div>
+<p>where <span data-latex="B"></span> grows with the thickness of the wire and shrinks with its length and tension. <span
+data-cite='[{"id":"fletcher"}]' data-as="name"></span> derived the formula and found it to hold on real pianos. <span
+data-ref="sharp"></span> shows it for a value of <span data-latex="B"></span> that is usual in the middle of the keyboard. The sixteenth
+harmonic is almost a whole semitone too high.</p>
+<figure data-id="sharp" data-source='{"kind":"chart","data":"Harmonic,Sharp\n1,0.35\n2,1.38\n3,3.11\n4,5.52\n5,8.61\n6,12.38\n7,16.80\n8,21.88\n9,27.60\n10,33.95\n11,40.91\n12,48.48\n13,56.62\n14,65.34\n15,74.60\n16,84.39","spec":{"x":{"value":"Harmonic","label":"Harmonic","ticks":[1,2,4,6,8,10,12,14,16]},"y":{"value":"Sharp","label":"Cents above a whole multiple"},"layers":[["line",{"points":true}]]}}'><div class="prose-drawn" aria-label="How far the harmonics of a stiff string are above whole multiples: 1 cent for the second, 22 for the eighth and 84 for the sixteenth" data-height="280"></div><figcaption>The harmonics of a stiff string, with B = 0.0004</figcaption></figure>
+<p>The tuner’s ear goes by the beats of harmonics, and so follows them up. An octave is still when the second harmonic of the lower note
+meets the first of the upper. With the string of <span data-ref="sharp"></span> that octave is about 1201 cents. Toward the ends of
+the keyboard, where the strings are short in the treble and thick in the bass, it is more. The octaves add up: a well-tuned
+piano has its highest notes some tens of cents above, and its lowest as far below, where equation <span data-ref="semitone"></span>
+would put them. <span data-cite='[{"id":"railsback"}]' data-as="name"></span><span data-entry="Railsback, O. L."></span> measured the
+curve that has his name.</p>
+<p>So not even the octave of a piano is pure. The last interval that every temperament had left alone turns out to be tempered too, and by the ear
+itself.</p>
+
+<h2 data-id="timbre">Other sounds, other scales</h2>
+<p>This is more than a correction. If the harmonics decide which intervals are smooth, then other harmonics ask for other intervals. A bell, a
+metal bar or a gong has partial tones that are nowhere near whole multiples. <span data-cite='[{"id":"sethares2005"}]'
+data-as="name"></span><span data-entry="Sethares, William"></span> turned the reckoning of <span data-ref="roughness"></span> round. Given a sound, he
+finds the scale in which it is smooth; given a scale, a sound for it. A stretched octave of 2.1 : 1 is harsh on a violin and sweet
+on a sound whose partials are stretched alike.</p>
+<p>The gamelan<span data-entry="gamelan"></span> of Java and Bali, made mostly of bronze, is the great living example. It has one scale of five notes and
+one of seven; neither is any choice from the piano’s twelve, and no two sets of instruments are tuned quite alike. The difference between them is
+not an error but a character, which their owners value <span data-cite='[{"id":"perlman"}]'></span>. Ellis had come to the same view as soon as he could measure.
+He had looked for the natural scale among the instruments of many nations and found, he wrote, that there was no such
+thing <span data-cite='[{"id":"ellis"}]'></span>.</p>
+
+<h2 data-id="choose">Choosing</h2>
+<p>With electronic instruments the choice is free again. A tuning is a list of twelve numbers, and it can be another for each piece. Which one to
+take follows from what the music needs, as <span data-ref="choice"></span> sums up.</p>
+<figure data-id="choice" data-source='{"kind":"diagram","text":"fixed: Do the notes stay put?\nfar: Does the music go far from C?\ncolour: Should the keys differ?\npure: Pure chords, each note moved to fit\nmean: Quarter-comma meantone\nwell: A well temperament\nequal: Twelve equal steps\nfixed -> pure: no\nfixed -> far: yes\nfar -> mean: no\nfar -> colour: yes\ncolour -> well: yes\ncolour -> equal: no"}'><div class="prose-drawn" aria-label="Which tuning to take. If the notes need not stay put, pure chords. If they do and the music stays near C, meantone. If it goes far and the keys should differ, a well temperament; if they should not, equal steps" data-width="430"></div><figcaption>Which tuning for which music</figcaption></figure>
+<p>None of the four is the right one. What the arithmetic settles is what each of them costs. The comma is 23.46 cents, the thirds are
+13.7 too wide on the average, and twelve is a good number whose rivals are too many for the hand. Everything after that is music.</p>
+
+<h1 data-id="check">The numbers, once more</h1>
+<p>The sceptical reader needs no instruments. These lines of JavaScript<span data-entry="program"></span> go through the equal divisions and tell of each that has a better
+fifth than all before it. They print 5, 7, 12, 29, 41 and 53.</p>
+<pre data-language="javascript">const cents = (ratio) =&gt; 1200 * Math.log2(ratio);
+const fifth = cents(3 / 2);
+
+let best = Infinity;
+for (let n = 5; n &lt;= 53; n++) {
+    const steps = Math.round(n * Math.log2(3 / 2));
+    const error = Math.abs(1200 * steps / n - fifth);
+    if (error &lt; best - 1e-9) {
+        best = error;
+        console.log(n, 'steps:', error.toFixed(3), 'cents');
+    }
+}</pre>
+<p>And these work out what was shown in <span data-ref="bill"></span>. Put in any twelve fifths that add up to 8400, and the average that comes out is
+400.</p>
+<pre data-language="javascript">// Werckmeister III, from C round to F.
+const quarter = cents(3 ** 12 / 2 ** 19) / 4;
+const narrow = [1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+const fifths = narrow.map((k) =&gt; fifth - k * quarter);
+
+const thirds = fifths.map((_, i) =&gt;
+    [0, 1, 2, 3].reduce((sum, k) =&gt; sum + fifths[(i + k) % 12], -2400));
+console.log(thirds.reduce((a, b) =&gt; a + b) / 12);   // 400</pre>
+
+<h1 data-plain>References</h1>
+<div data-listing="sources" data-title=""></div>
+<h1 data-plain>Index</h1>
+<div data-listing="index" data-title=""></div>
+</body>
+</html>

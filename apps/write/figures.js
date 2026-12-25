@@ -5,11 +5,12 @@
 //     { kind: 'chart', data: 'year,sales\n2024,12', file: 'sales.csv', spec: { x: 'year', y: 'sales', mark: 'line' } }
 //     { kind: 'diagram', text: 'ask -> look: first\nlook -> tell' }
 //
+// Several marks in one chart are `spec.layers`, `[['line', {}], ['text', { text: 'name' }]]`.
 // `file` is where the data was read from, if it was; it can be read again.
 
 import { diagram } from '/lib/diagram/index.js';
 import { figure } from '/lib/figure/index.js';
-import { own, rowsOf } from '/lib/deck/draw.js';
+import { own, rowsOf, specOf } from '/lib/deck/draw.js';
 import { escape } from '/lib/prose/html.js';
 
 export { rowsOf };
@@ -21,8 +22,8 @@ const made = new WeakMap();
 
 /**
  * What a figure with a source looks like in a text `wide` px wide: `{ svg, said,
- * width, height, wrong, png() }`, where `said` is it in words and `wrong` why it
- * cannot be drawn.
+ * width, height, wrong, png(), check() }`, where `said` is it in words, `wrong` why it
+ * cannot be drawn, and `check` tells its faults as lib/figure and lib/diagram do.
  */
 export function drawing({ attrs: { source, width, height } }, wide) {
     const key = `${wide} ${width} ${height}`, kept = made.get(source) || new Map();
@@ -42,8 +43,8 @@ function ofChart({ data, spec }, width, height) {
     if (!rows.length) throw new Error('there are no rows of data yet');
     // The type and the lines of a figure for a page (lib/figure theme.js), at the size it has here.
     const size = { width: Math.round(width), height: Math.round(height || width * 0.56), text: 11.5, size: 2.8, line: 1.4, least: 8 };
-    const f = figure(rows, { ...spec, size, theme: { base: 'light', bg: '#ffffff' } });
-    return { svg: f.svg(), said: f.describe().short, width: size.width, height: size.height, png: () => f.png({ dpi: 192 }) };
+    const f = figure(rows, { ...specOf(spec), size, theme: { base: 'light', bg: '#ffffff' } });
+    return { svg: f.svg(), said: f.describe().short, width: size.width, height: size.height, png: () => f.png({ dpi: 192 }), check: () => f.check() };
 }
 
 function ofDiagram({ text }, wide, width) {
@@ -52,6 +53,7 @@ function ofDiagram({ text }, wide, width) {
     return {
         svg: d.svg().replace(/(<svg[^>]*?) width="[^"]*" height="[^"]*"/, `$1 width="${size[0]}" height="${size[1]}"`), said: d.said(), width: size[0], height: size[1],
         png: () => { const p = d.pixels({ scale: 2 }); return bro.image.encodePng(p.pixels, p.width, p.height, 4); },
+        check: () => d.check({ width: size[0] }),
     };
 }
 

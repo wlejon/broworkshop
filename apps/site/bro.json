@@ -1,0 +1,11 @@
+{
+  "title": "Site",
+  "id": "site",
+  "name": "Site",
+  "description": "Writes websites as text: the page at three widths beside it, what would trouble a visitor said at the element it is about, mended with one click and published to a folder",
+  "width": 1600,
+  "height": 960,
+  "minWidth": 1100,
+  "minHeight": 620,
+  "lib": "../../lib"
+}

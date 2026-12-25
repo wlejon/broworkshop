@@ -128,12 +128,12 @@ input:focus, textarea:focus { border-color: var(--accent); }
     #print { display: block; background: #fff; }
     #print [data-page-break] { border: none; margin: 0; }
     #print .nothing { height: 1px; font-size: 1px; line-height: 1px; }
+    #print .room { display: inline-block; width: 100%; vertical-align: top; }
     #print [data-comment] { background: none; }
     #print figure, #print pre, #print hr, #print .prose-formula, #print .prose-listing p, #print .cols { break-inside: avoid; }
     #print caption, #print [data-keep] { break-after: avoid; }
     #print .code { box-sizing: border-box; overflow: hidden; padding: 0.35em 0.4em; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
-    #print .prose-listing .line { display: block; }
-    #print .to::after { content: leader('.') ' ' target-counter(attr(href), page); }
+    #print .at::after { content: target-counter(attr(href), page); }
     #print .pg::after { content: attr(data-word) target-counter(attr(href), page); }
     #print .prose-entry::before { content: none; }
     #print .fn { float: footnote; font: 9pt/1.35 Georgia, 'Times New Roman', serif; font-style: normal; color: #1d1d1f; text-align: start; margin: 0 0 3px; padding-left: 1.6em; text-indent: -1.6em; }
