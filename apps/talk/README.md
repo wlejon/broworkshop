@@ -5,7 +5,7 @@ Talk with the people on your home network. Each person starts Talk on their own 
 - **Talk** on a card talks to that person, or to everyone. The line at the bottom always says whether the microphone is live and who hears it.
 - Whoever talks to you is heard at once. That never opens your own microphone; **Answer** does.
 - Hold **Space** to talk while muted. A second key (Ctrl+Shift+Space, changed in Settings) works from any window while you talk.
-- Click a card to write to that person and to set their volume. Drop a file on a card to offer it.
+- Beside the words stands who gets them: one person or everyone. **File** offers them a file, as does dropping one on a card. Click a card to set that person's volume.
 - **Camera** shows your picture to those you talk to. It goes off when you stop, or turn to somebody else.
 
 Run it with `bro apps/talk`.
@@ -35,7 +35,7 @@ The bars listen to every input while Settings is open. A Bluetooth headset may s
 
 **Before joining** Talk only listens for announcements, so it can say who is there. It sends nothing and answers nobody. **After joining** it announces a name, an id made at the first start, and a port every two seconds.
 
-**Connecting.** Of two machines the one with the lower id dials, and makes every offer, so two offers cannot cross. If its call does not come, the other one dials. Places for sound and picture are agreed on at the start; talking then only puts a track in its place, which needs no new offer. No ICE servers are used, and candidates with addresses outside the home network are neither sent nor taken.
+**Connecting.** Of two machines the one with the lower id dials, and makes every offer, so two offers cannot cross. If its call does not come, the other one dials. An end whose connection broke says so with the connection's name, and the lead begins a new one at once. Places for sound and picture are agreed on at the start; talking then only puts a track in its place, which needs no new offer. No ICE servers are used, and candidates with addresses outside the home network are neither sent nor taken.
 
 **Talking.** Each listener gets a copy of the microphone's track, so talking to one person sends nothing to the others. Muting makes the copies silent. The noise gate does the same between words. How much a quiet voice needs turning up is told to the others, who do it on their side.
 

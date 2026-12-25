@@ -68,7 +68,7 @@ export class Setup {
     }
 
     nameGroup() {
-        const input = h('input', { type: 'text', maxLength: 40, value: settings.name });
+        const input = h('input', { type: 'text', maxLength: 40, value: settings.name, 'aria-label': 'Your name' });
         input.addEventListener('change', () => {
             const name = input.value.trim();
             if (name) this.o.rename(name);

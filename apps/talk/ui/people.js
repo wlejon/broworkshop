@@ -7,6 +7,8 @@ import { barLength } from '../sound/gate.js';
 
 export const ALL = 'all';
 
+export const firstLetter = (name) => Array.from(name)[0].toUpperCase();
+
 /** What there is to say about a person, and whether it is that they talk to us. */
 export function sayWhat(p, talkingTo) {
     if (p.away) return ['Connection lost. Looking for them', false];
@@ -94,7 +96,7 @@ export class People {
         const mine = this.target === id;
         const name = p ? p.name : 'Everyone';
         c.name.textContent = name;
-        c.letter.textContent = p ? Array.from(name)[0].toUpperCase() : String(people.length);
+        c.letter.textContent = p ? firstLetter(name) : String(people.length);
         const [what, voice] = p ? sayWhat(p, mine || this.target === ALL) : [people.map((x) => x.name).join(', '), false];
         c.what.textContent = what;
         c.what.classList.toggle('voice', voice);
