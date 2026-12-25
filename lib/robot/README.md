@@ -66,7 +66,7 @@ the distance is a lower bound. A mesh is a skin without an inside. A URDF's cyli
 | `gridmap.js` | `GridMap`: scans to open and taken squares, beams, distances, shortest ways, edges of the unknown |
 | `slam.js` | `matchScan`, `PoseGraph` on lib/model's sparse Cholesky, `Slam` |
 | `follow.js` | `purePursuit`, `avoid` (dynamic window), `Follower` |
-| `cart.js` | `Cart`: a simulated one, its wheels held by lib/signal's `Pid`; `explore(cart)` maps a floor |
+| `cart.js` | `Cart`: a simulated one, its wheels held by lib/signal's `Pid`; `explore(cart)` maps a floor, backs off after a knock, and says `lost` when its scans no longer fit |
 
 ## can(robot, task)
 

@@ -16,6 +16,7 @@
         { "dir": "apps/sheet" },
         { "dir": "apps/data" },
         { "dir": "apps/scope" },
+        { "dir": "apps/robot" },
         { "dir": "apps/plan" },
         { "dir": "apps/books" },
         { "dir": "apps/site" },

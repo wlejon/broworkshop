@@ -80,7 +80,7 @@ the load is shared evenly and `shared` is not 0.
 | `shaft(steps)` `key(diameter, length)` `keyFor` `bored` | keys by DIN 6885 |
 
 Each has `solid` and `note` (its name in a parts list), and is a part as it is: `m.part('left', bearing(6204), { at })`.
-Gears are straight. A spring in a machine is drawn at one length; its force comes from `m.spring`.
+Gears are straight here; helical and bevel ones, and whether gears, springs, belts, bearings and shafts hold, are in [lib/elements](../elements/README.md). A step of a shaft may have `round`, the radius in the corner to the next. A spring in a machine is drawn at one length; its force comes from `m.spring`.
 
 ## Drawings
 

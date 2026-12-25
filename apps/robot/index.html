@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Robot</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Robot</h1>
+    <select id="robots" aria-label="The robot"></select>
+    <button id="open">Open URDF or house</button>
+    <button id="undo" disabled>Undo</button>
+    <button id="redo" disabled>Redo</button>
+    <div class="k-spacer"></div>
+    <button id="save">Save as</button>
+  </header>
+  <div class="k-body">
+    <section class="talk">
+      <form class="say" id="say">
+        <textarea id="words" rows="3" spellcheck="false" aria-label="The task, or a question"></textarea>
+        <button id="doit">Do it</button>
+      </form>
+      <div class="log" id="log" aria-live="polite"></div>
+    </section>
+    <main class="k-main">
+      <div class="space" id="box"><canvas id="space" aria-label="The robot: drag its hand, the boxes or the cart; elsewhere the view turns"></canvas></div>
+      <div class="under" id="under" hidden>
+        <div class="bar">
+          <button id="play">Play</button>
+          <input type="range" id="along" min="0" max="1" step="0.001" value="0" aria-label="How far along the motion">
+          <span id="clock"></span>
+          <select id="rate" aria-label="How fast it is shown"><option value="0.25">quarter speed</option><option value="1" selected>real speed</option><option value="4">4 times</option><option value="16">16 times</option><option value="64">64 times</option></select>
+        </div>
+        <div class="verdict" id="verdict"></div>
+        <canvas class="strips" id="strips" aria-label="Speed, torque and the distance to the nearest thing over time"></canvas>
+      </div>
+    </main>
+    <section class="side" id="side">
+      <div id="armside">
+        <h2>Joints</h2>
+        <div id="joints"></div>
+        <h2>The hand</h2>
+        <p id="hand"></p>
+        <p id="near"></p>
+        <h2>Things</h2>
+        <div id="things"></div>
+      </div>
+      <div id="cartside" hidden>
+        <h2>The cart</h2>
+        <p id="cart"></p>
+        <h2>Rooms</h2>
+        <div id="rooms"></div>
+      </div>
+    </section>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="point"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+// apps/robot/agent.js: the open page as `robot`, for whoever drives it from outside (bro-ctl eval, a test). A person
+// sees each thing done, and each change can be undone. README.md lists the calls.
+
+import { can, down, Room } from '/lib/robot/index.js';
+import { solidOf } from './cell.js';
+
+export function agentOf({ desk, space, tell, load, store, picture, step, pick, change, EXAMPLES, ROBOTS, FLOORS }) {
+    const armed = () => { const s = desk.now; if (!s.arm) throw new Error('That is for an arm; choose one: robot.choose(\'six-axis arm\')'); return s; };
+    const hand = (fn, said) => { armed(); if (desk.take && desk.take.playing) desk.play(false, desk.take.duration); desk.grasp(); const stops = fn(); desk.settle(said); return { q: desk.now.q, stops }; };
+    return {
+        examples: EXAMPLES, robots: Object.keys(ROBOTS), floors: Object.keys(FLOORS),
+        get state() { return desk.now; }, get take() { return desk.take; }, get last() { return desk.last; }, get busy() { return desk.busy; },
+        say: (sentence) => tell(sentence),
+        ask: (question) => desk.answer(question),
+        describe: () => [desk.describe(), desk.last ? desk.last.text : 'Nothing was asked of it yet.'].join('\n'),
+        choose: (name) => { pick(name); return desk.describe(); },
+        floor: (name) => { if (!FLOORS[name]) throw new Error(`There is no floor "${name}"; there are ${Object.keys(FLOORS).join(', ')}, or open a house`); desk.floor(name, FLOORS[name]()); return desk.describe(); },
+        open: load, save: store,
+        /** Joints by hand: a list in radians and metres, as far as nothing is touched. */
+        joints: (q) => hand(() => { if (q.length !== desk.now.arm.n) throw new Error(`The arm has ${desk.now.arm.n} joints`); return desk.toward(Array.from(q)); }, 'the joints were set'),
+        /** The hand by hand, straight towards a pose, or a place it points down at. */
+        hand: (to) => hand(() => desk.hand(to.length === 3 ? down(to) : to), 'the hand was moved'),
+        /** Everything loose or in the way, as data: see cell.js. */
+        things: (list) => { if (!list) return desk.now.things; armed(); change(list, 'the things were set'); return desk.describe(); },
+        /** lib/robot's can() for what stands there, from where the arm stands; it moves nothing. */
+        can: (task) => { const s = armed(); return can(new Room(s.arm, s.things.map(solidOf)), { from: s.q, ...task }); },
+        /** The motion at a time: joints, what is held, and what is drawn under it. */
+        at: (t) => { const { take } = desk; if (!take) throw new Error('No motion is shown'); const [i] = take.step(t); return { t, ...(take.kind === 'arm' ? { q: take.joints(t), holds: take.holds(t) >= 0 ? take.before[take.holds(t)].name : null } : { at: take.place(t), thought: take.place(t, take.thought) }), doing: take.mark(t), values: take.strips.map((s) => ({ of: s.title, ...Object.fromEntries(s.lines.map((l, k) => [l.name, s.values[k][i]])) })) }; },
+        play: (t) => desk.play(true, t), stop: () => desk.play(false), seek: (t) => desk.play(false, t),
+        /** Writes what is seen as a PNG; { target: [x, y, z], far, turnTo, up } (metres, radians) looks from elsewhere first. */
+        view: (path, { target, far = 2.2, turnTo = 0.45, up = 0.42, ...size } = {}) => { if (target) space.frame(target, far, turnTo, up); return picture(path, size); },
+        undo: () => step(-1), redo: () => step(1),
+    };
+}

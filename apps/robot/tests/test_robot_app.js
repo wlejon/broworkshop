@@ -1,0 +1,108 @@
+// The page as a person uses it: sentences, joints, the hand and boxes by hand, a motion played with what is under it, what
+// stops it, a URDF opened, a floor mapped, undo; and `robot`, for agents.
+//
+// Run: bash scripts/validate.sh apps/robot
+import { check, clickOn, done, eq, frames, near, press, setValue, shot, test, text, throws, typeInto, waitFor } from '/lib/kit/test.js';
+import { Room, sixAxis, toURDF } from '/lib/robot/index.js';
+import { inWay, onto, solidOf, spotOn, table } from '/app/cell.js';
+import { ROBOTS } from '/app/robots.js';
+import { understand } from '/app/words.js';
+import { jobsOf } from '/app/work.js';
+
+const { desk, space } = globalThis.__robot, { robot } = globalThis;
+const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-robot-'));
+const reply = () => text('#log > div:first-child');
+/** Says a sentence as a person does, and waits for what comes of it. */
+function tell(s, ms = 120000) { typeInto('#words', s); clickOn('#say button'); waitFor(() => !desk.busy && document.querySelectorAll('#log > div:first-child p').length > 1 && reply().startsWith(s), `${s} (${text('#status')})`, ms); frames(3); return reply(); }
+const thing = (name) => desk.now.things.find((t) => t.name === name);
+function drag(from, to) { mouseMove(...from); mouseDown(...from); frames(1); mouseMove((from[0] + to[0]) / 2, (from[1] + to[1]) / 2); frames(1); mouseMove(...to); frames(1); mouseUp(...to); frames(3); }
+
+waitFor(() => desk.now, 'the first robot', 30000);
+frames(20);
+
+await test('the arm stands there among a table, a pallet and three boxes', () => {
+    eq(document.querySelectorAll('.joint').length, 6); eq(document.querySelectorAll('.thing').length, 4); check(/At \(/.test(text('#hand')), text('#hand')); check(!document.querySelector('.ring').hidden, 'the ring at the hand'); shot('first');
+});
+await test('every arm of the list stands free, reaches all boxes and the pile, and can come home', () => {
+    for (const name of Object.keys(ROBOTS)) {
+        if (ROBOTS[name].cart) continue;
+        robot.choose(name); const { arm, things } = desk.now, room = new Room(arm, things.map(solidOf));
+        check(room.free(arm.home), `${name} at home`);
+        for (const i of [2, 3, 4]) check(robot.can({ to: [things[i].at[0], things[i].at[1], 0.15], only: 'spin' }).stops !== 'the reach', `${name}: ${things[i].name}`);
+        frames(3); shot(name.replace(/\W+/g, '-'));
+    }
+    robot.choose('six-axis arm');
+});
+await test('sentences are taken apart, or refused', () => {
+    const s = desk.now, of = (t) => understand(t, s, robot.robots);
+    eq(of('stack the three boxes on the pallet'), { do: 'carry', way: 'stack', things: [2, 3, 4], on: 1 }); eq(of('put box 2 on box 1'), { do: 'carry', way: 'put', things: [3], on: 2 }); eq(of('put box 1 at 30, 10 cm'), { do: 'carry', way: 'at', things: [2], at: [0.3, 0.1] });
+    eq(of('go to 0.4, 0.2, 0.3 with 3 kg in 1 s'), { do: 'go', to: [0.4, 0.2, 0.3], within: 1, hold: 3 }); eq(of('down 5 cm'), { do: 'go', by: [0, 0, -0.05].map((v) => v || 0) }); eq(of('can it reach 0.9, 0.3, 0.4?'), { do: 'go', to: [0.9, 0.3, 0.4], ask: true });
+    eq(['go home', 'undo', 'what stops it?', 'how much can it carry?', 'can it carry 5 kg?', 'use the cart', 'take box 3 away', 'the boxes weigh 4 kg'].map((t) => of(t).do), ['joints', 'undo', 'ask', 'ask', 'ask', 'robot', 'change', 'change']);
+    throws(() => of('stack the four boxes on the pallet'), /There are three, not four/); throws(() => of('put box 9 on the pallet'), /no "box 9"/); throws(() => of('dance'), /Not understood/); throws(() => of('map this floor'), /choose the cart/);
+});
+await test('places on a pallet: side by side, piled, and none left', () => {
+    const things = table(), side = jobsOf(things, { way: 'put', things: [2, 3, 4], on: 1 }), pile = jobsOf(things, { way: 'stack', things: [2, 3, 4], on: 1 });
+    let now = things.slice(); for (const j of side) { const t = { ...now[j.thing], at: j.at, angle: j.angle }; check(!inWay(now, t, { skip: ['pallet'] }), t.name); now[j.thing] = t; }
+    eq(onto(now, 1).length, 3); eq(pile.map((j) => +j.at[2].toFixed(6)), [0.04, 0.12, 0.2]);
+    eq(spotOn(things, things[1], { ...things[2], size: [0.5, 0.1, 0.1] }), null); throws(() => jobsOf(now, { way: 'put', things: [2], on: 1 }), /there already/);
+});
+await test('three boxes are stacked on the pallet, played with what is under it', () => {
+    const said = tell('stack the three boxes on the pallet');
+    const { take } = desk; check(take && take.ok, said); check(!document.querySelector('#under').hidden, 'the motion is shown'); eq(take.strips.map((s) => s.lines.length), [6, 6, 1]);
+    check(take.strips.every((s) => !s.limit || s.values.every((v) => v.every((x) => x <= s.limit * 1.001))), 'within speed and torque'); check(take.strips[2].values[0].every((v) => v > 0), 'nothing touches'); check(desk.last.margin.left > 0, JSON.stringify(desk.last.margin));
+    const [, , a, b, c] = desk.now.things, tops = [a, b, c].map((t) => t.at[2]).sort((p, q) => p - q); near(tops[0], 0.04, 1e-9); near(tops[2], 0.2, 1e-9); check(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) < 1e-9, 'one over another');
+    // Nothing jumps, and it ends where the state has it.
+    let last = take.poses(0); for (let k = 1; k <= 1500; k++) { const n = take.poses((take.duration * k) / 1500); n.forEach((T, i) => check(Math.hypot(T[9] - last[i][9], T[10] - last[i][10], T[11] - last[i][11]) < 0.06, `thing ${i} jumps`)); last = n; }
+    desk.now.things.forEach((t, i) => near(last[i][11], t.at[2] + t.size[2] / 2, 1e-6)); take.joints(take.duration).forEach((v, i) => near(v, desk.now.q[i], 1e-6));
+    const carry = take.carries[1]; setValue('#along', (carry.from + carry.to) / 2); frames(20); check(!take.playing && take.holds() === carry.thing, 'halted with a box in the hand'); check(/box/.test(text('#point')), text('#point')); shot('stacking');
+    clickOn('#play'); const t = take.t; frames(20); check(take.t > t, 'it goes on'); clickOn('#play'); desk.play(false, take.duration); frames(20); shot('stacked');
+    clickOn('#undo'); near(thing('box 1').at[2], 0, 1e-9); check(document.querySelector('#under').hidden, 'nothing is shown'); clickOn('#redo'); check(thing('box 1').at[2] > 0.03, 'done again');
+});
+await test('a place to go to; and what stops it, in a sentence', () => {
+    tell('go to 0.4, 0.2, 0.3'); const T = desk.now.arm.fk(desk.now.q); near(T[9], 0.4, 1e-6); near(T[11], 0.3, 1e-6);
+    tell('up 5 cm'); near(desk.now.arm.fk(desk.now.q)[11], 0.35, 1e-6);
+    const q = desk.now.q, far = tell('go to 2, 0, 0.3'); check(/reach/.test(far) && document.querySelector('#log > div:first-child .bad'), far); eq(desk.now.q, q); eq(desk.last.stops, 'the reach');
+    const heavy = tell('go to 0.4, -0.2, 0.4 with 80 kg'); check(/80 kg/.test(heavy), heavy); const quick = tell('go to 0.1, -0.5, 0.4 in 0.1 s'); eq(desk.last.stops, 'the time'); check(/allowed/.test(quick) && /Stopped by the time/.test(text('#verdict')), text('#verdict')); eq(desk.now.q, q);
+    check(/allowed/.test(robot.ask('what stops it?')), 'asked why'); check(/kg in its hand/.test(robot.ask('how much can it carry?')), robot.ask('how much can it carry?')); check(/The hand is at/.test(robot.ask('where is the hand?')), 'where');
+});
+await test('asked whether it can, it shows it and changes nothing', () => { const { states } = desk, n = states.length, said = tell('can it reach 0.3, 0.4, 0.3?'); check(/^can it/.test(said) && /Yes/.test(said), said); eq(desk.states.length, n); check(desk.take && desk.take.asked, 'it is shown'); });
+await test('things in words: heavier boxes, a wall, one taken away', () => {
+    tell('the boxes weigh 90 kg'); const at = thing('box 3').at; const no = tell('put box 3 at 0.3, -0.1'); check(/cannot be taken there/.test(no) && /heavy|torque|%/.test(no), no); eq(thing('box 3').at, at); clickOn('#undo'); near(thing('box 3').mass, 1.2, 1e-9);
+    tell('a wall of 0.02 by 0.3 by 0.2 m at 0.55, -0.05'); check(thing('wall 1') && !thing('wall 1').loose, 'a wall'); check(/in the way/.test(tell('a box at 0.5, 0.05')), 'no room in it'); tell('remove wall 1'); check(!thing('wall 1'), 'gone');
+});
+await test('a joint by its slider, as far as it touches nothing', () => {
+    robot.choose('six-axis arm'); frames(3); const slider = document.querySelector('.joint input'); setValue(slider, 25); near(desk.now.q[0], (25 * Math.PI) / 180, 1e-3); check(/^25/.test(text('.joint b')), text('.joint b')); clickOn('#undo'); near(desk.now.q[0], 0, 1e-9);
+    // Folded forward it comes to the table.
+    const second = document.querySelectorAll('.joint input')[1]; setValue(second, 119); check(desk.now.q[1] < (119 * Math.PI) / 180 - 0.01, 'it went through the table'); check(desk.room.clearance(desk.now.q).left > 0, 'clear'); check(/stopped by/.test(text('#point')), text('#point'));
+    const ring = document.querySelector('.ring').getBoundingClientRect(), T = desk.now.arm.fk(desk.now.q), tip = space.pixel([T[9], T[10], T[11]]); near(ring.left + ring.width / 2, tip[0], 2, 'the ring at the tip'); near(ring.top + ring.height / 2, tip[1], 2, 'the ring at the tip'); shot('stopped'); clickOn('#undo');
+});
+await test('the hand is dragged by its ring, and moved with the keys', () => {
+    const ring = document.querySelector('.ring'), r = ring.getBoundingClientRect(), at = [r.left + r.width / 2, r.top + r.height / 2], before = desk.now.arm.fk(desk.now.q);
+    drag(at, [at[0] - 60, at[1] - 30]); const T = desk.now.arm.fk(desk.now.q); check(Math.hypot(T[9] - before[9], T[10] - before[10], T[11] - before[11]) > 0.05, 'it moved'); check(T[11] > before[11], 'upwards'); for (let i = 0; i < 9; i++) near(T[i], before[i], 1e-3, 'turned as before');
+    const now = ring.getBoundingClientRect(); near(now.left - r.left, -60, 4); near(now.top - r.top, -30, 4); shot('dragged');
+    ring.focus(); press('PageUp'); near(desk.now.arm.fk(desk.now.q)[11], T[11] + 0.01, 1e-4); clickOn('#undo'); clickOn('#undo'); near(desk.now.arm.fk(desk.now.q)[11], before[11], 1e-9);
+});
+await test('a box is dragged over the table', () => {
+    const b = thing('box 3'), p = [b.at[0], b.at[1], b.at[2] + b.size[2] / 2], from = space.pixel(p), to = space.pixel([p[0] + 0.12, p[1] - 0.05, p[2]]);
+    eq(space.under(...((r) => [from[0] - r.left, from[1] - r.top])(document.querySelector('#space').getBoundingClientRect())), 4); drag(from, to); const n = thing('box 3'); near(n.at[0], b.at[0] + 0.12, 0.02); near(n.at[1], b.at[1] - 0.05, 0.02); eq(n.at[2], 0); clickOn('#undo');
+});
+await test('the SCARA arm stacks them as well', () => { setValue('#robots', 'SCARA arm'); eq(document.querySelectorAll('.joint').length, 4); check(/cm$/.test(text('.joint:nth-child(3) b')), 'a slide in centimetres'); const said = tell('stack the three boxes on the pallet'); check(desk.last.ok, said); near(Math.max(...desk.now.things.map((t) => t.at[2])), 0.2, 1e-9); desk.play(false, desk.take.duration / 2); frames(20); shot('scara-stacking'); });
+await test('a URDF is opened, moved, and written again', () => {
+    const file = path.join(dir, 'arm.urdf'); fs.writeFileSync(file, toURDF(sixAxis({ gripper: 0.1, name: 'my arm' }))); robot.open(file); eq(desk.now.robot, 'my arm'); eq(document.querySelector('#robots').value, 'my arm'); eq(document.querySelectorAll('.joint').length, 6);
+    tell('go to box 2'); check(desk.last.ok, desk.last.text); const out = path.join(dir, 'again.urdf'); robot.save(out); check(/<robot name="my arm">/.test(fs.readFileSync(out, 'utf8')), 'a URDF'); const csv = robot.save(path.join(dir, 'motion.csv')), rows = fs.readFileSync(csv, 'utf8').trim().split('\n'); check(/^"time","joint 1"/.test(rows[0]) && rows.length === desk.take.count + 1, rows[0]);
+});
+await test('an agent says, sets, asks and looks', async () => {
+    robot.choose('six-axis arm'); await robot.say('put box 1 on the pallet'); near(thing('box 1').at[2], 0.04, 1e-9); const s = robot.at(robot.take.duration / 2); eq(s.q.length, 6); eq(s.values.length, 3);
+    let wrong = null; try { await robot.say('put the piano on the pallet'); } catch (e) { wrong = e; } check(wrong && /piano/.test(wrong.message), 'it throws what cannot be begun');
+    const h = robot.hand([0.45, 0.1, 0.3]); eq(h.stops, null); near(robot.state.arm.fk(h.q)[9], 0.45, 1e-3); check(robot.can({ to: [0.4, 0.2, 0.3] }).ok, 'can'); const png = path.join(dir, 'view.png'); robot.view(png, { width: 320, height: 200, settle: 4 }); check(fs.statSync(png).size > 2000, 'a picture'); check(/three|box 1/.test(robot.describe()), robot.describe()); robot.undo();
+});
+await test('the cart maps the floor, knows its rooms and drives to one', () => {
+    setValue('#robots', 'cart'); check(!document.querySelector('#cartside').hidden, 'the cart\'s side'); check(document.querySelector('.room').disabled, 'no room to go to yet'); frames(30); shot('cart'); check(/map this floor/.test(tell('go to the bunk room')), reply());
+    eq(document.querySelectorAll('#log .hint').length, 1); check(document.querySelector('#log > div:last-child .hint'), 'the examples at the end');
+    const said = tell('map this floor', 400000); check(desk.last.ok, said); check(!/lost/.test(said), said); check(!/knows no floor/.test(text('#log')), 'what no longer holds is still there'); check(desk.now.map && !document.querySelector('.room').disabled, 'a map'); const { take } = desk; desk.play(false, take.duration / 3); frames(40); shot('mapping'); const some = take.mapAt().known.open; desk.play(false, take.duration); frames(40); check(take.mapAt().known.open > some, 'the map grows'); shot('mapped');
+    tell('go to the bunk room'); check(desk.last.ok, desk.last.text); const ring = desk.now.floor.rooms.find((r) => r.name === 'Bunk room').ring, [x, y] = desk.now.at; check(x > Math.min(...ring.map((p) => p[0])) && x < Math.max(...ring.map((p) => p[0])) && y > Math.min(...ring.map((p) => p[1])) && y < Math.max(...ring.map((p) => p[1])), `it is at ${x}, ${y}`); shot('driven');
+    tell('the cart is 140 cm wide'); const no = tell('go back'); check(!desk.last.ok && /narrowest|needs/.test(no), no); check(/choose an arm/.test(tell('stack the boxes on the pallet')), reply());
+});
+
+fs.rmSync(dir, { recursive: true, force: true });
+done('robot');
