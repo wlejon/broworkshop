@@ -51,7 +51,7 @@ export class Sheet {
         let best = null, near = reach;
         for (const [link, runs] of this.drawing.wires.lines) for (const [a, b] of runs) {
             const u = Math.max(Math.min(a[0], b[0]), Math.min(Math.max(a[0], b[0]), x)), v = Math.max(Math.min(a[1], b[1]), Math.min(Math.max(a[1], b[1]), y)), far = Math.hypot(u - x, v - y);
-            if (far < near) { near = far; best = { net: netOf(link), at: [u, v] }; }
+            if (far < near) { near = far; best = { net: netOf(link), link, at: [u, v] }; }
         }
         return best;
     }
@@ -59,7 +59,12 @@ export class Sheet {
         const hit = (s) => { const b = s.sign.solid, m = 0.3; return x > s.x + b[0] - m && x < s.x + b[2] + m && y > s.y + b[1] - m && y < s.y + b[3] + m; };
         return [...this.drawing.signs].reverse().find(hit) || null;
     }
-    under(at) { const pin = this.pinAt(at); if (pin) return { pin }; const sign = this.signAt(at), wire = sign ? null : this.wireAt(at); return sign ? { sign } : wire ? { wire } : {}; }
+    /** The end of a sign that was put there by hand, where its wire begins. */
+    tipAt([x, y]) { const s = this.drawing.signs.find((g) => g.free && Math.hypot(g.x - x, g.y - y) < 0.55); return s ? this.tipOf(s) : null; }
+    tipOf(s) { return { net: s.net, link: s.wire, at: [s.x, s.y], bare: !!s.bare, tip: true }; }
+    /** Where a wire can end: a pin, a wire, or anywhere on the sign of a net. */
+    endOf({ pin, wire, sign }) { return pin || wire || (sign && sign.unit.shape === 'flag' ? this.tipOf(sign) : null); }
+    under(at) { const pin = this.pinAt(at); if (pin) return { pin }; const tip = this.tipAt(at); if (tip) return { wire: tip }; const sign = this.signAt(at), wire = sign ? null : this.wireAt(at); return sign ? { sign } : wire ? { wire } : {}; }
 
     point(e) {
         const at = this.grid(localPoint(this.canvas, e)), u = this.under(at);
@@ -71,8 +76,9 @@ export class Sheet {
     say({ pin, sign, wire }) {
         const { run } = this.desk, has = (n) => { try { return run ? `, ${volts(run.v(n))}` : ''; } catch { return ''; } };
         if (pin) return `${pin.ref} ${pin.name}: ${pin.net ? `${pin.net}${has(pin.net)}. Drag to join it, click to see its voltage` : 'joined to nothing; drag to another pin or wire'}`;
+        if (wire?.bare) return `${wire.net}: joined to nothing yet; drag from here to a pin`;
         if (wire) return `${wire.net}${has(wire.net)}. Click to see its voltage, or to hide it`;
-        if (!sign || sign.unit.shape === 'flag') return sign ? sign.net : '';
+        if (!sign || sign.unit.shape === 'flag') return sign ? `${sign.net}${sign.bare ? ', joined to nothing yet: drag a wire to it from a pin' : ''}` : '';
         const { part } = sign;
         let more = '';
         if (run && part.pins.length === 2) { const p = run.part(part.ref); more = `, ${volts(p.volts)}${p.amps === null ? '' : `, ${show(Math.abs(p.amps) < 1e-9 ? 0 : p.amps, 'A')}`}`; }
@@ -94,18 +100,18 @@ export class Sheet {
         if (u.pin || u.wire) {
             // A wire: from the pin, or from where the wire was taken hold of.
             const start = u.pin || u.wire;
-            held((p) => { if (far(p) < 5 && !this.rope) return; const to = this.grid(p), end = this.under(to), t = end.pin || end.wire; this.rope = { from: start.at, to: t ? t.at : to, good: !!t }; this.hover = end; this.draw(); }, (p) => {
-                const pulled = this.rope, end = this.under(this.grid(p)), t = end.pin || end.wire;
+            held((p) => { if (far(p) < 5 && !this.rope) return; const to = this.grid(p), end = this.under(to), t = this.endOf(end); this.rope = { from: start.at, to: t ? t.at : to, good: !!t }; this.hover = end; this.draw(); }, (p) => {
+                const pulled = this.rope, t = this.endOf(this.under(this.grid(p)));
                 this.rope = null;
-                if (!pulled) { if (start.net) on.attempt(() => on.probe(start.net)); } else if (t) on.attempt(() => on.join(start.pin ? start : { net: start.net }, t.pin ? t : { net: t.net }));
+                if (!pulled) { if (start.bare) this.pickSign(start.link); else if (start.net) on.attempt(() => on.probe(start.net)); } else if (t) on.attempt(() => on.join(start.pin ? start : { net: start.net, link: start.link }, t.pin ? t : { net: t.net, link: t.link }));
                 this.draw();
             });
             return;
         }
         const { sign } = u, flag = sign.unit.shape === 'flag';
-        if (!flag) this.pick(sign.part.ref);
+        if (!flag) this.pick(sign.part.ref); else if (sign.free) this.pickSign(sign.wire); else this.pick(null);
         if (!flag && sign.part.kind === 'SW' && desk.wish && desk.run) { on.attempt(() => on.press(sign.part.ref, true)); held(() => {}, () => on.attempt(() => on.press(sign.part.ref, false))); return; }
-        const places = JSON.parse(JSON.stringify(desk.drawing.places)), flags = desk.drawing.signs.filter((s) => s.unit.shape === 'flag'), key = flag ? { flag: flags.indexOf(sign) } : sign.name, one = flag ? places.flags[key.flag] : places.signs[key], was = [one.x, one.y];
+        const places = JSON.parse(JSON.stringify(desk.drawing.places)), flags = desk.drawing.flags || desk.drawing.signs.filter((s) => s.unit.shape === 'flag'), key = flag ? { flag: flags.indexOf(sign), link: sign.wire } : sign.name, one = flag ? places.flags[key.flag] : places.signs[key], was = [one.x, one.y];
         let moved = false;
         held((p) => {
             const to = this.grid(p), x = was[0] + Math.round(to[0] - at[0]), y = was[1] + Math.round(to[1] - at[1]);
@@ -115,13 +121,15 @@ export class Sheet {
             this.canvas.style.cursor = 'grabbing'; this.draw();
         }, () => { this.trial = null; if (moved && (one.x !== was[0] || one.y !== was[1])) on.attempt(() => on.move(key, { x: one.x, y: one.y })); this.draw(); });
     }
-    pick(ref) { if (this.picked !== ref) { this.picked = ref; this.on.pick(ref); } this.draw(); }
+    /** A sign of a supply or of the ground that was put there by hand, by its link. */
+    pickSign(link) { this.pick(null); this.chosen = link; this.draw(); }
+    pick(ref) { this.chosen = null; if (this.picked !== ref) { this.picked = ref; this.on.pick(ref); } this.draw(); }
     /** The sign of a part by its name, the first of several. */
     signOf(ref) { return this.drawing.signs.find((s) => s.unit.shape !== 'flag' && s.part.ref === ref) || null; }
     /** Turns the picked sign by a quarter, or mirrors it. */
     turn(mirror = false) { const s = this.picked && this.signOf(this.picked); if (!s) return; const q = s.sign.quarters || 0; this.on.attempt(() => this.on.move(s.name, mirror ? { mirror: !s.mirror, turn: q } : { turn: (q + 1) % 4, mirror: !!s.mirror })); }
     /** Whether a place of the page is on the sheet, and where on the grid. */
-    drop(e) { const r = this.canvas.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return null; const at = this.grid(localPoint(this.canvas, e)); return { at: at.map(Math.round), end: this.under(at) }; }
+    drop(e) { const r = this.canvas.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return null; const at = this.grid(localPoint(this.canvas, e)); return { at: at.map(Math.round), end: this.endOf(this.under(at)) }; }
     /** The free place that is nearest to the middle. */
     middle() {
         const { w, h } = fitCanvas(this.canvas), from = this.grid([w / 2, h / 2]).map(Math.round), taken = ([x, y]) => this.drawing.signs.some((s) => x + 5 > s.x + s.box[0] && x - 5 < s.x + s.box[2] && y + 4 > s.y + s.box[1] && y - 4 < s.y + s.box[3]);
@@ -143,7 +151,7 @@ export class Sheet {
         c.lineCap = 'round';
         for (const [link, runs] of s.wires.lines) { const k = probes.indexOf(netOf(link)); if (k < 0) continue; c.strokeStyle = tint(INKS[k], 0.35); c.lineWidth = 6; for (const [a, b] of runs) { c.beginPath(); c.moveTo(a[0] * G, a[1] * G); c.lineTo(b[0] * G, b[1] * G); c.stroke(); } }
         for (const g of s.signs) {
-            if (g.unit.shape === 'flag') continue;
+            if (g.unit.shape === 'flag') { if (g.free && g.wire === this.chosen) { const [a, b, d, e] = g.box; c.fillStyle = 'rgba(29,78,216,0.10)'; c.fillRect((g.x + a) * G - 3, (g.y + b) * G - 3, (d - a) * G + 6, (e - b) * G + 6); } continue; }
             const [a, b, d, e] = g.box, wrong = this.marked.includes(g.part.ref) || (faults || []).some((f) => f.level === 'wrong' && f.refs.includes(g.part.ref));
             if (g.part.ref !== this.picked && !wrong && this.hover?.sign !== g) continue;
             c.fillStyle = g.part.ref === this.picked ? 'rgba(29,78,216,0.10)' : wrong ? 'rgba(220,38,38,0.10)' : 'rgba(0,0,0,0.05)';
@@ -154,7 +162,8 @@ export class Sheet {
         this.flags(c, s, probes);
         // Pins that are joined to nothing, and what the pointer is on.
         for (const g of s.signs) if (g.unit.shape !== 'flag') for (const q of g.sign.pins) if (g.nets.get(q.n) === null && !g.part.open.has(q.n)) ring(c, [g.x + q.x, g.y + q.y], 3.2, '#dc2626');
-        const at = this.hover && (this.hover.pin || this.hover.wire);
+        for (const g of s.signs) if (g.bare) ring(c, [g.x, g.y], 3.2, '#dc2626');
+        const at = this.hover && (this.rope || !this.hover.sign ? this.endOf(this.hover) : null);
         if (at) ring(c, at.at, 5, '#1d4ed8');
         if (this.rope) { const { from, to, good } = this.rope; c.strokeStyle = good ? '#1d4ed8' : '#8a939c'; c.lineWidth = 1.6; c.setLineDash(good ? [] : [5, 4]); c.beginPath(); c.moveTo(from[0] * G, from[1] * G); c.lineTo(to[0] * G, to[1] * G); c.stroke(); c.setLineDash([]); }
         c.restore();

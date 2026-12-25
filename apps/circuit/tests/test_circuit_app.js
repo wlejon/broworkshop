@@ -21,7 +21,7 @@ function pinAt(ref, name) { const s = sheet.signOf(ref), n = desk.now.d.part(ref
 function drag(from, to) { mouseMove(...from); mouseDown(...from); frames(1); mouseMove((from[0] + to[0]) / 2, (from[1] + to[1]) / 2); frames(1); mouseMove(...to); frames(1); mouseUp(...to); frames(2); }
 const button = (name) => { const b = Array.from(document.querySelectorAll('#palette button')).find((o) => o.textContent === name), r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 
-waitFor(() => desk.now && desk.run, 'the first circuit', 30000);
+waitFor(() => document.querySelector('#start button') || desk.now, 'the start screen', 30000);
 frames(3);
 
 await test('it opens with the lamp for the dark, which runs', () => {
@@ -54,6 +54,19 @@ await test('a value is changed by words and by its slider while it runs', () => 
     tell('a red light'); halt(); circuit.run(0.01); const { run } = desk, before = circuit.part('D1').amps; near(before, 8e-3, 3e-3);
     tell('R1 is 2k2'); check(desk.run === run, 'it goes on'); circuit.run(0.01); near(circuit.part('D1').amps, 1.4e-3, 5e-4); check(/2.2 k/.test(desk.now.d.part('R1').text), 'it is 2k2');
     sheet.pick('R1'); frames(1); const bar = document.querySelector('#part input[type=range]'); setValue(bar, Math.log10(1000)); eq(desk.now.d.part('R1').value, 1000); check(desk.run === run, 'still the same run'); clickOn('#undo'); eq(desk.now.d.part('R1').value, 2200); sheet.pick(null);
+});
+await test('drawn by hand: signs stay where they are dropped, and pins that touch are joined', () => {
+    clickOn('#new'); frames(1); clickOn([...document.querySelectorAll('#menu .row')][0]); frames(2);
+    const box = () => document.querySelector('#sheet').getBoundingClientRect(), at = (u, v) => { const r = box(); return [r.left + u * r.width, r.top + v * r.height]; };
+    const free = (net) => sheet.drawing.signs.find((s) => s.free && s.net === net), tip = (net, down = 0) => { const s = free(net), r = box(), [x, y] = sheet.spot([s.x, s.y]); return [r.left + x, r.top + y + down * 10 * sheet.view.k]; };
+    drag(button('Plus'), at(0.2, 0.2)); drag(button('Ground'), at(0.8, 0.7)); eq([free('VCC').bare, free('GND').bare], [true, true]); eq(desk.now.d.parts.size, 0);
+    // The second part is let go with its pin on the first one's: one step, and one to undo.
+    desk.add('R', { at: [10, 10] }); const before = desk.at; sheet.on.attempt(() => desk.touching(() => desk.add('LED-red', { at: [16, 10] }), (s) => s.part.ref === 'D1')); eq(desk.at, before + 1);
+    const n = desk.now.d.part('R1').net('2'); check(n && n === desk.now.d.part('D1').net('A'), 'they are joined'); eq(sheet.drawing.named, []);
+    sheet.fit(); drag(tip('VCC'), pinAt('R1', '1')); drag(pinAt('D1', 'K'), tip('GND', 0.8)); eq([desk.now.d.part('R1').net('1'), desk.now.d.part('D1').net('K')], ['VCC', 'GND']); eq([free('VCC').bare, free('GND').bare], [false, false]);
+    shot('signs'); eq(desk.faults.filter((f) => f.level === 'wrong').map((f) => f.says), []);
+    // Taken away, a sign takes along what it joined; undone, both are back.
+    const [x, y] = tip('GND', 0.8); mouseMove(x, y); click(x, y); frames(1); keyDown('Delete'); keyUp('Delete'); frames(1); eq([free('GND'), desk.now.d.part('D1').net('K')], [undefined, null]); clickOn('#undo'); eq(desk.now.d.part('D1').net('K'), 'GND'); check(free('GND'), 'it is back');
 });
 await test('drawn by hand: parts are dragged onto the sheet and wired', () => {
     clickOn('#new'); frames(1); clickOn([...document.querySelectorAll('#menu .row')][0]); frames(2); eq(desk.now.d.parts.size, 0); shot('empty');

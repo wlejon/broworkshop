@@ -34,7 +34,7 @@ const desk = new Desk((what) => {
 });
 const press = (ref, down) => attempt(() => { if (desk.run) desk.press(ref, down); else note('Run it first, then press the button'); });
 const sheet = new Sheet(el.sheet, desk, {
-    move: (name, to) => desk.move(name, to), join: (a, b) => { desk.join(a, b, { byHand: true }); note(''); }, unjoin: (end) => desk.unjoin(end.ref, end.pin, { byHand: true }),
+    move: (name, to) => desk.touching(() => desk.move(name, to), (s) => (typeof name === 'object' ? s.unit.shape === 'flag' && s.free && s.wire === name.link : s.unit.shape !== 'flag' && s.name === name)), join: (a, b) => { desk.join(a, b, { byHand: true }); note(''); }, unjoin: (end) => desk.unjoin(end.ref, end.pin, { byHand: true }),
     probe: (net) => desk.probe(net), pick: (ref) => side.part(ref), press, attempt: (fn) => attempt(fn), note, menu: (e, u) => wireMenu(e, u),
 });
 const scope = new Scope(el.scope, desk), board = new BoardView(el.flat, el.round, note);
@@ -193,6 +193,7 @@ document.addEventListener('keydown', (e) => {
     if (/^(?:INPUT|TEXTAREA|SELECT)$/.test(at?.tagName || '') && at.type !== 'range') return;
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) { const by = key === 'z' && !e.shiftKey ? -1 : key === 'y' || (key === 'z' && e.shiftKey) ? 1 : 0; if (by) { e.preventDefault(); step(by); } return; }
+    if (view === 'sheet' && sheet.chosen && (key === 'delete' || key === 'backspace')) { e.preventDefault(); const link = sheet.chosen; sheet.chosen = null; attempt(() => desk.unsign(link)); return; }
     if (view !== 'sheet' || !sheet.picked) return;
     if (key === 'r') sheet.turn(); else if (key === 'm') sheet.turn(true); else if (key === 'delete' || key === 'backspace') { e.preventDefault(); const ref = sheet.picked; attempt(() => desk.remove(ref, { byHand: true })); } else if (key === 'escape') sheet.pick(null);
 });
@@ -200,10 +201,10 @@ window.addEventListener('resize', () => { if (!desk.now) return; middle(); scope
 
 function drop(what, name, place) {
     note('');
-    if (what) { const ref = desk.add(what, { at: place.at }); sheet.pick(ref); return; }
-    const end = place.end.pin || place.end.wire;
-    if (!end) throw new Error('Drop it on a pin or on a wire');
-    const supply = [...desk.now.d.supplies].find(([, v]) => v > 0), net = name === 'Ground' ? 'GND' : supply ? supply[0] : 'VCC';
+    if (what) { let ref; desk.touching(() => { ref = desk.add(what, { at: place.at }); }, (s) => s.unit.shape !== 'flag' && s.part.ref === ref); sheet.pick(ref); return; }
+    const { end } = place, supply = [...desk.now.d.supplies].find(([, v]) => v > 0), net = name === 'Ground' ? 'GND' : supply ? supply[0] : 'VCC';
+    // On a pin or a wire it joins that at once, else it stands where it was dropped and waits for a wire.
+    if (!end) { sheet.pickSign(desk.sign(net, name === 'Ground' ? 0 : supply ? supply[1] : 5, place.at)); return; }
     desk.join(end.pin ? end : { net: end.net }, { net }, { byHand: true });
     if (name === 'Plus' && !supply) desk.supply('VCC', '5V');
 }
@@ -218,6 +219,9 @@ function wireMenu(e, { pin, wire, sign }) {
         menu(at, [does('Turn', () => sheet.turn(), { key: 'R' }), does('Mirror', () => sheet.turn(true), { key: 'M' }), null, does('Remove', () => desk.remove(ref, { byHand: true }), { key: 'Delete' })]);
         return;
     }
+    // A sign that was put there by hand can be taken away again.
+    const free = sign?.free ? sign.wire : wire?.tip ? wire.link : null;
+    if (free) { sheet.pickSign(free); menu(at, [does('Remove', () => desk.unsign(free), { key: 'Delete' })]); return; }
     const { d } = desk.now, feeds = [...d.supplies.keys()].filter((n) => !isGround(n) && n !== net), end = pin || { net }, held = net && (isGround(net) || d.supplies.has(net));
     if (!pin && !net) return;
     menu(at, [

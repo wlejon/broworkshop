@@ -6,7 +6,7 @@ import { h, trackDrag } from '/lib/kit/dom.js';
 import { menu } from '/lib/kit/float.js';
 import { fitCanvas } from '/lib/kit/gauges.js';
 
-/** Those that are wanted most; the ends of a supply have no part and are dropped on a pin or a wire. */
+/** Those that are wanted most; the signs of a supply and of the ground have no part, and join the pin or the wire they are dropped on. */
 const COMMON = [['Plus', null], ['Ground', null], ['Resistor', 'R'], ['Capacitor', 'C'], ['LED', 'LED-red'], ['Button', 'button'], ['Knob', 'pot'], ['Light sensor', 'LDR'], ['Thermometer', 'DS18B20'], ['Diode', '1N4148'], ['Transistor', '2N3904'], ['MOSFET', 'AO3400'], ['Coil', 'L'], ['Timer', 'NE555'], ['Processor', 'ATtiny85'], ['Display', 'OLED-128x64'], ['Servo', 'servo'], ['USB plug', 'USB-5V'], ['Terminal', 'screw-2']];
 
 /** Draws a sign into the middle of a canvas. */
@@ -28,7 +28,7 @@ function paint(canvas, name, what) {
 export function palette(box, { sheet, drop, note }) {
     const tiles = [];
     for (const [name, what] of COMMON) {
-        const picture = h('canvas'), b = h('button', { type: 'button', title: what ? `${partNamed(what).say}: drag it onto the sheet` : 'Drag it onto a pin or a wire' }, picture, h('span', null, name));
+        const picture = h('canvas'), b = h('button', { type: 'button', title: `${what ? partNamed(what).say : name}: drag it onto the sheet` }, picture, h('span', null, name));
         b.addEventListener('mousedown', (e) => {
             const from = [e.clientX, e.clientY];
             let ghost = null;
@@ -37,11 +37,11 @@ export function palette(box, { sheet, drop, note }) {
                 if (!ghost) return;
                 ghost.style.left = `${m.clientX + 10}px`; ghost.style.top = `${m.clientY + 10}px`;
                 // Where a supply would be joined is shown before it is let go.
-                if (!what) { const p = sheet.drop(m); sheet.hover = p ? p.end : null; sheet.draw(); }
+                if (!what) { const p = sheet.drop(m); sheet.hover = p && p.end ? (p.end.pin ? { pin: p.end } : { wire: p.end }) : null; sheet.draw(); }
             }, (m) => {
                 if (ghost) ghost.remove();
-                const place = ghost ? sheet.drop(m) : what ? { at: sheet.middle(), end: {} } : null;
-                if (place) drop(what, name, place); else if (!ghost) note(`Drag it onto a pin or a wire`);
+                const place = ghost ? sheet.drop(m) : { at: sheet.middle(), end: null };
+                if (place) drop(what, name, place);
             });
         });
         tiles.push(() => paint(picture, name, what)); box.append(b);
