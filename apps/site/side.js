@@ -67,8 +67,9 @@ export class Side {
             // The address leaves the day at the beginning out: of the same name again, it has the day at its end.
             const again = [...this.act.now().keys()].some((n) => n.startsWith(`${list}/`) && n.slice(list.length + 1).replace(/^\d{4}-\d\d-\d\d-/, '') === `${slug}.md`), file = `${list}/${day.value}-${slug}${again ? `-${day.value}` : ''}.md`, words = about.value.trim();
             if (this.act.now().has(file)) throw new Error('There is one of that name on that day');
-            let text = '---\ntitle: x\ndescription: \n---\n\n' + (words || 'Write here what there is to say.') + '\n';
-            for (const [key, v] of [['title', title], ['description', words || `Everybody is welcome to ${title}${again ? ` on ${day.value}` : ''}.`], ...timesOf(day.value, from.value, to.value), ['place', place.value.trim()]]) if (v) text = setHead(text, key, v);
+            let text = '---\n---\n';
+            // Each goes in above those before it.
+            for (const [key, v] of [['place', place.value.trim()], ...timesOf(day.value, from.value, to.value).reverse(), ['description', words], ['title', title]]) if (v) text = setHead(text, key, v);
             return { file, text };
         });
     }
@@ -83,7 +84,7 @@ export class Side {
         if (!got) return;
         const slug = slugOf(got.title), day = new Date(), date = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, '0')).join('-'), file = list ? `${list}/${date}-${slug}.md` : `${slug}.md`, next = new Map(act.now()), o = this.options;
         if (next.has(file)) throw new Error('There is a page of that name');
-        next.set(file, setHead(setHead('---\ntitle: x\ndescription: \n---\n\nWrite here what there is to say.\n', 'title', got.title), 'description', got.about.trim() || `${got.title.trim()}: more about it here.`));
+        next.set(file, setHead(setHead('---\ntitle: x\ndescription: \n---\n\nWrite here what there is to say.\n', 'title', got.title), 'description', got.about.trim()));
         if (!list) next.set('site.json', `${JSON.stringify({ ...o, menu: [...(o.menu || []), [got.title.trim(), `/${slug}/`]] }, null, 2)}\n`);
         this.part = null;
         await act.push(next, `the page ${got.title} was added`, file);
