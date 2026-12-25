@@ -79,7 +79,7 @@ export class Spelling {
         const { ed } = this.app;
         if (!this.on) this.turn(true);
         const found = this.watch.next(ed.selection.to);
-        if (!found) return void this.app.note('No wrong word was found');
+        if (!found) return void this.app.note(this.speller.sources.length ? 'No wrong word was found' : 'There is no dictionary to check by yet. Review > Dictionaries opens one.');
         ed.session.select(found.from, found.to);
         ed.reveal();
         this.menu(found);
