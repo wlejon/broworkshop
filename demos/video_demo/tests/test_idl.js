@@ -90,7 +90,7 @@ test('canPlayType buttons', () => {
     clickOn('#cpt-vp9');
     check(/=> "(probably|maybe)"/.test(text('#cpt-result')), text('#cpt-result'));
     clickOn('#cpt-mp4');
-    check(/=> ""/.test(text('#cpt-result')), 'mp4 unsupported: ' + text('#cpt-result'));
+    check(/=> "maybe"/.test(text('#cpt-result')), 'a container with no codec named: ' + text('#cpt-result'));
 });
 
 test('set src reloads through the element', () => {

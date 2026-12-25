@@ -1,0 +1,41 @@
+// metal.bk — the skin of worked metal, enamel and ruby: how a thing was finished is what tells its shape.
+// A finish leaves scratches too fine to see that all run one way, so its light is drawn out across them.
+// `seed` differs at each render of those that make one picture (metal.js): the scratches are their mean.
+module hook;
+import mesh;
+struct Params { grain: f32, depth: f32, size: f32, seed: f32, glow: vec3<f32>, dim: f32, ring: vec4<f32>, spot: vec4<f32> }
+@binding(4, 0) var params: uniform<Params>;
+
+fn mixed(p: vec2<f32>, s: f32) -> f32 { let q = fract(p * vec2<f32>(0.1031, 0.1030) + s); let d = dot(q, q.yx + 33.33 + s); let r = q + d; return fract((r.x + r.y) * (r.y + s * 7.13)); }
+fn wave(x: f32) -> f32 { let i = floor(x); let f = x - i; let u = f * f * (3.0 - 2.0 * f); return mix(mixed(vec2<f32>(i, 3.7), 0.0), mixed(vec2<f32>(i + 1.0, 3.7), 0.0), u); }
+
+pub fn vertex(v: mesh::Vertex) -> mesh::Vertex { var o = v; o.v0 = vec4<f32>(v.pos, 1.0); o.v1 = vec4<f32>(v.normal, 0.0); return o; }
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var o = s; let p = v.v0.xyz; let flat_on = smoothstep(0.85, 0.99, abs(v.v1.z));
+    var along = vec2<f32>(1.0, 0.0); var line = p.y; var c = p.xy; var on = flat_on;
+    if (params.grain > 2.5) {            // spotted: small rounds laid over one another in rows, each ground on the spot
+        let g = params.size; let row = floor(p.y / (g * 0.72)); var best = -1.0;
+        for (var j = 1; j >= -1; j = j - 1) { for (var i = 1; i >= -1; i = i - 1) { let y = (row + f32(j) + 0.5) * g * 0.72; let x0 = floor(p.x / (g * 0.8)) + f32(i) + 0.5 + 0.5 * (abs(row + f32(j)) % 2.0); let m = vec2<f32>(x0 * g * 0.8, y); let q = p.xy - m; if (best < 0.0 && dot(q, q) < g * g * 0.36) { c = q; best = 1.0; } } }
+        line = length(c); along = normalize(vec2<f32>(-c.y, c.x) + 1e-6);
+    } else if (params.grain > 1.5) { line = p.y; along = vec2<f32>(1.0, 0.0); }
+    else if (params.grain > 0.5) { line = length(c); along = normalize(vec2<f32>(-c.y, c.x) + 1e-6); }
+    else { on = 0.0; }
+    if (on > 0.0) {
+        let over = vec2<f32>(along.y, -along.x); let r = mixed(v.pixel + line * 91.7, params.seed) + mixed(v.pixel.yx + 17.0, params.seed + 0.37) - 1.0;
+        let lie = (wave(line * 55.0) + 0.6 * wave(line * 170.0) - 0.8) * 0.5; let tip = (r * 0.8 + lie) * params.depth * on;
+        let w = (v.model * vec4<f32>(over, 0.0, 0.0)).xyz; o.normal = normalize(s.normal + normalize(w) * tip); o.base_color = s.base_color * (1.0 + 0.10 * lie * on);
+    }
+    o.base_color = o.base_color * params.dim; o.emissive = s.emissive * params.dim;
+    // Force, or the eye, passing through: the whole of it, a round of it as wide as `ring`.w at radius .x, or a place.
+    var lit = 1.0; if (params.ring.w > 0.0) { let d = (length(p.xy) - params.ring.x) / params.ring.w; lit = exp(-d * d); }
+    if (params.spot.w > 0.0) { let q = (p.xy - params.spot.xy) / params.spot.w; lit = exp(-dot(q, q)); }
+    // It takes the colour, as steel does when it is heated, and stays metal: most of its own light is at its edges.
+    let high = max(params.glow.x, max(params.glow.y, params.glow.z)); let much = clamp(high * lit * 1.25, 0.0, 0.92);
+    if (high > 0.0) {
+        // Its own colour goes before the other has come, so blue steel darkens on its way to orange: mixed evenly it was pink.
+        let own = 1.0 - smoothstep(0.0, 0.32, much);
+        o.base_color = o.base_color * own + params.glow / high * vec3<f32>(1.0, 1.25, 1.6) * params.dim * much * much;
+    }
+    let edge = 0.16 + 0.60 * (1.0 - flat_on); o.emissive = o.emissive + params.glow * lit * edge * smoothstep(0.1, 0.6, much); return o;
+}

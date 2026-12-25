@@ -6,8 +6,11 @@ import { createFigure, egg } from '/lib/draw/figure.js';
 import { even } from '/lib/draw/line.js';
 import { createTrail, keys } from '/lib/draw/move.js';
 import { createWalk } from '/lib/draw/walk.js';
-import { createActor, mouthMarks, MOODS } from '/lib/draw/act.js';
+import { createActor, eyeMarks, mouthMarks, MOODS } from '/lib/draw/act.js';
 import { createWashes } from '/lib/draw/wash.js';
+import { arm, createHands } from '/lib/draw/limb.js';
+import { createLight } from '/lib/draw/light.js';
+import { createShots, createStage, unheard } from '/lib/draw/stage.js';
 import { layOut } from '/lib/sing/voice.js';
 
 let failed = 0;
@@ -90,6 +93,8 @@ const glance = her.at(3.1), after = her.at(4.4);
 check(glance.face.look[0] > 0.6 && glance.head.yaw < 0.2 && after.head.yaw + after.chest.yaw > 0.5, 'the eyes go first and the head comes after', [glance.face.look, glance.head.yaw, after.head.yaw]);
 check(her.at((m.from + m.to) / 2).face.mouth.open < 0.09 && her.at((v.from + v.to) / 2).face.mouth.open > 0.6 && her.at(4.4).face.mouth === null, 'lips meet for an M and part for an AH', [m, v]);
 check(mouthMarks({ smile: 1, mouth: null }).length === 1 && mouthMarks({ mouth: { open: 1, wide: 1, round: 0, teeth: 1 } }).length > 1, 'a shut mouth is a line, an open one a shape');
+const eyes = eyeMarks({ open: 1, look: [1, 0] }, { lon: 30, w: 10, h: 12, white: '#ffffff' }), dots = eyes.filter((q) => q.dot);
+check(dots.length === 6 && dots[1].dot[0] > dots[0].dot[0] && dots[1].dot[0] + dots[1].dot[2] < dots[0].dot[0] + dots[0].dot[2] + 1 && eyeMarks({ open: 0.1 }, {}).every((q) => q.line), 'eyes with a white look aside and stay in it, and shut they are lines', dots.map((q) => q.dot));
 let why = ''; try { createActor({ feels: [[0, 'hungry']] }); } catch (e) { why = e.message; }
 check(why.includes('hungry') && why.includes(Object.keys(MOODS)[0]), 'a mood there is not says which there are', why);
 
@@ -103,6 +108,37 @@ const row = wc.getImageData(0, 20, 1200, 1).data; let jump = 0, lo = 255, hi = 0
 for (let i = 1; i < 1200; i++) { jump = Math.max(jump, Math.abs(row[i * 4] - row[i * 4 - 4])); lo = Math.min(lo, row[i * 4]); hi = Math.max(hi, row[i * 4]); }
 check(hi - lo > 12 && jump <= 3, 'a wash is uneven and has no seam', [lo, hi, jump]);
 check(washes('#ffffff', [0, 0], 0) === '#ffffff', 'a colour that is kept is left alone');
+
+// Hands: they get to what they reach for, stay with it when it moves, and say when.
+const cup = (t) => [40 + 10 * t, -20, 0], hands = createHands({ places: { hang: (t, s) => [s * 50, 60, 0], cup }, L: [[0, 'hang'], [1, 'cup', { over: 0.5, hold: 1 }]], R: [[0, 'hang']] });
+const held = hands.at(3), rest = hands.at(0.9);
+check(rest.L.at[1] === 60 && rest.L.hold === 0 && Math.hypot(...held.L.at.map((q, i) => q - cup(3)[i])) < 1e-9 && held.L.hold === 1, 'a hand that has hold of a thing goes with it', [rest, held]);
+check(hands.at(1.25).L.moving > 0.9 && held.L.moving === 0 && hands.lands.length === 1 && hands.lands[0].at === 1.5, 'and it is known when it gets there', hands.lands);
+const limb = arm({ shoulder: [0, 0, 0], to: [300, 0, 0], long: 100, names: ['a', 'h'] }), least = arm({ shoulder: [0, 0, 0], to: [60, 0, 0], long: 100, names: ['a', 'h'] });
+check(Math.abs(limb.h[1][0] - 98.5) < 0.01 && Math.abs(least.h[1][0] - 60) < 0.01, 'an arm is as long as it is', [limb.h[1], least.h[1]]);
+try { createHands({ places: { hang: () => [0, 0, 0] }, L: [[0, 'hnag']] }); why = ''; } catch (e) { why = e.message; }
+check(why.includes('hnag') && why.includes('hang'), 'a place there is not says which there are', why);
+
+// A stage: what a camera looks at is in the middle; what is far off goes by slower; a draft is the same picture.
+const stage = createStage({ width: 960, height: 540, home: [0, -100], wide: 1920 }); stage.look([200, -100, 960]);
+const mid = stage.to([200, -100]), sky = stage.to([0, -100], 0);
+check(Math.abs(mid[0] - 480) < 1e-9 && Math.abs(mid[1] - 270) < 1e-9 && Math.abs(stage.size() - 1) < 1e-9 && Math.abs(sky[0] - 480) < 1e-9 && Math.abs(stage.size(0) - 0.5) < 1e-9, 'what is looked at is in the middle, and the sky stays', [mid, sky, stage.size(), stage.size(0)]);
+check(stage.sees([600, -100]) && !stage.sees([700, -100]) && stage.sees([700, -100], 40) && stage.line < 1, 'it knows what is in the picture', [stage.to([600, -100]), stage.to([700, -100])]);
+const shots = createShots([{ at: 0, name: 'far', cam: [0, 0, 1920] }, { at: 2, name: 'near', cam: [[0, [0, 0, 900]], [1, [100, 0, 900]]] }], { until: 5 }), cut = shots.at(2.5);
+check(shots.at(1.99).shot.name === 'far' && cut.shot.name === 'near' && cut.u === 0.5 && cut.shot.cam(0.5)[0] > 0 && cut.shot.cam(0.5)[0] < 100 && cut.shot.long === 3, 'shots follow each other', cut);
+try { createShots([{ at: 3, name: 'late' }, { at: 1, name: 'early' }], { until: 5 }); why = ''; } catch (e) { why = e.message; } check(why.includes('late'), 'and only forward', why);
+const quiet = unheard([{ at: 1, what: 'step' }, { at: 2, what: 'knock' }, { at: 4, what: 'step' }], [{ at: 1.05 }], { shots, shows: (s) => s.name === 'far' || s.at === 2 });
+check(quiet.map((q) => q.at).join(' ') === '2 4', 'what is seen and not heard is found', quiet);
+
+// Light: the dark is as it was said, a white lamp stays white wherever it reaches, and the side to it is brighter.
+const lamp = createLight({ width: 300, height: 300 }), now = { dark: '#203060', lamps: [{ x: 0, y: 150, reach: 260, color: '#ffffff', power: 1 }] };
+ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 300, 300); lamp.over(ctx, now);
+const lit = Array.from({ length: 30 }, (_, i) => [...ctx.getImageData(i * 10 + 5, 150, 1, 1).data]), hue = lit.map(([r, g, b]) => (255 - r) * (255 - 0x60) - (255 - b) * (255 - 0x20));
+check(Math.abs(lit[29][0] - 0x20) < 3 && Math.abs(lit[29][2] - 0x60) < 3 && lit[0][0] > 235, 'dark where no lamp reaches, light at it', [lit[0], lit[29]]);
+check(hue.every((v) => Math.abs(v) < 255 * 6) && lit.every((q, i) => !i || q[0] <= lit[i - 1][0] + 1), 'and no other colour on the way', lit);
+ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, 300, 300); lamp.drawn(ctx, now, (g) => { g.fillStyle = '#808080'; g.fillRect(100, 100, 100, 100); }, { across: [100, 200], middle: 150, round: 14 });
+const [to, from, off] = [103, 197, 60].map((x) => ctx.getImageData(x, 150, 1, 1).data[0]); check(to > 140 && from < 125 && off === 128, 'a thing is bright towards the lamp and shaded away from it', [to, from, off]);
+const g2 = lamp.layer('one'); g2.fillStyle = '#ffffff'; g2.fillRect(0, 0, 100, 300); lamp.over(g2, now, { within: true }); check(g2.getImageData(200, 150, 1, 1).data[3] === 0 && g2.getImageData(50, 150, 1, 1).data[3] === 255, 'a layer is lit where something is on it');
 
 console.log(failed ? `RESULT FAIL ${failed}` : 'RESULT PASS');
 if (failed) throw new Error(`${failed} failed`);

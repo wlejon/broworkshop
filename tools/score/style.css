@@ -1,0 +1,20 @@
+:root { --desk: #3a3d42; }
+#palette { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 12px; background: var(--k-surface); border-bottom: 1px solid var(--k-border); }
+#palette .group { display: flex; gap: 3px; }
+#palette button { position: relative; width: 42px; height: 46px; padding: 0; }
+#palette button.wide { width: 58px; }
+#palette canvas { position: absolute; left: 0; top: 1px; width: 100%; height: 32px; pointer-events: none; }
+#palette .key { position: absolute; left: 0; right: 0; bottom: 2px; font-size: 10px; line-height: 12px; text-align: center; opacity: 0.6; pointer-events: none; }
+#palette button.on { background: #dfe9f8; border-color: #5b8fd6; }
+#palette button.on .key { color: #223; opacity: 0.8; }
+#piece { width: 196px; flex: none; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; border-right: 1px solid var(--k-border); }
+#piece label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; opacity: 0.9; }
+#piece input, #piece select { width: 100%; box-sizing: border-box; }
+#piece .row { display: flex; gap: 6px; }
+#piece .row button { flex: 1; }
+#play { height: 38px; font-size: 15px; }
+#where { font-size: 12px; line-height: 1.45; opacity: 0.75; margin: 4px 0 0; }
+#desk { flex: 1; overflow: auto; background: var(--desk); }
+#pages { display: flex; flex-direction: column; align-items: center; gap: 26px; padding: 26px 0 60px; }
+.page { position: relative; flex: none; background: #fffdf8; box-shadow: 0 3px 18px rgba(0, 0, 0, 0.45); }
+.page canvas { position: absolute; left: 0; top: 0; }

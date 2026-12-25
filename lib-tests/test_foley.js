@@ -1,7 +1,8 @@
-// lib/foley's places, storm and master: where things are heard, what distance does, and that levels hold.
+// lib/foley's places, storm, things and master: where things are heard, what distance does, what is handled, and that levels hold.
 import { place, air } from '/lib/foley/place.js';
 import { bolt, thunder, rain, drop } from '/lib/foley/storm.js';
 import { press, ceiling } from '/lib/foley/master.js';
+import * as things from '/lib/foley/things.js';
 let failed = 0; const check = (ok, what, saw) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`, saw === undefined ? '' : JSON.stringify(saw)); };
 const RATE = 48000, both = ([l, r], a = 0, b = l.length / RATE) => { const i0 = Math.round(a * RATE), n = Math.round(b * RATE) - i0, samples = new Float32Array(2 * n); for (let i = 0; i < n; i++) { samples[2 * i] = l[i0 + i]; samples[2 * i + 1] = r[i0 + i]; } return { samples, sampleRate: RATE, channels: 2 }; }, side = (ears, a, b) => bro.ear.spatial(both(ears, a, b), { slices: 0 }).azimuthDeg;
 const loudest = (...c) => c.reduce((m, x) => x.reduce((q, v) => Math.max(q, Math.abs(v)), m), 0), rms = (x, a, b) => { let e = 0; const i0 = Math.round(a * RATE), i1 = Math.round(b * RATE); for (let i = i0; i < i1; i++) e += x[i] ** 2; return Math.sqrt(e / (i1 - i0)); };
@@ -28,4 +29,12 @@ check(['leaf', 'wood', 'puddle', 'stone'].every((on) => loudest(drop({ on })) > 
 const l = Float32Array.from({ length: RATE }, (_, i) => (i > 20000 && i < 20400 ? 3 : 0.1) * Math.sin(i * 0.05)), r = l.map((v) => v / 2); ceiling([l, r], 0.9);
 check(loudest(l) <= 0.9 && Math.abs(l[5000] - 0.1 * Math.sin(250)) < 1e-6 && l.every((v, i) => Math.abs(v / 2 - r[i]) < 1e-6), 'the ceiling holds, leaves the rest, and favours no side', loudest(l));
 const p = Float32Array.from({ length: 2 * RATE }, (_, i) => (i < RATE ? 0.8 : 0.02) * Math.sin(i * 0.05)), before = rms(p, 0.5, 0.9) / rms(p, 1.95, 2); press([p], { from: -30, by: 2, slow: 0.1 }); check(rms(p, 0.5, 0.9) / rms(p, 1.95, 2) < 0.5 * before && loudest(p.subarray(20000)) < 1.1, 'press brings loud and soft nearer', [before, rms(p, 0.5, 0.9) / rms(p, 1.95, 2)]);
+// Things handled: each is a sound, whole, the same for a seed, begins and ends in silence, and lands when it says.
+const all = { grass: things.step({ on: 'grass' }), path: things.step({ on: 'path' }), boards: things.step({ on: 'boards' }), rustle: things.rustle(), page: things.page(), chart: things.page({ big: 3 }), shut: things.shut(), match: things.match(), flare: things.flare(), dies: things.flare({ out: true }), puff: things.puff(), whoosh: things.whoosh(), wood: things.creak(), iron: things.creak({ of: 'iron' }), brass: things.clink(), glass: things.clink({ of: 'glass' }), shatter: things.shatter() };
+const bad = Object.entries(all).filter(([, x]) => !x.every(Number.isFinite) || loudest(x) < 0.15 || loudest(x) > 1.5 || Math.abs(x[0]) > 0.02 || Math.abs(x.at(-1)) > 0.02); check(!bad.length, 'each thing sounds, and clicks at neither end', bad.map(([n, x]) => [n, loudest(x), x[0], x.at(-1)]));
+const struck = things.match({ seed: 4 }), same = things.match({ seed: 4 }), other = things.match({ seed: 5 }); check(struck.every((v, i) => v === same[i]) && struck.some((v, i) => v !== other[i]), 'a seed gives the same match, another one another');
+const tall = (x) => bro.ear.measure(both([x, x])).centroidHz; check(tall(all.iron) > 2 * tall(all.wood) && tall(all.glass) > tall(all.brass) && tall(all.shatter) > 1500, 'iron creaks above wood, glass rings above brass', ['iron', 'wood', 'glass', 'brass', 'shatter'].map((n) => tall(all[n])));
+const m = all.match, at = things.match.lands / RATE; check(rms(m, at, at + 0.1) > 1.3 * rms(m, 0, at - 0.03) && rms(m, at, at + 0.1) > 4 * rms(m, at + 0.6, at + 1), 'a match is drawn, catches, and then burns', [rms(m, 0, at - 0.03), rms(m, at, at + 0.1), rms(m, at + 0.6, at + 1)]);
+let why = ''; try { things.step({ on: 'lava' }); } catch (e) { why = e.message; } check(why.includes('lava') && why.includes('grass'), 'a ground there is not says which there are', why);
+
 console.log(failed ? `RESULT FAIL ${failed}` : 'RESULT PASS'); if (failed) throw new Error(`${failed} failed`);

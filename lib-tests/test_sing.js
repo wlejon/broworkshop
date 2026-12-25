@@ -70,6 +70,9 @@ check(Math.abs(off) < 150, 'sung to the tune it was given (cents)', off);
 let why = ''; try { read({ ipa: 'x!' }); } catch (e) { why = e.message; }
 check(why.includes("'x'"), 'a sound it has not is named', why);
 
+const carried = sing({ bpm: 120, notes: [{ at: 0, for: 1, note: 'C4', sing: 'M UW' }, { at: 1, for: 1, note: 'E4', sing: '-' }, { at: 2, for: 2, note: 'D4', sing: '-' }] });
+check(carried.every(Number.isFinite) && Math.abs(1200 * Math.log2(pitch(carried, 1.9, 293.66) / 293.66)) < 100, 'a phrase may end on a note that carries the vowel on');
+
 // Small sounds: each about as loud as asked, the same again for a seed, and not for another.
 const all = { footfall: footfall({ hard: 1 }), tap: tap(), drip: drip(), splash: splash(), water: water({ seconds: 3 }), wind: wind({ seconds: 3 }) }, loudest = (x) => x.reduce((q, v) => Math.max(q, Math.abs(v)), 0);
 check(Object.values(all).every((x) => x.every(Number.isFinite) && loudest(x) > 0.3 && loudest(x) <= 1.3), 'foley is there and not too loud', Object.fromEntries(Object.entries(all).map(([n, x]) => [n, loudest(x)])));

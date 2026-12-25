@@ -52,6 +52,7 @@
         { "dir": "games/arcade-template" },
 
         { "dir": "tools/synth" },
+        { "dir": "tools/score" },
         { "dir": "tools/mesh-viewer" },
         { "dir": "tools/scene-editor" },
         { "dir": "tools/algo-viz" },
@@ -106,6 +107,9 @@
         { "dir": "demos/lm-playground" },
         { "dir": "demos/material-match" },
         { "dir": "demos/menagerie" },
+        { "dir": "demos/merrowan" },
+        { "dir": "demos/coldwatch" },
+        { "dir": "demos/cuttingroom" },
         { "dir": "demos/metropolis" },
         { "dir": "demos/millrace" },
         { "dir": "demos/nav-lab" },

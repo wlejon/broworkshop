@@ -1,0 +1,7 @@
+{
+    "title": "Cutting Room",
+    "width": 1760,
+    "height": 1060,
+    "lib": "../../lib",
+    "permissions": ["files"]
+}

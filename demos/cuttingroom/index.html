@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cutting Room</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="bin" aria-label="Footage"><h1>Cutting Room</h1><div id="media"></div><label id="add">Add files<input type="file" multiple accept="video/*,audio/*"></label></section>
+<section id="view"><canvas id="screen" width="1920" height="1080"></canvas><div id="frame" hidden><i></i></div></section>
+<section id="one" aria-label="The clip"><div id="none">Choose a clip</div><form id="clip" hidden></form></section>
+<nav id="bar">
+  <button id="back" title="The cut before (↑)">⏮</button><button id="play" title="Play or pause (space)">▶</button><button id="on" title="The next cut (↓)">⏭</button>
+  <output id="time">00:00:00</output><span id="long"></span>
+  <span class="gap"></span>
+  <button id="split" title="Cut in two at the playhead (S)">Split</button><button id="drop" title="Take out (delete)">Delete</button><button id="close" title="Take out and close up (shift delete)">Close up</button>
+  <button id="undo" title="Undo (⌘Z)">Undo</button><button id="redo" title="Redo (⇧⌘Z)">Redo</button>
+  <span class="gap"></span>
+  <span id="pace"></span><input id="zoom" type="range" min="0" max="1" step="0.001" aria-label="Zoom"><button id="fit" title="All of it (F)">Fit</button><button id="write" title="Write the film to a file">Export</button>
+</nav>
+<section id="cut"><div id="heads"></div><div id="lanes"><canvas id="line" tabindex="0" aria-label="Timeline"></canvas><div id="head"></div></div></section>
+<script type="module" src="main.js"></script>
+</body>
+</html>

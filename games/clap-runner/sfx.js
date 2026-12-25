@@ -1,10 +1,7 @@
 // sfx.js — Clap Runner's synthesized sounds on the shell's AudioContext.
 //
-// bro's AudioContext plays oscillators and buffer sources straight to the
-// master bus; GainNodes on a source's path stay live, so one master GainNode
-// is the volume / mute knob. BiquadFilterNodes are master-bus effects in bro
-// (they would filter every sound), so the noise bursts are filtered here in
-// JS before they become buffers, and the tonal cues use mellow waveforms.
+// One master GainNode is the volume / mute knob; the noise bursts are white
+// noise through a swept BiquadFilterNode each.
 
 const BASE_GAIN = 0.5;
 
@@ -53,40 +50,32 @@ export function createSfx(getCtx) {
         osc.stop(t + dur + 0.02);
     }
 
-    /** Decaying noise through a swept RBJ biquad (lowpass or bandpass), as a buffer. */
-    function noise(dur, vol, shape, filter) {
-        const rate = ctx.sampleRate;
-        const n = Math.floor(rate * dur);
-        const buf = ctx.createBuffer(1, n, rate);
-        const data = buf.getChannelData(0);
-        let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-        let b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
-        for (let i = 0; i < n; i++) {
-            if ((i & 31) === 0) {
-                const f = filter.f0 * Math.pow(filter.f1 / filter.f0, Math.min(1, i / (rate * filter.sweep)));
-                const w = 2 * Math.PI * f / rate;
-                const alpha = Math.sin(w) / (2 * filter.q);
-                const a0 = 1 + alpha;
-                if (filter.type === "bandpass") {
-                    b0 = alpha / a0; b1 = 0; b2 = -alpha / a0;
-                } else {
-                    b0 = (1 - Math.cos(w)) / 2 / a0; b1 = (1 - Math.cos(w)) / a0; b2 = b0;
-                }
-                a1 = -2 * Math.cos(w) / a0;
-                a2 = (1 - alpha) / a0;
-            }
-            const x = (Math.random() * 2 - 1) * Math.pow(1 - i / n, shape);
-            const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-            x2 = x1; x1 = x; y2 = y1; y1 = y;
-            data[i] = y;
-        }
+    /** A second of white noise, made once: every burst plays from somewhere in it. */
+    let white = null;
+    function whiteNoise() {
+        if (white) return white;
+        white = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const data = white.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        return white;
+    }
+
+    /** Decaying noise (as (1 - t/dur)^shape) through a filter swept from f0 to f1. */
+    function noise(dur, vol, shape, { type, f0, f1, sweep, Q }) {
+        const t = ctx.currentTime;
         const src = ctx.createBufferSource();
-        src.buffer = buf;
+        const filter = ctx.createBiquadFilter();
         const g = ctx.createGain();
-        g.gain.value = vol;
-        src.connect(g);
-        g.connect(master);
-        src.start();
+        src.buffer = whiteNoise();
+        src.loop = true;
+        filter.type = type;
+        filter.Q.value = Q;
+        filter.frequency.setValueAtTime(f0, t);
+        filter.frequency.exponentialRampToValueAtTime(f1, t + sweep);
+        g.gain.setValueCurveAtTime(Array.from({ length: 33 }, (_, i) => vol * Math.pow(1 - i / 32, shape)), t, dur);
+        src.connect(filter).connect(g).connect(master);
+        src.start(t, Math.random());
+        src.stop(t + dur);
     }
 
     const SOUNDS = {
@@ -95,7 +84,7 @@ export function createSfx(getCtx) {
             blip("triangle", 300, 1200, 0.5, 0.32);
             blip("sine", 140, 40, 0.6, 0.28);
         },
-        slide() { noise(0.22, 0.9, 1, { type: "bandpass", f0: 1400, f1: 400, sweep: 0.2, q: 3 }); },
+        slide() { noise(0.22, 0.9, 1, { type: "bandpass", f0: 1400, f1: 400, sweep: 0.2, Q: 3 }); },
         coin() {
             blip("sine", 987.77, 0, 0.3, 0.14);
             blip("sine", 1318.51, 0, 0.3, 0.14, 0.055);
@@ -104,7 +93,7 @@ export function createSfx(getCtx) {
             [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => blip("triangle", f, 0, 0.25, 0.22, i * 0.04));
         },
         shield() { blip("sine", 300, 900, 0.35, 0.25, 0, true); },
-        crash() { noise(0.4, 0.8, 1.5, { type: "lowpass", f0: 1000, f1: 100, sweep: 0.35, q: 0.707 }); },
+        crash() { noise(0.4, 0.8, 1.5, { type: "lowpass", f0: 1000, f1: 100, sweep: 0.35, Q: -3 }); },
         gameOver() {
             [440, 415.3, 392, 349.23].forEach((f, i) => blip("triangle", f, 0, 0.35, 0.2, i * 0.12));
         },
