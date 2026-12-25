@@ -5,7 +5,7 @@ import { $, h, clear } from "/lib/kit/dom.js";
 import { bindControl } from "/lib/kit/params.js";
 import { pickFolder } from "/lib/kit/ml.js";
 import { settings, saveSettings, applyTheme } from "./state.js";
-import { engines, paths, listKokoroVoices } from "./engine.js";
+import { engines, paths, listKokoroVoices, voiceLabel } from "./engine.js";
 import { updateBadge } from "./reader.js";
 
 export function initSettings() {
@@ -48,7 +48,7 @@ function fill() {
     const p = paths();
     const voices = engines.kokoro.voices.length ? engines.kokoro.voices : listKokoroVoices(p.kokoro);
     const sel = clear($('#set-voice'));
-    for (const v of (voices.length ? voices : [settings.kokoroVoice])) sel.appendChild(h('option', { value: v }, v));
+    for (const v of (voices.length ? voices : [settings.kokoroVoice])) sel.appendChild(h('option', { value: v }, voiceLabel(v)));
     sel.value = settings.kokoroVoice;
     $('#set-paths').textContent = 'kokoro: ' + p.kokoro + '\nqwen: ' + p.qwen;
 }

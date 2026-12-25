@@ -32,7 +32,7 @@ export const ps = {
     cur: -1,                    // active sentence index
     playing: false,
     buffering: false,
-    sleep: { mode: 'off', deadline: 0, label: '' },   // off | min | paragraph
+    sleep: { mode: 'off', deadline: 0 },   // off | min | paragraph
 };
 
 let ctx = null;                 // AudioContext, created on first use
@@ -97,7 +97,7 @@ export function setDocument(d, s) {
     Object.assign(ps, {
         doc: d, seg: s, playing: false, buffering: false,
         cur: Math.max(0, Math.min(d.pos || 0, s.sentences.length - 1)),
-        sleep: { mode: 'off', deadline: 0, label: '' },
+        sleep: { mode: 'off', deadline: 0 },
     });
     loadEngine(engineName(), () => { syncVoice(); ensurePrefetch(); });
     emit('doc'); emit('sentence'); emit('state');
@@ -272,13 +272,12 @@ function stopCurrent() {
 // ── sleep timer ──────────────────────────────────────────────────────────────
 
 export function setSleep(mode, minutes) {
-    if (mode === 'min') ps.sleep = { mode, deadline: audioCtx().currentTime + minutes * 60, label: minutes + ' min' };
-    else if (mode === 'paragraph') ps.sleep = { mode, deadline: 0, label: 'end of ¶' };
-    else ps.sleep = { mode: 'off', deadline: 0, label: '' };
+    if (mode === 'min') ps.sleep = { mode, deadline: audioCtx().currentTime + minutes * 60 };
+    else ps.sleep = { mode: mode === 'paragraph' ? mode : 'off', deadline: 0 };
     emit('sleep');
 }
 function stopForSleep() {
-    ps.sleep = { mode: 'off', deadline: 0, label: '' };
+    ps.sleep = { mode: 'off', deadline: 0 };
     pause();
     emit('sleep');
 }

@@ -7,7 +7,7 @@
 // Models load once (async, background thread) and stay resident.
 
 import { weightPath } from "/lib/kit/weights.js";
-import { gpuAvailable, deviceLabel } from "/lib/kit/ml.js";
+import { gpuAvailable } from "/lib/kit/ml.js";
 import { settings } from "./state.js";
 
 const fs = require('fs');
@@ -17,7 +17,7 @@ export const engines = {
     kokoro: { model: null, voice: null, voiceName: '', voiceCache: {}, voices: [], status: 'idle', error: '', dir: '', loadMs: 0 },
     qwen:   { model: null, speakers: [], status: 'idle', error: '', dir: '', loadMs: 0 },
 };
-export const ENGINE_LABEL = { kokoro: 'Kokoro', qwen: 'Qwen3-TTS' };
+export const ENGINE_LABEL = { kokoro: 'Kokoro', qwen: 'Qwen' };
 
 const listeners = [];
 export function onEngineChange(cb) { listeners.push(cb); }
@@ -78,10 +78,10 @@ export function loadEngine(name, done) {
     const fail = (msg) => { e.status = 'error'; e.error = String(msg); emit(); finish(e.error); };
 
     if (typeof bro === 'undefined' || !bro.tts || bro.tts.available === false) return fail('bro.tts is not in this build');
-    if (!gpuAvailable()) return fail('no GPU backend (' + deviceLabel() + '); TTS inference needs a GPU');
+    if (!gpuAvailable()) return fail('Reading aloud needs a graphics card');
     const p = paths();
     const dir = name === 'kokoro' ? p.kokoro : p.qwen;
-    if (!exists(dir + '/config.json')) return fail(ENGINE_LABEL[name] + ' weights not found, expected ' + dir);
+    if (!exists(dir + '/config.json')) return fail(ENGINE_LABEL[name] + "'s voices are not at " + dir);
 
     e.status = 'loading'; e.error = ''; e.dir = dir;
     emit();
@@ -126,12 +126,20 @@ export function setKokoroVoice(name) {
     } catch (err) { e.error = 'voice ' + name + ': ' + err.message; emit(); return false; }
 }
 
-/** One-line status for the header badge. */
+// Kokoro names a voice by its language, then f or m: af_heart, bm_george.
+const LANGUAGES = {
+    a: 'American', b: 'British', e: 'Spanish', f: 'French', h: 'Hindi', i: 'Italian',
+    j: 'Japanese', p: 'Brazilian', z: 'Chinese',
+};
+/** What a voice is called to a person: "Heart, American woman". */
+export function voiceLabel(name) {
+    const m = /^([a-z])([fm])_(.+)$/.exec(name);
+    const said = (m ? m[3] : name).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+    return m && LANGUAGES[m[1]] ? said + ', ' + LANGUAGES[m[1]] + (m[2] === 'f' ? ' woman' : ' man') : said;
+}
+
+/** What there is to say about an engine: that it loads, or why it cannot. */
 export function statusText(name) {
     const e = engines[name];
-    if (e.status === 'idle') return ENGINE_LABEL[name] + ' · not loaded';
-    if (e.status === 'loading') return 'loading ' + ENGINE_LABEL[name] + '…';
-    if (e.status === 'error') return e.error;
-    const extra = name === 'kokoro' ? e.voices.length + ' voices' : e.speakers.length + ' speakers';
-    return ENGINE_LABEL[name] + ' ready · ' + extra + ' · ' + (e.loadMs / 1000).toFixed(1) + 's load · ' + deviceLabel();
+    return e.status === 'loading' ? 'Getting the voice ready…' : e.status === 'error' ? e.error : '';
 }

@@ -51,7 +51,7 @@ function bindDrop() {
 export function start() {
     const { status } = boot({
         menu: {
-            file: [{ id: 'file.import', label: 'Import Document…', accel: 'Ctrl+O' }],
+            file: [{ id: 'file.import', label: 'Add a Text…', accel: 'Ctrl+O' }],
             view: [{ id: 'view.settings', label: 'Settings…' }],
             handlers: { 'file.import': importViaDialog, 'view.settings': () => showSettings(true) },
         },

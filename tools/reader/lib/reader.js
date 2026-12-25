@@ -7,7 +7,7 @@
 import { $, h, clear, rowKeys } from "/lib/kit/dom.js";
 import { applyTheme } from "./state.js";
 import { segment } from "./text.js";
-import { engines, onEngineChange, statusText } from "./engine.js";
+import { engines, onEngineChange, statusText, voiceLabel } from "./engine.js";
 import * as player from "./player.js";
 import { ps } from "./player.js";
 
@@ -33,8 +33,8 @@ export function initReader(statusLine, onLibrary) {
     $('#voice-sel').addEventListener('change', () => player.setVoiceName($('#voice-sel').value));
     $('#speed-sel').addEventListener('change', () => player.setSpeed(parseFloat($('#speed-sel').value)));
     $('#btn-preview').addEventListener('click', () => {
-        status.busy('previewing voice…');
-        player.previewVoice((err) => { if (err) status.error('preview: ' + err); else status.set(''); });
+        status.busy('Getting the voice ready');
+        player.previewVoice((err) => { if (err && err !== 'cancelled') status.error(err); else status.set(''); });
     });
     $('#sleep-sel').addEventListener('change', () => {
         const v = $('#sleep-sel').value;
@@ -52,6 +52,7 @@ export function showLibraryView() {
     player.closeDocument();
     $('#reader-view').hidden = true;
     $('#library-view').hidden = false;
+    updateBadge();
     if (view.onLibrary) view.onLibrary();
 }
 
@@ -109,18 +110,20 @@ function fillVoices() {
     const list = name === 'kokoro' ? e.voices : e.speakers;
     const want = name === 'kokoro' ? player.kokoroVoiceName() : player.qwenSpeaker();
     if (!list || !list.length) {
-        sel.appendChild(h('option', { value: '' }, e.status === 'ready' ? '(no voices found)' : '(load to list voices)'));
+        sel.appendChild(h('option', { value: '' }, e.status === 'ready' || e.status === 'error' ? 'none' : '…'));
         return;
     }
-    for (const v of list) sel.appendChild(h('option', { value: v }, v));
+    for (const v of list) sel.appendChild(h('option', { value: v }, voiceLabel(v)));
     if (list.indexOf(want) >= 0) sel.value = want;
 }
 
+/** Shown while a voice loads, and when it cannot. */
 export function updateBadge() {
-    const name = player.engineName(), st = engines[name].status;
-    const b = $('#backend');
-    b.textContent = statusText(name);
-    b.className = 'k-badge' + (st === 'error' ? ' err' : st === 'ready' ? ' ok' : '');
+    const name = player.engineName();
+    const b = $('#backend'), said = readerVisible() ? statusText(name) : '';
+    b.textContent = said;
+    b.hidden = !said;
+    b.className = 'k-badge' + (engines[name].status === 'error' ? ' err' : '');
 }
 
 // ── player events -> DOM ─────────────────────────────────────────────────────
@@ -131,7 +134,7 @@ function onPlayerEvent(kind, a) {
     else if (kind === 'state' || kind === 'buffer' || kind === 'sleep') updateTransport();
     else if (kind === 'params') { fillControls(); updateBadge(); }
     else if (kind === 'error') status.error(a);
-    else if (kind === 'done') status.ok('finished: space reads again from the top');
+    else if (kind === 'done') status.ok('The end');
 }
 
 function highlightSentence(i) {
@@ -175,8 +178,6 @@ function updateTransport() {
     $('#btn-play').textContent = ps.playing ? '▮▮' : '▶';
     $('#btn-play').title = ps.playing ? 'Pause (space)' : 'Play (space)';
     const pct = n ? Math.round(((i + (ps.playing ? 1 : 0)) / n) * 100) : 0;
-    $('#progress').textContent = n
-        ? 'sentence ' + (i + 1) + ' / ' + n + ' · ' + Math.min(pct, 100) + '%' + (ps.buffering ? ' · synthesizing…' : '')
-        : '';
-    $('#sleep-meta').textContent = ps.sleep.mode === 'off' ? '' : 'sleep in ' + ps.sleep.label;
+    $('#progress').textContent = !n ? '' : ps.buffering ? 'getting ready…' : Math.min(pct, 100) + '%';
+    if (ps.sleep.mode === 'off') $('#sleep-sel').value = 'off';
 }

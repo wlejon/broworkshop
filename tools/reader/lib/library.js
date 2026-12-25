@@ -23,18 +23,20 @@ export function importAndShow(paths) {
     const { last, errors } = importPaths(paths);
     renderLibrary();
     if (errors.length) status.error(errors.join(' · '));
-    else if (last) status.ok('imported ' + last.title);
+    else if (last) status.ok('Added ' + last.title);
     return last;
 }
 
-function fmtDate(ts) {
-    const d = new Date(ts);
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const fmtDate = (ts) => new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+/** How long a text takes to hear, at 160 words a minute. */
+function howLong(text) {
+    const min = Math.round(text.split(/\s+/).length / 160);
+    return min < 1 ? 'under a minute' : min < 90 ? 'about ' + min + ' min' : 'about ' + Math.round(min / 60) + ' hours';
 }
 
 function card(doc) {
     const pct = doc.sentenceCount ? Math.round((doc.pos / doc.sentenceCount) * 100) : 0;
-    const voice = doc.voice || doc.speaker;
     const del = h('button.danger', { title: 'Remove from library (click twice)' }, '✕');
     del.addEventListener('click', () => {
         if (del.dataset.armed) { deleteDocument(doc.id); renderLibrary(); return; }
@@ -44,8 +46,7 @@ function card(doc) {
     });
     return h('div.card', { dataset: { id: doc.id } },
         h('div.card-title', null, doc.title),
-        h('div.card-meta', null, fmtDate(doc.addedAt) + ' · ' + doc.sentenceCount + ' sentences' +
-            (doc.engine ? ' · ' + doc.engine : '') + (voice ? ' · ' + voice : '')),
+        h('div.card-meta', null, howLong(doc.text) + ' · ' + fmtDate(doc.addedAt)),
         h('div.k-progress', null, h('div', { style: { width: pct + '%' } })),
         h('div.card-row', null,
             h('button.primary.open', { onclick: () => openDocument(doc) }, doc.pos > 0 ? '▶ Continue · ' + pct + '%' : '▶ Read'),

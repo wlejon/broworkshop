@@ -8,6 +8,7 @@ import { segment, splitSentences, stripMarkdown, stripHtml } from "/app/lib/text
 import { library, loadLibrary, addDocument, LIBRARY_KEY } from "/app/lib/docs.js";
 import { prefs, settings } from "/app/lib/state.js";
 import { renderLibrary } from "/app/lib/library.js";
+import { voiceLabel } from "/app/lib/engine.js";
 
 const fs = require('fs');
 const savedLibrary = localStorage.getItem(LIBRARY_KEY);
@@ -46,7 +47,7 @@ try {
         check(q('#lib-empty').hidden, 'empty hint hidden');
         eq(q('#doc-grid').children.length, 1, 'one card');
         eq(text('.card-title'), 'The Lighthouse', 'title');
-        check(/3 sentences/.test(text('.card-meta')), 'meta: ' + text('.card-meta'));
+        check(/^under a minute · /.test(text('.card-meta')), 'meta: ' + text('.card-meta'));
         eq(text('.card .open'), '▶ Continue · 33%', 'resume button');
     });
 
@@ -60,7 +61,7 @@ try {
         eq(library[0].title, 'Dropped Note', 'title from the heading');
         check(!/[#*]/.test(library[0].text), 'markdown stripped');
         eq(q('#doc-grid').children.length, 2, 'cards');
-        check(/imported Dropped Note/.test(text('#status')), 'status: ' + text('#status'));
+        check(/Added Dropped Note/.test(text('#status')), 'status: ' + text('#status'));
         check(q('#drop-overlay').hidden, 'overlay hidden after drop');
         fs.unlinkSync(p);
     });
@@ -117,6 +118,7 @@ try {
         clickOn('#btn-settings');
         check(!q('#settings-modal').hidden, 'dialog open');
         check(/kokoro: .*kokoro/.test(text('#set-paths')), 'paths: ' + text('#set-paths'));
+        eq(['af_heart', 'bm_george', 'Vivian'].map(voiceLabel), ['Heart, American woman', 'George, British man', 'Vivian'], 'voices by name');
         setValue('#set-fontsize', '24');
         eq(text('#set-fontsize-val'), '24px', 'size readout');
         eq(settings.fontSize, 24, 'size saved');

@@ -71,6 +71,7 @@ try {
         check(q('#previewPane .md-alert-tip'), 'tip callout rendered');
         eq(text('#statusWordCount'), '17 words', 'words, not marks');
         eq(ta().selectionStart, 0, 'the caret is at the top');
+        eq(q('.doc-card[data-doc-id="doc_house"] .doc-card-preview').textContent, 'Gutters Tiles Who When Roofer May', 'no marks in what is shown of it');
         check(!/The garden/.test(q('.doc-card.active .doc-card-preview').textContent), 'the title is not said twice');
     });
     shot('note');

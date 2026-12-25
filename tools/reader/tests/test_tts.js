@@ -54,7 +54,7 @@ try {
         eq(engines.kokoro.status, 'ready', 'status (' + engines.kokoro.error + ')');
         check(engines.kokoro.voices.length > 0 && engines.kokoro.voice, 'voices + one loaded');
         frames(1);
-        check(q('#backend').classList.contains('ok') && /Kokoro ready/.test(text('#backend')), 'badge: ' + text('#backend'));
+        check(q('#backend').hidden, 'nothing more to say once it is ready: ' + text('#backend'));
         check(q('#voice-sel').options.length === engines.kokoro.voices.length, 'voice picker filled');
         console.log('  kokoro ready in ' + (engines.kokoro.loadMs / 1000).toFixed(1) + 's, ' + engines.kokoro.voices.length + ' voices');
     });
@@ -68,7 +68,7 @@ try {
         waitFor(() => actx.getBusPeakL(0) > 0.02, 'audible output', 30000);
         waitFor(() => document.querySelector('.sn.active .w.wcur'), 'word highlight', 30000);
         check(document.querySelectorAll('.sn.active .w').length >= 5, 'active sentence split into words');
-        check(/sentence 1 \/ 8/.test(text('#progress')), 'progress: ' + text('#progress'));
+        eq(text('#progress'), '13%', 'progress');
         shot('reading');
     });
 
@@ -96,10 +96,10 @@ try {
     test('the sleep timer stops playback', () => {
         player.jumpTo(0, true);
         waitFor(() => ps.playing && !ps.buffering, 'replaying', 120000);
+        setValue('#sleep-sel', '5');
         player.setSleep('min', 0.05);                 // 3 s on the audio clock
-        check(/sleep in 0.05 min/.test(text('#sleep-meta')), 'sleep readout: ' + text('#sleep-meta'));
         waitFor(() => !ps.playing, 'sleep stop', 60000);
-        eq(ps.sleep.mode, 'off', 'timer cleared');
+        eq([ps.sleep.mode, q('#sleep-sel').value], ['off', 'off'], 'timer cleared, and its picker');
         setValue('#sleep-sel', 'para');
         eq(ps.sleep.mode, 'paragraph', 'end-of-paragraph mode from the picker');
         setValue('#sleep-sel', 'off');
