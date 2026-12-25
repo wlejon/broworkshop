@@ -60,11 +60,17 @@ export class Context {
         const { ed, pop, bar } = this, { selection: sel, doc } = ed;
         if (bar) {
             const table = ed.view.elementAt(gridAt(doc, sel.from)?.pos ?? -1);
-            if (table) placeNear(bar, table.getBoundingClientRect());
+            if (table) { const rect = table.getBoundingClientRect(); placeNear(bar, rect, { below: this.bareUnder(table, rect.bottom + bar.offsetHeight + 16) }); }
         }
         if (!pop) return;
         const el = sel.type === 'node' ? ed.view.elementAt(sel.from) : null, rect = el ? el.getBoundingClientRect() : ed.view.rectAt(sel.from);
         if (rect) placeNear(pop, rect, { below: true });
+    }
+
+    /** Whether nothing is written right under an element, down to `y`: what stands over it was just written, and is not to be covered. */
+    bareUnder(el, y) {
+        for (let e = el.nextElementSibling; e && e.getBoundingClientRect().top < y; e = e.nextElementSibling) if (e.textContent.trim() || e.querySelector('img, svg, canvas, table')) return false;
+        return true;
     }
 
     subject(sel, doc) {

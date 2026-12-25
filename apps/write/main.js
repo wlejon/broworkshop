@@ -7,7 +7,7 @@ import { compared, keyName, nodeAt, proseEditor } from '/lib/prose/index.js';
 import { KEYS, openMenu, pageDialog } from './actions.js';
 import { Book } from './book.js';
 import { Context } from './context.js';
-import { EPUB, OPENS, SAVES, extOf, nameOf, readFile, writeFile } from './files.js';
+import { EPUB, OPENS, SAVES, extOf, kindFor, nameOf, readFile, writeFile } from './files.js';
 import { Pages } from './pages.js';
 import { FindBar, Margin, Outline, StylesPane } from './panels.js';
 import { applyStyle, cssOf, newSettings, styleOf } from './paper.js';
@@ -284,9 +284,10 @@ class App {
         let { file } = this;
         // What is written has no macros, so a .docm is not written over.
         if (as || !file || extOf(file) === 'docm') {
-            file = await showSaveFileDialogAsync(SAVES, `${this.name}.${extOf(file) === 'docx' ? 'docx' : 'html'}`);
+            const was = extOf(file || ''), kind = ['docx', 'html'].includes(was) ? was : was === 'docm' ? 'docx' : kindFor({ doc: this.ed.session.doc, settings: this.settings, comments: this.ed.session.comments });
+            file = await showSaveFileDialogAsync(SAVES, `${this.name}.${kind}`);
             if (!file) return false;
-            if (!extOf(file)) file += '.html';
+            if (!extOf(file)) file += `.${kind}`;
         }
         return this.saveTo(file);
     }
