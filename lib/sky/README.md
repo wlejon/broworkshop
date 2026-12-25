@@ -69,7 +69,7 @@ and `faultsOf(d)` lists texts that overlap or run over the edge.
 ## How exact it is
 
 The data were written down from memory, without a source at hand: the terms of VSOP87 and of the Moon's theory (as in Meeus' *Astronomical Algorithms*),
-JPL's mean orbits, delta T, the bright stars, the constellations' lines, the Milky Way, the coasts, the towns and the meteor showers. A wrong digit in one star would not be noticed by every
+JPL's mean orbits, delta T, the bright stars, the constellations' lines and their borders along the ecliptic, the Milky Way, the coasts, the towns and the meteor showers. A wrong digit in one star would not be noticed by every
 test. The tests hold them against each other and against dated events, which are from memory too.
 
 - Sun and planets to Saturn: shortened series. Between 1800 and 2050 they and JPL's mean orbits differ by up to 20″ to 41″ from Mercury to Mars, 413″ for Jupiter and 728″ for Saturn. For the last two that

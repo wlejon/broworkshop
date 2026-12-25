@@ -1,0 +1,31 @@
+/* apps/scope: time, spectrogram and spectrum under each other; questions, filter and loop at the right. */
+.k-header button, .k-header select { height: 27px; }
+.k-header [hidden], .stage [hidden] { display: none; }
+.stage { padding: 0; overflow: hidden; }
+.plot { position: relative; min-height: 80px; border-bottom: 1px solid var(--k-border); }
+.plot canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.plot canvas:focus, #plane:focus { outline: 1px solid var(--k-border-hi); outline-offset: -1px; }
+
+.side { flex: none; width: 420px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--k-border); }
+.pane { flex: 1; min-height: 0; padding: 12px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; font: 13px/1.45 var(--k-font-ui); }
+.pane[hidden], .pane [hidden] { display: none; }
+.pane > * { flex: none; }
+.pane p { margin: 0; }
+.pane pre { margin: 0; padding: 8px 10px; border-radius: 5px; background: var(--k-surface); font: 12px/1.5 var(--k-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pane .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pane .facts { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; align-items: center; }
+.pane .facts label { color: var(--k-muted); }
+#words { flex: 1; min-width: 0; }
+#answer { font-size: 14px; }
+#findings { display: flex; flex-direction: column; gap: 12px; }
+.found { display: flex; flex-direction: column; gap: 6px; padding-left: 10px; border-left: 2px solid var(--k-border-hi); }
+.found button { align-self: flex-start; }
+#plane { width: 100%; height: 250px; display: block; }
+#answer-in-time { width: 100%; height: 170px; display: block; }
+#paper { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--k-bg); }
+#paper[hidden] { display: none; }
+#report-title { width: 260px; }
+#report-note { width: 420px; }
+#sheet { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; }
+#sheet > .report { margin: 0 auto; padding: 48px 56px; }
+.warn { color: var(--k-err); }

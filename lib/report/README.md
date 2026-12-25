@@ -78,6 +78,8 @@ what `fig.check()` finds.
 `r.document()` is a [lib/prose](../prose/README.md) document, to be edited or shown by its editor;
 `document({ src: (finding) => address })` puts pictures in it. `r.setClaims(list)` changes the claims alone.
 
+`page.js` puts any lib/prose document with lib/figure's figures on the same page: `pageOf(doc, figures)` the element, `fileOf(doc, title)` the HTML, `printOf(doc, figures, { path, title })` the PDF.
+
 ## Files
 
 `index.js` the questions and the report; `context.js` the columns and what a finding is; `groups.js` and `lines.js` the answers;

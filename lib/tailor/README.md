@@ -89,6 +89,7 @@ put, and has nothing that draws two edges together. `report` says where the clot
 - Cloth does not meet other cloth: layers keep apart by their distance from the dummy, and gathers may go through each other. Facings, pockets (drawn as lines), ties and straps are left out;
   an apron and a bag are held where those would hold them.
 - It shows a fit, not a cloth's character: stiffness is one number for a cloth, taken as the length it stands out over an edge. Folds finer than the points (2 to 3 cm) are not there; cloth pressed together gives way instead.
+- Only the points of the cloth keep out of the dummy. In pictures the dummy is therefore drawn 1.2 cm further off, in a scene 0.8 cm slimmer, or it would come through between them.
 - The dummy has arms only for sleeves. A circle skirt and a gathered one begin in even folds, as many all round as were chosen, not found.
 
 `measures` has bodies, room and cloths; `curve` lines; `piece` pieces and patterns; `skirts`, `tops`, `darts`, `jacket`, `trousers`, `things` the drafts; `knit`; `quilt`; `blocks` options and words; `checks`; `lay`; `paper`; `guide` steps and the

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scope</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Scope</h1>
+    <button id="open">Open</button>
+    <button id="mic">Record</button>
+    <select id="samples" aria-label="Examples"><option value="">Examples</option></select>
+    <b id="name"></b>
+    <select id="column" aria-label="Column shown" hidden></select>
+    <span class="k-sub" id="shape"></span>
+    <div class="k-spacer"></div>
+    <button id="report">Report</button>
+  </header>
+  <div class="k-body">
+    <main class="k-main stage">
+      <div class="k-toolbar">
+        <button id="hear">Hear it</button>
+        <button id="hear-filtered">Hear it filtered</button>
+        <button id="hush" hidden>Stop</button>
+        <span class="k-sub" id="part"></span>
+        <div class="k-spacer"></div>
+        <button id="zoom" disabled>Zoom to the selection</button>
+        <button id="all">All of it</button>
+        <label class="k-field"><input type="checkbox" id="log" checked> octaves</label>
+      </div>
+      <div class="plot" style="flex: 2"><canvas id="trace" tabindex="0" aria-label="The signal over time"></canvas></div>
+      <div class="plot" style="flex: 3"><canvas id="map" tabindex="0" aria-label="Its spectrum over time"></canvas></div>
+      <div class="plot" style="flex: 3"><canvas id="curve" tabindex="0" aria-label="Its spectrum, and the filter's curve"></canvas></div>
+    </main>
+    <aside class="side">
+      <div class="k-tabs" id="tabs">
+        <button data-tab="ask" class="active">Ask</button>
+        <button data-tab="filter">Filter</button>
+        <button data-tab="pair">Compare</button>
+        <button data-tab="orders">Orders</button>
+        <button data-tab="loop">Loop</button>
+      </div>
+      <section class="pane" data-pane="ask">
+        <form class="row" id="question"><input type="text" id="words" aria-label="Question" placeholder="is there mains hum?"><button id="ask">Ask</button></form>
+        <p id="answer"></p>
+        <div id="findings"></div>
+      </section>
+      <section class="pane" data-pane="filter">
+        <div class="row">
+          <select id="type" aria-label="Kind of filter"><option value="none">No filter</option><option value="lowpass">Low pass</option><option value="highpass">High pass</option><option value="bandpass">Band pass</option><option value="bandstop">Band stop</option></select>
+          <select id="method" aria-label="Method"><option value="elliptic">elliptic</option><option value="butterworth">Butterworth</option><option value="chebyshev1">Chebyshev I</option><option value="chebyshev2">Chebyshev II</option><option value="equiripple">equal ripple, no feedback</option></select>
+        </div>
+        <label class="k-field"><span>Ripple</span><input type="range" id="ripple" min="0.1" max="3" step="0.1" value="1"><span class="k-val" id="ripple-is"></span></label>
+        <label class="k-field"><input type="checkbox" id="both" checked> without delay: forth and back, so with feedback twice over</label>
+        <p id="filter-says"></p>
+        <pre id="filter-code"></pre>
+        <div class="row"><button id="keep-filtered">Save filtered</button></div>
+      </section>
+      <section class="pane" data-pane="pair">
+        <div class="row"><span>With</span><select id="second" aria-label="Column to compare with"></select><button id="second-file">Another recording</button></div>
+        <div class="facts">
+          <label for="travels">Travels at (m/s)</label><input type="text" id="travels" placeholder="343 for sound in air">
+          <label for="spacing">Microphones apart (m)</label><input type="text" id="spacing">
+        </div>
+        <div class="row"><button id="compare">Compare</button></div>
+        <p id="pair-says"></p>
+        <div id="pair-figure"></div>
+      </section>
+      <section class="pane" data-pane="orders">
+        <div class="facts">
+          <label for="turned-by">Speed from</label><select id="turned-by"></select>
+          <label for="per-turn">Pulses a turn</label><input type="text" id="per-turn" value="1">
+          <label for="line-from">Line from (Hz)</label><span class="row"><input type="text" id="line-from" size="6"> to <input type="text" id="line-to" size="6"></span>
+          <label for="line-order">It comes, a turn</label><input type="text" id="line-order" value="1">
+        </div>
+        <div class="row"><button id="by-orders">Read by orders</button></div>
+        <p id="orders-says"></p>
+        <div id="orders-figure"></div>
+        <div id="orders-map"></div>
+      </section>
+      <section class="pane" data-pane="loop">
+        <div class="facts">
+          <label for="num">Plant above</label><input type="text" id="num">
+          <label for="den">Plant below</label><input type="text" id="den">
+          <label for="delay">Dead time (s)</label><input type="text" id="delay">
+          <label for="kd">Derivative kd</label><input type="text" id="kd">
+          <label for="low">Input from</label><span class="row"><input type="text" id="low" size="6"> to <input type="text" id="high" size="6"></span>
+        </div>
+        <div class="row" id="from-data" hidden><select id="input" aria-label="Column that is the input"></select><button id="find">Find the plant from this</button></div>
+        <canvas id="plane" tabindex="0" aria-label="Poles of the closed loop; arrow keys move the pair"></canvas>
+        <canvas id="answer-in-time" aria-label="Answer to a step and to a push"></canvas>
+        <p id="loop-says"></p>
+        <pre id="loop-code"></pre>
+        <div class="row"><button id="tune">Tune</button><label class="k-field">overshoot <input type="text" id="overshoot" size="4" value="5"> %</label><label class="k-field">sensitivity <input type="text" id="sensitivity" size="4" value="1.6"></label></div>
+      </section>
+    </aside>
+  </div>
+  <div id="paper" hidden>
+    <div class="k-toolbar">
+      <input type="text" id="report-title" aria-label="Title" value="What was found">
+      <input type="text" id="report-note" aria-label="A line under the title" placeholder="What was measured, where and why">
+      <div class="k-spacer"></div>
+      <button id="report-save" class="primary">Save as PDF or page</button>
+      <button id="report-close">Close</button>
+    </div>
+    <div id="sheet"></div>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="under"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

@@ -34,6 +34,9 @@ what is there, not why.
 | `envelope`, `autocorrelation`, `period` | how large it swings, how it repeats |
 | `knockingBand`, `envelopeSpectrum` | the band in which something rings, and how often it is struck |
 
+| `between(x, y, { rate, speed, spacing })` | two signals compared in words: where they go together, how much later the second comes and how sure that is, gain, phase without the delay; for two microphones the angle |
+| `orders(x, { rate, turning })` | a machine that changes its speed, by times a turn: the lines, how large each is at which speed, and what rings; `turning` from `pulses` (a pickup), `turnsOf` (a measured speed), or `followed` (the strongest line that moves, whose order you have to know) |
+
 `rate` is samples a second and frequencies are Hz; without it both are per sample.
 
 ## Filters
@@ -80,7 +83,7 @@ too fast when the sensor is noisy; the output error model's do not. `changePoint
 ## Examples and tests
 
 `examples/bearing.js` makes the vibration of a bearing with a fault and finds the part from its geometry, `pendulum.js` holds a pendulum upright on a cart,
-`room.js` finds a model of a room and heats it by PI and by prediction. Their sentences, and figures into `tests/out/signal`:
+`room.js` finds a model of a room and heats it by PI and by prediction; `runup.js` makes a machine that speeds up. The first three's sentences, and figures into `tests/out/signal`:
 
 ```
 ../bro/build/Release/bro-headless.exe --grant declared,files lib-tests lib/signal/examples/make.js

@@ -1,0 +1,12 @@
+{
+  "title": "Scope",
+  "id": "scope",
+  "name": "Scope",
+  "description": "Recordings and measurements seen in time, spectrum and spectrogram together, asked about in words, filtered by dragging a curve and heard, and control loops tuned by dragging their poles",
+  "width": 1480,
+  "height": 920,
+  "minWidth": 1100,
+  "minHeight": 660,
+  "lib": "../../lib",
+  "permissions": ["mic"]
+}

@@ -24,6 +24,7 @@ scene.createMesh(p.mesh(60));       // the beads up to a layer, coloured by what
 | `clean` | faces that supports are to keep off |
 | `supports` | true or false; left out, they are laid when something hangs over that no bridge spans |
 | `brim` | how many mm the first layer goes on round the part, or false; left out, 5 when it is tall or stands on little |
+| `bridge` | the widest gap that is laid across in the air, held at both ends: 20. From 10 mm on `examine(part).notes` says so. The top of a lying round hole of up to 16 mm is no overhang |
 | anything else | an option of `bro.cad.slice` (`docs/cad-api.js` in bro): `layer`, `width`, `walls`, `top`, `infill`, `pattern`, ... |
 
 **Which way up.** Each flat side is tried on the bed, and the six ways along the axes. The part is looked at in columns for what hangs
