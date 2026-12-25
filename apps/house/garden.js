@@ -97,7 +97,7 @@ export class GardenView {
         c.clearRect(0, 0, this.top.width / k, this.top.height / k);
         if (!g || !this.view) {
             // Nothing there yet: how to begin.
-            this.marks.append(h('div.begin', null, h('p', null, 'There is no garden yet.'), h('button.small', { type: 'button', onclick: () => this.hooks.say('a garden') }, 'Lay one out'), h('p', null, 'Or say what you want: "a terrace of 20 m2 to the south, a hedge along the street".')));
+            this.marks.append(h('div.nothing', null, h('p', null, 'There is no garden yet.'), h('button.small', { type: 'button', onclick: () => this.hooks.say('a garden') }, 'Lay one out')));
             return;
         }
         if (this.tag) { const { at, text, bad } = this.tag, [x, y] = this.pixels(at); c.font = '600 13px system-ui, "Segoe UI", sans-serif'; const w = c.measureText(text).width + 16; c.fillStyle = bad ? BAD : ACCENT; c.fillRect(x + 14, y - 34, w, 24); c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(text, x + 22, y - 21.5); }

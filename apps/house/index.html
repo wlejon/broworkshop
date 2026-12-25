@@ -4,54 +4,53 @@
 <meta charset="utf-8">
 <title>House</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>House</h1>
-    <button id="open">Open</button>
-    <select id="samples" aria-label="Examples"><option value="">Examples</option></select>
-    <button id="undo" disabled>Undo</button>
-    <button id="redo" disabled>Redo</button>
+    <button id="new" aria-haspopup="menu">+ New <span aria-hidden="true">▾</span></button>
+    <button id="file" aria-haspopup="menu" title="Open, save"><b id="name">House</b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" aria-label="Undo" disabled>↶</button>
+    <button id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled>↷</button>
     <div class="k-spacer"></div>
-    <button id="sheets">Sheets as PDF</button>
-    <button id="save">Save as</button>
+    <input type="text" id="words" placeholder="Ask, or change it in words" aria-label="Ask, or change it in words">
+    <button id="sheets" class="main" aria-haspopup="menu">Print the drawings <span aria-hidden="true">▾</span></button>
   </header>
-  <div class="k-body">
-    <section class="talk">
-      <form class="say" id="say">
-        <textarea id="words" rows="3" spellcheck="false" aria-label="What is wanted, changed or asked"></textarea>
-        <button>Do it</button>
-      </form>
-      <div class="cards" id="cards"></div>
-      <div class="log" id="log" aria-live="polite"></div>
-    </section>
+  <div id="start"></div>
+  <div class="k-body" id="body" hidden>
+    <aside class="panel" id="panel" aria-label="What can be chosen">
+      <section id="plans" hidden></section>
+      <section id="house" class="indoors"></section>
+      <section id="sizes" class="indoors"></section>
+      <section id="planting" hidden></section>
+    </aside>
     <main class="k-main paper-side">
       <div class="bar">
-        <div class="tabs" id="floors"></div>
+        <div class="k-tabs" id="floors"></div>
         <span class="k-spacer"></span>
         <label class="indoors"><input type="checkbox" id="dims" checked> Dimensions</label>
         <label class="indoors"><input type="checkbox" id="furniture" checked> Furniture</label>
       </div>
-      <div class="whole" id="whole" hidden></div>
       <div class="plan" id="plan" aria-label="The plan: walls, doors, windows and furniture can be dragged"></div>
       <div class="plan" id="garden" aria-label="The garden: trees, beds and terraces can be dragged" hidden></div>
+      <div class="found" id="found" aria-live="polite"></div>
     </main>
     <section class="space-side">
       <div class="bar">
-        <div class="tabs" id="modes">
+        <div class="k-tabs" id="modes">
           <button data-mode="outside" class="active">Outside</button>
-          <button data-mode="open">Open</button>
+          <button data-mode="open">Roof off</button>
           <button data-mode="walk">Walk</button>
         </div>
-        <select id="rooms" aria-label="Stand in a room"></select>
         <span class="k-spacer"></span>
-        <label>Hour <input type="range" id="hour" min="6" max="21" step="0.5" value="16"></label>
+        <select id="rooms" aria-label="Stand in a room"></select>
       </div>
-      <div class="space"><canvas id="space"></canvas></div>
+      <div class="space"><canvas id="space"></canvas>
+        <label class="over"><span id="clock">16:00</span> <input type="range" id="hour" min="6" max="21" step="0.5" value="16" aria-label="Hour of the day"></label>
+      </div>
       <div class="bar" id="seasonbar" hidden>
-        <span>The garden</span>
-        <select id="year" aria-label="How old the garden is"><option value="1">after 1 year</option><option value="5" selected>after 5 years</option><option value="20">after 20 years</option></select>
+        <select id="year" aria-label="How old the garden is"><option value="1">After 1 year</option><option value="5" selected>After 5 years</option><option value="20">After 20 years</option></select>
         <select id="month" aria-label="The month"></select>
       </div>
       <div class="bar walkbar" id="walkbar" hidden>
@@ -60,7 +59,7 @@
         <span id="where"></span>
       </div>
       <div class="bar">
-        <div class="tabs" id="facts">
+        <div class="k-tabs" id="facts">
           <button data-facts="cost" class="active">Cost</button>
           <button data-facts="amounts">Quantities</button>
           <button data-facts="heat">Heat and sun</button>

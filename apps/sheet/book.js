@@ -79,7 +79,7 @@ export class Doc {
     /** Another workbook in place of this one. */
     take(book, { path = null, name = 'Untitled' } = {}) {
         if (!book.sheets.length) book.add('Sheet1');
-        this.book = book; this.path = path; this.name = name; this.history.clear(); this.dirty = false;
+        this.fitted = new Map(); this.book = book; this.path = path; this.name = name; this.history.clear(); this.dirty = false;
         const shown = book.sheets.findIndex((s) => book.active && s.name === book.active.name);
         this.index = Math.max(0, shown);
         this.renew(false);

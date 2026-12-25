@@ -15,7 +15,8 @@ const wait = (ms) => { const end = Date.now() + ms; while (Date.now() < end) { f
 
 wait(500);
 for (const words of CLICKS.split('|').filter(Boolean)) {
-    let el = named('button, [role="button"], a, .row', words);
+    // A row may hold the button that is meant, and begins with the same words.
+    let el = named('button, [role="button"], a', words) || named('.row', words);
     if (!el) {
         clickOn('#file');
         frames(2);

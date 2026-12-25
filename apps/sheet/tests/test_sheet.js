@@ -19,6 +19,26 @@ const pick = (button, title) => { clickOn(button); const all = [...document.quer
 const value = (ref) => doc.sheet.get(ref);
 const blank = (rows) => { const b = bro.sheet.create(); if (!b.sheets.length) b.add('Sheet1'); if (rows) b.sheet(0).setRows('A1', rows); take(b); grid.focus(); frames(2); };
 
+// --- typing a table ---
+test('Tab goes along, and Enter to the start of the next line', () => {
+    blank(); at('B2');
+    for (const line of [['Item', 'January', 'February'], ['Rent', '950', '960'], ['Food', '412', '388']]) { line.forEach((v, i) => { type(v); if (i < line.length - 1) key('Tab'); }); key('Enter'); }
+    eq(['B2', 'C2', 'D2', 'B3', 'C3', 'D3', 'B4', 'D4'].map(value), ['Item', 'January', 'February', 'Rent', 950, 960, 'Food', 388]);
+    // Empty cells on the way, and an arrow, which begins nothing.
+    key('Tab'); key('Tab'); key('Enter'); eq([grid.selection.row, grid.selection.col], [5, 1]);
+    key('ArrowRight'); key('Enter'); eq([grid.selection.row, grid.selection.col], [6, 2]);
+    type('x'); key('Tab'); type('y'); key('ArrowDown'); eq([grid.selection.row, grid.selection.col], [7, 3]);
+});
+
+test('a column widens for its numbers, unless it was given a width', () => {
+    blank([[1567.5, 1], [1569.2, 2]]); const wide = (c) => grid.X.get(c), common = grid.options.columnWidth;
+    eq(wide(0), common); at('A1:A2'); pick('#format', 'Currency'); check(wide(0) >= common && text('#format') === 'Currency', `${wide(0)} ${text('#format')}`);
+    enter('A2', '12345678.9'); const more = wide(0); check(more > common + 10, `${more} px for a long one`); eq(doc.sheet.column(1)?.width || 0, 0);
+    const file = require('path').join(require('os').tmpdir(), 'bro-sheet-wide.xlsx'); globalThis.__sheet.write(file); const again = bro.sheet.open(file).sheet(0).column(1).width; require('fs').unlinkSync(file);
+    check(Math.abs(again * 7 + 5 - more) < 2, `${again} in the file`); enter('A2', '123456789012.5'); check(wide(0) > more, 'still gives way');
+    doc.change('Column width', (b, sheet) => sheet.column('B', { width: 5 })); enter('B1', '12345678901'); eq(wide(1), 40);
+});
+
 // --- places in formulas ---
 test('the places a formula names are found, and nothing else', () => {
     eq(refsIn('=SUM(A1:B2)+$C$3*LOG10(D4)&"E5"+\'My sheet\'!F6+TAXB12').map((r) => r.text), ['A1:B2', '$C$3', 'D4', "'My sheet'!F6"]);
