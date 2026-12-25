@@ -2,7 +2,7 @@
 // are all made from.
 //
 //     { type: 'text', text }                            { type: 'figure', figure }
-//     { type: 'math', tex, check, note, steps }         { type: 'canvas', canvas, width, height, redraw(scale) }
+//     { type: 'math', tex, check, note, steps }         { type: 'canvas', canvas, width, height, alt, redraw(scale) }
 //     { type: 'table', name, columns, rows, right, total }   { type: 'sound', sound }
 //     { type: 'prose', doc }                            { type: 'html', html }
 //     { type: 'geometry', g, claims, done }             a figure of lib/geometry; the verdicts are all there when `done` is kept
@@ -133,6 +133,13 @@ function geometryPicture(p, scale) {
     return { width, height, alt: describe(p.g), canvas: scale ? geometryCanvas(drawing, scale) : null };
 }
 
+/** A picture in the markup itself, its size as attributes. */
+function pictureElement(tag, src, width, height, alt = '') {
+    const img = h(tag, { src });
+    for (const [k, v] of Object.entries({ width, height, alt })) img.setAttribute(k, String(v));
+    return img;
+}
+
 /**
  * A piece as an element. `to`: 'page' (live: figures answer the pointer, sounds play), 'print' (canvases
  * fine enough for paper) or 'file' (pictures and sounds in the markup itself).
@@ -147,14 +154,14 @@ export function draw(p, to = 'page') {
     case 'figure': {
         if (to === 'page') { const host = h('div.fig'); host.append(p.figure.element); return host; }
         const { width, height } = p.figure.drawn;
-        if (to === 'file') return h('img.fig', { src: p.figure.canvas(2).toDataURL('image/png'), width, height, alt: p.figure.spec.alt || p.figure.describe().short });
+        if (to === 'file') return pictureElement('img.fig', p.figure.canvas(2).toDataURL('image/png'), width, height, p.figure.spec.alt || p.figure.describe().short);
         const c = toCanvas(p.figure.drawn, 1, '#ffffff', 300 / 96);
         c.style.cssText = `display:block;width:${width}px;height:${height}px;`;
         return h('div.fig', null, c);
     }
     case 'canvas': {
         if (to === 'page') return h('div.fig', null, p.canvas);
-        if (to === 'file') return h('img.fig', { src: p.redraw(2).toDataURL('image/png'), width: p.width, height: p.height, alt: '' });
+        if (to === 'file') return pictureElement('img.fig', p.redraw(2).toDataURL('image/png'), p.width, p.height, p.alt);
         const c = h('canvas'), from = p.redraw(3);
         c.width = from.width; c.height = from.height;
         c.getContext('2d').drawImage(from, 0, 0);
@@ -164,7 +171,7 @@ export function draw(p, to = 'page') {
     case 'geometry': {
         if (to === 'page') return new GeometryView({ g: p.g }).element;
         const { width, height, alt } = geometryPicture(p, 0), said = saidElement(p.g, p.claims, p.g.place());
-        if (to === 'file') return h('div.geometry-figure', null, h('img', { src: geometryPicture(p, 2).canvas.toDataURL('image/png'), width, height, alt }), said);
+        if (to === 'file') return h('div.geometry-figure', null, pictureElement('img', geometryPicture(p, 2).canvas.toDataURL('image/png'), width, height, alt), said);
         const c = geometryPicture(p, 3).canvas;
         c.style.cssText = `display:block;width:${width}px;height:${height}px;`;
         return h('div.geometry-figure', null, c, said);
@@ -181,7 +188,7 @@ export function draw(p, to = 'page') {
 /** A piece as one picture, for what holds no other: `{ dataURL, width, height, alt }`, or null. */
 export function pictureOf(p) {
     if (p.type === 'figure') { const { width, height } = p.figure.drawn; return { dataURL: p.figure.canvas(2).toDataURL('image/png'), width, height, alt: p.figure.spec.alt || p.figure.describe().short }; }
-    if (p.type === 'canvas') return { dataURL: p.redraw(2).toDataURL('image/png'), width: p.width, height: p.height, alt: '' };
+    if (p.type === 'canvas') return { dataURL: p.redraw(2).toDataURL('image/png'), width: p.width, height: p.height, alt: p.alt || '' };
     if (p.type === 'geometry') { const { canvas, ...rest } = geometryPicture(p, 2); return { dataURL: canvas.toDataURL('image/png'), ...rest }; }
     if (p.type === 'sound') return { dataURL: drawWave(document.createElement('canvas'), p.sound, 420, 0, 2).toDataURL('image/png'), width: 420, height: 44, alt: `a sound of ${numberText(p.sound.seconds, 3)} seconds` };
     return null;
@@ -196,7 +203,7 @@ export function wordsOf(p) {
     case 'figure': return p.figure.describe().text;
     case 'geometry': return [describe(p.g), ...p.g.shows.map((s) => measureText(s, p.g.place())), ...p.claims.map((c) => `${c.says}: ${c.verdict === 'false' ? `false, ${c.how}` : c.verdict}`)].join('\n');
     case 'sound': return `a sound of ${numberText(p.sound.seconds, 3)} seconds`;
-    case 'canvas': return `a drawing, ${p.width} by ${p.height}`;
+    case 'canvas': return p.alt || `a drawing, ${p.width} by ${p.height}`;
     case 'html': { const d = document.createElement('div'); d.innerHTML = p.html; return d.textContent.trim(); }
     default: return '';
     }

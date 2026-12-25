@@ -83,7 +83,7 @@ export function fromIpynb(text) {
     let foreign = 0;
     for (const c of list) {
         const source = joined(c.source ?? c.input), kept = c.metadata?.notebook;
-        if (kept && typeof kept.source === 'string' && ['prose', 'math', 'geometry', 'data', 'slider'].includes(kept.kind) && kept.shown === source) { cells.push(makeCell(kept.kind, kept.source, { name: String(kept.name || ''), folded: !!kept.folded })); continue; }
+        if (kept && typeof kept.source === 'string' && ['prose', 'math', 'geometry', 'chem', 'data', 'slider'].includes(kept.kind) && kept.shown === source) { cells.push(makeCell(kept.kind, kept.source, { name: String(kept.name || ''), folded: !!kept.folded })); continue; }
         if (c.cell_type === 'code') {
             if (runs) { if (source.trim()) cells.push(makeCell('js', source, { folded: !!c.metadata?.jupyter?.source_hidden })); continue; }
             foreign++;

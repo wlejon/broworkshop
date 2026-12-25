@@ -1,0 +1,121 @@
+// The page as a person uses it: a month, the bank's file dropped and answered, an invoice by a
+// sentence, reports, the text, undo; then the same as an agent does it.
+//
+// Run: bash scripts/validate.sh apps/books
+import { check, clickOn, done, eq, frames, setValue, shot, test, text, throws, typeInto } from '/lib/kit/test.js';
+import { readBook, statusOf, totalsOf } from '/lib/ledger/index.js';
+import { Unsure, dayOf, understand } from '/app/words.js';
+
+const { desk, ui, editor } = globalThis.__books, { books } = globalThis, fs = require('fs'), path = require('path');
+const all = (s) => [...document.querySelectorAll(s)], labelled = (scope, label) => { const b = all(`${scope} button`).find((x) => x.textContent === label); check(b, `no button '${label}' in ${scope}`); return b; };
+/** Says something at the top; what it does comes back within a few frames. */
+const tell = (s) => { typeInto('#words', s); clickOn('#say button'); frames(4); };
+
+const BOOK = `title Test
+currency EUR
+numbers {year}-###
+tax high 21%
+    sales: Liabilities:VAT
+account Assets:Bank  EUR
+    iban: NL91ABNA0417164300
+account Assets:Cash  EUR
+account Assets:Receivable
+account Liabilities:VAT
+account Income:Work
+account Income:Bread
+account Expenses:Tools
+party Mill Bakery
+    city: Merrowan
+
+2026-01-05 invoice 2026-001 Mill Bakery
+    due: 2026-01-19
+    to: Income:Work
+    - 2 h x 60  Hours  tax high
+2026-01-06 invoice 2026-002 Mill House
+    - 1 x 4.50  Loaves  to Income:Bread
+`;
+const does = (sentence, b = readBook(BOOK)) => { const out = understand(sentence, b, '2026-02-01')(b); return { ...out, b, d: b.documents[b.documents.length - 1] }; };
+const asks = (sentence) => { try { does(sentence); } catch (e) { check(e instanceof Unsure, `${sentence}: ${e.message}`); return e; } throw new Error(`nothing was asked by '${sentence}'`); };
+
+frames(5);
+test('sentences: an invoice', () => {
+    const { d, b, said } = does('invoice Mill Bakery 12 hours at 60 and 3 loaves at 4.50, 14 days');
+    eq([d.number, d.party, d.date, d.meta], ['2026-003', 'Mill Bakery', '2026-02-01', { due: '2026-02-15' }]);
+    eq(d.lines.map((l) => [l.quantity, l.unit, l.price, l.text, l.tax, l.to]), [['12', 'h', '60', 'Hours', 'high', 'Income:Work'], ['3', '', '4.50', 'Loaves', undefined, 'Income:Bread']]);
+    eq(totalsOf(b, d).total, 72000 + 15120 + 1350); check(/Hours has the tax high, as before/.test(said) && /Hours goes to Income:Work, as before/.test(said), said);
+    const e = does('invoice Mill Bakery: 2 days of baking at 300,50 and oven cleaned at 45, tax high, to Income:Work, less 5%, on 3 February, due 2026-03-01, order B7').d;
+    eq([e.date, e.meta], ['2026-02-03', { due: '2026-03-01', less: '5%', order: 'B7' }]);
+    eq(e.lines.map((l) => [l.quantity, l.unit, l.price, l.text]), [['2', 'days', '300.50', 'Baking'], ['1', '', '45', 'Oven cleaned']]);
+    eq(does('invoice Studio North 3 loaves at 4.50').said.includes('has no address'), true);
+});
+test('sentences: what is open is asked, and each answer is a sentence', () => {
+    const a = asks('invoice Mill Bakery 2 cakes at 20'); check(/Which income is 'Cakes'/.test(a.message), a.message); eq(a.options.map((o) => o.label), ['Income:Work', 'Income:Bread']);
+    // All that went to Income:Bread had no tax, so there is nothing left to ask.
+    eq(does(a.options[1].sentence).d.lines[0].to, 'Income:Bread');
+    eq(asks('invoice Mill 1 loaves at 4.50').options.map((o) => o.label).sort(), ['Mill Bakery', 'Mill House']);
+    eq(does(asks('invoice Mill 1 loaves at 4.50').options.find((o) => o.label === 'Mill House').sentence).d.party, 'Mill House');
+    throws(() => does('invoice Mill Bakery 12 hours'), /not something at a price/); throws(() => does('make it nicer'), /Not understood/); throws(() => does('invoice Mill Bakery 1 loaves at 4.50, tax low'), /no tax 'low'/);
+});
+test('sentences: the rest', () => {
+    const p = does('Mill Bakery 2026-001 is paid with 100 on 2 February'.replace('Mill Bakery ', '')); eq([p.b.balance('Assets:Bank'), statusOf(p.b, p.b.documents[0]).open], [10000, 14520 - 10000]);
+    eq(does('spent 45.20 at Hammer House on tools from cash yesterday').b.entries.filter((e) => e.payee === 'Hammer House').map((e) => [e.date, e.postings.map((x) => [x.account, x.amount])]), [['2026-01-31', [['Expenses:Tools', 4520], ['Assets:Cash', -4520]]]]);
+    eq(does('received 50 from Aunt Mary for work').b.balance('Income:Work'), -12000 - 5000);
+    eq(asks('spent 5 at Corner').options[0].sentence, 'spent 5 at Corner for Expenses:Tools');
+    eq(does('credit 2026-001').d.meta.for, '2026-001'); eq(does('party Mill Bakery, address 3 Mill Lane, postcode 1011 AB').b.party('Mill Bakery').meta, { city: 'Merrowan', address: '3 Mill Lane', postcode: '1011 AB' });
+    check(/^account Income:Garden  USD$/m.test(does('account Income:Garden in USD').b.text())); check(/^rule Expenses:Tools  hammer house$/m.test(does('Hammer House goes to Expenses:Tools').b.text()));
+    check(/the book agrees/.test(does('Cash holds 0 on 31 January').said)); check(/the book has 0\.00 EUR/.test(does('Cash holds 5').said)); eq(does('close to 2026-01-31').b.closedTo, '2026-01-31');
+    check(/200\.00 EUR monthly/.test(does('budget 200 a month for tools').b.text())); eq([dayOf('30 December', '2026-01-05'), dayOf('2nd Feb', '2026-01-05')], ['2025-12-30', '2026-02-02']);
+});
+
+test('the shop stands there: accounts, a month, an account', () => {
+    eq(ui.month, '2026-12'); check(all('#accounts button').length === desk.book.accounts.length && /December|2026-12/.test(text('#accounts')), text('#accounts')); check(all('#month tbody tr').length > 10, 'entries'); shot('month');
+    clickOn(all('#accounts button').find((b) => b.dataset.key === 'Assets:Bank')); frames(2); setValue('#month select', '2026-11'); frames(2);
+    const rows = all('#month tbody tr'), last = rows[rows.length - 1].querySelectorAll('td'); eq(last[last.length - 1].textContent, desk.book.money(desk.book.balance('Assets:Bank', { to: '2026-11-30' })));
+    clickOn(rows[rows.length - 1]); frames(2); check(/Chosen/.test(text('#side')), text('#side')); shot('account');
+});
+const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-books-'));
+test('the bank\'s file is dropped, and only what is unsure is asked', () => {
+    const file = path.join(dir, 'december.csv'), before = desk.now.text; fs.writeFileSync(file, desk.now.offered.source);
+    dropFiles(600, 400, [file]); frames(5);
+    eq([desk.now.text === before, globalThis.__books.tabs.current], [true, 'bank']); const n = desk.bank.asks.length; check(n > 0 && n <= 6 && all('.ask').length === n, `${n} questions: ${books.bank()}`); shot('bank');
+    const id = desk.bank.asks.find((a) => /LANTERN PRINT/.test(a.question)).id, pick = `.ask[data-ask="${id}"]`;
+    setValue(`${pick} select`, 'Expenses:Tools'); frames(3); eq(desk.now.bank.answers[id], 'Expenses:Tools'); check(document.querySelector(`${pick}.said`), 'answered');
+    clickOn('#undo'); frames(3); eq(desk.now.bank.answers, {}); clickOn('#redo'); frames(3);
+    clickOn('#enter'); frames(5); check(desk.now.text !== before && desk.book.entries.some((e) => /Lantern/i.test(e.payee)), text('#status')); eq([desk.bank.asks.length, desk.bank.asks.some((a) => a.id === id)], [n - 1, false]); shot('booked');
+    clickOn('#undo'); frames(3); eq([desk.now.text === before, desk.bank.asks.length], [true, n]); clickOn('#redo'); frames(3);
+});
+test('an answer for always makes a rule', () => {
+    const at = desk.at, q = desk.bank.asks.find((a) => !a.options.some((o) => o.answer === 'new')); if (!q) return; // what may be a payment stays asked
+    desk.answer(q.id, 'Expenses:Tools', { always: true }); check(!desk.bank.asks.some((a) => a.id === q.id), 'it is sure now'); desk.enter(); check(/^rule Expenses:Tools {2}/m.test(desk.now.text), 'the rule is in the text');
+    while (desk.at > at) desk.undo(); frames(2);
+});
+test('an invoice by a sentence, its questions as buttons', () => {
+    const before = desk.at; tell('invoice Mill Bakery 12 hours at 60 and 3 loaves at 4.50, 14 days'); eq(desk.at, before); check(/Which income is 'Hours'/.test(text('#side')), text('#side')); shot('asked');
+    for (let k = 0; k < 4 && document.querySelector('#unsure'); k++) { const label = /tax/.test(ui.unsure.message) ? 'high, 21%' : 'Income:Repairs'; clickOn(labelled('#unsure', label)); frames(4); }
+    eq(desk.at, before + 1); const d = desk.book.documents.filter((x) => x.party === 'Mill Bakery').pop(); eq([d.lines.length, desk.book.money(totalsOf(desk.book, d).total)], [2, '887.54 EUR']);
+    check(new RegExp(d.number).test(text('#documents')) && /To pay|Please pay/.test(text('#documents')), text('#documents')); shot('invoice');
+    clickOn('#paid'); frames(4); eq(statusOf(desk.book, desk.book.documents.find((x) => x.number === d.number)).state, 'settled');
+    clickOn('#undo'); clickOn('#undo'); frames(3); eq([desk.at, desk.book.documents.some((x) => x.number === d.number)], [before, false]);
+});
+test('reports as pages', () => {
+    clickOn('[data-tab="reports"]'); frames(5);
+    for (const k of Object.keys(books.reports)) { clickOn(`[data-report="${k}"]`); frames(3); check(document.querySelector('#reports .ledger-page h1'), `${k}: ${text('#reports')}`); check(!/undefined|NaN/.test(text('#reports')), k); shot(`report-${k}`); }
+});
+test('the text is changed by hand, faults and all', () => {
+    const before = desk.at; clickOn('[data-tab="text"]'); frames(5); eq(editor.value, desk.now.text); editor.value = editor.value.replace('title ', 'title The '); frames(60); eq(desk.at, before + 1); check(/^The /.test(desk.book.title), desk.book.title);
+    editor.value += '\nnonsense here\n'; frames(60); check(/nonsense/.test(text('#side')), text('#side')); shot('text');
+    // A line that is not understood is never lost by a change made elsewhere.
+    tell('account Expenses:Garden'); check(/not understood and would be lost/.test(text('#status')), text('#status'));
+    clickOn('#undo'); clickOn('#undo'); frames(3); eq([desk.at, editor.value], [before, desk.now.text]);
+});
+test('an agent does the same, and files are safe', () => {
+    check(/questions?|amiss|look into/.test(books.open('club')), 'summary'); check(/Assets:Trip money +120\.00 CHF/.test(books.accounts('2026-12')), books.accounts('2026-12')); check(/Boathouse/.test(books.report('budget', { year: 2026 })));
+    check(/^Not done yet\. .*\n.*, to Income:Fees/s.test(books.say('invoice Bo 1 boat at 100')), books.say('invoice Bo 1 boat at 100')); check(/Invoice F2026-02 to Bo for 100\.00 EUR/.test(books.say('invoice Bo 1 boat at 100, to Income:Fees')));
+    const file = path.join(dir, 'club.book'), pdf = path.join(dir, 'x.pdf'); books.save(file); eq([fs.readFileSync(file, 'utf8') === books.text, desk.dirty], [true, false]); books.invoice('F2026-02', pdf); check(fs.statSync(pdf).size > 3000); books.pdf('income', pdf, { by: 'quarter' }); check(fs.statSync(pdf).size > 3000);
+    const csv = path.join(dir, 'none.csv'); fs.writeFileSync(csv, 'date,what,amount\n2026-11-02,Rope Shop,-12.00\n2026-11-14,Rope Shop,-3.00\n'); check(/currency/.test(books.bank(csv)), books.bank());
+    books.answer({ currency: 'EUR' }); check(/Which account of the book/.test(books.bank()), books.bank()); books.answer({ [books.questions[0].id]: 'Assets:Bank' }); eq(books.questions.length, 2);
+    books.answer({ [books.questions[0].id]: { answer: 'Expenses:Repairs', always: true } }); eq(books.questions.length, 0, 'the rule holds for the other line too'); check(/2 entries added/.test(books.enter()), text('#status')); eq(books.steps.length > 5, true);
+    fs.writeFileSync(file, `${fs.readFileSync(file, 'utf8')}; somebody else\n`); throws(() => books.save(), /changed by somebody else/); check(/^Undone: /.test(books.undo()), 'undone'); throws(() => books.open(pdf), /is no book/);
+});
+fs.rmSync(dir, { recursive: true, force: true });
+done('books app');

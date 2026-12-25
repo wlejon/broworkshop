@@ -9,9 +9,9 @@
 // the file, so a change of one cell is a change of its lines and no others.
 
 /** The kinds of cell, by the word in the file. */
-export const KINDS = { prose: 'Text', math: 'Mathematics', geometry: 'Geometry', js: 'JavaScript', data: 'Data', slider: 'Sliders' };
-const WORDS = { md: 'prose', markdown: 'prose', prose: 'prose', math: 'math', geometry: 'geometry', js: 'js', javascript: 'js', data: 'data', csv: 'data', slider: 'slider', sliders: 'slider' };
-const WORD = { prose: 'md', math: 'math', geometry: 'geometry', js: 'js', data: 'data', slider: 'slider' };
+export const KINDS = { prose: 'Text', math: 'Mathematics', geometry: 'Geometry', chem: 'Chemistry', js: 'JavaScript', data: 'Data', slider: 'Sliders' };
+const WORDS = { md: 'prose', markdown: 'prose', prose: 'prose', math: 'math', geometry: 'geometry', chem: 'chem', chemistry: 'chem', js: 'js', javascript: 'js', data: 'data', csv: 'data', slider: 'slider', sliders: 'slider' };
+const WORD = { prose: 'md', math: 'math', geometry: 'geometry', chem: 'chem', js: 'js', data: 'data', slider: 'slider' };
 
 const CELL = /^(`{3,})[ \t]*([A-Za-z]+)[ \t]*\{([^{}`]*)\}[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;

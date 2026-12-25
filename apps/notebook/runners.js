@@ -1,6 +1,7 @@
 // runners.js: what each kind of cell gives and takes, and what running it does (graph.js).
 
 import { CellError, isName, readSliders } from './cells.js';
+import { chemNames, runChem } from './chem.js';
 import { dataNames, runData } from './data.js';
 import { geometryNames, runGeometry } from './geometry.js';
 import { mathNames, runMath } from './maths.js';
@@ -24,6 +25,7 @@ export function makeRunners({ folder = () => '', held = () => false } = {}) {
             },
         },
         geometry: { names: (cell) => geometryNames(cell.source), run: (cell, scope) => runGeometry(cell.source, scope) },
+        chem: { names: (cell) => chemNames(cell.source), run: (cell, scope) => runChem(cell.source, scope) },
         js: {
             names: (cell) => (held() ? { ...scriptNames(cell.source), problem: HELD } : scriptNames(cell.source)),
             run: (cell, scope, say) => runScript(cell.source, scope, say, folder()),

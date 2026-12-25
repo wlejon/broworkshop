@@ -14,6 +14,7 @@ bro apps/notebook path/to/notes.nb.md     # also .ipynb, and web pages it made
 | Text | Markdown, `$x^2$`, and values: `{=T.toFixed(2)}` takes any JavaScript expression | the text |
 | Mathematics | a statement a line, plain or TeX | each line with its value, and whether it was checked |
 | Geometry | a step of the construction a line, and what is claimed of it | the figure, whose blue points can be dragged, and a verdict for each claim |
+| Chemistry | a question a line: an equation, a formula, `pH`, `react`, `titrate`, `buffer`, `molecule`, `name`, `scheme`, `analysis`, `spectrum`, `which` | the answer, with drawings and curves |
 | JavaScript | the body of an async function | what `show` and `print` were given, then the last expression |
 | Data | CSV, `file cases.csv`, or `from cases` with steps under it | the first rows |
 | Sliders | `angle = 60 from 5 to 175 step 5 unit ° -- Pulled aside by` | the controls |
@@ -57,7 +58,29 @@ claim perpendicular(line(A, M), line(B, P))
 ```
 
 The steps and relations are those of `lib/geometry`. A claim is *true* (proved for every placement), *false* (with a counterexample, which
-**show it** draws) or *not decided*. Dragging a point writes its new place into the cell.
+**show it** draws) or *not decided*. The proofs are found in a worker, so the page goes on meanwhile; exports wait for them. Dragging a point
+writes its new place into the cell.
+
+### Chemistry
+
+```
+KMnO4 + HCl -> KCl + MnCl2 + H2O + Cl2                    balanced
+steps Cr2O7^2- + SO3^2- -> Cr^3+ + SO4^2- in acid         with the steps; water and H+ come in by themselves
+CuSO4.5H2O                                                the molar mass and what is in it
+react Al + Fe2O3 -> Al2O3 + Fe with 10 g Al, 30 g Fe2O3   what is used, made and left over
+sour := pH {c} mol/L CH3COOH                              {c} from elsewhere, and the name sour for other cells
+titrate 25 mL of 0.1 mol/L CH3COOH with 0.1 mol/L NaOH    the curve and its points of equivalence
+buffer acetic acid at pH 5, 0.1 mol/L
+molecule CC(=O)Oc1ccccc1C(=O)O mark ester -- aspirin      a SMILES or a name, drawn, with its name and functional groups
+name CC(C)Cc1ccc(cc1)C(C)C(=O)O                           the systematic name, where there is one that is certain
+scheme ethanol ->[CrO3][H2SO4, acetone] acetic acid (92%) a reaction drawn, with what is over and under the arrow
+analysis C 40.0, H 6.7, O 53.3 at 180.16 g/mol
+spectrum 1H ethyl acetate                                 estimated and drawn, each peak with its atoms; also 13C, IR, MS
+which 1H 3.71 (s, 8H) of ethyl acetate; 1,4-dioxane       the candidates in the order in which they fit
+```
+
+A gas is given as `2 L O2` with `at 298 K, 1 bar` at the end of the line, an acid that is not known as `where C9H8O4 has pKa 3.49`. The
+work is `lib/chem`'s; its README says what the pH and the names cover, how schemes are written, and how far the spectra can be trusted.
 
 ### JavaScript
 
@@ -125,7 +148,7 @@ values in its text, until **Run its code** is pressed; what was allowed is remem
 ## Files here
 
 `cells.js` format and sliders, `names.js` which names a piece of code makes and takes, `graph.js` who needs whom and what is
-stale, `runners.js` what each kind does (`maths.js` with `steps.js`, `script.js`, `data.js`, `sound.js`, `geometry.js`), `pieces.js` results in a form
+stale, `runners.js` what each kind does (`maths.js` with `steps.js`, `script.js`, `data.js`, `sound.js`, `geometry.js`, `chem.js`), `pieces.js` results in a form
 that the page and the exports share, `view.js` the page, `look.js` its contents' style, `export.js` `word.js` `ipynb.js` `files.js`, `main.js`.
 
 Tests: `bash scripts/validate.sh --tests apps/notebook`.

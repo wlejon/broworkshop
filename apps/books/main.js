@@ -1,0 +1,168 @@
+// apps/books: a book of lib/ledger kept on a page: its accounts and a month, the bank's file with
+// only what is unsure asked, invoices by a sentence, reports as pages and PDF. Every step can be
+// undone. What the page does is done by desk.js; views.js draws it.
+
+import { boot } from '/lib/kit/app.js';
+import { tabs as makeTabs } from '/lib/kit/ui.js';
+import { codeEditor } from '/lib/code/index.js';
+import { findDocument, invoicePdf, toUbl } from '/lib/ledger/index.js';
+import { h } from '/lib/kit/dom.js';
+import { Desk, EXAMPLE_BOOKS } from './desk.js';
+import { EXAMPLES, Unsure } from './words.js';
+import { drawAccounts, drawBank, drawDocuments, drawMonth, drawReports, drawSide, saveReport } from './views.js';
+import { agentOf } from './agent.js';
+
+const app = boot({ title: 'Books' }), $ = (id) => document.getElementById(id), path = require('path');
+const editor = codeEditor('#code', { value: '', language: 'text', theme: 'dark', minimap: false });
+/** What is chosen on the page. */
+const ui = { month: '', account: null, line: null, number: null, report: 'income', year: '', by: 'quarter', unsure: null, always: [] };
+let timer = 0, quiet = 0, tabs = null, still = 1;
+
+const desk = new Desk({ onChange: (what) => { settleUi(what); draw(); } });
+
+/** Runs something; what goes wrong is said, not thrown, and what is left open is asked. */
+async function attempt(fn) {
+    try { return await fn(); } catch (e) {
+        if (e instanceof Unsure) { ui.unsure = e; app.status.set(e.message, 'warn'); drawSide($('side'), desk, ui, act); } else app.status.error(e);
+        return undefined;
+    }
+}
+
+// ---- drawing --------------------------------------------------------------------------------
+
+/** After a step the lines of the text are others; the month and the account stay where they can. */
+function settleUi(what) {
+    clearTimeout(timer); timer = 0;
+    ui.unsure = null;
+    if (what !== 'saved') ui.line = null;
+    const { months, years, book } = desk;
+    if (!months.includes(ui.month)) ui.month = months[months.length - 1];
+    if (!years.includes(ui.year)) ui.year = years[years.length - 1];
+    if (ui.account && !book.account(ui.account)) ui.account = null;
+    if (ui.number && !findDocument(book, ui.number)) ui.number = null;
+    const open = new Set(desk.bank ? desk.bank.asks.map((a) => a.id) : []);
+    ui.always = ui.always.filter((id) => open.has(id));
+    if (what === 'push') app.status.ok(desk.now.said);
+}
+const PANES = { month: drawMonth, bank: drawBank, documents: drawDocuments, reports: drawReports };
+function pane() { const f = PANES[tabs.current]; if (f) f($(tabs.current), desk, ui, act); else code(); }
+function draw() {
+    const { now, bank } = desk, asks = bank ? bank.asks.filter((a) => !a.said).length : 0;
+    $('undo').disabled = desk.at <= 0; $('redo').disabled = desk.at >= desk.states.length - 1;
+    $('title').textContent = `${desk.book.title || 'Without a title'}${now.path ? `, ${path.basename(now.path)}` : ''}${desk.dirty ? ', not saved' : ''}`;
+    $('point').textContent = desk.summary;
+    $('bank-tab').textContent = asks ? `Bank (${asks})` : 'Bank';
+    drawAccounts($('accounts'), desk, ui, act); pane(); drawSide($('side'), desk, ui, act);
+}
+/** The text in its editor, with what is wrong with it marked. */
+function code() {
+    const { text } = desk.now;
+    if (editor.value !== text) { quiet++; editor.value = text; quiet--; }
+    const starts = [0];
+    for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+    editor.setMarks('problems', desk.book.problems.filter((p) => p.line).map((p) => ({ from: starts[p.line - 1], to: Math.max(starts[p.line - 1] + 1, (starts[p.line] ?? text.length + 1) - 1), underline: 'error', ruler: 'error', message: p.what })));
+}
+editor.on('change', () => {
+    if (quiet) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => { timer = 0; attempt(() => desk.set(editor.value)); }, 700);
+});
+/** What was typed a moment ago is a step of its own before the next one. */
+function typed() { if (timer) { clearTimeout(timer); timer = 0; desk.set(editor.value); } }
+
+// ---- what the buttons do ---------------------------------------------------------------------
+
+/** Changes what is chosen, and draws; nothing of the book. */
+const choose = (more, tab) => { Object.assign(ui, more); if (tab && tabs.current !== tab) { still++; tabs.select(tab); still--; } draw(); };
+const did = (fn) => attempt(() => { typed(); return fn(); });
+/** Asks for a path to write to; `name` is what it would be called. */
+async function where(filter, name) { const [to] = [].concat((await showSaveFileDialogAsync(filter, name.replace(/[^\p{L}\p{N} ._-]+/gu, '-'))) || []); return to; }
+
+const act = {
+    account: (account) => choose({ account, line: null }, 'month'),
+    month: (month) => { if (month) choose({ month, line: null }); },
+    line: (line) => choose({ line: ui.line === line ? null : line }),
+    number: (number) => choose({ number }, 'documents'),
+    report: (more) => choose(more),
+    say: (sentence) => did(() => {
+        const out = desk.say(sentence);
+        $('words').value = '';
+        if (out.number) act.number(out.number);
+        return out;
+    }),
+    example: (sentence) => { $('words').value = sentence; $('words').focus(); },
+    move: (line, from, to) => did(() => desk.move(line, from, to)),
+    flag: (line, flag) => did(() => desk.flag(line, flag)),
+    remove: (line) => did(() => desk.remove(line)),
+    offered: () => did(() => { const { name, source } = desk.now.offered; desk.drop(name, source); tabs.select('bank'); }),
+    answer: (id, value, always) => did(() => desk.answer(id, value, { always: always && !!value && value !== 'leave' })),
+    always: (id, on) => { ui.always = on ? [...ui.always, id] : ui.always.filter((x) => x !== id); },
+    enter: () => did(() => desk.enter()),
+    leave: () => did(() => desk.leave()),
+    /** Goes to where a fault is: its entry in its month, or its line in the text. */
+    fault(f) {
+        const it = f.item && (f.item.from || f.item);
+        if (it && it.date && it.kind && !it.faults.length) choose({ month: it.date.slice(0, 7), account: null, line: it.line }, 'month');
+        else if (f.line) { choose({}, 'text'); editor.goTo(f.line); }
+    },
+    paper: (doc, kind) => attempt(async () => {
+        const xml = kind === 'xml' ? toUbl(desk.book, doc) : null, to = await where(kind === 'xml' ? 'UBL|xml' : 'PDF|pdf', `${doc.number}.${kind}`);
+        if (!to) return;
+        if (xml) require('fs').writeFileSync(to, xml); else invoicePdf(desk.book, doc, { path: to, on: desk.today });
+        app.status.ok(`Saved ${to}.`);
+    }),
+    saveReport: (kind) => attempt(async () => { const to = await where(kind === 'pdf' ? 'PDF|pdf' : 'Workbook|xlsx', `${ui.report} ${ui.year}.${kind}`); if (to) app.status.ok(saveReport(desk, ui.report, to, { year: ui.year, by: ui.by || undefined })); }),
+};
+function step(by) { const was = timer; typed(); if (was && by > 0) return; const said = by < 0 ? desk.undo() : desk.redo(); if (said) app.status.ok(`${by < 0 ? 'Undone' : 'Done again'}: ${said}`); }
+
+// ---- files ----------------------------------------------------------------------------------
+
+/** Opens a book, or reads a bank's file onto the open one: whichever it is. */
+function take(file) {
+    const fs = require('fs');
+    if (/\.(book|ledger)$/i.test(file)) return desk.open(file);
+    const said = desk.drop(path.basename(file), fs.readFileSync(file));
+    tabs.select('bank');
+    return said;
+}
+$('open').onclick = () => did(async () => { const [file] = [].concat((await showOpenFileDialogAsync('Books|book;ledger;txt')) || []); if (file) desk.open(file); });
+$('read').onclick = () => did(async () => { const files = [].concat((await showOpenFileDialogAsync('Files of a bank|csv;txt;tsv;ofx;qfx;xml;sta;mt940;940')) || []); if (files[0]) { desk.drop(path.basename(files[0]), require('fs').readFileSync(files[0])); tabs.select('bank'); } });
+const saveAs = async () => { const to = await where('Books|book', path.basename(desk.now.path || `${desk.book.title || 'my books'}.book`)); if (to) app.status.ok(desk.save(to)); };
+$('save').onclick = () => did(() => (desk.now.path ? app.status.ok(desk.save()) : saveAs()));
+$('save-as').onclick = () => did(saveAs);
+document.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('over'); });
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('over'); });
+document.addEventListener('drop', (e) => {
+    document.body.classList.remove('over');
+    const files = e.dataTransfer ? [...e.dataTransfer.files].map((f) => f.path).filter(Boolean) : [];
+    if (!files.length) return;
+    e.preventDefault();
+    did(() => { if (files.length > 1) throw new Error('Drop one file at a time: what one asks may be answered by another'); return take(files[0]); });
+});
+window.addEventListener('beforeunload', (e) => { typed(); if (desk.dirty && !confirm('The book has changes that are not saved. Leave them?')) e.preventDefault(); });
+
+$('say').onsubmit = (e) => { e.preventDefault(); if ($('words').value.trim()) act.say($('words').value); };
+$('words').placeholder = EXAMPLES[0];
+$('undo').onclick = () => step(-1); $('redo').onclick = () => step(1);
+document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === 's' || key === 'o') { e.preventDefault(); $(key === 's' ? 'save' : 'open').click(); return; }
+    // The text and the field have an undo of their own.
+    if (editor.focused || document.activeElement === $('words')) return;
+    const by = key === 'z' && !e.shiftKey ? -1 : key === 'y' || (key === 'z' && e.shiftKey) ? 1 : 0;
+    if (by) { e.preventDefault(); step(by); }
+});
+for (const [name, { title }] of Object.entries(EXAMPLE_BOOKS)) $('samples').append(h('option', { value: name }, title));
+$('samples').onchange = () => { const name = $('samples').value; $('samples').value = ''; if (name) did(() => desk.sample(name)); };
+
+/** The page for whoever drives it from outside (agent.js). */
+globalThis.books = agentOf(desk);
+/** For the tests, which drive the page as a person does. */
+globalThis.__books = { desk, ui, editor, act, take, get tabs() { return tabs; } };
+
+tabs = makeTabs('#tabs', { onChange: () => { if (!still) pane(); } });
+still = 0;
+const given = (bro.app.argv || []).find((a) => a && !a.startsWith('-') && /\.(book|ledger|txt)$/i.test(a));
+if (given) attempt(() => desk.open(path.resolve(bro.app.cwd || '.', given)));
+if (desk.at < 0) desk.sample('shop');

@@ -1,0 +1,11 @@
+{
+  "title": "Books",
+  "id": "books",
+  "name": "Books",
+  "description": "Keeps the books of a household, a club or a small firm: reads the bank's file and asks only what is unsure, writes invoices from a sentence, prints reports, and undoes everything",
+  "width": 1480,
+  "height": 920,
+  "minWidth": 1100,
+  "minHeight": 620,
+  "lib": "../../lib"
+}

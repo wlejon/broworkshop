@@ -16,7 +16,7 @@ import { Page } from './view.js';
 
 const fs = require('fs').promises, path = require('path');
 
-export const EXAMPLES = { pendulum: 'A pendulum beyond small angles', test: 'What a medical test says', lens: 'How a lens forms an image', epidemic: 'Fitting an epidemic curve', triangle: 'Three centres of a triangle' };
+export const EXAMPLES = { pendulum: 'A pendulum beyond small angles', test: 'What a medical test says', lens: 'How a lens forms an image', epidemic: 'Fitting an epidemic curve', triangle: 'Three centres of a triangle', vinegar: 'How sour is vinegar' };
 
 /** Notebooks hold code with the run of the machine, so one from elsewhere waits to be allowed. */
 const seal = (text) => { let a = 0x811c9dc5, b = 0x9e3779b9; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x85ebca6b); b ^= b >>> 13; } return `${text.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`; };

@@ -53,7 +53,7 @@ derivative of `y(x)`. What cannot be read throws a `ParseError` with `at`, `line
 | differential equations | `dsolve(eq, y, { at: { 'y(0)': 1 } })` `dsolveSystem(A, x, { b, start })` |
 | matrices | `matrix(rows)`: `times plus det rref inverse solve nullspace charpoly eigen jordan svd lu qr exp` |
 | units | `quantity('3 km/h').to('m/s')` `temperature` `dimensionOf(e, { v: 'm/s' })` `dimensionless` `defineUnit` `CONSTANTS` |
-| code | `compile(e, [x, y])` `kernelSource` `compileKernel` |
+| code | `compile(e, [x, y])` `closureOf(e, [x, y])` (without making code, for workers) `kernelSource` `compileKernel` |
 
 What to know of some of them:
 
@@ -123,7 +123,7 @@ exception is `menclose`, for boxes and strikes, which bro has and Core has not.
 
 `num` integers and fractions, `real` balls, `core` expressions, `functions` what is known of functions and derivatives, `upoly` and `poly` polynomials,
 `normal` normal forms, `numeric` values, `algebraic` algebraic numbers, `simplify` the zero test and shorter forms, `ratint` `heurisch` `integrate`, `series` `limits`
-`sums`, `polysolve` `groebner` `resultant` `solve`, `matrix`, `ode`, `units`, `compile`, `parse` `print`, `proofs` continuity and
+`sums`, `polysolve` `groebner` `resultant` `solve`, `matrix`, `ode`, `units`, `compile` `closures`, `parse` `print`, `proofs` continuity and
 plain limits, `steps/` the working shown, `tex/` (`text.js` is the reader of mathematics, the rest makes MathML).
 
 Tests: `bash scripts/validate.sh --tests 'lib/algebra/tests/test_*.js'`. The demo is `lib/algebra/demo`.

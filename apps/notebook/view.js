@@ -16,6 +16,7 @@ const HINTS = {
     prose: 'Text in Markdown, $x^2$, and values: {=name}',
     math: 'f(x) := x^2 e^(-x)    or TeX    or  steps integrate(f(x), x)',
     geometry: 'A = point(0, 0)   k = circle(A, 3)   claim |A B| = |A C|   a line for each step',
+    chem: 'Fe + O2 -> Fe2O3   pH 0.1 mol/L CH3COOH   molecule CC(=O)O   a line for each question',
     js: 'JavaScript: the last expression is the result; figure(rows, { x, y }), canvas, sound',
     data: 'day, cases        or  file cases.csv        or  from cases',
     slider: 'angle = 60 from 0 to 180 -- what it is',

@@ -170,6 +170,28 @@ test('data', () => {
     check(/no step/.test(why(nb, 3)) && nb.of(nb.cells[3]).error.line === 2, why(nb, 3));
 });
 
+test('chemistry', () => {
+    const nb = book(['slider', 'c = 0.1 from 0 to 1 step 0.1'], ['chem', 'steps Fe + O2 -> Fe2O3\nM := CuSO4.5H2O\nsour := pH {c} mol/L CH3COOH'], ['js', 'sour + M']);
+    eq(out(nb, 1).map((p) => p.type), ['math', 'math', 'math'], why(nb, 1));
+    check(out(nb, 1)[0].steps.length > 2 && out(nb, 1)[0].check.status === 'proved', 'balanced, with steps');
+    near(nb.values.get('sour'), 2.88, 0.01); near(nb.values.get('M'), 249.68, 0.01);
+    const more = book(['chem', 'rows := react Al + Fe2O3 -> Al2O3 + Fe with 10 g Al, 30 g Fe2O3\ncurve := titrate 25 mL of 0.1 mol/L CH3COOH with 0.1 mol/L NaOH\nbuffer acetic acid at pH 5, 0.1 mol/L\nm := molecule CC(=O)Oc1ccccc1C(=O)O mark ester -- aspirin\nanalysis C 40.0, H 6.7, O 53.3 at 180.16 g/mol\npH 0.01 mol/L C9H8O4 where C9H8O4 has pKa 3.49\nCr2O7^2- + SO3^2- -> Cr^3+ + SO4^2- in acid']);
+    eq(out(more, 0).map((p) => p.type), ['math', 'table', 'figure', 'math', 'math', 'canvas', 'math', 'math', 'math', 'math'], why(more, 0));
+    eq([more.values.get('rows')[0].formula, more.values.get('m').formula], ['Al', 'C9H8O4']);
+    check(/runs out first/.test(words(more, 0)) && /aspirin/.test(words(more, 0)) && /C_\{6\}|\\mathrm\{C\}_\{6\}/.test(words(more, 0)), words(more, 0));
+    const drawn = book(['chem', 'e := molecule ethyl acetate mark ester\nn := name CC(=O)Nc1ccc(O)cc1\nscheme ethanol ->[CrO3][H2SO4, acetone] acetic acid (92%) -- oxidation']);
+    eq(out(drawn, 0).map((p) => p.type), ['canvas', 'math', 'math', 'canvas'], why(drawn, 0));
+    eq([drawn.values.get('e').formula, drawn.values.get('e').name, drawn.values.get('n')], ['C4H8O2', 'ethyl acetate', 'N-(4-hydroxyphenyl)acetamide']);
+    check(/^oxidation: /.test(out(drawn, 0)[3].alt), out(drawn, 0)[3].alt);
+    const seen = book(['chem', 's := spectrum 1H ethyl acetate\nspectrum MS acetone\nw := which 1H 3.71 (s, 8H) of ethyl acetate; 1,4-dioxane']);
+    eq(out(seen, 0).map((p) => p.type), ['canvas', 'canvas', 'table'], why(seen, 0));
+    eq([seen.values.get('s').map((p) => p.name), seen.values.get('w')], [['q', 's', 't'], '1,4-dioxane']);
+    const bad = book(['chem', 'H2O\nFe -> Cu']);
+    eq([state(bad, 0), bad.of(bad.cells[0]).error.line], ['error', 2]);
+    const [back] = fromIpynb(toIpynb(book(['chem', 'H2O']))).cells;
+    eq([back.kind, back.source], ['chem', 'H2O']);
+});
+
 test('geometry', () => {
     const source = 'A = point(0, 0)\nB = point(4, 0)\nP = on(circle(A, B), turn)\nM = midpoint(B, P)\nshow d = |A M|\nclaim perpendicular(line(A, M), line(B, P))\nclaim |A M| = |M B|';
     const nb = book(['slider', 'turn = 90 from 0 to 360 step 1'], ['geometry', source], ['js', 'd * 2']);
