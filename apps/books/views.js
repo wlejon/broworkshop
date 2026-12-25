@@ -153,7 +153,7 @@ export function drawDocuments(box, desk, ui, act) {
     const { book, today } = desk, year = today.slice(0, 4), all = book.documents.filter((d) => !(d.faults && d.faults.length)), doc = ui.number && all.find((d) => keyOf(d) === ui.number);
     if (doc) {
         const s = statusOf(book, doc, today), bill = !isSale(doc), to = !bill && !(book.party(doc.party)?.meta.address);
-        redraw(box, h('div.bar', null, button('‹ All', () => act.number(null), { id: 'all-documents' }), h('b', null, `${KINDS[doc.kind]} ${doc.number}`), h('span', { title: s.sentence }, badge(s, year)), h('span.k-spacer'), to && button('Add address', () => act.customer(doc.party)), !bill && !isCredit(doc) && button('Credit', () => act.say(`credit ${doc.number}`)), !bill && button('Save as UBL', () => act.paper(doc, 'xml')), !bill && button('Save as PDF', () => act.paper(doc, 'pdf'), { id: 'paper' }), s.open > 0 && !isCredit(doc) && button('Record payment', () => act.pay(doc), { id: 'paid', class: 'main' })),
+        redraw(box, h('div.bar', null, button('‹ All', () => act.number(null), { id: 'all-documents' }), h('b', null, `${KINDS[doc.kind]} ${doc.number}`), h('span', { title: s.sentence }, badge(s, year)), h('span.k-spacer'), to && button('Add address', () => act.customer(doc.party)), !bill && !isCredit(doc) && button('Credit', () => act.say(`credit ${doc.number}`)), !bill && button('Save as e-invoice', () => act.paper(doc, 'xml')), !bill && button('Save as PDF', () => act.paper(doc, 'pdf'), { id: 'paper' }), s.open > 0 && !isCredit(doc) && button('Record payment', () => act.pay(doc), { id: 'paid', class: 'main' })),
             bill ? billCard(book, doc, s, year) : sheet(invoiceElement(book, doc, { on: today })));
         return;
     }
