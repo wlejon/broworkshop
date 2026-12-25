@@ -4,6 +4,7 @@
 
 import { $, trackDrag } from '/lib/kit/dom.js';
 import { design, Filter, notch } from '/lib/signal/index.js';
+import { say, sayTime } from '/lib/signal/common.js';
 import { axes, begin, hertz, INK, logTicks, ticks } from './draw.js';
 
 const TOP = 10, LOW = -110;
@@ -36,6 +37,15 @@ export class Wanted {
     }
     /** What a hum's filter takes out, in Hz. */
     get lines() { return this.of.map((k) => +(k * this.edges.f0).toPrecision(4)).filter((f) => f < 0.49 * this.rate); }
+    /** What the filter does, as [name, value, what it means]; `both`: run forth and back. */
+    facts(both) {
+        if (!this.filter || this.type === 'hum') return [];
+        const c = this.filter.check(), twice = both && this.filter.sos ? 2 : 1, { least, most } = c.delay, alike = most - least < 0.01 * Math.abs(most);
+        return [
+            ['Cut by', `${say(twice * c.attenuation)} dB`, 'At least, where the curve ends low'], ['Ripple', `${say(twice * c.ripple, 2)} dB`, 'How uneven what is let through is'], ['Order', String(c.order), ''],
+            ['Delay', both ? 'none' : alike ? sayTime(most) : `${sayTime(least)} – ${sayTime(most)}`, ''], ['Rings for', sayTime(c.ringing), 'After a knock'],
+        ];
+    }
     /** { ok, text } of the filter there is. */
     check() { return this.type === 'hum' ? { ok: true, text: `Takes out ${this.lines.join(', ')} Hz.` } : this.filter.check(); }
     get code() {

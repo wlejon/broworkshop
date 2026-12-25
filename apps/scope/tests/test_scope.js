@@ -32,14 +32,14 @@ test('a question is answered, and what was found is marked', () => {
     desk.study = null; clickOn('#ask'); waitFor(() => desk.study && !desk.busy, 'the findings', 60000); eq(q('#findings').querySelectorAll('.found').length, desk.study.findings.length);
 });
 test('a hum that was found is taken out, and the notes stay', () => {
-    clickOn(button('Take it out', '#findings')); frames(3); eq(q('#type').value, 'hum'); eq(text('#filter-says'), 'Takes out 50, 150 Hz.'); shot('hum');
+    clickOn(button('Take it out', '#findings')); frames(3); eq(q('#type .active').dataset.type, 'hum'); eq(text('#filter-says'), 'Takes out 50, 150 Hz.'); shot('hum');
     const g = (f) => 2 * wanted.filter.gain(f); check(g(50) < -60 && g(150) < -60 && g(196) > -0.1 && g(247) > -0.1, `${[50, 150, 196, 247].map(g)}`);
     check(/notch\(f/.test(text('#filter-code')) && !page.describe().includes('undefined'), page.describe()); page.filter(null);
 });
 test('a filter is drawn by hand, and does what its curve says', () => {
-    tab('filter'); setValue('#type', 'highpass'); frames(2); check(wanted.filter, wanted.wrong);
+    tab('filter'); clickOn('#type [data-type="highpass"]'); frames(2); check(wanted.filter, wanted.wrong);
     const at = (name) => curve.handles.find((h) => h.name === name), go = (name, f, db) => { const h = at(name); drag('#curve', { x: h.x, y: h.y }, { x: curve.X(f), y: curve.Y(db) }); };
-    go('s0', 155, -50); go('p0', 185, 0); near(wanted.edges.s0, 155, 3); near(wanted.edges.p0, 185, 3); near(wanted.attenuation, 50, 2); check(/It does what was asked/.test(text('#filter-says')), text('#filter-says')); shot('filter');
+    go('s0', 155, -50); go('p0', 185, 0); near(wanted.edges.s0, 155, 3); near(wanted.edges.p0, 185, 3); near(wanted.attenuation, 50, 2); check(wanted.check().ok, wanted.check().text); check(/Delay\s*none/.test(text('#filter-facts')), text('#filter-facts')); shot('filter');
     const before = { ...wanted.edges }, f = Math.sqrt(before.s0 * before.p0), y = curve.Y(wanted.filter.gain(f)), x = curve.X(f); drag('#curve', { x, y }, { x: x + 40, y }); check(wanted.edges.p0 > 1.05 * before.p0 && Math.abs(wanted.edges.p0 / wanted.edges.s0 - before.p0 / before.s0) < 0.01, 'the curve moves both');
     page.filter({ pass: 185, stop: 155, attenuation: 50 }); const h = app.heard(true), plain = app.heard(false); eq(h.rate, 44100); eq(h.pcm.length, plain.pcm.length); check(size(h.pcm) < size(plain.pcm), 'less is left');
     check(/design\(\{ rate: 44100, pass: 185, stop: 155/.test(text('#filter-code')), text('#filter-code')); throws(() => page.filter({ pass: 30000, stop: 40000 }), /rise/); page.filter(null);
@@ -47,7 +47,7 @@ test('a filter is drawn by hand, and does what its curve says', () => {
 test('a loop\'s pair is dragged, and the gains put it there', () => {
     tab('loop'); page.plant([2], [5, 6, 1], 0.3); frames(3); check(loop.stable, loop.text); page.poles(-0.8, 0.8); frames(2);
     const from = plane.spot, frame = plane.frame, to = { x: frame.ox - 0.6 * frame.k, y: frame.oy - 0.9 * frame.k }; drag('#plane', from, to); near(loop.pair[0], -0.6, 0.03); near(loop.pair[1], 0.9, 0.03);
-    check(loop.poles.some((p) => Math.hypot(p[0] - loop.pair[0], p[1] - loop.pair[1]) < 0.02), `the closed loop has it: ${JSON.stringify(loop.poles)}`); check(/kp: /.test(text('#loop-code')), text('#loop-code')); shot('loop');
+    check(loop.poles.some((p) => Math.hypot(p[0] - loop.pair[0], p[1] - loop.pair[1]) < 0.02), `the closed loop has it: ${JSON.stringify(loop.poles)}`); check(/kp: /.test(text('#loop-code')), text('#loop-code')); check(/Overshoot/.test(text('#loop-facts')), text('#loop-facts')); shot('loop');
     page.poles(0.1, 0.9); check(!loop.stable && /Not stable/.test(text('#loop-says')), text('#loop-says')); clickOn('#tune'); frames(3); check(loop.stable, loop.text);
 });
 test('tables: a column is chosen, and a plant found from another', () => {

@@ -8,7 +8,7 @@ import { firstOrder, margins, Pid, pid, simulate, tf, tunePid } from '/lib/signa
 import { deadTime } from '/lib/signal/systems.js';
 import { sayInfo, stepInfo } from '/lib/signal/loop.js';
 import { C } from '/lib/model/num/dense.js';
-import { say } from '/lib/signal/common.js';
+import { say, sayTime } from '/lib/signal/common.js';
 import { axes, begin, INK, ticks } from './draw.js';
 
 /** Plant, controller and what they do together. */
@@ -64,6 +64,15 @@ export class Loop {
     }
     /** The plant nearest an answer in data: from identify's model, as a first order with dead time. */
     fromModel(model) { const f = firstOrder(model.system); this.plant([f.gain], [f.tau, 1], f.delay); this.found = f; return this; }
+    /** What a stable loop does, as [name, value, what it means]. */
+    get facts() {
+        const { info: i, margins: m } = this;
+        return [
+            ...(i ? [['Rise', i.rise === null ? '–' : sayTime(i.rise), 'From 10 to 90% of a step'], ['Settling', i.settle === null ? '–' : sayTime(i.settle), 'Until it stays within 2%'], ['Overshoot', `${say(100 * i.overshoot, 2)}%`, 'Past what was asked for']] : []),
+            ...(m ? [['Gain margin', m.gain === Infinity ? 'any' : `× ${say(m.gain)}`, 'What the gain can be multiplied by before it swings'], ['Phase margin', m.phase === Infinity ? 'any' : `${say(m.phase)}°`, m.phase === Infinity ? '' : `Room for ${sayTime(m.delay)} more of dead time`], ['Sensitivity', say(m.sensitivity), 'The most a disturbance is made larger']] : []),
+            ...(i && i.limited > 0.005 ? [['Input at its limit', `${say(100 * i.limited, 2)}%`, 'Of the time']] : []),
+        ];
+    }
     get text() { return this.stable ? `${this.info ? sayInfo(this.info) : ''} ${this.margins ? this.margins.text.replace(/^Stable\. /, '') : this.wrong}` : `Not stable: ${this.margins ? this.margins.text.replace(/^Unstable: /, '') : this.wrong}`; }
     get code() { const n = (v) => +v.toPrecision(4), lim = (k, v) => (Number.isFinite(v) ? `, ${k}: ${n(v)}` : ''); return `new Pid({ kp: ${n(this.kp)}, ki: ${n(this.ki)}, kd: ${n(this.kd)}${this.kd ? `, filter: ${n(this.filter)}` : ''}${this.weight !== 1 ? `, weight: ${n(this.weight)}` : ''}${lim('low', this.low)}${lim('high', this.high)}, dt })`; }
 }
