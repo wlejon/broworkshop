@@ -14,7 +14,7 @@ import { KIND_NAMES, nightRows, spanOf, yearRows } from './night.js';
 import { EXAMPLES, iso, placeIn, wallTo, withClocks } from './words.js';
 
 const app = boot({ title: 'Sky' }), fs = require('fs');
-const el = ids('place', 'back', 'view','red', 'save', 'words', 'answer', 'box', 'dome', 'card', 'play', 'rate', 'ways', 'date', 'hour', 'clock', 'dusk', 'now', 'tabs', 'night', 'way', 'dial', 'calendar', 'wayof', 'wayfrom', 'waylong', 'wayshow', 'wayhide', 'waytext', 'comet', 'kind', 'facingrow', 'facing', 'facingtext', 'tiltrow', 'tilt', 'width', 'height', 'time', 'plan', 'dialsave', 'dialtext', 'year', 'kinds', 'yearsave', 'events', 'point');
+const el = ids('place', 'back', 'view','red', 'save', 'words', 'answer', 'box', 'dome', 'card', 'play', 'rate', 'ways', 'date', 'hour', 'clock', 'dusk', 'now', 'tabs', 'night', 'way', 'dial', 'calendar', 'wayof', 'wayfrom', 'waylong', 'wayshow', 'wayhide', 'waytext', 'comet', 'kind', 'facingrow', 'facing', 'facingtext', 'tiltrow', 'tilt', 'width', 'height', 'time', 'plan', 'dialsave', 'year', 'kinds', 'yearsave', 'events', 'point');
 const upper = (t) => t[0].toUpperCase() + t.slice(1), KEY = 'sky';
 let dirty = true, tab = 'night';
 
@@ -221,7 +221,7 @@ function dialPane() {
     const d = desk.dialOf;
     for (const k of ['kind', 'facing', 'tilt', 'width', 'height', 'time']) el[k].value = String(d[k]);
     el.facingrow.hidden = d.kind === 'table'; el.tiltrow.hidden = d.kind !== 'leaning'; el.facingtext.textContent = `° ${compass(d.facing)}`;
-    attempt(() => { const p = plan(); toCanvas(p, 584 / p.width, el.plan); el.plan.style.height = `${Math.round(el.plan.clientWidth * p.height / p.width)}px`; if (desk.red) redden(el.plan.getContext('2d'), p.width, p.height); el.dialtext.textContent = desk.dial().describe(); });
+    attempt(() => { const p = plan(); toCanvas(p, 584 / p.width, el.plan); el.plan.style.height = `${Math.round(el.plan.clientWidth * p.height / p.width)}px`; if (desk.red) redden(el.plan.getContext('2d'), p.width, p.height); el.plan.setAttribute('aria-label', desk.dial().describe()); });
 }
 for (const k of ['kind', 'facing', 'tilt', 'width', 'height', 'time']) el[k].onchange = () => attempt(() => { try { desk.setDial({ [k]: k === 'kind' || k === 'time' ? el[k].value : Number(el[k].value) }); } catch (e) { el[k].value = String(desk.dialOf[k]); throw e; } });
 

@@ -99,6 +99,7 @@ body.k-app { display: flex; flex-direction: column; height: 100vh; overflow: hid
     padding: 8px var(--k-pad); border-top: 1px solid var(--k-border);
     color: #8a94a6; font-size: var(--k-size);
 }
+.k-statusbar::before { content: '\200b'; width: 0; margin-right: -24px; }   /* as high with nothing to say */
 .k-statusbar b, .k-stats b { color: var(--k-text); font-weight: 600; }
 
 /* A canvas stage: fills its box; every canvas inside covers it. */
