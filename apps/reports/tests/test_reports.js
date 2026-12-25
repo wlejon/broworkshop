@@ -79,7 +79,8 @@ test('money in the file is money in the report, and a column without a name has 
     const csv = path.join(dir, 'takings.csv'), xlsx = path.join(dir, 'takings.xlsx'), book = bro.sheet.create(), s = book.sheets.length ? book.sheet(0) : book.add('Takings');
     fs.writeFileSync(csv, rows.map((r, i) => r.map((v, j) => (i && j === 2 ? `£${v.toFixed(2)}` : v)).join(',')).join('\n'));
     s.setRows('A3', rows); s.style('C4:C63', { format: '[$£-809]#,##0.00' }); fs.writeFileSync(xlsx, book.toBytes());
-    for (const file of [csv, xlsx]) {
+    // (openPath writes a path with /, on Windows too.)
+    for (const file of [csv, xlsx].map((p) => p.replace(/\\/g, '/'))) {
         openPath(file); waitFor(() => $('#dialog'), 'the form', 8000); eq([...$('#q-about').options].find((o) => o.value === 'shop_kind').textContent, 'Shop kind');
         setValue('#q-about', 'taken'); clickOn('#dialog .main'); waitFor(() => state.doc.table === file, 'the report', 8000); frames(3);
         eq(state.doc.columns.taken, { unit: '£' }); check(/£\d+\.\d/.test(text('#sheet')), text('#sheet').slice(0, 400));
@@ -95,6 +96,12 @@ test('names written in several ways are one group, and the page says so', () => 
     // A new question begins as one that has an answer and is not there yet.
     const n = state.doc.questions.length; clickOn('#ask'); clickOn('#dialog .main'); frames(3);
     check(!$('#dialog'), 'it is taken as it stands'); eq(state.doc.questions.length, n + 1);
+});
+test('what stands above the columns and a total below them are told of and not counted', () => {
+    const csv = path.join(dir, 'farm.csv'), rows = Array.from({ length: 30 }, (_, i) => [['eggs', 'milk', 'bread'][i % 3], 10 + (i * 7) % 13]);
+    fs.writeFileSync(csv, `Farm shop\n\nGoods,Sold\n${rows.map((r) => r.join(',')).join('\n')}\nTotal,${rows.reduce((n, r) => n + r[1], 0)}\n`);
+    openPath(csv); waitFor(() => $('#dialog'), 'the form', 8000); clickOn('#dialog .main'); waitFor(() => state.table.names.includes('Goods') && !$('#dialog'), 'the report', 8000); frames(3);
+    eq(state.table.rowCount, 30); check(/the file says "Farm shop"/.test(text('#sheet')), text('#sheet')); check(/The last row of the file is the sum of the others/.test(text('#sheet')), text('#sheet'));
 });
 
 done('reports');
