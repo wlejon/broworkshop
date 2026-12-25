@@ -98,11 +98,12 @@ const FORMS = [
 export function respond(desk, sentence, ui = { view() {} }) {
     const s = sentence.trim().replace(/\s+/g, ' ').replace(/[?.!]+$/, '').replace(/^(?:please|now) /i, ''), made = recipeOf(s);
     if (made) { desk.wish = true; desk.make(made); ui.view('sheet'); return `${made.about}${desk.trouble ? ` ${desk.trouble}` : ''}`; }
+    if (!desk.now) throw error(`Not understood. Try ${quote([EXAMPLES.make[2], EXAMPLES.make[5]])}`);
     for (const [form, act] of FORMS) {
         const m = form.exec(s);
         if (!m) continue;
         const reply = act(desk, m, ui);
         if (reply !== null) return reply;
     }
-    throw error(`Not understood. What can be said: ${quote([EXAMPLES.make[0], EXAMPLES.make[5], EXAMPLES.change[0], EXAMPLES.change[1], EXAMPLES.run[4], EXAMPLES.ask[0]])}`);
+    throw error(`Not understood. Try ${quote([EXAMPLES.make[3], EXAMPLES.change[1], EXAMPLES.ask[0]])}`);
 }

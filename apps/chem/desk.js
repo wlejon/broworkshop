@@ -3,7 +3,7 @@
 // A state is { sketch, reaction: null or { text, given: { name: amount }, at }, said }. Whatever takes long, the systematic name and
 // the model in space, comes from a Worker a moment later.
 
-import { about, carbonNMR, commonWith, digits, formula, groupNames, infrared, massSpectrum, molecule, molesOf, nameOf, prepare, protonNMR, sameMolecule, smiles, Sketch } from '/lib/chem/index.js';
+import { about, carbonNMR, commonName, commonWith, digits, formula, groupNames, infrared, massSpectrum, molecule, molesOf, nameOf, prepare, protonNMR, sameMolecule, smiles, Sketch } from '/lib/chem/index.js';
 import { understand } from './words.js';
 
 const KINDS = { '1H': protonNMR, '13C': carbonNMR, IR: infrared, MS: massSpectrum };
@@ -159,13 +159,13 @@ export class Desk {
         const open = a.centres.filter((c) => !c.hand).length, sides = a.sides.filter((x) => !x.side).length;
         return `${a.formula}, ${digits(a.mass, 6)} g/mol.${open ? ` How ${open === 1 ? 'one centre' : `${open} centres`} of it ${open === 1 ? 'is' : 'are'} arranged is not said.` : ''}${sides ? ` ${sides === 1 ? 'A double bond is' : `${sides} double bonds are`} neither E nor Z as drawn.` : ''}`;
     }
-    systematic() { if (this.slow) return this.slow; try { return { name: nameOf(this.sketch.molecule).name, nameWhy: '' }; } catch (e) { return { name: null, nameWhy: why(e) }; } }
+    systematic() { if (this.slow) return this.slow; const common = commonName(this.sketch.molecule); try { return { common, name: nameOf(this.sketch.molecule).name, nameWhy: '' }; } catch (e) { return { common, name: null, nameWhy: why(e) }; } }
     answer(question) {
         const q = question.toLowerCase(), { about: a, wrong } = this.facts, { reaction } = this.now;
         if (reaction && /run(?:s)? out|limit|left|yield|balance|reaction/.test(q)) return this.outcome();
         if (!a) throw new Error('Nothing is drawn yet; draw something, or give a name');
         if (wrong) return this.brief();
-        if (/called|name/.test(q)) { const n = this.systematic(); return n.name ? `${upper(n.name)}. Read back, that name gives this molecule; IUPAC may prefer another.` : `No name is given here: ${n.nameWhy}.`; }
+        if (/called|name/.test(q)) { const n = this.systematic(), common = n.common && n.common !== n.name ? `${upper(n.common)}. ` : ''; return n.name ? `${common}${common ? 'Systematic name: ' : ''}${common ? n.name : upper(n.name)}.` : common || `No name is given here: ${n.nameWhy}.`; }
         if (/smiles/.test(q)) return this.sketch.molecule.source;
         if (/mass|weigh|heavy|molar/.test(q)) return `${digits(a.mass, 6)} g/mol; one molecule of the commonest isotopes ${a.exact === null ? 'is not worked out for these elements' : `${a.exact.toFixed(4)} u`}.`;
         if (/formula/.test(q)) return `${a.formula}.`;
@@ -174,7 +174,7 @@ export class Desk {
         if (/acid|base|basic|pka/.test(q)) return a.acidity.length ? `${a.acidity.map((x) => `${upper(x.what)}: pKa ${x.kind === 'base' ? 'of its protonated form ' : ''}commonly ${x.from} to ${x.to}`).join('. ')}. These are ranges for such groups, not a value for this molecule.` : 'It has no group whose pKa in water is in the table here.';
         if (/donor|acceptor|hydrogen bond|rotat/.test(q)) return `${plural(a.donors, 'hydrogen')} on N and O, ${plural(a.acceptors, 'atom')} of N and O, ${plural(a.turning, 'bond')} that turn freely.`;
         if (/ring|unsaturat/.test(q)) return a.unsaturation === null ? 'That is not counted for this.' : `${plural(this.sketch.molecule.rings.length, 'ring')}, and ${a.unsaturation} rings and double bonds together by its formula.`;
-        if (/what|describe|tell/.test(q)) { const n = this.systematic(); return `${n.name ? `${upper(n.name)}. ` : ''}${this.brief()}${a.groups.length ? ` In it: ${groupNames(this.sketch.molecule)}.` : ''}`; }
+        if (/what|describe|tell/.test(q)) { const n = this.systematic(); return `${n.common || n.name ? `${upper(n.common || n.name)}. ` : ''}${this.brief()}${a.groups.length ? ` In it: ${groupNames(this.sketch.molecule)}.` : ''}`; }
         throw new Error('No answer to that. What can be asked: its name, mass, formula, SMILES, groups, centres, pKa, hydrogen bonds; "how many moles is 5 g?"; of a reaction what runs out first');
     }
     space() {

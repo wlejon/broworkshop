@@ -4,6 +4,8 @@ import { clear, h } from '/lib/kit/dom.js';
 import { digits } from '/lib/chem/index.js';
 
 const upper = (t) => t[0].toUpperCase() + t.slice(1), num = (v) => Number(v.trim().replace(',', '.'));
+/** A name at the beginning of a line; o-xylene stays as it is. */
+export const called = (name) => (/^(?:[omp]|tert|sec)-/.test(name) ? name : upper(name));
 
 export class Facts {
     /** `hooks`: light(atoms), lit(), copy(text). */
@@ -26,7 +28,10 @@ export class Facts {
         const big = h('p.big#formula'); big.innerHTML = a.formula.toHTML(); add(big);
         for (const f of faults) { const b = this.part([f.atom], f.says); b.classList.add(f.mild ? 'mild' : 'bad'); add(b); }
         if (wrong) return;
-        add(slow && !slow.name ? h('p.soft#name', { title: upper(slow.nameWhy) }, 'No name for this one') : h('p#name', { title: 'Read back, this name gives this molecule. IUPAC may prefer another.' }, slow ? upper(slow.name) : '…'));
+        // The name people use, where there is one, over the systematic one.
+        const common = slow && slow.common && slow.common !== slow.name ? slow.common : null;
+        if (common) add(h('p#common', null, called(common)));
+        if (!common || slow.name) add(slow && !slow.name ? h('p.soft#name', { title: upper(slow.nameWhy) }, 'No name for this one') : h(`p${common ? '.soft' : ''}#name`, { title: 'Read back, this name gives this molecule. IUPAC may prefer another.' }, slow ? upper(slow.name) : '…'));
         const { composition } = a.formula;
         add(h('dl', null, ...row('Molar mass', `${digits(a.mass, 6)} g/mol`), ...row('Exact mass', a.exact === null ? 'not known' : a.exact.toFixed(4), 'Of one molecule of the commonest isotopes')), this.weigh(a.mass));
         if (a.groups.length) add(h('h2', null, 'Groups'), ...a.groups.map((g) => this.part(g.atoms, upper(g.name))));

@@ -131,6 +131,7 @@ moleculeSVG(s.draw());  toMolfile(s);  fromMolfile(text).molecule;
 | `inSpace(m)` `modelMolfile(model, m)` | all atoms in angstroms: `{ atoms, bonds, fair, why }` |
 | `about(m)` | mass, unsaturation, donors and acceptors, centres, double bonds, groups, usual ranges of pKa |
 | `commonWith(f)` | molecules with a common name here that have a formula |
+| `commonName(m)` | the common name of a molecule, or `null` |
 
 Hydrogens are counted from the bonds. Hands are read from wedges, E and Z from where atoms stand. A molfile with places in space gives only what is joined to what; its hands are left open.
 
