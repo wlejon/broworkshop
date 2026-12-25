@@ -3,30 +3,30 @@
 
 export const MACHINES = [
     { id: 'press', title: 'Crank press', code: `// A crank drives a ram down a guide. Run it: the torque is what the crank needs.
-const throwOf = 20, long = 80, axis = 150;
+const crankThrow = 20, rodLength = 80, crankHeight = 150;
 const push = 4000;   // N, over the last 8 mm of the way down
 
 // Lengths across the machine are along y; the front is toward you.
 let frame = cad.box(140, 110, 20, { at: [0, -10, -20], name: 'table' });
 frame = frame.add(cad.box(120, 12, 200, { at: [0, 26, -1], name: 'back' }));
 for (const x of [-27.3, 27.3]) frame = frame.add(cad.box(14, 17, 95, { at: [x, 12.5, 10], name: 'guide' }));
-frame = frame.subtract(cad.cylinder(10.1, 40, { at: [0, 10, axis], axis: 'y', name: 'bearing' }));
+frame = frame.subtract(cad.cylinder(10.1, 40, { at: [0, 10, crankHeight], axis: 'y', name: 'bearing' }));
 
 const crank = cad.cylinder(32, 14, { at: [0, 4, 0], axis: 'y', name: 'disc' })
     .add(cad.cylinder(10, 46, { at: [0, 17, 0], axis: 'y', name: 'shaft' }))
-    .add(cad.cylinder(8, 17, { at: [0, -12, throwOf], axis: 'y', name: 'pin' }));
+    .add(cad.cylinder(8, 17, { at: [0, -12, crankThrow], axis: 'y', name: 'pin' }));
 
-const eyes = cad.circle(8.1).named('big').with(cad.circle(6.1, { at: [0, -long] }).named('small'));
-const rod = cad.extrude(cad.slot(long, 14, { angle: 90, at: [0, -long / 2] }).with(eyes), 12, { plane: 'xz', offset: -2, name: 'rod' });
+const eyes = cad.circle(8.1).named('big').with(cad.circle(6.1, { at: [0, -rodLength] }).named('small'));
+const rod = cad.extrude(cad.slot(rodLength, 14, { angle: 90, at: [0, -rodLength / 2] }).with(eyes), 12, { plane: 'xz', offset: -2, name: 'rod' });
 
 const ram = cad.box(40, 14, 60, { at: [0, 11, -45], name: 'ram' })
     .add(cad.cylinder(6, 17, { at: [0, -12, 0], axis: 'y', name: 'wrist' }));
 
 const m = mechanism.machine('press');
 m.part('frame', frame, { color: [0.42, 0.47, 0.52] })
-    .part('crank', crank, { at: [0, 0, axis], color: [0.72, 0.42, 0.2] })
-    .part('rod', rod, { at: [0, 0, axis + throwOf], color: [0.75, 0.72, 0.62] })
-    .part('ram', ram, { at: [0, 0, axis + throwOf - long], color: [0.3, 0.5, 0.62] });
+    .part('crank', crank, { at: [0, 0, crankHeight], color: [0.72, 0.42, 0.2] })
+    .part('rod', rod, { at: [0, 0, crankHeight + crankThrow], color: [0.75, 0.72, 0.62] })
+    .part('ram', ram, { at: [0, 0, crankHeight + crankThrow - rodLength], color: [0.3, 0.5, 0.62] });
 
 m.hinge(['frame', 'bearing:side'], ['crank', 'shaft:side'])
     .hinge(['crank', 'pin:side'], ['rod', 'rod:side:big'])
@@ -34,7 +34,7 @@ m.hinge(['frame', 'bearing:side'], ['crank', 'shaft:side'])
     .slider(['frame', 'z'], ['ram', 'z']);
 
 m.turning('crank', 'crank', 'shaft:side').travel('ram', 'ram', 'z');
-m.load('ram', { at: [0, 11, -45], force: ({ value, rate }) => [0, 0, value('ram') < 8 - 2 * throwOf && rate('ram') < 0 ? push : 0] });
+m.load('ram', { at: [0, 11, -45], force: ({ value, rate }) => [0, 0, value('ram') < 8 - 2 * crankThrow && rate('ram') < 0 ? push : 0] });
 m.drive('crank', 360);
 
 return m;

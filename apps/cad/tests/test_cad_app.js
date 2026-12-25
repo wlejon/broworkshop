@@ -301,6 +301,17 @@ test('the bracket folds, and its arm holds', () => {
     clickOn('#sheet');
 });
 
+test('an example is called what it was chosen as, until it is another part', () => {
+    const called = () => document.querySelector('#file').textContent;
+    const press = EXAMPLES.find((e) => e.id === 'press');
+    app.start(press.code, '', press.title);
+    eq(called(), 'Crank press');
+    app.start(EXAMPLES[0].code);
+    eq(called(), 'New part');
+    app.back('undo');
+    eq(called(), 'Crank press', 'and again when that is undone');
+});
+
 const was = JSON.parse(saved);
 clearTimeout(app.keeping);
 if (was === null) localStorage.removeItem('cad.v1'); else localStorage.setItem('cad.v1', was);
