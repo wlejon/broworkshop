@@ -20,11 +20,11 @@ export function sheetOf(parts, { name = 'Part', sheet = 'A3' } = {}) {
         const places = sizes.get(size), old = places.get(at);
         if (!old || e.center[2] > old.center[2]) places.set(at, e);
     }
-    [...sizes.values()].slice(0, 8).forEach((places, i) => {
+    for (const places of [...sizes.values()].slice(0, 8)) {
         // The one furthest to the back right, where its line has the shortest way out.
         const e = [...places.values()].reduce((m, k) => (k.center[0] + k.center[1] > m.center[0] + m.center[1] ? k : m));
-        d.diameter(v.top, e, { angle: 30 + 40 * i, ...(places.size > 1 ? { count: places.size } : {}) });
-    });
+        d.diameter(v.top, e, places.size > 1 ? { count: places.size } : {});
+    }
     // Where they are, from the left and the front edge, nearest first; what lies in the middle needs no place.
     const at = [...sizes.values()].flatMap((places) => [...places.values()]);
     for (const k of [0, 1]) {
