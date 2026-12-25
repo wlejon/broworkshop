@@ -1,9 +1,10 @@
 # Data
 
-Opens tables, says what is odd in them, and works on them in steps. The
-program under the grid is the truth: every table, figure and finding on the
-page comes from running it, and every button that changes something writes into
-it.
+Opens tables, says what is odd in them, and works on them in steps. A step is
+filled in (**Add step**: keep rows, add a column, join, summarise, cross table,
+sort and more) and written into a program, which **Code** shows under the table:
+every table, figure and finding on the page comes from running it, and it can be
+changed by hand.
 
 ```js
 const orders = data.open('orders.csv');
@@ -41,13 +42,14 @@ of a million, and says so.
 ## What it shows
 
 - **Under each column's name:** how its values lie, its likely type, the share
-  that is missing, how many things are odd, and the table it leads to.
-- **Column:** the same at length, with what each odd thing can be met with.
-- **Table:** the code that made it and what that did: rows gone or made,
+  that is empty, how many problems it has, and the table it leads to.
+- **Column:** the same at length, with what each problem can be met with.
+- **Table:** what the step did, with its code, which can be changed or removed: rows gone or made,
   columns new or gone, values lost, how a join matched, and what else a filter
   changed (`the mean of price went from 40 to 62`).
-- **Checks:** findings of all tables, the grave ones first. "Accept" writes
-  `data.accept('orders.amount', 'outliers', 'why')`.
+- **Problems:** findings of all tables, the grave ones first; what a later step
+  has mended stands at the end and is not counted. "It is fine" asks why, and
+  writes `data.accept('orders.amount', 'outliers', 'why')`.
 - **Results:** the figures the program draws, and the answers to what it asks.
 
 Beside each step in the program stands its effect. Only steps whose text, or
@@ -58,7 +60,7 @@ Ctrl+Enter runs, Ctrl+S saves the program, Ctrl+O opens tables.
 
 ## Questions
 
-"Ask" above the grid, and "What goes with it" under a column, write one of these:
+**Ask** in the header, and "What goes with it" under a column, write one of these:
 
 ```js
 data.compare('Do the storehouses differ?', orders, 'amount ~ storehouse');
@@ -123,6 +125,7 @@ console.log(data.describe()); console.log(data.check().text);
 | `sources.js`, `geoparquet.js`, `worker.js` | files to tables |
 | `about.js` | profiles, and keys between tables |
 | `effect.js`, `checks.js`, `units.js` | what a step did, and what may be wrong |
+| `forms.js` | a step filled in instead of written |
 | `remedies.js` | steps, figures and questions written for you |
 | `provenance.js` | writing a table with where it is from, and making it again |
 | `head.js`, `panels.js`, `main.js`, `agent.js` | the page |

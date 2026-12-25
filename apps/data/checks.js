@@ -24,13 +24,23 @@ export function checkAll(items, { accepted = [], only = null } = {}) {
             out.push({ where: item.name, ...f, level: a ? 'accepted' : f.level, ...(a ? { why: a.why } : {}) });
         }
     }
+    for (const f of out) { const i = mendedIn(f, items); if (i) f.mended = i.name; }
     const rank = { high: 0, note: 1, accepted: 2 };
-    out.sort((a, b) => rank[a.level] - rank[b.level]);
-    out.ok = !out.some((f) => f.level === 'high');
+    out.sort((a, b) => !!a.mended - !!b.mended || rank[a.level] - rank[b.level]);
+    out.ok = !out.some((f) => f.level === 'high' && isOpen(f));
     out.text = out.length ? out.map(line).join('\n') : 'Nothing found to look into.';
     return out;
 }
-export const line = (f) => `${{ high: '!', note: '-', accepted: '=' }[f.level]} ${f.where}${f.column ? `.${f.column}` : ''}: ${f.message}${f.rows && f.rows.length ? ` [rows ${f.rows.join(', ')}]` : ''}${f.why ? ` (accepted: ${f.why})` : ''}`;
+/** Whether a finding still asks for something: neither accepted nor mended by a later step. */
+export const isOpen = (f) => f.level !== 'accepted' && !f.mended;
+/** The step in which a fault of a source is gone, though what had it is still there; null while there is none. */
+function mendedIn(f, items) {
+    const source = items.find((i) => i.name === f.where);
+    if (!source || source.kind !== 'source' || f.level === 'accepted' || !profileOf(source.table).warnings.some((w) => w.kind === f.kind && w.column === f.column)) return null;
+    const has = (i) => (f.column ? [f.column] : source.table.names).every((k) => i.table.columns.has(k)), from = (i) => { while (i.inputs.length) [i] = i.inputs; return i; };
+    return items.find((i) => i.kind !== 'source' && i.table.rowCount && i.table.rowCount <= 200000 && has(i) && from(i) === source && !profileOf(i.table).warnings.some((w) => w.kind === f.kind && w.column === f.column)) || null;
+}
+export const line = (f) => `${{ high: '!', note: '-', accepted: '=' }[f.level]} ${f.where}${f.column ? `.${f.column}` : ''}: ${f.message}${f.rows && f.rows.length ? ` [rows ${f.rows.join(', ')}]` : ''}${f.why ? ` (accepted: ${f.why})` : f.mended ? ` (mended in "${f.mended}")` : ''}`;
 
 const finding = (kind, column, level, message, more = {}) => ({ kind, column, level, message, ...more });
 

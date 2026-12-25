@@ -2,16 +2,19 @@
 // under the grid is the truth: buttons write into it, and all that is shown is
 // what it makes.
 import { boot } from '/lib/kit/app.js';
+import { ask as askFor, menu } from '/lib/kit/float.js';
 import { tabs as makeTabs } from '/lib/kit/ui.js';
 import { codeEditor } from '/lib/code/index.js';
 import { grid as makeGrid } from '/lib/grid/index.js';
 import { hasProfile, plural, profileOf, say } from './about.js';
 import { agentOf } from './agent.js';
+import { isOpen } from './checks.js';
 import { brief } from './effect.js';
+import { stepForm, STEPS } from './forms.js';
 import { Heads } from './head.js';
 import { button, el, Panels } from './panels.js';
 import { WRITES } from './provenance.js';
-import { figureOf, figureText, freeTitle, gridStep, questionOf, questionText, statement, VERBS, verbStep, withRemedy } from './remedies.js';
+import { figureOf, figureText, freeTitle, gridStep, questionOf, questionText, joinStep, statement, withRemedy } from './remedies.js';
 import { SAMPLES, sampleFiles } from './samples.js';
 import { append, fresh, nameFor, namesIn, quote, scan } from './scan.js';
 import { Data } from './session.js';
@@ -24,7 +27,7 @@ const editor = codeEditor('#code', { value: '', language: 'javascript', theme: '
 /** What is chosen, and what the panels' buttons do. `held` is a program from a file that has not been run yet. */
 const desk = {
     data, item: null, column: null, found: null, busy: false, held: false, sample: null, path: null, saved: '',
-    choose, goTo, show, remedy, accept, join, save: saveFigure, drawColumn: (k) => addFigure([k]), ask,
+    choose, goTo, show, remedy, accept, join, remove, save: saveFigure, drawColumn: (k) => addFigure([k]), ask,
 };
 const panels = new Panels(desk), heads = new Heads(() => later('profile'));
 let grid = null, timer = 0, laterTimer = 0, quiet = 0;
@@ -39,7 +42,7 @@ async function run(name) {
     clearTimeout(timer);
     desk.held = false; desk.busy = true;
     const t0 = performance.now(), code = editor.value;
-    if (!await data.play(code, (what) => app.status.ok(`Working on ${what}...`))) return;
+    if (!await data.play(code, (what) => app.status.ok(`Working on ${what}…`))) return;
     desk.busy = false;
     shown(name, performance.now() - t0);
 }
@@ -50,7 +53,7 @@ function shown(name, ms) {
     desk.ms = ms; desk.found = null;
     const had = name || (desk.item && desk.item.name), item = data.items.find((i) => i.name === had) || data.items[data.items.length - 1] || null;
     mark(); put(item); later('checks');
-    if (data.error) app.status.error(`${data.error.line ? `Line ${data.error.line}: ` : ''}${data.error.message}`); else app.status.ok(`${plural(data.items.length, 'table')} in ${say(Math.round(ms))} ms`);
+    if (data.error) app.status.error(`${data.error.line ? `Line ${data.error.line}: ` : ''}${data.error.message}`); else app.status.ok('');
 }
 /** Work that may take a moment, done when the page has been drawn. */
 function later(what) {
@@ -77,14 +80,16 @@ function mark() {
 function flow() {
     const box = $('flow'); box.textContent = '';
     for (const i of data.items) {
-        const b = button('', () => choose(i.name), `${i.kind}${i === desk.item ? ' on' : ''}`), grave = (desk.found || []).filter((f) => f.where === i.name && f.level === 'high').length;
+        const b = button('', () => choose(i.name), `${i.kind}${i === desk.item ? ' on' : ''}`), grave = (desk.found || []).filter((f) => f.where === i.name && f.level === 'high' && isOpen(f)).length;
         b.dataset.name = i.name; b.title = i.note || i.name; if (i === desk.item) b.setAttribute('aria-current', 'true');
         b.append(el('b', '', i.name), el('small', '', i.kind === 'source' ? `${plural(i.table.rowCount, 'row')}, ${plural(i.table.names.length, 'column')}` : brief(i.effect)));
-        if (grave) b.append(el('small', 'grave', `${grave} to look into`));
+        if (grave) b.append(el('small', 'grave', `${grave} ${grave === 1 ? 'problem' : 'problems'}`));
         box.append(b);
     }
-    if (data.error) box.append(el('div', 'stop', `Stopped${data.error.line ? ` at line ${data.error.line}` : ''}: ${data.error.message}`));
-    else if (!data.items.length) box.append(el('div', 'none', 'No table yet'));
+    if (data.error) box.append(button(data.error.message, () => goTo(data.error.line || 1), 'stop'));
+    const none = !data.items.length && !data.error && !desk.held;
+    document.body.classList.toggle('none', none); $('start').hidden = !none; $('file-name').textContent = desk.path ? baseName(desk.path) : desk.sample ? desk.sample.title : 'Untitled';
+    for (const id of ['verb', 'draw', 'ask']) $(id).disabled = !desk.item;
 }
 
 /** Shows an item's table; `column` is chosen in it. */
@@ -121,7 +126,7 @@ function title() {
     $('keep').hidden = !grid || !(grid.filters.size || grid.sorts.length) || !item.variable;
 }
 function listen() {
-    const said = () => { const s = grid.selection.count > 1 ? grid.summary() : null; $('chosen').textContent = s && s.numbers ? `sum ${say(s.sum)}   mean ${say(s.mean)}   ${plural(s.numbers, 'number')}` : ''; };
+    const said = () => { const s = grid.selection.count > 1 ? grid.summary() : null; $('chosen').textContent = s && s.numbers ? `Sum ${say(s.sum)}   Average ${say(s.mean)}   Count ${say(s.numbers)}` : ''; };
     grid.on('select', () => { const c = grid.cols[grid.selection.col]; said(); if (c && c.key !== desk.column) { desk.column = c.key; panels.column(); } });
     for (const what of ['filter', 'sort']) grid.on(what, title);
 }
@@ -137,7 +142,9 @@ function light(reveal) {
 let lit = null;
 const lineAt = (code, at) => code.slice(0, at).split('\n').length - 1;
 editor.addLineStyle((line) => (lit && line >= lit[0] && line <= lit[1] ? { bar: '#5c9dff' } : null));
-function goTo(line) { editor.goTo(line); editor.focus(); }
+/** The program is there when it is asked for. */
+function program(on = !document.body.classList.contains('coding')) { document.body.classList.toggle('coding', on); $('program').classList.toggle('on', on); $('program').setAttribute('aria-pressed', String(on)); editor.view.invalidate(); if (on) light(true); }
+function goTo(line) { program(true); editor.goTo(line); editor.focus(); }
 
 editor.on('change', () => {
     lit = null; editor.setMarks('problems', []);
@@ -162,21 +169,29 @@ const taken = () => data.items.map((i) => i.name);
 /** Adds a statement for a step on the shown table to the end of the program. */
 function addStep(step) {
     const { item } = desk;
-    if (!step) { app.status.error('This table has not the columns for that'); return; }
-    if (!item.variable) { app.status.error(`Give "${item.name}" a name in the program first: const name = ...`); return; }
+    if (!step) return;
+    if (!item.variable) { app.status.error(`"${item.name}" needs a name in the program: const name = …`); return; }
     const code = editor.value, name = freeTitle(step.title, taken()), s = statement(scan(code), name, item.variable, step), text = s.text(s.variable), next = append(code, text);
     write(next, { at: next.lastIndexOf(text) + text.indexOf('=>') + 3, name }); tabs.select('step');
 }
-function join(k) { choose(k.from.name); addStep(verbStep('Join', desk.item, data.items, [k])); }
+function join(k) { choose(k.from.name); addStep(joinStep(desk.item, data.items, k)); }
+/** Takes a step or a table that nothing else uses out of the program. */
+function remove(item) {
+    const c = data.program.calls[item.call], code = editor.value;
+    if (!c || code !== data.code) return;
+    const figures = data.figures.find((f) => f.of === item);
+    if (figures) { app.status.error(`"${figures.title}" uses it`); return; }
+    write(`${code.slice(0, c.from)}${code.slice(c.to)}`.replace(/\n{3,}/g, '\n\n').trimStart(), { name: item.inputs[0] && item.inputs[0].name });
+}
 function remedy(f, r) {
     const item = data.items.find((i) => i.name === f.where), next = withRemedy(editor.value, item, r, taken());
-    if (!next || editor.value !== data.code) { app.status.error('Run the program first: it has changed since this was found'); return; }
+    if (!next || editor.value !== data.code) { app.status.error('The program has changed; run it first'); return; }
     write(next.code, { at: next.at, name: next.name }); tabs.select('step');
 }
-/** Writes that a finding may stand, with the reason left to be typed. */
-function accept(f) {
-    const text = `data.accept(${quote(f.where + (f.column ? `.${f.column}` : ''))}, ${quote(f.kind)}, 'why it may stand');`, next = append(editor.value, text), at = next.lastIndexOf("'why it may stand'") + 1;
-    write(next, { at }); editor.select([{ anchor: at, head: at + 'why it may stand'.length }]); editor.focus();
+/** Writes that a finding may stand, and why. */
+async function accept(f) {
+    const got = await askFor('This is fine', [{ name: 'why', label: 'Reason', value: '' }], 'Save', (v) => (v.why.trim() ? '' : 'Give a reason'));
+    if (got) write(append(editor.value, `data.accept(${quote(f.where + (f.column ? `.${f.column}` : ''))}, ${quote(f.kind)}, ${quote(got.why.trim())});`), { name: desk.item && desk.item.name });
 }
 /** Goes to a row that a finding speaks of, whatever the grid is filtered to. */
 function show(f, id) {
@@ -203,7 +218,7 @@ function addResult(text) {
 function ask(kind, columns) {
     const { item } = desk;
     if (!item) return;
-    if (!item.variable) { app.status.error(`Give "${item.name}" a name in the program first: const name = ...`); return; }
+    if (!item.variable) { app.status.error(`"${item.name}" needs a name in the program: const name = …`); return; }
     const q = questionOf(kind, item, columns);
     if (q.why) app.status.error(q.why); else addResult(questionText(q, item.variable, freeResult(q.title)));
 }
@@ -213,10 +228,11 @@ async function saveFigure(f, kind) {
     if (path) attempt(() => { f.fig.save(path, kind === 'png' ? { dpi: 300 } : {}); app.status.ok(`Saved ${path}`); });
 }
 $('draw').onclick = () => { if (grid && desk.item) attempt(() => addFigure(chosenColumns().slice(0, 4))); };
-$('ask').onchange = () => { const kind = $('ask').value; $('ask').value = ''; if (kind) attempt(() => ask(kind, kind === 'related' && desk.column ? [desk.column] : chosenColumns())); };
+$('ask').onclick = () => { const cols = chosenColumns(), one = desk.column; menu($('ask'), [{ title: cols.length > 1 ? `Compare ${cols.slice(0, 3).join(', ')}` : 'Compare selected columns', run: () => attempt(() => ask('compare', cols)) }, { title: `What goes with ${one}?`, run: () => attempt(() => ask('related', [one])) }, { title: 'What goes together?', run: () => attempt(() => ask('together', cols)) }]); };
 $('keep').onclick = () => attempt(() => addStep(gridStep(grid, desk.item)));
-for (const v of VERBS) { const o = el('option', '', v); o.value = v; $('verb').append(o); }
-$('verb').onchange = () => { const v = $('verb').value; $('verb').value = ''; if (v && desk.item) attempt(() => addStep(verbStep(v, desk.item, data.items, data.keys))); };
+$('verb').onclick = () => menu($('verb'), STEPS.map((kind) => ({ title: kind, run: () => attempt(async () => { const step = await stepForm(kind, desk.item, data.items, data.keys); if (step) addStep(step); }) })));
+$('program').onclick = () => program();
+$('undo').onclick = () => editor.undo(); $('redo').onclick = () => editor.redo();
 
 // --- files ---------------------------------------------------------------------------------------------------------
 const slashes = (p) => p.replace(/\\/g, '/');
@@ -234,36 +250,43 @@ function openPaths(paths) {
     desk.sample = null; tabs.select('column');
     return write(code, { name });
 }
-$('open').onclick = () => attempt(async () => { const paths = [].concat((await showOpenFileDialogAsync(`Tables|${KINDS}`, true)) || []); if (paths.length) await openPaths(paths); });
+const open = () => attempt(async () => { const paths = [].concat((await showOpenFileDialogAsync(`Tables|${KINDS}`, true)) || []); if (paths.length) await openPaths(paths); });
+$('open').onclick = $('begin').onclick = open;
 document.addEventListener('dragover', (e) => e.preventDefault());
 document.addEventListener('drop', (e) => { const files = e.dataTransfer ? [...e.dataTransfer.files].map((f) => f.path).filter(Boolean) : []; if (files.length) { e.preventDefault(); attempt(() => openPaths(files)); } });
 
 const mayLeave = () => editor.value === desk.saved || !editor.value.trim() || (desk.sample && editor.value === desk.sample.code) || confirm('The program has changes that are not saved. Leave them?');
-function sample(id) { const s = SAMPLES.find((x) => x.id === id); desk.sample = s; desk.path = null; desk.saved = s.code; data.root = ''; return write(s.code, { at: 0, name: null }); }
-for (const s of SAMPLES) { const o = el('option', '', s.title); o.value = s.id; o.title = s.about; $('samples').append(o); }
-$('samples').onchange = () => { const id = $('samples').value; $('samples').value = ''; if (id && mayLeave()) attempt(() => sample(id)); };
+function sample(id) { const s = SAMPLES.find((x) => x.id === id); desk.sample = s; desk.path = null; desk.saved = s.code; data.root = ''; desk.item = null; return write(s.code, { at: 0, name: null }); }
+const trySample = (s) => { if (mayLeave()) attempt(() => sample(s.id)); };
+for (const s of SAMPLES) $('samples').append(button(s.title, () => trySample(s)));
+function blank() { if (!mayLeave()) return; desk.sample = null; desk.path = null; desk.saved = ''; data.root = ''; write('', { at: 0 }); }
 
 /** A program from a file is shown and not run: it is code, and someone else may have written it. */
 function load(path) {
     const text = require('fs').readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
     clearTimeout(timer); data.turn++; desk.busy = false; desk.held = true; desk.sample = null; desk.path = path; desk.saved = text; data.root = slashes(path).replace(/\/[^/]*$/, '');
     quiet++; editor.value = text; editor.select(0); quiet--;
-    app.status.ok(`Opened ${baseName(path)}: read it, then press Run`);
+    put(null); program(true); app.status.ok('Read the program, then press Run');
 }
-$('load').onclick = () => attempt(async () => { if (!mayLeave()) return; const [path] = [].concat((await showOpenFileDialogAsync('Programs|js')) || []); if (path) load(path); });
+const openProgram = () => attempt(async () => { if (!mayLeave()) return; const [path] = [].concat((await showOpenFileDialogAsync('Programs|js')) || []); if (path) load(path); });
 function store(path) { require('fs').writeFileSync(path, editor.value); desk.path = path; desk.saved = editor.value; app.status.ok(`Saved ${path}`); }
-$('save').onclick = () => attempt(async () => { const path = desk.path || [].concat((await showSaveFileDialogAsync('Programs|js', 'data.js')) || [])[0]; if (path) store(path); });
-$('export').onclick = () => attempt(async () => {
+const save = (ask) => attempt(async () => { const path = (!ask && desk.path) || [].concat((await showSaveFileDialogAsync('Programs|js', 'data.js')) || [])[0]; if (path) { store(path); flow(); } });
+const exportTable = () => attempt(async () => {
     const { item } = desk;
     if (!item) return;
     const [path] = [].concat((await showSaveFileDialogAsync(`Tables|${WRITES}`, `${item.name.replace(/[^\p{L}\p{N} _-]+/gu, '')}.parquet`)) || []);
-    if (path) { const r = data.export(item.name, path); app.status.ok(`Saved ${r.path}, and how it was made beside it`); }
+    if (path) { const r = data.export(item.name, path); app.status.ok(`Saved ${r.path}`); }
 });
+$('file').onclick = () => menu($('file'), [
+    { title: 'New', run: blank }, { title: 'Add tables…', key: 'Ctrl+O', run: open }, { title: 'Export this table…', run: exportTable, off: !desk.item }, null,
+    { title: 'Open program…', run: openProgram }, { title: 'Save program', key: 'Ctrl+S', run: () => save(false) }, { title: 'Save program as…', run: () => save(true) }, null,
+    ...SAMPLES.map((s) => ({ title: `Example: ${s.title}`, run: () => trySample(s) })),
+]);
 $('run').onclick = () => attempt(() => run());
 document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey)) return;
-    const does = { Enter: 'run', s: 'save', o: 'open' }[e.key];
-    if (does) { e.preventDefault(); e.stopPropagation(); $(does).click(); }
+    const does = { Enter: () => $('run').click(), s: () => save(e.shiftKey), S: () => save(true), o: open, ...(editor.focused ? {} : { z: () => editor.undo(), y: () => editor.redo() }) }[e.key];
+    if (does && !document.getElementById('dialog')) { e.preventDefault(); e.stopPropagation(); does(); }
 }, true);
 
 // The program's height is dragged by the bar above it.
@@ -278,4 +301,4 @@ $('divide').addEventListener('mousedown', (e) => {
 globalThis.data = agentOf(desk, { write, code: () => editor.value, scan, append, fresh, nameFor, namesIn, quote });
 /** For the tests, which drive the page as a person does. */
 globalThis.__data = { desk, data, editor, panels, heads, tabs, get grid() { return grid; }, choose, sample, openPaths, load, store, run, write, settled };
-attempt(() => sample('shop'));
+put(null);

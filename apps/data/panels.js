@@ -3,8 +3,9 @@
 
 import { figure } from '/lib/figure/index.js';
 import { hasProfile, isNumber, percent, plural, profileOf, say, show } from './about.js';
+import { isOpen } from './checks.js';
 import { joinText } from './effect.js';
-import { likely } from './head.js';
+import { likely, TYPES } from './head.js';
 import { remedyFor } from './remedies.js';
 
 export const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -25,18 +26,18 @@ export class Panels {
     column() {
         const { desk } = this, box = this.box.column, { item, column } = desk;
         box.textContent = '';
-        if (!item || !column || !item.table.columns.has(column)) { box.append(el('p', '', item ? 'Choose a cell to see what is in its column.' : 'Open a table, or choose one of the examples above.')); return; }
+        if (!item || !column || !item.table.columns.has(column)) { box.append(el('p', 'dim', item ? 'Select a column' : '')); return; }
         const { table } = item, c = table.columns.get(column);
         box.append(el('h2', '', column));
         if (!hasProfile(table)) { box.append(el('p', '', 'Counting...')); return; }
         const p = profileOf(table), o = p.columns[column], read = item.kind === 'source' && table.notes.types && table.notes.types[column], facts = el('div', 'facts');
         const fact = (k, v) => { if (v !== undefined && v !== null && v !== '') facts.append(el('span', '', k), el('span', '', String(v))); };
         fact('type', likely(p, column, c));
-        if (read) fact('read as', `${c.type}: ${read.why}`); else fact('held as', c.type);
-        fact('missing', o.missing ? `${say(o.missing)} (${percent(o.missing, p.rows)})` : 'none');
+        if (read) fact('read as', `${TYPES[c.type] || c.type}: ${read.why}`);
+        fact('empty', o.missing ? `${say(o.missing)} (${percent(o.missing, p.rows)})` : 'none');
         fact('different', `${say(o.distinct)}${o.unique ? ', each once' : ''}`);
         if (o.min !== undefined && !Number.isNaN(o.min)) { fact('from', show(o.min)); fact('to', show(o.max)); fact('median', show(o.median)); }
-        if (isNumber(c) && o.mean !== undefined) { fact('mean', show(o.mean)); fact('middle half', `${show(o.q1)} to ${show(o.q3)}`); if (o.zeros) fact('zeros', say(o.zeros)); if (o.negative) fact('below zero', say(o.negative)); }
+        if (isNumber(c) && o.mean !== undefined) { fact('average', show(o.mean)); fact('half lie in', `${show(o.q1)} to ${show(o.q3)}`); if (o.zeros) fact('zeros', say(o.zeros)); if (o.negative) fact('below zero', say(o.negative)); }
         if (o.longest) fact('length', o.shortest === o.longest ? plural(o.longest, 'letter') : `${o.shortest} to ${o.longest} letters`);
         if (p.sampled) box.append(el('small', '', `Of ${say(p.sampled)} rows taken evenly from ${say(table.rowCount)}`));
         this.spread(box, table, column, c, o, p);
@@ -45,12 +46,12 @@ export class Panels {
             const out = k.from.name === item.name && k.from.column === column, back = k.to.name === item.name && k.to.column === column;
             if (!out && !back) continue;
             const e = el('div', 'found'), other = out ? k.to : k.from;
-            e.append(el('span', '', out ? `Leads to ${k.to.name}, column ${k.to.column}: ${percent(k.share, 1)} of the rows find one` : `The key by which ${k.from.name} (${k.from.column}) finds its row here`), button(out ? `Join ${other.name}` : `Show ${other.name}`, () => (out ? desk.join(k) : desk.choose(other.name, other.column))));
+            e.append(el('span', '', out ? `Matches ${k.to.name}.${k.to.column} in ${percent(k.share, 1)} of rows` : `${k.from.name}.${k.from.column} points here`), button(out ? `Join ${other.name}` : `Show ${other.name}`, () => (out ? desk.join(k) : desk.choose(other.name, other.column))));
             box.append(e);
         }
-        const found = (desk.found || []).filter((f) => f.column === column && f.where === item.name);
-        if (found.length) box.append(el('h3', '', 'To look into'), ...found.map((f) => this.finding(f, false)));
-        box.append(row(button('Put this in a figure', () => desk.drawColumn(column)), button('What goes with it', () => desk.ask('related', [column]))));
+        const found = (desk.found || []).filter((f) => f.column === column && f.where === item.name && isOpen(f));
+        if (found.length) box.append(el('h3', '', 'Problems'), ...found.map((f) => this.finding(f, false)));
+        box.append(row(button('Chart', () => desk.drawColumn(column)), button('What goes with it?', () => desk.ask('related', [column]))));
     }
 
     /** How the values lie: a histogram, or the commonest ones with their share. */
@@ -65,7 +66,7 @@ export class Panels {
         }
         if (o.distinct < 2) return;
         try {
-            const at = el('div'), fig = figure(table, { x: { value: column, label: '', ...(c.type === 'date' ? { zone: 'UTC' } : {}) }, mark: 'histogram', theme: 'dark', size: { width: 366, height: 170, text: 11 }, alt: `How ${column} is spread over its values` });
+            const at = el('div'), fig = figure(table, { x: { value: column, label: '', ...(c.type === 'date' ? { zone: 'UTC' } : {}) }, mark: 'histogram', theme: 'dark', size: { width: 326, height: 150, text: 11 }, alt: `How ${column} is spread over its values` });
             box.append(at); at.append(fig.element);
         } catch (e) { box.append(el('small', '', `No picture of it: ${e.message}`)); }
     }
@@ -82,12 +83,10 @@ export class Panels {
             for (const f of table.notes.files || []) box.append(el('small', '', `${f.path}, ${say(f.size)} bytes, ${plural(f.rows, 'row')}${f.modified ? `, changed ${f.modified.slice(0, 16).replace('T', ' ')}` : ''}`));
             for (const s of [...(table.notes.problems || []), ...(table.notes.warnings || [])]) box.append(el('div', 'found', s));
         } else {
-            const from = row(el('small', '', 'made from')); for (const i of item.inputs) from.append(i.kind === 'made' ? el('span', '', i.name) : button(i.name, () => desk.choose(i.name), 'link'));
+            const from = row(el('small', '', 'From')); for (const i of item.inputs) from.append(i.kind === 'made' ? el('span', '', i.name) : button(i.name, () => desk.choose(i.name), 'link'));
             box.append(from);
         }
-        if (item.code) { box.append(el('pre', '', item.code)); if (item.line) box.append(button('Go to it in the program', () => desk.goTo(item.line), 'link')); }
         if (!source) {
-            box.append(el('h3', '', 'What it did'));
             const [a, b] = e.rows, max = Math.max(a, b, 1), bars = el('div', 'bars');
             for (const [k, n] of [['before', a], ['after', b]]) { const i = el('i'); i.style.width = `${(100 * n) / max}%`; bars.append(el('span', '', k), i, el('span', 'count', plural(n, 'row'))); }
             box.append(bars);
@@ -97,43 +96,44 @@ export class Panels {
                 box.append(el('p', '', joinText(j)));
             }
             const joins = new Set(e.joins.map(joinText));
-            for (const l of e.text.split('\n').slice(1)) if (!joins.has(l)) box.append(el('p', '', l));
-            box.append(el('small', '', item.ms >= 1 ? `worked out in ${say(Math.round(item.ms))} ms` : 'worked out in less than 1 ms'));
+            for (const l of e.text.split('\n').slice(1)) if (!joins.has(l) && !/ is [fi]\d\d, was [fi]\d\d$/.test(l)) box.append(el('p', '', l.replace(/^new: /, 'New columns: ').replace(/^gone: /, 'Removed columns: ').replace(/ \((?:f64|f32|i32|string|date|bool)\)/g, '').replace(/\b(f64|f32|i32|bool|string)\b/g, (t) => TYPES[t])));
         }
-        const found = (desk.found || []).filter((f) => f.where === item.name && f.column === null);
-        if (found.length) box.append(el('h3', '', 'To look into'), ...found.map((f) => this.finding(f, false)));
+        const found = (desk.found || []).filter((f) => f.where === item.name && f.column === null && isOpen(f));
+        if (found.length) box.append(el('h3', '', 'Problems'), ...found.map((f) => this.finding(f, false)));
         const used = desk.data.items.filter((i) => i.inputs.includes(item));
-        if (used.length) { const to = row(el('small', '', 'goes into')); for (const i of used) to.append(button(i.name, () => desk.choose(i.name), 'link')); box.append(to); }
+        if (used.length) { const to = row(el('small', '', 'Used by')); for (const i of used) to.append(button(i.name, () => desk.choose(i.name), 'link')); box.append(to); }
+        if (item.code) { const acts = row(button('Edit code', () => desk.goTo(item.line))); if (item.line && !used.length) acts.append(button('Remove', () => desk.remove(item))); box.append(el('pre', '', item.code), acts); }
     }
 
     // --- what may be wrong -----------------------------------------------------------------------------------
     checks() {
         const { desk } = this, box = this.box.checks, tab = document.getElementById('checks-tab'), { found } = desk;
         box.textContent = '';
-        if (!desk.data.items.length) { tab.textContent = 'Checks'; return; }
-        if (!found) { tab.textContent = 'Checks'; box.append(el('p', '', 'Looking...')); return; }
-        const open = found.filter((f) => f.level !== 'accepted'), high = open.filter((f) => f.level === 'high').length;
-        tab.textContent = open.length ? `Checks (${high || open.length})` : 'Checks';
-        box.append(el('p', '', !open.length ? 'Nothing found to look into.' : high ? `${plural(high, 'thing')} that can make an answer wrong, ${say(open.length - high)} good to know.` : `Nothing grave; ${plural(open.length, 'thing')} good to know.`));
-        for (const f of found.slice(0, 120)) box.append(this.finding(f, true));
-        if (found.length > 120) box.append(el('small', '', `and ${say(found.length - 120)} more`));
+        if (!desk.data.items.length) { tab.textContent = 'Problems'; return; }
+        if (!found) { tab.textContent = 'Problems'; return; }
+        const open = found.filter(isOpen), high = open.filter((f) => f.level === 'high').length;
+        tab.textContent = open.length ? `Problems (${high || open.length})` : 'Problems';
+        if (!open.length) box.append(el('p', 'dim', 'No problems found'));
+        const minor = open.filter((f) => f.level !== 'high'), done = found.filter((f) => !isOpen(f));
+        for (const [title, list] of [['', open.filter((f) => f.level === 'high')], [high ? 'Less important' : '', minor], ['Fixed', done]]) if (list.length) { if (title) box.append(el('h3', '', title)); for (const f of list.slice(0, 60)) box.append(this.finding(f, true)); }
     }
 
     finding(f, named) {
-        const { desk } = this, e = el('div', `found ${f.level}`), item = desk.data.items.find((i) => i.name === f.where), acts = el('div', 'row');
+        const { desk } = this, e = el('div', `found ${f.mended ? 'accepted' : f.level}`), item = desk.data.items.find((i) => i.name === f.where), acts = el('div', 'row');
         if (named) e.append(button(`${f.where}${f.column ? `, ${f.column}` : ''}`, () => desk.choose(f.where, f.column), 'link where'));
-        e.append(el('span', '', f.message));
-        if (f.why) e.append(el('small', '', `Accepted: ${f.why}`));
+        e.append(el('span', '', f.message.replace(/; cast\(.*$/, '')));
+        if (f.mended) e.append(button(`Fixed in ${f.mended}`, () => desk.choose(f.mended), 'link'));
+        if (f.why) e.append(el('small', '', `Fine: ${f.why}`));
         if (f.rows && f.rows.length) acts.append(button(f.rows.length > 1 ? 'Show a row' : 'Show the row', () => {
             // Each press goes to the next of the few rows there are.
             const id = `${f.where}|${f.column}|${f.kind}`, k = this.next.get(id) || 0;
             this.next.set(id, (k + 1) % f.rows.length); desk.show(f, f.rows[k]);
         }));
-        if (f.level !== 'accepted' && item) {
+        if (isOpen(f) && item) {
             let r = null;
             try { r = item.variable ? remedyFor(f, item) : null; } catch { r = null; }
             if (r) acts.append(button(r.label, () => desk.remedy(f, r)));
-            if (item.call >= 0) acts.append(button('Accept', () => desk.accept(f)));
+            if (item.call >= 0) acts.append(button('It is fine', () => desk.accept(f)));
         }
         if (acts.children.length) e.append(acts);
         return e;
@@ -143,7 +143,7 @@ export class Panels {
     figures() {
         const { desk } = this, box = this.box.figures, list = desk.data.figures, tab = document.getElementById('figures-tab');
         box.textContent = ''; tab.textContent = list.length ? `Results (${list.length})` : 'Results';
-        if (!list.length) { box.append(el('p', '', 'Choose columns, then draw a figure of them or ask something; the answer stands here.')); return; }
+        if (!list.length) { box.append(el('p', 'dim', 'Charts and answers appear here')); return; }
         for (const f of list) {
             const card = el('div', 'card'), { answer } = f;
             box.append(card);
@@ -158,7 +158,7 @@ export class Panels {
             if (answer && !answer.refused) this.grounds(card, answer);
             const acts = f.fig ? row(button('PNG', () => desk.save(f, 'png')), button('SVG', () => desk.save(f, 'svg'))) : row();
             if (f.of) acts.append(button(f.of.name, () => desk.choose(f.of.name), 'link'));
-            if (f.line) acts.append(button('Program', () => desk.goTo(f.line), 'link'));
+            if (f.line) acts.append(button('Edit code', () => desk.goTo(f.line), 'link'));
             card.append(acts);
         }
     }

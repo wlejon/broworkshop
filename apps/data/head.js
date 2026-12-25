@@ -2,9 +2,10 @@
 // values lie, its likely type, what is missing, what is odd, and the table it
 // leads to. A `headDetail` of lib/grid.
 
+import { isOpen } from './checks.js';
 import { hasProfile, percent, profileOf, say, show } from './about.js';
 
-const TYPES = { f64: 'number', f32: 'number', i32: 'whole number', bool: 'yes or no', string: 'text', date: 'date' };
+export const TYPES = { f64: 'number', f32: 'number', i32: 'whole number', bool: 'yes or no', string: 'text', date: 'date' };
 /** The kinds of warning that say a column is not what it is held as. */
 const LIKELY = { 'numbers as text': 'number in text', 'dates as text': 'date in text', 'mixed types': 'mixed' };
 
@@ -29,7 +30,7 @@ export class Heads {
     of(column) {
         if (!this.item || !this.item.table.columns.has(column)) return null;
         if (!hasProfile(this.item.table)) { this.ask(); return null; }
-        const { table, name } = this.item, p = profileOf(table), o = p.columns[column], c = table.columns.get(column), odd = this.found.filter((f) => f.column === column && f.level !== 'accepted' && f.kind !== 'missing');
+        const { table, name } = this.item, p = profileOf(table), o = p.columns[column], c = table.columns.get(column), odd = this.found.filter((f) => f.column === column && isOpen(f) && f.kind !== 'missing');
         const key = this.keys.find((k) => k.from.name === name && k.from.column === column), back = this.keys.filter((k) => k.to.name === name && k.to.column === column);
         const range = o.min === undefined || Number.isNaN(o.min) ? (o.type === 'string' ? `${say(o.distinct)} different` : '') : `${show(o.min)} to ${show(o.max)}`;
         return { type: likely(p, column, c), missing: o.missing, rows: p.rows, odd: odd.length, grave: odd.some((f) => f.level === 'high'), key: key ? `to ${key.to.name}` : back.length ? `key of ${back.map((k) => k.from.name).join(', ')}` : '', range };
@@ -37,7 +38,7 @@ export class Heads {
     /** The same in words, for those who do not see it. */
     say(column) {
         const o = this.of(column.key);
-        return o ? [o.type, o.range, o.missing ? `${percent(o.missing, o.rows)} missing` : 'none missing', o.odd ? `${o.odd} to look into` : '', o.key].filter(Boolean).join(', ') : 'not counted yet';
+        return o ? [o.type, o.range, o.missing ? `${percent(o.missing, o.rows)} missing` : 'none missing', o.odd ? `${o.odd} ${o.odd === 1 ? 'problem' : 'problems'}` : '', o.key].filter(Boolean).join(', ') : 'not counted yet';
     }
 
     paint(view, column, { x, y, w }) {
@@ -48,7 +49,7 @@ export class Heads {
         // What is missing, as a line the length of its share.
         ctx.fillStyle = th.barPale; ctx.fillRect(x, y + 22, w, 2);
         if (o.missing) { ctx.fillStyle = th.error; ctx.fillRect(x, y + 22, Math.max(2, (w * o.missing) / o.rows), 2); }
-        text(o.type, y + 33, th.headInk, o.missing ? { text: `${percent(o.missing, o.rows)} gone`, color: th.error } : null);
-        text(o.key || o.range, y + 48, o.key ? th.active : th.muted, o.odd ? { text: `${o.odd} odd`, color: o.grave ? th.error : th.muted } : null);
+        text(o.type, y + 33, th.headInk, o.missing ? { text: `${percent(o.missing, o.rows)} empty`, color: th.error } : null);
+        text(o.key || o.range, y + 48, o.key ? th.active : th.muted, o.odd ? { text: `${o.odd} ${o.odd === 1 ? 'problem' : 'problems'}`, color: o.grave ? th.error : th.muted } : null);
     }
 }

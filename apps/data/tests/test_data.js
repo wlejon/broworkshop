@@ -10,7 +10,8 @@ import { parquetSchema } from '/lib/frame/parquet.js';
 import { findKeys, nearMisses, profileOf } from '/app/about.js';
 import { boxOf, readCentres } from '/app/geoparquet.js';
 import { hashFile, remake } from '/app/provenance.js';
-import { figureOf, figureText, questionOf, questionText, remedyFor, statement, verbStep, VERBS, withRemedy } from '/app/remedies.js';
+import { figureOf, figureText, questionOf, questionText, remedyFor, statement, withRemedy } from '/app/remedies.js';
+import { firstStep, STEPS } from '/app/forms.js';
 import { SAMPLES, sampleFiles } from '/app/samples.js';
 import { append, insertAfter, instrument, mask, nameFor, scan } from '/app/scan.js';
 import { Data } from '/app/session.js';
@@ -149,12 +150,15 @@ test('every remedy that is proposed runs, and meets its finding', () => {
     check(tried >= 6, `${tried} remedies`);
 });
 test('each kind of step and figure can be begun from a table', () => {
+    const begun = new Set();
     for (const s of SAMPLES) {
         const d = new Data({ files: sampleFiles() }).run(s.code), item = d.items[0];
-        for (const v of VERBS) { const step = verbStep(v, item, d.items, d.keys); if (!step) continue; const t = statement(scan(d.code), `new ${v}`, item.variable, step), e = new Data({ files: sampleFiles() }).run(append(d.code, t.text(t.variable))); eq(e.error, null, `${s.id} ${v}: ${step.body}`); }
+        for (const v of STEPS) { let step = null; try { step = firstStep(v, item, d.items, d.keys); } catch { continue; } begun.add(v); const t = statement(scan(d.code), `new ${v}`, item.variable, step), e = new Data({ files: sampleFiles() }).run(append(d.code, t.text(t.variable))); eq(e.error, null, `${s.id} ${v}: ${step.body}`); }
         const names = item.table.names, sets = [...names.map((k) => [k]), ...names.slice(1).map((k, i) => [names[i], k])];
         for (const c of sets) { const f = figureOf(item, c); if (!f) continue; const e = new Data({ files: sampleFiles() }).run(append(d.code, figureText(f, item.variable))); eq(e.error, null, `${s.id} ${c}: ${figureText(f, item.variable)}`); }
     }
+    // A new column has no formula to begin with.
+    eq(STEPS.filter((v) => !begun.has(v)), ['Add a column']);
 });
 
 // --- questions ---

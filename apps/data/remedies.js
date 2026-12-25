@@ -1,5 +1,5 @@
 // apps/data/remedies.js — steps written for you: what a finding (checks.js) can be
-// met with, and the common verbs with a table's own columns in them. All of it is
+// met with, a join, what the grid shows. forms.js has those that are filled in. All of it is
 // text put into the program, to be read and changed there.
 
 import { isNumber, keyOf, profileOf } from './about.js';
@@ -15,7 +15,7 @@ const name = (k) => inExpr(k);
 /** `{ label, title, body }` for a finding, body a function's right side on `t`; null when there is nothing to propose. */
 export function remedyFor(f, item) {
     const k = f.column, { table } = item, c = k && table.columns.get(k), col = k && name(k), set = (e) => `t.derive({ ${keyText(k)}: ${e} })`, map = (pairs) => `{ ${pairs.map(([a, b]) => `${quote(a)}: ${lit(b)}`).join(', ')} }`;
-    const of = (label, title, body) => ({ label, title: `${item.name}, ${title}`, body });
+    const of = (label, title, body) => ({ label, title: title[0] === title[0].toLowerCase() && k !== title.split(' ')[0] ? title[0].toUpperCase() + title.slice(1) : title, body });
     switch (f.kind) {
         case 'spaces': return of('Trim the spaces', `${k} trimmed`, set(ex(`trim(${col})`)));
         case 'spelling': {
@@ -83,34 +83,15 @@ export function columnsFor(table) {
     return { few, numbers: names.filter((k) => isNumber(table.columns.get(k)) && !isKey(k)), dates: names.filter((k) => p[k].type === 'date'), all: names, profile: p };
 }
 
-export const VERBS = ['Filter', 'Derive', 'Join', 'Group', 'Pivot', 'Reshape', 'By time', 'Sort', 'Several as one'];
-
-/** A step of a kind on a table, `{ title, body, others }`: others are more variables the function is given. `keys` are session.js's. */
-export function verbStep(kind, item, items, keys) {
-    const c = columnsFor(item.table), [few, few2] = c.few, [num, num2] = c.numbers, [date] = c.dates, any = c.all[0], p = c.profile, agg = num ? `{ rows: 'count()', ${keyText(num)}: ${ex(`sum(${name(num)})`)} }` : `{ rows: 'count()' }`;
-    switch (kind) {
-        case 'Filter': return { title: `${item.name}, some`, body: `t.filter(${ex(few ? `${name(few)} == ${inside(p[few].top[0].value)}` : num ? `${name(num)} > ${Number(p[num].median.toPrecision(3))}` : `${name(any)} is not null`)})` };
-        case 'Derive': return { title: `${item.name}, with more`, body: `t.derive({ ${num && num2 ? `ratio: ${ex(`${name(num)} / ${name(num2)}`)}` : date ? `year: ${ex(`year(${name(date)})`)}` : num ? `share: ${ex(`${name(num)} / 100`)}` : `length: ${ex(`length(text(${name(any)}))`)}`} })` };
-        case 'Join': {
-            const k = keys.find((x) => x.from.name === rootOf(item).name && c.all.includes(x.from.column)) || null, other = k ? items.find((i) => i.name === k.to.name) : items.find((i) => i !== item && i.kind === 'source') || items.find((i) => i !== item);
-            if (!other || !other.variable) return null;
-            const cast = k && k.cast ? '.cast({ ' + keyText(k.from.column) + ": 'string' })" : '', cast2 = k && k.cast ? `.cast({ ${keyText(k.to.column)}: 'string' })` : '';
-            const left = k ? k.from.column : c.all.find((n) => other.table.columns.has(n)), right = k ? k.to.column : left;
-            if (left === undefined) return null;
-            const on = left === right ? quote(left) : `{ ${keyText(left)}: ${quote(right)} }`;
-            return { title: `${item.name} with ${other.name}`, others: [other.variable], body: `t${cast}.join(${onceEach(other.table, right, cast2)}, { on: ${on}, how: 'left', validate: 'many-to-one' })` };
-        }
-        case 'Group': return { title: `${item.name} by ${few || any}`, body: `t.groupBy(${quote(few || any)}).agg(${agg})${num ? `.sort(${quote(`${name(num)} desc`)})` : ''}` };
-        case 'Pivot': return few && few2 && num ? { title: `${item.name}, ${few2} by ${few}`, body: `t.pivot({ index: ${quote(few2)}, columns: ${quote(few)}, values: ${quote(num)}, agg: 'sum', fill: 0 })` } : null;
-        case 'Reshape': { const like = alike(c.numbers); return like.length > 1 ? { title: `${item.name}, one value a row`, body: `t.unpivot({ columns: [${like.map(quote).join(', ')}], names: 'name', values: 'value' })` } : null; }
-        case 'By time': return date ? { title: `${item.name} by month`, body: `t.resample({ time: ${quote(date)}, every: '1mo', agg: ${agg}, fill: 0 })` } : null;
-        case 'Sort': return { title: `${item.name} in order`, body: `t.sort(${quote(num ? `${name(num)} desc` : name(any))})` };
-        case 'Several as one': { const other = items.find((i) => i !== item && i.variable && i.table.names.filter((k) => c.all.includes(k)).length >= c.all.length * 0.6); return other ? { title: `${item.name} and ${other.name}`, others: [other.variable], body: 't.concat(o)' } : null; }
-        default: return null;
-    }
+/** A join along a key (session.js's), `{ title, body, others }`; null when its table has no name in the program. */
+export function joinStep(item, items, k) {
+    const other = items.find((i) => i.name === k.to.name), left = k.from.column, right = k.to.column;
+    if (!other || !other.variable) return null;
+    const cast = k.cast ? `.cast({ ${keyText(left)}: 'string' })` : '', cast2 = k.cast ? `.cast({ ${keyText(right)}: 'string' })` : '', on = left === right ? quote(left) : `{ ${keyText(left)}: ${quote(right)} }`;
+    return { title: `With ${other.name}`, others: [other.variable], body: `t${cast}.join(${onceEach(other.table, right, cast2)}, { on: ${on}, how: 'left', validate: 'many-to-one' })` };
 }
 /** The other table of a join, `o`, with each key once: as it is, the first of each where few are repeated, else summed up by the key. */
-function onceEach(table, key, cast) {
+export function onceEach(table, key, cast) {
     const k = keyOf(table.columns.get(key));
     if (k && k.unique) return `o${cast}`;
     if (k && k.values.size >= k.there * 0.95) return `o${cast}.distinct(${quote(key)})`;
@@ -118,9 +99,9 @@ function onceEach(table, key, cast) {
     return `o${cast}.groupBy(${quote(name(key))}).agg({ rows: 'count()'${num ? `, ${keyText(num)}: ${ex(`sum(${name(num)})`)}` : ''} })`;
 }
 /** The source a step's rows come from. */
-const rootOf = (i) => { while (i.inputs.length) [i] = i.inputs; return i; };
+export const rootOf = (i) => { while (i.inputs.length) [i] = i.inputs; return i; };
 /** Number columns that are one measurement spread over several: jan feb mar, y2020 y2021, q1 q2. */
-function alike(names) {
+export function alike(names) {
     const stems = new Map(), months = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$/i;
     for (const k of names) { const s = months.test(k) ? 'month' : /\d/.test(k) ? k.replace(/\d+/g, '#') : null; if (s) stems.set(s, [...(stems.get(s) || []), k]); }
     return [...stems.values()].sort((a, b) => b.length - a.length)[0] || names;
@@ -145,7 +126,7 @@ export function gridStep(grid, item) {
     }
     if (tests.length) parts.push(`.filter(${tests.map(ex).join(', ')})`);
     if (grid.sorts.length) parts.push(`.sort(${grid.sorts.map((s) => quote(`${name(s.key)}${s.desc ? ' desc' : ''}`)).join(', ')})`);
-    return parts.length ? { title: `${item.name}, ${tests.length ? 'chosen' : 'sorted'}`, body: `t${parts.join('')}` } : null;
+    return parts.length ? { title: tests.length ? 'Chosen rows' : `Sorted by ${grid.sorts[0].key}`, body: `t${parts.join('')}` } : null;
 }
 
 // --- figures and questions ----------------------------------------------------------------------------------------------------------------
@@ -168,14 +149,14 @@ export function figureOf(item, columns) {
 export function questionOf(kind, item, columns) {
     const { table } = item, p = profileOf(table).columns;
     if (kind === 'together') return { kind: 'related', title: `What goes together in ${item.name}`, call: '' };
-    if (kind === 'related') return columns.length ? { kind: 'related', title: `What goes with ${columns[0]}`, call: `, ${quote(columns[0])}` } : { why: 'Choose a column first' };
-    if (columns.length < 2) return { why: 'Choose two columns first: what to compare, and what parts it into groups' };
+    if (kind === 'related') return columns.length ? { kind: 'related', title: `What goes with ${columns[0]}`, call: `, ${quote(columns[0])}` } : { why: 'Select a column first' };
+    if (columns.length < 2) return { why: 'Select two columns: a number, and what to compare it by' };
     const nums = columns.filter((k) => isNumber(table.columns.get(k))), words = columns.filter((k) => ['string', 'bool'].includes(p[k].type));
-    if (nums.length + words.length < columns.length) return { why: 'Dates are not compared: make a number or a group of them in a step, such as year(day)' };
+    if (nums.length + words.length < columns.length) return { why: 'Dates cannot be compared; add a column such as year(day) first' };
     // A number of few values parts rows as a kind does.
     const [y] = nums.length ? [...nums].sort((a, b) => (p[a].distinct <= 5) - (p[b].distinct <= 5)) : words, others = columns.filter((k) => k !== y), formula = `${name(y)} ~ ${others.map(name).join(' + ')}`;
     if (others.length === 1 && (words.includes(others[0]) || p[others[0]].distinct <= 5)) return { kind: 'compare', title: `${y} by ${others[0]}`, call: `, ${ex(formula)}` };
-    return nums.length ? { kind: 'model', title: `${y} by ${others.join(' and ')}`, call: `, ${ex(formula)}` } : { why: 'Of more than two columns one has to be a number' };
+    return nums.length ? { kind: 'model', title: `${y} by ${others.join(' and ')}`, call: `, ${ex(formula)}` } : { why: 'One of the columns has to hold numbers' };
 }
 export const questionText = (q, variable, title = q.title) => `data.${q.kind}(${quote(title)}, ${variable}${q.call});`;
 
