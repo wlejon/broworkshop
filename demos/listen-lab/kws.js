@@ -58,6 +58,12 @@ export function stopStreamKws(st) {
 }
 
 export function updateListenButton() {
+    D.listen.classList.toggle('primary', !app.started);
+    if (!app.started) {
+        D.listen.textContent = 'Start listening';
+        D.listen.disabled = false;
+        return;
+    }
     const on = !!(app.active && app.active.kwsListening);
     D.listen.textContent = on ? 'Stop' : 'Listen';
     D.listen.classList.toggle('active', on);
@@ -114,7 +120,7 @@ function rebuildTemplateRows(st, p) {
         tmplRows[t.name] = { root, fill, meta };
         st.lastCompletions[t.name] = t.completions;
     }
-    D.listen.disabled = !app.kwsReady || p.templates.length === 0;
+    updateListenButton();
 }
 
 /** Progress bars + the arm moment, from the active stream's kws.progress(). */

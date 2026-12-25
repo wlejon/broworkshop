@@ -25,7 +25,7 @@ import { cur, PH_CONF, decodedOver, focusRegion } from "/app/ring.js";
 import { selectEvent, closeDetail, playFrac, updatePlayback } from "/app/detail.js";
 import { drawStream, spanLabel, bindTimelineInput, scratchToGesture, renderScratchBar, clearScratch, scratchSpan } from "/app/timeline.js";
 import { renderSensors, emitTier0Events } from "/app/sensors.js";
-import { updateTemplateRows, withMutableSpotter, startStreamKws, stopStreamKws, enrollPhrase } from "/app/kws.js";
+import { updateListenButton, updateTemplateRows, withMutableSpotter, startStreamKws, stopStreamKws, enrollPhrase } from "/app/kws.js";
 import { enrollGesture, buildEditor, gainedSlice, clipStore, gestRows, toggleRecord } from "/app/gestures.js";
 import {
     Transcribe, commitHooks, partialHooks, transcribeTick, txLoad, txSetStatus, renderActivePartial,
@@ -99,7 +99,7 @@ function renderActive() {
 }
 
 function tick() {
-    bootTranscript();
+    if (app.started) bootTranscript();
     for (const st of app.streams) updateStream(st);
     renderActive();
     requestAnimationFrame(tick);
@@ -111,6 +111,7 @@ D.enroll.addEventListener('click', enrollPhrase);
 D.phrase.addEventListener('keydown', (e) => { if (e.key === 'Enter') enrollPhrase(); });
 D.record.addEventListener('click', toggleRecord);
 D.listen.addEventListener('click', () => {
+    if (!app.started) { begin(); return; }
     const st = app.active;
     if (st.kwsListening) stopStreamKws(st); else startStreamKws(st);
 });
@@ -138,15 +139,22 @@ const micSt = makeStream(makeSource('mic-default'), { id: 0, kind: 'mic', label:
 app.streams = [micSt];
 bindActive(micSt);
 
-bro.sense.start({});
-fusionRow(micSt, 'info', 'tier-0 sensors live (level / voice / onset / tonality)');
+/** Opens the microphone and all that listens to it. */
+function begin() {
+    try { bro.sense.start({}); }
+    catch { status('The microphone may not be used. Preferences, Privacy changes that.', true); return; }
+    app.started = true;
+    updateListenButton();
+    fusionRow(micSt, 'info', 'tier-0 sensors live (level / voice / onset / tonality)');
+    // Retain ~10 min of the mic's raw stream so a matched region replays from the
+    // detail panel. Added streams retain 60 s (see addStream).
+    bro.listen.retain(600);
+    fusionRow(micSt, 'info', 'stream retention on — ' + (bro.listen.info().seconds / 60).toFixed(0) + ' min of raw audio kept');
+    D.enroll.disabled = D.record.disabled = false;
+    bootKws();
+}
 
-// Retain ~10 min of the mic's raw stream so a matched region replays from the
-// detail panel. Added streams retain 60 s (see addStream).
-bro.listen.retain(600);
-fusionRow(micSt, 'info', 'stream retention on — ' + (bro.listen.info().seconds / 60).toFixed(0) + ' min of raw audio kept');
-
-(function bootKws() {
+function bootKws() {
     const weights = findWeights(PHONEME_NET);
     const off = (msg) => {
         status(msg, true);
@@ -164,7 +172,11 @@ fusionRow(micSt, 'info', 'stream retention on — ' + (bro.listen.info().seconds
     });
     fusionRow(micSt, 'info', 'tier-2 spotter live on the shared host (template "hello there")');
     status('listening — speak, click, whistle; add a stream to watch another source');
-})();
+}
+
+// Until it may use the microphone it opens it when asked to, so that the question comes with its reason.
+D.enroll.disabled = D.record.disabled = true;
+if (bro.app.permissions.undecided.includes('mic')) { updateListenButton(); status(''); } else begin();
 
 requestAnimationFrame(tick);
 
