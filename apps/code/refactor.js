@@ -98,9 +98,9 @@ export async function projectFor(app, file) {
 }
 
 /** A plan of another name for what stands at an offset: in JavaScript the language service makes it, which knows members too. */
-export async function planRename(app, file, { at, to }, project = null) {
+export async function planRename(app, file, { at, to }) {
     const own = /\.[cm]?js$/i.test(file) ? await app.servers.renamePlan(file, at, to) : null;
-    return own || renameIn(project || await projectFor(app, file), file, { at, to });
+    return own || renameIn(await projectFor(app, file), file, { at, to });
 }
 
 const SCRIPT = /^(?:javascript|typescript)$/, NATIVE = /^(?:c|cpp)$/, OTHER = /^(?:python|go)$/, TIDY = /^(?:c|cpp|python|go)$/, ANY = /^(?:javascript|typescript|c|cpp|python|go)$/;
@@ -136,7 +136,8 @@ export class Refactorings {
         const place = this.here(only);
         if (!place) return;
         try {
-            const project = await projectFor(this.app, place.file), plan = await make(place, project);
+            // The names of the whole folder may take a while: who asks something first need not wait for them.
+            const project = make.length > 1 ? await projectFor(this.app, place.file) : null, plan = await make(place, project);
             if (plan) await this.propose(plan);
         } catch (e) { this.app.note(e.message, 'error'); }
     }
@@ -204,9 +205,9 @@ export class Refactorings {
     }
 
     rename() {
-        return this.run(async ({ file, at, word }, project) => {
+        return this.run(async ({ file, at, word }) => {
             const to = word && await this.app.palette.ask(`Rename ${word} to`, word);
-            return to && to !== word ? planRename(this.app, file, { at, to }, project) : null;
+            return to && to !== word ? planRename(this.app, file, { at, to }) : null;
         }, ANY);
     }
 
