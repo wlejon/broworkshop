@@ -13,7 +13,10 @@ With the garden open, it is the plot and what can be put in it.
 `the study 12 m2`, `open the kitchen to the living room`, `a door between the hall and the study`,
 `a wider window in the kitchen`, `divide the living room`, `make the house 1 m longer`, `hip roof`, `garden to the west`,
 `more insulation`, `mend it`. Questions are answered: `what does it cost?`, `how big is the kitchen?`, `what is wrong?`.
-These are fixed forms (`words.js`): what fits none is refused.
+These are fixed forms (`words.js`): what fits none is refused. Beside them it takes what one wishes first (`wishes.js`): `a 3 bedroom house`,
+`add a garage` (built onto a house of one storey; for others new plans are offered, and `yes` takes them), `make it bigger`,
+`more light in the kitchen`, `the study 3 by 4 m`, `how many bedrooms are there?`. "It" is the room spoken of last, feet are turned
+into metres, and for what a house has none of here, a cellar or a pool, it says so.
 
 **On the plan**, in the middle. Walls are dragged across themselves, an outer one on all floors; doors and windows
 along their wall; furniture within its room, close to a wall against it. A thing stops where the next step would

@@ -3,6 +3,8 @@
 
 import { askGarden, between, carve, compassName, furnish, GARDEN_EXAMPLES, resize, sayGarden, stepsFor, sunHours, thicknessOf, uValue, USES } from '/lib/building/index.js';
 import { chords } from '/lib/building/plane.js';
+import { Lost } from '/lib/kit/plainly.js';
+import { cannot, counted, NEW, readied, wishes } from './wishes.js';
 
 /** What can be said, for the field and for those who were not understood. */
 export const EXAMPLES = {
@@ -55,14 +57,7 @@ const FORMS = [
         return { wall: e.wall.id, by: metres(n, u) * sign * (e.outside > 0 ? 1 : -1), said: `the house is ${f2(metres(n, u))} m ${how}` };
     }],
     [`(?:call|name) (?:the house |it )["“]?(.+?)["”]?`, (b, [, name]) => { b.name = name; return `the house is called ${name}`; }],
-    [`(?:open|join) (?:up )?(?:the )?(.+?) (?:to|with|and) (?:the )?(.+)`, (b, [, p, q]) => {
-        const x = roomOf(b, p), y = roomOf(b, q), e = edgeOf(b, x, y), had = e.wall.openings.filter((o) => o.at > e.s0 && o.at < e.s1);
-        const clear = e.length - 2 * e.half - 0.35, width = Math.min(2.6, Math.floor(clear * 10) / 10);
-        if (width < 0.9) throw error(`Only ${f2(e.length)} m of wall lies between them`);
-        for (const o of had) b.remove(o.id);
-        b.open(e.wall.id, { kind: 'opening', at: (e.s0 + e.s1) / 2, width });
-        return `the ${x.name} opens to the ${y.name}, ${f1(width)} m wide`;
-    }],
+    [`(?:open|join) (?:up )?(?:the )?(.+?) (?:to|with|and) (?:the )?(.+)`, (b, [, p, q]) => opened(b, roomOf(b, p), roomOf(b, q))],
     [`(?:take out|remove|no|knock down) (?:the )?wall between (?:the )?(.+?) and (?:the )?(.+)`, (b, [, p, q]) => {
         const x = roomOf(b, p), y = roomOf(b, q), edges = x.storey === y.storey ? between(b, x, y) : [];
         if (!edges.length) throw error(`The ${x.name} and the ${y.name} do not touch`);
@@ -148,35 +143,48 @@ function named(b, name, id) { const taken = new Set(b.rooms.filter((r) => r.id !
 function sized(b, name, to) { const r = roomOf(b, name), area = to(r); if (!(area >= 1)) throw error('A room has at least 1 m²'); const { building, area: now, stopped } = resize(b, r.id, area); return { building, said: `the ${r.name.toLowerCase()} is ${now > r.area ? 'larger' : 'smaller'}${stopped ? `, and goes no further: ${stopped}` : ''}` }; }
 function doorsBetween(b, p, q) { const x = roomOf(b, p), y = roomOf(b, q), list = x.openings.filter((o) => o.way && (o.left?.id === y.id || o.right?.id === y.id)); if (!list.length) throw error(`There is no door between the ${x.name} and the ${y.name}`); return [x, y, list]; }
 
-const NEW = /^(?:(?:design|draw|plan|i want|i would like|we want|we need|new)(?: me| us)? )?(?:(?:a|an|the|small|large|new|one-storey|two-storey) )*(?:house|bungalow|home|cottage|flat|apartment|cabin|family house)\b(?! (?:longer|wider|deeper|office|\d+(?:[.,]\d+)? ?(?:m|cm|metres?) (?:longer|wider|deeper|shorter|narrower)))/i;
+/** Opens two rooms to each other. */
+function opened(b, x, y) {
+    const e = edgeOf(b, x, y), had = e.wall.openings.filter((o) => o.at > e.s0 && o.at < e.s1), width = Math.min(2.6, Math.floor((e.length - 2 * e.half - 0.35) * 10) / 10);
+    if (width < 0.9) throw error(`Only ${f2(e.length)} m of wall lies between them`);
+    if (had.some((o) => o.kind === 'opening' && o.width >= width - 0.05)) throw error(`The ${x.name} and the ${y.name} are open to each other already`);
+    for (const o of had) b.remove(o.id);
+    b.open(e.wall.id, { kind: 'opening', at: (e.s0 + e.s1) / 2, width });
+    return `the ${x.name} opens to the ${y.name}, ${f1(width)} m wide`;
+}
+const WISHES = wishes({ roomOf, useOf, glassOf, outerOf, freeOn, doorBetween, named, sized, opened });
+/** "It" is the room that was spoken of last where a room is meant, else the house. */
+const pointed = (text, topic) => (/^(?:make |turn )?it (?:(?:a (?:bit|little) |much )?(?:bigger|larger|smaller|brighter|lighter|roomier)\b|(?:is )?\d)/i.test(text) || /\b(?:windows?|doors?|light|wall)\b.* (?:to|in|into|for|from|of) it\b/i.test(text) || /^how (?:big|large) is it\b/i.test(text) ? text.replace(/\bit\b/i, topic ? `the ${topic}` : 'the house') : text);
 
 /**
  * What a sentence asks for: { kind: 'design', brief }, { kind: 'more' }, { kind: 'undo' | 'redo' | 'mend' },
  * { kind: 'people', people?, wheelchair? }, { kind: 'ask' } or { kind: 'change', act }, where act(copy, options) gives
  * { building, said } or { wall, by, said } for a wall to be pulled. Throws an Error that says what was not understood.
  */
-export function understand(sentence, building) {
-    const text = String(sentence).trim().replace(/\s+/g, ' ').replace(/^please /i, ''), bare = text.replace(/[.!]+$/, '');
+export function understand(sentence, building, topic = '') {
+    const text = pointed(readied(String(sentence).trim().replace(/\s+/g, ' ')), topic), bare = text.replace(/[.!]+$/, '');
     if (!bare) throw error('Nothing was said');
     if (/^undo$|^(?:go )?back$/i.test(bare)) return { kind: 'undo' };
     if (/^redo$/i.test(bare)) return { kind: 'redo' };
-    if (/\?$/.test(text) || /^(?:how|what|which|where|is|are|does|do|why|describe)\b/i.test(bare)) return { kind: 'ask' };
+    if (/\?$/.test(text) || /^(?:how|what|which|where|is|are|does|do|why|describe)\b/i.test(bare)) return { kind: 'ask', question: text };
     if (NEW.test(bare) && !/ roof(?: of .*)?$/i.test(bare.split(',')[0])) return { kind: 'design', brief: bare };
-    if (!building) throw error(`There is no house yet. Try "${EXAMPLES.none[1]}"`);
-    if (/^(?:another|other|more|new) (?:plans?|ones?|designs?)$|^another$|^try again$/i.test(bare)) return { kind: 'more' };
+    if (!building) throw new Lost(sentence, 'There is no house yet; begin with one, as in “a 3 bedroom house” or “a bungalow for two”');
+    if (/^(?:show (?:me )?)?(?:another|other|more|new|different) (?:plans?|ones?|designs?|houses?)$|^something else$|^another$|^try again$/i.test(bare)) return { kind: 'more' };
     if (/^(?:mend|fix|repair)(?: (?:it|this|that|all|everything|what is wrong|the (?:faults?|findings?)))?$/i.test(bare)) return { kind: 'mend' };
     const m = /^(?:it is |there are |we are |for )(\d+|one|two|three|four|five|six|seven|eight)(?: (?:people|persons|of us))?$/i.exec(bare);
     if (m) return { kind: 'people', people: Number(m[1]) || ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'].indexOf(m[1].toLowerCase()) + 1 };
     if (/^(?:for a |with a |in a )?wheelchair(?: accessible)?$/i.test(bare)) return { kind: 'people', wheelchair: true };
     if (/^(?:no|without a?) ?wheelchair$/i.test(bare)) return { kind: 'people', wheelchair: false };
     return { kind: 'change', act: (copy, options) => {
+        const never = cannot(bare, copy);
+        if (never) throw error(never);
         const garden = sayGarden(copy, bare);
         if (garden) return { building: copy, said: garden };
-        for (const [form, act] of FORMS) {
+        for (const [form, act] of [...WISHES, ...FORMS]) {
             const found = form.exec(bare), done = found && act(copy, found, options);
             if (done) return typeof done === 'string' ? { building: copy, said: done } : { building: copy, ...done };
         }
-        throw error(`Not understood. What can be said: ${EXAMPLES.change.slice(0, 8).map((e) => `"${e}"`).join(', ')}`);
+        throw new Lost(sentence, 'Say what is to be changed, as in “make the kitchen bigger”, “add a garage” or “hip roof”');
     } };
 }
 
@@ -186,7 +194,9 @@ const money = (v) => `${(Math.round(v / 1000) * 1000).toLocaleString('en-US')} E
 /** The answer to a question about a house. `state` has building, checked and cost. */
 export function answer(question, { building, checked, cost }) {
     const q = question.toLowerCase().replace(/[?.!]+$/, '').trim();
-    if (!building) return 'There is no house yet.';
+    if (!building) throw new Lost(question, 'There is no house yet to ask about; begin with one, as in “a 3 bedroom house”');
+    const whole = counted(building, q);
+    if (whole) return whole;
     const garden = askGarden(building, question);
     if (garden) return garden;
     if (/cost|price|expensive|euro|money/.test(q)) { const top = cost.rows.slice().sort((a, b) => b.amount - a.amount).slice(0, 4); return `About ${money(cost.total)}, ${Math.round(cost.perArea).toLocaleString('en-US')} EUR a square metre of rooms, without the land and tax. Most of it: ${listed(top.map((r) => `${r.part} ${money(r.amount)}`))}. The prices are rounded guesses.`; }
@@ -196,9 +206,11 @@ export function answer(question, { building, checked, cost }) {
     if (/\bsun\b|sunny|light/.test(q)) { const list = sunHours(building, '2026-03-21').filter((r) => (room ? r.id === room.id : r.hours > 0)); return `On 21 March, under a clear sky: ${list.map((r) => `${r.room} ${f1(r.hours)} h${r.hours ? ` (${r.from.toFixed(0)} to ${r.to.toFixed(0)})` : ''}`).join(', ') || 'none'}.`; }
     if (room) return aboutRoom(building, room);
     if (/window/.test(q)) return `${building.rooms.reduce((n, r) => n + glassOf(r).length, 0)} windows: ${building.rooms.filter((r) => glassOf(r).length).map((r) => `${r.name} ${glassOf(r).map((o) => `${f2(o.width)} m`).join(' and ')}`).join(', ')}.`;
-    if (/big|large|area|size|m2/.test(q)) return `${f1(building.area)} m² of rooms, ${f1(building.gross)} m² over all floors: ${building.rooms.map((r) => `${r.name} ${f1(r.area)}`).join(', ')}.`;
-    if (/how|what|describe|rooms?/.test(q)) return building.describe();
-    throw error(`No answer to that. What can be asked: ${EXAMPLES.ask.map((e) => `"${e}"`).join(', ')}`);
+    const other = /^(?:how (?:big|large|wide|long|high) is|where is|what is|is there) (?:the |an? |my )?(.+)$/.exec(q);
+    if (other && !/^(?:it|this|that|house|home|flat|bungalow|area|size|whole|total|living area|floor (?:area|space)|there)\b/.test(other[1])) throw new Lost(question, `There is no room of that name; there are ${listed(building.rooms.filter((r) => r.name).map((r) => r.name))}`);
+    if (/big|large|area|size|m2|square/.test(q)) return `${f1(building.area)} m² of rooms, ${f1(building.gross)} m² over all floors: ${building.rooms.map((r) => `${r.name} ${f1(r.area)}`).join(', ')}.`;
+    if (/^describe|\brooms?\b|^what (?:is|does|do|have) (?:it|this|that|there|i|we)\b|look like|tell me about/.test(q)) return building.describe();
+    throw new Lost(question, 'Ask what it costs, how big a room is, where the sun shines in, or what is wrong');
 }
 function aboutRoom(b, r) {
     const doors = r.openings.filter((o) => o.way).map((o) => { const other = o.left === r ? o.right : o.left; return other ? other.name : 'outside'; }), glass = glassOf(r);

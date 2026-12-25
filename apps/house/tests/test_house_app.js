@@ -53,7 +53,7 @@ await test('a sentence makes a room larger; undo and redo go through it', () => 
     check(now() > area + 0.3, `${area} to ${now()}`); check(text('#status').includes('is larger') && text('#status').split(`${room.name} ${area.toFixed(1)} → `).length === 2, text('#status'));
     clickOn('#undo'); near(now(), area, 1e-6); clickOn('#redo'); check(now() > area, 'done again'); clickOn('#undo');
 });
-await test('what is not understood changes nothing', () => refused('paint it with stars', /not understood/));
+await test('what is not understood changes nothing', () => { refused('dance with stars', /Not understood/); refused('paint it with stars', /Colours are not chosen/); });
 await test('a wall is dragged, its rooms follow, and it stops at a rule', () => {
     const before = desk.building, base = wrongs(before), e = inner().find((k) => bare(k) && pullWall(before, k.wall.id).to(0.3).by > 0.2), from = bare(e);
     drag(from, from.map((v, i) => v + e.normal[i] * 0.3));
@@ -95,6 +95,16 @@ await test('three plans come from a sentence, and one is chosen', () => {
     tell('a bungalow for a couple, 80 m2, garden to the west');
     check(document.querySelectorAll('.cards button').length >= 2, 'plans to choose from'); const first = desk.building; frames(30); shot('plans');
     clickOn('.cards button:nth-child(2)'); frames(3); check(desk.building !== first, 'the second one'); eq(desk.options.people, 2);
+});
+await test('said without knowing how: a 3 bedroom house, add a garage, make it bigger', () => {
+    const of = (use) => desk.building.rooms.filter((r) => r.use === use), size = (name) => desk.building.rooms.find((r) => r.name === name).area;
+    tell('can you design me a three-bedroom bungalow, 1300 square feet?'); eq([desk.building.storeys.length, of('bedroom').length + of('main bedroom').length], [1, 3]); near(desk.building.gross, 121, 25);
+    const windows = () => desk.building.rooms.reduce((n, r) => n + r.openings.filter((o) => o.glass).length, 0), had = windows(); tell('add a window to the bedroom'); check(windows() > had, 'a window more');
+    const kitchen = size('Kitchen'); tell('make the kichen bigger'); const next = size('Kitchen'); check(next > kitchen, 'the kitchen'); tell('make it bigger'); check(size('Kitchen') > next, '"it" is the kitchen');
+    tell('add a garage'); eq(of('garage').length, 1); check(of('garage')[0].openings.some((o) => o.kind === 'garage door'), 'with its door'); check(desk.building.storeys[0].furniture.some((f) => f.kind === 'car'), 'and a car');
+    const whole = desk.building.gross; tell('make the house bigger'); check(desk.building.gross > whole + 5, 'the house');
+    for (const [s, how] of [['add a pool', /no pools/], ['another floor', /new plan/], ['remove the kitchen', /would stay/], ['add a window', /which room/], ['how big is the attic?', /no room/]]) refused(s, how);
+    tell('a 3 bedroom house on two floors'); refused('add a garage', /yes/); tell('yes'); eq([of('garage').length, desk.building.storeys.length], [1, 2]);
 });
 await test('questions are answered', () => {
     check(/EUR/.test(house.ask('what does it cost?')), 'cost'); check(/m²/.test(house.ask('how big is the kitchen?')), 'size'); check(/kWh/.test(house.ask('how much does it take to heat?')), 'heat'); check(/21 March/.test(house.ask('where does the sun shine in?')), 'sun');

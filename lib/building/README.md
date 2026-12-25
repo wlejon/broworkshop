@@ -54,7 +54,8 @@ it can be.
 
 `await designAsync(brief, { signal })` finds the same plans in several Workers at once, without each option's `plan`.
 
-`furnish(building, { people, wheelchair })` furnishes any building anew.
+`furnish(building, { people, wheelchair })` furnishes any building anew. `extend(building, { use: 'garage' })` builds a room onto a house of
+one storey, where it shuts no door and takes no room its only window.
 
 ## Changing one by hand
 

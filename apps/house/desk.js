@@ -2,7 +2,11 @@
 // said, dragged or by an agent, comes through here: it is made on a copy, kept to the rules and can be undone.
 
 import { check, checkGarden, costOf, designAsync, Grounds, mend, mendAll, pullWall, refit } from '/lib/building/index.js';
-import { answer, understand } from './words.js';
+import { heard } from '/lib/kit/plainly.js';
+import { answer, EXAMPLES, understand } from './words.js';
+
+/** The words a spelling is mended by. */
+const KNOWN = [...EXAMPLES.none, ...EXAMPLES.change, ...EXAMPLES.garden, ...EXAMPLES.ask, 'bathroom garage pantry laundry utility toilet office dining window windows floors storeys square metres bedrooms couple family insulation brighter smaller larger wider remove timber brick'];
 
 /** A house at one time; what is wrong with it and what it costs is worked out when it is asked for. */
 class State {
@@ -116,18 +120,30 @@ export class Desk {
 
     /** Does what a sentence says. A Promise of the reply. */
     async say(sentence) {
-        const u = understand(sentence, this.building), told = ({ said, more }) => [`${said[0].toUpperCase()}${said.slice(1)}.`, ...more].join('\n');
+        const offer = this.offer;
+        this.offer = null;
+        if (offer && /^(?:yes|yes please|ok|okay|sure|do it|do that|go ahead)[.! ]*$/i.test(sentence.trim())) return this.heeds(offer);
+        try {
+            const before = this.building && this.building.rooms.map((r) => r.id), { got, took, text } = heard(sentence, (t) => this.heeds(t), { known: () => [...KNOWN, ...(this.building ? this.building.rooms.map((r) => r.name) : [])] }), reply = await got;
+            // The room that was named, or came to be, is "it" from now on.
+            const rooms = this.building ? this.building.rooms.filter((r) => r.name) : [], fresh = before && rooms.length === before.length + 1 && rooms.find((r) => !before.includes(r.id)), low = text.toLowerCase(), named = fresh || rooms.slice().sort((a, b) => b.name.length - a.name.length).find((r) => low.includes(r.name.toLowerCase()));
+            if (named) this.topic = named.name; else if (/\bhouse\b|\bcost|\broof\b/.test(low)) this.topic = '';
+            return took ? `${took} ${reply}` : reply;
+        } catch (e) { this.offer = e.offer || null; throw e; }
+    }
+    /** Does one sentence, politeness and spelling aside. */
+    heeds(sentence) {
+        const topic = this.building && this.building.rooms.some((r) => r.name === this.topic) ? this.topic : '', u = understand(sentence, this.building, topic), told = ({ said, more }) => [`${said[0].toUpperCase()}${said.slice(1)}.`, ...more].join('\n');
         switch (u.kind) {
             case 'undo': return this.step(-1) ? `Back to: ${this.now.said}.` : 'There is nothing to undo.';
             case 'redo': return this.step(1) ? `Again: ${this.now.said}.` : 'There is nothing to do again.';
-            case 'ask': return answer(sentence, this.now);
+            case 'ask': return answer(u.question, this.now);
             case 'mend': return told(this.mend());
             case 'people': { const options = { ...this.options, ...(u.people ? { people: u.people } : {}), ...(u.wheelchair !== undefined ? { wheelchair: u.wheelchair } : {}) }, b = this.building.clone(), more = this.furnished(b, options); return told({ said: `it is for ${options.people} people${options.wheelchair ? ', one in a wheelchair' : ''}`, more: [...this.take(b, `for ${options.people} people`, options), ...more] }); }
             case 'more': case 'design': {
                 const again = u.kind === 'more', brief = again ? this.plans && this.plans.given : u.brief;
                 if (!brief) throw new Error('Other plans are for a house that was asked for in words; say what it is to be');
-                const found = await this.design(brief, { seed: again ? this.seed + 1 : 1 });
-                return found ? [`${found.options.length} plans; this is ${found.options[0].building.name.split(', ').pop()}.`, ...found.notes].join('\n').replace(/\bm2\b/g, 'm²') : 'Given up.';
+                return this.design(brief, { seed: again ? this.seed + 1 : 1 }).then((found) => (found ? [`${found.options.length} plans; this is ${found.options[0].building.name.split(', ').pop()}.`, ...found.notes].join('\n').replace(/\bm2\b/g, 'm²') : 'Given up.'));
             }
             default: return told(this.change(u.act));
         }
