@@ -215,6 +215,9 @@ export class ProblemsPanel {
         app.on('problems', () => { clearTimeout(this.timer); this.timer = setTimeout(() => this.update(), 100); });
     }
 
+    /** Why nothing is found in this file, when what would look is not there. */
+    missing() { const s = this.app.servers.current; return s && s.state === 'missing' ? `Mistakes in this file are not looked for: that takes ${s.name}, which is not installed.` : ''; }
+
     update() {
         const files = this.app.servers.problems();
         this.counts = { error: 0, warning: 0 };
@@ -223,7 +226,7 @@ export class ProblemsPanel {
         if (!this.shown) return;
         this.rows = files.flatMap((f) => [{ path: f.path, count: f.list.length }, ...f.list.map((d) => ({ path: f.path, d }))]).slice(0, 2000);
         clear(this.el);
-        if (!this.rows.length) this.el.append(h('div.quiet', null, 'No problems found.'));
+        if (!this.rows.length) this.el.append(h('div.quiet', null, this.missing() || 'No problems found.'));
         this.el.append(...this.rows.map((r, i) => (r.d
             ? h('div.row', { dataset: { index: String(i) }, title: r.d.message, style: 'padding-left:20px' }, h('span.' + SEVERITY[r.d.severity || 1], null, '●'), h('span.name', null, r.d.message.split('\n')[0]), h('span.more', null, String(r.d.range.start.line + 1)))
             : h('div.row', { dataset: { index: String(i) }, title: r.path }, h('span.name', null, nameOf(r.path)), h('span.more', null, `${relative(this.app.root, path.dirname(r.path))} ${r.count}`)))));

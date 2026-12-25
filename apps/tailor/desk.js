@@ -58,7 +58,7 @@ export class Desk {
         const k = BLOCKS[block], needs = k.needs !== false, had = this.person && (block !== 'baby hat' || this.person.height < 100) ? this.person : null;
         const b = needs ? body(bodyFor(who, had) || had || (block === 'baby hat' ? { kind: 'child', height: 68 } : bodyFor({ size: 40 }))) : null, fabric = clothOf((look && look.cloth) || k.fabric, look || {});
         const g = tailor(block, b, { ...(options || {}), fabric, words: rest });
-        return this.take(g, `${/^[aeiou]/i.test(block) ? 'an' : 'a'} ${block}${b ? ` for ${b.name || { woman: 'a woman', man: 'a man', child: 'a child' }[b.kind]}` : ''}, ${metres(g)}`);
+        return this.take(g, `${block === 'trousers' ? '' : /^[aeiou]/i.test(block) ? 'an ' : 'a '}${block}${b ? ` for ${b.name || { woman: 'a woman', man: 'a man', child: 'a child' }[b.kind]}` : ''}, ${metres(g)}`);
     }
     /** Cloth, colour or print; what is not named stays, but a colour that only came with the cloth. */
     look({ cloth, color, print } = {}) {

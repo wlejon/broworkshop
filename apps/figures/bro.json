@@ -2,7 +2,7 @@
   "title": "Figures",
   "id": "figures",
   "name": "Figures",
-  "description": "Charts from a table: open or paste one, choose the kind and the columns, export a picture",
+  "description": "Charts from a table, saved as a picture or PDF",
   "singleInstance": true,
   "width": 1480,
   "height": 900,

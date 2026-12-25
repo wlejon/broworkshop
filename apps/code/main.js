@@ -9,7 +9,7 @@ import { diffView, findConflicts, mergeView, showConflicts } from '/lib/code/dif
 import { actions, keys } from './actions.js';
 import { agentOf } from './agent.js';
 import { Asks } from './asks.js';
-import { Buffers, keyOf, nameOf, path, relative, watchFolder } from './disk.js';
+import { Buffers, keyOf, nameOf, path, relative, slashes, watchFolder } from './disk.js';
 import { Debug } from './debug.js';
 import { DebugPanel } from './debugpanel.js';
 import { Formatter } from './format.js';
@@ -28,7 +28,7 @@ import { Terminals } from './terminals.js';
 import { Tree } from './tree.js';
 
 const SIDES = ['files', 'search', 'git', 'debug', 'references', 'refactor', 'scratch','outline', 'problems'];
-const el = Object.fromEntries(['side', 'sides', 'side-grip', ...SIDES, 'tabs', 'asks', 'notice', 'stage', 'editor', 'compare', 'review', 'welcome', 'recent', 'open-folder', 'open-file',
+const el = Object.fromEntries(['side', 'sides', 'side-grip', ...SIDES, 'tabs', 'asks', 'notice', 'stage', 'editor', 'compare', 'review', 'welcome', 'recent', 'welcome-title', 'open-folder', 'open-file', 'new-file', 'top', 'menu-button', 'folder-name', 'go-to', 'run', 'show-terminal',
     'term-grip', 'terminals', 'st-branch', 'st-problems', 'st-note', 'st-server', 'st-pos', 'st-indent', 'st-eol', 'st-lang'].map((id) => [id, $('#' + id)]));
 
 class App extends Emitter {
@@ -109,7 +109,10 @@ class App extends Emitter {
         rowKeys(el.review, '.row, .risk, .fn > div:first-child');
         rowKeys(el.recent, '#recent > div');
         rowKeys(el.tabs, '.tab', { role: 'tab', across: true });
-        for (const b of el.sides.children) b.addEventListener('click', () => this.showSide(b.dataset.side));
+        // The one that is shown already puts the side away.
+        for (const b of el.sides.children) b.addEventListener('click', () => (b.classList.contains('on') && !el.side.classList.contains('closed') ? this.toggleSide() : this.showSide(b.dataset.side)));
+        el['menu-button'].addEventListener('click', () => this.fileMenu());
+        for (const [button, command] of [['go-to', 'quickOpen'], ['run', 'runScratch'], ['show-terminal', 'toggleTerminal'], ['new-file', 'newFile']]) el[button].addEventListener('click', () => this.run(command));
         el['side-grip'].addEventListener('mousedown', (e) => {
             e.preventDefault();
             const x = e.clientX, wide = el.side.offsetWidth;
@@ -174,6 +177,14 @@ class App extends Emitter {
             if (files.length) { e.preventDefault(); this.openGiven(files); }
         });
         if (bro.app.addEventListener) bro.app.addEventListener('instance', (e) => this.openGiven(this.given(e.argv, e.cwd)));
+    }
+
+    fileMenu() {
+        const item = (name, id) => { const a = actions.find((x) => x.id === id); return [name, () => a.run(this), this.editor.keymap.keyOf(id)]; }, { left, bottom } = el['menu-button'].getBoundingClientRect(), { active } = this;
+        menu(left, bottom + 2, [item('New file', 'newFile'), item('Open a file…', 'openFile'), item('Open a folder…', 'openFolder'), null,
+            ...(active ? [item('Save', 'save'), item('Save as…', 'saveAs'), item('Save all', 'saveAll'), null] : []),
+            item('Search in files', 'showSearch'), item('Replace in files', 'replaceInFiles'), item('All commands', 'showCommands'), item('Settings', 'openSettings'),
+            ...(this.prefs.data.recent.some((r) => r !== this.root) ? [null, ...this.prefs.data.recent.filter((r) => r !== this.root).slice(0, 5).map((r) => [nameOf(r), () => this.openRoot(r)])] : [])]);
     }
 
     run(id) { const a = actions.find((x) => x.id === id); return a ? a.run(this) : this.editor.run(id); }
@@ -342,11 +353,15 @@ class App extends Emitter {
         this.prefs.set({ sideOpen: !el.side.classList.contains('closed') });
     }
 
-    welcome() { el.welcome.hidden = !!this.active || !!this.comparing; }
+    welcome() {
+        el.welcome.hidden = !!this.active || !!this.comparing;
+        el['folder-name'].textContent = el['welcome-title'].textContent = this.root ? nameOf(this.root) : 'Code';
+        el['open-folder'].hidden = !!this.root;
+    }
 
     drawRecent() {
         clear(el.recent);
-        el.recent.append(...this.prefs.data.recent.map((r) => h('div', { onclick: () => this.openRoot(r) }, r)));
+        el.recent.append(...this.prefs.data.recent.map((r) => h('div', { title: r, onclick: () => this.openRoot(r) }, nameOf(r), h('small', null, slashes(path.dirname(r))))));
     }
 
     /** Say something in the status bar for a while. */
@@ -363,7 +378,8 @@ class App extends Emitter {
         const { editor, active } = this, { error, warning } = this.problemsPanel.counts, s = this.servers.current;
         const set = (name, text) => { if (el[name].textContent !== text) el[name].textContent = text; };
         set('st-problems', error || warning ? `${error} errors, ${warning} warnings` : '');
-        set('st-server', !s ? '' : s.state === 'ready' ? s.name : `${s.name}: ${s.state}`);
+        el.run.hidden = !active || !/^(?:java|type)script$/.test(editor.language);
+        set('st-server', !s || s.state === 'missing' ? '' : s.state === 'ready' ? s.name : `${s.name}: ${s.state}`);
         el['st-server'].title = s ? `${s.why || ''}\nClick to restart the language servers` : '';
         if (!active) { for (const n of ['st-pos', 'st-indent', 'st-eol', 'st-lang']) set(n, ''); return; }
         const { line, col } = editor.doc.at(editor.main.head), chosen = editor.selections.reduce((n, x) => n + Math.abs(x.head - x.anchor), 0);

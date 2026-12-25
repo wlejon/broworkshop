@@ -24,7 +24,7 @@ export class GitPanel {
         this.files = h('div#git-files');
         this.head = h('div.head');
         this.log = h('div#git-log');
-        el.append(h('div.form', null, this.message, h('div.line', null, this.go, h('label', { title: 'Put what is staged into the last commit' }, this.amend, ' into the last one'))), this.count, this.files, this.head, this.log);
+        el.append(h('div.form', null, this.message, h('div.line', null, this.go, h('label', { title: 'Put what is staged into the last commit' }, this.amend, ' Change the last one'))), this.count, this.files, this.head, this.log);
         this.message.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); this.commit(); } });
         this.files.addEventListener('click', (e) => this.press(e));
         this.files.addEventListener('contextmenu', (e) => {
@@ -50,6 +50,9 @@ export class GitPanel {
         ].filter(([, list]) => list.length);
     }
 
+    /** What a commit takes when nothing was picked out for it: all that is changed. */
+    whole() { const { state } = this.app.git; return state && !state.doing && !this.amend.checked && !state.files.some((f) => f.conflict || f.index !== '.') ? state.files : []; }
+
     draw() {
         const { state, repo, why } = this.app.git;
         clear(this.files);
@@ -57,6 +60,8 @@ export class GitPanel {
         this.count.textContent = !this.app.root ? 'Open a folder to see its repository.' : !repo ? 'This folder is not in a git repository.' : why || (state && !state.files.length ? 'Nothing is changed.' : '');
         this.count.hidden = !this.count.textContent;
         this.go.disabled = !state;
+        this.go.textContent = this.whole().length ? 'Commit all' : 'Commit';
+        this.go.title = this.whole().length ? 'Commit all that is changed (Ctrl+Enter)' : 'Commit what is staged (Ctrl+Enter)';
         if (!state) { clear(this.head); clear(this.log); this.commits = []; this.at = ''; return; }
         for (const [name, list, kind] of this.lists()) {
             this.rows.push({ kind, list });
@@ -136,6 +141,7 @@ export class GitPanel {
 
     // To amend is to write a message again: the old one is there to begin with.
     async amending() {
+        this.draw();
         const { git } = this.app;
         if (!this.amend.checked || this.message.value.trim() || !git.repo) return;
         try { this.message.value = await git.repo.message(); } catch (e) { this.app.note(e.message, 'error'); this.amend.checked = false; }
@@ -149,7 +155,8 @@ export class GitPanel {
         const say = (text) => { app.note(text, 'warning'); return false; };
         if (!message) { this.message.focus(); return say('A commit needs a message'); }
         if (git.state.files.some((f) => f.conflict)) return say('There are conflicts to settle first');
-        if (!amend && !merging && !git.state.files.some((f) => f.index !== '.')) return say('Nothing is staged');
+        if (this.whole().length && !await this.stage(this.whole())) return false;
+        if (!amend && !merging && !git.state.files.some((f) => f.index !== '.')) return say('Nothing is changed');
         if (amend && !await agree(`Write the last commit again?${git.state.upstream && !git.state.ahead ? ` ${git.state.upstream} has it already: others may have it too.` : ''}`)) return false;
         this.busy = true;
         this.go.disabled = true;
@@ -205,7 +212,7 @@ export class GitPanel {
     drawLog() {
         clear(this.head);
         clear(this.log);
-        this.head.append(h('span', null, this.of ? `Commits of ${nameOf(this.of)}` : 'Commits'), this.of ? h('button.link', { onclick: () => this.showLog('') }, 'All') : null);
+        this.head.append(h('span', null, this.of ? `Commits of ${nameOf(this.of)}` : 'Commits'), ...(this.of ? [h('button.link', { onclick: () => this.showLog('') }, 'All')] : []));
         if (!this.commits.length) this.log.append(h('div.quiet', null, 'None yet.'));
         this.commits.forEach((c, i) => {
             const open = this.open.get(c.hash);

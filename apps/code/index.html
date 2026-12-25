@@ -6,19 +6,25 @@
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body>
+  <header id="top">
+    <button id="menu-button" aria-haspopup="menu" title="Open, save and settings"><b id="folder-name">Code</b> <span aria-hidden="true">▾</span></button>
+    <button id="go-to" title="Go to a file, a name or a command (Ctrl+P)">Go to a file <kbd>Ctrl+P</kbd></button>
+    <button id="run" title="Run this file and show its values (Alt+Enter)">▶ Run</button>
+    <button id="show-terminal" title="Show or hide the terminal (Ctrl+`)">Terminal</button>
+  </header>
   <div id="work">
+    <nav id="sides" role="tablist" aria-orientation="vertical">
+      <button data-side="files" role="tab" title="Files (Ctrl+Shift+E)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h5l2 2h7v9H3z"/></svg>Files</button>
+      <button data-side="search" role="tab" title="Search in files (Ctrl+Shift+F)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/></svg>Search</button>
+      <button data-side="git" role="tab" title="What is changed, and the commits (Ctrl+Shift+G)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6" cy="4.5" r="2"/><circle cx="6" cy="15.5" r="2"/><circle cx="14" cy="7.5" r="2"/><path d="M6 6.5v7M14 9.5c0 3-6 2-8 4"/></svg>Git</button>
+      <button data-side="debug" role="tab" title="Run step by step (Ctrl+Shift+D)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg>Debug</button>
+      <button data-side="outline" role="tab" title="Names in this file (Ctrl+Shift+O)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M7 10h10M7 15h10"/></svg>Outline</button>
+      <button data-side="problems" role="tab" title="Problems (Ctrl+Shift+M)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l7.5 13.5h-15zM10 8v4M10 14v.5"/></svg>Problems</button>
+      <button data-side="references" role="tab" title="Where a name is used (Shift+F12)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="1.5"/></svg>Uses</button>
+      <button data-side="refactor" role="tab" title="Refactor (Ctrl+Shift+R)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7h11l-3-3M16 13H5l3 3"/></svg>Refactor</button>
+      <button data-side="scratch" role="tab" title="Run a piece and see its values (Alt+Enter)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 6h10M5 10h6M5 14h8"/></svg>Values</button>
+    </nav>
     <aside id="side">
-      <nav id="sides" role="tablist">
-        <button data-side="files" role="tab" title="Files (Ctrl+Shift+E)">Files</button>
-        <button data-side="search" role="tab" title="Search in files (Ctrl+Shift+F)">Search</button>
-        <button data-side="git" role="tab" title="What is changed, and the commits (Ctrl+Shift+G)">Git</button>
-        <button data-side="debug" role="tab" title="Debugger (Ctrl+Shift+D)">Debug</button>
-        <button data-side="references" role="tab" title="Where a name is used (Shift+F12)">Uses</button>
-        <button data-side="refactor" role="tab" title="Refactor (Ctrl+Shift+R)">Refactor</button>
-        <button data-side="scratch" role="tab" title="Run a piece and see its values (Alt+Enter)">Scratch</button>
-        <button data-side="outline" role="tab" title="Names in this file (Ctrl+Shift+O)">Outline</button>
-        <button data-side="problems" role="tab" title="Problems (Ctrl+Shift+M)">Problems</button>
-      </nav>
       <section id="files" class="panel" role="tree" aria-label="Files" tabindex="0"></section>
       <section id="search" class="panel"></section>
       <section id="git" class="panel" aria-label="Git"></section>
@@ -39,9 +45,10 @@
         <div id="compare" hidden></div>
         <aside id="review" aria-label="Review" hidden></aside>
         <div id="welcome">
-          <h1>Code</h1>
+          <h1 id="welcome-title">Code</h1>
           <button id="open-folder">Open a folder</button>
           <button id="open-file">Open a file</button>
+          <button id="new-file">New file</button>
           <div id="recent"></div>
         </div>
       </div>

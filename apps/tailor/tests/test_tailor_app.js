@@ -10,11 +10,13 @@ import { bodyFor, understand } from '/app/words.js';
 
 const { desk, pattern, space } = globalThis.__tailor, { tailor } = globalThis;
 const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-tailor-'));
-const reply = () => text('#log > div:first-child'), options = () => desk.garment.plan.options;
+const reply = () => (document.querySelector('#found .reply') || document.querySelector('#status')).textContent, options = () => desk.garment.plan.options;
 const hung = (what = 'it hangs') => { waitFor(() => !desk.busy, what, 180000); check(!desk.trouble, desk.trouble); eq(desk.hung.garment === desk.garment, true, 'what hangs is what lies there'); frames(4); };
 /** Says a sentence as a person does. */
-function tell(s) { typeInto('#words', s); clickOn('#say button'); frames(2); check(reply().startsWith(s), reply()); return reply(); }
-function refused(s, how) { const before = desk.garment; tell(s); check(how.test(text('#log > div:first-child .bad')), text('#log > div:first-child')); check(desk.garment === before, 'it stays as it was'); }
+function tell(s) { typeInto('#words', s); press('Enter'); frames(2); return reply(); }
+function refused(s, how) { const before = desk.garment; tell(s); check(how.test(text('#status')), text('#status')); check(desk.garment === before, 'it stays as it was'); }
+/** Another garment, from the menu. */
+function choose(name) { clickOn('#new'); const row = [...document.querySelectorAll('#menu .row')].find((r) => r.firstChild.textContent.toLowerCase() === name.toLowerCase()); check(row, `${name} is in the list`); row.click(); frames(2); }
 function drag(grip, by, { drop = true } = {}) {
     const [x, y] = pattern.place(grip), k = pattern.lie.k, to = [x + by[0] * k, y - by[1] * k];
     mouseMove(x, y); frames(1); mouseDown(x, y); frames(1); mouseMove((x + to[0]) / 2, (y + to[1]) / 2); frames(1); mouseMove(...to); frames(1);
@@ -28,7 +30,13 @@ waitFor(() => desk.garment, 'the first garment', 30000);
 await test('it opens with a half-circle skirt, worn', () => {
     hung('the first garment hangs');
     eq([desk.garment.plan.block, options().shape, options().pockets, desk.garment.pattern.fabric.name], ['skirt', 'half circle', true, 'linen']); eq(desk.garment.body.given, { waist: 68, hip: 96 });
-    check(/\d m of linen, 140 cm wide/.test(text('#amount')), text('#amount')); check(covered('pattern') > 0.1, `${covered('pattern')}`); check(text('#found').length > 10, text('#found')); shot('first');
+    check(/\d m of linen, 140 cm wide/.test(text('#amount')), text('#amount')); check(covered('pattern') > 0.1, `${covered('pattern')}`); check(/Waist \+2 cm/.test(text('#found')), text('#found')); eq(document.querySelectorAll('#found .k-found').length, 0, 'nothing is wrong with it'); shot('first');
+});
+await test('what can be said can be chosen as well', () => {
+    const first = desk.garment, pick = (label, words) => { const s = document.querySelector(`#panel select[aria-label="${label}"]`); setValue(`#panel select[aria-label="${label}"]`, [...s.options].find((o) => o.textContent === words).value); };
+    pick('shape', 'Gathered'); eq(options().shape, 'gathered'); check(document.querySelector('#panel input[aria-label="fullness"]') && !document.querySelector('#panel input[aria-label="flare"]'), 'only what means something');
+    clickOn('#panel input[aria-label="pockets"]'); eq(options().pockets, false); pick('How it sits', 'Loose'); eq(desk.garment.plan.fit, 'loose'); pick('A size', 'Size 42'); eq(desk.garment.body.name, 'size 42');
+    for (let i = 0; i < 4; i++) clickOn('#undo'); check(desk.garment === first); hung();
 });
 await test('sentences are taken apart, or refused', () => {
     const of = (s, has) => { const { do: d, block, who, look, rest } = understand(s, has); return [d, block, who, look, rest]; };
@@ -85,7 +93,7 @@ await test('the point of a dart, and a pocket', () => {
 await test('measures by hand; one that is cleared is worked out again', () => {
     setValue('#measures input[aria-label="waist"]', 80); eq(desk.garment.body.waist, 80); eq(desk.garment.body.hip, 98); hung();
     setValue('#measures input[aria-label="height"]', 180); eq(desk.garment.body.height, 180); setValue('#measures input[aria-label="height"]', ''); check(desk.garment.body.from.height !== 'given'); eq(desk.person, desk.garment.body);
-    setValue('#measures input[aria-label="length"]', 50); eq(options().length, 50); hung(); shot('measures');
+    setValue('#garment input[aria-label="length"]', 50); eq(options().length, 50); hung(); shot('measures');
 });
 await test('cloth, print and colour: worn, laid, and the stripes matched', () => {
     tell('a striped shirt for a man, chest 102, neck 40, arm 66'); clickOn('#prints button[data-print="check"]'); frames(2); eq(desk.garment.pattern.fabric.repeat, [10, 10]);
@@ -100,15 +108,15 @@ await test('the steps in order, each with its drawing', () => {
 });
 await test('strain where it is tight, and what is refused', () => {
     tell('a close skirt for 74 / 98 in denim'); drag({ piece: 'front', edge: 'side' }, [-2.6, 0]); hung();
-    check(desk.garment.problems.some((s) => /hip/.test(s)), desk.garment.problems.join(' ')); check(!document.querySelector('#whole').hidden); setValue('#strain', true); frames(4); check(space.strain && !document.querySelector('#scale').hidden); shot('strain'); setValue('#strain', false);
+    check(desk.garment.problems.some((s) => /hip/.test(s)), desk.garment.problems.join(' ')); check(document.querySelector('#found .k-found'), 'and a row says so'); setValue('#strain', true); frames(4); check(space.strain && !document.querySelector('#scale').hidden); shot('strain'); setValue('#strain', false);
     refused('with a hood', /not understood/); refused('with long sleeves', /not something that a skirt has/); refused('zip of 900', /./);
 });
 await test('questions', () => {
     check(/m of denim/.test(tell('how much cloth does it take?'))); check(/Room:/.test(tell('where is it tight?'))); check(/sewing/.test(tell('how long does it take?'))); check(/To buy/.test(tell('what is there to buy?'))); check(/hip 98/.test(tell('what measures is it for?')));
 });
 await test('each of the list', () => {
-    for (const name of tailor.garments) { setValue('#samples', name); frames(2); eq(desk.garment.plan.block, name); hung(name); shot(name.toLowerCase().replace(/\W+/g, '-')); }
-    setValue('#samples', 'Summer dress'); hung(); eq(desk.garment.name, 'Summer dress'); shot('summer-dress');
+    for (const name of tailor.garments) { choose(name); eq(desk.garment.plan.block, name); hung(name); shot(name.toLowerCase().replace(/\W+/g, '-')); }
+    choose('Summer dress'); hung(); eq(desk.garment.name, 'Summer dress'); shot('summer-dress');
 });
 await test('files: the pattern in its true size, and the garment again', () => {
     tailor.say('a knee-length skirt for 74 / 98'); tailor.drag({ piece: 'front', edge: 'side' }, [1, 0]);

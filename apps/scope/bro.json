@@ -2,7 +2,7 @@
   "title": "Scope",
   "id": "scope",
   "name": "Scope",
-  "description": "Recordings and measurements seen in time, spectrum and spectrogram together, asked about in words, filtered by dragging a curve and heard, and control loops tuned by dragging their poles",
+  "description": "See what is in a sound or a measurement, and filter it",
   "width": 1480,
   "height": 920,
   "minWidth": 1100,
