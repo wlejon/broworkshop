@@ -3,7 +3,7 @@
 A circuit drawn by hand or said in words, which runs while it is changed, down to the board. It is `lib/circuit` with a page over it.
 Run it with `bro apps/circuit`.
 
-**The sheet.** Parts are dragged from the left onto it, *Plus* and *Ground* onto a pin or a wire; a click puts a part into a free place, and
+**The sheet.** Parts are dragged from the left onto it, and so are *Plus* and *Ground*: on a pin or a wire they join it, elsewhere they stay and wait for a wire. Pins that touch are joined; a click puts a part into a free place, and
 *All parts…* has the rest. A wire is drawn from a pin to another pin or to a wire. A click on a wire or a pin shows its voltage below as
 time goes on, another one hides it. The right button has what else can be done with a wire (join it to a supply, rename it, feed it, take
 the pin off) or a part. A sign is dragged to its place; R turns the picked one, M mirrors it, Delete takes it out. *Tidy up* has the page

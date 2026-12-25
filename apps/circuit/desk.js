@@ -113,19 +113,53 @@ export class Desk {
 
     /** The net at one end of a wire that is drawn: a pin { ref, pin } or a wire { net }. */
     netAt(end) { if (end.net) return end.net; const p = this.now.d.part(end.ref), [q] = p.find(end.pin); if (!q) p.net(end.pin); return p.nets.get(q.n) ?? null; }
-    /** Joins two pins, or a pin and a net. What they are on becomes one net. */
+    /** Joins two pins, or a pin and a net, by hand with the `link` of a wire or a sign to be led to. What they are on becomes one net. */
     join(a, b, { byHand = false } = {}) {
         const { d } = this.now, [na, nb] = [this.netAt(a), this.netAt(b)], volts = d.volts(), held = (n) => volts.has(n) || isGround(n);
-        if (na !== null && na === nb) throw error(`They are both on ${na} already`);
-        if (na && nb && held(na) && held(nb)) throw error(`That would short ${na} to ${nb}`);
+        const wired = (a.link || b.link) && [a, b].find((x) => x.ref && this.linkOf(x) !== (a.link || b.link));
+        if (na !== null && na === nb && !wired) throw error(`They are both on ${na} already`);
+        if (na && nb && na !== nb && held(na) && held(nb)) throw error(`That would short ${na} to ${nb}`);
         // The name of a supply stays, and one that somebody gave before one that was made up.
         const keep = na && nb ? (held(na) || (!held(nb) && !OWN.test(na)) ? na : nb) : na || nb || freshNet(d);
-        this.change((e) => { if (na && nb) rename(e, keep === na ? nb : na, keep); for (const end of [a, b]) if (end.ref) e.join(end.ref, { [e.part(end.ref).find(end.pin)[0].n]: keep }); }, `joined on ${keep}`, { ...(byHand ? this.placed() : {}), probes: this.now.probes.map((n) => (n === na || n === nb ? keep : n)).filter((n, i, l) => l.indexOf(n) === i) });
+        this.change((e) => { if (na && nb && na !== nb) rename(e, keep === na ? nb : na, keep); for (const end of [a, b]) if (end.ref) e.join(end.ref, { [e.part(end.ref).find(end.pin)[0].n]: keep }); }, `joined on ${keep}`, { ...(byHand ? this.led([a, b], keep, keep === na ? nb : na) : {}), probes: this.now.probes.map((n) => (n === na || n === nb ? keep : n)).filter((n, i, l) => l.indexOf(n) === i) });
         return keep;
+    }
+    /**
+     * What a sign touches after `fn` put it there is joined to it, with that in one step: `which` finds the sign. Two that
+     * are on nets already are left alone, as they may only stand close.
+     */
+    touching(fn, which) {
+        const from = this.at, out = fn(), { said } = this.now, ends = (s) => (s.unit.shape === 'flag' ? [{ at: [s.x, s.y], net: s.net, link: s.wire, bare: s.bare }] : s.sign.pins.map((p) => ({ at: [s.x + p.x, s.y + p.y], ref: s.part.ref, pin: p.n, net: s.nets.get(p.n) })));
+        for (let k = 0; k < 40; k++) {
+            const { signs } = this.drawing, own = signs.filter(which), there = signs.filter((s) => !own.includes(s) && (s.unit.shape !== 'flag' || s.free)).flatMap(ends);
+            const pair = own.flatMap(ends).flatMap((a) => there.filter((b) => a.at[0] === b.at[0] && a.at[1] === b.at[1] && (a.ref || b.ref) && ((a.ref && !a.net) || (b.ref && !b.net) || (a.net === b.net && (a.bare || b.bare)))).map((b) => [a, b]))[0];
+            if (!pair) break;
+            this.join(...pair, { byHand: true });
+        }
+        if (this.at > from + 1) { this.now.said = said; this.states.splice(from + 1, this.at - from - 1); this.at = from + 1; }
+        return out;
+    }
+    /** The wire that a pin is on, or null. */
+    linkOf({ ref, pin }) { const [q] = this.now.d.part(ref).find(pin); for (const s of this.drawing.signs) if (s.unit.shape !== 'flag' && s.part.ref === ref && s.nets.has(q.n)) return s.link(q.n); return null; }
+    /** The places with the ends of a new wire, and all that was on the net that is `gone`, led to the wire or the sign it was drawn to. */
+    led(ends, keep, gone) {
+        const link = ends.map((e) => e.link).find((l) => l && l.split(' ')[0] === keep);
+        return this.placed(link ? (p) => {
+            for (const s of this.drawing.signs) {
+                if (s.unit.shape === 'flag') continue;
+                for (const [n, net] of s.nets) if ((gone && gone !== keep && net === gone) || ends.some((e) => e.ref === s.part.ref && s.part.find(e.pin)[0].n === n)) { p.signs[s.name].links[n] = link; delete p.signs[s.name].named[n]; }
+            }
+        } : null);
     }
     /** Takes a pin off its net. */
     unjoin(ref, pin, { byHand = false } = {}) { const p = this.now.d.part(ref), [q] = p.find(pin), net = p.net(pin); if (!net) throw error(`${q.name} of ${ref} is joined to nothing`); this.change((d) => d.part(ref).nets.delete(q.n), `${ref} ${q.name} was taken off ${net}`, byHand ? this.placed() : {}); }
-    name(from, to) { const { d } = this.now; if (!d.nets().has(from)) throw error(`There is no net ${from}`); if (d.nets().has(to)) throw error(`There is a net ${to} already; join them with a wire`); if (!/^[^\s,=#]+$/.test(to)) throw error(`"${to}" is no name for a net`); const probes = this.now.probes.map((n) => (n === from ? to : n)); this.change((e) => rename(e, from, to), `${from} is called ${to}`, { probes }); }
+    name(from, to) { const { d } = this.now; if (!d.nets().has(from)) throw error(`There is no net ${from}`); if (d.nets().has(to)) throw error(`There is a net ${to} already; join them with a wire`); if (!/^[^\s,=#]+$/.test(to)) throw error(`"${to}" is no name for a net`); const probes = this.now.probes.map((n) => (n === from ? to : n)); this.change((e) => rename(e, from, to), `${from} is called ${to}`, { probes, ...this.signsNamed(from, to) }); }
+    /** The signs that were put on the sheet, under another name of their net. */
+    signsNamed(from, to) {
+        if (!this.now.places?.flags?.some((f) => f.free && f.net === from)) return {};
+        const other = (link) => (link.split(' ')[0] === from ? to + link.slice(from.length) : link);
+        return this.placed((p) => { for (const f of p.flags) if (f.net === from) { f.net = to; f.link = other(f.link); } for (const s of Object.values(p.signs)) for (const [n, l] of Object.entries(s.links)) s.links[n] = other(l); });
+    }
 
     // ---- The sheet ----
 
@@ -134,7 +168,7 @@ export class Desk {
     /** Drawn for the shape of the page, which is about twice as wide as high. */
     draw(options = {}) { return schematic(this.now.d, { places: this.now.places, aspect: 2, ...options }); }
     /** The places as they are, so that what stands there stays when something is added by hand; `fn` changes them. */
-    placed(fn) { if (!this.now.d.parts.size && !fn) return {}; const places = this.now.d.parts.size ? JSON.parse(JSON.stringify(this.drawing.places)) : { signs: {}, flags: [] }; if (fn) fn(places); return { places }; }
+    placed(fn) { const some = this.now.d.parts.size || this.now.places?.flags?.length; if (!some && !fn) return {}; const places = some ? JSON.parse(JSON.stringify(this.drawing.places)) : { signs: {}, flags: [] }; if (fn) fn(places); return { places }; }
     /** Moves or turns a sign, or a flag as { flag: k }. */
     move(name, to) {
         const { places } = this.placed(), s = typeof name === 'object' ? places.flags[name.flag] : places.signs[name];
@@ -142,7 +176,38 @@ export class Desk {
         Object.assign(s, to);
         this.push({ places }, `${typeof name === 'object' ? s.net : name} was ${to.turn !== undefined || to.mirror !== undefined ? 'turned' : 'moved'}`, { same: true });
     }
-    tidy() { this.push({ places: null }, 'drawn anew', { same: true }); }
+    tidy() {
+        const bare = this.drawing.places.flags.filter((f) => f.free && this.isBare(f.link));
+        if (!bare.length) { this.push({ places: null }, 'drawn anew', { same: true }); return; }
+        // Signs that nothing is joined to yet stand in a row below.
+        const s = schematic(this.now.d, { aspect: 2 }), { places } = s, low = Math.max(0, ...s.signs.map((g) => g.y + g.box[3])) + 5;
+        bare.forEach((f, i) => places.flags.push({ ...f, x: 4 * i, y: Math.ceil(low) }));
+        this.push({ places }, 'drawn anew', { same: true });
+    }
+
+    // ---- Signs of a supply and of the ground, put on the sheet by hand ----
+
+    /** Whether nothing is joined to the sign with that link. */
+    isBare(link) { return !Object.values(this.drawing.places.signs).some((s) => Object.values(s.links).includes(link)); }
+    /** Puts the sign of a net at [x, y] of the sheet, where it waits for a wire: its link. */
+    sign(net, volts, at) {
+        const used = new Set((this.now.places?.flags || []).map((f) => f.link));
+        let k = 1;
+        while (used.has(`${net} s${k}`)) k++;
+        const link = `${net} s${k}`, places = this.placed((p) => p.flags.push({ net, link, way: [0, volts > 0 ? 1 : -1], volts, x: at[0], y: at[1], free: true }));
+        this.change((d) => { if (!isGround(net) && !d.supplies.has(net)) d.supply(net, volts); }, `the sign of ${net} was added`, places);
+        return link;
+    }
+    /** Takes such a sign away, and with it what its wires joined to the net. */
+    unsign(link) {
+        const net = link.split(' ')[0], ends = [], places = this.placed((p) => { p.flags = p.flags.filter((f) => f.link !== link); });
+        for (const s of this.drawing.signs) { const o = places.places.signs[s.name]; for (const [n, l] of Object.entries(o?.links || {})) if (l === link) { ends.push([s.part.ref, n]); delete o.links[n]; } }
+        this.change((d) => {
+            for (const [ref, n] of ends) d.part(ref).nets.delete(n);
+            // Pins that were wired to each other by it still are.
+            if (ends.length > 1) { const to = freshNet(d); for (const [ref, n] of ends) d.join(ref, { [n]: to }); }
+        }, `the sign of ${net} is gone`, places);
+    }
     probe(net, on = !this.now.probes.includes(net)) {
         if (!this.now.d.nets().has(net)) throw error(`There is no net ${net}; there are ${[...this.now.d.nets().keys()].slice(0, 20).join(', ')}`);
         const { probes } = this.now;
