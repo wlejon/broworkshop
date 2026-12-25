@@ -18,7 +18,7 @@ import { meshOf, Run, samples } from './trace.js';
 import { View } from './view.js';
 
 const el = Object.fromEntries(['menu-button', 'file', 'undo', 'redo', 'program', 'export', 'new', 'left', 'editor', 'grip', 'right', 'side', 'plain', 'sheet', 'run', 'strain', 'fold', 'print', 'machine', 'all', 'cuts', 'views', 'view', 'chip', 'cut', 'cut-at', 'cut-mm', 'motion', 'motion-at', 'motion-says', 'play', 'said', 'paper', 'working', 'problem', 'start', 'facts', 'note'].map((id) => [id, $('#' + id)]));
-const prefs = prefStore('cad.v1', { text: '', file: '', wide: 0, program: false });
+const prefs = prefStore('cad.v1', { text: '', file: '', name: '', wide: 0, program: false });
 const nameOf = (file) => file.split(/[\\/]/).pop();
 
 /** What the engine says of a cut that takes everything, for one who typed a size. */
@@ -30,7 +30,7 @@ class App {
         this.dims = [];
         this.all = false;
         this.file = prefs.data.file;
-        this.starts = [{ state: 0, file: this.file }];   // what was opened, by the step to undo that it was
+        this.starts = [{ state: 0, file: this.file, name: prefs.data.name }];   // what was opened, by the step to undo that it was
         this.axis = -1;
         this.live = false;      // a dimension is being dragged
         this.editor = codeEditor(el.editor, { value: prefs.data.text, language: 'javascript', minimap: false });
@@ -52,7 +52,7 @@ class App {
 
     /** Before there is a part. */
     begin() {
-        startScreen(el.start, { begin: [...SHAPES.map(([title, code]) => [title, () => this.start(code)]), ['Open…', () => this.open()]], recent: this.recent.files, open: (file) => this.load(file), examples: EXAMPLES.map((e) => [e.title, () => this.start(e.code)]) });
+        startScreen(el.start, { begin: [...SHAPES.map(([title, code]) => [title, () => this.start(code)]), ['Open…', () => this.open()]], recent: this.recent.files, open: (file) => this.load(file), examples: EXAMPLES.map((e) => [e.title, () => this.start(e.code, '', e.title)]) });
         el.start.hidden = false;
         document.body.classList.add('empty');
         el.side.hidden = true;
@@ -230,7 +230,7 @@ class App {
         el['menu-button'].addEventListener('click', () => {
             const before = this.recent.files.filter((q) => q !== this.file).slice(0, 5).map((q) => ({ title: nameOf(q), run: () => this.load(q) }));
             menu(el['menu-button'], [{ title: 'Open…', key: 'Ctrl+O', run: () => this.open() }, { title: 'Save', key: 'Ctrl+S', off: !el.start.hidden, run: () => this.save() }, { title: 'Save as…', off: !el.start.hidden, run: () => this.save(true) },
-                ...(before.length ? [null, ...before] : []), null, ...EXAMPLES.map((e) => ({ title: `Example: ${e.title.toLowerCase()}`, run: () => this.start(e.code) }))]);
+                ...(before.length ? [null, ...before] : []), null, ...EXAMPLES.map((e) => ({ title: `Example: ${e.title.toLowerCase()}`, run: () => this.start(e.code, '', e.title) }))]);
         });
         el.new.addEventListener('click', () => menu(el.new, shapes()));
         el.export.addEventListener('click', () => menu(el.export, this.kinds.map(([as, title]) => ({ title, run: () => this.export(as) }))));
@@ -297,9 +297,11 @@ class App {
     /** The caret to a place in the program, so that the sizes it is about are shown on the part. */
     toLine(pos) { const { editor } = this, line = editor.doc.lineOf(pos); if (line !== this.line) editor.select(editor.doc.pos(line, 0), { reveal: true }); }
 
-    keep() { prefs.set({ text: this.editor.value, file: this.file }); }
+    keep() { prefs.set({ text: this.editor.value, file: this.file, name: this.began().name || '' }); }
+    /** What the part is called: its file's name, or the example's it began as; '' before it has one. */
+    get name() { return this.file ? nameOf(this.file).replace(/\.js$/, '') : this.began().name || ''; }
     title() {
-        el.file.textContent = this.file ? nameOf(this.file).replace(/\.js$/, '') + (this.editor.doc.dirty ? ' •' : '') : el.start.hidden ? 'New part' : 'CAD';
+        el.file.textContent = !el.start.hidden ? 'CAD' : (this.name || 'New part') + (this.file && this.editor.doc.dirty ? ' •' : '');
         document.title = this.file ? `${nameOf(this.file)} - CAD` : 'CAD';
     }
     note(text, kind = '') {
@@ -323,7 +325,7 @@ class App {
     began() { const done = new Set(this.editor.doc.undos.map((u) => u.id)); return this.starts.findLast((s) => done.has(s.state)) || this.starts[0]; }
 
     /** Another program in the place of this one; undo gives this one back. */
-    start(code, file = '') {
+    start(code, file = '', name = '') {
         const { doc } = this.editor, first = !this.editor.value.trim();
         this.file = file;
         this.run = null;            // what was shown is not what this program makes
@@ -338,7 +340,7 @@ class App {
         this.editor.value = code;
         doc.seal();
         if (first) { doc.undos.length = 0; this.starts.length = 0; }
-        this.starts.push({ state: doc.state, file });
+        this.starts.push({ state: doc.state, file, name });
         doc.markSaved();
         this.go();
         if (!this.run) { this.machine.take(null); this.dims = []; this.view.show([]); this.view.setDims([]); this.panel.pick(); this.mode(); }
@@ -354,7 +356,7 @@ class App {
     }
 
     async save(other = false) {
-        const file = (!other && this.file) || [].concat(await showSaveFileDialogAsync('CAD part|js', 'part.js') || [])[0];
+        const file = (!other && this.file) || [].concat(await showSaveFileDialogAsync('CAD part|js', (this.name || 'part') + '.js') || [])[0];
         if (!file) return;
         try { require('fs').writeFileSync(file, this.editor.doc.fileText()); } catch (e) { this.note(`Not saved: ${e.message}`, 'error'); return; }
         this.file = this.began().file = file;
@@ -389,7 +391,7 @@ class App {
     }
 
     // A machine is drawn taken apart, with its list of parts, and what is folded laid flat, with its bends.
-    drawing() { return this.run.value instanceof Machine ? explodedView(this.run.value) : this.machine.sheet ? this.machine.sheet.drawing() : sheetOf(this.run.parts, { name: this.file ? nameOf(this.file).replace(/\.js$/, '') : 'Part' }); }
+    drawing() { return this.run.value instanceof Machine ? explodedView(this.run.value) : this.machine.sheet ? this.machine.sheet.drawing() : sheetOf(this.run.parts, { name: this.name || 'Part' }); }
 
     /** The drawing in place of the part, or the part again. */
     sheet(on) { el.paper.hidden = !on; if (on) this.paper(); this.mode(); }
@@ -408,7 +410,7 @@ class App {
         if (!this.run) return;
         // A file of the part as it was before is not what the sizes say.
         if (this.error) { this.note('Not saved: mend the part first', 'error'); return; }
-        const name = (this.file ? nameOf(this.file).replace(/\.js$/, '') : 'part') + '.' + as;
+        const name = `${this.name || 'part'}.${as}`;
         const [file] = [].concat(await showSaveFileDialogAsync(`${as.toUpperCase()}|${as}`, name) || []);
         if (file) this.exportTo(file, as);
     }

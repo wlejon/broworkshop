@@ -7,6 +7,7 @@ import { check, clickOn, done, eq, frames, q, setValue, shot, test, text, tier, 
 import { Call } from "/app/call.js";
 import { EXAMPLES } from "/app/examples.js";
 import { KINDS } from "/app/kinds.js";
+import { renamed } from "/app/table.js";
 
 frames(5);
 const { run, state, editor, show, openPath } = globalThis.__figures, fs = require('fs'), os = require('os'), path = require('path');
@@ -107,17 +108,29 @@ test('a title is typed in one step; colours and the log axis are chosen', () => 
 
 test('the table is changed in its cells, and an empty row is no part of the figure', () => {
     clickOn('#tabs [data-tab=data]'); frames(4);
-    clickOn('#add-row'); frames(2); eq(state.rows.shop.length, 13); eq(state.fig.prepared.table.n, 12);
-    textInput('2025-07-01'); key('Enter'); eq(state.rows.month[12], '2025-07-01'); eq(state.fig.prepared.table.n, 13);
-    clickOn('#undo'); clickOn('#undo'); eq(state.rows.shop.length, 12);
+    clickOn('#add-row'); frames(2); eq(state.rows.get('shop').length, 13); eq(state.fig.prepared.table.n, 12);
+    textInput('2025-07-01'); key('Enter'); eq(state.rows.get('month')[12], '2025-07-01'); eq(state.fig.prepared.table.n, 13);
+    clickOn('#undo'); clickOn('#undo'); eq(state.rows.get('shop').length, 12);
     clickOn('#tabs [data-tab=chart]');
+});
+
+test('columns named by years keep their place, are renamed in a list, and become rows', () => {
+    const mine = csv.replace('sales', 'rents'), was = csv;
+    fs.writeFileSync(mine, 'City,2023,2024,2025\nOslo,1420,1510,1595\nBergen,1130,1190,1240\n'); openPath(mine); frames(3);
+    eq([...state.rows.keys()], ['City', '2023', '2024', '2025']); eq(new Call(state.code).names('y'), ['2023', '2024', '2025']);
+    typeInto('#text-title', 'Rents'); clickOn('#tabs [data-tab=data]'); frames(4); clickOn('#turn'); frames(3);
+    eq([...state.rows.keys()], ['Year', 'Oslo', 'Bergen']); eq([...state.rows.get('Year')], [2023, 2024, 2025]); eq(state.rows.get('Bergen'), [1130, 1190, 1240]);
+    eq(state.fig.spec.title, 'Rents'); eq(new Call(state.code).marks[0].name, 'line'); eq(new Call(state.code).names('y'), ['Oslo', 'Bergen']); shot('turned');
+    eq(new Call(renamed(state.code, 'Oslo', 'Oslo west')).names('y'), ['Oslo west', 'Bergen']);
+    clickOn('#undo'); eq([...state.rows.keys()], ['City', '2023', '2024', '2025']); clickOn('#tabs [data-tab=chart]');
+    openPath(was); frames(3);
 });
 
 test('a figure is saved with its table, opened again, and exported', () => {
     const file = path.join(dir, 'mine.figure'), png = path.join(dir, 'mine.png');
     setPickedFiles(file); key('s', { ctrlKey: true }); waitFor(() => fs.existsSync(file), 'the file');
     const code = state.code;
-    show('bars'); openPath(file); eq(state.code, code); eq(state.rows.month[0], '2025-01-01'); eq(state.fig.prepared.table.n, 12);
+    show('bars'); openPath(file); eq(state.code, code); eq(state.rows.get('month')[0], '2025-01-01'); eq(state.fig.prepared.table.n, 12);
     setPickedFiles(png); clickOn('#export'); clickOn('#menu .row'); waitFor(() => fs.existsSync(png), 'the picture');
     check(fs.statSync(png).size > 10000, 'the picture is empty');
 });
