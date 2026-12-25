@@ -18,9 +18,9 @@ run.at(2e-3).v('out');  run.trust;      // { kcl, worst, steps, energy: { suppli
 | circuits | `circuit/` | SPICE netlists: rest, sweeps, small signals, noise, time |
 | events | `events/` | queues and shared resources, stores, random processes, replications, agents |
 | logic | `logic/` | a subset of Verilog, four-valued, with waves |
-| fields | `fem/` | meshes of an outline; heat, electric and magnetic fields, plane elasticity; heat and elasticity in solid bodies |
+| fields | `fem/` | meshes of an outline; heat, electric and magnetic fields, plane elasticity; in solid bodies heat, elasticity, natural frequencies and buckling |
 
-Everything is in SI units and double precision, on the CPU. Rigid bodies are `bro.dynamics`; symbolic answers over
+Everything is in SI units and double precision, on the CPU. Whether a part holds is `lib/strength`, which builds on `fem/`. Rigid bodies are `bro.dynamics`; symbolic answers over
 integers are `bro.solve`; formulas are `lib/algebra`.
 
 ## Trust and failure
@@ -119,8 +119,10 @@ s.at(2, 0.5, 0.5); s.stress(1, 0.5, 0.5).mises; s.worst; s.reaction.left; s.trus
 ```
 
 `solid` fills any closed surface with quadratic tetrahedra, a bro `Mesh` too, whose faces are then named by functions of place and
-normal. `heat3` and `elasticity3` take what the flat ones do, less regions and the axis; elements are straight-sided, so round
-surfaces are met within `error`. For drawing there are `mesh.positions`, `mesh.skin` and `stressAt(node)`; `demo/bracket.js` goes
+normal. `heat3` and `elasticity3` take what the flat ones do, less the axis; elements are straight-sided, so round
+surfaces are met within `error`. `heating3` is heat in time, `modes3` the natural frequencies and their shapes, `buckling3` how many
+times its load a body bears before it buckles. Several materials: `layered(mesh, [{ depth, count, region }])` stacks a flat mesh and
+meets the borders exactly; `solid`'s `regions` go by functions of place, and their borders are stepped. For drawing there are `mesh.positions`, `mesh.skin` and `stressAt(node)`; `demo/bracket.js` goes
 from an outline with bolt holes to a picture of its stress. An inner corner without a fillet has no greatest stress.
 
 ## Running
