@@ -11,9 +11,9 @@ import { extractFunction, extractVariable, inline } from '/lib/code/js/refactor.
 import { groupsOf, splitFile } from '/lib/code/js/split.js';
 import { patchText } from '/lib/code/patch.js';
 import { formOf } from '/lib/code/reader/form.js';
-import { changeForm, findForm, importsOf, kindOf, renameIn, tidyImports } from '/lib/code/source.js';
+import { changeForm, findForm, importsOf, kindOf, tidyImports } from '/lib/code/source.js';
 import { isInside, path } from './disk.js';
-import { applyPlan, projectFor } from './refactor.js';
+import { applyPlan, planRename, projectFor } from './refactor.js';
 
 // A patch longer than this is told file by file, and the rest by name.
 const LONGEST = 100000;
@@ -110,5 +110,5 @@ export function refactorCalls({ app, define, at, short, place, textOf, saveClean
     define('toDefinition(what, { to, dry })', 'Make the definition of a C or C++ function that is only declared, move out a body that stands in the class, or make a definition agree with its declaration. to is the file, when the others of its class do not tell.', (what, { to = '', dry = false } = {}) => doesCpp(what, (project, p) => toDefinition(project, p.file, { at: p.pos, to: to && at(to) }), dry));
     define('toDeclaration(what, { to, dry })', 'Declare a C or C++ function that is only defined, in its class or the header, or make its declaration agree with the definition.', (what, { to = '', dry = false } = {}) => doesCpp(what, (project, p) => toDeclaration(project, p.file, { at: p.pos, to: to && at(to) }), dry));
 
-    return { can: (file) => kindOf(file) !== '', rename: async (p, to, dry) => answer(await renameIn(await projectFor(app, p.file), p.file, { at: p.pos, to }), dry) };
+    return { can: (file) => kindOf(file) !== '', rename: async (p, to, dry) => answer(await planRename(app, p.file, { at: p.pos, to }), dry) };
 }

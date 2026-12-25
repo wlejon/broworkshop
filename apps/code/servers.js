@@ -1,10 +1,12 @@
 // servers.js — which language server a file has, started when the first such file is
-// shown and shared by the rest. settings.json's "servers" changes the table:
+// shown and shared by the rest. JavaScript has one that is not a program but part of this
+// (lib/code/js/service/), and is there as soon as a folder has scripts. settings.json's "servers" changes the table:
 // { "servers": { "python": { "command": "pylsp", "args": [] }, "cpp": false } }
 
-import { attach, workspaceEdits, toEdits } from '/lib/code/lsp/features.js';
+import { attach, toPosition, workspaceEdits, toEdits } from '/lib/code/lsp/features.js';
 import { Client, fromUri, spawnServer, toUri } from '/lib/code/lsp/client.js';
 import { Doc } from '/lib/code/document.js';
+import { javascriptService } from '/lib/code/js/service/connect.js';
 import { languageOf } from '/lib/code/lexer.js';
 import { fs, isInside, keyOf, nameOf, path, readText, relative, remove } from './disk.js';
 
@@ -15,7 +17,7 @@ const node = (command, ...args) => ({ command, args, shell: WINDOWS });     // n
 const ts = node('typescript-language-server', '--stdio');
 
 const SERVERS = {
-    javascript: ts, typescript: ts, tsx: ts,
+    javascript: { service: true, command: 'JavaScript' }, typescript: ts, tsx: ts,
     c: { command: 'clangd', args: [] }, cpp: { command: 'clangd', args: [] },
     rust: { command: 'rust-analyzer', args: [] }, go: { command: 'gopls', args: [] },
     python: node('pyright-langserver', '--stdio'),
@@ -41,10 +43,10 @@ export class Servers {
         const key = [entry.command, ...(entry.args || []), root].join('\0');
         let s = this.running.get(key);
         if (s) return s;
-        s = { name: entry.command, state: 'starting', client: null };
+        s = { name: entry.command, state: 'starting', client: null, service: !!entry.service, root };
         this.running.set(key, s);
         try {
-            s.client = new Client(spawnServer(entry.command, entry.args || [], { cwd: root, shell: !!entry.shell }), { root, name: entry.command, options: entry.options, settings: entry.settings || {}, files: true });
+            s.client = new Client(entry.service ? javascriptService({ files: () => this.scripts(root) }) : spawnServer(entry.command, entry.args || [], { cwd: root, shell: !!entry.shell }), { root, name: entry.command, options: entry.options, settings: entry.settings || {}, files: true });
         } catch (e) { s.state = 'missing'; s.why = e.message; return s; }
         const { client } = s;
         client.applyEdit = (edit) => this.apply(edit);
@@ -54,6 +56,39 @@ export class Servers {
         client.on('close', (why) => { s.why = why; s.state = s.state === 'ready' ? 'ended' : 'missing'; client.diagnostics.clear(); this.app.emit('server'); this.app.emit('problems'); });
         return s;
     }
+
+    // What the service looks through: the open folder; of a file that is elsewhere, what lies beside it.
+    async scripts(root) {
+        const { app } = this;
+        if (app.root && keyOf(root) === keyOf(app.root)) return (await app.allFiles()).map((f) => path.join(root, f));
+        return (await fs.readdir(root)).map((f) => path.join(root, f));
+    }
+
+    /** Another folder is open: when it has JavaScript, what is wrong in it is told before a file is shown. */
+    async folder() {
+        const { app } = this, { root } = app, entry = this.entry('javascript');
+        for (const [key, s] of this.running) if (s.service && s.root !== root && !app.buffers.list.some((b) => b.server === s)) { this.running.delete(key); if (s.client) s.client.stop(); }
+        app.emit('problems');
+        if (!root || !entry || !entry.service) return;
+        const files = await app.allFiles().catch(() => []);
+        if (root === app.root && files.some((f) => /\.[cm]?js$/i.test(f))) this.start(entry, root);
+    }
+
+    /** Files changed on the disk, came or went. */
+    touched(paths) {
+        const changes = [...paths].map((p) => ({ uri: toUri(p), type: 2 }));
+        if (changes.length) for (const s of this.running.values()) if (s.service && s.client && s.client.live) s.client.notify('workspace/didChangeWatchedFiles', { changes });
+    }
+
+    /** Another name for what stands in a JavaScript file, as a plan (lib/code/js/refactor.js), by the service; null when that is not what it has. */
+    renamePlan(file, at, to) {
+        return this.served(file, ({ client, doc, uri }) => (client && this.isOwn(client) ? client.request('code/renamePlan', { textDocument: { uri }, position: toPosition(doc, at), newName: to }) : null));
+    }
+
+    /** Whether a file's language is served by what is part of this. */
+    hasOwn(file) { const entry = file && this.entry(languageOf(file, '').name); return !!entry && !!entry.service; }
+
+    isOwn(client) { for (const s of this.running.values()) if (s.client === client) return s.service; return false; }
 
     /** Give the shown file its server. */
     show(buffer) {
@@ -67,6 +102,8 @@ export class Servers {
             uri: toUri(buffer.path), languageId: IDS[editor.language] || editor.language,
             openAt: (file, p) => this.app.openFile(file, { line: p.line + 1, col: p.character + 1, keep: true }), applyEdit: (edit) => this.apply(edit),
             showReferences: (list, name) => this.app.referencesPanel.show(list, name),
+            // The app shows what a rename changes, and what could not be told, before it is done.
+            ownRename: s.service,
         });
     }
 

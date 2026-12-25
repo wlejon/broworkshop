@@ -44,6 +44,7 @@ export class Project {
 
     touch(paths, ms = 100) {
         for (const p of paths) this.changed.add(p);
+        this.app.servers.touched(paths);
         clearTimeout(this.timer);
         this.timer = setTimeout(() => this.update(), ms);
     }

@@ -224,6 +224,7 @@ class App extends Emitter {
         this.git.found = this.git.setRoot(root);
         this.project.setRoot();
         if (this.active) this.servers.show(this.active);
+        this.servers.folder();
         this.welcome();
         if (!quiet) this.showSide('files');
     }
@@ -525,6 +526,7 @@ class App extends Emitter {
         this.applySettings();
         this.project.disk([]);
         if (this.active) this.servers.show(this.active);
+        this.servers.folder();
     }
 
     applySettings() {

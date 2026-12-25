@@ -5,7 +5,7 @@
 - `uses` and `callers` leave out comments and strings, and say which function each place is in. `callers('load(null)')` answers
   "who calls this with null", which no pattern does.
 - `edit` fails when the old text is not there, or is there twice, and never writes over what the user is typing.
-- `rename` goes through the language server; `test` gives failures as files and lines; `stage` takes one hunk and your reason for it.
+- `rename` goes by what a name is, not by the word, and in JavaScript also for methods and properties; `test` gives failures as files and lines; `stage` takes one hunk and your reason for it.
 
 ## Start
 
@@ -64,7 +64,8 @@ code.stage('src/a.js', { hunks: ['k3x9'], reason: 'null is no url' })
 ## What to know
 
 - **`by`** says who answered: `'server'` knows types, `'name'` goes by the word alone, so that two things of one name are
-  mixed. The index reads JavaScript, TypeScript, C, C++, C#, Java, Go, Rust, Python and shaders, files up to 1 MB. It is kept as
+  mixed. JavaScript always has a server: `diagnostics()` without files lists what is wrong in the whole folder. A use with a `why` is one of which only the name is
+  known to be the same. The index reads JavaScript, TypeScript, C, C++, C#, Java, Go, Rust, Python and shaders, files up to 1 MB. It is kept as
   files change, and a call waits until it is up to date.
 - **Refactorings** answer `changes`, the `patch`, `unsure`, `tests` and `takeBack`, or `refused` with the reason, and then nothing was changed. Look at each
   place in `unsure` yourself: it may need a change that the text alone did not tell. `rename` with `by: 'scopes'` is one of them. A patch

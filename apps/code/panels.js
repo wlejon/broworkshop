@@ -149,7 +149,7 @@ export class ReferencesPanel {
         this.count.textContent = places.length ? `${text}: ${places.length}${more ? ' and more' : ''} in ${this.list.files} files, by its name` : `${text}: nothing found`;
     }
 
-    /** `list` is [{ path, range }], a range as a server gives it. */
+    /** `list` is [{ path, range, maybe }], a range as a server gives it, `maybe` for one of which only the name is known to be the same. */
     async show(list, name) {
         const mine = this.asked = {}, texts = new Map(), { buffers } = this.app;
         this.app.showSide('references');
@@ -160,12 +160,13 @@ export class ReferencesPanel {
             if (!b) try { texts.set(file, new Doc(await readText(file))); } catch { /* listed without its text */ }
             if (mine !== this.asked) return;
         }
-        const places = list.map(({ path: file, range: { start, end } }) => {
+        const maybe = list.filter((l) => l.maybe).length;
+        const places = list.map(({ path: file, range: { start, end }, maybe: unsure }) => {
             const doc = texts.get(file), text = doc ? doc.line(start.line) : '';
-            return { file: path.resolve(file), line: start.line + 1, column: start.character + 1, length: end.line === start.line ? end.character - start.character : Math.max(0, text.length - start.character), text };
+            return { file: path.resolve(file), line: start.line + 1, column: start.character + 1, length: end.line === start.line ? end.character - start.character : Math.max(0, text.length - start.character), text, why: unsure ? 'maybe' : '' };
         }).sort((a, b) => (a.file === b.file ? a.line - b.line || a.column - b.column : 0));
         this.list.show(places);
-        this.count.textContent = `${name}: ${places.length} in ${this.list.files} files`;
+        this.count.textContent = `${name}: ${places.length - maybe}${maybe ? ` and ${maybe} that may be another ${name}` : ''}, in ${this.list.files} files`;
     }
 }
 

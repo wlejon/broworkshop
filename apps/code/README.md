@@ -13,14 +13,18 @@ An editor for a folder of code, made of [`lib/code`](../../lib/code/README.md). 
   replaces one, those of a file, or all. Files that are open are changed in their tabs and not saved, the
   others are written; Undo takes it back where nothing else has changed since. A line that is no longer as
   it was found is left alone, and so is a file that is not UTF-8.
-- **Language servers** start with the first file of their language, when they are installed: clangd,
-  rust-analyzer, gopls, pyright, typescript-language-server and the vscode json, css and html ones. Shift+F12 lists where a name is
-  used. A server's edits may make, rename and delete files; before one is deleted or written over the
+- **JavaScript** needs nothing installed: a folder with scripts is looked through as soon as it is open, and *Problems* lists syntax errors, names
+  that nothing defines and imports that lead nowhere. F12 goes to a definition, Shift+F12 lists the uses (*maybe* where only the name is
+  known to be the same), F2 renames in every file, also methods and properties, Ctrl+. offers a missing import or takes out one that is not used. It
+  knows bro's API when bro's docs are there. [More on it](../../lib/code/README.md#javascript-with-nothing-installed).
+- **Language servers** for other languages start with the first file of their language, when they are installed: clangd,
+  rust-analyzer, gopls, pyright, typescript-language-server and the vscode json, css and html ones. One that `settings.json` names for
+  `javascript` takes the place of what is here. A server's edits may make, rename and delete files; before one is deleted or written over the
   app asks.
 - **Names in the folder** are indexed in the background and kept as files change. F12 and Shift+F12 use the index where no language
   server answers. The box above the uses (Ctrl+K F12) takes a name, or a call: `load(null)` lists who calls `load` with null,
   `load(_, null)` with null second, `load(..., null)` anywhere. It goes by names and not by types.
-- **Refactor** (Ctrl+Shift+R). JavaScript: rename in every file (also F2 where no language server does it), extract a function or a
+- **Refactor** (Ctrl+Shift+R). JavaScript: rename in every file (F2), extract a function or a
   variable, inline, change the parameters of a function and its callers, move something to another file, turn callbacks into `await`, split a
   file by what belongs together, and replace code by its form in the whole folder (`foo($a, $b)`). C and C++: rename, go from a declaration to the
   definition and back, make the one from the other, tidy the `#include`s, and replace by form. Python and Go: rename, tidy the imports, and

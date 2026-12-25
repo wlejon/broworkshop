@@ -160,7 +160,7 @@ export const actions = [
     } },
     { id: 'openPrivacy', title: 'What this app may do', run: (app) => app.openPrivacy() },
     { id: 'openSettings', title: 'Settings', key: 'mod+,', run: async (app) => { await app.openFile(await app.settings.ensure(), { keep: true }); } },
-    { id: 'restartServers', title: 'Restart the language servers', key: '', run: async (app) => { await app.servers.stop(); app.servers.show(app.active); app.status(); } },
+    { id: 'restartServers', title: 'Restart the language servers', key: '', run: async (app) => { await app.servers.stop(); app.servers.show(app.active); app.servers.folder(); app.status(); } },
 ];
 
 /** The actions' keys, in the form of lib/code/keymap.js. */

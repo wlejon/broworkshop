@@ -72,6 +72,32 @@ with `files: true` tells its server that `applyEdit` makes, renames and deletes 
 `send`, `onMessage`, `onClose` and `close` can stand in for the process. Call `detach()`
 before the editor gets another document.
 
+### JavaScript, with nothing installed
+
+```js
+import { Client, javascriptService } from '/lib/code/index.js';
+const client = new Client(javascriptService({ files: async () => paths }), { root });   // then attachServer as above
+```
+
+`javascriptService()` is a transport too: behind it a Worker answers the same protocol for `.js`, `.mjs` and `.cjs` files. `files()`
+gives the folder's files, whole paths; without it the disk is gone through.
+
+- **Problems**: errors of syntax (what is around one is still understood), names that nothing defines, imports of files and exports that
+  do not exist, a const or an import that is given a value, a name declared twice; and as hints imports and locals that are not used. Of the
+  whole folder, also of files that are not open. It says nothing where it is not sure.
+- **Definitions, uses, renaming** go over all files, and follow names through imports, `export … from` and `import * as`. Members are told
+  apart by what they are of: what something was made from, returns, is given by its callers, or a comment says (`@param`, `@returns`, `@type`,
+  `@typedef`). A use on something that nobody knows is given as `maybe: true`, after the others, and never renamed.
+- **Completion** knows what is in reach, members, the keys an object is to have, files and exports in an import, and names that other files
+  export, which come with their import. **Hover** and **signature help** show how a thing is called and its comment.
+- **Paths** are found as bro finds them: relative ones with their ending, `/app/`, `/lib/` and the mounts of the `bro.json` above the file,
+  and the node modules that bro has. In a folder that has no `bro.json` an ending may be missing.
+- **bro's API** and the page's names are those of the bro that runs it. What they are for and return comes from bro's docs (`docs/*-api.js`),
+  which are looked for beside the program and beside the folder; without them, from the `bro.d.ts` that `bro --init` puts in a project.
+
+A file with JSX or decorators gets no problems. TypeScript is not read. `code/renamePlan`, a request of its own, is `rename` as a plan of `js/refactor.js`, with
+what could not be told. `scripts/check-js.js` prints the problems of a whole folder.
+
 ## Diff and merge
 
 ```js
@@ -268,6 +294,7 @@ runners and compilers print.
 | `merge/driver.js`, `merge/git-driver.js` | the merge as git asks for it |
 | `skim.js`, `names.js` | a file read quickly for its names, and an index of many |
 | `js/parse.js`, `js/scope.js` | JavaScript as a tree, and what each name in it means |
+| `js/service/` | the language service for JavaScript: `server.js` answers, `connect.js` starts it in a Worker, `workspace.js` has the files, `tolerant.js` their trees, `types.js` what is known of a value, `world.js`, `api.js` and `std.js` what every script has |
 | `js/refactor.js`, `js/modules.js`, `js/project.js` | refactorings in one file and over many, and which file imports which |
 | `js/pattern.js`, `js/awaited.js`, `js/split.js` | finding and replacing by form, callbacks to `await`, a file taken apart |
 | `cpp/read.js`, `cpp/project.js` | C++ read for its scopes and declarations, and which file an `#include` means |

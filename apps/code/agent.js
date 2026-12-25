@@ -9,7 +9,6 @@ import { Agent, editsOf, hunksOf, offsetOf, until } from '/lib/code/agent.js';
 import { findConflicts } from '/lib/code/diffview.js';
 import { Doc } from '/lib/code/document.js';
 import { expand } from '/lib/code/find.js';
-import { languageOf } from '/lib/code/lexer.js';
 import { fromUri, uriKey } from '/lib/code/lsp/client.js';
 import { symbols, toPosition, toRange, workspaceEdits } from '/lib/code/lsp/features.js';
 import { mergeCode } from '/lib/code/merge/index.js';
@@ -19,7 +18,7 @@ import { kindOf, outlineOf } from '/lib/code/source.js';
 import { readReport } from '/lib/code/testreport.js';
 import { faultCalls } from './agentfaults.js';
 import { refactorCalls } from './agentrefactor.js';
-import { fs, isInside, keyOf, nameOf, path, readText, relative, run } from './disk.js';
+import { fs, isInside, keyOf, path, readText, relative, run } from './disk.js';
 import { touching } from './git.js';
 import { replacePlaces } from './results.js';
 import { changedTexts, reviewOf, wholeReview } from './review.js';
@@ -60,7 +59,7 @@ export function agentOf(app) {
         for (const l of [].concat(list || [])) {
             const file = path.resolve(fromUri(l.targetUri || l.uri)), { start } = l.targetSelectionRange || l.range;
             if (!texts.has(file)) texts.set(file, new Doc(await textOf(file).catch(() => '')));
-            out.push(brief({ file, line: start.line + 1, column: start.character + 1, text: texts.get(file).line(start.line) }));
+            out.push(brief({ file, line: start.line + 1, column: start.character + 1, text: texts.get(file).line(start.line), why: l.maybe ? 'only of that name: whose it is cannot be told' : '' }));
         }
         return out;
     };
@@ -253,7 +252,7 @@ export function agentOf(app) {
     });
     define('rename(what, to, { byName, dry })', 'Give something another name in every file, by its language server; without one, in JavaScript, C, C++, Python and Go, by what each name is bound to. byName: true changes every word of that name that is code and not in a comment or a string; dry only says where.', (what, to, { byName = false, dry = false } = {}) => agent.job('rename', async ({ agree }) => {
         if (!/^[^\s()]+$/.test(to || '')) throw new Error('To what?');
-        const p = await place(what), edit = byName ? null : await byServer(p, 'renameProvider', 'textDocument/rename', { newName: to });
+        const p = await place(what), edit = byName || app.servers.hasOwn(p.file) ? null : await byServer(p, 'renameProvider', 'textDocument/rename', { newName: to });
         if (edit) {
             const parts = workspaceEdits(edit), files = [...new Set(parts.filter((x) => !x.kind).map((x) => path.resolve(fromUri(x.uri))))];
             if (dry) return { by: 'server', files: parts.map((x) => (x.kind ? { [x.kind]: short(fromUri(x.newUri || x.uri)) } : { file: short(fromUri(x.uri)), edits: x.edits.length })) };

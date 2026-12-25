@@ -97,6 +97,12 @@ export async function projectFor(app, file) {
     return projectOf(app.project.names, { root: app.root, pages });
 }
 
+/** A plan of another name for what stands at an offset: in JavaScript the language service makes it, which knows members too. */
+export async function planRename(app, file, { at, to }, project = null) {
+    const own = /\.[cm]?js$/i.test(file) ? await app.servers.renamePlan(file, at, to) : null;
+    return own || renameIn(project || await projectFor(app, file), file, { at, to });
+}
+
 const SCRIPT = /^(?:javascript|typescript)$/, NATIVE = /^(?:c|cpp)$/, OTHER = /^(?:python|go)$/, TIDY = /^(?:c|cpp|python|go)$/, ANY = /^(?:javascript|typescript|c|cpp|python|go)$/;
 const WHAT = new Map([[SCRIPT, 'JavaScript'], [NATIVE, 'C and C++'], [TIDY, 'C, C++, Python and Go'], [ANY, 'JavaScript, C, C++, Python and Go']]);
 const RENAME = ['Rename in every file', 'rename'], REPLACE = ['Replace by form in the folder', 'replaceCode'];
@@ -200,7 +206,7 @@ export class Refactorings {
     rename() {
         return this.run(async ({ file, at, word }, project) => {
             const to = word && await this.app.palette.ask(`Rename ${word} to`, word);
-            return to && to !== word ? renameIn(project, file, { at, to }) : null;
+            return to && to !== word ? planRename(this.app, file, { at, to }, project) : null;
         }, ANY);
     }
 
