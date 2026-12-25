@@ -21,7 +21,10 @@ Keys work on what is under the mouse, and choose the tool where nothing is:
 
 Hydrogens are counted from the bonds. An atom with more bonds than it can have is ringed in red, and nothing is worked out until that is put right; a wedge that says nothing is ringed in yellow.
 
-**In words**, in the box at the top: a name, a SMILES, `formula C3H8O`, `put nitro on atom 4`, `replace atom 3 by nitrogen`, `make bond 2-3 double`, `charge atom 2 +`, `clean up`, `mirror`, `carbon nmr of ethyl acetate`, `where is the ester?`, `what is its pKa?`, `how many moles is 5 g?`. *Numbers* shows the atoms' numbers. These are fixed forms (`words.js`). A formula does not say how atoms are joined, so what is known with it is offered.
+**In words**, in the box at the top: a name, a SMILES, `formula C3H8O`, `put nitro on atom 4`, `replace atom 3 by nitrogen`, `make bond 2-3 double`, `charge atom 2 +`, `clean up`, `mirror`, `carbon nmr of ethyl acetate`, `where is the ester?`, `what is its pKa?`, `how many moles is 5 g?`. *Numbers* shows the atoms' numbers. These are fixed forms (`words.js`). Beside them it takes what one says at home
+(`sayings.js`): `alcohol`, `is sugar soluble in water?`, `how much does caffeine weigh?`, `replace the oxygen by nitrogen`, `vinegar and baking soda`,
+`mix 2 cups of vinegar with a tablespoon of baking soda`, `burn propane`. The household names, solubilities, melting and boiling points and the
+few reactions behind that are tables (`everyday.js`); what is not in them is said to be unknown, and what must not be mixed is refused. A formula does not say how atoms are joined, so what is known with it is offered.
 
 **Peaks and atoms.** Pointing at a peak, in the spectrum or its list, lights its atoms in the drawing and the model; pointing at an atom or a group lights its peaks. In a mass spectrum an atom lights the fragments that still hold it.
 

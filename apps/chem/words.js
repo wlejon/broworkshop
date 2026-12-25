@@ -63,5 +63,5 @@ export function understand(sentence, groups = []) {
     if ((m = /^(?:where is|where are|light|mark|show)\s+(?:the\s+)?(.+)$/i.exec(s))) { const w = m[1].toLowerCase().replace(/s$/, ''), g = groups.find((n) => n.replace(/s$/, '') === w) || groups.find((n) => n.split(' ').includes(w)); if (g) return { do: 'light', group: g }; if (/^(?:where|light|mark)/i.test(s)) throw new Error(`There is no ${m[1]} in the drawing${groups.length ? `; there are ${[...new Set(groups)].join(', ')}` : ''}`); }
     if (/^(?:what|which|how|is|does|has|name(?: it)?$|describe|tell)\b/i.test(s)) return { do: 'ask', question: s };
     if ((m = /^(?:the\s+)?formula\s+(?:of\s+)?(.+)$/i.exec(s))) return { do: 'formula', text: m[1] };
-    return { do: 'draw', text: s.replace(/^(?:draw|show|load|take|open)(?:\s+me)?(?:\s+(?:an?|the|some))?\s+/i, '') };
+    return { do: 'draw', text: s.replace(/^(?:draw|show|load|take|open)(?:\s+me)?(?:\s+(?:an?|the|some))?\s+/i, '').replace(/^(?:an?\s+|the\s+)?(?:picture|image|drawing|model|structure|molecule)\s+of\s+/i, '').replace(/^(?:an?|the|some)\s+(?=\S)/i, '').replace(/\s+molecule$/i, '') };
 }

@@ -3,8 +3,15 @@
 // A state is { sketch, reaction: null or { text, given: { name: amount }, at }, said }. Whatever takes long, the systematic name and
 // the model in space, comes from a Worker a moment later.
 
-import { about, carbonNMR, commonName, commonWith, digits, formula, groupNames, infrared, massSpectrum, molecule, molesOf, nameOf, prepare, protonNMR, sameMolecule, smiles, Sketch } from '/lib/chem/index.js';
-import { understand } from './words.js';
+import { heard, Lost } from '/lib/kit/plainly.js';
+import { about, carbonNMR, commonName, densityOf, digits, formula, groupNames, infrared, massSpectrum, molecule, molesOf, nameOf, prepare, protonNMR, sameMolecule, smiles, Sketch } from '/lib/chem/index.js';
+import { COMMON, KEPT } from '/lib/chem/nomen.js';
+import { boiling, dissolves, everyday, factsOf, HOUSEHOLD, melting, withFormula } from './everyday.js';
+import { byElement, saying } from './sayings.js';
+import { GROUPS, understand } from './words.js';
+
+/** The words a spelling is mended by. */
+const KNOWN = [...KEPT.map((k) => k.name), ...Object.keys(COMMON), ...HOUSEHOLD, ...Object.keys(GROUPS), 'spectrum soluble solubility dissolve formula molecule reaction weigh boiling melting point carbon hydrogen nitrogen oxygen balance mirror undo redo atom bond remove replace'];
 
 const KINDS = { '1H': protonNMR, '13C': carbonNMR, IR: infrared, MS: massSpectrum };
 export const KIND_NAMES = { '1H': 'proton NMR', '13C': 'carbon NMR', IR: 'infrared', MS: 'mass' };
@@ -104,9 +111,15 @@ export class Desk {
 
     // ---- What is said ----
 
-    /** Does what a sentence says: { text, tries }, `tries` sentences to go on with. Throws what is refused. */
+    /** Does what a sentence says: { text, tries, took }, `tries` sentences to go on with, `took` what was taken for granted. Throws what is refused. */
     say(sentence) {
-        const task = understand(sentence, this.facts.about ? this.facts.about.groups.map((g) => g.name) : []), s = this.sketch, reply = (text, tries = []) => ({ text, tries });
+        const said = (text) => { const r = saying(this, text); return r && { answers: !r.took, ...r }; };
+        const { got, took } = heard(sentence, (text) => said(text) || this.do(understand(byElement(this.sketch, text), this.facts.about ? this.facts.about.groups.map((g) => g.name) : [])), { known: KNOWN });
+        return { tries: [], ...got, took: [took, got.took].filter(Boolean).join(' ') };
+    }
+    /** Does one task as `understand` gives it. */
+    do(task) {
+        const s = this.sketch, reply = (text, tries = [], took = '') => ({ text, tries, took });
         const atom = (n) => { if (!(n >= 1 && n <= s.size)) throw new Error(s.size ? `There is no atom ${n}; they are numbered 1 to ${s.size}` : 'Nothing is drawn yet'); return n - 1; }, some = () => { if (!s.size) throw new Error('Nothing is drawn yet'); };
         const edited = (next, said) => { this.draw(next, said); return reply(`${upper(said)}. ${this.brief()}`); };
         switch (task.do) {
@@ -128,14 +141,13 @@ export class Desk {
             case 'formula': return this.byFormula(formula(task.text));
             default: {
                 let f = null;
-                try { return reply(this.take(task.text)); } catch (e) { if (e.name !== 'ChemError') throw e; try { f = formula(task.text); } catch { throw new Error(`Not understood as a name, a SMILES or a formula: ${e.reason}`); } }
+                try { const own = everyday(task.text); return reply(this.take(task.text), [], own ? own.says : ''); } catch (e) { if (e.name !== 'ChemError') throw e; try { f = formula(task.text); } catch { throw new Lost(task.text, /[\d=#()[\]]|yl/.test(task.text) ? `It is no name, SMILES or formula: ${e.reason}` : 'No substance is known here by that name. Give another name or a formula, or draw it'); } }
                 return this.byFormula(f);
             }
         }
     }
     /** Draws what a name or a SMILES stands for, and says what it is. */
-    take(text) {
-        const m = molecule(text);
+    take(text, m = everyday(text)?.molecule || molecule(text)) {
         this.draw(Sketch.of(m), `${text} was drawn`);
         let other = null;
         // CO is methanol as a SMILES, and carbon monoxide to most who write it.
@@ -145,7 +157,7 @@ export class Desk {
     }
     /** A formula does not say how the atoms are joined: what is known with it is offered. */
     byFormula(f) {
-        const known = commonWith(f), said = `${f} weighs ${digits(f.weight, 6)} g/mol.`;
+        const known = withFormula(f), said = `${f} weighs ${digits(f.weight, 6)} g/mol.`;
         if (!known.length) return { text: `${said} A formula does not say how the atoms are joined, and nothing with this one is known here by a common name. Draw it, or give a name or a SMILES.`, tries: [] };
         if (known.length > 1) return { text: `${said} A formula does not say how the atoms are joined. With this one there are, among others:`, tries: known.map((k) => k.name) };
         this.draw(Sketch.of(known[0].molecule), `${known[0].name} was drawn`);
@@ -159,12 +171,19 @@ export class Desk {
         const open = a.centres.filter((c) => !c.hand).length, sides = a.sides.filter((x) => !x.side).length;
         return `${a.formula}, ${digits(a.mass, 6)} g/mol.${open ? ` How ${open === 1 ? 'one centre' : `${open} centres`} of it ${open === 1 ? 'is' : 'are'} arranged is not said.` : ''}${sides ? ` ${sides === 1 ? 'A double bond is' : `${sides} double bonds are`} neither E nor Z as drawn.` : ''}`;
     }
-    systematic() { if (this.slow) return this.slow; const common = commonName(this.sketch.molecule); try { return { common, name: nameOf(this.sketch.molecule).name, nameWhy: '' }; } catch (e) { return { common, name: null, nameWhy: why(e) }; } }
+    systematic() { if (this.slow) return this.slow; const common = commonName(this.sketch.molecule) || withFormula(this.sketch.molecule.formula).find((k) => sameMolecule(k.molecule, this.sketch.molecule))?.name || null; try { return { common, name: nameOf(this.sketch.molecule).name, nameWhy: '' }; } catch (e) { return { common, name: null, nameWhy: why(e) }; } }
     answer(question) {
         const q = question.toLowerCase(), { about: a, wrong } = this.facts, { reaction } = this.now;
         if (reaction && /run(?:s)? out|limit|left|yield|balance|reaction/.test(q)) return this.outcome();
         if (!a) throw new Error('Nothing is drawn yet; draw something, or give a name');
         if (wrong) return this.brief();
+        const m = this.sketch.molecule, unknown = (what) => { throw new Error(`Its ${what} is not in the table here, and it is not calculated`); };
+        if (/solub|dissol|\bmix(?:es)? with water/.test(q)) return dissolves(m, a);
+        if (/melt|freez/.test(q)) return melting(m) || unknown('melting point');
+        if (/boil/.test(q)) return boiling(m) || unknown('boiling point');
+        if (/\bsolid|\bliquid|\bgas\b/.test(q)) { const f = factsOf(m); if (!f || f.melts === null) unknown('state at room temperature'); return f.melts > 20 ? `A solid: it melts at ${f.melts} °C.` : f.boils !== null && f.boils < 20 ? `A gas: it boils at \u2212${Math.abs(f.boils)} °C.` : `A liquid at room temperature.${f.boils ? ` It boils at ${f.boils} °C.` : ''}`; }
+        if (/density|dense/.test(q)) { const d = densityOf(m); if (!d) unknown('density'); return `About ${d.toFixed(2)} g/mL at room temperature.`; }
+        if (/percent|composition|by mass|made (?:up )?of/.test(q)) return `By mass ${Object.entries(a.formula.composition).map(([e, v]) => `${e} ${(100 * v).toFixed(1)} %`).join(', ')}.`;
         if (/called|name/.test(q)) { const n = this.systematic(), common = n.common && n.common !== n.name ? `${upper(n.common)}. ` : ''; return n.name ? `${common}${common ? 'Systematic name: ' : ''}${common ? n.name : upper(n.name)}.` : common || `No name is given here: ${n.nameWhy}.`; }
         if (/smiles/.test(q)) return this.sketch.molecule.source;
         if (/mass|weigh|heavy|molar/.test(q)) return `${digits(a.mass, 6)} g/mol; one molecule of the commonest isotopes ${a.exact === null ? 'is not worked out for these elements' : `${a.exact.toFixed(4)} u`}.`;
@@ -174,8 +193,9 @@ export class Desk {
         if (/acid|base|basic|pka/.test(q)) return a.acidity.length ? `${a.acidity.map((x) => `${upper(x.what)}: pKa ${x.kind === 'base' ? 'of its protonated form ' : ''}commonly ${x.from} to ${x.to}`).join('. ')}. These are ranges for such groups, not a value for this molecule.` : 'It has no group whose pKa in water is in the table here.';
         if (/donor|acceptor|hydrogen bond|rotat/.test(q)) return `${plural(a.donors, 'hydrogen')} on N and O, ${plural(a.acceptors, 'atom')} of N and O, ${plural(a.turning, 'bond')} that turn freely.`;
         if (/ring|unsaturat/.test(q)) return a.unsaturation === null ? 'That is not counted for this.' : `${plural(this.sketch.molecule.rings.length, 'ring')}, and ${a.unsaturation} rings and double bonds together by its formula.`;
-        if (/what|describe|tell/.test(q)) { const n = this.systematic(); return `${n.common || n.name ? `${upper(n.common || n.name)}. ` : ''}${this.brief()}${a.groups.length ? ` In it: ${groupNames(this.sketch.molecule)}.` : ''}`; }
-        throw new Error('No answer to that. What can be asked: its name, mass, formula, SMILES, groups, centres, pKa, hydrogen bonds; "how many moles is 5 g?"; of a reaction what runs out first');
+        if (/smiles/.test(q)) return m.source;
+        if (/^(?:tell me about |describe|what(?:'s| is| are| have i) )(?: ?(?:it|this|that|drawn|the (?:drawing|molecule)|here|is|i have))*$|^(?:structure|what|describe|tell)\??$/.test(q.replace(/\?$/, ''))) { const n = this.systematic(); return `${n.common || n.name ? `${upper(n.common || n.name)}. ` : ''}${this.brief()}${a.groups.length ? ` In it: ${groupNames(this.sketch.molecule)}.` : ''}`; }
+        throw new Lost(question, 'There is no answer to that here; ask what it is called, what it weighs, or whether it dissolves in water');
     }
     space() {
         const { centres, sides } = this.facts.about;

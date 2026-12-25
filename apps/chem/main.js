@@ -5,6 +5,7 @@ import { boot } from '/lib/kit/app.js';
 import { clear, h, ids } from '/lib/kit/dom.js';
 import { menu } from '/lib/kit/float.js';
 import { prefStore } from '/lib/kit/prefs.js';
+import { told } from '/lib/kit/plainly.js';
 import { recentFiles, startScreen } from '/lib/kit/start.js';
 import { wordsBox } from '/lib/kit/words.js';
 import { Sketch, drawSpectrum } from '/lib/chem/index.js';
@@ -50,11 +51,11 @@ function tell(sentence) {
     if (desk.now.sketch !== now.sketch && desk.kind === 'react') desk.show('draw');
     reply = said.text;
     // What was drawn or shown is seen; only an answer has to be told, and a formula that may mean another molecule.
-    if (said.tries.length || (desk.now === now && desk.kind === kind) || /formula/.test(said.text)) tellNote(said.text, { tries: said.tries }); else app.status.ok(said.text.split('. ')[0]);
+    if (said.tries.length || said.answers || (desk.now === now && desk.kind === kind) || /formula/.test(said.text)) tellNote(told(said.took, said.text), { tries: said.tries }); else { app.status.ok(said.text.split('. ')[0]); tellNote(said.took); }
     return said;
 }
 const speak = (sentence) => attempt(() => tell(sentence));
-wordsBox(el.words, { suggest: [['Draw', 'caffeine'], ['Draw', 'formula C3H8O'], ['Change', 'put nitro on atom 4'], ['Spectrum', 'carbon nmr of ethyl acetate'], ['Reaction', 'ethanol + acetic acid -> ethyl acetate + water'], ['Ask', 'how many moles is 5 g?'], ['Ask', 'where is the ester?']], run: (sentence) => speak(sentence).then((done) => { if (!done) throw new Error('not done'); }) });
+wordsBox(el.words, { suggest: [['Draw', 'caffeine'], ['Draw', 'formula C3H8O'], ['Change', 'put nitro on atom 4'], ['Spectrum', 'carbon nmr of ethyl acetate'], ['Reaction', 'ethanol + acetic acid -> ethyl acetate + water'], ['Reaction', 'vinegar and baking soda'], ['Ask', 'is it soluble in water?'],['Ask', 'where is the ester?']], run: (sentence) => speak(sentence).then((done) => { if (!done) throw new Error('not done'); }) });
 
 // ---- Showing ----
 

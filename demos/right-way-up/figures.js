@@ -101,12 +101,12 @@ export function createBend() {
         width: WIDE, height: H, label: 'A cat over a round map of the ways its back can bend', cursor: 'crosshair',
         draw(ctx) {
             map(ctx, x, y, r, { line, place }); letters(ctx, 'to its back', x, y - r - 9); letters(ctx, 'to its belly', x, y + r + 20); letters(ctx, 'to one side', x - r - 8, y + 5, 'right'); letters(ctx, 'to the other', x + r + 6, y + 5, 'left');
-            form.draw(ctx, cat({ size: 0.96, turn: Math.PI + turn, ...bent(place), out: [0.35, 0.55] }), { x: 236, y: 156, see, palette: PALETTE, ink: INK });
+            form.draw(ctx, cat({ size: 0.88, turn: Math.PI + turn, ...bent(place), out: [0.35, 0.55] }), { x: 236, y: 170, see, palette: PALETTE, ink: INK });
         },
         drag(px, py, dx, dy, first) { if (first) { if (py < y - r - 20) return; fresh(); back = [(py - y) / k, (px - x) / k]; if (Math.hypot(...back) > far * 1.15) return; const from = place, to = back; if (Math.hypot(to[0] - from[0], to[1] - from[1]) > 0.12) { figure.go(0.35, (q) => move([mix(from[0], to[0], q), mix(from[1], to[1], q)])); return; } } if (!figure.moving) move([(py - y) / k, (px - x) / k]); },
         keys: (dx, dy) => { fresh(); move([place[0] + dy * 0.03, place[1] + dx * 0.03]); },
         acts: { home: () => home() },
-        say() { const b = 2 * bendAt(Math.hypot(...place)), t = `${degrees(turn)}${turn > 0.01 ? ' the other way' : ''}`; return b < 2 * D ? (Math.abs(turn) < 0.01 ? 'Straight. Put a finger on the map.' : `Straight again, and ${t} round.`) : `Bent by ${degrees(b)}, and ${t} round. {Straight again|home}.`; },
+        say() { const b = 2 * bendAt(Math.hypot(...place)), whole = Math.floor((Math.abs(turn) + 0.01) / (2 * Math.PI)), t = `${whole ? `${whole === 1 ? 'once' : whole === 2 ? 'twice' : `${whole} times`} and ` : ''}${degrees(Math.abs(turn) - whole * 2 * Math.PI)}${turn > 0.01 ? ' the other way' : ''}`; return b < 2 * D ? (Math.abs(turn) < 0.01 ? 'Straight. Put a finger on the map.' : `Straight again, and ${t} round.`) : `Bent by ${degrees(b)}, and ${t} round. {Straight again|home}.`; },
     });
     const home = () => { const from = place; return figure.go(0.6, (q) => move(from.map((v) => v * (1 - q)))); };
     const start = async () => { if (Math.hypot(...place) > 0.02 && !await home()) return false; place = [0, 0]; line = [[0, 0]]; const from = turn, over = Math.round(turn / (2 * Math.PI)) * 2 * Math.PI; if (Math.abs(from - over) > 0.02 && !await figure.go(0.7, (q) => { turn = mix(from, over, q); })) return false; turn = 0; return true; };

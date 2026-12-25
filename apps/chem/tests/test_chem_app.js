@@ -63,6 +63,15 @@ await test('said in words: names, SMILES, formulas, changes, questions', () => {
     tell('paracetamol'); check(/mol/.test(tell('how many moles is 5 g?')), 'moles'); check(/not a value for this molecule/.test(tell('what is its pKa?')), 'a range'); check(/phenol/i.test(tell('where is the phenol?')) && desk.lit.size === 1, 'lit'); shot('lit');
     const no = tell('gribblyfoo'); check(/Not understood/.test(no) && noted() === no && document.querySelector('#note.bad'), no); check(/does not say how/.test(tell('make aspirin')), 'refused'); is('CC(=O)Nc1ccc(O)cc1');
 });
+await test('said as anyone says it: household names, questions, what mixes with what', () => {
+    const bad = () => !!document.querySelector('#note.bad'), refused = (s) => { const was = desk.now; tell(s); check(bad() && desk.now === was, s); }, equation = () => desk.prep.result, now = () => desk.now.sketch.molecule.formula.hill;
+    tell('alcohol'); is('CCO'); tell('can you draw me some table sugar please?'); eq(now(), 'C12H22O11'); tell('caffine'); is('Cn1cnc2c1c(=O)n(C)c(=O)n2C'); check(/caffeine/.test(noted()), noted()); tell('what is H2SO4?'); eq(now(), 'H2O4S');
+    tell('is aspirin soluble in water?'); is('CC(=O)Oc1ccccc1C(=O)O'); check(/3 g/.test(noted()), noted()); check(/78/.test(tell('at what temperature does ethanol boil?')), noted()); check(/^6 /.test(tell('how many hydrogens does it have?')), noted());
+    tell('vinegar and baking soda'); check(equation().parts.some((p) => p.formula.hill === 'CO2'), 'a gas comes off'); eq(desk.kind, 'react');
+    tell('mix 2 cups of vinegar with a tablespoon of baking soda'); const co2 = equation().parts.find((p) => p.formula.hill === 'CO2'); near(Number(co2.mol), 0.168, 0.003); tell('burn propane'); eq(equation().parts.map((p) => p.n), [1, 5, 3, 4]);
+    for (const s of ['bleach and ammonia', 'bleach and vinegar', 'what is gribbly?', 'petrol', 'sugar and caffeine', 'is it dangerous?', 'how do I make soap?']) refused(s);
+    tell('nicotine'); refused('replace the nitrogen by carbon'); tell('ethanol'); tell('replace the oxygen by nitrogen'); is('CCN'); tell('ethylene'); tell('make the double bond single'); is('CC'); refused('add a methyl group');
+});
 await test('peaks light their atoms, and atoms their peaks, in every picture', () => {
     chem.draw('CC(=O)OCC'); setValue('#turning', false); clickOn('#view-spectra'); clickOn('#tab-1H'); settled(); const { spectrum } = plot; eq(spectrum.peaks.length, 3);
     for (const p of spectrum.peaks) { mouseMove(...plot.page(p.letter)); frames(1); eq([...desk.lit].sort(), p.atoms.slice().sort(), p.letter); check(space.balls.filter((b) => b.lit && b.atom.el !== 'H').length === p.atoms.length, 'in the model'); eq(document.querySelectorAll('#peaks button.lit').length, 1); }
@@ -86,7 +95,7 @@ await test('written, and read again', () => {
 });
 await test('an agent draws, asks, counts and looks', () => {
     check(/60\./.test(chem.draw('CC(C)O')), 'its mass'); eq(chem.molecule.formula.hill, 'C3H8O'); chem.setAtom(4, { el: 'N' }); is('CC(N)C'); chem.grow(4); is('CC(NC)C'); throws(() => chem.setAtom(9, { el: 'O' }), /no atom 9/); chem.draw(chem.data()); is('CC(NC)C'); chem.light(1, 2); eq([...desk.lit], [0, 1]);
-    eq(chem.react('Al + Fe2O3 -> Al2O3 + Fe', { Al: '10 g', Fe2O3: '30 g' }).limiting, ['Al']); check(/C4H11N|C₄H₁₁N/.test(chem.describe()), chem.describe()); throws(() => chem.ask('will it rain?'), /No answer/); chem.undo(); chem.redo();
+    eq(chem.react('Al + Fe2O3 -> Al2O3 + Fe', { Al: '10 g', Fe2O3: '30 g' }).limiting, ['Al']); check(/C4H11N|C₄H₁₁N/.test(chem.describe()), chem.describe()); throws(() => chem.ask('will it rain?'), /no answer/); chem.undo(); chem.redo();
 });
 await test('large and crowded ones', () => { for (const [n, s] of [['morphine', 'CN1CC[C@]23[C@H]4[C@H]1Cc5c2c(c(cc5)O)O[C@H]3[C@H](C=C4)O'], ['glucose', 'OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O'], ['naproxen', 'C[C@@H](c1ccc2cc(ccc2c1)OC)C(=O)O']]) { chem.draw(s); chem.spectrum('1H'); away(); settled(); check(desk.slow.model.fair, `${n}: ${desk.slow.model.why}`); frames(20); shot(n); } });
 

@@ -25,7 +25,7 @@ export function readJSON(p) {
     catch (e) { return null; }
 }
 
-/** The raw apps.json entries ({ dir, words?, server?, title?, width?, height? }); `words` are what else a person might type for it. */
+/** The raw apps.json entries ({ dir, about?, words?, server?, title?, width?, height? }): `about` is one short line, `words` what else a person might type for it. */
 export function manifest() {
     const m = readJSON('apps.json');
     return m && Array.isArray(m.apps) ? m.apps : [];
@@ -53,7 +53,7 @@ export function loadApps() {
             leaf,
             appPath: path.join(APPS_ROOT, dir),
             title: entry.title || cfg.title || leaf,
-            about: cfg.description || '',
+            about: entry.about || cfg.description || '',
             words: entry.words || '',
             width: entry.width || cfg.width || 1280,
             height: entry.height || cfg.height || 720,
