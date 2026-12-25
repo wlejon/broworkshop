@@ -1,7 +1,7 @@
 // The app on files made here: rendering and reading back to the frame, adding, cutting by
 // keys and by mouse, properties, undo, saving. Nothing is played aloud.
 import { check, done, eq, frames, near, press, setValue, shot, test, text, waitFor } from '/lib/kit/test.js';
-import { Mixer, Pool, addMedia, addTrack, contactSheet, endOf, findClip, findCuts, mixFilm, newFilm, place, probeMedia, register, renderFilm, savePicture, validate } from '/lib/film/index.js';
+import { Mixer, Pool, addMedia, addTrack, contactSheet, endOf, findClip, findCuts, mixFilm, newFilm, place, probeMedia, register, renderFilm, savePicture, split, validate } from '/lib/film/index.js';
 import { app, started } from '/app/main.js';
 
 const fs = require('fs'), path = require('path');
@@ -271,6 +271,44 @@ try {
         settle(app.openFile(file), 'opening');
         eq(app.film.tracks, before);
         check(Object.values(app.film.media).every((m) => path.isAbsolute(m.path)), 'found from where the film is');
+    });
+
+    test('a file that is gone is said to be, and found again where it is now', () => {
+        settle(app.newFilm(), 'a new film');
+        const here = path.join(root, 'here.webm'), there = path.join(root, 'there.webm'), note = () => document.querySelector('#tr-note').textContent, button = document.querySelector('#tr-show');
+        fs.copyFileSync(video, here);
+        settle(app.add([here]), 'the video');
+        fs.renameSync(here, there);
+        app.pool.retry();
+        app.take(app.film);
+        waitFor(() => /here\.webm: the file is not there any more/.test(note()), 'it is told');
+        eq([button.hidden, button.textContent], [false, 'Find it…']);
+        fs.renameSync(there, here);
+        window.dispatchEvent(new Event('focus'));
+        waitFor(() => !note() && button.hidden, 'it is back by itself');
+        eq(app.pool.lost(app.film), []);
+        fs.renameSync(here, there);
+        app.pool.retry();
+        app.take(app.film);
+        waitFor(() => !button.hidden, 'gone again');
+        const ask = globalThis.showOpenFileDialogAsync;
+        globalThis.showOpenFileDialogAsync = async () => [there];
+        try { button.click(); waitFor(() => Object.values(app.film.media)[0].path === there, 'found'); } finally { globalThis.showOpenFileDialogAsync = ask; }
+        waitFor(() => button.hidden, 'nothing is wrong');
+        app.undo();
+        app.undo();
+    });
+
+    test('a clip cut in two goes on with one reader', () => {
+        settle(app.newFilm(), 'a new film');
+        settle(app.add([video]), 'the video');
+        app.seek(20);
+        const opened = app.pool.readers.size;
+        app.edit(split(app.film, 20));
+        app.player.draw();
+        eq(app.pool.readers.size, opened);
+        app.undo();
+        app.undo();
     });
 
     test('the size that was chosen first stays, and the films made last are listed', () => {

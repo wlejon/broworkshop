@@ -27,8 +27,7 @@ function trimTo(app, edge) {
     const f = frame(app), id = here(app).find((x) => { const { clip } = findClip(app.film, x); return clip.at < f && endOf(clip) > f; });
     if (!id) return;
     const { clip } = findClip(app.film, id);
-    app.edit(rippleTrim(app.film, id, edge, edge === 'head' ? f - clip.at : f - endOf(clip)));
-    if (edge === 'head') app.seek(clip.at);
+    app.edit(rippleTrim(app.film, id, edge, edge === 'head' ? f - clip.at : f - endOf(clip)), null, edge === 'head' ? clip.at : null);
 }
 
 // What is chosen, where the playhead is over it; or else the pictures there, and the sound only
@@ -61,7 +60,7 @@ export function joinWith(app) {
     const cut = nearestCut(app);
     if (!cut) return [['Two clips that meet are needed', () => {}, '']];
     const now = cut.enter ? cut.enter.kind : null, len = Math.round(rateOf(app.film) / 2);
-    return [['Straight cut', () => app.edit(setEnter(app.film, cut.id, null)), now ? '' : '✓'], null, ...Object.keys(TRANSITIONS).map((kind) => [says(kind), () => { app.edit(setEnter(app.film, cut.id, { ...(cut.enter || { len }), kind })); app.seek(cut.at); }, now === kind ? '✓' : ''])];
+    return [['Straight cut', () => app.edit(setEnter(app.film, cut.id, null)), now ? '' : '✓'], null, ...Object.keys(TRANSITIONS).map((kind) => [says(kind), () => { app.edit(setEnter(app.film, cut.id, { ...(cut.enter || { len }), kind }), null, cut.at); }, now === kind ? '✓' : ''])];
 }
 
 function title(app) {
@@ -71,9 +70,8 @@ function title(app) {
     if (!track || track.clips.some((c) => c.at < at + len && endOf(c) > at)) { [film, id] = addTrack(film, 'picture'); track = { id }; }
     // White, with a shadow: it is read on a light picture too.
     [film, id] = place(film, track.id, { kind: 'text', text: 'Title', len, style: { shadow: SHADOW }, animate: { in: { kind: 'fade' }, out: { kind: 'fade' } } }, { at });
-    app.edit(film, [id]);
     // Where it has faded in, ready to be written.
-    app.seek(at + Math.round(rateOf(film) * 0.6));
+    app.edit(film, [id], at + Math.round(rateOf(film) * 0.6));
     app.inspector.write();
 }
 

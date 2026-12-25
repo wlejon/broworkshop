@@ -90,6 +90,7 @@ class App {
             trackDrag((m) => { el.timeline.style.height = Math.max(90, Math.min(innerHeight - 180, from + y - m.clientY)) + 'px'; this.layout(); }, () => this.prefs.set({ height: el.timeline.offsetHeight }));
         });
         window.addEventListener('resize', () => this.layout());
+        window.addEventListener('focus', () => this.lookAgain());
         window.addEventListener('keydown', (e) => {
             const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target && e.target.tagName);
             if (typing && !(e.ctrlKey && /^[se]$/i.test(e.key))) { if (e.key === 'Escape') e.target.blur(); return; }
@@ -125,13 +126,53 @@ class App {
         el.trShow.hidden = true;
     }
 
+    // What cannot be shown, and, of a file that is gone, the way to say where it is now.
+    tellWrong(wrong) {
+        const { film } = this, [lost] = this.pool.lost(film), id = lost || wrong[0].media, name = path.basename((film.media[id] || {}).path || id);
+        const more = lost ? this.pool.lost(film).length - 1 : 0;
+        this.note(`${name}${more ? ` and ${more} more` : ''}: ${this.pool.problem(film, id)}`, true);
+        if (lost) this.offer('Find it…', () => this.told(this.find(lost)));
+    }
+
+    /** Asks where a file is now; others that are gone too are taken from the same folder. */
+    async find(id) {
+        const was = this.film.media[id].path, [file] = [].concat(await showOpenFileDialogAsync(FILES, false) || []);
+        if (!file) return;
+        const now = probeMedia(file), { film } = this;
+        if (!now || now.kind !== film.media[id].kind) { this.note(`${path.basename(file)} cannot stand for ${path.basename(was)}`, true); this.offer('Find it…', () => this.told(this.find(id))); return; }
+        const places = new Map([[was, file]]);
+        for (const other of this.pool.lost(film)) {
+            const p = film.media[other].path, near = path.join(path.dirname(file), path.basename(p));
+            if (!places.has(p) && fs.existsSync(near)) places.set(p, near);
+        }
+        this.note('');
+        this.edit(mapPaths(film, (p) => places.get(p) || p));
+    }
+
+    // Files that were gone may be back: a disk put in, a folder named again.
+    lookAgain() {
+        if (!this.pool.lost(this.film).length) return;
+        this.pool.retry();
+        for (const [key, look] of this.looks) if (look === null) this.looks.delete(key);
+        this.mixKey = undefined;
+        this.note('');
+        this.take(this.film);
+    }
+
+    // The button beside the note: what can be done about it.
+    offer(label, act) {
+        el.trShow.textContent = label;
+        el.trShow.onclick = act;
+        el.trShow.hidden = false;
+    }
+
     /** Whether the film on the table may go: it is saved, or not wanted. */
     mayGo() { return this.saved === this.film || !Object.keys(this.film.media).length && !filmLength(this.film) || confirm(`Leave “${this.film.title}” without saving it?`); }
 
     // ── The film ────────────────────────────────────────────────────────────
 
-    /** The film is now this one; the one before can be come back to. `selection`: ids to choose. */
-    edit(film, selection = null) {
+    /** The film is now this one; the one before can be come back to. `selection`: ids to choose; `frame`: where to go with it. */
+    edit(film, selection = null, frame = null) {
         const before = this.base || this.film;
         this.base = null;
         if (selection) this.selection = new Set(selection);
@@ -140,7 +181,9 @@ class App {
             if (this.past.length > 500) this.past.shift();
             this.future = [];
         }
+        if (frame !== null && !this.player.playing) this.player.frame = Math.max(0, Math.min(filmLength(film), frame));
         this.take(film);
+        if (frame !== null) this.seek(frame);
     }
 
     /** Show a film that is not decided on yet, at a frame of it; edit() or cancel() ends it. */
@@ -183,7 +226,7 @@ class App {
         el.trCheck.classList.toggle('good', same && !this.findings.some((f) => f.severity !== 'note'));
         this.named();
         this.redraw();
-        this.told(this.pool.ready(film).then((wrong) => { if (this.film !== film) return; if (wrong.length) this.note(`${path.basename((film.media[wrong[0].media] || {}).path || wrong[0].media)}: ${wrong[0].message}`, true); this.player.draw(); }));
+        this.told(this.pool.ready(film).then((wrong) => { if (this.film !== film) return; if (wrong.length) this.tellWrong(wrong); this.player.draw(); }));
         clearTimeout(this.keeping);
         this.keeping = setTimeout(() => this.prefs.set({ draft: toText(film), unsaved: this.saved !== film, file: this.file }), 600);
         this.remix();
@@ -379,8 +422,7 @@ class App {
         this.player.draw();
         if (r) {
             this.note(`${path.basename(file)} is done, in ${toFrames({ fps: 1 }, (Date.now() - began) / 1000)} s`);
-            el.trShow.hidden = false;
-            el.trShow.onclick = () => bro.app.revealPath(file);
+            this.offer('Show the file', () => bro.app.revealPath(file));
         }
         return r;
     }
