@@ -70,7 +70,7 @@ test('palette lists every audio node type', () => {
 test('cards follow the graph', () => {
     check(q('#nf-empty').hidden, 'empty card hidden once cards exist');
     eq(document.querySelectorAll('.ng-card').length, 3, 'three cards');
-    eq(q('#stat-nodes').textContent, '3 nodes', 'status count');
+    eq(q('#stat-nodes').textContent, '3 boxes', 'status count');
     eq(card(src).querySelector('.ng-title').textContent, 'Test Source', 'title');
 });
 
@@ -165,14 +165,14 @@ test('run: the wired pair runs, a node with an open input waits', () => {
         // No bro.tensor in this build (every model card needs it): Run
         // refuses up front and the badge says why.
         eq(n, 0, 'nothing runs without a tensor backend');
-        eq(q('#backend').textContent, 'NO GPU BACKEND', 'badge');
+        eq(q('#backend').textContent, 'Needs a graphics card', 'badge');
         check(!src._ran, 'nothing ran');
         return;
     }
     eq(n, 2, 'nodes run');
     check(src._out[0].samples.length === 3 && sink._out[0] === 3, 'values flowed');
     check(!wrong._ran, 'open input never runs');
-    check(/^last run/.test(q('#stat-time').textContent), 'time shown');
+    check(/^made in \d/.test(q('#stat-time').textContent), 'time shown');
     F.reset();
     check(!src._ran, 'reset');
 });

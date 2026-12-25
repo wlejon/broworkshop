@@ -80,7 +80,7 @@ function recompute(node) {
 }
 
 types.define({
-    type: 'rave', label: 'RAVE Morph', cat: 'Audio', color: '#34d399',
+    type: 'rave', label: 'Change a sound (RAVE)', cat: 'Audio', color: '#34d399',
     desc: 'RAVE autoencoder: encode a tone or file, paint the latent curves, decode',
     ins: [], outs: [{ name: 'audio', type: 'audio-buffer' }],
 

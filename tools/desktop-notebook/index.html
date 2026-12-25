@@ -8,25 +8,20 @@
 </head>
 <body class="k-app">
   <header class="k-header">
-    <h1>Notebook</h1>
-    <span class="k-sub">Markdown notes · live preview</span>
+    <h1 id="docTitle"></h1>
     <span class="k-spacer"></span>
-    <label class="k-field">theme
-      <select id="themeSelector">
-        <option value="dark">Dark Slate</option>
-        <option value="light">Light Paper</option>
-        <option value="sepia">Warm Sepia</option>
-        <option value="obsidian">Obsidian Cyber</option>
-      </select>
-    </label>
-    <button id="btnPinWindow" class="k-chip" title="Always on top">Pin</button>
-    <button id="btnMinWindow" title="Minimize window">Minimize</button>
+    <span id="viewModes" class="k-row">
+      <button class="k-chip" data-mode="editor" title="Ctrl+2">Write</button>
+      <button class="k-chip" data-mode="split" title="Ctrl+1">Both</button>
+      <button class="k-chip" data-mode="preview" title="Ctrl+3">Read</button>
+    </span>
+    <button id="btnPinWindow" class="k-chip" title="Keep this window above the others">On top</button>
   </header>
 
   <div class="k-body">
     <aside id="sidebar" class="k-side">
       <input type="text" id="docSearchInput" placeholder="Search notes…">
-      <button id="btnNewNote" class="primary">+ New Note</button>
+      <button id="btnNewNote" class="primary">New note</button>
       <div id="docList" class="k-col"></div>
     </aside>
 
@@ -47,7 +42,7 @@
         <button data-block="quote" title="Blockquote">Quote</button>
         <button data-block="table" title="Table">Table</button>
         <button data-block="code" title="Fenced code block">Code</button>
-        <button data-block="hr" title="Horizontal rule">Rule</button>
+        <button data-block="hr" title="A line across">Line</button>
         <span class="k-sep"></span>
         <button data-cmd="edit.find" id="btnToggleFindBar" title="Find & Replace (Ctrl+F)">Find</button>
       </div>
@@ -65,8 +60,7 @@
 
       <div class="split-pane" id="splitPane">
         <div class="editor-pane" id="editorPane">
-          <div class="line-gutter" id="lineGutter"><div>1</div></div>
-          <textarea id="editorTextarea" placeholder="Write your markdown note here…" spellcheck="false"></textarea>
+          <textarea id="editorTextarea" placeholder="Write here"></textarea>
         </div>
         <div class="split-handle" id="splitHandle"></div>
         <div class="preview-pane" id="previewPane"></div>
@@ -75,20 +69,11 @@
   </div>
 
   <footer class="k-statusbar">
-    <b id="statusDocTitle">Untitled Note</b>
-    <span id="statusSaveState" class="ok">Saved</span>
-    <span id="statusCursorPos">Ln 1, Col 1</span>
+    <span id="statusSaveState"></span>
     <span id="status"></span>
     <span class="k-spacer"></span>
-    <span id="statusWordCount">0 words</span>
-    <span id="statusCharCount">0 chars</span>
-    <span id="statusReadTime">1 min read</span>
-    <span id="statusZoom">100%</span>
-    <span id="viewModes" class="k-row">
-      <button class="k-chip" data-mode="split" title="Split view (Ctrl+1)">Split</button>
-      <button class="k-chip" data-mode="editor" title="Editor only (Ctrl+2)">Editor</button>
-      <button class="k-chip" data-mode="preview" title="Preview only (Ctrl+3)">Preview</button>
-    </span>
+    <span id="statusWordCount"></span>
+    <span id="statusZoom"></span>
   </footer>
 
   <script type="module" src="/app/main.js"></script>

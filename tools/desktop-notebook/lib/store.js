@@ -2,9 +2,9 @@
 // A note: { id, title, content, tags, pinned, favorite, createdAt, modifiedAt }.
 
 import { prefStore } from "/lib/kit/prefs.js";
-import { sampleNotes } from "./samples.js";
 
 export const NOTES_KEY = 'desktop_notebook:documents';
+const UNTITLED = 'New note';
 
 // Same key as before the kit port, so saved settings carry over.
 export const prefs = prefStore('desktop_notebook:settings', {
@@ -20,9 +20,8 @@ export const notes = [];
 export function loadNotes() {
     let list = [];
     try { list = JSON.parse(localStorage.getItem(NOTES_KEY)) || []; } catch (e) {}
-    if (!list.length) list = sampleNotes();
     notes.splice(0, notes.length, ...list);
-    saveNotes();
+    if (!notes.length) createNote(); else saveNotes();
 }
 
 export function saveNotes() {
@@ -35,7 +34,7 @@ export function createNote(title, content) {
     const now = new Date().toISOString();
     const note = {
         id: 'doc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
-        title: title || 'Untitled Note', content: content || '', tags: [],
+        title: title || titleOf(content) || UNTITLED, content: content || '', tags: [],
         pinned: false, favorite: false, createdAt: now, modifiedAt: now,
     };
     notes.unshift(note);
@@ -43,29 +42,32 @@ export function createNote(title, content) {
     return note;
 }
 
-/** The first heading of `content`, clipped, or null. */
+/** The first line of `content` that says something, without its marks, clipped; or null. */
 export function titleOf(content) {
-    const m = String(content || '').trim().split('\n')[0].match(/^#+\s*(.*)$/);
-    return m && m[1] ? m[1].slice(0, 40) : null;
+    for (const line of String(content || '').split('\n')) {
+        const said = line.replace(/^[\s#>*+-]*(\[[ xX]\]\s*)?/, '').replace(/[*_`~]/g, '').trim();
+        if (said) return said.length > 40 ? said.slice(0, 39).trimEnd() + '…' : said;
+    }
+    return null;
 }
 
-/** Save new content; the title follows the first heading. */
+/** Save new content; the title follows its first line. */
 export function updateNote(id, content) {
     const note = getNote(id);
     if (!note) return null;
     note.content = content;
     note.modifiedAt = new Date().toISOString();
-    note.title = titleOf(content) || note.title;
+    note.title = titleOf(content) || UNTITLED;
     saveNotes();
     return note;
 }
 
-/** Remove a note; an emptied notebook gets a fresh Quick Note. */
+/** Remove a note; an emptied notebook gets a blank one. */
 export function deleteNote(id) {
     const i = notes.findIndex((n) => n.id === id);
     if (i < 0) return false;
     notes.splice(i, 1);
-    if (!notes.length) createNote('Quick Note', '# Quick Note\n\nStart typing here...');
+    if (!notes.length) createNote();
     saveNotes();
     return true;
 }

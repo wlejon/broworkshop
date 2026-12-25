@@ -1,13 +1,13 @@
-// Desktop Notebook: sample notes and the preview's tables / tasks / callouts,
-// typing + autosave + title from the heading, ribbon formatting, undo/redo,
+// Desktop Notebook: a blank start, the preview's tables / tasks / callouts,
+// typing + autosave + title from the first line, ribbon formatting, undo/redo,
 // task checkboxes writing back to the source, find & replace, search, pin,
 // delete, view modes, zoom, themes, and the file IO the dialogs call.
 // Run: scripts/validate.sh tools/desktop-notebook
 
 import { check, eq, test, done, frames, clickOn, typeInto, setValue, press, text, q, shot } from "/lib/kit/test.js";
 import { renderMarkdown } from "/lib/markdown.js";
-import { notes, prefs, loadNotes, getNote, NOTES_KEY } from "/app/lib/store.js";
-import { page, openNote, run } from "/app/lib/app.js";
+import { notes, prefs, loadNotes, getNote, titleOf, NOTES_KEY } from "/app/lib/store.js";
+import { page, openNote, newNote, run } from "/app/lib/app.js";
 import { countMatches } from "/app/lib/find.js";
 import { readNoteFile, writeMarkdown, writeHtml } from "/app/lib/files.js";
 
@@ -19,13 +19,37 @@ const tmp = require('os').tmpdir().replace(/\\/g, '/') + '/bro-notebook-test';
 const ta = () => page.editor.ta;
 const wait = (ms) => { for (let t = 0; t < ms; t += 50) advanceTime(50); frames(1); };
 
+const at = new Date().toISOString();
+const note = (id, title, pinned, content) => ({ id, title, pinned, favorite: false, tags: [], createdAt: at, modifiedAt: at, content });
+const NOTES = [
+    note('doc_garden', 'The garden in spring', true,
+        '# The garden in spring\n\nSow the **beans** first.\n\n| Bed | Plant |\n| :--- | :--- |\n| North | Beans |\n\n> [!TIP]\n> Water in the evening.'),
+    note('doc_soup', 'Soup', false, 'Soup\n\nCarrots, onions and a leek.'),
+    note('doc_house', 'The house & the roof', false,
+        '# The house & the roof\n\n- [x] Gutters\n- [ ] Tiles\n\n| Who | When |\n| :--- | :---: |\n| Roofer | May |\n'),
+];
+
 try {
-    localStorage.removeItem(NOTES_KEY);
-    loadNotes();
     run('view.split');
     run('view.zoomReset');
-    setValue('#themeSelector', 'dark');
-    openNote(getNote('doc_welcome'));
+    run('view.theme.dark');
+
+    test('a new notebook opens on one blank note; the first line names it', () => {
+        localStorage.removeItem(NOTES_KEY);
+        page.modified = false;
+        loadNotes();
+        openNote(notes[0]);
+        frames(1);
+        eq([notes.length, ta().value, text('#docTitle')], [1, '', 'New note'], 'blank');
+        newNote();
+        eq(notes.length, 1, 'a blank note is used again, not left behind');
+        eq(titleOf('\n- [ ] **Milk** and eggs\nbread'), 'Milk and eggs', 'marks are left out of the title');
+        eq(titleOf('  \n---\n'), null, 'a rule is no title');
+    });
+
+    localStorage.setItem(NOTES_KEY, JSON.stringify(NOTES));
+    loadNotes();
+    openNote(getNote('doc_garden'));
     frames(2);
 
     test('markdown extensions stay opt-in', () => {
@@ -39,27 +63,25 @@ try {
         check(renderMarkdown('| lone row |', { tables: true }).indexOf('<p>') === 0, 'a lone row is a paragraph');
     });
 
-    test('three sample notes, welcome open with rich preview', () => {
-        eq(notes.length, 3, 'notes');
+    test('three notes, one open with its preview, from the top', () => {
         eq(q('#docList').children.length, 3, 'cards');
-        check(q('.doc-card.active').dataset.docId === 'doc_welcome', 'welcome active');
-        eq(text('#statusDocTitle'), 'Welcome to Desktop Notebook', 'status title');
+        check(q('.doc-card.active').dataset.docId === 'doc_garden', 'active');
+        eq(text('#docTitle'), 'The garden in spring', 'title');
         check(q('#previewPane .md-table'), 'table rendered');
         check(q('#previewPane .md-alert-tip'), 'tip callout rendered');
-        check(/\d+ words/.test(text('#statusWordCount')), 'word count');
-        eq(q('#lineGutter').children.length, ta().value.split('\n').length, 'gutter lines');
+        eq(text('#statusWordCount'), '17 words', 'words, not marks');
+        eq(ta().selectionStart, 0, 'the caret is at the top');
+        check(!/The garden/.test(q('.doc-card.active .doc-card-preview').textContent), 'the title is not said twice');
     });
-    shot('welcome');
+    shot('note');
 
-    test('typing marks modified, autosaves, and the title follows the heading', () => {
+    test('typing marks modified, autosaves, and the title follows the first line', () => {
         clickOn('#btnNewNote');
         eq(notes.length, 4, 'note created');
-        eq(text('#statusDocTitle'), 'Untitled Note', 'new title');
-        const t = ta();
-        t.focus();
-        t.setSelectionRange(0, t.value.length);
+        eq(text('#docTitle'), 'New note', 'new title');
+        check(document.activeElement === ta(), 'ready to write');
         typeInto('#editorTextarea', '# Shopping\n\nmilk and eggs');
-        check(page.modified && text('#statusSaveState') === 'Modified', 'modified');
+        check(page.modified && text('#statusSaveState') !== 'Saved', 'modified');
         wait(1400);
         check(!page.modified && text('#statusSaveState') === 'Saved', 'autosaved');
         eq(page.note.title, 'Shopping', 'title from heading');
@@ -128,17 +150,17 @@ try {
     });
 
     test('search filters the list; pin floats a note to the top', () => {
-        typeInto('#docSearchInput', 'roadmap');
+        typeInto('#docSearchInput', 'roofer');
         eq(q('#docList').children.length, 1, 'one hit');
         typeInto('#docSearchInput', 'zzzz-none');
         check(/No notes match/.test(text('#docList')), 'empty message');
         setValue('#docSearchInput', '');       // (typing nothing fires no input event)
         eq(q('#docList').children.length, 4, 'all back');
-        q('.doc-card[data-doc-id="doc_tasks"] .doc-action.pin').click();
+        q('.doc-card[data-doc-id="doc_house"] .doc-action.pin').click();
         frames(1);
-        check(getNote('doc_tasks').pinned, 'pinned');
+        check(getNote('doc_house').pinned, 'pinned');
         const ids = [...document.querySelectorAll('.doc-card')].map((c) => c.dataset.docId);
-        check(ids.indexOf('doc_tasks') < ids.indexOf(page.note.id), 'pinned sorts above unpinned: ' + ids);
+        check(ids.indexOf('doc_house') < ids.indexOf(page.note.id), 'pinned sorts above unpinned: ' + ids);
     });
 
     test('delete asks, then opens the next note', () => {
@@ -167,15 +189,15 @@ try {
         eq(text('#statusZoom'), '110%', 'zoom');
         eq(ta().style.fontSize, '15px', 'editor font');
         run('view.zoomReset');
-        setValue('#themeSelector', 'sepia');
+        run('view.theme.sepia');
         check(document.body.classList.contains('theme-sepia'), 'sepia');
         eq(prefs.data.theme, 'sepia', 'theme persisted');
     });
-    openNote(getNote('doc_tasks'));
+    openNote(getNote('doc_house'));
     shot('sepia');
-    setValue('#themeSelector', 'obsidian');
+    run('view.theme.obsidian');
     shot('obsidian');
-    setValue('#themeSelector', 'dark');
+    run('view.theme.dark');
 
     test('file IO round-trips Markdown and exports HTML', () => {
         fs.mkdirSync(tmp, { recursive: true });
@@ -183,7 +205,7 @@ try {
         const back = readNoteFile(md);
         eq([back.title, back.content], ['note', page.editor.value], 'round trip');
         const html = fs.readFileSync(writeHtml(tmp + '/note.html', page.note.title, q('#previewPane').innerHTML), 'utf8');
-        check(/<title>Project Roadmap &amp; Tasks<\/title>/.test(html) && html.indexOf('md-table') > 0, 'html page');
+        check(/<title>The house &amp; the roof<\/title>/.test(html) && html.indexOf('md-table') > 0, 'html page');
         fs.unlinkSync(md);
         fs.unlinkSync(tmp + '/note.html');
     });

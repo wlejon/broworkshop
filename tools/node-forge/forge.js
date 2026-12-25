@@ -14,8 +14,7 @@ import { Graph, graphEdits, Runner } from "/lib/kit/nodegraph.js";
 import { graphView, nodePalette } from "/lib/kit/nodegraph-view.js";
 import { types } from "./nodes/index.js";
 
-const PALETTE_HINT = 'Click to add. Drag a card by its header to move it, drag port → port to wire, ' +
-    'click a card then Delete to remove it. ⚙ opens a card\'s full controls; ▾ collapses it.';
+const PALETTE_HINT = 'Drag from dot to dot to join two boxes.';
 
 /** bro.tensor's probe doubles as "will these models run on the GPU". */
 export function gpuReady() {
@@ -32,7 +31,7 @@ export function mountForge() {
         serialize: () => graph.serialize(),
         deserialize: (data) => {
             const res = graph.deserialize(data);
-            if (res.skipped.length) status.warn(res.skipped.length + ' node(s) skipped — unknown type(s).');
+            if (res.skipped.length) status.warn(res.skipped.length + ' of the boxes are of a kind this app does not have, and were left out');
         },
         onNew: () => graph.clear(),
     });
@@ -67,7 +66,7 @@ export function mountForge() {
         onChange: () => { project.markDirty(); updateStats(); },
         onInvalidate,
     });
-    nodePalette('#palette', types, { onAdd: (type) => view.addAtCentre(type), hint: PALETTE_HINT });
+    nodePalette('#palette', types, { title: 'Add', onAdd: (type) => view.addAtCentre(type), hint: PALETTE_HINT });
 
     // The empty canvas offers each card type; it goes once a card is on it.
     const emptyCard = $('#nf-empty');
@@ -84,9 +83,9 @@ export function mountForge() {
     function updateStats() {
         syncEmpty();
         const n = graph.nodes.length;
-        statNodes.textContent = n + (n === 1 ? ' node' : ' nodes');
+        statNodes.textContent = !n ? '' : n === 1 ? '1 box' : n + ' boxes';
         const t = graph.nodes.reduce((s, x) => s + (x._time || 0), 0);
-        statTime.textContent = graph.nodes.some((x) => x._ran) ? 'last run ' + t.toFixed(1) + ' ms' : 'not run';
+        statTime.textContent = graph.nodes.some((x) => x._ran) ? 'made in ' + (t / 1000).toFixed(1) + ' s' : '';
     }
     const updateFile = () => { fileStatus.textContent = project.name + (project.isDirty() ? ' *' : ''); };
     project.on('change', updateFile);
@@ -99,43 +98,34 @@ export function mountForge() {
     const forge = {
         graph, types, history, edits, runner, project, view, status, commands: doc,
         run() {
-            if (!runner.ready()) { status.warn('No GPU backend.'); return 0; }
-            if (!graph.nodes.length) { status.warn('Add a node first.'); return 0; }
+            if (!runner.ready()) { status.warn('This needs a graphics card'); return 0; }
+            if (!graph.nodes.length) { status.warn('Add a box first'); return 0; }
             let n = 0;
-            try { n = runner.run(); status.ok('Ran ' + n + ' node(s).'); }
+            try { n = runner.run(); status.set(''); }
             catch (e) { status.error(e); }
             updateStats();
             return n;
         },
-        reset() { runner.reset(); updateStats(); status.set('Run state cleared.'); },
+        reset() { runner.reset(); updateStats(); },
         clear() {
             if (!graph.nodes.length) return;
             edits.clear();
             project.markDirty();
             updateStats();
-            status.set('Canvas cleared (Ctrl+Z brings it back).');
+            status.set('Cleared. Undo brings it back.');
         },
     };
     $('#btn-run').addEventListener('click', forge.run);
-    $('#btn-reset').addEventListener('click', forge.reset);
     $('#btn-clear').addEventListener('click', forge.clear);
     $('#btn-fit').addEventListener('click', () => view.frameAll());
-    for (const [id, cmd] of [['#btn-new', 'new'], ['#btn-open', 'open'], ['#btn-save', 'save'], ['#btn-save-as', 'saveAs']]) {
-        $(id).addEventListener('click', () => doc[cmd]());
-    }
-
-    // --- backend badge -------------------------------------------------------------------
-    const badge = $('#backend');
     if (gpuReady()) {
         try { bro.tensor.init(); } catch (e) { /* reported when a model loads */ }
-        badge.textContent = 'GPU · ' + String(bro.tensor.backend || 'gpu').toUpperCase();
-        badge.classList.add('ok');
-        status.set('Add a node from the palette. Each card is a whole lab; ⚙ opens its full controls.');
     } else {
-        badge.textContent = 'NO GPU BACKEND';
+        const badge = $('#backend');
+        badge.textContent = 'Needs a graphics card';
         badge.classList.add('warn');
+        badge.hidden = false;
         $('#btn-run').disabled = true;
-        status.warn('No GPU backend: nodes report an error when they load a model.');
     }
 
     updateFile();

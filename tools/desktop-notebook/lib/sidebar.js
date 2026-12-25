@@ -3,7 +3,9 @@
 import { $, h, clear, rowKeys } from "/lib/kit/dom.js";
 import { searchNotes } from "./store.js";
 
-const snippet = (n) => n.content.replace(/[#*`_~[\]>|-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Empty note';
+/** What a note says after the line its title is from. */
+const snippet = (n) => n.content.trim().split('\n').slice(1).join(' ')
+    .replace(/[#*`_~[\]>|]|(^|\s)[-:]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 let keys = null;

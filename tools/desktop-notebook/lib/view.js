@@ -4,7 +4,7 @@
 import { $, trackDrag } from "/lib/kit/dom.js";
 import { prefs } from "./store.js";
 
-export const THEMES = { dark: 'Dark Slate', light: 'Light Paper', sepia: 'Warm Sepia', obsidian: 'Obsidian Cyber' };
+export const THEMES = { dark: 'Dark', light: 'Light', sepia: 'Sepia', obsidian: 'Black' };
 export const MODES = ['split', 'editor', 'preview'];
 const ZOOM_MIN = 70, ZOOM_MAX = 180;
 
@@ -29,9 +29,8 @@ export function toggleSidebar() { $('#sidebar').hidden = !$('#sidebar').hidden; 
 export function setZoom(level) {
     level = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(level) || 100));
     $('#editorTextarea').style.fontSize = Math.round(14 * level / 100) + 'px';
-    $('#lineGutter').style.fontSize = Math.round(14 * level / 100) + 'px';
     $('#previewPane').style.fontSize = Math.round(15 * level / 100) + 'px';
-    $('#statusZoom').textContent = level + '%';
+    $('#statusZoom').textContent = level === 100 ? '' : level + '%';
     prefs.set({ zoom: level });
 }
 export function zoomBy(delta) { setZoom(prefs.data.zoom + delta); }
@@ -39,7 +38,6 @@ export function zoomBy(delta) { setZoom(prefs.data.zoom + delta); }
 export function setTheme(name) {
     if (!THEMES[name]) name = 'dark';
     for (const t in THEMES) document.body.classList.toggle('theme-' + t, t === name && t !== 'dark');
-    $('#themeSelector').value = name;
     prefs.set({ theme: name });
 }
 

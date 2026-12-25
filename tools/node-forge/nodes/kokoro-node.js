@@ -41,7 +41,7 @@ function seedDefaults(p) {
 const outOf = (r) => [{ samples: r.samples, sampleRate: r.sampleRate, channels: 1 }];
 
 types.define({
-    type: 'kokoro', label: 'Kokoro Voice', cat: 'Audio', color: '#c084fc',
+    type: 'kokoro', label: 'Speak (Kokoro)', cat: 'Audio', color: '#c084fc',
     desc: 'Kokoro-82M TTS: voice design, emotion, prosody and duration editing, pipeline trace',
     ins: [], outs: [{ name: 'audio', type: 'audio-buffer' }],
 

@@ -1,6 +1,6 @@
-// editor.js — the Markdown textarea: line-number gutter, formatting helpers,
-// Tab indent, stats, and the live preview (lib/markdown.js with tables, task
-// lists and callouts; preview checkboxes toggle the source). Undo/redo is the
+// editor.js — the Markdown textarea: formatting helpers, Tab indent, stats,
+// and the live preview (lib/markdown.js with tables, task lists and callouts;
+// preview checkboxes toggle the source). Undo/redo is the
 // textarea's own history: every edit goes through setRangeText, which records
 // into it, so typing and formatting undo in one order (Ctrl+Z natively, the
 // Edit menu through execCommand).
@@ -12,15 +12,13 @@ const MD_OPTS = { tables: true, tasks: true, alerts: true };
 const TASK_LINE = /^((?:\s*>)*\s*[-*+]\s+\[)([ xX])(\]\s+.*)$/gm;
 
 export class NoteEditor {
-    /** els: { textarea, gutter, preview }; onChange(content) after every edit. */
+    /** els: { textarea, preview }; onChange(content) after every edit. */
     constructor(els, onChange) {
         this.ta = els.textarea;
-        this.gutter = els.gutter;
         this.preview = els.preview;
         this.onChange = onChange || (() => {});
 
         this.ta.addEventListener('input', () => this.changed());
-        this.ta.addEventListener('scroll', () => { this.gutter.scrollTop = this.ta.scrollTop; });
         this.ta.addEventListener('keydown', (e) => this.onKey(e));
         this.preview.addEventListener('change', (e) => {
             const box = e.target;
@@ -36,22 +34,16 @@ export class NoteEditor {
 
     get value() { return this.ta.value; }
 
-    /** Load a note: assigning value resets the textarea's history; no onChange. */
+    /** Load a note, from its top: assigning value resets the textarea's history; no onChange. */
     setValue(content) {
         this.ta.value = content || '';
+        this.ta.setSelectionRange(0, 0);
+        this.ta.scrollTop = this.preview.scrollTop = 0;
         this.refresh();
     }
 
-    /** Re-render the gutter and the preview from the textarea. */
-    refresh() {
-        const n = Math.max(1, this.ta.value.split('\n').length);
-        let html = '';
-        for (let i = 1; i <= n; i++) html += '<div>' + i + '</div>';
-        this.gutter.innerHTML = html;
-        this.preview.innerHTML = this.ta.value
-            ? renderMarkdown(this.ta.value, MD_OPTS)
-            : '<div class="preview-empty">Start typing to see the live preview…</div>';
-    }
+    /** Re-render the preview from the textarea. */
+    refresh() { this.preview.innerHTML = renderMarkdown(this.ta.value, MD_OPTS); }
 
     /** After any edit: refresh and tell the app. */
     changed() {
@@ -67,14 +59,9 @@ export class NoteEditor {
 
     stats() {
         const text = this.ta.value;
-        const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-        const caret = this.ta.selectionStart || 0;
-        const before = text.slice(0, caret);
-        return {
-            chars: text.length, words, lines: text.split('\n').length,
-            readingTimeMins: Math.max(1, Math.ceil(words / 200)),
-            curLine: before.split('\n').length, curCol: caret - before.lastIndexOf('\n'),
-        };
+        // Words, not the marks between them ("#", "-", "|").
+        const words = text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+        return { chars: text.length, words, lines: text.split('\n').length };
     }
 
     // ── formatting ───────────────────────────────────────────────────────────

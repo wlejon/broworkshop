@@ -23,7 +23,7 @@ import {
 } from "./qwen/voice.js";
 
 types.define({
-    type: 'qwen', label: 'Qwen TTS', cat: 'Audio', color: '#5ad1ff',
+    type: 'qwen', label: 'Speak (Qwen)', cat: 'Audio', color: '#5ad1ff',
     desc: 'Qwen3-TTS: preset / designed / described voices, delivery, logit steer, AR trace',
     ins: [], outs: [{ name: 'audio', type: 'audio-buffer' }],
 

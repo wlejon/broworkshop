@@ -2,8 +2,7 @@
 // bar and window controls.
 //
 // lib/store.js    notes (localStorage) + settings (prefStore)
-// lib/samples.js  the notes a fresh notebook starts with
-// lib/editor.js   textarea editor: gutter, history, formatting, preview
+// lib/editor.js   textarea editor: history, formatting, preview
 // lib/find.js     find & replace bar
 // lib/sidebar.js  note list: search, pin, delete
 // lib/view.js     view mode, splitter, zoom, theme, window controls

@@ -29,8 +29,7 @@ function renderList() {
 
 function setSaved(saved) {
     page.modified = !saved;
-    $('#statusSaveState').textContent = saved ? 'Saved' : 'Modified';
-    $('#statusSaveState').className = saved ? 'ok' : 'warn';
+    $('#statusSaveState').textContent = saved ? 'Saved' : '…';
 }
 
 export function openNote(note) {
@@ -40,7 +39,7 @@ export function openNote(note) {
     prefs.set({ activeDocId: note.id });
     page.editor.setValue(note.content);
     setSaved(true);
-    $('#statusDocTitle').textContent = note.title;
+    $('#docTitle').textContent = note.title;
     renderList();
     updateStats();
 }
@@ -50,7 +49,7 @@ export function save() {
     if (!page.note) return;
     updateNote(page.note.id, page.editor.value);
     setSaved(true);
-    $('#statusDocTitle').textContent = page.note.title;
+    $('#docTitle').textContent = page.note.title;
     renderList();
 }
 
@@ -62,7 +61,12 @@ function onEdited() {
     updateStats();
 }
 
-export function newNote() { openNote(createNote('Untitled Note', '# Untitled Note\n\n')); }
+export function newNote() {
+    if (page.modified) save();
+    openNote(notes.find((n) => !n.content.trim()) || createNote());      // a blank one is not left behind for another
+    if (view.viewMode() === 'preview') view.setViewMode('split');
+    page.editor.ta.focus();
+}
 
 export function removeNote(id) {
     const n = getNote(id);
@@ -74,11 +78,8 @@ export function removeNote(id) {
 }
 
 function updateStats() {
-    const s = page.editor.stats();
-    $('#statusCursorPos').textContent = 'Ln ' + s.curLine + ', Col ' + s.curCol;
-    $('#statusWordCount').textContent = s.words + ' words';
-    $('#statusCharCount').textContent = s.chars + ' chars';
-    $('#statusReadTime').textContent = s.readingTimeMins + ' min read';
+    const n = page.editor.stats().words;
+    $('#statusWordCount').textContent = !n ? '' : n === 1 ? '1 word' : n + ' words';
 }
 
 function showInfo() {
@@ -162,7 +163,7 @@ const BLOCKS = {
     task: '- [ ] Pending task\n- [x] Completed task\n',
     quote: '> Quoted text\n',
     table: '| Header 1 | Header 2 | Header 3 |\n| :--- | :--- | :--- |\n| Cell 1 | Cell 2 | Cell 3 |\n| Cell 4 | Cell 5 | Cell 6 |\n',
-    code: '```javascript\nconsole.log("Hello from Desktop Notebook!");\n```\n',
+    code: '```javascript\nconsole.log("Hello");\n```\n',
     hr: '\n---\n',
 };
 
@@ -191,17 +192,12 @@ export function start() {
         },
     });
     page.status = app.status;
-    page.editor = new NoteEditor({ textarea: $('#editorTextarea'), gutter: $('#lineGutter'), preview: $('#previewPane') }, onEdited);
+    page.editor = new NoteEditor({ textarea: $('#editorTextarea'), preview: $('#previewPane') }, onEdited);
     page.find = findBar(page.editor);
-    const ta = page.editor.ta;
-    ta.addEventListener('keyup', updateStats);
-    ta.addEventListener('click', updateStats);
 
     $('#btnNewNote').addEventListener('click', newNote);
     $('#docSearchInput').addEventListener('input', renderList);
-    $('#themeSelector').addEventListener('change', () => view.setTheme($('#themeSelector').value));
     $('#btnPinWindow').addEventListener('click', view.togglePin);
-    $('#btnMinWindow').addEventListener('click', view.minimizeWindow);
     for (const b of document.querySelectorAll('#viewModes [data-mode]')) b.addEventListener('click', () => view.setViewMode(b.dataset.mode));
     view.bindSplitter();
     bindRibbon();

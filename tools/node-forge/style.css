@@ -12,8 +12,7 @@
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
 }
 #nf-empty[hidden] { display: none; }
-.nf-empty-title { font-size: 17px; font-weight: 600; color: var(--k-text); margin-bottom: 6px; }
-.nf-empty-sub { color: var(--k-dim); margin-bottom: 16px; }
+.nf-empty-title { font-size: 17px; font-weight: 600; color: var(--k-text); margin-bottom: 16px; }
 .nf-empty-actions { display: flex; gap: 8px; justify-content: center; }
 .nf-empty-actions button { display: inline-flex; align-items: center; gap: 7px; }
 .nf-empty-actions .dot { width: 8px; height: 8px; border-radius: 2px; }
