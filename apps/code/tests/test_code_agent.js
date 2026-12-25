@@ -150,7 +150,10 @@ try {
         clickOn('#refactor button');
         waitRealtime(() => app.refactorings.back, 'the change');
         check(app.editor.value.includes('fetchIt(null)') && !app.comparing, 'done in the tab');
-        settle(app.refactorings.takeBack(), 'taking it back');
+        // Undo in the one that is open takes back the one on the disk too.
+        app.editor.focus(); keyDown('z', { ctrlKey: true }); keyUp('z');
+        waitRealtime(() => !app.refactorings.back && read('use.js') === USE && read('lib.js') === LIB, 'all of it taken back');
+        eq(app.wide, null);
         settle(code.save(), 'saving');
         eq([read('lib.js'), read('use.js')], [LIB, USE]);
     });

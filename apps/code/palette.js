@@ -19,7 +19,7 @@ export class Palette {
     pick(hint, find, { value = '', seen = null, free = false } = {}) {
         if (this.close) this.close(null);
         return new Promise((resolve) => {
-            const field = h('input', { placeholder: hint, value, 'aria-label': hint }), list = h('div.list', { role: 'listbox' }), box = h('div#palette', null, field, list);
+            const field = h('input', { placeholder: hint, value, 'aria-label': hint }), list = h('div.list', { role: 'listbox' }), box = h('div#palette', null, free && h('label.asks', null, hint), field, list);
             let items = [], on = 0, asked = 0, done = false;
             const back = document.activeElement;
             const end = (item) => {

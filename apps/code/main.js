@@ -67,7 +67,7 @@ class App extends Emitter {
     }
 
     // The app's own commands, for the editor's keymap to find beside its own.
-    commands() { return Object.fromEntries(actions.map((a) => [a.id, () => a.run(this)])); }
+    commands() { return { ...Object.fromEntries(actions.map((a) => [a.id, () => a.run(this)])), undo: () => { if (!this.undoWide()) this.editor.undo(); } }; }
 
     async start() {
         try { await this.settings.load(); } catch (e) { this.note(`Settings: ${e.message}`, 'error'); }
@@ -191,6 +191,19 @@ class App extends Emitter {
 
     // ── The folder ──────────────────────────────────────────────────────────
 
+    /**
+     * A change was made in several files, some in `tabs` and others on the disk: while a tab is as it was left, undo there
+     * takes back all of it, as half of a rename is worse than none.
+     */
+    changedWide(files, tabs, back) { this.wide = files > 1 ? { back, versions: new Map(tabs.map((b) => [b, b.doc.version])) } : null; }
+    undoWide() {
+        const { wide, active } = this;
+        if (!wide || !active || wide.versions.get(active) !== active.doc.version) return false;
+        this.wide = null;
+        wide.back();
+        return true;
+    }
+
     async openRoot(root, quiet = false) {
         root = path.resolve(root);
         const there = await require('fs').promises.stat(root).catch(() => null);
@@ -207,6 +220,7 @@ class App extends Emitter {
         this.project.setRoot();
         if (this.active) this.servers.show(this.active);
         this.welcome();
+        if (!quiet) this.showSide('files');
     }
 
     changedOnDisk(paths) {

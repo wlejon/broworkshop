@@ -151,11 +151,12 @@ export class Refactorings {
         const { app, plan } = this;
         if (!plan || plan.refused) return false;
         try {
-            const { files, undo } = await applyPlan(app, plan);
+            const { files, tabs, undo } = await applyPlan(app, plan);
             this.plan = null;
             if (app.comparing) app.endCompare();
             app.note(`${plan.title}: done in ${files.length === 1 ? nameOf(files[0]) : `${files.length} files`}`);
             this.back = { title: plan.title, undo };
+            app.changedWide(files.length, tabs.map((t) => t.b), () => this.takeBack());
             this.draw();
             return true;
         } catch (e) { app.note(e.message, 'error'); return false; }
@@ -164,7 +165,7 @@ export class Refactorings {
     async takeBack() {
         const { back, app } = this;
         if (!back) return;
-        this.back = null;
+        this.back = app.wide = null;
         this.draw();
         const left = await back.undo();
         app.note(left ? `${left} files were changed since and are left as they are` : 'Taken back', left ? 'warning' : '');

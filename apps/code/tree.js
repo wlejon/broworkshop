@@ -49,6 +49,7 @@ export class Tree {
         this.list = this.rows();
         clear(this.el);
         if (!this.root) { this.el.append(h('div.quiet', null, 'No folder is open.')); return; }
+        if (!this.list.length) this.el.append(h('div.quiet', null, h('p', null, 'Nothing is in this folder yet.'), h('button.link', { onclick: () => this.make(this.root, false) }, 'New file')));
         this.el.append(...this.list.map((r, i) => {
             const key = keyOf(r.path), open = r.dir && this.dirs.has(key), b = r.dir ? null : this.app.buffers.find(r.path);
             const row = h('div.row', { role: 'treeitem', dataset: { index: String(i) }, title: r.path, style: `padding-left:${6 + r.depth * 12}px` },
@@ -100,7 +101,9 @@ export class Tree {
         const open = r.dir && this.dirs.has(this.at);
         if (e.key === 'ArrowDown') go(i + 1);
         else if (e.key === 'ArrowUp') go(i - 1);
-        else if (e.key === 'ArrowRight') { if (r.dir && !open) this.press(r); else go(i + 1); }
+        else if (e.key === 'ArrowRight') { if (r.dir) { if (open) go(i + 1); else this.press(r); } }
+        else if (e.key === 'Home') go(0);
+        else if (e.key === 'End') go(this.list.length - 1);
         else if (e.key === 'ArrowLeft') { if (open) this.press(r); else { let k = i; while (k > 0 && this.list[k].depth >= r.depth) k--; go(k); } }
         else if (e.key === 'Enter') this.press(r, true);
         else if (e.key === 'F2') this.rename(r);
@@ -139,7 +142,7 @@ export class Tree {
     }
 
     async rename(r) {
-        const name = await this.app.palette.ask('New name', r.name);
+        const name = await this.app.palette.ask(`New name of ${r.name}`, r.name);
         if (!name || name === r.name) return;
         const to = path.join(path.dirname(r.path), name);
         await this.change(async () => {

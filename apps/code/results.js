@@ -5,7 +5,14 @@
 import { clear, h } from '/lib/kit/dom.js';
 import { fs, nameOf, path, readText, relative } from './disk.js';
 
-const ROWS = 1500;
+const ROWS = 1500, BEFORE = 12;
+
+/** Where a line begins to be shown, so that what was found in it at `a` is seen in a narrow column: at a word a little before it. */
+function cutAt(text, lead, a) {
+    if (a - lead <= BEFORE + 4) return Math.min(a, lead);
+    const gap = text.slice(a - BEFORE, a).search(/\s\S/);
+    return gap < 0 ? a - BEFORE : a - BEFORE + gap + 1;
+}
 
 /**
  * A place is { file, line, column, length, text }: line and column from 1, `text` the
@@ -56,10 +63,10 @@ export class Results {
             }
             // More rows than this nobody reads, and each is an element.
             if (shut || ++shown > ROWS) return;
-            const { text } = row, lead = text.length - text.trimStart().length, a = row.column - 1, b = Math.min(text.length, a + row.length), from = Math.min(a, Math.max(lead, a - 30));
+            const { text } = row, lead = text.length - text.trimStart().length, a = row.column - 1, b = Math.min(text.length, a + row.length), from = cutAt(text, lead, a);
             const change = row.new !== undefined;
-            this.el.append(h('div.row.code', { dataset, title: `Line ${row.line}${row.in ? `, in ${row.in}` : ''}${row.why ? `: ${row.why}` : ''}`, style: 'padding-left:20px' },
-                h('span.name', null, text.slice(from, a), b > a ? h(change ? 's' : 'b', null, text.slice(a, b)) : null, change ? h('i', null, row.new.replace(/\n/g, '↵')) : null, text.slice(b, b + 200)),
+            this.el.append(h('div.row.code', { dataset, title: `${text.trim().slice(0, 300)}\nLine ${row.line}${row.in ? `, in ${row.in}` : ''}${row.why ? `: ${row.why}` : ''}`, style: 'padding-left:20px' },
+                h('span.name', null, (from > lead ? '…' : '') + text.slice(from, a), b > a ? h(change ? 's' : 'b', null, text.slice(a, b)) : null, change ? h('i', null, row.new.replace(/\n/g, '↵')) : null, text.slice(b, b + 200)),
                 row.why ? h('span.why', null, row.why) : null, change ? act('Replace this') : null));
         });
         if (shown > ROWS) this.el.append(h('div.quiet', null, `${shown - ROWS} more are not listed.`));
@@ -122,5 +129,5 @@ export async function replacePlaces(app, places) {
         await app.buffers.checkAll();
         return left;
     };
-    return { count, files: done.length, skipped, failed, undo };
+    return { count, files: done.length, tabs: done.filter((d) => d.b).map((d) => d.b), skipped, failed, undo };
 }
