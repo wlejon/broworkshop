@@ -29,5 +29,8 @@ case $(uname) in
 esac
 export BRO_MODELS=${BRO_MODELS:-$models}
 command -v cygpath > /dev/null && BRO_APP_HOME=$(cygpath -m "$home")
+said=$home/said.txt code=0
 BROAUDIO_BACKEND=null "$bin" --width "${size%x*}" --height "${size#*x}" --grant declared,files "$app" scripts/app-picture.js \
-    -- ${PICTURE_FILE:+"$PICTURE_FILE"} "--picture=$out" "--clicks=$clicks" "--wait=${PICTURE_WAIT:-1500}" < /dev/null 2>&1 | grep -aE "picture:|rror:" || true
+    -- ${PICTURE_FILE:+"$PICTURE_FILE"} "--picture=$out" "--clicks=$clicks" "--wait=${PICTURE_WAIT:-1500}" < /dev/null > "$said" 2>&1 || code=$?
+grep -aE "picture:|rror:" "$said" || true
+grep -aq "picture:" "$said" || { tail -n 30 "$said"; echo "$app: no picture, exit code $code"; exit 1; }
