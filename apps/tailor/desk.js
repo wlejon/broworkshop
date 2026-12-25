@@ -14,7 +14,7 @@ export const garmentOf = (plan) => { if (!plan || !BLOCKS[plan.block]) throw new
 /** What a change made different, in short sentences. */
 export function difference(before, after) {
     const out = [], by = after.lay.buy - before.lay.buy, fresh = after.problems.filter((s) => !before.problems.includes(s)), gone = before.problems.filter((s) => !after.problems.includes(s));
-    if (Math.abs(by) >= 10) out.push(`It takes ${metres(after)}, ${cm(Math.abs(by))} cm ${by > 0 ? 'more' : 'less'}.`);
+    if (Math.abs(by) >= 10 && !after.lay.missing.length && !before.lay.missing.length) out.push(`It takes ${metres(after)}, ${cm(Math.abs(by))} cm ${by > 0 ? 'more' : 'less'}.`);
     // A sentence with other numbers in it is still the same fault.
     const bare = (s) => s.replace(/[\d.,]+/g, '#'), old = new Set(gone.map(bare));
     out.push(...fresh.filter((s) => !old.has(bare(s))).map((s) => `${s}.`));

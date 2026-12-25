@@ -40,12 +40,14 @@ function attempt(fn) {
     const bad = (e) => { app.status.error(plain(e)); if (desk.garment) show(); };
     try { const r = fn(); return r && r.then ? r.catch(bad) : r; } catch (e) { bad(e); return undefined; }
 }
-function told({ said, more }) { const text = [`${capital(said)}.`, ...more].join('\n'); app.status.ok(text.replace(/\n/g, ' ')); return text; }
+/** At the foot of the window; what is wrong with the pattern stands beside the figure already. */
+function foot(text) { const shown = new Set(desk.garment ? desk.garment.problems.map((s) => `${s}.`) : []); app.status.ok(text.split('\n').filter((s) => !shown.has(s)).join(' ')); }
+function told({ said, more }) { const text = [`${capital(said)}.`, ...more].join('\n'); foot(text); return text; }
 /** Does what a sentence says and gives the reply; throws what was not understood or cannot be. An answer stays by the figure till something changes. */
 function tell(sentence) {
     const before = desk.garment, text = desk.say(sentence);
     reply = desk.garment === before ? text : '';
-    app.status.ok(reply ? '' : text.replace(/\n/g, ' '));
+    foot(reply ? '' : text);
     waits();
     return text;
 }

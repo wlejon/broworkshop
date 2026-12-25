@@ -109,7 +109,7 @@ await test('a narrower cloth takes more of it, and an impossible one is refused'
     setValue('#wide', '110'); frames(2); eq(desk.garment.lay.fabric.width, 110); check(desk.garment.lay.buy > buy, `${desk.garment.lay.buy} against ${buy}`);
     clickOn('#prints button[data-print="stripes"]'); frames(2); eq(desk.garment.lay.fabric.width, 110, 'another print is as wide');
     const now = desk.garment; setValue('#wide', '12'); frames(2); check(desk.garment === now, 'a ribbon makes no shirt'); eq(document.querySelector('#wide').value, '110');
-    setValue('#wide', '40'); frames(2); eq(text('#amount'), 'Cloth too narrow'); check(/wider cloth/i.test(text('#found')), 'and a row says what for');
+    setValue('#wide', '40'); frames(2); eq(text('#amount'), 'Cloth too narrow'); check(/wider cloth/i.test(text('#found')), 'and a row says what for'); check(!/wider cloth/i.test(text('#status')), 'which the foot does not say again'); check(/wider than 40 cm/.test(desk.garment.shopping[0]), desk.garment.shopping[0]);
     clickOn('#tabs button[data-tab="cloth"]'); setValue('#wide', ''); frames(2); check(/^\d\.\d m$/.test(text('#amount')), text('#amount'));
     const main = text('#amount'); [...document.querySelectorAll('#lays button')].find((b) => b.textContent === 'interfacing').click(); frames(2); check(text('#amount') !== main, 'as much as there is of the interfacing');
     clickOn('#tabs button[data-tab="pattern"]'); eq(document.querySelector('#wide').value, usual);
