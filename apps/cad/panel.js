@@ -41,7 +41,7 @@ export class Panel {
             this.fields.clear();
             clear(this.sizes).append(...(lines.length ? [this.head] : []), ...lines.map((l) => h('div.sizes', null, l.sizes.map((s) => {
                 const input = h('input', { type: 'number', step: 'any', 'aria-label': words(s.name) });
-                input.addEventListener('focus', () => { input.select(); app.toLine(this.now.get(s.name).from); });
+                input.addEventListener('focus', () => { this.last = ''; input.select(); app.toLine(this.now.get(s.name).from); });
                 // The click that gave it the focus does not take the selection away again.
                 input.addEventListener('mousedown', () => { this.came = document.activeElement !== input; });
                 input.addEventListener('mouseup', (e) => { if (this.came) { e.preventDefault(); input.select(); } this.came = false; });

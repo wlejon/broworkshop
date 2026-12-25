@@ -47,7 +47,7 @@ export class View extends Emitter {
 
     /** Show parts: [{ name, solid, color }]. */
     show(parts) {
-        const first = !this.parts, was = this.reach;
+        const first = !this.parts || !this.parts.length, was = this.reach;
         this.parts = parts;
         this.build();
         // One that has become much larger or smaller is seen whole again.
@@ -426,7 +426,8 @@ export class View extends Emitter {
             if (!el.querySelector('input') && el.textContent !== text) el.textContent = text;
             el.classList.toggle('still', !d.lever);
             const wide = el.offsetWidth || 24, tall = el.offsetHeight || 18;
-            const mid = d.kind === 'R' || d.kind === 'C' ? { x: b.x + u[0] * (wide / 2 + 8), y: b.y + u[1] * (tall / 2 + 8) } : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+            // On a short line it would cover what is measured: there it stands beyond the end.
+            const mid = d.kind === 'R' || d.kind === 'C' || l < Math.abs(u[0]) * wide + Math.abs(u[1]) * tall + 20 ? { x: b.x + u[0] * (wide / 2 + 8), y: b.y + u[1] * (tall / 2 + 8) } : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
             // Below the ones that are there already.
             for (let i = 0; i < 12 && taken.some((r) => Math.abs(r.x - mid.x) < (r.w + wide) / 2 && Math.abs(r.y - mid.y) < (r.h + tall) / 2); i++) mid.y += tall * 0.6;
             taken.push({ ...mid, w: wide, h: tall });

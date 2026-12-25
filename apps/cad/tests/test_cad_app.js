@@ -163,6 +163,28 @@ test('a section, its slider, and the drawing', () => {
     clickOn('#sheet');
 });
 
+test('undo from a field, and past an opening', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bro-cad-')), one = path.join(dir, 'one.js'), two = path.join(dir, 'two.js');
+    const key = (k) => { keyDown(k, { ctrlKey: true }); keyUp(k, { ctrlKey: true }); frames(2); };
+    try {
+        fs.writeFileSync(one, SHAPES[0][1]);
+        fs.writeFileSync(two, 'return 3;');
+        app.load(one);
+        const input = document.querySelector('#side input'), was = input.value;
+        clickOn(input); textInput('33');
+        waitFor(() => app.run.code === editor.value, 'the part to follow');
+        key('z');
+        eq([editor.value, input.value], [SHAPES[0][1], was], 'the size as it was');
+        app.load(two);
+        check(app.error && !app.run && !view.shown.length, 'nothing of the part before is shown');
+        key('z');
+        eq([app.file, editor.value, view.shown.length], [one, SHAPES[0][1], 1], 'the part before, in its own file');
+        key('y');
+        eq([app.file, editor.value], [two, 'return 3;']);
+        key('z');
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('files', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bro-cad-'));
     try {

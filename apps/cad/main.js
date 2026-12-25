@@ -21,12 +21,16 @@ const el = Object.fromEntries(['menu-button', 'file', 'undo', 'redo', 'program',
 const prefs = prefStore('cad.v1', { text: '', file: '', wide: 0, program: false });
 const nameOf = (file) => file.split(/[\\/]/).pop();
 
+/** What the engine says of a cut that takes everything, for one who typed a size. */
+const plain = (text) => text.replace(/^\w+: nothing is left$/, 'Nothing is left of the part: a hole or cut is as large as it');
+
 class App {
     constructor() {
         this.run = null;        // the last run that made a part
         this.dims = [];
         this.all = false;
         this.file = prefs.data.file;
+        this.starts = [{ state: 0, file: this.file }];   // what was opened, by the step to undo that it was
         this.axis = -1;
         this.live = false;      // a dimension is being dragged
         this.editor = codeEditor(el.editor, { value: prefs.data.text, language: 'javascript', minimap: false });
@@ -52,6 +56,7 @@ class App {
         el.start.hidden = false;
         document.body.classList.add('empty');
         el.side.hidden = true;
+        this.title();
     }
     /** Shows the program's text beside the part, or not. */
     program(on) { el.left.hidden = el.grip.hidden = !on; el.program.classList.toggle('on', on); prefs.set({ program: on }); requestAnimationFrame(() => this.view.look('')); }
@@ -73,9 +78,11 @@ class App {
         this.panel.show();
         this.error = run.error || '';
         el.problem.hidden = !run.error;
-        el.problem.textContent = run.error || '';
+        el.problem.textContent = plain(run.error || '');
         this.editor.setMarks('problems', run.error && run.errorLine >= 0 ? [{ from: doc.lineStart(run.errorLine), to: doc.lineEnd(run.errorLine), underline: 'error', message: run.error }] : []);
-        if (run.error) return;
+        for (const b of [el.undo, el.redo]) b.disabled = !doc[b.id + 's'].length;
+        if (run.error) { el.facts.textContent = ''; el.export.disabled = !this.run; return; }
+        el.export.disabled = false;
         this.machine.take(run.value);
         this.run = run;
         this.dims = dimsOf(run);
@@ -87,7 +94,7 @@ class App {
     }
 
     /** Marks the way in which the part is looked at. */
-    mode() { const paper = !el.paper.hidden; el.sheet.classList.toggle('on', paper); el.plain.classList.toggle('on', !paper && !this.machine.busy); for (const b of [el.all, el.cuts, ...el.views.children]) b.disabled = paper; el.undo.disabled = !this.editor.doc.undos.length; el.redo.disabled = !this.editor.doc.redos.length; }
+    mode() { const paper = !el.paper.hidden; el.sheet.classList.toggle('on', paper); el.plain.classList.toggle('on', !paper && !this.machine.busy); for (const b of [el.all, el.cuts, ...el.views.children]) b.disabled = paper; }
 
     // What takes longer and can wait until the hand is still.
     settle() {
@@ -222,13 +229,13 @@ class App {
         const shapes = () => SHAPES.map(([title, code]) => ({ title, run: () => this.start(code) }));
         el['menu-button'].addEventListener('click', () => {
             const before = this.recent.files.filter((q) => q !== this.file).slice(0, 5).map((q) => ({ title: nameOf(q), run: () => this.load(q) }));
-            menu(el['menu-button'], [{ title: 'Open…', key: 'Ctrl+O', run: () => this.open() }, { title: 'Save', key: 'Ctrl+S', off: !this.run, run: () => this.save() }, { title: 'Save as…', off: !this.run, run: () => this.save(true) },
+            menu(el['menu-button'], [{ title: 'Open…', key: 'Ctrl+O', run: () => this.open() }, { title: 'Save', key: 'Ctrl+S', off: !el.start.hidden, run: () => this.save() }, { title: 'Save as…', off: !el.start.hidden, run: () => this.save(true) },
                 ...(before.length ? [null, ...before] : []), null, ...EXAMPLES.map((e) => ({ title: `Example: ${e.title.toLowerCase()}`, run: () => this.start(e.code) }))]);
         });
         el.new.addEventListener('click', () => menu(el.new, shapes()));
         el.export.addEventListener('click', () => menu(el.export, this.kinds.map(([as, title]) => ({ title, run: () => this.export(as) }))));
-        el.undo.addEventListener('click', () => { editor.undo(); this.go(); });
-        el.redo.addEventListener('click', () => { editor.redo(); this.go(); });
+        el.undo.addEventListener('click', () => this.back('undo'));
+        el.redo.addEventListener('click', () => this.back('redo'));
         el.program.addEventListener('click', () => this.program(el.left.hidden));
         el.plain.addEventListener('click', () => { this.machine.stop(); this.sheet(false); this.panel.pick(); });
         el.cuts.addEventListener('click', () => menu(el.cuts, [['Not cut', -1], ['From the side', 0], ['From the front', 1], ['From above', 2]].map(([title, axis]) => ({ title, on: axis === this.axis, key: axis === this.axis ? '✓' : '', run: () => this.section(axis) }))));
@@ -236,6 +243,13 @@ class App {
         el.all.addEventListener('click', () => { this.all = !this.all; el.all.classList.toggle('on', this.all); this.showDims(); });
         el['cut-at'].addEventListener('input', () => { if (!this.cutting) { this.cutting = true; requestAnimationFrame(() => { this.cutting = false; this.cut(); }); } });
         el.sheet.addEventListener('click', () => { const on = el.paper.hidden; if (on) this.machine.stop(); this.sheet(on); });
+        // Near enough to read, with what was clicked still under the pointer.
+        el.paper.addEventListener('click', (e) => {
+            const { paper } = el, r = paper.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, was = paper.scrollWidth, tall = paper.scrollHeight, u = (x + paper.scrollLeft) / was, v = (y + paper.scrollTop) / tall;
+            paper.classList.toggle('near');
+            paper.scrollLeft = u * paper.scrollWidth - x;
+            paper.scrollTop = v * paper.scrollHeight - y;
+        });
         if (prefs.data.wide) el.left.style.width = prefs.data.wide + 'px';
         el.grip.addEventListener('mousedown', (e) => {
             e.preventDefault();
@@ -246,6 +260,14 @@ class App {
             const key = e.key.toLowerCase();
             if (e.ctrlKey && key === 's') { e.preventDefault(); this.save(); } else if (e.ctrlKey && key === 'o') { e.preventDefault(); this.open(); } else if (key === 'escape' && !e.defaultPrevented) view.pick([]);
         });
+        // Before a field takes them for its own letters; the program's text has its own.
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || (key !== 'z' && key !== 'y') || el.left.contains(e.target) || !el.start.hidden) return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.back(key === 'y' || e.shiftKey ? 'redo' : 'undo');
+        }, true);
         window.addEventListener('beforeunload', () => this.keep());
         this.title();
     }
@@ -256,6 +278,7 @@ class App {
     does(deed) {
         const code = this.editor.value;
         let why = '';
+        if (this.error) { this.note(`${deed.title}: mend the part first`, 'error'); return; }
         for (const k of [1, 0.5, 0.25, 0.1]) {
             const next = withStep(code, deed.name, deed.sizes(k), deed.make);
             if (!next) { this.note('The program has to end with `return` for that', 'error'); return; }
@@ -269,14 +292,14 @@ class App {
             this.panel.to(next.names[0]);
             return;
         }
-        this.note(`${deed.title}: not there. ${why}`, 'error');
+        this.note(`${deed.title}: not there. ${plain(why)}`, 'error');
     }
     /** The caret to a place in the program, so that the sizes it is about are shown on the part. */
     toLine(pos) { const { editor } = this, line = editor.doc.lineOf(pos); if (line !== this.line) editor.select(editor.doc.pos(line, 0), { reveal: true }); }
 
     keep() { prefs.set({ text: this.editor.value, file: this.file }); }
     title() {
-        el.file.textContent = this.file ? nameOf(this.file).replace(/\.js$/, '') + (this.editor.doc.dirty ? ' •' : '') : this.run ? 'New part' : 'CAD';
+        el.file.textContent = this.file ? nameOf(this.file).replace(/\.js$/, '') + (this.editor.doc.dirty ? ' •' : '') : el.start.hidden ? 'New part' : 'CAD';
         document.title = this.file ? `${nameOf(this.file)} - CAD` : 'CAD';
     }
     note(text, kind = '') {
@@ -286,18 +309,39 @@ class App {
         this.noted = setTimeout(() => { el.note.textContent = ''; }, kind === 'error' ? 12000 : 5000);
     }
 
+    /** One step back ('undo') or forward ('redo'); past an opening, the file is again the one of before, for it to be saved there. */
+    back(way) {
+        const { doc } = this.editor;
+        if (!doc[way + 's'].length) return;
+        this.editor[way]();
+        this.file = this.began().file;
+        this.panel.last = '';
+        this.go();
+        this.title();
+    }
+    /** The opening that the program is from: the last one that is not undone. */
+    began() { const done = new Set(this.editor.doc.undos.map((u) => u.id)); return this.starts.findLast((s) => done.has(s.state)) || this.starts[0]; }
+
     /** Another program in the place of this one; undo gives this one back. */
     start(code, file = '') {
+        const { doc } = this.editor, first = !this.editor.value.trim();
         this.file = file;
+        this.run = null;            // what was shown is not what this program makes
+        this.note('');
         el.start.hidden = true; el.side.hidden = false;
         document.body.classList.remove('empty');
         this.sheet(false);
         if (this.axis >= 0) this.section(-1);
         this.view.pick([]);
         this.view.parts = null;     // the next part is shown whole
+        doc.seal();
         this.editor.value = code;
-        this.editor.doc.markSaved();
+        doc.seal();
+        if (first) { doc.undos.length = 0; this.starts.length = 0; }
+        this.starts.push({ state: doc.state, file });
+        doc.markSaved();
         this.go();
+        if (!this.run) { this.machine.take(null); this.dims = []; this.view.show([]); this.view.setDims([]); this.panel.pick(); this.mode(); }
         this.title();
     }
 
@@ -313,7 +357,7 @@ class App {
         const file = (!other && this.file) || [].concat(await showSaveFileDialogAsync('CAD part|js', 'part.js') || [])[0];
         if (!file) return;
         try { require('fs').writeFileSync(file, this.editor.doc.fileText()); } catch (e) { this.note(`Not saved: ${e.message}`, 'error'); return; }
-        this.file = file;
+        this.file = this.began().file = file;
         this.recent.add(file);
         this.editor.doc.markSaved();
         this.keep();
@@ -362,6 +406,8 @@ class App {
 
     async export(as) {
         if (!this.run) return;
+        // A file of the part as it was before is not what the sizes say.
+        if (this.error) { this.note('Not saved: mend the part first', 'error'); return; }
         const name = (this.file ? nameOf(this.file).replace(/\.js$/, '') : 'part') + '.' + as;
         const [file] = [].concat(await showSaveFileDialogAsync(`${as.toUpperCase()}|${as}`, name) || []);
         if (file) this.exportTo(file, as);
@@ -374,7 +420,7 @@ class App {
             else if (as === 'dxf') this.machine.sheet.write(file, { format: as });
             else if (as === 'gcode') (this.machine.printed || this.machine.sliced().made).write(file, { format: as });
             else bro.cad.write(file, typeof this.run.value.placed === 'function' ? this.run.value : this.run.parts, { format: as });
-            this.note(`${this.error ? 'The last part that ran: s' : 'S'}aved ${nameOf(file)}`);
+            this.note(`Saved ${nameOf(file)}`);
         } catch (e) { this.note(`Not saved: ${e.message}`, 'error'); }
     }
 

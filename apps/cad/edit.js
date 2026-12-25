@@ -31,7 +31,7 @@ export function sizesOf(code) {
 }
 
 /** A name as words: 'holeX' is 'Hole x'. */
-export const words = (name) => { const s = name.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase(); return s[0].toUpperCase() + s.slice(1); };
+export const words = (name) => { const s = name.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2').replace(/_/g, ' ').toLowerCase(); return s[0].toUpperCase() + s.slice(1); };
 
 /** A name like `want` that the program does not have. */
 function free(code, want) { let name = want; for (let k = 2; new RegExp(String.raw`\b${name}(?![a-z])`).test(code); k++) name = want + k; return name; }
