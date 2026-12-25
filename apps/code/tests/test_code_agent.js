@@ -119,7 +119,8 @@ try {
         clickOn('#asks button');
         eq(settle(code.job(gone.job), 'the end'), { removed: 'more.js' });
         check(!fs.existsSync(at('more.js')), 'gone');
-        waitRealtime(() => b.gone, 'its tab to know');
+        waitRealtime(() => !app.buffers.list.includes(b), 'its tab to go');
+        settle(app.tree.undo(), 'the user takes it back'); check(fs.existsSync(at('more.js')), 'there again'); settle(app.tree.undo(true), 'and does it again'); check(!fs.existsSync(at('more.js')), 'gone for good');
     });
 
     test('refactorings, by calls and in the panel', () => {

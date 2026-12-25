@@ -2,8 +2,9 @@
 // disk changed, and the menu that makes, renames and deletes.
 
 import { clear, h } from '/lib/kit/dom.js';
-import { fs, isInside, keyOf, nameOf, path, readFolder, remove } from './disk.js';
+import { fs, isInside, keyOf, nameOf, path, readFolder } from './disk.js';
 import { menu } from './palette.js';
+import { Steps } from './steps.js';
 
 export class Tree {
     /** `open(path, keep)` shows a file; `app` has buffers and note(). */
@@ -12,6 +13,7 @@ export class Tree {
         this.open = open;
         this.app = app;
         this.root = '';
+        this.steps = new Steps(app);
         this.list = [];              // the rows that are drawn
         this.dirs = new Map();       // key → { dir, list: [{ name, path, dir }] } of the folders that are unfolded
         this.at = '';                // the row that keys act on
@@ -23,7 +25,7 @@ export class Tree {
 
     async setRoot(root) {
         this.root = root;
-        this.renames = [];          // [from, to], to be taken back
+        this.steps.forget();
         this.dirs.clear();
         await this.read(root);
         this.draw();
@@ -96,7 +98,8 @@ export class Tree {
     }
 
     key(e) {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); this.undo(); return; }
+        const k = e.ctrlKey || e.metaKey ? e.key.toLowerCase() : '';
+        if (k === 'z' || k === 'y') { e.preventDefault(); this.undo(k === 'y' || e.shiftKey); return; }
         const i = Math.max(0, this.list.findIndex((r) => keyOf(r.path) === this.at)), r = this.list[i];
         if (!r) return;
         const go = (k) => { this.at = keyOf(this.list[Math.max(0, Math.min(this.list.length - 1, k))].path); this.draw(); this.showRow(); };
@@ -117,11 +120,13 @@ export class Tree {
     menu(r, x, y) {
         if (!this.root) return;
         const dir = !r ? this.root : r.dir ? r.path : path.dirname(r.path);
+        const { back, on } = this.steps;
         menu(x, y, [
-            ['New file', () => this.make(dir, false)], ['New folder', () => this.make(dir, true)], null,
-            r && ['Rename', () => this.rename(r)], r && ['Delete', () => this.remove(r)], null,
-            r && ['Copy path', () => navigator.clipboard.writeText(r.path)], ['Terminal here', () => this.app.terminals.open(dir)],
-        ].filter((i) => i !== null || r));
+            ['New file', () => this.make(dir, false)], ['New folder', () => this.make(dir, true)],
+            ...(r ? [null, ['Rename', () => this.rename(r)], ['Delete', () => this.remove(r)], null, ['Copy path', () => navigator.clipboard.writeText(r.path)]] : [null]),
+            ['Terminal here', () => this.app.terminals.open(dir)],
+            ...(back || on ? [null] : []), ...(back ? [[back, () => this.undo()]] : []), ...(on ? [[on, () => this.undo(true)]] : []),
+        ]);
     }
 
     // Do something to the disk, say what went wrong, and show what became of it.
@@ -135,12 +140,16 @@ export class Tree {
         if (!name) return;
         const file = path.join(dir, name);
         if (!this.dirs.has(keyOf(dir))) await this.read(dir);
+        // What there will be that was not: with a name such as a/b.txt the folder too.
+        let first = file;
+        while (keyOf(path.dirname(first)) !== keyOf(dir) && !await fs.stat(path.dirname(first)).then(() => true, () => false)) first = path.dirname(first);
         await this.change(async () => {
-            if (folder) { await fs.mkdir(file, { recursive: true }); return; }
-            await fs.mkdir(path.dirname(file), { recursive: true });
-            await fs.writeFile(file, '', { flag: 'wx' });
+            if (await fs.stat(file).then(() => true, () => false)) throw new Error(`${name} is there already`);
+            if (folder) await fs.mkdir(file, { recursive: true });
+            else { await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, '', { flag: 'wx' }); }
+            this.steps.made(first);
+            if (!folder) this.open(file, true);
         }, file);
-        if (!folder) this.open(file, true);
     }
 
     async rename(r) {
@@ -148,31 +157,21 @@ export class Tree {
         if (!name || name === r.name) return;
         const to = path.join(path.dirname(r.path), name);
         await this.change(async () => {
-            if (keyOf(to) !== keyOf(r.path) && await fs.stat(to).then(() => true, () => false)) throw new Error(`${name} is there already`);
-            await this.move(r.path, to);
-            this.renames.push([r.path, to]);
+            await this.steps.rename(r.path, to);
             this.at = keyOf(to);
         }, r.path, to);
         this.el.focus();
     }
-    async move(from, to) { await fs.rename(from, to); this.app.buffers.moved(from, to); }
 
-    /** Ctrl+Z here: the last file or folder that was renamed has its name back. */
-    async undo() {
-        const last = this.renames.pop();
-        if (!last) return;
-        const [from, to] = last;
-        await this.change(async () => {
-            if (keyOf(to) !== keyOf(from) && await fs.stat(from).then(() => true, () => false)) throw new Error(`${nameOf(from)} is there again: ${nameOf(to)} keeps its name`);
-            await this.move(to, from);
-            this.app.note(`${nameOf(to)} is ${nameOf(from)} again`);
-        }, from, to);
-        this.at = keyOf(from);
+    /** Ctrl+Z here: the last file or folder that was made, renamed or deleted is as before; `again` does it again. */
+    async undo(again = false) {
+        await this.change(async () => { const now = await this.steps.step(again); if (now) this.at = keyOf(now); });
         this.draw();
+        this.el.focus();
     }
 
     async remove(r) {
-        if (!confirm(`Delete ${nameOf(r.path)}${r.dir ? ' and everything in it' : ''}? This cannot be undone.`)) return;
-        await this.change(() => remove(r.path, { recursive: r.dir }), r.path);
+        await this.change(async () => { await this.steps.remove(r.path); this.app.note(`Deleted ${nameOf(r.path)}. Ctrl+Z in the list brings it back`); }, r.path);
+        this.el.focus();
     }
 }

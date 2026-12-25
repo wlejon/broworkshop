@@ -165,6 +165,17 @@ export async function remove(file, { recursive = false } = {}) {
     }
 }
 
+/** Gives a file or folder another place, on another disk too. Tried again for a while, as remove() is. */
+export async function transfer(from, to) {
+    for (let tries = 0; ; tries++) {
+        try { await fs.rename(from, to); return; } catch (e) {
+            if (e.code === 'EXDEV') { await fs.cp(from, to, { recursive: true }); await remove(from, { recursive: true }); return; }
+            if (tries === 20 || !/^(EPERM|EACCES|EBUSY)$/.test(e.code)) throw e;
+        }
+        await wait(50);
+    }
+}
+
 // Start something with more variables. spawn's own `env` would be in place of all there are,
 // of which an app sees only some; so they are there for as long as the start takes.
 function beside(env, start) {

@@ -19,7 +19,7 @@ import { kindOf, outlineOf } from '/lib/code/source.js';
 import { readReport } from '/lib/code/testreport.js';
 import { faultCalls } from './agentfaults.js';
 import { refactorCalls } from './agentrefactor.js';
-import { fs, isInside, keyOf, nameOf, path, readText, relative, remove, run } from './disk.js';
+import { fs, isInside, keyOf, nameOf, path, readText, relative, run } from './disk.js';
 import { touching } from './git.js';
 import { replacePlaces } from './results.js';
 import { changedTexts, reviewOf, wholeReview } from './review.js';
@@ -127,12 +127,11 @@ export function agentOf(app) {
         app.changedOnDisk(new Set([from, to]));
         return { from: short(from), to: short(to) };
     });
-    define('remove(file)', 'Delete a file or a folder. Asks the user.', (file) => agent.job('remove', async ({ agree }) => {
+    define('remove(file)', 'Delete a file or a folder. Asks the user, who can take it back with Ctrl+Z in the list of files.', (file) => agent.job('remove', async ({ agree }) => {
         file = at(file);
         const { dir } = await fs.stat(file).then((s) => ({ dir: s.isDirectory() }));
-        if (!await agree(`Delete ${short(file)}${dir ? ' and everything in it' : ''}? This cannot be undone.`)) return false;
-        await remove(file, { recursive: dir });
-        app.changedOnDisk(new Set([file]));
+        if (!await agree(`Delete ${short(file)}${dir ? ' and everything in it' : ''}?`)) return false;
+        await app.tree.steps.remove(file);
         return { removed: short(file) };
     }));
     define('save(file)', 'Save a file, or without one all that have a name. What the user typed is saved too.', async (file = '') => {

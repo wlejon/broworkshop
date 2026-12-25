@@ -86,6 +86,22 @@ try {
         fs.rmSync(other, { recursive: true });
     });
 
+    test('a new and a deleted file are taken back in the tree, and done again', () => {
+        const row = (name) => app.tree.list.find((r) => r.name === name), has = (name) => fs.existsSync(path.join(root, name)), press = (key, more = {}) => { document.getElementById('files').focus(); keyDown(key, { ctrlKey: true, ...more }); keyUp(key, { ctrlKey: true, ...more }); };
+        const make = (name, folder = false) => { const asked = app.tree.make(root, folder); waitFor(() => app.palette.close, 'the question'); app.palette.close({ text: name }); settle(asked, name); waitFor(() => has(name), name); };
+        make('plans/first.md'); waitFor(() => app.active && app.active.name === 'first.md', 'its tab');
+        press('z'); waitFor(() => !has('plans'), 'gone, and the folder that came with it'); waitFor(() => !app.buffers.list.some((b) => b.name === 'first.md'), 'no tab of it');
+        press('z', { shiftKey: true }); waitFor(() => has('plans/first.md'), 'there again');
+        press('z'); waitFor(() => !has('plans'), 'gone again');
+        settle(app.openFile(path.join(root, 'notes.md'), { keep: true }), 'a file'); const was = read('notes.md');
+        settle(app.tree.remove(row('notes.md')), 'the deletion'); check(!has('notes.md') && !app.buffers.list.some((b) => b.name === 'notes.md'), 'gone, with its tab'); check(/Ctrl\+Z/.test(app.lastNote), app.lastNote);
+        eq([app.tree.steps.back, app.tree.steps.on], ['Undo: delete notes.md', '']);
+        press('z'); waitFor(() => has('notes.md') && app.buffers.list.some((b) => b.name === 'notes.md'), 'back, with its tab'); eq(read('notes.md'), was);
+        settle(app.tree.remove(row('src')), 'a folder'); check(!has('src'), 'a folder goes');
+        write('src/other.txt', 'x'); press('z'); waitFor(() => /is there already/.test(app.lastNote), 'what is there now is not written over'); check(has('src/other.txt'), 'it stays');
+        fs.rmSync(path.join(root, 'src'), { recursive: true }); press('z'); waitFor(() => has('src') && !has('src/other.txt'), 'and then it comes back');
+    });
+
     test('searching the folder', () => {
         app.showSide('search');
         app.searchPanel.query.value = 'hello';
