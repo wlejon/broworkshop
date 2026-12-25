@@ -93,8 +93,8 @@ export function sayLighter(r, f) {
 export function sayHeld(r, target) {
     if (r.now.ok) return `It holds that as it is, ${times(Math.min(r.now.safety ?? Infinity, r.now.buckling ?? Infinity))} times over.`;
     if (!r.ways.length) return 'It does not hold that, and no way was found to make it: it wants another shape, or more places that hold it.';
-    const least = (w) => Math.min(w.safety ?? Infinity, w.buckling ?? Infinity), good = r.ways.filter((w) => w.ok);
+    const least = (w) => Math.min(w.safety ?? Infinity, w.buckling ?? Infinity);
     if (r.best < 0) { const near = r.ways.reduce((a, w) => (least(w) > least(a) ? w : a)); return `It does not hold that, and nothing that was tried makes it hold ${three(target)} times over. The nearest is ${near.say}: ${times(least(near))} times over. The part stays as it was.`; }
-    const b = r.ways[r.best], others = good.filter((w) => w !== b);
-    return `As it was it holds ${times(least(r.now))} times over. ${cap(b.say)}, it holds ${times(least(b))} times over and weighs ${sayMass(b.mass)} in place of ${sayMass(r.now.mass)}.${others.length ? ` It would also hold ${listed(others.map((w) => `${w.say} (${sayMass(w.mass)})`))}.` : ''}`;
+    const b = r.ways[r.best];
+    return `${cap(b.say)}, it holds ${times(least(b))} times over. It weighs ${sayMass(b.mass)} now, ${sayMass(r.now.mass)} before.`;
 }
