@@ -24,7 +24,7 @@ export class Plot {
     }
     /** Shows { spectrum } or { error }, with what it rests on. */
     show({ spectrum = null, error = '' }, unsure = '') {
-        this.spectrum = spectrum; this.error = error; this.unsure.textContent = spectrum ? unsure : error; clear(this.list); this.rows = [];
+        this.spectrum = spectrum; this.error = error; this.unsure.textContent = spectrum ? 'An estimate' : ''; this.unsure.title = spectrum ? unsure : ''; clear(this.list); this.rows = [];
         if (spectrum) for (const p of spectrum.peaks) if (p.letter) { const b = h('button', { type: 'button', onmouseenter: () => this.hooks.light(p.atoms), onmouseleave: () => this.hooks.light([]), onfocus: () => this.hooks.light(p.atoms), onblur: () => this.hooks.light([]) }, h('b', null, p.letter), h('span', null, sayPeak(spectrum.kind, p))); this.list.append(b); this.rows.push({ b, p }); }
         this.draw();
     }

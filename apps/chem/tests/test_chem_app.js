@@ -10,20 +10,23 @@ const { desk, paper, space, plot } = globalThis.__chem, { chem } = globalThis;
 const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-chem-'));
 const settled = () => { waitFor(() => !desk.busy && (desk.slow || !desk.sketch.size), 'the name and the model', 120000); frames(4); };
 const is = (s) => check(sameMolecule(desk.sketch.molecule, smiles(s)), `${s} was wanted, there is ${desk.sketch.molecule.source}`);
-const tell = (s) => { typeInto('#words', s); clickOn('#doit'); waitFor(() => document.querySelectorAll('#log > div:first-child p').length > 1 && text('#log > div:first-child').startsWith(s), s); frames(2); return text('#log > div:first-child'); };
+const tell = (s) => { typeInto('#words', s); press('Enter'); frames(4); return globalThis.__chem.reply; }, noted = () => (document.querySelector('#note').hidden ? '' : text('#answer'));
 const tool = (name) => clickOn(`[data-tool="${name}"]`), at = (what) => { mouseMove(...paper.page(what)); frames(1); return paper.page(what); }, on = (what) => { click(...at(what)); frames(1); };
 const drag = (from, to) => { mouseMove(...from); mouseDown(...from); frames(1); mouseMove((from[0] + to[0]) / 2, (from[1] + to[1]) / 2); frames(1); mouseMove(...to); frames(1); mouseUp(...to); frames(2); };
 const middle = () => { const r = document.querySelector('#sheet').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, away = () => { mouseMove(5, 5); frames(1); };
 const bondOf = (a, b) => ({ bond: desk.sketch.bondOf(a, b) });
 
+const kept = globalThis.__chem.prefs.snapshot();
+if (!document.querySelector('#start').hidden) { const b = Array.from(document.querySelectorAll('#start button')); check(b[0].textContent === 'Empty sheet', 'where to begin'); }
+clickOn('#file'); clickOn(Array.from(document.querySelectorAll('#menu .row')).find((r) => /Aspirin/.test(r.textContent)));
 settled();
 
 await test('it begins with aspirin: drawing, model, facts, spectrum', () => {
-    is('CC(=O)Oc1ccccc1C(=O)O'); eq(text('#formula'), 'C9H8O4'); check(/acetyloxy/i.test(text('#name')), text('#name')); check(/180\.1/.test(text('#side')), text('#side')); eq(space.balls.length, 21); check(/usual lengths and angles/.test(text('#modelsays')), text('#modelsays'));
-    check(document.querySelectorAll('#peaks button').length >= 5, 'peaks'); check(/increments/.test(text('#unsure')), text('#unsure')); frames(20); shot('first');
+    is('CC(=O)Oc1ccccc1C(=O)O'); eq(text('#formula'), 'C9H8O4'); check(/acetyloxy/i.test(text('#name')), text('#name')); check(/180\.1/.test(text('#side')), text('#side')); eq(space.balls.length, 21); check(/usual lengths and angles/.test(document.querySelector('#modelsays').title), text('#modelsays'));
+    check(document.querySelector('#spectrum').hidden, 'the molecule alone'); eq(text('#title'), text('#name')); clickOn('#view-spectra'); frames(2); check(document.querySelectorAll('#peaks button').length >= 5, 'peaks'); check(/increments/.test(document.querySelector('#unsure').title), 'what it rests on'); frames(20); shot('first');
 });
 await test('drawn with the mouse: a ring, bonds, an atom, a charge, erased, undone', () => {
-    clickOn('#fresh'); eq(desk.sketch.size, 0); check(/Nothing is drawn/.test(text('#side')), 'nothing');
+    clickOn('#fresh'); eq(desk.sketch.size, 0); check(/empty sheet/i.test(text('#side')), 'nothing'); clickOn('#view-draw'); frames(3);
     tool('benzene'); click(...middle()); frames(1); is('c1ccccc1'); tool('single'); on({ atom: 0 }); is('Cc1ccccc1');
     tool('O'); on({ atom: 6 }); is('Oc1ccccc1'); tool('N'); const [x, y] = paper.page({ atom: 2 }), far = paper.page({ atom: 5 }), [cx, cy] = [(x + far[0]) / 2, (y + far[1]) / 2]; drag([x, y], [x + (x - cx) * 0.8, y + (y - cy) * 0.8]); is('Oc1cccc(N)c1');
     tool('plus'); on({ atom: 7 }); is('Oc1cccc([NH3+])c1'); away(); frames(3); shot('drawn'); tool('erase'); on({ atom: 7 }); is('Oc1ccccc1'); clickOn('#undo'); clickOn('#undo'); is('Oc1cccc(N)c1'); clickOn('#redo'); is('Oc1cccc([NH3+])c1');
@@ -31,14 +34,18 @@ await test('drawn with the mouse: a ring, bonds, an atom, a charge, erased, undo
 await test('bonds in turn: single, double, triple, as far as their atoms allow', () => {
     clickOn('#fresh'); tool('single'); click(...middle()); frames(1); is('CC'); on(bondOf(0, 1)); is('C=C'); on(bondOf(0, 1)); is('C#C'); on(bondOf(0, 1)); is('CC');
     tool('O'); on({ atom: 1 }); is('CO'); tool('single'); on(bondOf(0, 1)); is('C=O'); on(bondOf(0, 1)); is('CO');
-    tool('triple'); on(bondOf(0, 1)); check(/Oxygen 2 has 3 bonds/.test(text('#side')), text('#side')); check(/more bonds/.test(text('#modelsays')), text('#modelsays')); away(); shot('wrong'); clickOn('#undo');
+    tool('triple'); on(bondOf(0, 1)); check(/Oxygen 2 has 3 bonds/.test(text('#side')), text('#side')); check(/more bonds/i.test(document.querySelector('#modelsays').title), text('#modelsays')); away(); shot('wrong'); clickOn('#undo');
+});
+await test('a group from its menu, and grams as moles', () => {
+    chem.draw('benzene'); clickOn('#view-draw'); frames(3); clickOn('#group'); clickOn(Array.from(document.querySelectorAll('#menu .row')).find((r) => r.textContent === 'Nitro')); eq(text('#group'), 'Nitro'); on({ atom: 0 }); is('[O-][N+](=O)c1ccccc1'); tool('single'); check(/Group/.test(text('#group')), 'another tool');
+    clickOn('#grams'); textInput('12.311'); near(Number(document.querySelector('#moles').value), 100, 0.1); clickOn('#moles'); textInput('50'); near(Number(document.querySelector('#grams').value), 6.156, 0.002); away();
 });
 await test('with keys, for what is under the mouse', () => {
     chem.draw('CCC'); frames(1); at({ atom: 2 }); press('o'); is('CCO'); press('n'); is('CCN'); at({ atom: 0 }); press('a'); is('NCc1ccccc1'); at(bondOf(1, 2)); press('2'); is('N=Cc1ccccc1'); clickOn('#undo'); at({ atom: 2 }); press('Delete'); is('Cc1ccccc1'); away(); press('s'); eq(paper.tool[0], 'S'); press('Escape'); eq(paper.tool[0], 'move');
 });
 await test('wedges say R and S; the mirror image is the other', () => {
     chem.draw('CC(N)C(=O)O'); frames(1); check(/not said/.test(text('#side')), text('#side')); tool('wedge'); on(bondOf(1, 2)); const hand = () => chem.facts().centres[0].hand, first = hand(); check(/^[RS]$/.test(first), first);
-    tool('hashed'); on(bondOf(1, 2)); check(hand() !== first && /^[RS]$/.test(hand()), hand()); settled(); check(/^\(2[RS]\)/i.test(text('#name')), text('#name')); away(); frames(10); shot('wedge'); const now = hand(); chem.say('mirror'); check(hand() !== now, 'mirrored'); clickOn('#tools .wide'); check(hand() !== now, 'laid out anew it keeps its hand');
+    tool('hashed'); on(bondOf(1, 2)); check(hand() !== first && /^[RS]$/.test(hand()), hand()); settled(); check(/^\(2[RS]\)/i.test(text('#name')), text('#name')); away(); frames(10); shot('wedge'); const now = hand(); chem.say('mirror'); check(hand() !== now, 'mirrored'); clickOn('#clean'); check(hand() !== now, 'laid out anew it keeps its hand');
 });
 await test('atoms are moved, and joined where they meet', () => { chem.draw('CCCCC'); frames(1); tool('move'); const a = paper.page({ atom: 0 }), before = desk.sketch.atoms[0].y; drag(a, [a[0], a[1] - 40]); check(desk.sketch.atoms[0].y > before + 0.4, 'moved'); is('CCCCC'); drag(paper.page({ atom: 0 }), paper.page({ atom: 4 })); is('C1CCC1'); chem.say('clean up'); is('C1CCC1'); });
 await test('sentences are taken apart, or refused', () => {
@@ -49,19 +56,19 @@ await test('sentences are taken apart, or refused', () => {
 });
 await test('said in words: names, SMILES, formulas, changes, questions', () => {
     check(/194\.19/.test(tell('caffeine')), 'its mass'); is('Cn1cnc2c1c(=O)n(C)c(=O)n2C'); settled(); frames(20); shot('caffeine'); tell('toluene'); check(/nitro was put on atom/i.test(tell('put nitro on atom 5')), 'a group'); is('Cc1ccc([N+](=O)[O-])cc1');
-    check(/does not say how the atoms are joined/.test(tell('formula C4H10O')), 'a formula alone'); check(/methanol|SMILES/.test(tell('CO')), 'read as SMILES'); check(/water/.test(tell('H2O')), 'water'); is('O');
+    check(/does not say how the atoms are joined/.test(tell('formula C4H10O')), 'a formula alone'); check(document.querySelectorAll('#tries button').length > 1, 'which there are'); clickOn('#tries button'); check(chem.molecule.formula.hill === 'C4H10O' && noted() === '', 'one of them is drawn'); check(/methanol|SMILES/.test(tell('CO')), 'read as SMILES'); check(/water/.test(tell('H2O')), 'water'); is('O');
     tell('paracetamol'); check(/mol/.test(tell('how many moles is 5 g?')), 'moles'); check(/not a value for this molecule/.test(tell('what is its pKa?')), 'a range'); check(/phenol/i.test(tell('where is the phenol?')) && desk.lit.size === 1, 'lit'); shot('lit');
-    const no = tell('gribblyfoo'); check(/Not understood/.test(no) && document.querySelector('#log .refused .bad'), no); check(/does not say how/.test(tell('make aspirin')), 'refused'); is('CC(=O)Nc1ccc(O)cc1');
+    const no = tell('gribblyfoo'); check(/Not understood/.test(no) && noted() === no && document.querySelector('#note.bad'), no); check(/does not say how/.test(tell('make aspirin')), 'refused'); is('CC(=O)Nc1ccc(O)cc1');
 });
 await test('peaks light their atoms, and atoms their peaks, in every picture', () => {
-    chem.draw('CC(=O)OCC'); setValue('#turning', false); clickOn('#tab-1H'); settled(); const { spectrum } = plot; eq(spectrum.peaks.length, 3);
+    chem.draw('CC(=O)OCC'); setValue('#turning', false); clickOn('#view-spectra'); clickOn('#tab-1H'); settled(); const { spectrum } = plot; eq(spectrum.peaks.length, 3);
     for (const p of spectrum.peaks) { mouseMove(...plot.page(p.letter)); frames(1); eq([...desk.lit].sort(), p.atoms.slice().sort(), p.letter); check(space.balls.filter((b) => b.lit && b.atom.el !== 'H').length === p.atoms.length, 'in the model'); eq(document.querySelectorAll('#peaks button.lit').length, 1); }
     shot('peak'); away(); eq(desk.lit.size, 0); at({ atom: 0 }); const lit = Array.from(document.querySelectorAll('#peaks button.lit')); eq(lit.length, 1); check(lit[0].textContent.includes('3H'), lit[0].textContent); away();
     mouseMove(...space.page(0)); frames(1); eq(desk.lit.size, 1, 'pointed at in the model'); away(); setValue('#turning', true);
 });
-await test('all spectra, each with what it rests on', () => { chem.draw('butan-2-one'); for (const kind of ['1H', '13C', 'IR', 'MS']) { clickOn(`#tab-${kind}`); frames(2); check(plot.spectrum && plot.spectrum.kind === kind, kind); check(text('#unsure').length > 40, kind); shot(`spectrum-${kind}`); } clickOn('#tab-MS'); chem.draw('[Na+].[Cl-]'); check(/No spectrum/.test(text('#unsure')), text('#unsure')); chem.undo(); });
+await test('all spectra, each with what it rests on', () => { chem.draw('butan-2-one'); for (const kind of ['1H', '13C', 'IR', 'MS']) { clickOn(`#tab-${kind}`); frames(2); check(plot.spectrum && plot.spectrum.kind === kind, kind); check(document.querySelector('#unsure').title.length > 40, kind); shot(`spectrum-${kind}`); } clickOn('#tab-MS'); chem.draw('[Na+].[Cl-]'); check(/No spectrum/.test(plot.error), plot.error); chem.undo(); });
 await test('a reaction: balanced, drawn, counted, with what limits', () => {
-    clickOn('#tab-react'); typeInto('#reacts', 'salicylic acid + acetic anhydride -> aspirin + acetic acid'); clickOn('#work'); frames(2); const cell = (r, c) => text(`#amounts tr:nth-child(${r + 1}) td:nth-child(${c})`), give = (r, v) => { setValue(`#amounts tr:nth-child(${r + 1}) input`, v); frames(1); };
+    clickOn('#view-react'); typeInto('#reacts', 'salicylic acid + acetic anhydride -> aspirin + acetic acid'); clickOn('#work'); frames(2); const cell = (r, c) => text(`#amounts tr:nth-child(${r + 1}) td:nth-child(${c})`), give = (r, v) => { setValue(`#amounts tr:nth-child(${r + 1}) input`, v); frames(1); };
     eq(document.querySelectorAll('#amounts tr').length, 5); check(document.querySelector('#scheme'), 'a scheme'); give(1, '5 g'); give(2, '8 mL'); check(/Salicylic acid runs out first/.test(text('#outcome')), text('#outcome')); check(/small table of rounded densities/.test(text('#outcome')), 'said where the density is from'); near(Number(cell(3, 5)), 6.52, 0.02); give(3, '5.2 g'); check(/yield of aspirin is 79\.\d %/.test(text('#outcome')), text('#outcome')); check(/not known here/.test(text('#outcome')), 'what it cannot say'); shot('reaction');
     clickOn('#how'); check(document.querySelectorAll('.work math').length > 4, 'the steps'); shot('worked'); give(1, 'plenty'); check(document.querySelector('#outcome .bad'), 'no amount'); clickOn('#undo'); check(!document.querySelector('#outcome .bad'), 'undone');
     clickOn('#amounts tr:nth-child(4) button'); is('CC(=O)Oc1ccccc1C(=O)O');
@@ -72,7 +79,7 @@ await test('written, and read again', () => {
     chem.draw('N[C@@H](C)C(=O)O'); settled(); const file = (n) => path.join(dir, n), size = (n) => fs.statSync(file(n)).size;
     for (const n of ['m.svg', 'm.png', 'm.pdf', 'm.mol', 'm.smi']) chem.save(file(n)); check(/^<svg/.test(fs.readFileSync(file('m.svg'), 'utf8')), 'SVG'); check(fs.readFileSync(file('m.pdf')).slice(0, 5).toString() === '%PDF-', 'PDF'); check(size('m.png') > 1000, 'PNG');
     chem.save(file('model.mol'), 'model'); chem.save(file('model.png'), 'model'); check(size('model.png') > 3000, 'the model'); chem.spectrum('13C'); chem.save(file('s.svg'), 'spectrum'); chem.save(file('r.pdf'), 'scheme'); check(size('s.svg') > 2000 && size('r.pdf') > 1000, 'spectrum and scheme');
-    for (const n of ['m.mol', 'm.smi']) { clickOn('#fresh'); chem.open(file(n)); is('N[C@@H](C)C(=O)O'); } chem.open(file('model.mol')); check(sameMolecule(desk.sketch.molecule, smiles('NC(C)C(=O)O')), 'from the model'); throws(() => chem.save(file('m.xyz')), /saved as/);
+    chem.react('H2 + O2 -> H2O'); chem.save(file('m.chem')); for (const n of ['m.chem', 'm.mol', 'm.smi']) { clickOn('#fresh'); chem.open(file(n)); is('N[C@@H](C)C(=O)O'); } chem.open(file('model.mol')); check(sameMolecule(desk.sketch.molecule, smiles('NC(C)C(=O)O')), 'from the model'); throws(() => chem.save(file('m.xyz')), /saved as/); chem.open(file('m.chem')); eq(chem.state.reaction.text, 'H2 + O2 -> H2O'); eq(text('#title'), 'm');
 });
 await test('an agent draws, asks, counts and looks', () => {
     check(/60\./.test(chem.draw('CC(C)O')), 'its mass'); eq(chem.molecule.formula.hill, 'C3H8O'); chem.setAtom(4, { el: 'N' }); is('CC(N)C'); chem.grow(4); is('CC(NC)C'); throws(() => chem.setAtom(9, { el: 'O' }), /no atom 9/); chem.draw(chem.data()); is('CC(NC)C'); chem.light(1, 2); eq([...desk.lit], [0, 1]);
@@ -80,5 +87,6 @@ await test('an agent draws, asks, counts and looks', () => {
 });
 await test('large and crowded ones', () => { for (const [n, s] of [['morphine', 'CN1CC[C@]23[C@H]4[C@H]1Cc5c2c(c(cc5)O)O[C@H]3[C@H](C=C4)O'], ['glucose', 'OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O'], ['naproxen', 'C[C@@H](c1ccc2cc(ccc2c1)OC)C(=O)O']]) { chem.draw(s); chem.spectrum('1H'); away(); settled(); check(desk.slow.model.fair, `${n}: ${desk.slow.model.why}`); frames(20); shot(n); } });
 
+globalThis.__chem.prefs.restore(kept);
 fs.rmSync(dir, { recursive: true, force: true });
 done('chem');

@@ -20,11 +20,13 @@ const why = (e) => e.reason || e.message;
 
 export class Desk {
     /** `tell(what)` is called with 'state', 'light', 'kind' or 'worked'. */
-    constructor(tell = () => {}) { Object.assign(this, { tell, states: [{ sketch: new Sketch(), reaction: null, said: 'an empty sheet' }], at: 0, kind: '1H', lit: new Set(), worked: new WeakMap(), facts_: new WeakMap(), prep_: new WeakMap(), worker: null, waits: null, id: 0 }); }
+    constructor(tell = () => {}) { Object.assign(this, { tell, states: [{ sketch: new Sketch(), reaction: null, said: 'an empty sheet' }], at: 0, kind: 'draw', docs: 0, lit: new Set(), worked: new WeakMap(), facts_: new WeakMap(), prep_: new WeakMap(), worker: null, waits: null, id: 0 }); }
     get now() { return this.states[this.at]; }
     get sketch() { return this.now.sketch; }
 
     push(change, said) { this.states.splice(this.at + 1); this.states.push({ ...this.now, ...change, said }); this.at = this.states.length - 1; this.changed(); }
+    /** Another sheet, which has a file of its own. */
+    begin(state, said) { this.push({ sketch: new Sketch(), reaction: null, ...state, doc: ++this.docs }, said); }
     draw(sketch, said) { this.push({ sketch }, said); }
     get canUndo() { return this.at > 0; }
     get canRedo() { return this.at < this.states.length - 1; }
