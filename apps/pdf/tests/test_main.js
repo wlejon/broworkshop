@@ -117,6 +117,16 @@ try {
         textInput('Seen');
         press('Escape');
         eq(app.doc.page(1).annotations().filter((a) => a.type === 'text').map((a) => a.text), ['Seen']);
+        // On a line of the page: in letters as large, its middle where the click was.
+        app.setTool('text');
+        const first = app.doc.page(1).words()[0], y = first.y + first.height / 2;
+        click(...point(1, 300, y));
+        textInput('yes');
+        press('Enter');
+        const yes = app.doc.page(1).annotations().find((a) => a.text === 'yes');
+        near(yes.size, first.size, 0.5);
+        near(yes.y + yes.height / 2, y, 1);
+        app.undo();
         const entry = (n, title) => {
             const r = $$('.thumb')[n].getBoundingClientRect();
             click(r.left + 40, r.top + 30, 2);

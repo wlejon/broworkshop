@@ -28,6 +28,13 @@ export function openFloat(box, children, { onClose, label } = {}) {
     return el;
 }
 
+/** Have `el`, already in its place, be what is up. */
+export function holdFloat(el, onClose) {
+    closeFloat();
+    open = { el, onClose };
+    el.focus();
+}
+
 window.addEventListener('mousedown', (e) => { if (open && !open.el.contains(e.target)) closeFloat(); }, true);
 window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !open) return;

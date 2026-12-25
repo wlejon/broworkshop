@@ -2,9 +2,16 @@
 // notes and text, draws, boxes, and blacks out.
 
 import { h, trackDrag } from '/lib/kit/dom.js';
-import { closeFloat, openFloat } from './float.js';
+import { closeFloat, openFloat, holdFloat } from './float.js';
 
 const LEAST = 3;   // points: a smaller box was only a click
+
+/** Enter ends what is written; with Shift it is a new line. */
+const endsWithEnter = (words) => words.addEventListener('keydown', (k) => {
+    if (k.key !== 'Enter' || k.shiftKey) return;
+    k.preventDefault();
+    closeFloat();
+});
 
 export class Tools {
     constructor(app) { this.app = app; }
@@ -69,15 +76,16 @@ export class Tools {
             const r = view.pageElement(at.page).getBoundingClientRect();
             return hold({ x: (m.clientX - r.left) / view.scale, y: (m.clientY - r.top) / view.scale });
         };
-        if (tool === 'note' || tool === 'text') this.write(tool, at.page, from, e);
+        if (tool === 'note') this.note(at.page, from, e);
+        else if (tool === 'text') this.text(at.page, from);
         else if (tool === 'ink') this.ink(at.page, from, here);
         else this.box(tool, at.page, from, here);
     }
 
     layer(number) { return this.app.view.pageElement(number).querySelector('.layer'); }
 
-    write(type, number, { x, y }, e) {
-        const { app } = this, words = h('textarea', { placeholder: type === 'note' ? 'Note' : 'Text' });
+    note(number, { x, y }, e) {
+        const { app } = this, type = 'note', words = h('textarea', { placeholder: 'Note' });
         app.setTool('');
         openFloat({ left: e.clientX, top: e.clientY - 6, bottom: e.clientY }, [words], {
             label: type,
@@ -85,11 +93,32 @@ export class Tools {
                 if (words.value.trim()) app.change((doc) => doc.page(number).annotate({ type, x, y, text: words.value, author: app.author, color: app.colours[type] }));
             },
         });
-        words.addEventListener('keydown', (k) => {
-            if (k.key !== 'Enter' || k.shiftKey) return;
-            k.preventDefault();
-            closeFloat();
+        endsWithEnter(words);
+    }
+
+    /** Written on the page itself, its line where the pointer was, in letters as large as those beside it. */
+    text(number, { x, y }) {
+        const { app } = this, page = app.doc.page(number), k = app.view.scale;
+        const beside = page.words().filter((w) => !w.angle && w.y <= y && w.y + w.height >= y).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+        const size = beside ? Math.min(Math.max(Math.round(beside.size * 2) / 2, 6), 36) : 12, top = Math.max(0, y - size * 0.56 - 2), most = Math.max(page.width - x - 8, 40);
+        const words = h('textarea.writing', { ariaLabel: 'Text', rows: 1, style: { left: `${x * k}px`, top: `${top * k}px`, fontSize: `${size * k}px`, padding: `${2 * k}px`, color: app.colours.text } });
+        const pen = document.createElement('canvas').getContext('2d');
+        pen.font = `${size}px Arial`;
+        const wide = () => Math.max(...words.value.split('\n').map((line) => pen.measureText(line).width)) + 5;
+        const fit = () => {
+            words.style.width = `${Math.min(Math.max(wide() + size, 40), most) * k}px`;
+            words.style.height = 'auto';
+            words.style.height = `${words.scrollHeight}px`;
+        };
+        app.setTool('');
+        words.addEventListener('input', fit);
+        words.addEventListener('mousedown', (e) => e.stopPropagation());
+        this.layer(number).append(words);
+        fit();
+        holdFloat(words, () => {
+            if (words.value.trim()) app.change((doc) => doc.page(number).annotate({ type: 'text', x, y: top, size, text: words.value, author: app.author, color: app.colours.text, ...(wide() > most ? { width: most } : {}) }));
         });
+        endsWithEnter(words);
     }
 
     ink(number, from, here) {

@@ -5,7 +5,7 @@ Reads PDFs and changes them, made of `bro.pdf` (bro's `docs/pdf-read-api.js`). R
 
 - **Text**: dragging selects it; what can be done with it comes up beside it: copy, highlight, underline, strike
   out, black out. Find marks every place and goes from one to the next.
-- **On the page**: a note, text, a drawing or a box is put where the pointer says. A click on one opens it, to say something,
+- **On the page**: a note, text, a drawing or a box is put where the pointer says; text is typed on the page itself, as large as the words beside it. A click on one opens it, to say something,
   give it another colour or delete it; those that are not of the text are dragged.
 - **Forms**: fields are tinted and filled in where they are; Tab goes to the next.
 - **Black out** takes text, pictures and shapes out of the file that is saved, and not only from sight.

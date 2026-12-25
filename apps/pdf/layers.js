@@ -146,7 +146,9 @@ export class Layers {
         const words = h('textarea', { placeholder: a.type === 'text' ? 'Text' : 'Say something about it', value: a.text || '' });
         const save = (more = {}) => {
             const text = words.value === (a.text || '') ? {} : { text: words.value };
-            if (Object.keys({ ...text, ...more }).length) app.change((doc) => doc.page(number).annotate({ id: a.id, ...text, ...more }));
+            if (!Object.keys({ ...text, ...more }).length) return;
+            app.change((doc) => doc.page(number).annotate({ id: a.id, ...text, ...more }));
+            a = { ...a, ...text, ...more };
         };
         el.classList.add('open');
         const remove = () => {
@@ -164,6 +166,7 @@ export class Layers {
                     save({ color: c });
                 },
             }))),
+            a.type === 'text' ? [['A−', 'Smaller', 1 / 1.15], ['A+', 'Larger', 1.15]].map(([sign, title, by]) => h('button', { title, ariaLabel: title, onclick: () => save({ size: Math.min(Math.max(a.size * by, 5), 96) }) }, sign)) : null,
             h('span.room'),
             h('button', { onclick: remove }, 'Delete'),
         ], { label: NAMES[a.type], onClose: () => { el.classList.remove('open'); save(); } });
