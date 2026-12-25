@@ -79,7 +79,9 @@ export class Printer {
 
     lay() {
         const { app, scale } = this, [width, height] = this.size;
-        const layers = app.items.map((i) => printed(i, scale)).filter(Boolean), sea = app.items.some((i) => i.made && i.raster && i.look.visible !== false);
+        // Layers of one's own are named in the key where there are several.
+        const several = app.items.filter((i) => i.layer && !i.made && i.look.visible !== false).length > 1;
+        const layers = app.items.flatMap((i) => printed(i, scale, several && !i.made)), sea = app.items.some((i) => i.made && i.raster && i.look.visible !== false);
         const { route, journey, tool } = app, ends = tool === route ? route.ends : tool === journey ? journey.ends : [];
         layers.push(...drawn([...(app.extra.get('route') || []), ...(app.extra.get('journey') || [])], ends));
         return bro.geo.map({

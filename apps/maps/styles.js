@@ -109,6 +109,11 @@ export function kindOf(layer) {
 
 export const colourOf = (item) => item.look.color || LOOKS[item.as].color || item.color;
 
+/** The column with what places are called, or undefined. */
+export const nameColumn = (layer) => (layer.columns.find((c) => /^(?:name|title|label)$/i.test(c.name)) || {}).name;
+// About a point whose colour tells a value: pale ones are seen on a pale ground as well.
+const RIM = '#4a3b32';
+
 /** A layer's classes when it is coloured by a column: `of(properties)`, and a `key` of [colour, words]. */
 export function classesOf(layer, column) {
     const values = layer.column(column), type = (layer.columns.find((c) => c.name === column) || {}).type;
@@ -166,19 +171,34 @@ export function entryOf(item, plain) {
             delete r.label;
         }
         if (tint && paint) r[tint] = paint;
+        if (classes && item.as === 'place') r.stroke = RIM;
         if (grow !== 1) for (const k of ['width', 'radius']) if (r[k]) r[k] = typeof r[k] === 'function' ? ((f) => (p, i) => f(p, i) * grow)(r[k]) : r[k] * grow;
         if (look.opacity !== 1) r.opacity = (r.opacity === undefined ? 1 : r.opacity) * look.opacity;
         rules.push(r);
     }
-    if (look.label && !plain) {
+    const label = look.label === undefined && item.as === 'place' ? nameColumn(item.layer) : look.label;
+    if (label && !plain) {
         const point = /Point/.test(item.layer.type(0) || '');
-        rules.push(names(look.label, 0, 30, 50, `12px ${SANS}`, '#2b2723', point ? { fill: 'rgba(0,0,0,0)', radius: 5 } : {}));
+        rules.push(names(label, 0, 30, 50, `12px ${SANS}`, '#2b2723', point ? { fill: 'rgba(0,0,0,0)', radius: 5 } : {}));
     }
     return { layer: item.layer, rules, visible };
 }
 
-/** An item as a layer of a printed map (bro.geo.map) at a scale; null for what that does not show. */
-export function printed(item, scale) {
+/**
+ * An item as layers of a printed map (bro.geo.map) at a scale, none for what that does not show. One that is coloured by a column
+ * is a layer for each class, so that the sheet's key has them; `named` puts its name there otherwise.
+ */
+export function printed(item, scale, named = false) {
+    const one = sheetLayer(item, scale), classes = one && item.layer && item.look.by && classesOf(item.layer, item.look.by);
+    if (!one) return [];
+    if (!classes || one.where) return [named && item.layer ? { ...one, title: item.name } : one];
+    const colours = new Set(classes.key.map(([c]) => c)), tint = one.as === 'route' ? 'stroke' : 'fill';
+    return [
+        ...(item.layer.length ? [{ ...one, [tint]: '#b5b0a8', where: (p) => !colours.has(classes.of(p)) }] : []),
+        ...classes.key.map(([c, words]) => ({ ...one, [tint]: c, title: `${item.look.by} ${words}`, where: (p) => classes.of(p) === c })),
+    ];
+}
+function sheetLayer(item, scale) {
     const { look } = item, { layer } = item;
     if (look.visible === false || item.tiles) return null;
     if (item.raster) return { raster: item.raster, ...(look.bands ? { bands: look.bands } : look.ramp ? { ramp: RAMPS[look.ramp] } : {}), hillshade: look.shade || undefined, opacity: look.opacity };
@@ -194,7 +214,7 @@ export function printed(item, scale) {
         region: () => ({ as: 'region', stroke: undefined, width: 0 }),
         peak: () => ({ as: 'place', fill: paint || '#7a5a3c', radius: 1.8, label: look.label === undefined ? (p) => `${p.name}${p.metres ? ` ${p.metres}` : ''}` : look.label, textSize: 9, rank: 1 }),
         sea: () => ({ as: 'place', fill: 'rgba(0,0,0,0)', stroke: undefined, radius: 0.1, label: look.label === undefined ? 'name' : look.label, color: WATER, halo: null, textSize: 14, rank: 4 }),
-        place: () => ({ as: 'place', fill: paint || item.color }),
+        place: () => ({ as: 'place', fill: paint || item.color, radius: 3 * look.width, stroke: look.by ? RIM : '#ffffff', label: look.label === undefined ? nameColumn(layer) || false : look.label }),
         line: () => ({ as: 'route', stroke: paint || item.color, width: 1.8 * look.width }),
         area: () => ({ as: 'area', fill: paint || `${item.color}55`, stroke: look.color || item.color }),
     }[item.as];
