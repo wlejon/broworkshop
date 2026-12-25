@@ -89,8 +89,8 @@ function step(by) {
 
 // ---- showing -------------------------------------------------------------------------------------
 function show() {
-    const { problem } = now();
-    document.body.classList.toggle('starting', !problem);
+    const { problem, answer } = now();
+    document.body.classList.toggle('starting', !problem); $('export').disabled = !answer;
     if (!problem) { paper(); side(); return; }
     const text = textOf(problem);
     if (editor.value !== text && !sameText(problem)) { quiet++; editor.value = text; quiet--; }
