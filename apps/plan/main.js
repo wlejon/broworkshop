@@ -42,6 +42,7 @@ async function change(problem, { keep = null, said = '', anew = false, time = de
     // What was typed a moment ago does not come after this and undo it.
     clearTimeout(timer); timer = 0;
     if (stop) stop.abort();
+    if (anew) words.text = '';
     desk.pending = null;
     const mine = stop = new AbortController(), before = now().answer, found = check(problem);
     desk.wrong = found.ok ? [] : found.problems;
@@ -109,12 +110,17 @@ function sameText(problem) { try { return JSON.stringify(JSON.parse(editor.value
 /** Whether something of a plan can be dragged. */
 const spotsOf = (picture, answer) => (answer.kind === 'project' ? picture.spots : answer.kind === 'roster' ? answer.people.flatMap((p, row) => p.days.map((s, column) => { const g = picture.grid; return { row, column, x: g.x + column * g.cell, y: g.y + row * g.high, w: g.cell, h: g.high, empty: !s }; })) : []);
 let picture = null;
+/** A picture with a size of its own, as wide as there is room, up to half as large again; with it the places on it. */
+function fitted(p, wide) {
+    const k = Math.min(1.5, Math.max(1, wide / p.width)), larger = (o, ...names) => ({ ...o, ...Object.fromEntries(names.map((n) => [n, o[n] * k])) });
+    return { width: p.width * k, height: p.height * k, svg: () => p.svg(), spots: p.spots.map((s) => larger(s, 'x', 'y', 'w', 'h')), grid: p.grid && larger(p.grid, 'x', 'y', 'cell', 'high') };
+}
 function paper() {
     const box = $('paper'), { problem, answer } = now(), focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
     held = null; $('point').textContent = ''; box.textContent = ''; picture = null; box.hidden = !answer; $('start').hidden = !!answer; $('desk').classList.toggle('none', !answer);
     if (!answer) { begin(problem); return; }
     const wide = Math.max(760, $('desk').clientWidth - 16), sized = answer.kind === 'project' || answer.kind === 'routes' || answer.kind === 'tour' || answer.kind === 'packing' || answer.kind === 'meetings';
-    picture = draw(problem, answer, sized ? { width: wide } : {});
+    picture = sized ? draw(problem, answer, { width: wide }) : fitted(draw(problem, answer), wide);
     box.innerHTML = picture.svg(); box.style.width = `${picture.width}px`; box.style.height = `${picture.height}px`;
     for (const s of spotsOf(picture, answer)) {
         const b = el('button', `spot${s.empty ? ' empty' : ''}${chosen(s) ? ' on' : ''}`), words = about(answer, s);

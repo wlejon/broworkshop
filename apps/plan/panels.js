@@ -87,6 +87,17 @@ function cellPanel(problem, answer, { row, column }, act) {
         labelled('Wish', 'c-wish', wants), button(`All of ${a.name}`, () => act.select({ person: a.id }), { class: 'k-link' })];
 }
 
+// ---- a timetable ----------------------------------------------------------------------------
+
+function timetable({ lessons, faults, clash, gaps, twice, busiest }) {
+    const waits = (list) => list.filter((g) => g.gaps).sort((a, b) => b.gaps - a.gaps), all = (list) => list.reduce((s, g) => s + g.gaps, 0), classes = waits(gaps.classes), teachers = waits(gaps.teachers);
+    return [section(null, metric('Lessons', String(lessons.length), faults.length ? 'Clashes' : 'All placed', faults.length ? 'err' : 'ok'), metric('Free periods, classes', String(all(classes))), metric('Free periods, teachers', String(all(teachers))), busiest && metric('Fullest week', busiest.name, `${Math.round(100 * busiest.share)} %`, busiest.share > 0.9 ? 'warn' : '')),
+        clash && section('Cannot all hold', clash.rules.map((r) => h('p.bad', null, r.text))),
+        classes.length > 0 && section('Classes that wait', classes.map((g) => found({ what: g.name, value: count(g.gaps, 'period') }))),
+        teachers.length > 0 && section('Teachers who wait', teachers.map((g) => found({ what: g.name, value: count(g.gaps, 'period') }))),
+        twice.length > 0 && section('Twice on one day', twice.map((what) => found({ what })))];
+}
+
 // ---- all ------------------------------------------------------------------------------------
 
 /** What the last change moved, as rows. */
@@ -99,6 +110,7 @@ export function drawSide(box, { problem, answer, cost, wrong, select }, act) {
     if (answer && answer.broken && answer.broken.length) parts.push(section('Rules broken', answer.broken.slice(0, 8).map((b) => h('p.bad', null, b.text || String(b)))));
     if (kind === 'project') parts.push(...(select && select.task !== undefined ? taskPanel(problem, answer, select.task, act) : select && select.person !== undefined ? resourcePanel(problem, answer, select.person, act) : project(problem, answer, cost, act)));
     else if (kind === 'roster') parts.push(...(select && select.person !== undefined ? rosterPerson(problem, answer, select.person, act) : select && select.row !== undefined && answer ? cellPanel(problem, answer, select, act) : roster(problem, answer, cost, act)));
+    else if (kind === 'timetable' && answer) parts.push(...timetable(answer));
     else if (kind === 'routes' && answer) parts.push(section('Rounds', answer.routes.map((r) => found({ what: r.name, detail: `${r.leave} – ${r.back}`, value: count(r.visits.length, 'stop'), badge: `${Math.round(r.full * 100)} % full`, tone: r.full > 1 ? 'err' : '' }))), answer.left.length > 0 && section('Left out', answer.left.map((l) => found({ what: l.name || String(l.stop || l), badge: 'Not visited', tone: 'err' }))));
     else if (answer) parts.push(section(null, answer.why.map((w) => h('p', null, w))));
     if (problem && !['project', 'roster'].includes(kind)) parts.push(button('Edit as text', () => act.text(true)));
