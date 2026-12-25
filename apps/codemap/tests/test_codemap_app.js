@@ -132,6 +132,13 @@ try {
         const no = refused('compare', 'no-such-version'); check(/no version "no-such-version"/.test(no), no);
         eq(told('history', 'src/box.js').commits.map((c) => c.subject), ['Second', 'First']);
     });
+    if (withGit) test('what the last commit touches, as a picture with the tests to run first', () => {
+        const said = told('impact', 'HEAD'); calm();
+        check(/^# What HEAD touches\nSecond\n/.test(said), said); eq([app.view, text('#here h2')], [{ kind: 'impact', of: 'HEAD' }, 'What HEAD touches']); check(app.seen('src/main.js/start') && app.seen('src/box.js/Box/turn'), app.spec.nodes.map((n) => n.id).join(', '));
+        check(rows('here').includes('tests/test_main.js'), rows('here').join(', ')); hit('src/box.js/Box/turn'); eq([app.pane.file, app.pane.line], ['src/box.js', 3]); shot('impact');
+        press2('#tabs [data-tab=versions]'); set('#version', ''); press2('#version-impact'); eq(app.view, { kind: 'impact', of: '' }); check(app.spec.nodes.some((n) => n.id.startsWith('src/extra.js')), 'what is not committed');
+        press2('#back'); eq(app.view.of, 'HEAD');
+    });
     test('saved as a picture, a page and words', () => {
         go({ kind: 'modules' });
         const at = (e) => path.join(root, `out.${e}`), head = (e, n) => fs.readFileSync(at(e)).subarray(0, n);
@@ -154,23 +161,29 @@ try {
     test('the page goes on while a larger folder is read and drawn', () => {
         // How long the longest frame took, with all that the page did in it. The times are said, for on a machine
         // that is busy with other things frames are long too; only what is far too long fails.
-        const lib = path.resolve(bro.appDir, '../../lib'), slow = [], { show } = app;
-        let shown = 0;
-        app.show = (...args) => { const t = perf.now(); show.apply(app, args); shown = Math.max(shown, perf.now() - t); };
+        const lib = path.resolve(bro.appDir, '../../lib'), slow = [];
         const during = (what, start) => {
-            let over = false, error = null, most = 0;
-            shown = 0;
-            const end = Date.now() + 60000, frame = (work) => { const t = perf.now(); work(); most = Math.max(most, perf.now() - t); wallSleep(4); };
+            let over = false, error = null, most = 0, many = 0, all = 0, at = '';
+            // What the longest frame was at, by what was so before it and after.
+            const end = Date.now() + 60000, now = () => [app.next || null, app.d], frame = (work) => {
+                const [next, d] = now(), t = perf.now();
+                work();
+                const ms = perf.now() - t, [next2, d2] = now(), was = d2 !== d ? 'showing it' : next2 && !next ? 'taking the picture in' : next2 ? 'putting a slice' : 'other work';
+                all++; if (ms > 8) many++;
+                if (ms > most) { most = ms; at = was; }
+                wallSleep(4);
+            };
             frame(() => { start().then(() => { over = true; }, (e) => { error = e; over = true; }); });
             while (!over && Date.now() < end) frame(() => advanceTime(16));
             if (error || !over) throw error || new Error(`${what} did not end`);
-            slow.push([what, Math.round(most), Math.round(shown)]);
+            // A panel's answer comes after the picture.
+            for (let i = 0; i < 10; i++) frame(() => advanceTime(16));
+            slow.push([what, most, at, many, all]);
         };
         during('open', () => app.openFolder(lib)); for (const kind of ['calls', 'classes', 'modules']) during(kind, () => app.go({ kind }));
         during('circles', () => { app.tabs.select('circles'); return app.idle(); }); during('search', () => app.search('load')); app.shut();
         during('colour', () => app.look({ colour: 'often' })); during('save', () => app.save(path.join(root, 'large.png')));
-        delete app.show;
-        console.log(`    longest frame while: ${slow.map(([w, ms, put]) => `${w} ${ms} ms${put ? ` (${put} to put the picture on the page)` : ''}`).join(', ')}; ${text('#status')}`);
+        console.log(`    longest frame while: ${slow.map(([w, ms, at, many, all]) => `${w} ${ms.toFixed(1)} ms ${at}, ${many} of ${all} over 8`).join('; ')}; ${text('#status')}`);
         check(app.folder.name === 'lib' && slow.every(([, ms]) => ms < 1000), 'the page stood still');
     });
 } finally {

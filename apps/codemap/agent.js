@@ -35,6 +35,7 @@ export function agentOf(app) {
         await go({ kind: 'touch', of: s.id, picture: s.picture });
         return open().ask('reach', app.picture.at);
     });
+    agent.define('impact(change, { json, logs, beside })', 'For before a change and after it: which functions, tests, documents and other repositories it touches, how surely, which tests to run first, and what no test covers. change: a commit, "a..b", "" for what is not committed, the text of a diff, or names of functions with commas. logs: files with the output of tests/run_tests.sh, for how long tests take; beside: the repositories to look in too.', (change = '', { json = false, ...options } = {}) => agent.job(`impact of ${change.includes('\n') ? 'a diff' : change || 'what is not committed'}`, async () => { open(); const got = await app.impactOf(change, options); return json ? got.data : got.text; }));
     agent.define('explain(folder)', 'A folder or file in a page of words with places: where one comes in, what it gives to the rest, what it leans on, its tests. Without a name, all of it.', async (what = '') => { open(); await app.learned; return app.explain(what); });
     agent.define('ask(question, { json })', `A question in plain words, answered in words, or as data with json: true. There are: ${QUESTIONS.join('; ')}.`, async (question, { json = false } = {}) => { open(); await app.learned; return open().ask('answer', question, json); });
     agent.define('circles()', 'Circles of imports, each with the import that would end it.', async () => open().ask('told', 'circles'));

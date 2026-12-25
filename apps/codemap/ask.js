@@ -2,8 +2,13 @@
 //
 //   bro-headless --grant files,declared,spawn apps/codemap apps/codemap/ask.js -- --ask "what uses Store.save" --in ../shop
 //   bro-headless --grant files,declared,spawn apps/codemap apps/codemap/ask.js -- --ask "what does a change to src/net touch" --json
+//   bro-headless --grant files,declared,spawn apps/codemap apps/codemap/ask.js -- --in ../bro --impact HEAD~3..HEAD --log ../tests.log
 //
-// --ask may be there several times. --in is the folder, else the one the command is given in.
+// --impact tells what a change touches and which tests to run first: a commit, a range, '' for what is not
+// committed, or the name of a function; --diff takes the change from a file. --log is a log of tests, or a folder of them, for how
+// long they take; --beside a,b names the repositories to look in too, 'none' for no other, without it all that build against this one.
+//
+// --ask may be there several times, and so may --impact. --in is the folder, else the one the command is given in.
 // --json gives one object for each question, a line each. --tests takes tests in like other code.
 // What was read is kept, so that the next question is answered from what changed since. It ends
 // with 1 when a question could not be answered.
@@ -14,17 +19,20 @@ import { answer, meant, QUESTIONS } from '/app/asks.js';
 import { Atlas } from '/app/atlas.js';
 import { Git, repoOf } from '/app/git.js';
 import { History } from '/app/history.js';
+import { impactText } from '/app/impact.js';
+import { Impacts } from '/app/impacts.js';
 
-const path = require('path');
+const path = require('path'), at = (p) => path.resolve(bro.app.cwd || '.', p);
 
 function parse(argv) {
-    const o = { ask: [], json: false, tests: false, folder: '' };
+    const o = { ask: [], impact: [], logs: [], beside: null, json: false, tests: false, folder: '' };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], value = () => { if (argv[i + 1] === undefined) throw new Error(`${a} needs a value`); return argv[++i]; };
         if (a === '--ask') o.ask.push(value()); else if (a === '--in') o.folder = value(); else if (a === '--json') o.json = true; else if (a === '--tests') o.tests = true;
-        else throw new Error(`"${a}" is not known; there are --ask "question", --in folder, --json, --tests`);
+        else if (a === '--impact') o.impact.push(value()); else if (a === '--diff') o.impact.push(require('fs').readFileSync(at(value()), 'utf8')); else if (a === '--log') o.logs.push(at(value())); else if (a === '--beside') o.beside = value().split(',').filter((n) => n && n !== 'none');
+        else throw new Error(`"${a}" is not known; there are --ask "question", --impact change, --diff file, --log file, --beside a,b, --in folder, --json, --tests`);
     }
-    if (!o.ask.length) throw new Error(`What is asked? --ask "question", as: ${QUESTIONS.join('; ')}`);
+    if (!o.ask.length && !o.impact.length) throw new Error(`What is asked? --ask "question", as: ${QUESTIONS.join('; ')}`);
     return o;
 }
 
@@ -32,8 +40,23 @@ const put = (text) => process.stdout.write(text.endsWith('\n') ? text : `${text}
 const fail = (question, e) => put(json ? JSON.stringify({ question, error: e.message.replace(/^diagram: /, '') }) : `error: ${e.message.replace(/^diagram: /, '')}`);
 let bad = false;
 
+/** What changes touch; the code of all repositories is read once. */
+async function impacts(o, dir) {
+    const begun = Date.now(), since = () => `${Date.now() - begun} ms`, tell = (what) => console.log(`${what}, ${since()}`);
+    let said = begun;
+    const i = new Impacts(dir, { cacheDir: bro.app.cacheDir, logs: o.logs, beside: o.beside, tell, said: ({ done, of }) => { if (Date.now() - said > 2000) { said = Date.now(); tell(`${done} of ${of} files`); } } });
+    await i.open();
+    for (const change of o.impact) {
+        const name = change.includes('\n') ? 'a diff' : change;
+        try { const got = await i.of(change); put(json ? JSON.stringify(got) : impactText(got)); } catch (e) { fail(name, e); bad = true; }
+        tell(`"${name}"`);
+    }
+    if (i.save()) tell('what was found out is kept');
+}
+
 try {
-    const o = parse(scriptArgs), dir = path.resolve(bro.app.cwd || '.', o.folder || '.'), begun = Date.now();
+    const o = parse(scriptArgs), dir = at(o.folder || '.'), begun = Date.now();
+    if (o.impact.length) await impacts(o, dir);
     // One that is not understood is said before thousands of files are read.
     const asked = o.ask.map((q) => { try { return meant(q); } catch (e) { fail(q, e); bad = true; return null; } });
     if (asked.some(Boolean)) {

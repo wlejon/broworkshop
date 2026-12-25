@@ -21,6 +21,8 @@ const fs = require('fs'), path = require('path');
 const CALM = 350;
 /** A picture that takes longer than this is said to be on its way. */
 const SLOW = 200;
+/** So many boxes, lines and names of a picture are put on the page in one frame. */
+const SLICE = 16;
 
 class App {
     constructor() {
@@ -63,7 +65,7 @@ class App {
     /** When everything that was asked for is there, and what follows from it. */
     async idle() {
         for (let calm = 0; calm < 2;) {
-            if (this.working || this.coming || (this.desk && this.desk.pending)) calm = 0; else calm++;
+            if (this.working || this.coming || this.asked || (this.desk && this.desk.pending) || (this.d && this.d.view && this.d.view.job)) calm = 0; else calm++;
             await new Promise((r) => { setTimeout(r, 0); });
         }
     }
@@ -77,7 +79,7 @@ class App {
         this.walk.clear();
     }
     /** The folders a command line names; one with a question is for ask.js. */
-    given(argv, cwd) { return ((argv || []).includes('--ask') ? [] : argv || []).filter((a) => a && !a.startsWith('-')).map((a) => path.resolve(cwd || '.', a)); }
+    given(argv, cwd) { return ((argv || []).some((a) => /^--(?:ask|impact|diff)$/.test(a)) ? [] : argv || []).filter((a) => a && !a.startsWith('-')).map((a) => path.resolve(cwd || '.', a)); }
 
     // --- folders ------------------------------------------------------------------------------------
 
@@ -87,7 +89,7 @@ class App {
     async openFolder(dir, view = null) {
         dir = path.resolve(dir);
         if (this.coming) this.coming.end();
-        const begun = Date.now(), desk = this.coming = new Remote(({ done, of }) => { if (this.coming === desk) this.status.busy(`reading ${dir}: ${done.toLocaleString('en')} of ${of.toLocaleString('en')} files`); });
+        const begun = Date.now(), desk = this.coming = new Remote(({ done, of }) => { if (this.coming === desk) this.status.busy(`reading ${dir}: ${done.toLocaleString('en')} of ${of.toLocaleString('en')} files`); else if (this.desk === desk) this.status.busy(`reading with the repositories beside it: ${done.toLocaleString('en')} of ${of.toLocaleString('en')} files`); });
         this.status.busy(`reading ${dir}`);
         let got;
         try { got = await desk.ask('open', dir, { tests: this.prefs.data.tests, cacheDir: bro.app.cacheDir }); } catch (e) {
@@ -102,7 +104,7 @@ class App {
         this.reset();
         this.dir = dir; this.desk = desk; this.folder = got;
         this.el.where.textContent = this.el.where.title = dir;
-        this.el.welcome.hidden = true; this.el.again.disabled = false;
+        this.el.welcome.hidden = true; this.el.path.hidden = false; this.el.again.disabled = false;
         for (const b of this.el.saves.children) b.disabled = false;
         clear(this.el.kinds);
         const says = new Map(got.kinds.map((k) => [k.kind, k.says]));
@@ -111,7 +113,7 @@ class App {
         this.pane.empty(); this.pane.show(false);
         if (got.others.length) { this.names = new Names({ read: (f) => this.read(f) }); this.names.setFiles(got.others); }
         this.learned = this.learn(desk);
-        if (view && view.kind !== 'compare') await this.go(view);
+        if (view && view.kind !== 'compare' && view.kind !== 'impact') await this.go(view);
         if (this.desk === desk && !this.walk.step) await this.go({ kind: got.kinds[0].kind });
         if (this.desk === desk) this.status.set(`${this.status.text}, read in ${((Date.now() - begun) / 1000).toFixed(1)} s`);
         return got;
@@ -173,10 +175,14 @@ class App {
             return false;
         } finally { clearTimeout(slow); }
         if (this.asked !== mine) return null;
+        keep &&= !move && !!this.d;
+        const d = keep ? null : await this.lay(p, () => this.asked === mine);
+        if (this.asked !== mine) return null;
         this.asked = null;
         if (walk.step && this.d) walk.step.chosen = this.chosen;
         if (move) { move(); this.word = null; }
-        this.show(p, keep && !move);
+        await this.show(p, d);
+        if (this.picture !== p) return null;
         if (chosen.length) this.select(chosen);
         this.panels[this.tabs.current]();
         const { spec } = this;
@@ -188,22 +194,32 @@ class App {
         const { asked, view } = this;
         return asked && asked.move ? this.draw(asked.view, asked) : view ? this.draw(view, { keep, chosen: this.chosen }) : false;
     }
-    /** Puts a picture on the page; the desk has laid it out. */
-    show(p, keep) {
+    /** Puts a picture under the one that is seen, some of it in each frame, until all is there or it is not `wanted` any more: its diagram, or null. */
+    async lay(p, wanted) {
+        const d = this.next = diagram(p.laid, { animate: 200, largest: 2, slice: SLICE });
+        d.on('click', (hit) => this.clicked(hit));
+        d.on('select', () => this.selected());
+        d.mount(this.el.picture);
+        d.element.style.visibility = 'hidden';
+        this.el.picture.prepend(d.element);
+        await d.drawn;
+        if (this.next === d) this.next = null;
+        if (wanted()) return d;
+        d.destroy();
+        return null;
+    }
+    /** Shows a picture: `d` in place of the one that is seen, or without it that one changed, some of it in each frame. */
+    async show(p, d) {
         this.picture = p;
         this.el.nothing.hidden = true;
-        if (keep && this.d) this.d.set(p.laid);
-        else {
+        if (d) {
             if (this.d) this.d.destroy();
-            this.d = null;
-            const d = diagram(p.laid, { animate: 200, largest: 2 });
             this.d = d;
-            d.on('click', (hit) => this.clicked(hit));
-            d.on('select', () => this.selected());
-            d.mount(this.el.picture);
+            d.element.style.visibility = '';
             this.went = performance.now();
-        }
+        } else this.d.set(p.laid);
         this.places();
+        await this.d.drawn;
     }
     /** There is no picture, and why. */
     none(why) {
@@ -214,7 +230,7 @@ class App {
     }
     places() {
         const { el, view, walk } = this, list = view ? crumbs(view, this.folder.name) : [];
-        if (this.kinds) this.kinds.value = !view || view.kind === 'touch' || view.kind === 'compare' ? '' : view.kind;
+        if (this.kinds) this.kinds.value = !view || view.kind === 'touch' || view.kind === 'compare' || view.kind === 'impact' ? '' : view.kind;
         el.back.disabled = walk.at < 1; el.forward.disabled = walk.at + 1 >= walk.steps.length;
         clear(el.crumbs).append(...list.flatMap((c, i) => [i ? h('i', null, '/') : null, h('button', { onclick: () => this.act(() => this.go(view.kind === 'compare' ? { ...c.view, with: view.with } : c.view)) }, i || view.kind !== 'compare' ? c.label : this.spec ? this.spec.title : c.label)]).filter(Boolean));
     }
@@ -236,7 +252,7 @@ class App {
     selected() {
         this.word = null;
         const { kind } = this.picture.view;
-        if (this.prefs.data.colour === 'together' && this.history && kind !== 'touch' && kind !== 'compare' && !(this.asked && this.asked.move)) this.act(() => this.draw(this.view, { keep: true }));
+        if (this.prefs.data.colour === 'together' && this.history && kind !== 'touch' && kind !== 'compare' && kind !== 'impact' && !(this.asked && this.asked.move)) this.act(() => this.draw(this.view, { keep: true }));
         else if (this.tabs.current === 'here') this.panels.here();
     }
     clicked(hit) {
@@ -387,6 +403,19 @@ class App {
         if (this.view && this.view.kind === 'compare' && this.view.with === what) await this.draw(this.view); else await this.go(view);
         this.tabs.select('versions');
         return got.text;
+    }
+    /** What a change touches, as a picture and beside it the tests to run first: a commit, `a..b`, '' for what is not committed, or a name. Answers it as `{ text, data }`. */
+    async impactOf(change = '', options = {}) {
+        if (!this.desk) throw new Error('No folder is open');
+        const { desk } = this;
+        this.status.busy('reading with the repositories beside it');
+        let got;
+        try { got = await desk.ask('impact', change, options); } catch (e) { if (e.gone) throw new Error('Another folder was opened meanwhile'); this.status.error(e); throw e; }
+        const view = { kind: 'impact', of: got.of };
+        if (this.view && this.view.kind === 'impact' && this.view.of === got.of) await this.draw(view); else await this.go(view);
+        this.select([]);
+        this.tabs.select('here');
+        return got;
     }
     async askCompare() { const [dir] = await showOpenFolderDialogAsync(this.dir || '') || []; if (dir) await this.compareWith(dir, { folder: true }); }
 

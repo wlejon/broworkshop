@@ -5,6 +5,7 @@
 import { clear, h, ids } from '/lib/kit/index.js';
 import { ago } from './history.js';
 import { row } from './pane.js';
+import { lasting } from './times.js';
 import { round } from './walk.js';
 
 const number = (n) => n.toLocaleString('en');
@@ -49,11 +50,22 @@ export class Panels {
     goes(view) { return () => this.app.act(() => this.app.go(view)); }
     opens(file, line = 1) { return () => this.app.act(() => this.app.code(file, line)); }
 
-    whole({ touched: t, overview: o }) {
+    /** What a change touches: the tests in the order to run them, what none of them covers, and the rest. */
+    impact(i) {
+        const test = (t) => row(t.name, { sub: `${t.sure}: ${t.why}`, side: lasting(t), tone: t.failed ? 'gone' : '', title: [t.why, ...t.also].join('\n'), data: { test: t.name }, onclick: this.opens(t.file) }), place = (r, sub) => row(r.name || r.id.split('/').slice(-1)[0], { sub, title: r.id || '', onclick: this.opens(r.file, r.line) });
+        return [i.says ? h('div.facts', null, i.says) : null, i.gates.length ? list('Asked for by its rules', i.gates, (g) => h('div.facts', null, g.command)) : null,
+            list('Run first', i.tests, test), i.tests.of ? null : list('Perhaps', i.unsure, test), i.tests.of && i.others ? h('div.facts', null, `${count(i.others, 'other test')} may have to do with it`) : null,
+            i.run.filter((r) => r.command).map((r) => h('div.facts', { dataset: { run: '1' } }, `${r.repo ? `../${r.repo}: ` : ''}${r.command}`)),
+            list('No test is known to reach', i.uncovered, (c) => place(c, `${c.file}:${c.line}`)), list('Comes there', i.near, (r) => place(r, `${r.sure}${r.distance > 1 ? `, ${r.distance} steps` : ''}, ${r.file}:${r.line}`)),
+            i.repos.map((r) => list(`../${r.name}`, { of: r.of, rows: r.rows }, (q) => place(q, `${q.file}:${q.line}`))), list('Documents', i.docs, (d) => row(nameOf(d.path), { sub: `${d.sure}: ${d.why}`, title: d.path, onclick: this.opens(d.file) }))];
+    }
+
+    whole({ touched: t, overview: o, impact }) {
         const { app } = this, { spec, picture: { view } } = app, out = [h('h2', null, spec.title || app.folder.name)], { facts } = spec, notes = spec.problems || [];
         if (view.kind === 'modules' && !view.focus && !view.among) out.push(h('div.acts', null, this.explaining(view.within || '', view.within ? 'Explain this folder' : 'Explain')));
         if (notes.length) out.push(h('div.facts', null, notes.map((p) => h('p.k-note', null, p.what))));
         if (view.kind === 'states' && facts.found) out.push(list('State machines', facts.found, (f) => row(f.name, { sub: f.file, side: f.states, tone: f.name === facts.name && f.file === facts.file ? 'on' : '', onclick: this.goes({ kind: 'states', file: f.file, variable: f.name }) })));
+        if (impact) out.push(...this.impact(impact));
         if (t) out.push(list('Tests that reach it', t.tests, (f) => row(nameOf(f), { sub: f, onclick: this.opens(f) })), list('Uses it', t.near, (r) => this.joined(r, t.picture)), list('Farther away', t.far, (r) => row(r.name, { sub: `by way of ${r.by}`, side: r.distance, onclick: this.opens(r.file, r.line) })));
         if (o) {
             out.push(h('div.facts', null, [count(o.files, 'source file'), count(o.lines, 'line'), o.functions && count(o.functions, 'function'), o.classes && count(o.classes, 'class', 'classes'), o.circles && count(o.circles, 'circle')].filter(Boolean).join(', ')));
@@ -122,7 +134,7 @@ export class Panels {
         const pick = h('select#version', { 'aria-label': 'A version' }, h('option', { value: '' }, history ? 'Compare with ...' : 'No versions in git'), refs.map((r) => h('option', { value: r }, r)), recent.map((k) => h('option', { value: k.hash }, `${k.hash.slice(0, 7)} ${ago(k.time)}: ${k.subject.slice(0, 60)}`)));
         pick.value = c && (refs.includes(c.with) || recent.some((k) => k.hash === c.with)) ? c.with : '';
         pick.addEventListener('change', () => { if (pick.value) app.act(() => app.compareWith(pick.value)); });
-        const out = [pick, h('div.acts', null, h('button.small#version-folder', { onclick: () => app.act(() => app.askCompare()) }, 'Another folder ...'), c ? h('button.small', { onclick: this.goes({ kind: 'compare', with: c.with }) }, 'Show both') : null)];
+        const out = [pick, h('div.acts', null, h('button.small#version-folder', { onclick: () => app.act(() => app.askCompare()) }, 'Another folder ...'), history ? h('button.small#version-impact', { title: 'What is not committed yet, or the commit chosen above: what it touches, and which tests to run first', onclick: () => app.act(() => app.impactOf(pick.value)) }, 'What it touches') : null, c ? h('button.small', { onclick: this.goes({ kind: 'compare', with: c.with }) }, 'Show both') : null)];
         if (c) {
             const differs = (p) => () => app.act(() => app.differs(p)), file = (tone) => (p) => row(nameOf(p), { sub: p, tone, onclick: differs(p) }), thing = (tone, with2 = '') => (s) => row(s.name, { sub: `${s.file}:${s.line}`, tone, onclick: () => app.act(() => app.code(s.file, s.line, with2)) });
             const parts = [

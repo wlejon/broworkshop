@@ -94,6 +94,15 @@ export class Git {
         try { return (await this.git(['rev-parse', '--verify', '--quiet', `${name}^{commit}`])).trim(); } catch { throw new Error(`git knows no version "${name}"`); }
     }
 
+    /** The lines that differ between two versions, or from one to the files as they are; paths are from the repository's top. */
+    diff(from, to = '') { return this.git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '-U0', '-M', '--src-prefix=a/', '--dst-prefix=b/', from, ...(to ? [to] : []), '--']); }
+    /** The texts of files, each named `version:path`; null for one that is not there. */
+    async texts(names) {
+        if (!names.length) return [];
+        const list = (await this.git(['cat-file', '--batch'], { input: names.map((n) => `${n}\n${BETWEEN}\n`).join('') })).split(`\n${BETWEEN} missing\n`);
+        return names.map((_, i) => { const t = list[i] || '', end = t.indexOf('\n'); return end < 0 || !/^[0-9a-f]+ blob \d+$/.test(t.slice(0, end)) ? null : t.slice(end + 1); });
+    }
+
     /** The folder as it was in a version, as Sources. */
     async sourcesAt(name) {
         const hash = await this.commit(name), wanted = [], texts = {};

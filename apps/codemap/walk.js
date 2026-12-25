@@ -5,13 +5,14 @@
 //   { kind: 'modules', among: ['src/a.js', 'src/b.js'], label: 'the files of shop' }
 //   { kind: 'touch', of: 'src/a.js', picture: 'modules' }
 //   { kind: 'compare', within: 'src' }
+//   { kind: 'impact', of: 'HEAD~3..HEAD' }
 
 const bare = (id) => id.replace(/\/\*?$/, '');
 const lastOf = (id) => { const p = bare(id).split('/'); return p.length > 1 && /\.\w+$/.test(p[p.length - 2]) ? p.slice(-1)[0] : p.length > 2 && /\.\w+$/.test(p[p.length - 3]) ? p.slice(-2).join('.') : p.pop(); };
 
 /** The view inside a node, or null when it is one thing and not a folder of them. */
 export function inside(view, node) {
-    if (view.kind === 'states') return null;
+    if (view.kind === 'states' || view.kind === 'impact') return null;
     const { focus, depth, way, among, label, of, picture, ...rest } = view, kind = view.kind === 'touch' ? picture : view.kind;
     if (node.rest) return { ...rest, kind, among: node.rest, within: '' };
     if (node.id.endsWith('/')) return { ...rest, kind, within: bare(node.id) };
@@ -23,6 +24,7 @@ export function round(view, id, { depth = 1, way = 'both' } = {}) {
 }
 /** The view one folder further out, or null at the top. */
 export function outside(view) {
+    if (view.kind === 'impact') return { kind: 'modules' };
     if (view.focus || view.among || view.kind === 'touch') { const { focus, depth, way, among, label, of, picture, ...rest } = view; return { ...rest, kind: view.kind === 'touch' ? picture : view.kind }; }
     if (!view.within) return null;
     return { ...view, within: view.within.includes('/') ? view.within.slice(0, view.within.lastIndexOf('/')) : '' };
@@ -30,6 +32,7 @@ export function outside(view) {
 
 /** A view in a few words. */
 export function named(view) {
+    if (view.kind === 'impact') return `what ${!view.of ? 'is not committed' : view.of.includes('\n') ? 'a diff' : /^[0-9a-f]{12,}$/i.test(view.of) ? view.of.slice(0, 9) : view.of} touches`;
     if (view.kind === 'touch') return `what a change to ${lastOf(view.of)} touches`;
     if (view.focus) return `${view.way === 'in' ? 'what uses' : view.way === 'out' ? 'what is used by' : 'round'} ${lastOf(view.focus)}`;
     if (view.among) return view.label || `${view.among.length} more`;
@@ -39,9 +42,9 @@ export function named(view) {
 
 /** The folders a view is in, outermost first, each with the view that shows it: what a line of places to click needs. */
 export function crumbs(view, name) {
-    const base = { kind: view.kind === 'touch' ? view.picture : view.kind }, out = [{ label: name || 'the whole', view: base }], parts = (view.within || '').split('/').filter(Boolean);
+    const base = { kind: view.kind === 'touch' ? view.picture : view.kind === 'impact' ? 'modules' : view.kind }, out = [{ label: name || 'the whole', view: base }], parts = (view.within || '').split('/').filter(Boolean);
     parts.forEach((p, i) => out.push({ label: p, view: { ...base, within: parts.slice(0, i + 1).join('/') } }));
-    if (view.focus || view.among || view.kind === 'touch' || view.file) out.push({ label: named(view), view });
+    if (view.focus || view.among || view.kind === 'touch' || view.kind === 'impact' || view.file) out.push({ label: named(view), view });
     return out;
 }
 

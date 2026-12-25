@@ -16,6 +16,9 @@ import { compare, comparison } from './compare.js';
 import { explain, explainText } from './explain.js';
 import { Git, repoOf } from './git.js';
 import { History } from './history.js';
+import { impactText } from './impact.js';
+import { impactMap } from './impact-map.js';
+import { Impacts } from './impacts.js';
 import { dressed, reached } from './look.js';
 import { circlesText, compareText, overviewText, touchText, written } from './report.js';
 import { inside, round } from './walk.js';
@@ -32,7 +35,7 @@ const place = (l) => ({ id: l.id, at: `${l.file}:${l.line}`, ...(l.what ? { what
 
 export class Desk {
     /** `said({ done, of })` is told how far the reading of a folder is. */
-    constructor(said = () => {}) { this.said = said; this.dir = ''; this.atlas = this.git = this.history = this.raw = this.touched = null; this.books = new Map(); this.pictures = new Map(); this.versions = new Map(); this.next = 1; }
+    constructor(said = () => {}) { this.said = said; this.dir = ''; this.atlas = this.git = this.history = this.raw = this.touched = null; this.books = new Map(); this.pictures = new Map(); this.versions = new Map(); this.impacts = null; this.touchedBy = new Map(); this.next = 1; }
 
     // --- the folder ------------------------------------------------------------------------------------
 
@@ -56,7 +59,7 @@ export class Desk {
         return { refs, commits: commits.length, recent: commits.slice(0, RECENT).map(({ hash, time, subject }) => ({ hash, time, subject })) };
     }
     /** Writes what was worked out for the next time. */
-    keep() { return !!this.atlas && this.atlas.save(); }
+    keep() { const own = !!this.atlas && this.atlas.save(); return (!!this.impacts && this.impacts.save()) || own; }
 
     // --- pictures ----------------------------------------------------------------------------------------
 
@@ -79,6 +82,12 @@ export class Desk {
             if (!c) throw new Error('This version has to be compared again');
             return { view, kind: 'modules', book: atlas, versions: c, spec: dressed(comparison(c, view), { atlas: c.after, view: { ...view, kind: 'modules' }, size, theme }) };
         }
+        if (view.kind === 'impact') {
+            const i = this.touchedBy.get(view.of);
+            if (!i) throw new Error('What this change touches has to be worked out again');
+            // Its functions are known to the picture of calls, with the tests.
+            return { view, kind: 'calls', book: atlas.whole, impact: i, ...impactMap(i, { theme, move: this._mover() }) };
+        }
         // The same picture in other colours need not be read again.
         const key = `${atlas.tests} ${JSON.stringify(view)}`;
         if (!this.raw || this.raw.key !== key) this.raw = { key, spec: atlas.spec(view) };
@@ -95,7 +104,7 @@ export class Desk {
     picture(view, look, { chosen = [], near = null } = {}) {
         this._with(!!look.tests);
         const p = this._picture(view, look, chosen, 'dark'), laid = this._drawn(p, { theme: 'dark', near }).laid(), places = {};
-        for (const n of p.spec.nodes) { const at = p.book.placeOf(p.kind, n.id, p.spec.facts || {}); if (at) places[n.id] = at; }
+        for (const n of p.spec.nodes) { const at = p.places ? p.places[n.id] : p.book.placeOf(p.kind, n.id, p.spec.facts || {}); if (at) places[n.id] = at; }
         const at = this.next++;
         this.pictures.set(at, p);
         for (const k of this.pictures.keys()) if (this.pictures.size > KEPT) this.pictures.delete(k);
@@ -115,7 +124,9 @@ export class Desk {
 
     /** The picture in words. */
     words(at) {
-        const p = this._at(at), c = p.versions, { view } = p, text = written(c ? c.after : p.book, { ...view, ...(view.kind === 'touch' ? { picture: p.kind } : {}) }, p.spec, { history: this.history, circles: view.kind === 'modules' && !view.focus ? this.breaks.slice(0, 20) : null });
+        const p = this._at(at), c = p.versions, { view } = p;
+        if (p.impact) return impactText(p.impact);
+        const text = written(c ? c.after : p.book, { ...view, ...(view.kind === 'touch' ? { picture: p.kind } : {}) }, p.spec, { history: this.history, circles: view.kind === 'modules' && !view.focus ? this.breaks.slice(0, 20) : null });
         return c ? `${text}\n${compareText(c)}` : text;
     }
 
@@ -129,15 +140,25 @@ export class Desk {
     }
     _joined(p, l) { return { id: l.id, name: this._short(p, l.id), what: l.what || '', file: l.file, line: l.line, count: l.count || 1 }; }
     _whole(p) {
-        const { view, touched: t } = p, out = {};
-        if (t) {
+        const { view, touched: t, impact: i } = p, out = {};
+        if (i) {
+            const move = this._mover(), at = (s) => { const m = /^(.*):(\d+)$/.exec(s); return { file: move(m ? m[1] : s), line: m ? Number(m[2]) : 1 }; }, tests = i.tests.filter((q) => q.sure !== 'maybe');
+            out.impact = {
+                says: i.says, gates: i.gates, run: i.run, others: i.tests.length - tests.length, tests: some(tests, (q) => ({ ...q, file: move(q.file) })), unsure: some(tests.length ? [] : i.tests, (q) => ({ ...q, file: move(q.file) })),
+                uncovered: some(i.uncovered, (c) => ({ name: c.name, ...at(c.at) })), near: some(i.reached, (r) => ({ id: r.id, distance: r.distance, sure: r.sure, ...at(r.at) })),
+                repos: i.repos.map((r) => ({ ...r, rows: r.rows.slice(0, 8).map((q) => ({ id: q.id, ...at(q.at) })) })), docs: some(i.docs, (d) => ({ ...d, ...at(d.path) })),
+            };
+        } else if (t) {
             const near = t.rows.filter((r) => r.distance === 1), far = t.rows.filter((r) => r.distance > 1);
             out.touched = { picture: t.picture, tests: some(t.tests), near: some(near, (r) => this._joined(p, { ...r, what: '' })), far: some(far, (r) => ({ ...this._joined(p, r), by: this._short(p, r.via), distance: r.distance })) };
         } else if (view.kind !== 'states' && view.kind !== 'compare' && !view.within && !view.focus && !view.among) { const o = p.book.keep('overview', () => p.book.overview()); out.overview = { ...o, missing: some(o.missing), begin: [] }; }
         return out;
     }
     _node(p, n) {
-        const { book: atlas, kind, view, spec } = p, { history } = this, s = atlas.symbol(kind, n.id.replace(/\/$/, '')), files = atlas.filesOf(kind, n, spec.facts);
+        const { book: atlas, kind, view, spec } = p, { history } = this;
+        // A test, a document or another repository is told of by where it is.
+        if (p.places && !atlas.symbol(kind, n.id)) return { title: n.label.replace(/^\d+\. /, ''), place: p.places[n.id] || null, what: n.detail || '', lines: 0, files: 0, git: null, thing: null, folder: '' };
+        const s = atlas.symbol(kind, n.id.replace(/\/$/, '')), files = atlas.filesOf(kind, n, spec.facts);
         const own = !!s && s.kind !== 'file' && (s.picture === 'calls' || s.picture === 'classes'), git = history ? history.of(files) : null, here = view.kind !== 'compare';
         const out = { title: s ? nameOf(s) : n.label, place: atlas.placeOf(kind, n.id, spec.facts), what: s ? s.kind : n.detail, lines: own ? atlas.span(s) : atlas.lines(files), files: files.length, git: git && git.last !== null ? { ...git, now: history.now, own } : null, thing: null, folder: '' };
         if (!s) { if (n.id.endsWith('/') && here && atlas.folder(n.id)) out.folder = n.id.slice(0, -1); return out; }
@@ -198,6 +219,24 @@ export class Desk {
         const files = atlas.src.has(name) ? [name] : atlas.among(name.replace(/\/+$/, ''));
         if (!files.length) throw new Error(`There is no file or folder "${name}"`);
         return { commits: history.commitsOf(files).slice(0, 30).map((c) => ({ commit: c.hash.slice(0, 10), when: new Date(c.time).toISOString().slice(0, 10), by: c.author, subject: c.subject })), together: history.together(files).map(({ path, both, of }) => ({ path, both, of })) };
+    }
+
+    /**
+     * What a change touches in this repository and in those that build against it: `{ of, text, data }`. The change is as impacts.js has it.
+     * Each time the code is looked at anew, for lines of a change are those of the files as they are. `options` are those of Impacts.
+     */
+    async impact(what = '', options = {}) {
+        // What was worked out is there for the next reading.
+        if (this.impacts) this.impacts.save();
+        const i = await new Impacts(this.dir, { cacheDir: this.cacheDir, said: this.said, ...options }).open(), got = await i.of(what);
+        this.impacts = i;
+        this.touchedBy.delete(what); this.touchedBy.set(what, got);
+        return { of: what, text: impactText(got), data: got };
+    }
+    /** From a path of the repository to one from the folder that is open, which may be a part of it. */
+    _mover() {
+        const deep = slashes(require('path').relative(this.impacts.top, this.dir)).split('/').filter(Boolean), pre = deep.length ? `${deep.join('/')}/` : '';
+        return (p) => (!pre ? p : p.startsWith(pre) ? p.slice(pre.length) : `${'../'.repeat(deep.length)}${p}`);
     }
 
     // --- versions ----------------------------------------------------------------------------------------------------
