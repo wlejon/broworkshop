@@ -35,7 +35,7 @@ export function drawPanel(box, desk, look, act) {
         const [w] = f.spots, own = s.ring && s.ring.modes.find((m) => !m.rigid), sure = s.settle ? s.settle.settled : f.settled && f.settled.ok;
         put(h('div.finds', null,
             w && found({ what: 'Weakest spot', detail: say.spotOf(w), value: `${say.three(w.stress)} N/mm²`, why: say.weakest(f), go: () => act.look('stress') }),
-            found({ what: 'Bends', value: say.sayMove(f.displacement.max), why: say.movement(f), go: () => act.look('movement') }),
+            found({ what: 'Bends', value: say.sayMove(f.displacement.max), detail: f.material.creep ? `${say.sayMove(say.inYears(f))} after years` : undefined, why: say.movement(f), go: () => act.look('movement') }),
             found({ what: 'Buckles', value: f.waits ? '…' : f.buckling === null ? 'not known' : f.buckling > 100 ? 'no' : `at ${over(f.buckling)} its load`, why: say.buckling(f), go: () => act.look('buckle') }),
             found({ what: 'Vibrates', value: own ? `at ${say.sayHz(own.frequency)}` : 'Find', why: 'The slowest vibration of its own. Motors and steps should not shake it that often.', go: () => act.look('ring') }),
             !f.waits && found({ what: 'Accuracy', ...(s.settle || f.settled ? { badge: sure ? 'good' : 'not certain', tone: sure ? 'ok' : 'warn' } : {}), value: s.settle ? '' : 'Check', why: say.certainty(f, s.settle), go: () => act.sure() })));
@@ -54,7 +54,7 @@ export function drawPanel(box, desk, look, act) {
     // ---- How it is held and loaded ----
     put(h('h2', null, 'Supports and loads'));
     const gone = (name, list, i, text) => h('button', { type: 'button', title: 'Remove', 'aria-label': `Remove: ${text}`, onclick: () => act.remove(name, list.filter((_, k) => k !== i), text) }, '×');
-    s.holds.forEach((e, i) => { const text = say.sayHold(e); put(h('div.entry', { title: say.cap(text) }, h('i'), h('span', null, `${e.slide ? 'Slides on' : 'Fixed at'} ${say.briefly(e)}`), gone('holds', s.holds, i, text))); });
+    s.holds.forEach((e, i) => { const text = say.sayHold(e); put(h('div.entry', { title: say.cap(text) }, h('i'), h('span', null, `${e.slide ? 'Slides on' : e.along ? 'Rests at' : 'Fixed at'} ${say.briefly(e)}`), gone('holds', s.holds, i, text))); });
     s.loads.forEach((e, i) => {
         const text = say.sayLoad(e), size = e.force ? Math.hypot(...e.force) : e.torque;
         if (!size) return put(h('div.entry.load', { title: say.cap(text) }, h('i'), h('span', null, say.cap(text)), gone('loads', s.loads, i, text)));

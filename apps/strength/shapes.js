@@ -8,6 +8,8 @@ export const G = 9.80665;
 export const STOCK = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300];
 const larger = (v, times = 4) => STOCK.filter((s) => s > 1.001 * v && s <= times * v);
 const need = (ok, what) => { if (!ok) throw new Error(what); };
+/** Both ends borne and kept from tipping over, but free to turn as the part bends. */
+const ENDS = [{ on: '<x', along: 'yz' }, { on: '>x', along: 'yz' }];
 
 /**
  * words      what it is called; the first one that is found counts
@@ -15,10 +17,11 @@ const need = (ok, what) => { if (!ok) throw new Error(what); };
  * called     the words for its measures: { long: 'deep' } takes "200 mm long" for `deep`
  * pair       what "40 by 60 mm" gives, and `thick` what "3 mm steel" gives
  * load       what it bears unless said, in N or, with `turns`, in N mm
+ * material   what it is made of unless said, steel S235 where this is left out
  * plate      what its `thick` is the thickness of
  * grow       [{ name, of, by, change(params, value), values(params) }]: how it may be made to hold more; `of` is the measure
  *            that grows, and what it holds goes about with its power `by`
- * build(p)   { solid, fix: [picks], on: picks that are loaded, way, axis }
+ * build(p)   { solid, fix: [picks, or { on: a pick, along }], on: picks that are loaded, way, axis }
  */
 export const SHAPES = {
     'bracket': {
@@ -41,9 +44,15 @@ export const SHAPES = {
             return { solid, fix: ['screw'], on: 'bracket:side:shelf', way: [0, 0, -1] };
         },
     },
+    'shelf': {
+        words: /\b(?:(?:shelf|shelves)(?! (?:brackets?|angles?|consoles?))|(?:shelf )?boards?|planks?)\b/, params: { long: 800, deep: 250, thick: 18 }, called: { wide: 'deep', high: 'thick' }, pair: ['long', 'deep', 'thick'], thick: 'thick', load: 20 * G, material: 'pine',
+        about: 'resting on its two ends, its load spread over it', plate: 'the shelf',
+        grow: [{ name: 'thicker', of: 'thick', by: 2, change: (p, thick) => ({ ...p, thick }), values: (p) => larger(p.thick), say: (v) => `${v} mm thick` }],
+        build({ long: L, deep: D, thick: t }) { return { solid: bro.cad.box(L, D, t, { name: 'shelf' }), fix: ENDS, on: 'shelf:top', way: [0, 0, -1] }; },
+    },
     'beam': {
         words: /\b(?:beams?|joists?|lintels?|bars?|rails?)\b/, params: { long: 1000, wide: 40, high: 60, wall: 0 }, called: { deep: 'high', tall: 'high', thick: 'high' }, pair: ['wide', 'high', 'long'], thick: 'high', load: 100 * G,
-        about: 'held at both ends, its load spread over the top',
+        about: 'resting on its two ends, its load spread over the top',
         grow: [
             { name: 'higher', of: 'high', by: 2, change: (p, high) => ({ ...p, high }), values: (p) => larger(p.high, 3), say: (v) => `${v} mm high` },
             { name: 'wider', of: 'wide', by: 1, change: (p, wide) => ({ ...p, wide }), values: (p) => larger(p.wide), say: (v) => `${v} mm wide` },
@@ -54,7 +63,7 @@ export const SHAPES = {
             need(!t || 2.2 * t < Math.min(W, H), `Walls of ${t} mm leave nothing hollow in ${W} by ${H} mm`);
             let solid = cad.box(L, W, H, { name: 'beam' });
             if (t) solid = solid.subtract(cad.box(L + 2, W - 2 * t, H - 2 * t, { at: [0, 0, t], name: 'inside' }));
-            return { solid, fix: ['<x', '>x'], on: 'beam:top', way: [0, 0, -1] };
+            return { solid, fix: ENDS, on: 'beam:top', way: [0, 0, -1] };
         },
     },
     'plate': {
@@ -151,16 +160,16 @@ export function shapeIn(text) {
     if (params.rib === true) params.rib = params.thick;
     if (amount && !!amount.torque !== !!known.turns) throw new Error(known.turns ? 'A shaft is turned: say by how much, as "50 Nm"' : `A ${shape} bears a weight or a force, as "20 kg" or "500 N"`);
     const guessed = Object.keys(known.params).filter((k) => !(k in out) && params[k]).map((k) => `${sayMeasure(k, params[k])}`);
-    if (!material) guessed.push('of steel S235');
+    if (!material) guessed.push(`of ${known.material || 'steel S235'}`);
     if (!amount) guessed.push(`bearing ${known.turns ? '50 Nm' : `${+(known.load / G).toFixed(0)} kg`}`);
-    return { shape, params, material: material || 'S235', load: amount ? amount.torque || amount.force : known.load, guessed };
+    return { shape, params, material: material || known.material || 'S235', load: amount ? amount.torque || amount.force : known.load, guessed };
 }
 export const sayMeasure = (name, v) => (name === 'wall' ? `walls of ${v} mm` : name === 'rib' ? `a rib of ${v} mm` : name === 'eye' ? `eyes of ${v} mm` : `${v} mm ${name}`);
 /** "bracket, 200 mm deep, 150 mm high, 40 mm wide, 3 mm thick" */
 export const sayShape = ({ shape, params }) => [shape, ...Object.entries(params).filter(([, v]) => v).map(([k, v]) => sayMeasure(k, v))].join(', ');
 
 /** Stronger materials of the same kind, the nearest first. */
-export const STRONGER = { 'S235': ['S355', '42CrMo4'], 'S355': ['42CrMo4'], 'C45': ['42CrMo4'], 'aluminium 6061-T6': ['aluminium 7075-T6'], 'grey iron GJL-250': ['ductile iron GJS-400'], 'ABS': ['polycarbonate'], 'PLA': ['polycarbonate'], 'PETG': ['polycarbonate'], 'PA12': ['polycarbonate'] };
+export const STRONGER = { 'S235': ['S355', '42CrMo4'], 'S355': ['42CrMo4'], 'C45': ['42CrMo4'], 'aluminium 6061-T6': ['aluminium 7075-T6'], 'grey iron GJL-250': ['ductile iron GJS-400'], 'ABS': ['polycarbonate'], 'PLA': ['polycarbonate'], 'PETG': ['polycarbonate'], 'PA12': ['polycarbonate'], 'pine': ['oak'], 'MDF': ['plywood'], 'chipboard': ['plywood'] };
 export const MATERIAL_NAMES = Object.keys(MATERIALS);
 /** A solid as a source (sources.js); one whose edges are not exact goes as its mesh. */
 export function sourceOf(solid) { if (solid.exact) return { kind: 'step', text: bro.cad.encode(solid, 'step') }; const m = solid.mesh(); return { kind: 'mesh', positions: Float64Array.from(m.positions), indices: Uint32Array.from(m.indices) }; }

@@ -27,7 +27,7 @@ export function sayLoad(l) {
     if (l.torque !== undefined) return `${three(l.torque / 1000)} Nm turning ${facesOf(l)}`;
     return `${sayForce(Math.hypot(...l.force))}, ${sayWay(l.force)} on ${facesOf(l)}`;
 }
-export const sayHold = (h) => `${h.slide ? 'resting, free to slide, on' : h.along ? `held along ${h.along} at` : 'held at'} ${facesOf(h)}`;
+export const sayHold = (h) => `${h.slide ? 'resting, free to slide, on' : h.along ? 'resting at' : 'held at'} ${facesOf(h)}`;
 
 /** Whether it holds, in a sentence. */
 export function verdict(s) {
@@ -54,7 +54,9 @@ export function givesFirst(s) {
 }
 /** A force as the weight that presses so, to two figures. */
 export const weight = (n) => { const kg = n / G, two = (v) => (v >= 100 ? Math.round(Number(v.toPrecision(2))).toLocaleString('en-US') : String(+v.toPrecision(2))); return kg >= 1000 ? `${two(kg / 1000)} t` : `${two(kg)} kg`; };
-export const movement = (s) => `It moves ${sayMove(s.displacement.max)} at most, ${sayWay(s.displacement.vector)}.`;
+/** How far wood has sagged when its load has stayed on it for years. */
+export const inYears = (s) => s.displacement.max * (1 + s.material.creep);
+export const movement = (s) => `It moves ${sayMove(s.displacement.max)} at most, ${sayWay(s.displacement.vector)}${s.material.creep ? `, and about ${sayMove(inYears(s))} once the load has stayed for years` : ''}.`;
 export function buckling(s) {
     if (s.waits) return 'Whether it buckles is still being worked out.';
     if (s.note) return cap(`${s.note}.`);

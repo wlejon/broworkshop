@@ -122,6 +122,9 @@ A long part with thin walls and one section all along (a tube) is meshed in its 
 - `buckling` is the bound for a perfect part. Real ones, thin shells above all, give way before.
 - A wall wants two bricks through it for its stress; set `size` for a thin one.
 - A brittle material is weighed by its greatest pull. `MATERIALS` has usual values and no more; a printed part is weaker between its layers.
+- Wood is taken as equally stiff and strong all ways, by its values along the grain: right for boards and posts that bend or press along it, not
+  for a pull across it or for its screws. `creep` is how much further it sags in years; the answer itself is the first sag.
+- A way in which nothing holds the part (a board with both ends `along: 'yz'`) is allowed as long as the loads do not push it that way.
 
 Tests hold it to a pulled bar, a beam, a twisted shaft, a plate with a hole, a column and others by the books:
 `bash scripts/validate.sh --tests 'lib/strength/tests/test_*.js'`.

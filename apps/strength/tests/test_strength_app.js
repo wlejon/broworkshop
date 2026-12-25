@@ -62,7 +62,7 @@ await test('sentences are taken apart, or refused', () => {
     throws(() => understand('dance', now), /Not understood/); throws(() => understand('make it lighter', null), /no part yet/); throws(() => shapeIn('a shaft for 20 kg'), /turned/);
 });
 await test('every shape is one closed piece with faces to hold and load', () => {
-    for (const [name, s] of Object.entries(SHAPES)) { const b = s.build(s.params), c = b.solid.check(); check(c.closed && c.lumps === 1, `${name}: ${c.problems.join('; ')}`); check(b.solid.exact, `${name}: ${b.solid.why}`); for (const p of [...b.fix, b.on]) check(b.solid.faces(p).length, `${name}: ${JSON.stringify(p)}`); }
+    for (const [name, s] of Object.entries(SHAPES)) { const b = s.build(s.params), c = b.solid.check(); check(c.closed && c.lumps === 1, `${name}: ${c.problems.join('; ')}`); check(b.solid.exact, `${name}: ${b.solid.why}`); for (const p of [...b.fix.map((q) => q.on || q), b.on]) check(b.solid.faces(p).length, `${name}: ${JSON.stringify(p)}`); }
     const r = SHAPES.bracket.build({ ...SHAPES.bracket.params, rib: 4 }).solid.check(); check(r.closed && r.lumps === 1, 'with a rib');
 });
 await test('the bracket that it opens with: its numbers are the library\'s own', () => {
@@ -113,9 +113,17 @@ await test('refined until it settles', () => {
 });
 await test('it swings: the first frequency of a beam is the books\'', () => {
     tell('a beam 500 mm long, 30 by 20 mm, steel, for 50 kg'); const said = tell('how does it swing?'), { ring } = desk.now;
-    // Held at both ends, about its weaker axis: (4.730 / l)^2 / 2 pi * sqrt(E I / rho A), a little less for its shear.
-    const f = (4.73004 / 0.5) ** 2 / (2 * Math.PI) * Math.sqrt((210e9 * 0.02 ** 2) / 12 / 7850), first = ring.modes.find((m) => !m.rigid).frequency; near(first / f, 1, 0.04, said);
+    // Resting on its ends, about its weaker axis: (pi / l)^2 / 2 pi * sqrt(E I / rho A), a little less for its shear.
+    const f = (Math.PI / 0.5) ** 2 / (2 * Math.PI) * Math.sqrt((210e9 * 0.02 ** 2) / 12 / 7850), first = ring.modes.find((m) => !m.rigid).frequency; near(first / f, 1, 0.04, said);
+    check(ring.modes.every((m) => !m.rigid), 'that it could slide along itself is no swinging');
     eq(look.mode, 'ring'); const a = view.phase; frames(20); check(view.phase !== a, 'it moves'); const most = Math.max(...ring.modes[0].move.map(Math.abs)); check(most > 0.8 && most < 1.05, `the greatest move is 1, not ${most}`); shot('swinging');
+});
+await test('a shelf of wood sags as the books have it, and more over the years', () => {
+    const said = tell('a shelf 80 cm long and 25 cm deep for 30 kg'), f = desk.now.study || check(false, said), sag = (E) => (5 * 30 * G * 800 ** 3) / (384 * E * 250 * 18 ** 3 / 12);
+    eq(desk.now.source.params, { long: 800, deep: 250, thick: 18 }); eq(desk.now.material, 'pine'); near(f.displacement.max / sag(11000), 1, 0.06, said); check(/after years/.test(text('.finds')), text('.finds')); check(/Rests at/.test(text('#side')), text('#side')); shot('shelf');
+    tell('what if it were chipboard'); eq(desk.now.material, 'chipboard'); near(desk.now.study.displacement.max / sag(1600), 1, 0.06, reply());
+    tell('make it hold 60 kg'); check(desk.now.study.ok && desk.now.source.params.thick > 18, reply()); shot('shelf-holds');
+    eq(['a shelf bracket for 20 kg', 'an oak board 1 m by 20 cm', 'a plank for 80 kg'].map((s) => shapeIn(s).shape), ['bracket', 'shelf', 'shelf']);
 });
 await test('a thin leg buckles, as Euler has it', () => {
     const said = tell('a leg 1.2 m long, 20 mm across, 2 mm wall, for 100 kg'), f = desk.now.study || check(false, said), I = Math.PI / 64 * (20 ** 4 - 16 ** 4), euler = (Math.PI ** 2 * 210000 * I) / (4 * 1200 ** 2) / (100 * G);

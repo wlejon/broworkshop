@@ -66,7 +66,7 @@ export function plainStudy(s, waits = false) {
         spots: s.spots.slice(0, 4).map(({ point, where, stress, raw, sharp }) => ({ point, where, stress, raw, sharp })),
         displacement: s.displacement, stress: s.stress, settled: s.settled, thicken: waits ? [] : s.thicken, round: waits ? [] : s.round, text: waits ? s.describe() : s.text,
         size: s.size, elements: s.elements, nodes: s.nodes, solver: s.solver.kind, residual: s.residual, reactions: s.reactions, energy: s.energy, understood: s.understood,
-        mass: f.part.volume * m.density * 1e-9, material: { name: m.name, yield: m.yield, brittle: !!m.brittle, density: m.density, E: m.E }, span: f.span,
+        mass: f.part.volume * m.density * 1e-9, material: { name: m.name, yield: m.yield, brittle: !!m.brittle, density: m.density, E: m.E, creep: m.creep || 0 }, span: f.span,
         // The scale of colours: up to the strength where the part comes near it, else to the greatest that is told.
         top: limit && greatest <= limit && greatest > 0.5 * limit ? limit : greatest || 1,
         surface: { positions: Float32Array.from(q.positions), normals: Float32Array.from(q.normals), indices: Uint32Array.from(q.indices), faces: Uint32Array.from(q.faces), move: Float32Array.from(q.move), asked: Float32Array.from(s.walls.asked) },
@@ -126,7 +126,7 @@ export class Bench {
     /** How the source says that it is held and loaded, its picks as faces. */
     usual({ f, given }) {
         const faces = (pick) => { const ids = new Set(f.part.faces(pick).map((g) => g.id)); return f.list.filter((g) => ids.has(g.id)).map(faceOf); };
-        return { material: given.material || null, name: given.name || null, holds: (given.fix || []).map((p) => ({ faces: faces(p) })).filter((h) => h.faces.length), loads: (given.loads || []).map(({ on, ...l }) => ({ ...l, faces: faces(on) })).filter((l) => l.faces.length) };
+        return { material: given.material || null, name: given.name || null, holds: (given.fix || []).map((p) => (p.along ? { faces: faces(p.on), along: p.along } : { faces: faces(p) })).filter((h) => h.faces.length), loads: (given.loads || []).map(({ on, ...l }) => ({ ...l, faces: faces(on) })).filter((l) => l.faces.length) };
     }
 
     // ---- What the page asks for, by name ----
@@ -185,11 +185,13 @@ export class Bench {
     /** The natural frequencies, each with how the surface moves in it, and how far larger elements put the first one off. */
     ring({ part, how, count = 6 }) {
         const p = this.take(part), held = howOf({ ...how, loads: [{ gravity: [0, 0, -9.80665] }] }, p.f), { material, fix } = held;
-        const s = this.last && this.last.key === part.key ? this.last.s : strength(p.part, held, { ...HERE, ...this.sized(p.f), check: false, buckling: false }), r = vibration(p.part, { material, fix }, { ...HERE, ...this.sized(p.f), count });
+        const s = this.last && this.last.key === part.key ? this.last.s : strength(p.part, held, { ...HERE, ...this.sized(p.f), check: false, buckling: false }), r = vibration(p.part, { material, fix }, { ...HERE, ...this.sized(p.f), count }), first = (q) => q.frequencies.find((v, i) => !q.modes[i].rigid);
         let change = null;
-        try { const rough = vibration(p.part, { material, fix }, { ...HERE, count: 1, size: 1.4 * r.trust.size, error: 1.4 * this.sized(p.f).error }), a = r.frequencies.find((v, i) => !r.modes[i].rigid), b = rough.frequencies[0]; if (a > 0) change = Math.abs(a - b) / a; } catch (e) { change = null; }
+        try { const rough = vibration(p.part, { material, fix }, { ...HERE, count: 1 + r.modes.filter((m) => m.rigid).length, size: 1.4 * r.trust.size, error: 1.4 * this.sized(p.f).error }), a = first(r), b = first(rough); if (a > 0) change = Math.abs(a - b) / a; } catch (e) { change = null; }
         const { positions, normals, indices } = s.surface, skin = { positions: Float32Array.from(positions), normals: Float32Array.from(normals), indices: Uint32Array.from(indices) };
-        return { skin, mass: r.mass, elements: r.trust.elements, size: r.trust.size, change, modes: r.modes.map((m) => ({ frequency: m.frequency, rigid: !!m.rigid, share: m.share, move: sampled((q) => m.at(q), skin, r.trust.size).move })) };
+        return { skin, mass: r.mass, elements: r.trust.elements, size: r.trust.size, change,
+            // What only rests on its ends could slide along itself; that is no swinging.
+            modes: r.modes.filter((m) => !m.rigid || !how.holds.some((e) => e.along)).map((m) => ({ frequency: m.frequency, rigid: !!m.rigid, share: m.share, move: sampled((q) => m.at(q), skin, r.trust.size).move })) };
     }
 
     /** A lighter part that still holds: cuts of lib/strength/advice. The new part is kept as `as`. */

@@ -2,7 +2,7 @@
 
 Whether a part holds, by `lib/strength`. Run it with `bro apps/strength`.
 
-**A part** comes from *+ New part* (a bracket, beam, plate, leg, lever or shaft by its measures, material and load), from a STEP or STL
+**A part** comes from *+ New part* (a shelf, bracket, beam, plate, leg, lever or shaft by its measures, material and load; shelves and beams rest on their ends), from a STEP or STL
 file, or from a house saved by `apps/house` (one of its walls, as if its thickest layer were cast in plain concrete); files are opened
 from the menu under the part's name or dropped on it. A file with several parts has a list of them at the top. An STL file does not say
 its unit; mm is taken, unless one writes `the file is in inches`.
@@ -11,7 +11,7 @@ its unit; mm is taken, unless one writes `the file is in inches`.
 column at the right lists them, with each load as a field. Dragging turns the part, the right button moves it, the wheel goes nearer.
 
 **The result** is at the top right: how many times its load it bears, and what would make it hold. Each row beneath leads to its picture:
-the weakest spot (*Stress*), how far it bends (*Movement*), *Buckling*, *Vibration* (slowed down), and how accurate that is; pointing at a
+the weakest spot (*Stress*), how far it bends (*Movement*; for wood and boards also after years under the load), *Buckling*, *Vibration* (slowed down), and how accurate that is; pointing at a
 row says it in a sentence. The part is drawn bent, and the slider changes how much. A click brings the plain part back.
 
 **Changes.** The part's measures, its material and how many times over it must hold are fields. *Make it hold* tries several ways, each only

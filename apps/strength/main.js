@@ -21,7 +21,7 @@ const app = boot({ title: 'Strength' }), fs = require('fs'), files = require('pa
 const el = ids('file', 'title', 'new', 'report', 'parts', 'undo', 'redo', 'words', 'note', 'answer', 'modes', 'sides', 'space', 'ask', 'which', 'hold', 'rest', 'free', 'amount', 'unit', 'way', 'working', 'under', 'stretchbox', 'stretch', 'bent', 'true', 'scale', 'side', 'about', 'start');
 const SAMPLES = { lid: 'Lid of a sensor case', gear: 'Gear with one tooth pushed', wall: 'Concrete wall of a bungalow' };
 /** The shapes to begin with, as the menu calls them. */
-const NEW = { bracket: 'Shelf bracket', beam: 'Beam', plate: 'Plate', post: 'Leg or post', lever: 'Lever', shaft: 'Shaft' };
+const NEW = { shelf: 'Shelf', bracket: 'Shelf bracket', beam: 'Beam', plate: 'Plate', post: 'Leg or post', lever: 'Lever', shaft: 'Shaft' };
 const WAYS = { down: [0, 0, -1], up: [0, 0, 1], left: [-1, 0, 0], right: [1, 0, 0], front: [0, -1, 0], back: [0, 1, 0] };
 /** What is looked at: `stretch` null for as much bending as is well seen, `which` a natural frequency. */
 const look = { mode: 'part', stretch: null, which: 0 };
@@ -224,7 +224,7 @@ async function fresh(shape) {
     const amount = (text) => amountIn(/^[\d.,\s]+$/.test(text) ? `${numberIn(text)} ${turns ? 'Nm' : 'kg'}` : text);
     const got = await ask(NEW[shape], [
         ...names.map((k) => ({ name: k, label: `${MEASURE[k]}, mm`, kind: 'text', value: params[k] ? String(params[k]) : '', hint: NONE[k] })),
-        { name: 'material', label: 'Material', kind: 'choice', choices: MATERIAL_NAMES.map((n) => [n, sayMaterial(n)]), value: 'S235' }, { name: 'load', label: turns ? 'Turned by' : 'Load', kind: 'text', value: usual },
+        { name: 'material', label: 'Material', kind: 'choice', choices: MATERIAL_NAMES.map((n) => [n, sayMaterial(n)]), value: SHAPES[shape].material || 'S235' }, { name: 'load', label: turns ? 'Turned by' : 'Load', kind: 'text', value: usual },
     ], 'Create', (v) => {
         const p = read(v), wrong = names.find((k) => !(p[k] > 0 || (p[k] === 0 && k in NONE))), a = amount(v.load);
         if (wrong) return `${MEASURE[wrong]} is a number of mm`;
