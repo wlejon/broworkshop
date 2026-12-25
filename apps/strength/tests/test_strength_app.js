@@ -125,6 +125,13 @@ await test('a shelf of wood sags as the books have it, and more over the years',
     tell('make it hold 60 kg'); check(desk.now.study.ok && desk.now.source.params.thick > 18, reply()); shot('shelf-holds');
     eq(['a shelf bracket for 20 kg', 'an oak board 1 m by 20 cm', 'a plank for 80 kg'].map((s) => shapeIn(s).shape), ['bracket', 'shelf', 'shelf']);
 });
+await test('a refused sentence is replaced by the next one, though the box is clicked first', () => {
+    const box = document.querySelector('#words'), write = (s) => { for (const c of s) textInput(c); frames(2); };
+    tell('dance'); check(/Not understood/.test(reply()), reply()); eq(box.value, 'dance');
+    clickOn('#words'); write('sing'); eq(box.value, 'sing'); tell('sing');
+    // Far enough apart to be two clicks and no double one, which chooses the word.
+    clickOn('#words'); advanceTime(1000); clickOn('#words'); write('s'); check(/^s?i?n?g?s?/.test(box.value) && box.value.length === 5, `the second click mends it: ${box.value}`); typeInto('#words', '');
+});
 await test('a thin leg buckles, as Euler has it', () => {
     const said = tell('a leg 1.2 m long, 20 mm across, 2 mm wall, for 100 kg'), f = desk.now.study || check(false, said), I = Math.PI / 64 * (20 ** 4 - 16 ** 4), euler = (Math.PI ** 2 * 210000 * I) / (4 * 1200 ** 2) / (100 * G);
     near(f.buckling / euler, 1, 0.06, said); check(/buckles/.test(said), said); clickOn('[data-mode="buckle"]'); frames(5); eq(look.mode, 'buckle'); shot('buckling');
