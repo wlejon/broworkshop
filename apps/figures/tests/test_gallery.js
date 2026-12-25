@@ -64,6 +64,26 @@ test('an edit draws the figure again, and a fault in it is said', () => {
     check(/no column "nothing"/.test(text('#wrong')), text('#wrong')); check(state.fig === good, 'the last good figure stays');
 });
 
+test('columns beside each other are series beside each other', () => {
+    let copied = false;
+    navigator.clipboard.writeText('Month\tBakery\tCafé\tStaff\nJan\t1,204\t890\t4\nFeb\t1,310\t940\t4\nMar\t1,480\t1,105\t5\nApr\t1,390\t1,220\t5\nMay\t1,612\t1,408\t6\n').then(() => { copied = true; });
+    waitFor(() => copied, 'the cells');
+    clickOn('#paste');
+    waitFor(() => state.name === 'Pasted table', 'the figure');
+    frames(3);
+    const c = () => new Call(state.code), chip = (name) => [...document.querySelectorAll('.beside button')].find((b) => b.textContent.endsWith(name));
+    eq([c().names('x'), c().names('y'), c().marks[0].name], [['Month'], ['Bakery', 'Café'], 'line'], 'Staff is of another size');
+    check(!state.fig.check().some((f) => f.severity !== 'note' && f.id !== 'no-title'), state.fig.check().text);
+    clickOn('#kinds [data-kind=bar]'); frames(2);
+    eq([c().names('y'), c().get('marks')], [['Bakery', 'Café'], "[bar({ layout: 'dodge' })]"]);
+    clickOn(chip('Café')); frames(2);
+    eq(c().names('y'), ['Bakery']);
+    clickOn(chip('Staff')); frames(2);
+    eq(c().names('y'), ['Bakery', 'Staff']);
+    clickOn('#kinds [data-kind=pie]'); frames(2);
+    check(q('#wrong').hidden, text('#wrong')); eq(c().names('y'), ['Bakery'], 'a ring has one');
+});
+
 test('a table becomes a figure, of every kind there is', () => {
     openPath(csv); frames(3);
     eq(new Call(state.code).marks[0].name, 'line'); eq(q('#field-x').value, 'month'); eq(q('#field-y').value, 'sales'); eq(q('#field-color').value, 'shop');

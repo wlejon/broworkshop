@@ -23,19 +23,29 @@ export function columnsOf(table) {
     return table.names.map((name) => {
         const all = table.column(name), v = Array.from({ length: Math.min(5000, table.n) }, (_, i) => all[i]).filter((q) => q !== null && q !== undefined && q === q && q !== '');
         const type = v.length && v.every((q) => typeof q === 'number' || typeof q === 'bigint') ? 'number' : v.length && v.every((q) => isDate(q) || (typeof q === 'string' && /^\d{4}-\d\d(-\d\d)?(T|$)/.test(q))) ? 'date' : 'text';
-        return { name, type, distinct: new Set(v.map((q) => (isDate(q) ? +q : q))).size, n: v.length };
+        return { name, type, distinct: new Set(v.map((q) => (isDate(q) ? +q : q))).size, n: v.length, calendar: type === 'text' && inOrder(v), most: type === 'number' ? v.reduce((m, q) => Math.max(m, Math.abs(Number(q))), 0) : 0 };
     });
 }
+// Months, weekdays or quarters, which have an order of their own.
+const CALENDAR = /^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?|mon(day)?|tue(s(day)?)?|wed(nesday)?|thu(rs(day)?)?|fri(day)?|sat(urday)?|sun(day)?|q[1-4])\.?( ?'?\d{2,4})?$/i;
+const inOrder = (v) => v.length > 1 && v.every((q) => CALENDAR.test(String(q).trim()));
+
+/** The number columns that can stand on one axis with the first of them: none is lost beside another. */
+const together = (nums) => nums.filter((c) => c.most > nums[0].most / 8 && c.most < nums[0].most * 8).slice(0, 6).map((c) => c.name);
 
 const groups = (cols, not = []) => cols.filter((c) => !not.includes(c.name) && c.type === 'text' && c.distinct > 1 && c.distinct <= 8 && c.distinct < c.n);
 const looksLikeYears = (c) => c.type === 'number' && /^(year|jahr|date|month|week|day|hour|time)\b/i.test(c.name);
 
-/** Which figure to begin with: `{ kind, x, y, color }`. */
+/** Which figure to begin with: `{ kind, x, y, color }`; `y` is a list where several columns stand beside each other. */
 export function suits(cols) {
     const when = cols.find((c) => c.type === 'date') || cols.find(looksLikeYears), nums = cols.filter((c) => c.type === 'number' && c !== when), names = cols.filter((c) => c.type === 'text');
-    if (when && nums.length) return { kind: 'line', x: when.name, y: nums[0].name, color: groups(cols)[0]?.name };
-    const cat = names.find((c) => c.distinct > 1 && c.distinct <= 40);
-    if (cat && nums.length && cat.distinct === cat.n) return { kind: 'bar', x: nums[0].name, y: cat.name };
+    const beside = nums.length > 1 ? together(nums) : [], several = beside.length > 1 ? beside : nums[0]?.name;
+    if (when && nums.length) { const color = groups(cols)[0]?.name; return { kind: 'line', x: when.name, y: color || when.distinct < when.n ? nums[0].name : several, color }; }
+    const cat = names.find((c) => c.distinct > 1 && c.distinct <= 40), once = cat && cat.distinct === cat.n;
+    // A row for each name: the columns are what is told of it, in the order of the year where they have one.
+    if (once && cat.calendar && nums.length) return { kind: cat.n > 4 ? 'line' : 'bar', x: cat.name, y: several };
+    if (once && Array.isArray(several) && cat.n <= 12 && several.length <= 4) return { kind: 'bar', x: cat.name, y: several };
+    if (once && nums.length) return { kind: 'bar', x: nums[0].name, y: cat.name };
     if (nums.length > 1) return { kind: 'dot', x: nums[0].name, y: nums[1].name, color: groups(cols)[0]?.name };
     if (cat && nums.length) return { kind: 'box', x: nums[0].name, y: cat.name };
     if (nums.length) return { kind: 'histogram', x: nums[0].name };

@@ -3,7 +3,8 @@
 Charts from a table, made with [lib/figure](../../lib/figure/README.md).
 
 - **A table.** Open one (CSV, Excel, JSON, Parquet and what else `lib/frame` reads), paste cells copied from a spreadsheet, or
-  type one in with New table. The figure that suits its columns best is drawn at once.
+  type one in with New table. The figure that suits its columns best is drawn at once: number columns of like size beside each
+  other become series beside each other, and months, weekdays and quarters keep their order.
 - **Chart.** Ten kinds; what goes across, up, in colour, in size and into panels of its own; titles and axes; the size it is for.
 - **Data.** The table, to be changed. **Check** lists the figure's faults, a click shows where each is. **Code** is what makes the
   figure: the controls and the hand change the same text, and while it does not run the last good figure stays.

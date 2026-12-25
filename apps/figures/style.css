@@ -36,6 +36,10 @@ body:not(.at-wall) .wall { display: none; }
 .pair { display: flex; gap: 10px; align-items: center; }
 .pair select { flex: 1; }
 .pair .k-field { flex: none; }
+.form .beside { display: flex; flex-wrap: wrap; justify-content: flex-start; justify-self: start; gap: 5px; }
+.beside button { padding: 2px 9px; border: 1px solid var(--k-border); border-radius: 12px; background: none; color: var(--k-muted); font-size: 12px; }
+.beside button:hover { color: var(--k-text); border-color: var(--accent); }
+.beside button.on { background: var(--k-btn); border-color: var(--accent); color: var(--k-text); }
 #by-hand { align-self: flex-start; }
 
 #data-tools { flex: none; padding: 8px 14px; white-space: nowrap; }

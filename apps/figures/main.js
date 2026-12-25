@@ -118,9 +118,9 @@ export function show(id) { const e = EXAMPLES.find((q) => q.id === id); tabs.sel
 
 /** The code of the figure that suits these columns best. */
 function begin(rows) {
-    const s = suits(columnsOf(toTable(rows))), lines = [];
-    for (const k of ['x', 'y', 'color']) if (s[k] !== undefined) lines.push(`  ${k}: ${s.kind === 'bar' && k === 'y' ? `{ value: ${written(s[k])}, order: 'value' }` : written(s[k])},`);
-    return `return figure(rows, {\n${lines.join('\n')}\n  marks: [${s.kind}()],\n});`;
+    const cols = columnsOf(toTable(rows)), s = suits(cols), lines = [], lying = s.kind === 'bar' && cols.some((c) => c.name === s.y && c.type !== 'number');
+    for (const k of ['x', 'y', 'color']) if (s[k] !== undefined) lines.push(`  ${k}: ${lying && k === 'y' ? `{ value: ${written(s[k])}, order: 'value' }` : written(s[k])},`);
+    return `return figure(rows, {\n${lines.join('\n')}\n  marks: [${s.kind}(${s.kind === 'bar' && Array.isArray(s.y) ? "{ layout: 'dodge' }" : ''})],\n});`;
 }
 
 /** Columns out of a table of lib/frame. */
@@ -197,12 +197,19 @@ document.addEventListener('keydown', (e) => {
     if (act) { e.preventDefault(); act(); }
 });
 // Cells copied from a spreadsheet become a figure.
+const isTable = (text) => /[\t,;].*\n|\n.*[\t,;]/.test(text);
+const pasted = (text) => { if (mayGo()) attempt(() => start(columns(parseTable(text, { format: text.includes('\t') ? 'tsv' : 'csv' })), 'Pasted table')); };
 document.addEventListener('paste', (e) => {
     if (e.target.closest?.('input, textarea, #code, #grid, #dialog')) return;
     const text = e.clipboardData?.getData('text/plain') || '';
-    if (!/[\t,;].*\n|\n.*[\t,;]/.test(text)) return;
+    if (!isTable(text)) return;
     e.preventDefault();
-    if (mayGo()) attempt(() => start(columns(parseTable(text, { format: text.includes('\t') ? 'tsv' : 'csv' })), 'Pasted table'));
+    pasted(text);
+});
+$('#paste').onclick = () => attempt(async () => {
+    const text = await navigator.clipboard.readText();
+    if (!isTable(text)) throw new Error('Copy some cells of a spreadsheet first, with their headings');
+    pasted(text);
 });
 
 /** For the tests, which drive the page as a person does. */
