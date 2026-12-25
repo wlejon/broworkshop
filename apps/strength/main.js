@@ -4,6 +4,7 @@
 import { boot } from '/lib/kit/app.js';
 import { clear, h, ids } from '/lib/kit/dom.js';
 import { ask, menu } from '/lib/kit/float.js';
+import { recentFiles, startScreen } from '/lib/kit/start.js';
 import { wordsBox } from '/lib/kit/words.js';
 import { materialOf } from '/lib/strength/materials.js';
 import { colour } from '/lib/strength/study.js';
@@ -17,7 +18,7 @@ import { View } from './view.js';
 import { EXAMPLES } from './words.js';
 
 const app = boot({ title: 'Strength' }), fs = require('fs'), files = require('path');
-const el = ids('file', 'title', 'new', 'report', 'parts', 'undo', 'redo', 'words', 'note', 'answer', 'modes', 'sides', 'space', 'ask', 'which', 'hold', 'rest', 'free', 'amount', 'unit', 'way', 'working', 'under', 'stretchbox', 'stretch', 'bent', 'true', 'scale', 'side', 'about');
+const el = ids('file', 'title', 'new', 'report', 'parts', 'undo', 'redo', 'words', 'note', 'answer', 'modes', 'sides', 'space', 'ask', 'which', 'hold', 'rest', 'free', 'amount', 'unit', 'way', 'working', 'under', 'stretchbox', 'stretch', 'bent', 'true', 'scale', 'side', 'about', 'start');
 const SAMPLES = { lid: 'Lid of a sensor case', gear: 'Gear with one tooth pushed', wall: 'Concrete wall of a bungalow' };
 /** The shapes to begin with, as the menu calls them. */
 const NEW = { bracket: 'Shelf bracket', beam: 'Beam', plate: 'Plate', post: 'Leg or post', lever: 'Lever', shaft: 'Shaft' };
@@ -61,6 +62,7 @@ const study = () => { note(''); return desk.ready ? attempt(async () => { const 
 let shownKey = null;
 function state() {
     const s = desk.now;
+    document.body.classList.remove('empty'); el.words.placeholder = 'Say a change or a question';
     el.ask.hidden = true;
     el.undo.disabled = !desk.canUndo; el.redo.disabled = !desk.canRedo;
     el.undo.title = `Undo${desk.canUndo ? `: ${s.said}` : ''} (Ctrl+Z)`;
@@ -257,23 +259,26 @@ const first = () => { if (desk.ready) return study(); note(''); turn('part'); re
 /** Opens a saved check, a .step or .stl file, or a house's .json for its walls. */
 async function load(path) {
     const name = files.basename(path), ending = name.split('.').pop().toLowerCase();
-    if (ending === 'strength') { await desk.reopen(fs.readFileSync(path, 'utf8')); file = path; await first(); return [desk.now.name]; }
+    if (ending === 'strength') { await desk.reopen(fs.readFileSync(path, 'utf8')); file = path; recent.add(path); await first(); return [desk.now.name]; }
     const parts = await desk.openFile(new Uint8Array(fs.readFileSync(path)), ending, name);
-    file = null;
+    file = null; recent.add(path);
     await first();
     if (parts.length > 1) note(`${name} has ${parts.length} parts. Choose one at the top.`);
     return parts.map((p) => p.name);
 }
+/** The shelf bracket that the examples begin with. */
+const bracket = async () => { desk.choices = null; await desk.openShape(shapeIn(EXAMPLES.parts[0]), 'a shelf bracket was made'); file = null; await study(); };
 async function sample(id) { desk.choices = null; await desk.open({ kind: 'sample', id }, { said: `${SAMPLES[id].toLowerCase()} was opened` }); file = null; await first(); return desk.now.name; }
 el.parts.onchange = () => attempt(async () => { await desk.choose(Number(el.parts.value)); await first(); });
 
 const need = () => { if (!desk.now) throw new Error('There is no part yet'); return desk.now; };
 /** Where the check was opened from or saved to. */
 let file = null;
+const recent = recentFiles('strength');
 /** Writes the report (.pdf), the check to go on with (.strength) or the part (.step, .stl, .3mf, .obj). */
 async function store(path) {
     const s = need(), ending = path.split('.').pop().toLowerCase();
-    if (ending === 'strength') { fs.writeFileSync(path, desk.written()); file = path; } else if (ending === 'pdf') { desk.need(); await desk.study(); report(s, { path, ...(look.stretch ? { by: look.stretch } : {}) }); } else if (['step', 'stl', '3mf', 'obj'].includes(ending)) fs.writeFileSync(path, (await desk.ask('encode', { part: desk.part, format: ending }, 'Writing the part')).contents); else throw new Error(`A .${ending} file cannot be written. Choose .strength, .pdf, .step, .stl, .3mf or .obj.`);
+    if (ending === 'strength') { fs.writeFileSync(path, desk.written()); file = path; recent.add(path); } else if (ending === 'pdf') { desk.need(); await desk.study(); report(s, { path, ...(look.stretch ? { by: look.stretch } : {}) }); } else if (['step', 'stl', '3mf', 'obj'].includes(ending)) fs.writeFileSync(path, (await desk.ask('encode', { part: desk.part, format: ending }, 'Writing the part')).contents); else throw new Error(`A .${ending} file cannot be written. Choose .strength, .pdf, .step, .stl, .3mf or .obj.`);
     app.status.ok(`Saved ${path}`);
     return path;
 }
@@ -285,11 +290,12 @@ const save = () => (file ? attempt(() => store(file)) : saveAs('Strength check',
 const open = () => attempt(async () => { const path = chosenPath(await showOpenFileDialogAsync('Part, check or house|strength;step;stp;stl;json')); if (path) await load(path); });
 const reportAs = () => saveAs('Report', ['pdf'], `${fileName()}.pdf`);
 el.report.onclick = reportAs;
+const examples = [['Shelf bracket for 20 kg', () => attempt(bracket)], ...Object.entries(SAMPLES).map(([id, title]) => [title, () => attempt(() => sample(id))])];
 el.file.onclick = () => menu(el.file, [
     { title: 'Open…', key: 'Ctrl+O', run: open }, null,
     { title: 'Save', key: 'Ctrl+S', run: save }, { title: 'Save as…', run: () => saveAs('Strength check', ['strength'], `${fileName()}.strength`) }, null,
     { title: 'Export the part…', run: () => saveAs('Part', ['step', 'stl', '3mf', 'obj'], `${fileName()}.step`) }, { title: 'Report as PDF…', run: reportAs }, null,
-    ...Object.entries(SAMPLES).map(([id, title]) => ({ title: `Example: ${title.toLowerCase()}`, run: () => attempt(() => sample(id)) })),
+    ...examples.map(([title, run]) => ({ title: `Example: ${title.toLowerCase()}`, run })),
 ]);
 document.addEventListener('dragover', (e) => { e.preventDefault(); el.space.classList.add('drop'); });
 document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) el.space.classList.remove('drop'); });
@@ -307,4 +313,5 @@ globalThis.strength = agentOf({ desk, view, look, tell, turn, show, facts, put, 
 /** For the tests, which drive the page as a person does. */
 globalThis.__strength = { desk, view, look, sample, load, store };
 
-attempt(async () => { await desk.openShape(shapeIn(EXAMPLES.parts[0]), 'a shelf bracket was made'); await study(); });
+words.suggest = EXAMPLES.parts.map((t) => ['A new part', t]);
+startScreen(el.start, { begin: [...Object.entries(NEW).map(([shape, title]) => [title, () => fresh(shape)]), ['Open…', open]], recent: recent.files, open: (path) => attempt(() => load(path)), examples });

@@ -16,6 +16,12 @@
 .space { flex: 1; position: relative; min-height: 0; overflow: hidden; background: #23272d; }
 .space canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .space canvas.over { pointer-events: none; }
+#start { position: absolute; z-index: 1; left: 0; top: 0; right: 0; bottom: 0; background: var(--k-bg, var(--bg)); }
+#start button { height: auto; min-height: 30px; }
+#start button:not(.main) { border: 1px solid var(--k-border); }
+#start .recent button { border-color: transparent; }
+body:not(.empty) #start, .empty .bar, .empty .side { display: none; }
+.empty #undo, .empty #redo, .empty #report, .empty #new { visibility: hidden; }
 .space.drop { outline: 3px dashed var(--accent); outline-offset: -10px; }
 .under { border-top: 1px solid var(--k-border); }
 .under input[type=range] { width: 130px; }
