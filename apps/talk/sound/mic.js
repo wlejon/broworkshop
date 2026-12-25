@@ -56,6 +56,8 @@ export class Mic {
     /** Looks which input is in use, and turns to the one chosen when it is there again. */
     look() {
         const { all } = this;
+        // The system's own does not end when it is unplugged, but is silent till there is another.
+        if (this.track && !all.length) { this.used = null; this.fail('The microphone is not connected any more.'); return; }
         // A device plugged in somewhere else has another id and the same name.
         if (this.wanted.id && !all.some((d) => d.id === this.wanted.id)) {
             const same = all.find((d) => d.name === this.wanted.name);

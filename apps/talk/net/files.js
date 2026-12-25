@@ -10,7 +10,7 @@
 //   moving    `at` bytes are there
 //   done
 //   stopped   may be fetched again while the other end still has it
-//   gone      it can not be fetched any more, or it was turned down
+//   gone      it can not be fetched any more; `why` is `no` when it was turned down, `back` when it was taken back
 
 const PIECE = 60 * 1024;
 const READ = 16 * PIECE;
@@ -178,6 +178,7 @@ export class Files {
         if (!f || over(f)) return;
         if (f.mine || f.state === 'offered') {
             this.say(f.id, { t: 'file-stop', f: f.num, gone: true });
+            f.why = f.mine ? 'back' : 'no';
             this.halt(f, 'gone', false);
         } else {
             this.halt(f, 'stopped', true);
@@ -198,6 +199,7 @@ export class Files {
         if (m.t === 'file-stop') {
             for (const mine of [true, false]) {
                 const f = this.all.get(Files.key(id, mine, m.f));
+                if (f && !over(f) && m.gone === true) f.why = mine ? 'no' : 'back';
                 if (f) this.halt(f, m.gone === true ? 'gone' : 'stopped', false);
             }
             return;

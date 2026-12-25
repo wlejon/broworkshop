@@ -120,6 +120,7 @@ input[type=text]:focus, select:focus { outline: none; border-color: var(--voice)
     background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 7px 11px;
     white-space: pre-wrap; overflow-wrap: anywhere;
 }
+.item a { color: var(--main); }
 .item.mine .body { background: var(--button); }
 .item .file { display: flex; align-items: center; gap: 8px; white-space: normal; }
 .item .file span { flex: 1 1 90px; min-width: 0; }

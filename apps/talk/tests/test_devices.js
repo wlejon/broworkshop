@@ -75,6 +75,12 @@ until(() => { mic.refresh(); return log.tracks.length === 2; }, 'plugged in agai
 eq([mic.track.label, mic.wrong], ['Webcam', false], 'the one chosen is back');
 mic.close();
 eq(mic.state, 'off');
+mic.choose(null);
+log.lost = '';
+finish(mic.open(), 'the system\'s own opens');
+audioDevices([SPEAKERS]);
+until(() => { mic.refresh(); return log.lost; }, 'and is lost with the last microphone');
+eq(mic.state, 'off', 'nothing says that it is live');
 
 audioDevices(null);
 Object.assign(settings, before);

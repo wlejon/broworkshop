@@ -95,6 +95,7 @@ const mic = new Mic({
     gain: (gain) => mesh.setGain(gain),
     change: () => later(),
     lost(message) {
+        lacking = !mic.all.length;
         stopTalking();
         tell(message);
     },
@@ -147,7 +148,8 @@ const setup = new Setup(ui.setupBody, {
 
 async function join() {
     const name = ui.name.value.trim();
-    if (!name) return ui.name.focus();
+    if (!name) { ui.name.focus(); return tell('Type your name first, so that the others know who you are.'); }
+    tell('');
     settings.name = name;
     mesh.name = name;
     ui.join.disabled = true;
@@ -172,7 +174,7 @@ function leave() {
     later();
 }
 
-let measuring = false;
+let measuring = false, lacking = false;   // no microphone was there when one was wanted
 async function measure() {
     if (measuring) return;
     measuring = true;
@@ -210,7 +212,10 @@ async function talk(id) {
         later();
         try {
             await mic.open();
+            if (lacking) tell('');
+            lacking = false;
         } catch (e) {
+            lacking = !mic.all.length;
             if (wish) {
                 stopTalking();
                 tell(e.name === 'NotAllowedError' ? 'Talk is not allowed to use the microphone.' : mic.all.length ? 'The microphone could not be opened.' : 'No microphone is connected.');
@@ -380,6 +385,7 @@ function sign() {
     if (opening) return ['off', 'Opening the microphone', ''];
     if (mic.state === 'preview' && !mic.used) return ['off', 'No microphone', 'You can still hear and write'];
     if (mic.state === 'preview') return ['off', 'Microphone on, for you only', 'Nobody hears it'];
+    if (lacking && !mic.all.length) return ['off', 'No microphone', 'You can still hear and write'];
     if (mic.state === 'off' || !mesh.target) return ['off', 'Microphone off', ''];
     if (!mesh.open) return ['muted', 'Muted', settings.key && hotkey ? `Hold Space, or ${settings.key}` : 'Hold Space to talk'];
     const hears = mesh.listeners().map((p) => p.name);
