@@ -36,7 +36,8 @@ test('a sentence changes it, and says what it cost', () => {
     clickOn('#undo'); eq(now().problem.tasks.find((t) => t.id === 'top').guess[0], '5d'); clickOn('#redo'); eq(now().problem.tasks.find((t) => t.id === 'top').guess[0], '8d'); clickOn('#undo');
 });
 test('a sentence that is not understood changes nothing', () => {
-    const at = desk.at; typeInto('#words', 'make it nicer'); press('Enter'); frames(5); eq(desk.at, at); check(/Not understood/.test(text('#status')), text('#status'));
+    const at = desk.at; typeInto('#words', 'make it nicer'); press('Enter'); frames(5); eq(desk.at, at); check(/Not understood/.test(text('#status')) && text('#status').length < 120, text('#status'));
+    typeInto('#words', 'redo'); press('Enter'); frames(5); eq(desk.at, at + 1); typeInto('#words', 'undo'); press('Enter'); frames(5); eq(desk.at, at);
 });
 test('a task is changed at the right', () => {
     clickOn('.spot[data-key="paint"]'); frames(2); eq(document.querySelector('#t-name').value, 'Paint'); shot('task');

@@ -8,5 +8,5 @@
   "minWidth": 1000,
   "minHeight": 640,
   "lib": "../../lib",
-  "permissions": ["files"]
+  "permissions": ["files", "spawn"]
 }

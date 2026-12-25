@@ -103,6 +103,11 @@ await test('the thermometer shows what it is told', () => { tell('a thermometer 
 await test('the servo follows the knob', () => { tell('a servo with a knob'); halt(); circuit.turn('RV1', 1); circuit.run(0.5); const a = circuit.peer('U2').angle; circuit.turn('RV1', 0); circuit.run(0.6); const b = circuit.peer('U2').angle; check(Math.abs(a - b) > 150, `from ${a} to ${b} degrees`); shot('servo'); });
 await test('the program is changed, or refused by its line', () => {
     tell('a lamp with a button'); halt(); clickOn('#tabs [data-view="code"]'); check(/PINB/.test(document.querySelector('#asm').value), 'the assembly'); check(/board_init/.test(document.querySelector('#ctext').value), 'the C'); shot('program');
+    const asm = document.querySelector('#asm'), whole = asm.value, note = document.querySelector('#note');
+    setValue(asm, `${whole}\nwobble r16\n`); clickOn('#runasm'); frames(2);
+    check(/Line \d+: 'wobble' is no instruction/.test(note.textContent), note.textContent); eq(asm.value.slice(asm.selectionStart, asm.selectionEnd), 'wobble r16');
+    clickOn('#langs [data-lang="c"]'); clickOn('#langs [data-lang="asm"]');
+    setValue(asm, whole); frames(1); check(note.hidden, 'the note goes as the line is mended'); asm.blur();
     circuit.program('        sbi DDRB, 0\n        sbi PORTB, 0\n    here:   rjmp here'); circuit.stop(); circuit.run(0.01); check(circuit.v('lamp') > 3.5, `${circuit.v('lamp')} V`);
     throws(() => circuit.program('        jump nowhere'), /[Ll]ine 1/); circuit.undo(); clickOn('#tabs [data-view="sheet"]');
 });

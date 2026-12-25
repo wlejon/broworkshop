@@ -47,6 +47,8 @@
 .list th { text-align: left; font-weight: 600; color: var(--k-muted); }
 .list th, .list td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--k-border); vertical-align: top; }
 .note { position: absolute; z-index: 2; left: 14px; top: 14px; display: flex; align-items: flex-start; gap: 10px; max-width: min(520px, 80%); padding: 10px 8px 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); line-height: 1.45; }
+/* The other views have a row of buttons at the top, and begin at the left. */
+#view-sheet[hidden] ~ .note { left: auto; right: 24px; top: 58px; }
 .note p { margin: 0; white-space: pre-line; }
 .note.bad { border-color: var(--k-err); }
 .note button { flex: none; padding: 0 8px; border: 0; background: none; color: var(--k-muted); font-size: 18px; }

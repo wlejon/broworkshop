@@ -178,7 +178,7 @@ requestAnimationFrame(frame);
 function step(by) { const said = desk.now.said, done = desk.step(by); if (done) { tellNote(''); app.status.ok(by < 0 ? `Undone: ${said}` : `Done again: ${desk.now.said}`); } return done; }
 el.undo.onclick = () => step(-1);
 el.redo.onclick = () => step(1);
-for (const b of el.langs.children) b.onclick = () => { lang = b.dataset.lang; codes(); };
+for (const b of el.langs.children) b.onclick = () => { lang = b.dataset.lang; tellNote(''); codes(); };
 for (const b of Array.from(el.tabs.children)) b.onclick = () => open(b.dataset.view);
 el.run.onclick = () => { if (desk.wish && desk.run && !desk.run.fault) desk.stop(); else if (desk.run && !desk.run.fault) { desk.wish = true; running(); } else desk.start(); };
 el.rate.onchange = () => rate(Number(el.rate.value));
@@ -243,7 +243,20 @@ el.wide.onchange = el.high.onchange = () => attempt(() => {
     desk.push({ board: { ...desk.now.board, size: [w, high] } }, `the board is ${w} by ${high} mm`, { same: true });
 });
 el.holes.onchange = () => { const { holes, ...rest } = desk.now.board; desk.push({ board: el.holes.checked ? { ...rest, holes: true } : rest }, el.holes.checked ? 'mounting holes' : 'no mounting holes', { same: true }); };
-el.runasm.onclick = () => attempt(() => { desk.wish = true; desk.program(el.asm.value); tellNote(''); app.status.ok('It runs'); });
+el.runasm.onclick = () => attempt(() => {
+    desk.wish = true;
+    try { desk.program(el.asm.value); } catch (e) { if (e.line) toLine(el.asm, e.line); throw e; }
+    tellNote(''); app.status.ok('It runs');
+});
+/** Marks a line of a text and brings it into sight, some lines below the top. */
+function toLine(area, line) {
+    const lines = area.value.split('\n'), from = lines.slice(0, line - 1).reduce((s, l) => s + l.length + 1, 0);
+    area.focus();
+    area.setSelectionRange(from, from + (lines[line - 1] || '').length);
+    area.scrollTop = Math.max(0, area.scrollHeight * (line - 6) / lines.length);
+}
+// What was wrong with it is being mended.
+el.asm.oninput = () => { if (el.note.classList.contains('bad')) tellNote(''); };
 el.cfile.onchange = codes;
 el.compile.onclick = () => attempt(() => { desk.wish = true; desk.build(fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'bro-circuit-')), el.cfile.value === 'main.c' ? el.ctext.value : null); tellNote('The C was compiled and runs.'); });
 

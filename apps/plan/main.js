@@ -214,6 +214,8 @@ const act = {
 // ---- controls ------------------------------------------------------------------------------------
 /** Does what a sentence says. */
 function tell(sentence) {
+    const back = /^(undo|redo)[.!]?$/i.exec(sentence.trim());
+    if (back) { step(/^u/i.test(back[1]) ? -1 : 1); return Promise.resolve(); }
     typed();
     const u = understand(sentence, latest());
     if (u.fresh) { desk.path = null; desk.select = null; }

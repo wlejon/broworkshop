@@ -111,5 +111,5 @@ export function understand(sentence, problem) {
     const kind = problem ? problem.kind : 'none', next = problem && structuredClone(problem), said = kind === 'project' ? project(next, text) : kind === 'roster' ? roster(next, text) : null;
     if (said) return { problem: next, said, fresh: false };
     const examples = EXAMPLES[kind];
-    throw new Error(examples ? `Not understood. What can be said: ${examples.map((e) => `"${e}"`).join(', ')}` : `A ${kind} is changed in its text below; sentences are for projects and rosters`);
+    throw new Error(examples ? `Not understood. Try "${examples[0]}" or "${examples[1]}"` : `A ${kind} is changed in its text below; sentences are for projects and rosters`);
 }
