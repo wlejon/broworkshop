@@ -3,18 +3,22 @@
 
 import { $, clear, h, trackDrag } from '/lib/kit/dom.js';
 import { prefStore } from '/lib/kit/prefs.js';
+import { menu } from '/lib/kit/float.js';
+import { recentFiles, startScreen } from '/lib/kit/start.js';
 import { codeEditor } from '/lib/code/editor.js';
 import { dimsOf } from './dims.js';
 import { explodedView, Machine } from '/lib/mechanism/index.js';
 import { EXAMPLES } from './examples.js';
+import { SHAPES, withStep } from './edit.js';
 import { Live } from './live.js';
 import { between, describe, mm } from './measure.js';
+import { Panel } from './panel.js';
 import { sheetOf } from './sheet.js';
 import { meshOf, Run, samples } from './trace.js';
 import { View } from './view.js';
 
-const el = Object.fromEntries(['example', 'open', 'save', 'file', 'views', 'all', 'cuts', 'sheet', 'exports', 'left', 'editor', 'problem', 'grip', 'right', 'view', 'chip', 'cut', 'cut-at', 'cut-mm', 'paper', 'facts', 'note', 'run', 'strain', 'fold', 'print', 'motion', 'motion-at', 'motion-says', 'play', 'said'].map((id) => [id, $('#' + id)]));
-const prefs = prefStore('cad.v1', { text: EXAMPLES[0].code, file: '', wide: 0 });
+const el = Object.fromEntries(['menu-button', 'file', 'undo', 'redo', 'program', 'export', 'new', 'left', 'editor', 'grip', 'right', 'side', 'plain', 'sheet', 'run', 'strain', 'fold', 'print', 'machine', 'all', 'cuts', 'views', 'view', 'chip', 'cut', 'cut-at', 'cut-mm', 'motion', 'motion-at', 'motion-says', 'play', 'said', 'paper', 'working', 'problem', 'start', 'facts', 'note'].map((id) => [id, $('#' + id)]));
+const prefs = prefStore('cad.v1', { text: '', file: '', wide: 0, program: false });
 const nameOf = (file) => file.split(/[\\/]/).pop();
 
 class App {
@@ -26,13 +30,31 @@ class App {
         this.axis = -1;
         this.live = false;      // a dimension is being dragged
         this.editor = codeEditor(el.editor, { value: prefs.data.text, language: 'javascript', minimap: false });
-        this.view = new View(el.view);
+        try { this.view = new View(el.view); } catch (e) {
+            el.problem.textContent = 'CAD needs a graphics card with Vulkan to show parts, and none was found.';
+            el.problem.hidden = false;
+            document.body.classList.add('empty');
+            throw e;
+        }
         this.editor.addLineStyle((line) => (line === this.madeBy ? { bar: 'accent' } : null));
         this.machine = new Live(this, el);
+        this.panel = new Panel(this, el.side);
+        this.recent = recentFiles('cad');
         this.wire();
         this.colours();
-        this.go();
+        this.program(prefs.data.program);
+        if (this.editor.value.trim()) this.go(); else this.begin();
     }
+
+    /** Before there is a part. */
+    begin() {
+        startScreen(el.start, { begin: SHAPES.map(([title, code]) => [title, () => this.start(code)]), recent: this.recent.files, open: (file) => this.load(file), examples: EXAMPLES.map((e) => [e.title, () => this.start(e.code)]) });
+        el.start.hidden = false;
+        document.body.classList.add('empty');
+        el.side.hidden = true;
+    }
+    /** Shows the program's text beside the part, or not. */
+    program(on) { el.left.hidden = el.grip.hidden = !on; el.program.classList.toggle('on', on); prefs.set({ program: on }); requestAnimationFrame(() => this.view.look('')); }
 
     // ── Running ─────────────────────────────────────────────────────────────
 
@@ -48,19 +70,24 @@ class App {
     go() {
         clearTimeout(this.timer);
         const run = new Run(this.editor.value), { doc } = this.editor;
+        this.panel.show();
         this.error = run.error || '';
         el.problem.hidden = !run.error;
         el.problem.textContent = run.error || '';
         this.editor.setMarks('problems', run.error && run.errorLine >= 0 ? [{ from: doc.lineStart(run.errorLine), to: doc.lineEnd(run.errorLine), underline: 'error', message: run.error }] : []);
         if (run.error) return;
         this.machine.take(run.value);
-        for (const b of el.exports.children) b.hidden = b.dataset.as === 'dxf' ? !this.machine.sheet : b.dataset.as === 'gcode' && !!this.machine.sheet;
         this.run = run;
         this.dims = dimsOf(run);
         this.view.show(run.parts);
         this.showDims();
+        this.panel.pick();
+        this.mode();
         this.settle();
     }
+
+    /** Marks the way in which the part is looked at. */
+    mode() { const paper = !el.paper.hidden; el.sheet.classList.toggle('on', paper); el.plain.classList.toggle('on', !paper && !this.machine.busy); for (const b of [el.all, el.cuts, ...el.views.children]) b.disabled = paper; el.undo.disabled = !this.editor.doc.undos.length; el.redo.disabled = !this.editor.doc.redos.length; }
 
     // What takes longer and can wait until the hand is still.
     settle() {
@@ -121,7 +148,8 @@ class App {
         view.gap = list.length === 2 ? between(...list) : null;
         this.madeBy = -1;
         clear(el.chip);
-        el.chip.hidden = !list.length;
+        el.chip.hidden = list.length !== 2;
+        this.panel.pick();
         if (list.length === 1) {
             const [p] = list, tags = p.kind === 'face' ? p.data.tags.filter((t) => !t.startsWith(':')) : [];
             const line = p.kind === 'face' ? this.lineOfFace(p.part, p.data.id) : -1;
@@ -174,6 +202,7 @@ class App {
         view.on('pick', (list) => this.picked(list));
         view.on('repick', (list) => { this.keepCaret = true; if (this.run) this.picked(list); this.keepCaret = false; });
         view.on('drawn', () => this.placeChip());
+        for (const b of [el.run, el.strain, el.fold, el.print]) b.addEventListener('click', () => { if (!el.paper.hidden) this.sheet(false); }, true);
         view.on('dragstart', (dim) => {
             // Where the number is, is known only for the text that ran.
             this.range = this.run && this.run.code === editor.value ? { from: dim.lever.from, to: dim.lever.to } : null;
@@ -190,16 +219,23 @@ class App {
         view.on('dragend', () => { this.live = false; if (this.dragged) { editor.doc.seal(); this.later(); } });
         view.on('typed', ({ dim, text }) => { if (this.run.code === editor.value) { this.setNumber({ ...dim.lever }, text, false); this.go(); } });
 
-        el.example.append(h('option', { value: '' }, 'Examples'), ...EXAMPLES.map((e) => h('option', { value: e.id }, e.title)));
-        el.example.addEventListener('change', () => { const e = EXAMPLES.find((k) => k.id === el.example.value); el.example.value = ''; if (e) this.start(e.code); });
-        el.open.addEventListener('click', () => this.open());
-        el.save.addEventListener('click', () => this.save());
+        const shapes = () => SHAPES.map(([title, code]) => ({ title, run: () => this.start(code) }));
+        el['menu-button'].addEventListener('click', () => {
+            const before = this.recent.files.filter((q) => q !== this.file).slice(0, 5).map((q) => ({ title: nameOf(q), run: () => this.load(q) }));
+            menu(el['menu-button'], [{ title: 'Open…', key: 'Ctrl+O', run: () => this.open() }, { title: 'Save', key: 'Ctrl+S', off: !this.run, run: () => this.save() }, { title: 'Save as…', off: !this.run, run: () => this.save(true) },
+                ...(before.length ? [null, ...before] : []), null, ...EXAMPLES.map((e) => ({ title: `Example: ${e.title.toLowerCase()}`, run: () => this.start(e.code) }))]);
+        });
+        el.new.addEventListener('click', () => menu(el.new, shapes()));
+        el.export.addEventListener('click', () => menu(el.export, this.kinds.map(([as, title]) => ({ title, run: () => this.export(as) }))));
+        el.undo.addEventListener('click', () => { editor.undo(); this.go(); });
+        el.redo.addEventListener('click', () => { editor.redo(); this.go(); });
+        el.program.addEventListener('click', () => this.program(el.left.hidden));
+        el.plain.addEventListener('click', () => { this.machine.stop(); this.sheet(false); this.panel.pick(); });
+        el.cuts.addEventListener('click', () => menu(el.cuts, [['Not cut', -1], ['From the side', 0], ['From the front', 1], ['From above', 2]].map(([title, axis]) => ({ title, on: axis === this.axis, key: axis === this.axis ? '✓' : '', run: () => this.section(axis) }))));
         for (const b of el.views.children) b.addEventListener('click', () => view.look(b.dataset.view));
         el.all.addEventListener('click', () => { this.all = !this.all; el.all.classList.toggle('on', this.all); this.showDims(); });
-        for (const b of el.cuts.querySelectorAll('button')) b.addEventListener('click', () => this.section(Number(b.dataset.axis) === this.axis ? -1 : Number(b.dataset.axis)));
         el['cut-at'].addEventListener('input', () => { if (!this.cutting) { this.cutting = true; requestAnimationFrame(() => { this.cutting = false; this.cut(); }); } });
-        el.sheet.addEventListener('click', () => { el.paper.hidden = !el.paper.hidden; el.sheet.classList.toggle('on', !el.paper.hidden); if (!el.paper.hidden) this.paper(); });
-        for (const b of el.exports.children) b.addEventListener('click', () => this.export(b.dataset.as));
+        el.sheet.addEventListener('click', () => { const on = el.paper.hidden; if (on) this.machine.stop(); this.sheet(on); });
         if (prefs.data.wide) el.left.style.width = prefs.data.wide + 'px';
         el.grip.addEventListener('mousedown', (e) => {
             e.preventDefault();
@@ -214,9 +250,33 @@ class App {
         this.title();
     }
 
+    // ── By hand ─────────────────────────────────────────────────────────────
+
+    /** One of panel.js's deeds: a step more in the program, with smaller sizes where the first are too much. */
+    does(deed) {
+        const code = this.editor.value;
+        let why = '';
+        for (const k of [1, 0.5, 0.25, 0.1]) {
+            const next = withStep(code, deed.name, deed.sizes(k), deed.make);
+            if (!next) { this.note('The program has to end with `return` for that', 'error'); return; }
+            const run = new Run(next.code), wrong = run.error || run.value.check().problems.join('. ');
+            if (wrong) { why ||= wrong; continue; }
+            this.view.pick([]);
+            this.editor.doc.seal();
+            this.editor.edit([{ from: 0, to: code.length, text: next.code }], { reveal: false });
+            this.editor.doc.seal();
+            this.go();
+            this.panel.to(next.names[0]);
+            return;
+        }
+        this.note(`${deed.title}: not there. ${why}`, 'error');
+    }
+    /** The caret to a place in the program, so that the sizes it is about are shown on the part. */
+    toLine(pos) { const { editor } = this, line = editor.doc.lineOf(pos); if (line !== this.line) editor.select(editor.doc.pos(line, 0), { reveal: true }); }
+
     keep() { prefs.set({ text: this.editor.value, file: this.file }); }
     title() {
-        el.file.textContent = this.file ? nameOf(this.file) + (this.editor.doc.dirty ? ' (changed)' : '') : '';
+        el.file.textContent = this.file ? nameOf(this.file).replace(/\.js$/, '') + (this.editor.doc.dirty ? ' •' : '') : this.run ? 'New part' : 'CAD';
         document.title = this.file ? `${nameOf(this.file)} - CAD` : 'CAD';
     }
     note(text, kind = '') {
@@ -229,25 +289,32 @@ class App {
     /** Another program in the place of this one; undo gives this one back. */
     start(code, file = '') {
         this.file = file;
+        el.start.hidden = true; el.side.hidden = false;
+        document.body.classList.remove('empty');
+        this.sheet(false);
+        if (this.axis >= 0) this.section(-1);
         this.view.pick([]);
         this.view.parts = null;     // the next part is shown whole
         this.editor.value = code;
         this.editor.doc.markSaved();
-        this.title();
         this.go();
+        this.title();
     }
 
     async open() {
-        const [file] = [].concat(await showOpenFileDialogAsync('Programs|js', false) || []);
-        if (!file) return;
-        try { this.start(require('fs').readFileSync(file, 'utf8'), file); } catch (e) { this.note(`Not opened: ${e.message}`, 'error'); }
+        const [file] = [].concat(await showOpenFileDialogAsync('CAD part|js', false) || []);
+        if (file) this.load(file);
+    }
+    load(file) {
+        try { this.start(require('fs').readFileSync(file, 'utf8'), file); this.recent.add(file); } catch (e) { this.note(`Not opened: ${e.message}`, 'error'); }
     }
 
-    async save() {
-        const file = this.file || [].concat(await showSaveFileDialogAsync('Programs|js', 'part.js') || [])[0];
+    async save(other = false) {
+        const file = (!other && this.file) || [].concat(await showSaveFileDialogAsync('CAD part|js', 'part.js') || [])[0];
         if (!file) return;
         try { require('fs').writeFileSync(file, this.editor.doc.fileText()); } catch (e) { this.note(`Not saved: ${e.message}`, 'error'); return; }
         this.file = file;
+        this.recent.add(file);
         this.editor.doc.markSaved();
         this.keep();
         this.title();
@@ -260,7 +327,7 @@ class App {
     section(axis) {
         if (axis >= 0) this.machine.stop();
         this.axis = axis;
-        for (const b of el.cuts.querySelectorAll('button')) b.classList.toggle('on', Number(b.dataset.axis) === axis);
+        el.cuts.classList.toggle('on', axis >= 0);
         el.cut.hidden = axis < 0;
         el['cut-at'].value = '0.5';
         this.cut();
@@ -279,6 +346,15 @@ class App {
 
     // A machine is drawn taken apart, with its list of parts, and what is folded laid flat, with its bends.
     drawing() { return this.run.value instanceof Machine ? explodedView(this.run.value) : this.machine.sheet ? this.machine.sheet.drawing() : sheetOf(this.run.parts, { name: this.file ? nameOf(this.file).replace(/\.js$/, '') : 'Part' }); }
+
+    /** The drawing in place of the part, or the part again. */
+    sheet(on) { el.paper.hidden = !on; if (on) this.paper(); this.mode(); }
+
+    /** What the part can be written as: [[ending, title]]. */
+    get kinds() {
+        const folds = !!this.machine.sheet, all = [['pdf', 'Drawing (PDF)…'], ['step', 'For other CAD programs (STEP)…'], ['stl', 'For 3D printing (STL)…'], ['3mf', 'For 3D printing (3MF)…'], ['gcode', '3D printer program (G-code)…'], ['dxf', 'Flat pattern for cutting (DXF)…']];
+        return !this.run ? [] : all.filter(([as]) => (as === 'dxf' ? folds : as !== 'gcode' || !folds));
+    }
 
     paper() {
         try { el.paper.innerHTML = this.drawing().svg().replace(/^<\?xml[^>]*>\s*/, ''); } catch (e) { el.paper.textContent = e.message; }

@@ -20,9 +20,9 @@ export class Live {
         this.printed = null;
         this.playing = false;
         el.run.addEventListener('click', () => (this.motion ? this.stop() : this.start()));
-        el.strain.addEventListener('click', () => (this.study ? this.stop() : this.weigh()));
+        el.strain.addEventListener('click', () => (this.study ? this.stop() : this.soon('Working out where it bends…', () => this.weigh())));
         el.fold.addEventListener('click', () => (this.folding ? this.stop() : this.bend()));
-        el.print.addEventListener('click', () => (this.printed ? this.stop() : this.lay()));
+        el.print.addEventListener('click', () => (this.printed ? this.stop() : this.soon('Laying it out for printing…', () => this.lay())));
         el['motion-at'].addEventListener('input', () => this.slide(Number(el['motion-at'].value)));
         el.play.addEventListener('click', () => this.play(!this.playing));
     }
@@ -40,6 +40,13 @@ export class Live {
         this.el.print.hidden = !!this.sheet;
     }
 
+    /** Says what takes a while, and does it once that is seen. */
+    soon(what, fn) {
+        const { working } = this.el;
+        working.textContent = what; working.hidden = false;
+        requestAnimationFrame(() => setTimeout(() => { try { fn(); } finally { working.hidden = true; } }, 0));
+    }
+
     /** Something else than the part at rest is shown. */
     get busy() { return !!(this.motion || this.study || this.folding || this.printed); }
 
@@ -50,8 +57,11 @@ export class Live {
         this.motion = this.study = this.folding = this.printed = null;
         el.motion.hidden = el.said.hidden = true;
         el.play.hidden = false;
+        app.mode();
         for (const b of [el.run, el.strain, el.fold, el.print]) b.classList.remove('on');
         if (!was) return;
+        app.mode();
+        app.panel.pick();
         app.view.pose(null);
         app.view.paint(null);
         app.showDims();
@@ -67,6 +77,8 @@ export class Live {
         button.classList.add('on');
         el.said.hidden = false;
         app.point();
+        app.panel.pick();
+        app.mode();
     }
     slide(i) {
         this.playing = false;

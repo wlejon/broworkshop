@@ -5,6 +5,7 @@
 import { check, clickOn, done, eq, frames, near, setValue, shot, test, waitFor } from "/lib/kit/test.js";
 import { EXAMPLES } from "/app/examples.js";
 import { dimsOf } from "/app/dims.js";
+import { deeds, sizesOf, withStep, words, SHAPES } from "/app/edit.js";
 import { between, describe } from "/app/measure.js";
 import { calls, instrumented, lever, tokens, written } from "/app/source.js";
 import { Run } from "/app/trace.js";
@@ -81,7 +82,7 @@ test('a click on a face goes to the line that made it', () => {
     frames(2);
     eq(view.picked.map((p) => p.data.tags), [['plate:top']]);
     eq(app.line, lineWith('const plate'));
-    check(!document.querySelector('#chip').hidden, 'it says what was picked');
+    check(/^Flat face/.test(document.querySelector('#side h2').textContent) && document.querySelector('.deeds button'), 'it says what was picked, and what can be done with it');
     app.view.look('iso');
     frames(3);
     shot('bracket');
@@ -106,16 +107,53 @@ test('between faces, edges and axes', () => {
     check(describe(face({ type: 'cylinder' })).startsWith('Hole ⌀6'), describe(face({ type: 'cylinder' })));
 });
 
+test('sizes of a program, and a step more in it', () => {
+    const code = "const a = 5, list = [1, 2], deepWall = 2.5; // so\nlet b = 3;\nconst c = a * 2;\nreturn cad.box(a, a, c);\n";
+    eq(sizesOf(code).map((l) => l.sizes.map((s) => [words(s.name), code.slice(s.from, s.to)])), [[['A', '5'], ['Deep wall', '2.5']]]);
+    const next = withStep(code, 'hole', [['', 2]], (p, [d]) => `${p}.hole({ diameter: ${d} })`);
+    check(/let part = cad\.box\(a, a, c\);\n\nconst hole = 2;\npart = part\.hole\(\{ diameter: hole \}\);\n\nreturn part;\n$/.test(next.code), next.code);
+    eq(withStep(next.code, 'hole', [['', 2]], (p) => p).names, ['hole2']);
+    eq(withStep('cad.box(1, 1, 1)', 'hole', [], (p) => p), null);
+});
+
+for (const [title, code] of SHAPES) test(`${title}: all that can be done by hand gives a sound part`, () => {
+    const { value: solid } = new Run(code), top = solid.face('>z'), edge = solid.edges({ of: '>z' }).sort((a, b) => b.length - a.length)[0];
+    // Off the middle, where the tube has its hole.
+    const spot = title === 'Tube' ? [17.5, 0, top.center[2]] : top.center;
+    for (const item of [{ kind: 'face', data: top, point: spot }, { kind: 'edge', data: edge, point: edge.mid }]) for (const d of deeds(solid, item)) {
+        if (title === 'Tube' && d.title === 'Hollow out') continue;
+        const some = [1, 0.5, 0.25, 0.1].map((k) => new Run(withStep(code, d.name, d.sizes(k), d.make).code)).find((run) => !run.error && run.value.check().ok);
+        check(some && Math.abs(some.value.volume - solid.volume) > 1e-3, `${d.title} does nothing`);
+    }
+});
+
+test('a hole by hand: a click on a face, a button, a size, and back', () => {
+    load(SHAPES[0][1]);
+    view.look('top');
+    frames(3);
+    click(...page(view.place([10, 5, 20])), 0);
+    frames(2);
+    clickOn([...document.querySelectorAll('.deeds button')].find((b) => b.textContent === 'Hole'));
+    frames(3);
+    check(/holeX = 10, holeY = 5;/.test(editor.value) && !app.error, editor.value);
+    eq(document.activeElement.getAttribute('aria-label'), 'Hole', 'its size can be typed');
+    textInput('12');
+    waitFor(() => app.run.code === editor.value, 'the part to follow');
+    near(app.run.value.volume, 48000 - Math.PI * 36 * 20, 1);
+    while (editor.doc.dirty) clickOn('#undo');
+    eq(editor.value, SHAPES[0][1], 'as it was');
+});
+
 test('a section, its slider, and the drawing', () => {
     load(EXAMPLES[1].code);
-    clickOn('#cuts button[data-axis="1"]');
+    app.section(1);
     frames(2);
     check(view.shown[0].cuts.size > 0, 'cut faces');
     near(view.shown[0].drawn.bounds.min[1], 0, 1e-6, 'cut in the middle');
     setValue('#cut-at', 0.25);
     waitFor(() => view.shown[0].drawn.bounds.min[1] < -1, 'the cut to move');
     shot('section');
-    clickOn('#cuts button[data-axis="1"]');
+    app.section(-1);
     frames(2);
     check(view.shown[0].drawn === app.run.parts[0].solid, 'whole again');
     clickOn('#sheet');
@@ -144,7 +182,7 @@ test('the tray folds, and is cut from its flat pattern', () => {
     const p = start('tray'), c = p.check();
     check(c.ok, c.problems.join('; '));
     [140, 90, 30].forEach((v, k) => near(p.solid.bounds.size[k], v, 1e-6));
-    eq([...document.querySelectorAll('#exports button')].filter((b) => !b.hidden).map((b) => b.dataset.as), ['step', 'stl', '3mf', 'dxf', 'pdf']);
+    eq(app.kinds.map(([as]) => as), ['pdf', 'step', 'stl', '3mf', 'dxf']);
     clickOn('#fold');
     check(/Flat [\d.]+ × [\d.]+ mm/.test(document.querySelector('#said').textContent), document.querySelector('#note').textContent);
     setValue('#motion-at', 40);
@@ -178,6 +216,7 @@ test('a flange\'s height is dragged like any other number', () => {
 test('the hook is laid bead by bead', () => {
     start('hook');
     clickOn('#print');
+    waitFor(() => app.machine.printed, 'the beads', 60000);
     const { printed } = app.machine;
     check(printed, document.querySelector('#note').textContent);
     check(/g of PETG/.test(document.querySelector('#said').textContent), document.querySelector('#said').textContent);
@@ -225,6 +264,7 @@ test('the bracket folds, and its arm holds', () => {
     check(run.pose(36, 'arm').q && m.solid('arm', run.frame(36).state).bounds.max[2] > 140, 'up at the wall');
     eq(run.clashes({ volume: 1 }).map((h) => [h.a, h.b]), []);
     clickOn('#strain');
+    waitFor(() => app.machine.study, 'the study', 60000);
     const { study } = app.machine;
     check(study, document.querySelector('#note').textContent);
     check(study.safety > 1.5 && study.safety < 30, study.describe());
