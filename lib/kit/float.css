@@ -31,6 +31,16 @@ button.main { background: var(--accent, #0a66c2); color: #fff; }
 .k-cells .more { padding: 4px 7px; color: var(--dim, #6e6e73); }
 .k-cells .more:empty { display: none; }
 
+/* start.js: before anything is open. */
+.k-start { flex: 1; min-height: 0; overflow: auto; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.k-start[hidden] { display: none; }
+.k-start .begin, .k-start .examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 720px; }
+.k-start .begin button { padding: 11px 24px; font-size: 16px; }
+.k-start h3 { margin: 22px 0 0; font-size: 13px; font-weight: 600; color: var(--k-muted, var(--dim, #6e6e73)); }
+.k-start .recent { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.k-start .recent button { border-color: transparent; background: none; }
+.k-start .recent button:hover { background: var(--k-surface, var(--on, #d6e4f4)); }
+
 /* words.js: what can be said, under the box it is said in. */
 .k-words { position: fixed; z-index: 30; max-height: 60vh; overflow: auto; background: var(--panel, #fff); border: 1px solid var(--line, #d5d5da); border-radius: 8px; box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.12)); padding: 5px; }
 .k-words .row { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; padding: 6px 10px; border-radius: 5px; cursor: pointer; }
