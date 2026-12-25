@@ -48,7 +48,7 @@ export class Tree {
         const top = this.el.scrollTop, active = this.app.active && this.app.active.path ? keyOf(this.app.active.path) : '';
         this.list = this.rows();
         clear(this.el);
-        if (!this.root) { this.el.append(h('div.quiet', null, 'No folder is open.')); return; }
+        if (!this.root) { this.el.append(h('div.form', null, h('button.all', { onclick: () => this.app.run('openFolder') }, 'Open a folder'))); return; }
         this.el.append(...this.list.map((r, i) => {
             const key = keyOf(r.path), open = r.dir && this.dirs.has(key), b = r.dir ? null : this.app.buffers.find(r.path);
             const row = h('div.row', { role: 'treeitem', dataset: { index: String(i) }, title: r.path, style: `padding-left:${6 + r.depth * 12}px` },
