@@ -61,8 +61,8 @@ class App {
     wire() {
         // A button does not take the keys from the page.
         document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
-        $('#open').addEventListener('click', () => this.attempt(() => this.openMenu()));
-        for (const id of ['new', 'save', 'print', 'undo', 'redo', 'perform', 'mix']) $(`#${id}`).addEventListener('click', () => this.run(id));
+        $('#file').addEventListener('click', () => this.fileMenu());
+        for (const id of ['print', 'undo', 'redo', 'perform', 'mix']) $(`#${id}`).addEventListener('click', () => this.run(id));
         $('#rewind').addEventListener('click', () => this.toStart());
         $('#play').addEventListener('click', () => this.run('play'));
         $('#keyboard').addEventListener('click', () => this.listen());
@@ -436,11 +436,10 @@ class App {
         return file;
     }
     /** The last files under the Open button, and the dialog for any other. */
-    openMenu() {
-        const files = this.recent.files.filter((f) => f !== this.path);
-        if (!files.length) return this.openDialog();
-        const r = $('#open').getBoundingClientRect();
-        return menu(r.left, r.bottom + 4, [['Open a file\u2026', () => this.run('open'), 'Ctrl+O'], null, ...files.map((f) => [path.basename(f), () => { if (this.mayLeave()) this.attempt(() => this.open(f)); }])]);
+    fileMenu() {
+        const files = this.recent.files.filter((f) => f !== this.path), r = $('#file').getBoundingClientRect(), row = (title, id, key) => [title, () => this.run(id), key];
+        return menu(r.left, r.bottom + 4, [row('New\u2026', 'new', 'Ctrl+N'), row('Open\u2026', 'open', 'Ctrl+O'), row('Save', 'save', 'Ctrl+S'), row('Save as\u2026', 'saveAs', 'Ctrl+Shift+S'),
+            ...(files.length ? [null] : []), ...files.map((f) => [path.basename(f), () => { if (this.mayLeave()) this.attempt(() => this.open(f)); }])]);
     }
     async openDialog() { if (!this.mayLeave()) return; const [file] = await showOpenFileDialogAsync(MUSIC, false) || []; if (file) this.open(file); }
     async saveDialog(as) {

@@ -90,7 +90,7 @@ try {
     test('a new score is asked for, moved to another key, and among the last files', () => {
         app.dirty = false;
         const files = app.recent.prefs.snapshot(), pressed = (words, inside) => { const b = [...document.querySelectorAll(`${inside} button`)].find((x) => x.textContent === words); check(b, words); clickOn(b); frames(3); };
-        clickOn('#new'); frames(3);
+        clickOn('#file'); frames(2); clickOn(row('New\u2026')); frames(3);
         textInput('Low River');
         setValue('#ask-who', 'Voice and piano'); setValue('#ask-time', '3/4'); setValue('#ask-key', 'G');
         shot('new');
@@ -109,7 +109,7 @@ try {
         eq(midis(app.edit.score), was, 'one step to undo');
         const file = path.join(root, 'low.musicxml');
         app.save(file); app.newScore();
-        clickOn('#open'); frames(2);
+        clickOn('#file'); frames(2);
         clickOn(row('low.musicxml')); frames(3);
         eq([app.path, app.edit.score.title], [file, 'Low River']);
         app.recent.prefs.restore(files);

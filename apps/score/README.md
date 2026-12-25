@@ -6,7 +6,7 @@ A notation editor over `bro.score` (bro's `docs/score-api.js`). Run it with `bro
 - **The strip** over the page has Write, and what can be done with what is chosen: note values, signs, loudness and more
   for notes; time, key, tempo, clef and repeats for bars. With nothing chosen it is for the piece: its time, key and tempo,
   and Transpose, which moves all the music with its chords to another key.
-- **New** asks for the title, who it is for, time, key and tempo. **Open** lists the last files.
+- The menu under the score's name has New, Open, Save and the last files. **New** asks for the title, who it is for, time, key and tempo.
 - **Writing**: a new score is ready for it; the pen or N shows the caret and puts it away. 3 to 7 set the value from sixteenth to whole, `.` a dot, A to G write,
   Shift with a letter adds to the chord, 0 is a rest, `+` `-` `=` sharpen, flatten and make natural.
   Ctrl+3 begins a triplet. A click on the staff writes there. Bars are added at the end.

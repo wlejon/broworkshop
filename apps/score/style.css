@@ -17,7 +17,11 @@ input[type=range] { padding: 0; border: 0; background: none; height: 18px; accen
 #bar { flex: none; display: flex; align-items: center; height: 40px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
 #bar .side { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
 #bar .end { justify-content: flex-end; }
-#name { margin-left: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#file { display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: 6px; }
+#file > :last-child { color: var(--muted); font-size: 10px; }
+#name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.main { margin-left: 8px; background: var(--accent); color: #fff; }
+button.main:hover { background: var(--accent); filter: brightness(1.1); }
 #transport { flex: none; display: flex; align-items: center; gap: 4px; }
 #play { width: 34px; padding: 0 10px; }
 #clock { min-width: 74px; color: var(--muted); font-variant-numeric: tabular-nums; }
