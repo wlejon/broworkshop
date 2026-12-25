@@ -3,6 +3,9 @@
 A recording (`.wav`, `.flac`, `.mp3`, a `.csv` or other table) or the microphone, seen over time, as a
 spectrogram and as a spectrum together. It is the page of [lib/signal](../../lib/signal/README.md).
 
+- **Start.** Open a file, one of the last ones or an example, record, or tune a controller without any recording.
+- **Save** writes all of the recording or the selection, as it is or filtered, as `.wav` or, of a table, `.csv`. A recording that was
+  not saved has a dot at its name, and is not left without a question. Space plays and stops, Ctrl+O opens, Ctrl+S saves.
 - **Look.** Drag over the upper two plots to select, wheel to go nearer, shift and wheel to go along. The spectrum,
   the questions and what is heard are of the selection, or without one of what is seen. While the microphone records the last four seconds are shown.
 - **Findings.** Analyse lists what `study` finds, a row each: what, how much, and a badge where it is a fault of the recording. A row opens to its figure

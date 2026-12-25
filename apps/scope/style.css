@@ -2,6 +2,10 @@
 .k-header button, .k-header select { height: 27px; }
 .k-header [hidden], .stage [hidden] { display: none; }
 .stage { padding: 0; overflow: hidden; }
+/* Before anything is open: the start alone, or with it a controller, which needs no recording. */
+body:not(.at-start) #start, .at-start .stage, .at-start .k-header, .at-start:not(.tuning) .side, .tuning .k-tabs > :not([data-tab="loop"]) { display: none; }
+#start h1 { margin: 0; font-size: 36px; font-weight: 600; }
+#start > p { margin: 0 0 16px; font-size: 15px; color: var(--k-muted); }
 .plot { position: relative; min-height: 80px; border-bottom: 1px solid var(--k-border); }
 .plot canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 .plot canvas:focus { outline: none; }

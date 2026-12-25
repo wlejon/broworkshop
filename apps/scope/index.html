@@ -7,11 +7,11 @@
 <link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app k-people">
+<body class="k-app k-people at-start">
   <header class="k-header">
-    <button id="open" title="A sound file or a table of measurements">Open</button>
+    <button id="open" aria-haspopup="menu">Open ▾</button>
     <button id="mic" title="From the microphone">Record</button>
-    <button id="samples" aria-haspopup="menu">Examples ▾</button>
+    <button id="save" aria-haspopup="menu">Save ▾</button>
     <b id="name"></b>
     <select id="column" aria-label="Column shown" hidden></select>
     <span class="k-sub" id="shape"></span>
@@ -19,6 +19,7 @@
     <button id="report" class="main" title="All that was found, as a page to look through and save">Report</button>
   </header>
   <div class="k-body">
+    <div id="start"></div>
     <main class="k-main stage">
       <div class="k-toolbar">
         <button id="hear" title="Play what is selected, or what is seen">▶ Play</button>
