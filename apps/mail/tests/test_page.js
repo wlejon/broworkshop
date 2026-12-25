@@ -146,6 +146,20 @@ function drafting() {
     check(q('#notice').classList.contains('done'), 'which is no warning');
 }
 
+// Without a subject it asks once.
+function bare() {
+    const count = servers.sent.length;
+    clickOn('#write');
+    setValue('#c-to', 'gil@example.com');
+    setValue('#c-text', 'No subject here');
+    clickOn('#c-send');
+    until(() => /no subject/.test(text('#compose')), 'it says that there is no subject');
+    eq([servers.sent.length, document.activeElement.id], [count, 'c-subject'], 'and has not sent it');
+    clickOn('#c-send');
+    until(() => q('#compose').hidden, 'the second click sends it');
+    eq(servers.sent.length, count + 1);
+}
+
 // Mail closed with a mail half written: it is there again, and gone once it is discarded.
 function unfinished(added) {
     clickOn('#write');
@@ -410,6 +424,7 @@ try {
     attachments();
     agent();
     ruling(added);
+    bare();
     later(added);
     searching(added);
     app.forget(added.id);
