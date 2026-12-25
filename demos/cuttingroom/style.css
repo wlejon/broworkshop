@@ -1,0 +1,34 @@
+:root { --bg: #232527; --deep: #191a1b; --line: #34373a; --ink: #dcdedd; --dim: #8d9193; --play: #ff6a3d; font: 13px/1.35 "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+* { box-sizing: border-box; margin: 0; }
+body { height: 100vh; overflow: hidden; background: var(--bg); display: grid; grid-template: minmax(0, 1fr) 44px 500px / 250px minmax(0, 1fr) 250px; user-select: none; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; border-radius: 5px; padding: 5px 10px; background: none; cursor: pointer; } button:hover { background: var(--line); } button:disabled { opacity: .35; background: none; cursor: default; }
+:focus-visible { outline: 1.5px solid #fff8; outline-offset: -1px; }
+
+#bin, #one { background: var(--bg); padding: 14px 14px 10px; display: flex; flex-direction: column; min-height: 0; }
+h1 { font-size: 15px; font-weight: 600; margin: 0 2px 12px; }
+#media { flex: 1; overflow-y: auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; scrollbar-width: none; }
+.item { cursor: grab; font-size: 11px; color: var(--dim); } .item canvas { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; background: var(--deep); margin-bottom: 3px; }
+.item span { display: flex; justify-content: space-between; } .item b { font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#add { margin-top: 10px; padding: 6px; text-align: center; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); cursor: pointer; } #add:hover { color: var(--ink); } #add input { display: none; }
+
+#view { position: relative; background: #111213; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; min-width: 0; padding: 14px; overflow: hidden; }
+#screen { display: block; background: #000; }
+#frame { position: absolute; border: 1.5px solid #fff; pointer-events: none; } #frame i { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; background: #fff; border-radius: 2px; }
+
+#one { color: var(--dim); } #clip { display: grid; gap: 12px; } #clip[hidden], #none[hidden], #frame[hidden] { display: none; }
+#clip h2 { font-size: 15px; font-weight: 600; color: var(--ink); } #clip dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 8px; font-size: 11px; } #clip dd { margin: 0; color: var(--ink); font-size: 12.5px; font-variant-numeric: tabular-nums; grid-row: 2; }
+#clip label { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; font-size: 12px; } #clip output { color: var(--ink); font-variant-numeric: tabular-nums; } #clip input { grid-column: 1 / -1; width: 100%; accent-color: #c9cccb; }
+
+#bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 0 14px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+#bar .gap { flex: 1; } #play { font-size: 16px; width: 40px; } #time { font-size: 19px; font-weight: 500; margin-left: 12px; font-variant-numeric: tabular-nums; } #long, #pace { color: var(--dim); font-variant-numeric: tabular-nums; margin: 0 8px; } #zoom { width: 130px; accent-color: #c9cccb; }
+#write { background: #e4e6e5; color: #1b1c1d; font-weight: 600; margin-left: 8px; } #write:hover { background: #fff; }
+
+#cut { grid-column: 1 / -1; display: grid; grid-template-columns: 196px minmax(0, 1fr); background: var(--deep); min-height: 0; }
+#heads { position: relative; background: var(--bg); border-right: 1px solid var(--line); }
+.head { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 3px minmax(0, 1fr) 20px 20px; gap: 4px; align-items: center; padding-right: 6px; font-size: 11.5px; border-bottom: 1px solid var(--deep); }
+.head > i { align-self: stretch; } .head span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 7px; }
+.head button { padding: 0; height: 16px; border-radius: 3px; font-size: 10px; font-weight: 600; color: var(--dim); } .head button[aria-pressed="true"] { background: #c9cccb; color: #1b1c1d; } .head.off span { color: #6b6f71; }
+.head u { position: absolute; left: 10px; right: 54px; bottom: 1px; height: 2px; transform-origin: 0 50%; transform: scaleX(0); }
+#lanes { position: relative; overflow: hidden; } #line { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
+#head { position: absolute; top: 0; bottom: 0; left: 0; width: 1.5px; background: var(--play); pointer-events: none; } #head::before { content: ""; position: absolute; top: 14px; left: -5px; border: 5.75px solid transparent; border-top: 8px solid var(--play); border-bottom: 0; }
