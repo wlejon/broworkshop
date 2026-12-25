@@ -8,6 +8,8 @@ spectrogram and as a spectrum together. It is the page of [lib/signal](../../lib
   not saved has a dot at its name, and is not left without a question. Space plays and stops, Ctrl+O opens, Ctrl+S saves.
 - **Look.** Drag over the upper two plots to select, wheel to go nearer, shift and wheel to go along. The spectrum,
   the questions and what is heard are of the selection, or without one of what is seen. While the microphone records the last four seconds are shown.
+- **The box** takes what one wants done or to know: “remove the hum”, “cut above 5 kHz”, “play the first 2 seconds”, “zoom to 2 to 3 s”, “go to the last clap”,
+  “what note is it?”, “when was it hottest?”, “compare with heat”. The reply is below it, with what was taken for granted; what it does not take it refuses, and says what it does.
 - **Findings.** Analyse lists what `study` finds, a row each: what, how much, and a badge where it is a fault of the recording. A row opens to its figure
   and has the whole sentence as its tooltip; a question puts what bears on it first. Frequencies and times are marked in the plots.
 - **Filter.** *Take it out* at a hum that was found filters away just its lines, 3 Hz about each. Or choose a kind, then drag the ring (where the pass band ends), the square (where the stop band begins, and
@@ -32,6 +34,7 @@ Questions, spectra and the filtered line take at most 2^20 samples at once, and 
 | `main.js` | the page: selection, hearing, asking, recording |
 | `sources.js` | files, tables and examples as recordings |
 | `wav.js` | `.wav` files, 8 to 32 bits and floats |
+| `wishes.js` | a sentence as what the page is to do, or as a question |
 | `rows.js` | a finding as a row |
 | `report.js` | what was found as a document, by `lib/report`'s page |
 | `draw.js` | the trace and the spectrogram, and the axes |

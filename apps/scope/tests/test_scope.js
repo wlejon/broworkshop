@@ -102,6 +102,26 @@ test('a recording is kept, all of it or a part, and not lost by the way', () => 
     clickOn('#open'); frames(2); shot('open'); clickOn(button('part.wav', '#menu')); waitFor(() => desk.rec.name === 'part.wav', 'one of the last'); eq(asked, 1, 'it is saved: no question');
     globalThis.confirm = ask; app.recent.prefs.restore(recent); fs.rmSync(dir, { recursive: true, force: true });
 });
+/** Says a sentence in the box; gives the reply, after a ! where it was refused. */
+const tell = (s) => { q('#reply').textContent = ''; typeInto('#words', s); keyDown('Enter'); keyUp('Enter'); waitFor(() => text('#reply') && !desk.busy, `a reply to "${s}"`, 60000); frames(2); return (q('#reply').classList.contains('bad') ? '!' : '') + text('#reply'); };
+const gain = (f) => 2 * wanted.filter.gain(f);
+test('filters in plain words', () => {
+    app.sample('string'); frames(2); tell('can you remove the hum please?'); eq(q('#type .active').dataset.type, 'hum'); check(gain(50) < -60 && gain(196) > -0.1, 'the hum');
+    tell('cut everything above 5 kHz'); check(gain(4900) > -1 && gain(7600) < -40, 'the top'); tell('only between 300 and 3000 hz'); check(gain(150) < -40 && gain(1000) > -1 && gain(6000) < -40, 'a band');
+    tell('remove 440 Hz'); check(gain(440) < -60 && gain(500) > -0.1, 'one tone'); check(/250/.test(tell('less bass')), text('#reply')); check(gain(150) < -40 && gain(400) > -1, 'the bass'); tell('no filter'); eq(wanted.filter, null);
+    for (const s of ['make it louder', 'play it slower', 'remove the clicks', 'remove the noise', 'cut above 30 kHz', 'delete the first second', 'make it nicer']) { check(tell(s)[0] === '!', `${s}: ${text('#reply')}`); eq(wanted.filter, null, s); near(desk.rec.seconds, 6, 1e-6); }
+});
+test('a stretch in plain words, and what is asked of it', () => {
+    tell('select the first second'); near(view.select[0], 0, 1e-9); near(view.select[1], 1, 1e-6); check(/246\.6 Hz.*B3/.test(tell('what note is it?')), text('#reply'));
+    tell('zoom to 2 to 3 seconds'); near(view.from, 2, 1e-6); near(view.to, 3, 1e-6); tell('zoom out'); near(view.to - view.from, 2, 1e-6); tell('show everything'); near(view.to - view.from, 6, 1e-6); check(tell('select from 8 to 9 s')[0] === '!', 'it is not that long');
+    check(/6 s/.test(tell('how long is it?')), text('#reply')); check(/50 Hz/.test(tell('is there humm?')), text('#reply'));
+    app.sample('claps'); frames(2); check(/^12 claps/.test(tell('how many claps are there?')), text('#reply')); app.select(1, 2); tell('go to the last clap'); check(view.select === null && view.from > 2 && view.to - view.from < 1, `${view.from} to ${view.to}`);
+    check(/292/.test(tell('compare left and right')) && desk.pair, text('#reply'));
+});
+test('a table in plain words', () => {
+    app.sample('heater'); frames(2); const x = [...desk.rec.x], top = Math.max(...x); check(tell('how hot did it get?').includes(String(+top.toFixed(1))), text('#reply')); near(view.marks[0], x.indexOf(top) * 2, 1e-6);
+    tell('show me the heat'); eq(desk.rec.column, 'heat'); tell('show temperature'); eq(desk.rec.column, 'temperature'); tell('smooth it'); check(wanted.filter, 'a filter'); tell('no filter'); check(tell('hello there')[0] === '!', 'nothing is made of that');
+});
 test('an agent is told what there is', () => { page.sample('bearing'); const s = page.describe(); check(/12000 a second/.test(s) && /No filter/.test(s) && /Loop: new Pid/.test(s), s); check(/107|struck|swells/.test(page.ask('is something knocking?')), text('#answer')); });
 
 done('scope');

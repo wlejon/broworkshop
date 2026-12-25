@@ -6,6 +6,7 @@ import { $, clear, h, trackDrag } from '/lib/kit/dom.js';
 import { menu } from '/lib/kit/float.js';
 import { found, tabs as makeTabs } from '/lib/kit/ui.js';
 import { recentFiles, startScreen } from '/lib/kit/start.js';
+import { told } from '/lib/kit/plainly.js';
 import { wordsBox } from '/lib/kit/words.js';
 import { writeCSV } from '/lib/frame/csv.js';
 import { frame } from '/lib/frame/table.js';
@@ -18,6 +19,7 @@ import { Loop, LoopView } from './loop.js';
 import { reportOf } from './report.js';
 import { placeOf, rowOf } from './rows.js';
 import { openFile, Recording, SAMPLES, SOUNDS, TABLES } from './sources.js';
+import { understand } from './wishes.js';
 
 let extremes = null, wants = false;
 const app = boot({ title: 'Scope' }), tabs = makeTabs('#tabs', { onChange: () => redraw() }), player = clipPlayer();
@@ -59,7 +61,7 @@ function show(rec, { live = false } = {}) {
     if (other) { wanted.rate = rec.rate; if (wanted.type !== 'none') wanted.kind(wanted.type); }
     if (!live) {
         desk.study = desk.pair = desk.orders = null;
-        for (const id of ['#answer', '#pair-says', '#orders-says']) $(id).textContent = '';
+        for (const id of ['#reply', '#answer', '#pair-says', '#orders-says']) $(id).textContent = '';
         for (const id of ['#findings', '#pair-figure', '#orders-figure', '#orders-map']) clear($(id));
         columns(); filterSays();
     }
@@ -246,8 +248,67 @@ function askNow(question) {
     return s;
 }
 const analyse = (question) => soon('Analysing…', () => { const n = askNow(question).findings.length; app.status.ok(n ? `${n} finding${n > 1 ? 's' : ''}` : 'Nothing stands out'); });
-$('#ask').onclick = () => analyse($('#words').value.trim());
-wordsBox('#words', { suggest: ['Is there mains hum?', 'Which tones are in it?', 'Is something knocking?', 'Does it repeat?', 'Does it drift?', 'Is the recording sound?', 'Where does it ring?'], run: analyse });
+const words = wordsBox('#words', { suggest: ['Is there mains hum?', 'Which tones are in it?', 'Is something knocking?', 'Does it repeat?', 'Does it drift?', 'When is it loudest?', 'What note is it?', 'Remove the hum', 'Cut above 5 kHz', 'Play the first 2 seconds'], run: (text) => tell(text) });
+$('#ask').onclick = () => { const text = $('#words').value.trim(); if (text) words.take(text); else analyse(''); };
+/** Does what a sentence says (wishes.js); rejects where that cannot be, with why in the status line. */
+function tell(sentence) {
+    return new Promise((done, not) => {
+        if (!desk.rec || desk.busy) { not(new Error('busy')); return; }
+        desk.busy = true; app.status.busy('Working…');
+        setTimeout(() => {
+            let said = '', bad = null;
+            try { said = heed(sentence) || ''; } catch (e) { bad = e; said = `${e.message.replace(/^\w+: /, '').replace(/^./, (c) => c.toUpperCase())}`; }
+            desk.busy = false; app.status.ok('');
+            answer(said, !!bad);
+            if (bad) not(bad); else done(said);
+        }, 30);
+    });
+}
+/** What is said to a sentence, below the box. */
+function answer(words, bad = false) { $('#reply').textContent = words; $('#reply').classList.toggle('bad', bad); }
+/** The same at once; gives the reply. */
+function heed(sentence) {
+    const { rec } = desk, a = understand(sentence, { rec, part: () => { const [i, j] = samplesOf(stretch()); return { x: rec.x.subarray(i, j), rate: rec.rate, from: i / rec.rate }; }, spectrum: () => desk.spectrum }), reply = (said) => told(a.took, said);
+    const filter = (spec) => { if (spec) wanted.set(spec); else wanted.kind('none'); tabs.select('filter'); filterChanged(true); if (wanted.wrong) throw new Error(wanted.wrong); }, kind = (...kinds) => { const s = askNow(''); return s.findings.find((f) => kinds.includes(f.kind)); };
+    const span = (s) => { if (!s) return; view.select = null; look(...s); };
+    if (a.act === 'ask') {
+        tabs.select('ask');
+        const s = askNow(a.question), list = a.question ? s.asked : s.findings, line = (f) => { const { what, detail, value } = rowOf(f, rec.unit); return [what, value || detail].filter(Boolean).join(': '); };
+        return reply(list.length ? `${list.slice(0, 2).map(line).join('; ')}${list.length > 2 ? `; and ${list.length - 2} more` : ''}` : a.none || (a.question ? 'No, nothing of that kind stands out' : 'Nothing stands out'));
+    }
+    if (a.act === 'filter') { filter(a.spec); return reply(a.say); }
+    if (a.act === 'hum') {
+        const f = kind('hum'); if (!f) throw new Error('There is no mains hum in it to take out');
+        const q = f.numbers; filter({ hum: q.folded ? q.f : q.mains, of: q.folded ? [1] : q.parts.map((p) => p.k) });
+        return reply(`${wanted.check().text} “Play it” to hear`);
+    }
+    if (a.act === 'look') { span(a.span); return reply(`${sayTime(view.from)} to ${sayTime(view.to)} is shown`); }
+    if (a.act === 'zoom') { const mid = (view.from + view.to) / 2, half = (view.to - view.from) * a.by / 2; look(mid - half, mid + half); return reply(`${sayTime(view.from)} to ${sayTime(view.to)} is shown`); }
+    if (a.act === 'select') { if (a.span) { if (a.span[0] < view.from || a.span[1] > view.to) look(0, rec.seconds); select(...a.span); } else select(null); return reply(a.say); }
+    if (a.act === 'play') { if (a.span) { look(0, rec.seconds); select(...a.span); } if (a.filtered && !wanted.filter) throw new Error('There is no filter yet; “remove the hum” makes one'); const filtered = a.filtered ?? !!wanted.filter; play(filtered); return reply(a.say || (filtered ? 'Playing it filtered' : 'Playing')); }
+    if (a.act === 'stop') { hush(); return reply('Stopped'); }
+    if (a.act === 'save') { if (a.filtered && !wanted.filter) throw new Error('There is no filter yet'); const part = a.span ? samplesOf(a.span) : a.selection && view.select ? samplesOf(view.select) : null; attempt(() => keep({ part, filtered: a.filtered || false })); return null; }
+    if (a.act === 'column') { show(rec.pick(a.column)); return reply(`${a.column} is shown`); }
+    if (a.act === 'compare') { tabs.select('pair'); const l = compareWith(a.column).text.split(/(?<=\.) (?=[A-Z])/); return reply(l.find((s) => /later|earlier|same time/.test(s)) || l[0]); }
+    if (a.act === 'orders') {
+        tabs.select('orders'); const [by, ...rest] = $('#turned-by').value.split(':');
+        if (by === 'signal') return reply('Say where the speed comes from, and press “Analyse by speed”');
+        byOrders({ by, column: rest.join(':'), perTurn: numbers($('#per-turn').value)[0] }); return reply(`By ${rest.join(':')}: ${$('#orders-says').textContent.split(/(?<=\.) /)[0]}`);
+    }
+    if (a.act === 'report') { showReport(); return reply('The report'); }
+    if (a.act === 'tab') { tabs.select(a.tab); return reply(a.say || 'Here'); }
+    if (a.act === 'record') { attempt(() => { if (mayGo()) record(); }); return null; }
+    if (a.act === 'count') {
+        if (a.go) { view.select = null; look(0, rec.seconds); }
+        const f = kind('beat', 'events', 'knocks'), q = f && f.numbers, times = q && q.times && q.times.map((t) => t + (rec.raw && rec.raw.t ? 0 : stretch()[0])); tabs.select('ask');
+        if (times && a.go) { const at = a.go === 'last' ? times[times.length - 1] : times[0], wide = Math.min(rec.seconds / 10, 0.5); look(at - wide / 2, at + wide); return reply(`The ${a.go} is at ${sayTime(at)}`); }
+        if (times && a.when) return reply(`At ${times.slice(0, 5).map(sayTime).join(', ')}${times.length > 5 ? ` and ${times.length - 5} more` : ''}`);
+        return reply(!f ? `No ${a.what} stand out` : q.times ? `${q.times.length} ${a.what}, the first at ${sayTime(times[0])}` : `${say(q.f, 3)} a second`); }
+    if (a.act === 'tempo') { const f = kind('beat', 'repeats'); tabs.select('ask'); if (!f) throw new Error('No steady beat stands out in it'); return reply(`${say(60 / f.numbers.period, 3)} a minute, one every ${sayTime(f.numbers.period)}`); }
+    // What was told of a moment goes there.
+    if (a.at !== undefined) { view.marks = [a.at]; if (a.at < view.from || a.at > view.to) look(a.at - (view.to - view.from) / 2, a.at + (view.to - view.from) / 2); redraw(); }
+    return reply(a.say);
+}
 
 // --- the loop -------------------------------------------------------------------------------------------------------------------------
 const numbers = (text) => { const v = text.split(/[\s,;]+/).filter(Boolean).map(Number); if (!v.length || v.some((q) => !Number.isFinite(q))) throw new Error(`"${text}" is not a list of numbers`); return v; }, limit = (text, none) => (text.trim() === '' ? none : numbers(text)[0]);

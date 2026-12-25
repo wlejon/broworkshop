@@ -30,6 +30,10 @@ body:not(.at-start) #start, .at-start .stage, .at-start .k-header, .at-start:not
 .numbers dd { margin: 0; font-size: 18px; }
 .numbers:empty, #loop-says:empty, #filter-says:empty { display: none; }
 #words { flex: 1; min-width: 0; }
+#say { display: flex; gap: 6px; align-items: center; padding: 10px 14px; }
+#reply { margin: 0; padding: 0 14px 10px; }
+#reply:empty, .tuning.at-start #say, .tuning.at-start #reply { display: none; }
+#reply.bad { color: var(--k-danger, #e5786d); }
 #answer { color: var(--k-muted); }
 #answer:empty { display: none; }
 #findings { display: flex; flex-direction: column; gap: 2px; }

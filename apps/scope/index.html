@@ -36,6 +36,8 @@
       <div class="plot" style="flex: 3"><canvas id="curve" tabindex="0" aria-label="Its spectrum, and the filter's curve"></canvas></div>
     </main>
     <aside class="side">
+      <div class="row" id="say"><button id="ask" class="main">Analyse</button><input type="text" id="words" aria-label="Say or ask" placeholder="or say what to do, or ask"></div>
+      <p id="reply" role="status"></p>
       <div class="k-tabs" id="tabs">
         <button data-tab="ask" class="active">Findings</button>
         <button data-tab="filter">Filter</button>
@@ -44,7 +46,6 @@
         <button data-tab="loop" title="Tune a controller">Control</button>
       </div>
       <section class="pane" data-pane="ask">
-        <div class="row"><button id="ask" class="main">Analyse</button><input type="text" id="words" aria-label="Question" placeholder="or ask a question"></div>
         <p id="answer"></p>
         <div id="findings"></div>
       </section>
