@@ -28,6 +28,8 @@ for (const words of CLICKS.split('|').filter(Boolean)) {
 }
 mouseMove(1, 1);
 wait(Number(WAIT));
+// A 3D scene is drawn finished: its shadows, sky and exposure.
+perf.settle({ maxFrames: 3000 });
 
 const whole = path.join(os.tmpdir(), `bro-picture-${process.pid}.png`), img = new Image();
 screenshot(whole);

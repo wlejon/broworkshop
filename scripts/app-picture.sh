@@ -21,6 +21,13 @@ clicks=$(IFS='|'; echo "$*")
 home=$(mktemp -d "${TMPDIR:-/tmp}/app-picture.XXXXXX")
 trap 'rm -rf "${home:?}"' EXIT
 export BRO_APP_HOME=$home
+# The models and textures on this machine are only read, so it may have those.
+case $(uname) in
+    Darwin) models="$HOME/Library/Application Support/bro/models" ;;
+    Linux) models="${XDG_DATA_HOME:-$HOME/.local/share}/bro/models" ;;
+    *) models="${APPDATA:-}\\bro\\models" ;;
+esac
+export BRO_MODELS=${BRO_MODELS:-$models}
 command -v cygpath > /dev/null && BRO_APP_HOME=$(cygpath -m "$home")
 BROAUDIO_BACKEND=null "$bin" --width "${size%x*}" --height "${size#*x}" --grant declared,files "$app" scripts/app-picture.js \
     -- ${PICTURE_FILE:+"$PICTURE_FILE"} "--picture=$out" "--clicks=$clicks" "--wait=${PICTURE_WAIT:-1500}" < /dev/null 2>&1 | grep -aE "picture:|rror:" || true

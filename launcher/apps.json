@@ -110,7 +110,7 @@
         { "dir": "demos/hunch-lab", "about": "Guess which boxes will fall" },
         { "dir": "demos/image-kernels", "about": "Change pictures while they move" },
         { "dir": "demos/input-lab", "about": "Try your gamepad, pen, mouse and keys", "words": "controller test" },
-        { "dir": "demos/instanced-crowd", "about": "A crowd of thousands" },
+        { "dir": "demos/instanced-crowd", "about": "Thousands of pieces in motion at once" },
         { "dir": "demos/kokoro-lab", "about": "Text read aloud; draw its pitch and pace", "words": "voice speech" },
         { "dir": "demos/krea2-lab", "about": "Make pictures from words with Krea 2", "words": "image ai" },
         { "dir": "demos/landform-match", "about": "Fit made-up hills to real ones" },
