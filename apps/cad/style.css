@@ -66,8 +66,10 @@ select { font: inherit; height: 26px; color: var(--text); background: var(--inpu
 #motion-says { width: 118px; text-align: right; color: var(--muted); white-space: pre; }
 #said { position: absolute; left: 14px; top: 12px; max-width: 340px; padding: 6px 10px; border-radius: 6px; background: var(--popup); border: 1px solid var(--border); font-size: 13px; line-height: 18px; white-space: pre-line; user-select: text; }
 #cut-mm { width: 84px; text-align: right; color: var(--muted); }
-#paper { background: #fff; padding: 10px; }
-#paper svg { width: 100%; height: 100%; }
+#paper { background: #fff; padding: 10px; overflow: auto; cursor: zoom-in; }
+#paper svg { display: block; width: 100%; height: 100%; }
+#paper.near { cursor: zoom-out; }
+#paper.near svg { width: 250%; height: 250%; }
 
 #status { flex: none; display: flex; align-items: center; gap: 16px; height: 28px; padding: 0 14px; background: var(--panel); border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; white-space: nowrap; }
 .warning { color: var(--warning); }

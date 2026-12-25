@@ -26,7 +26,7 @@ When it fails the last part stays, and the call that failed is marked.
   axis it is between the two places that were clicked.
 - **The view**: drag turns, Shift or the middle button moves, the wheel zooms at the pointer.
 - **Cut open** cuts across an axis, at the slider's place. Files and the drawing have the whole part.
-- **Drawing**: the standard views on A3 with the sizes over all and the round holes.
+- **Drawing**: the standard views on A3 with the sizes over all, the round holes and where they are. A click brings it near.
   A machine is drawn taken apart, with its list of parts.
 - **Export**: STEP, STL, 3MF and PDF, the part for a workshop or a printer, and the drawing.
 - **Machines**: a program also has `mechanism` ([lib/mechanism](../../lib/mechanism/README.md)) and may return
