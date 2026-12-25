@@ -1,20 +1,28 @@
-// Every example runs in both themes, shows something, says what it shows and
-// has no fault that misleads; the page follows an edit; the pointer finds a mark.
+// Every example runs in both themes, shows something, says what it shows and has
+// no fault that misleads; a table becomes a figure; the controls and the code are
+// one; undo goes back over both; a saved figure is the same when opened again.
 //
 // Run: bash scripts/validate.sh apps/figures
-import { check, clickOn, done, frames, shot, test, text, tier, waitFor } from "/lib/kit/test.js";
+import { check, clickOn, done, eq, frames, q, setValue, shot, test, text, tier, typeInto, waitFor } from "/lib/kit/test.js";
+import { Call } from "/app/call.js";
 import { EXAMPLES } from "/app/examples.js";
+import { KINDS } from "/app/kinds.js";
 
 frames(5);
-const { run, state, editor } = globalThis.__figures;
+const { run, state, editor, show, openPath } = globalThis.__figures, fs = require('fs'), os = require('os'), path = require('path');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'figures-')), csv = path.join(dir, 'sales.csv');
+const key = (k, o) => { keyDown(k, o); keyUp(k, o); frames(2); };
+fs.writeFileSync(csv, 'month,shop,sales,visitors\n' + ['Harbour', 'Station'].flatMap((s, k) => Array.from({ length: 6 }, (_, m) => `2025-0${m + 1}-01,${s},${1000 * (k + 1) + 130 * m * m},${300 + 40 * m + 90 * k}`)).join('\n') + '\n');
 
-test('thirty examples or more, each with its own name', () => {
+test('thirty examples or more, each with its own name and picture', () => {
     check(EXAMPLES.length >= 30, `${EXAMPLES.length} examples`);
     check(new Set(EXAMPLES.map((e) => e.id)).size === EXAMPLES.length, 'two examples share an id');
+    for (const im of document.querySelectorAll('#wall img')) check(fs.existsSync(`apps/figures/small/${im.src.split('/').pop()}`) || im.naturalWidth > 0, `no picture ${im.src}`);
 });
 
 for (const theme of tier(['light'], ['light', 'dark'])) for (const ex of EXAMPLES) test(`${ex.id}, ${theme}`, () => {
-    const fig = run(ex.code, { theme, size: 'screen' }), out = fig.drawn, faults = fig.check(), said = fig.describe().text;
+    const code = theme === 'light' ? ex.code : new Call(ex.code).set('theme', "'dark'"), fig = run(code), out = fig.drawn, faults = fig.check(), said = fig.describe().text;
+    if (theme === 'dark') eq(fig.spec.theme, 'dark');
     check(out.items.length > 3, 'nothing was drawn');
     check(said.length > 40 && !/undefined|NaN|\[object/.test(said), 'describe() says: ' + said);
     const errors = faults.filter((f) => f.severity === 'error');
@@ -25,11 +33,23 @@ for (const theme of tier(['light'], ['light', 'dark'])) for (const ex of EXAMPLE
     check(seen.size > 8, `only ${seen.size} colours on the canvas`);
 });
 
-test('an example is shown from the list, with its code and what check says', () => {
-    clickOn('#list button[data-id="bars"]'); frames(3);
+test('one option is changed in the text, and nothing else', () => {
+    const code = "// figure( not this\nconst t = 'figure(';\nreturn figure(t, {\n  x: 'a', // across\n  title: 'It\\'s, {so}',\n  marks: [dot({ r: 2 }), text({ text: `a${1}` })],\n});";
+    const c = new Call(code);
+    eq(c.plain('title'), "It's, {so}"); eq(c.plain(['x', 'value']), 'a'); eq(c.marks.map((m) => m.name).join(), 'dot,text');
+    eq(c.set(['x', 'label'], "'A'"), code.replace("x: 'a'", "x: { value: 'a', label: 'A' }"));
+    eq(c.set('title', null), code.replace("  title: 'It\\'s, {so}',\n", ''));
+    eq(c.set('theme', "'dark'"), code.replace('` })],', "` })],\n  theme: 'dark',"));
+    eq(new Call('return figure(rows, {});').set('x', "'a'"), "return figure(rows, { x: 'a' });");
+    eq(new Call('return figure(rows, { x: 1, y: 2 });').set('y', null), 'return figure(rows, { x: 1 });');
+});
+
+test('an example is taken from the wall, with its code and what is said of it', () => {
+    clickOn('#wall [data-id="bars"]'); frames(3);
     check(editor.value.includes('data.crops'), 'its code is in the editor');
     check(text('#describe').includes('Sugar beet'), text('#describe'));
-    check(document.querySelector('#sheet .figure canvas'), 'the figure is on the sheet');
+    check(q('#on .figure canvas'), 'the figure is on the sheet');
+    check(q('#kinds [data-kind=bar]').classList.contains('active'), 'bars are marked');
     shot('bars');
 });
 
@@ -37,10 +57,50 @@ test('an edit draws the figure again, and a fault in it is said', () => {
     const before = state.fig;
     editor.value = editor.value.replace('Root crops weigh the most', 'Beet weighs the most');
     waitFor(() => state.fig !== before, 'the figure to follow');
-    check(state.fig.spec.title === 'Beet weighs the most', state.fig.spec.title);
+    eq(state.fig.spec.title, 'Beet weighs the most'); eq(q('#text-title').value, 'Beet weighs the most');
+    const good = state.fig;
     editor.value = 'return figure(data.crops, { x: "nothing" })';
-    waitFor(() => document.querySelector('#check').classList.contains('bad'), 'the fault to show');
-    check(/no column "nothing"/.test(text('#check')), text('#check'));
+    waitFor(() => !q('#wrong').hidden, 'the fault to show');
+    check(/no column "nothing"/.test(text('#wrong')), text('#wrong')); check(state.fig === good, 'the last good figure stays');
 });
 
-done('figures gallery');
+test('a table becomes a figure, of every kind there is', () => {
+    openPath(csv); frames(3);
+    eq(new Call(state.code).marks[0].name, 'line'); eq(q('#field-x').value, 'month'); eq(q('#field-y').value, 'sales'); eq(q('#field-color').value, 'shop');
+    const first = state.code;
+    for (const k of KINDS) {
+        clickOn(`#kinds [data-kind=${k.id}]`); frames(2);
+        check(q('#wrong').hidden, `${k.id}: ${text('#wrong')}`); eq(new Call(state.code).marks[0].name, k.id);
+        const errors = state.fig.check().filter((f) => f.severity === 'error');
+        check(!errors.length, `${k.id}: ${errors.map((f) => f.what).join(' ')}`);
+    }
+    while (!q('#undo').disabled) clickOn('#undo');
+    eq(state.code, first);
+});
+
+test('a title is typed in one step; colours and the log axis are chosen', () => {
+    typeInto('#text-title', 'Two shops'); frames(2); eq(state.fig.spec.title, 'Two shops');
+    clickOn('#undo'); eq(state.fig.spec.title, undefined); clickOn('#redo'); eq(state.fig.spec.title, 'Two shops');
+    clickOn('#log-y'); eq(state.fig.spec.y.type, 'log'); setValue('#field-color', ''); eq(state.fig.spec.color, undefined);
+    shot('controls');
+});
+
+test('the table is changed in its cells, and an empty row is no part of the figure', () => {
+    clickOn('#tabs [data-tab=data]'); frames(4);
+    clickOn('#add-row'); frames(2); eq(state.rows.shop.length, 13); eq(state.fig.prepared.table.n, 12);
+    textInput('2025-07-01'); key('Enter'); eq(state.rows.month[12], '2025-07-01'); eq(state.fig.prepared.table.n, 13);
+    clickOn('#undo'); clickOn('#undo'); eq(state.rows.shop.length, 12);
+    clickOn('#tabs [data-tab=chart]');
+});
+
+test('a figure is saved with its table, opened again, and exported', () => {
+    const file = path.join(dir, 'mine.figure'), png = path.join(dir, 'mine.png');
+    setPickedFiles(file); key('s', { ctrlKey: true }); waitFor(() => fs.existsSync(file), 'the file');
+    const code = state.code;
+    show('bars'); openPath(file); eq(state.code, code); eq(state.rows.month[0], '2025-01-01'); eq(state.fig.prepared.table.n, 12);
+    setPickedFiles(png); clickOn('#export'); clickOn('#menu .row'); waitFor(() => fs.existsSync(png), 'the picture');
+    check(fs.statSync(png).size > 10000, 'the picture is empty');
+});
+
+fs.rmSync(dir, { recursive: true });
+done('figures');

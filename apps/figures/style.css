@@ -1,15 +1,50 @@
-/* apps/figures: a list, the figure on its sheet, and its code. */
-.list { flex: none; width: 210px; overflow-y: auto; border-right: 1px solid var(--k-border); padding: 8px 0; }
-.list h2 { margin: 12px 14px 4px; font: 600 11px var(--k-font-ui); color: var(--k-muted); }
-.list button { display: block; width: 100%; padding: 4px 14px; border: 0; border-radius: 0; background: none; color: var(--k-text); text-align: left; font: 13px var(--k-font-ui); }
-.list button:hover { background: var(--k-surface); }
-.list button.active { background: var(--k-btn); color: var(--k-value); }
+/* apps/figures: a wall of examples; then the figure on its sheet, and what it is made of. */
+[hidden] { display: none !important; }
+.at-wall .here { display: none !important; }
+body:not(.at-wall) .wall { display: none; }
+.at-wall #open { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-.stage { min-width: 0; }
-.sheet { flex: 1; min-height: 0; overflow: auto; padding: 20px; }
-.sheet .figure:focus-visible { outline-offset: 2px; }
+.wall { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px 32px; }
+.wall h2 { margin: 22px 0 10px; font-size: 15px; font-weight: 600; }
+.wall .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.wall button { display: flex; flex-direction: column; gap: 8px; padding: 0 0 9px; border: 1px solid var(--k-border); border-radius: 8px; overflow: hidden; background: var(--k-surface); color: var(--k-text); font: inherit; text-align: center; }
+.wall button:hover, .wall button:focus-visible { border-color: var(--accent); }
+.wall img { display: block; width: 100%; height: 150px; object-fit: contain; background: #fff; }
+.wall span { padding: 0 10px; }
 
-.side { flex: none; width: 480px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--k-border); }
-.editor { flex: 1; min-height: 0; position: relative; }
-.said { flex: none; height: 230px; margin: 0; padding: 10px 14px; overflow-y: auto; white-space: pre-wrap; border-top: 1px solid var(--k-border); font: 12px/1.5 var(--k-font-ui); color: var(--k-text); }
-.said.bad { color: var(--k-err); }
+.sheet { min-width: 0; overflow: auto; display: flex; padding: 14px; background: #0a0d13; }
+.on { position: relative; margin: auto; flex: none; }
+.on .figure:focus-visible { outline-offset: 2px; }
+.at { position: absolute; border: 2px solid #d5402b; border-radius: 4px; pointer-events: none; }
+
+.side { flex: none; width: 380px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--k-border); }
+.pane { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 14px; }
+.pane:not([hidden]) { display: flex; flex-direction: column; gap: 14px; }
+.pane.data, .pane.code { padding: 0; gap: 0; }
+.kinds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; flex: none; }
+.kinds button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 5px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--k-muted); }
+.kinds button:hover { background: var(--k-surface); color: var(--k-text); }
+.kinds button.active { background: var(--k-btn); border-color: var(--accent); color: var(--k-text); }
+.kinds small { font-size: 11px; }
+.kinds svg { display: block; stroke: currentColor; fill: currentColor; stroke-width: 1.6; }
+.kinds .cut { stroke: var(--k-bg); stroke-width: 2; }
+.form { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 7px 10px; align-items: center; flex: none; }
+.form:empty { display: none; }
+.form > label:not(.wide) { color: var(--k-muted); }
+.form .wide { grid-column: 2; }
+.form input[type=text], .form input[type=number], .form select { width: 100%; min-width: 0; box-sizing: border-box; }
+.pair { display: flex; gap: 10px; align-items: center; }
+.pair select { flex: 1; }
+.pair .k-field { flex: none; }
+#by-hand { align-self: flex-start; }
+
+#data-tools { flex: none; padding: 8px 14px; white-space: nowrap; }
+.grid, .editor { flex: 1; min-height: 0; position: relative; }
+#wrong { flex: none; margin: 0; padding: 10px 14px; border-top: 1px solid var(--k-border); color: var(--k-err); white-space: pre-wrap; }
+.pane details { flex: none; }
+.pane summary { cursor: pointer; color: var(--k-muted); }
+#describe { white-space: pre-wrap; line-height: 1.5; }
+.k-found.on { background: var(--k-surface); }
+#faults .k-found > span, #faults .k-found small { white-space: normal; }
+#check-tab.warn { color: var(--k-warn); }
+@media (max-width: 1240px) { .side { width: 306px; } .form { grid-template-columns: 92px minmax(0, 1fr); } .sheet { padding: 8px; } }
