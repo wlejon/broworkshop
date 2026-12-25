@@ -3,10 +3,11 @@
 
 import { h, trackDrag } from '/lib/kit/dom.js';
 import { Camera, localPoint, sceneViewport } from '/lib/kit/viewport3d.js';
-import { ArmModel, CartModel, GridMap, pose, showBox, showGrid, studio } from '/lib/robot/index.js';
+import { ArmModel, CartModel, GridMap, pose, showBox, showGrid, showTable, studio, TABLE } from '/lib/robot/index.js';
 import { apply, invert, placeOf, unturn } from '/lib/robot/common.js';
 import { toScene } from '/lib/robot/show.js';
 import { standing } from './cell.js';
+import { colorOf } from './strips.js';
 
 const fromScene = ([x, y, z]) => [x, -z, y], RAD = Math.PI / 180;
 /** Where a ray enters a box { size, pose }: metres along it, or Infinity. */
@@ -26,8 +27,8 @@ export class Space {
     /** `hooks`: grasp(), hand(pose), shift(i, [x, y]), cart([x, y], heading?), settle(words), note(text), frame(dt). */
     constructor(canvas, box, hooks) {
         this.hooks = hooks; this.canvas = canvas;
-        this.vp = sceneViewport(canvas, { orbit: { target: [0.2, 0.25, 0], dist: 2.2, fov: 38, near: 0.02, far: 200 }, controls: { minDist: 0.3, maxDist: 60 } });
-        this.scene = this.vp.scene; this.arm = null; this.model = null; this.boxes = []; this.things = null; this.floor = null; this.clear = null; this.walls = null; this.open = null; this.T = null; this.holding = false;
+        this.vp = sceneViewport(canvas, { orbit: { target: [0.2, 0.25, 0], dist: 2.2, fov: 38, near: 0.05, far: 2000 }, controls: { minDist: 0.3, maxDist: 60 } });
+        this.scene = this.vp.scene; this.arm = null; this.arms = null; this.models = []; this.legs = null; this.model = null; this.boxes = []; this.things = null; this.floor = null; this.clear = null; this.walls = null; this.open = null; this.T = null; this.holding = false;
         this.ring = h('button.ring', { type: 'button', title: 'The hand: drag it, or move it with the arrow keys', 'aria-label': 'The hand; arrow keys move it, Page up and Page down lift and lower it' });
         box.append(this.ring);
         this.ring.addEventListener('mousedown', (e) => { if (e.button === 0) { e.preventDefault(); this.ring.focus(); this.takeHand(e); } });
@@ -40,20 +41,28 @@ export class Space {
 
     /** Puts up what a state has: models are made anew only for what is another one. */
     show(s) {
-        if (s.arm) {
+        const arms = s.arms || (s.arm ? [s.arm] : null);
+        if (arms) {
             if (this.floor) { this.floor = null; this.wipe(); }
-            if (this.arm !== s.arm) {
-                this.wipe(); this.arm = s.arm; this.model = new ArmModel(this.scene, s.arm); this.clear = studio(this.scene, { middle: [0, 0], size: 14, floor: '#6f7479', level: -0.06 });
-                this.frame([0.25, 0, 0.3 * Math.max(1, s.arm.span / 1.3)], 2.3 * Math.max(0.7, s.arm.span / 1.3), 0.45, 0.42);
+            if (!this.arms || this.arms[0] !== arms[0]) {
+                // Two arms have the colours of their lines; a ring for the hand has only one alone.
+                this.wipe(); this.arms = arms; this.arm = s.arm || null; this.models = arms.map((a, k) => new ArmModel(this.scene, a, s.arms ? { color: colorOf(k) } : {})); this.clear = studio(this.scene, { level: -TABLE });
+                const k = arms[0].span / 1.3;
+                if (s.arms) this.frame([0.5, 0, 0.25], 2.8, -1.25, 0.4); else this.frame([0.25, 0, 0.3 * Math.max(1, k)], 2.3 * Math.max(0.7, k), 0.45, 0.42);
             }
             const looks = s.things.map((t) => `${t.size} ${t.color}`).join('|');
-            if (looks !== this.looks) { for (const b of this.boxes) b.destroy(); this.boxes = s.things.map((t) => showBox(this.scene, t.size, t.color)); this.looks = looks; }
+            if (looks !== this.looks) {
+                for (const b of this.boxes) b.destroy();
+                if (this.legs) this.legs.destroy();
+                const table = s.things.find((t) => t.name === 'table');
+                this.boxes = s.things.map((t) => showBox(this.scene, t.size, t.color)); this.legs = table ? showTable(this.scene, table, { top: false }) : null; this.looks = looks;
+            }
             this.things = s.things;
         } else {
-            if (this.arm || this.floor !== s.floor) {
+            if (this.arms || this.floor !== s.floor) {
                 this.wipe(); this.floor = s.floor;
                 const w = s.floor.world, W = w.w * w.cell, H = w.h * w.cell, middle = [w.lo[0] + W / 2, w.lo[1] + H / 2];
-                this.clear = studio(this.scene, { middle, size: 1.3 * Math.max(W, H), floor: '#5b6066' });
+                this.clear = studio(this.scene, { middle, floor: '#70757a' });
                 // What is really there, low and dark; what the cart knows stands up from it.
                 this.true_ = showGrid(this.scene, GridMap.of({ cell: 0.05, lo: w.lo, size: [W, H] }, (p) => w.kind(p) !== 'open'), { height: 0.03, color: '#33383e' });
                 this.frame([...middle, 0], 1.25 * Math.max(W, H), -100 * RAD, 1.05);
@@ -65,15 +74,16 @@ export class Space {
     wipe() {
         if (this.clear) this.clear();
         if (this.model) this.model.destroy();
-        for (const b of this.boxes) b.destroy();
+        for (const b of [...this.boxes, ...this.models]) b.destroy();
+        if (this.legs) this.legs.destroy();
         this.drawMap(null);
         if (this.true_) this.true_.destroy();
-        Object.assign(this, { clear: null, model: null, boxes: [], arm: null, things: null, looks: '', wide: '', true_: null });
+        Object.assign(this, { clear: null, model: null, models: [], legs: null, boxes: [], arm: null, arms: null, T: null, things: null, looks: '', wide: '', true_: null });
     }
     /** The camera on a place of the robot's world. */
     frame(target, far, turnTo, up) { this.vp.reframe(toScene(target), far, { yaw: turnTo + Math.PI / 2, pitch: -up }); }
-    /** Stands the arm and its things: joints, and the poses of all things. */
-    poseArm(q, poses) { if (!this.arm) return; this.model.set(q); this.q = q; this.T = this.arm.fk(q); poses.forEach((T, i) => { if (this.boxes[i]) this.boxes[i].place(T); }); this.placeRing(); }
+    /** Stands the arm or arms and their things: joints, one arm's after the other's, and the poses of all things. */
+    poseArm(q, poses) { if (!this.arms) return; let from = 0; this.arms.forEach((a, k) => { this.models[k].set(q.slice(from, from + a.n)); from += a.n; }); this.q = q; this.T = this.arm ? this.arm.fk(q) : null; poses.forEach((T, i) => { if (this.boxes[i]) this.boxes[i].place(T); }); this.placeRing(); }
     poseCart(at) { if (this.floor && this.model) this.model.set(at); this.at = at; this.placeRing(); }
     /** The map a cart has, as walls and the floor it knows. */
     drawMap(map) {
@@ -119,7 +129,7 @@ export class Space {
     under(x, y) {
         const r = this.ray(x, y);
         if (!r) return null;
-        if (this.arm) { let best = null, least = Infinity; this.things.forEach((t, i) => { const d = enters(r.at, r.way, t.size, standing(t)); if (d < least) { least = d; best = t.loose ? i : null; } }); return best; }
+        if (this.arms) { let best = null, least = Infinity; this.things.forEach((t, i) => { const d = enters(r.at, r.way, t.size, standing(t)); if (d < least) { least = d; best = t.loose ? i : null; } }); return best; }
         const p = this.floor && this.on(x, y, [0, 0, 0.1], [0, 0, 1]);
         return p && this.at && Math.hypot(p[0] - this.at[0], p[1] - this.at[1]) < this.radius ? 'cart' : null;
     }

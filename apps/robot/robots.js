@@ -40,11 +40,12 @@ function puma() {
     return stand ? arm.with({ home: stand.q }) : arm;
 }
 
-/** The list one chooses from; the cart has no `make`. */
+/** The list one chooses from; the two arms (pair.js) and the cart have no `make`. */
 export const ROBOTS = {
     'six-axis arm': { make: () => sixAxis({ gripper: 0.12 }) },
     'SCARA arm': { make: scara },
     'PUMA 560': { make: puma },
+    'two arms': { pair: true },
     'cart': { cart: true },
 };
 

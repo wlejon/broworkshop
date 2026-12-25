@@ -5,6 +5,7 @@
 import { check, clickOn, done, eq, frames, near, press, setValue, shot, test, text, throws, typeInto, waitFor } from '/lib/kit/test.js';
 import { Room, sixAxis, toURDF } from '/lib/robot/index.js';
 import { inWay, onto, solidOf, spotOn, table } from '/app/cell.js';
+import { goalsOf } from '/app/pair.js';
 import { ROBOTS } from '/app/robots.js';
 import { understand } from '/app/words.js';
 import { jobsOf } from '/app/work.js';
@@ -25,7 +26,7 @@ await test('the arm stands there among a table, a pallet and three boxes', () =>
 });
 await test('every arm of the list stands free, reaches all boxes and the pile, and can come home', () => {
     for (const name of Object.keys(ROBOTS)) {
-        if (ROBOTS[name].cart) continue;
+        if (!ROBOTS[name].make) continue;
         robot.choose(name); const { arm, things } = desk.now, room = new Room(arm, things.map(solidOf));
         check(room.free(arm.home), `${name} at home`);
         for (const i of [2, 3, 4]) check(robot.can({ to: [things[i].at[0], things[i].at[1], 0.15], only: 'spin' }).stops !== 'the reach', `${name}: ${things[i].name}`);
@@ -89,6 +90,24 @@ await test('a box is dragged over the table', () => {
     eq(space.under(...((r) => [from[0] - r.left, from[1] - r.top])(document.querySelector('#space').getBoundingClientRect())), 4); drag(from, to); const n = thing('box 3'); near(n.at[0], b.at[0] + 0.12, 0.02); near(n.at[1], b.at[1] - 0.05, 0.02); eq(n.at[2], 0); clickOn('#undo');
 });
 await test('the SCARA arm stacks them as well', () => { setValue('#robots', 'SCARA arm'); eq(document.querySelectorAll('.joint').length, 4); check(/cm$/.test(text('.joint:nth-child(3) b')), 'a slide in centimetres'); const said = tell('stack the three boxes on the pallet'); check(desk.last.ok, said); near(Math.max(...desk.now.things.map((t) => t.at[2])), 0.2, 1e-9); desk.play(false, desk.take.duration / 2); frames(20); shot('scara-stacking'); });
+await test('two arms: sentences for both, and what only one arm does is refused', () => {
+    setValue('#robots', 'two arms'); frames(20); check(document.querySelector('.ring').hidden, 'no ring'); check(document.querySelector('#onearm').hidden && !document.querySelector('#twoarms').hidden, 'the side of two arms'); eq(document.querySelectorAll('.thing').length, 7); eq(document.querySelectorAll('.each').length, 2); shot('two-arms');
+    const of = (t) => understand(t, desk.now, robot.robots), all = [2, 3, 4, 5, 6, 7];
+    eq(of('stack the boxes in two piles'), { do: 'share', way: 'piles', piles: 2, things: all }); eq(of('stack boxes 1, 2 and 4 in one pile'), { do: 'share', way: 'piles', piles: 1, things: [2, 3, 5] }); eq(of('stack the six boxes on the pallet in 3 piles in 60 s'), { do: 'share', way: 'piles', piles: 3, things: all, within: 60 }); eq(of('put the boxes back'), { do: 'share', way: 'back', things: all }); eq(of('can they stack the boxes in one pile?').ask, true); eq(of('use the six-axis arm'), { do: 'robot', name: 'six-axis arm' });
+    throws(() => of('stack the boxes in five piles'), /one, two or three/); throws(() => of('go to 0.4, 0.2, 0.3'), /choose one arm/); throws(() => of('map this floor'), /choose one arm/); throws(() => goalsOf(desk.now.things, of('put the boxes back')), /there already/);
+});
+await test('two arms stack six boxes in two piles at one time, and both programmes are saved', () => {
+    const said = tell('stack the boxes in two piles', 400000), { take } = desk; check(desk.last.ok && take.kind === 'pair', said); eq(take.strips.map((s) => s.lines.length), [2, 2, 1]); check(take.strips.every((s) => !s.limit || s.values.every((v) => v.every((x) => x <= s.limit * 1.001))), 'within speed and torque'); check(take.strips[2].values[0].every((v) => v > 1.5), 'the arms keep apart'); eq([...new Set(take.carries.map((c) => c.arm))].sort(), [0, 1]);
+    const tops = desk.now.things.filter((t) => t.loose).map((t) => t.at[2]).sort((a, b) => a - b); [0.02, 0.02, 0.1, 0.1, 0.18, 0.18].forEach((z, i) => near(tops[i], z, 1e-9));
+    let last = take.poses(0); for (let k = 1; k <= 1500; k++) { const n = take.poses((take.duration * k) / 1500); n.forEach((T, i) => check(Math.hypot(T[9] - last[i][9], T[10] - last[i][10], T[11] - last[i][11]) < 0.1, `thing ${i} jumps`)); last = n; } desk.now.things.forEach((t, i) => near(last[i][11], t.at[2] + t.size[2] / 2, 1e-6));
+    const c = take.carries[1]; setValue('#along', (c.from + c.to) / 2); frames(20); eq(take.holds(take.t, c.arm), c.thing); check(/box/i.test(document.querySelectorAll('.each p')[c.arm].textContent), 'what each does'); shot('two-arms-stacking');
+    for (const ending of ['script', 'json', 'yaml']) {
+        const name = path.join(dir, `pair.${ending}`), files = robot.save(name), r = robot.readBack(name); eq(files.map((f) => path.basename(f)), [`pair-left.${ending}`, `pair-right.${ending}`]); check(files.every((f) => fs.existsSync(f)), 'both are written'); check(r.ok && r.both.every((b) => b.limits.ok && b.same.off < 1e-3), `${ending}: ${r.text}`); near(r.both[0].program.duration, r.both[1].program.duration, 1e-3); check(/begin together/.test(reply()), reply());
+        if (ending === 'script') check(files.every((f) => /while not get_standard_digital_in\(0\)/.test(fs.readFileSync(f, 'utf8'))), 'both wait for the signal');
+    }
+    eq(robot.program().length, 2); const s = robot.at(take.duration / 2); eq(s.q.map((q) => q.length), [6, 6]); eq(s.doing.length, 2); const rows = fs.readFileSync(robot.save(path.join(dir, 'pair.csv')), 'utf8').split('\n'); check(/^"time","the left arm, joint 1"/.test(rows[0]), rows[0]); check(/apart|nearer/.test(robot.ask('how near do they come?')), 'asked how near');
+    desk.play(false, take.duration); frames(20); shot('two-arms-stacked'); const back = tell('put the boxes back', 400000); check(desk.last.ok, back); check(desk.now.things.filter((t) => t.loose).every((t) => t.at[2] === 0), 'all lie as at first'); clickOn('#undo'); clickOn('#undo'); near(thing('box 5').at[2], 0, 1e-9); check(/allowed/.test(tell('stack the boxes in two piles in 5 s', 400000)), reply()); eq(desk.last.stops, 'the time'); near(thing('box 5').at[2], 0, 1e-9);
+});
 await test('a URDF is opened, moved, and written again', () => {
     const file = path.join(dir, 'arm.urdf'); fs.writeFileSync(file, toURDF(sixAxis({ gripper: 0.1, name: 'my arm' }))); robot.open(file); eq(desk.now.robot, 'my arm'); eq(document.querySelector('#robots').value, 'my arm'); eq(document.querySelectorAll('.joint').length, 6);
     tell('go to box 2'); check(desk.last.ok, desk.last.text); const out = path.join(dir, 'again.urdf'); robot.save(out); check(/<robot name="my arm">/.test(fs.readFileSync(out, 'utf8')), 'a URDF'); const csv = robot.save(path.join(dir, 'motion.csv')), rows = fs.readFileSync(csv, 'utf8').trim().split('\n'); check(/^"time","joint 1"/.test(rows[0]) && rows.length === desk.take.count + 1, rows[0]);

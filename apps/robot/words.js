@@ -6,6 +6,7 @@ import { COLORS, dropped, inWay, named, onto } from './cell.js';
 export const EXAMPLES = {
     arm: ['stack the three boxes on the pallet', 'put box 2 on box 1','put box 1 at 0.3, 0','go to 0.4, 0.2, 0.3', 'go to 0.4, 0.2, 0.3 with 3 kg in 1 s', 'go to box 2', 'down 5 cm', 'turn joint 1 to 40 degrees', 'go home', 'can it reach 0.9, 0.3, 0.4?'],
     things: ['a box at 0.3, 0', 'a wall of 0.02 by 0.2 by 0.3 m at 0.45, -0.02', 'the boxes weigh 4 kg', 'take box 3 away'],
+    pair: ['stack the boxes in two piles', 'put the boxes back', 'stack boxes 1, 2 and 4 in one pile', 'stack the boxes in three piles in 60 s', 'can they stack the boxes in one pile?'],
     cart: ['map this floor', 'go to the shower room', 'drive to 1.2, 4', 'go back', 'the cart is 60 cm wide', 'can it get to the bunk room?'],
     ask: ['what stops it?', 'how much can it carry?', 'how far does it reach?', 'where is the hand?', 'what is nearest?'],
 };
@@ -54,6 +55,15 @@ const ARM = [
     [`(?:go|move|reach|come|get)(?: the hand)? (?:to|over|above) (.+)`, ([, what], s) => ({ do: 'go', over: thingOf(s.things, what) })],
     [`(?:turn|move|set) (?:the )?(joint .+?|\\S+) (to|by) ${N} ?(?:degrees|°|deg)`, ([, name, how, n], s) => ({ do: 'joints', joint: jointOf(s.arm, name.replace(/^joint /i, '')), [how.toLowerCase()]: Number(n) * RAD })],
 ];
+// What two arms are told, for pair.js.
+const PAIR = [
+    [`(?:put|carry|bring|take|move) (.+?) back(?: to where .+)?`, ([, what], s) => ({ do: 'share', way: 'back', things: thingsOf(s.things, what) })],
+    [`(?:stack|pile|share|put|place|carry)(?: up| out)? (.+?)((?: (?:in|into|on|onto|as) (?:(?:a|[a-z]+|\\d+) (?:piles?|stacks?)|(?:the )?pallet))*)`, ([, what, how], s) => {
+        const m = / (\w+) (?:pile|stack)/i.exec(how), piles = !m ? 2 : /^an?$/i.test(m[1]) ? 1 : /^\d+$/.test(m[1]) ? Number(m[1]) : WORDS.indexOf(m[1].toLowerCase());
+        if (!(piles >= 1 && piles <= 3)) throw error('The pallet has room for one, two or three piles');
+        return { do: 'share', way: 'piles', piles, things: thingsOf(s.things, what) };
+    }],
+];
 // What a cart is told.
 const CART = [
     [`(?:map|explore|scan|look at|look round)(?: (?!.*\\b(?:with)?in (?:under |less than )?\\d).*)?`, () => ({ do: 'map' })],
@@ -86,11 +96,12 @@ const THINGS = [
     })],
 ];
 const WIDER = [[`(?:the |make the )?cart (?:is )?${N}${UNIT} wide`, ([, n, u], s) => change(() => { const r = metres(n, u) / 2; if (!(r >= 0.08 && r <= 1)) throw error('The cart is 16 cm to 2 m wide'); return { cart: { ...s.cart, radius: r, track: 1.5 * r }, said: `the cart is ${Math.round(200 * r)} cm wide` }; })]];
-const compiled = (list) => list.map(([form, act]) => [new RegExp(`^${form}$`, 'i'), act]), FORMS = { arm: compiled([...THINGS, ...ARM]), cart: compiled([...WIDER, ...CART]) };
-const other = { arm: compiled(CART), cart: compiled([...THINGS, ...ARM]) };
+const compiled = (list) => list.map(([form, act]) => [new RegExp(`^${form}$`, 'i'), act]), FORMS = { arm: compiled([...THINGS, ...ARM]), pair: compiled([...THINGS, ...PAIR]), cart: compiled([...WIDER, ...CART]) };
+const other = { arm: compiled(CART), pair: compiled([...ARM, ...CART]), cart: compiled([...THINGS, ...ARM]) };
+const NOT = { arm: 'An arm stands where it is; choose the cart for that', pair: 'The two arms stack boxes in piles and put them back; choose one arm for its hand and joints, or the cart to drive', cart: 'The cart has no hand; choose an arm for that' };
 
 /**
- * What a sentence asks for: { do: 'carry' | 'go' | 'joints' | 'map' | 'drive', ... } for work.js (`ask` where it is only asked whether it can), { do: 'change', act },
+ * What a sentence asks for: { do: 'carry' | 'go' | 'joints' | 'map' | 'drive', ... } for work.js, { do: 'share', ... } for pair.js (`ask` where it is only asked whether it can), { do: 'change', act },
  * { do: 'robot', name }, { do: 'undo' | 'redo' | 'play' | 'stop' } or { do: 'ask' }. `state` is what is there now, `robots` the names of the list.
  */
 export function understand(sentence, state, robots = []) {
@@ -103,14 +114,14 @@ export function understand(sentence, state, robots = []) {
     if (/^(?:stop|halt|wait|pause)$/i.test(bare)) return { do: 'stop' };
     const pick = /^(?:use|choose|show|take|give me) (?:the |a )?(.+)$/i.exec(bare), name = pick && robots.find((r) => r.toLowerCase() === pick[1].toLowerCase() || r.toLowerCase().replace(/ arm$/, '') === pick[1].toLowerCase().replace(/ arm$/, ''));
     if (name) return { do: 'robot', name };
-    const can = /^(?:can|could) (?:it|you|the (?:arm|robot|cart|hand)) (.+)$/i.exec(bare);
+    const can = /^(?:can|could) (?:it|you|they|the (?:arms?|robot|cart|hand)) (.+)$/i.exec(bare);
     if (can) bare = can[1]; else if (asked || /^(?:how|what|which|where|is|does|why|describe)\b/i.test(bare)) return { do: 'ask' };
 
     // What may stand at the end of any task.
     const more = {}, tail = (form, put) => { const m = form.exec(bare); if (m) { bare = bare.slice(0, m.index).trim().replace(/,$/, ''); put(m); } return !!m; };
     const whole = bare;
     for (let k = 0; k < 3; k++) if (!(tail(/,? (?:with)?in (?:under |less than )?(\d+(?:\.\d+)?) ?(?:s|sec|seconds?)$/i, (m) => { more.within = Number(m[1]); }) || tail(/ (?:with|holding|carrying) (\d+(?:\.\d+)?) ?kg$/i, (m) => { more.hold = Number(m[1]); }) || tail(/ (?:in a )?straight(?: line)?$/i, () => { more.straight = true; }))) break;
-    const kind = state.arm ? 'arm' : 'cart', tried = [];
+    const kind = state.arms ? 'pair' : state.arm ? 'arm' : 'cart', tried = [];
     for (const text of bare === whole ? [bare] : [whole, bare]) for (const [form, act] of FORMS[kind]) {
         const m = form.exec(text);
         if (!m) continue;
@@ -119,7 +130,7 @@ export function understand(sentence, state, robots = []) {
     }
     if (tried.length) throw tried[0];
     if (can && /\b(?:carry|lift|hold|reach)\b/i.test(bare)) return { do: 'ask' };
-    if (other[kind].some(([form]) => form.test(bare)) && !/^(?:go|move|get|come)\b/i.test(bare)) throw error(kind === 'arm' ? 'An arm stands where it is; choose the cart for that' : 'The cart has no hand; choose an arm for that');
-    throw error(`Not understood. What can be said: ${quote(state.arm ? [...EXAMPLES.arm.slice(0, 5), ...EXAMPLES.things.slice(0, 2)] : EXAMPLES.cart)}`);
+    if (other[kind].some(([form]) => form.test(bare)) && (kind === 'pair' || !/^(?:go|move|get|come)\b/i.test(bare))) throw error(NOT[kind]);
+    throw error(`Not understood. What can be said: ${quote(kind === 'pair' ? [...EXAMPLES.pair, ...EXAMPLES.things.slice(2)] : state.arm ? [...EXAMPLES.arm.slice(0, 5), ...EXAMPLES.things.slice(0, 2)] : EXAMPLES.cart)}`);
 }
 export { listed };

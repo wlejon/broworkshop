@@ -2,7 +2,7 @@
 
 Arms and carts of `lib/robot`, moved by hand or told a task in words. Run it with `bro apps/robot`.
 
-**The robot** is chosen in the list: a six-axis arm, a SCARA arm, the PUMA 560, or a cart with a range finder. *Open* takes an
+**The robot** is chosen in the list: a six-axis arm, a SCARA arm, the PUMA 560, two arms at one table, or a cart with a range finder. *Open* takes an
 arm from a URDF (its meshes are not read), or a house saved by `apps/house` as a floor for the cart. An arm stands on a table with
 a pallet and three boxes. The six-axis and the SCARA arm's numbers are plausible ones, not a maker's.
 
@@ -12,6 +12,10 @@ a pallet and three boxes. The six-axis and the SCARA arm's numbers are plausible
 `map this floor`, `go to the bunk room`, `drive to 1.2, 4`, `go back`, `the cart is 60 cm wide`. `can it reach 0.9, 0.3, 0.4?`
 shows it and changes nothing. Questions: `what stops it?`, `how much can it carry?`, `where is the hand?`. These are fixed forms
 (`words.js`); what fits none is refused, with examples. Places are metres from the arm's foot: x forward, y to the left, z up.
+
+**Two arms** face each other over a pallet and six boxes, share out the boxes and work at the same time: `stack the boxes in two piles` (one to
+three), `stack boxes 1, 2 and 4 in one pile`, `put the boxes back`. Both begin and end at home; an arm waits there while the other is in its way.
+The strips show each arm's fastest and hardest pressed joint, and how far the arms are apart. They have no sliders and no ring; boxes can be dragged.
 
 **By hand.** The ring at the tip drags the hand, which keeps its turn where it can; the arrow keys, Page up and Page down move it by
 1 cm (Shift: 5). The sliders turn the joints. Both stop before anything touches, and the line at the bottom says what was in the way.
@@ -33,7 +37,9 @@ not kept. A map that only ran out of time is kept as far as it goes.
 a URScript (.script, six turning joints), or the goals of ROS 2's `FollowJointTrajectory` and `GripperCommand` (.json, .yaml). It is read
 back at once and held against the motion and the joints' limits; what comes of that stands in the log. A motion that something stops is
 not written. None of it has run on a real robot: the hand's output, its widths and the names of the actions are to be set to yours, and
-the joints are those of the arm shown. Undo and Redo go through every change.
+the joints are those of the arm shown. Of two arms each gets a programme: `pair.script` gives `pair-left.script` and `pair-right.script`, replacing
+files of those names. The two have to begin at one moment and may drift apart by half a second at most, which nothing in them checks: the URScripts wait at
+their beginning for digital input 0, the ROS 2 goals are to be sent together. Undo and Redo go through every change.
 
 An agent drives it through `robot`:
 
@@ -51,4 +57,6 @@ robot.choose('cart');  robot.floor('bungalow');  robot.open('arm.urdf');  robot.
 `robot.state`, `robot.take`, `robot.things()`, `robot.ask(question)` and `robot.describe()` say how it stands; `robot.things(list)` sets
 what is there, as data (`cell.js`).
 
-Tasks are worked out in a Worker (`worker.js`, `work.js`); `take.js` plays them. `bash scripts/validate.sh apps/robot` runs the tests.
+With two arms `robot.program()` gives a list of two, `robot.save('pair.json')` both paths, and `robot.readBack('pair.json')` reads both.
+
+Tasks are worked out in a Worker (`worker.js`, `work.js`, for two arms `pair.js`); `take.js` plays them. `bash scripts/validate.sh apps/robot` runs the tests.

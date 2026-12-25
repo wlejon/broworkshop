@@ -7,6 +7,7 @@ import { Program, readProgram, toURDF } from '/lib/robot/index.js';
 import { placeOf, say as number, sayPlace } from '/lib/robot/common.js';
 import { standing } from './cell.js';
 import { Desk, FLOORS } from './desk.js';
+import { LATE, SIDES } from './pair.js';
 import { ROBOTS } from './robots.js';
 import { Space } from './space.js';
 import { colorOf, Strips } from './strips.js';
@@ -15,7 +16,7 @@ import { mapFrom, sayJoint } from './work.js';
 import { agentOf } from './agent.js';
 
 const app = boot({ title: 'Robot' }), fs = require('fs');
-const el = ids('robots', 'open', 'undo', 'redo', 'save', 'say', 'words', 'log', 'box', 'space', 'under', 'play', 'along', 'clock', 'rate', 'verdict', 'strips', 'armside', 'joints', 'hand', 'near', 'things', 'cartside', 'cart', 'rooms', 'point');
+const el = ids('robots', 'open', 'undo', 'redo', 'save', 'say', 'words', 'log', 'box', 'space', 'under', 'play', 'along', 'clock', 'rate', 'verdict', 'strips', 'armside', 'onearm', 'twoarms', 'both', 'joints', 'hand', 'near', 'things', 'cartside', 'cart', 'rooms', 'point');
 const upper = (t) => t[0].toUpperCase() + t.slice(1), note = (text) => { el.point.textContent = text; };
 /** Which map is drawn, as it was at which time of the motion, and when. */
 let drawn = { map: undefined, t: -1, when: 0 };
@@ -54,7 +55,7 @@ function hints(kind) {
     if (hints.kind === kind) return;
     if (hints.box) hints.box.remove();
     hints.kind = kind; hints.box = h('div.examples'); line('hint', 'For example:', hints.box);
-    for (const t of kind === 'cart' ? EXAMPLES.cart.slice(0, 3) : [EXAMPLES.arm[0], EXAMPLES.arm[3], EXAMPLES.arm[4], EXAMPLES.ask[1]]) hints.box.append(h('button.try', { type: 'button', onclick: () => speak(t) }, t));
+    for (const t of kind === 'cart' ? EXAMPLES.cart.slice(0, 3) : kind === 'pair' ? EXAMPLES.pair.slice(0, 3) : [EXAMPLES.arm[0], EXAMPLES.arm[3], EXAMPLES.arm[4], EXAMPLES.ask[1]]) hints.box.append(h('button.try', { type: 'button', onclick: () => speak(t) }, t));
     el.log.append(hints.box);
 }
 
@@ -68,7 +69,10 @@ function pose() {
     const s = desk.now, { take } = desk;
     if (!s) return;
     space.show(s);
-    if (s.arm) { drawn.map = undefined; const q = take ? take.joints() : s.q; space.poseArm(q, take ? take.poses() : s.things.map(standing)); if (take) values(q); told(s, q); } else {
+    if (s.arm || s.arms) {
+        drawn.map = undefined; const q = take ? take.joints() : s.q; space.poseArm(q, take ? take.poses() : s.things.map(standing));
+        if (s.arms) Array.from(el.both.querySelectorAll('p')).forEach((p, k) => { p.textContent = upper((take && !take.ended && take.mark(take.t, k)) || 'at home'); }); else { if (take) values(q); told(s, q); }
+    } else {
         space.poseCart(take ? take.place() : s.at);
         const map = take ? take.whole : gridOf(s.map);
         // A map that grows is drawn again only twice a second of the clock.
@@ -77,7 +81,7 @@ function pose() {
         const at = take ? take.place() : s.at;
         el.cart.textContent = `${number(200 * s.cart.radius)} cm wide, at ${sayPlace(at.slice(0, 2))}. ${s.map ? 'It has a map.' : 'It knows nothing of the floor yet.'}`;
     }
-    if (take) { el.along.value = String(take.t); el.play.textContent = take.playing ? 'Stop' : 'Play'; el.clock.textContent = `${take.t.toFixed(take.duration > 90 ? 0 : 1)} of ${take.duration.toFixed(take.duration > 90 ? 0 : 1)} s`; note(take.mark()); strips.draw(); }
+    if (take) { el.along.value = String(take.t); el.play.textContent = take.playing ? 'Stop' : 'Play'; el.clock.textContent = `${take.t.toFixed(take.duration > 90 ? 0 : 1)} of ${take.duration.toFixed(take.duration > 90 ? 0 : 1)} s`; note(s.arms ? '' : take.mark()); strips.draw(); }
 }
 /** The cart while it maps, as the Worker tells of it. */
 function watching() {
@@ -112,10 +116,11 @@ function buttons() { el.undo.disabled = !desk.canUndo; el.redo.disabled = !desk.
 function side() {
     const s = desk.now;
     if (!Array.from(el.robots.children).some((o) => o.value === s.robot)) el.robots.append(h('option', { value: s.robot }, s.robot));
-    el.robots.value = s.robot; el.armside.hidden = !s.arm; el.cartside.hidden = !!s.arm;
-    el.words.placeholder = `Tell the ${s.arm ? 'arm' : 'cart'} what to do`; hints(s.arm ? 'arm' : 'cart');
-    if (!s.arm) { clear(el.rooms); for (const r of s.floor.rooms) el.rooms.append(h('button.room', { type: 'button', title: s.map ? '' : 'It has to map the floor first', disabled: !s.map, onclick: () => speak(`go to the ${r.name.toLowerCase()}`) }, `Go to the ${r.name.toLowerCase()}`)); return; }
-    if (side.arm !== s.arm) {
+    el.robots.value = s.robot; el.armside.hidden = !s.things; el.cartside.hidden = !!s.things; el.onearm.hidden = !s.arm; el.twoarms.hidden = !s.arms;
+    el.words.placeholder = `Tell the ${s.arms ? 'arms' : s.arm ? 'arm' : 'cart'} what to do`; hints(s.arms ? 'pair' : s.arm ? 'arm' : 'cart');
+    if (s.arms) { clear(el.both); s.arms.forEach((a, k) => el.both.append(h('div.each', null, h('i', { style: { background: colorOf(k) } }), h('span', null, upper(a.name)), h('p')))); }
+    if (!s.things) { clear(el.rooms); for (const r of s.floor.rooms) el.rooms.append(h('button.room', { type: 'button', title: s.map ? '' : 'It has to map the floor first', disabled: !s.map, onclick: () => speak(`go to the ${r.name.toLowerCase()}`) }, `Go to the ${r.name.toLowerCase()}`)); return; }
+    if (s.arm && side.arm !== s.arm) {
         side.arm = s.arm; clear(el.joints);
         s.arm.joints.forEach((j, i) => {
             const turns = j.type === 'revolute', k = turns ? Math.PI / 180 : 0.01, lo = j.low === -Infinity ? -360 : j.low / k, hi = j.high === Infinity ? 360 : j.high / k;
@@ -168,24 +173,40 @@ function load(path) {
 function programme() {
     const { take } = desk;
     if (!take) throw new Error('There is no motion to save; tell it to do something');
-    if (take.kind !== 'arm') throw new Error('Only an arm\'s motion is written as a programme');
-    if (!take.program) throw new Error(`That motion is not written as a programme: it is stopped by ${take.stops}`);
-    return new Program(take.program);
+    if (take.kind === 'cart') throw new Error('Only an arm\'s motion is written as a programme');
+    if (!take.program && !take.programs) throw new Error(`That motion is not written as a programme: it is stopped by ${take.stops}`);
+    return take.programs ? take.programs.map((p) => new Program(p)) : new Program(take.program);
 }
+/** The names under which what belongs to each of two arms is saved: motion.json gives motion-left.json and motion-right.json. */
+const sided = (path) => SIDES.map((side) => path.replace(/(\.\w+)$/, `-${side}$1`));
 /** A programme that was written, read again: whether it keeps the joints' limits and is the motion that is shown. */
 function readBack(path) {
-    const p = readProgram(fs.readFileSync(path, 'utf8')), { take } = desk, limits = p.check(), same = take && take.kind === 'arm' ? p.compare({ duration: take.duration, at: (t) => ({ q: take.joints(t) }) }) : null;
+    if (!desk.take || desk.take.kind !== 'pair') return readOne(path, 0);
+    const both = sided(path).map(readOne);
+    return { ok: both.every((r) => r.ok), both, text: both.map((r, k) => `${upper(desk.take.arms[k].name)}: ${r.text}`).join(' ') };
+}
+function readOne(path, k) {
+    const p = readProgram(fs.readFileSync(path, 'utf8')), { take } = desk, limits = p.check(), same = take && take.kind !== 'cart' ? p.compare({ duration: take.duration, at: (t) => ({ q: take.jointsOf(k, t) }) }) : null;
     return { ok: limits.ok && (!same || same.ok), program: p, limits, same, text: [p.text, limits.text, same ? same.text : 'No motion is shown to hold it against.'].join(' ') };
 }
-/** Writes the motion that is shown (.csv, or as a programme: .script, .json, .yaml), the arm (.urdf) or what is seen (.png). */
+/** Writes the motion that is shown (.csv, or as a programme: .script, .json, .yaml), the arm (.urdf) or what is seen (.png). Gives the path, or both of what is written for each of two arms. */
 function store(path) {
     const ending = path.split('.').pop().toLowerCase(), s = desk.now;
     if (/^(?:script|json|ya?ml)$/.test(ending)) {
-        const p = programme();
-        fs.writeFileSync(path, ending === 'script' ? p.urscript() : p.ros(ending === 'json' ? 'json' : 'yaml'));
+        const p = programme(), form = ending === 'json' ? 'json' : 'yaml';
+        if (Array.isArray(p)) {
+            const files = sided(path);
+            // Each arm has a controller of its own, and both begin on one signal.
+            p.forEach((one, k) => fs.writeFileSync(files[k], ending === 'script' ? one.urscript({ start: 0 }) : one.ros(form, { arm: `/${SIDES[k]}/joint_trajectory_controller/follow_joint_trajectory`, hand: `/${SIDES[k]}/gripper_controller/gripper_cmd` })));
+            const r = readBack(path);
+            line(r.ok ? 'reply' : 'bad', `Written to ${files.join(' and ')} and read back. ${r.text} The arms keep apart only if both begin together, up to ${number(LATE)} s off all the way: ${ending === 'script' ? 'each goes to its beginning and waits there for digital input 0, which both have to get at one moment' : 'send the first goal of both at one moment, and each next one as soon as the last is done'}.`);
+            app.status.ok(`Saved ${files.join(' and ')}`);
+            return files;
+        }
+        fs.writeFileSync(path, ending === 'script' ? p.urscript() : p.ros(form));
         const r = readBack(path);
         line(r.ok ? 'reply' : 'bad', `Written to ${path} and read back. ${r.text}`);
-    } else if (ending === 'csv') { if (!desk.take) throw new Error('There is no motion to save; tell it to do something'); fs.writeFileSync(path, desk.take.csv()); } else if (ending === 'urdf') { if (!s.arm) throw new Error('A cart has no URDF here; only arms are written'); fs.writeFileSync(path, toURDF(s.arm)); } else if (ending === 'png') picture(path); else throw new Error('What can be saved: the motion as .csv, as a URScript (.script) or for ROS 2 (.json, .yaml), the arm as .urdf, what is seen as .png');
+    } else if (ending === 'urdf' && s.arms) { const files = sided(path); s.arms.forEach((a, k) => fs.writeFileSync(files[k], toURDF(a))); app.status.ok(`Saved ${files.join(' and ')}`); return files; } else if (ending === 'csv') { if (!desk.take) throw new Error('There is no motion to save; tell it to do something'); fs.writeFileSync(path, desk.take.csv()); } else if (ending === 'urdf') { if (!s.arm) throw new Error('A cart has no URDF here; only arms are written'); fs.writeFileSync(path, toURDF(s.arm)); } else if (ending === 'png') picture(path); else throw new Error('What can be saved: the motion as .csv, as a URScript (.script) or for ROS 2 (.json, .yaml), the arm as .urdf, what is seen as .png');
     app.status.ok(`Saved ${path}`);
     return path;
 }

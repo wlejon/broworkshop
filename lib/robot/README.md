@@ -70,7 +70,10 @@ readProgram(text).compare(p).text;  p.check().text;
 The points carry place, speed and acceleration, and stand close enough that also between them no joint passes its speed, its acceleration
 (by more than 1 %) or its range. The URScript works that out in the controller's own time steps and follows it with `servoj`; for ROS 2 each step is
 one goal for `FollowJointTrajectory` or `GripperCommand`. `readProgram` reads what was written here, not other scripts. None of it was
-tried on a real controller.
+tried on a real controller. A step `{ wait, q }` holds the arm still, and `urscript({ start: 0 })` waits at its beginning for a digital input.
+
+For two arms `share(...).steps` has the steps of each, their waiting included. The arms keep apart only while the two programmes run in time with
+each other; `share(..., { late: 0.5 })` plans so that either may be up to half a second behind.
 
 ## Carts
 
@@ -92,7 +95,8 @@ could carry on that motion). A search for a way that gives up is told as that, n
 
 ## Shown
 
-`show.js` puts them into a `bro.scene`: `ArmModel(scene, arm).set(q)`, `CartModel`, `showBox`, `showGrid`, `studio`, `cameraOn`.
+`show.js` puts them into a `bro.scene`: `ArmModel(scene, arm).set(q)`, `CartModel`, `showBox`, `showGrid`, `showTable`, `cameraOn`,
+and `studio`: daylight and an even floor out to the horizon, `TABLE` metres under a table's top.
 
 `examples/stacker.js` stacks boxes with a six-axis arm; `examples/pair.js` has two of them build two piles; `examples/mapper.js` sets a cart down in lib/building's cabin, whose rooms
 it maps. `examples/make.js` prints what both say and writes their pictures. Tests: `tests/`.
