@@ -5,7 +5,7 @@
 
 import { Mesh } from '/app/net/mesh.js';
 
-const WHERE = 48000 + Math.floor(Math.random() * 1500) * 8;   // away from an app that runs here
+export const WHERE = 48000 + Math.floor(Math.random() * 1500) * 8;   // away from an app that runs here
 
 export function until(ready, what, seconds = 40) {
     const end = Date.now() + seconds * 1000;
