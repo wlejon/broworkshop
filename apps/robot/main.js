@@ -22,9 +22,9 @@ import { mapFrom } from './work.js';
 import { agentOf } from './agent.js';
 
 const app = boot({ title: 'Robot' }), fs = require('fs');
-const el = ids('file', 'title', 'robots', 'undo', 'redo', 'words', 'export', 'tasks', 'sides', 'box', 'space', 'note', 'answer', 'working', 'doing', 'giveup', 'under', 'play', 'along', 'clock', 'rate', 'verdict', 'strips', 'armside', 'onearm', 'turning', 'twoarms', 'both', 'joints', 'hand', 'facts', 'add', 'things', 'cartside', 'width', 'unmapped', 'rooms', 'point');
+const el = ids('file', 'title', 'robots', 'undo', 'redo', 'words', 'export', 'tasks', 'sides', 'box', 'space', 'note', 'answer', 'working', 'doing', 'giveup', 'under', 'graphs', 'play', 'along', 'clock', 'rate', 'verdict', 'strips', 'armside', 'onearm', 'turning', 'twoarms', 'both', 'joints', 'hand', 'facts', 'add', 'things', 'cartside', 'width', 'unmapped', 'rooms', 'point');
 /** What was open, for the next time, and the files; each scene's own file by its number. */
-const prefs = prefStore('robot.v1', { open: '', file: '' }), recent = recentFiles('robot'), docs = new Map(), filed = () => docs.get(desk.now?.doc) || { file: null, saved: '' };
+const prefs = prefStore('robot.v1', { open: '', file: '', graphs: false }), recent = recentFiles('robot'), docs = new Map(), filed = () => docs.get(desk.now?.doc) || { file: null, saved: '' };
 const upper = (t) => t[0].toUpperCase() + t.slice(1), note = (text) => { el.point.textContent = text; };
 /** Which map is drawn, as it was at which time of the motion, and when. */
 let drawn = { map: undefined, t: -1, when: 0 };
@@ -118,6 +118,11 @@ function motion() {
 const short = (text) => (text.replace(/^No, [^.]+ cannot do it\. /, '').match(/.+?[.!](?= |$)/g) || [text]).slice(0, 1).join('');
 function buttons() { el.undo.disabled = !desk.canUndo; el.redo.disabled = !desk.canRedo; el.undo.title = `Undo${desk.canUndo ? `: ${desk.now.said}` : ''} (Ctrl+Z)`; motion(); }
 
+/** The strips are for those who ask for them: the robot has the room. */
+function graphs(on) { el.under.classList.toggle('graphs', on); el.strips.hidden = !on; el.graphs.setAttribute('aria-pressed', String(on)); }
+graphs(prefs.data.graphs);
+el.graphs.addEventListener('click', () => { prefs.set({ graphs: !prefs.data.graphs }); graphs(prefs.data.graphs); });
+
 let keeping = 0;
 function remember() { prefs.set({ open: written(desk.now), file: filed().file || '' }); }
 function title() { const { file, saved } = filed(); el.title.textContent = `${file ? file.split(/[\\/]/).pop().replace(/\.robot$/i, '') : 'New scene'}${file && written(desk.now) !== saved ? ' •' : ''}`; }
@@ -197,7 +202,7 @@ function store(path) {
         }
         fs.writeFileSync(path, ending === 'script' ? p.urscript() : p.ros(form));
         const r = readBack(path);
-        tellNote(r.ok ? 'Read back, it is the motion that is shown, within the limits of the joints. It has not run on a real robot: set the hand and the names to yours first.' : `Written to ${path} and read back. ${r.text}`, !r.ok);
+        tellNote(r.ok ? 'Not tried on a real robot yet: set the hand and the names in it to yours first.' : `Written to ${path} and read back. ${r.text}`, !r.ok);
     } else if (ending === 'urdf' && s.arms) { const files = sided(path); s.arms.forEach((a, k) => fs.writeFileSync(files[k], toURDF(a))); app.status.ok(`Saved ${files.join(' and ')}`); return files; } else if (ending === 'csv') { if (!desk.take) throw new Error('There is no motion to save; tell it to do something'); fs.writeFileSync(path, desk.take.csv()); } else if (ending === 'urdf') { if (!s.arm) throw new Error('A cart has no URDF here; only arms are written'); fs.writeFileSync(path, toURDF(s.arm)); } else if (ending === 'png') picture(path); else throw new Error('What can be saved: the motion as .csv, as a URScript (.script) or for ROS 2 (.json, .yaml), the arm as .urdf, what is seen as .png');
     app.status.ok(`Saved ${path}`);
     return path;

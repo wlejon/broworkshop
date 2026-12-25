@@ -4,8 +4,8 @@
 import { COLORS, dropped, inWay, named, onto } from './cell.js';
 
 export const EXAMPLES = {
-    arm: ['stack the three boxes on the pallet', 'put box 2 on box 1','put box 1 at 0.3, 0','go to 0.4, 0.2, 0.3', 'go to 0.4, 0.2, 0.3 with 3 kg in 1 s', 'go to box 2', 'down 5 cm', 'turn joint 1 to 40 degrees', 'go home', 'can it reach 0.9, 0.3, 0.4?'],
-    things: ['a box at 0.3, 0', 'a wall of 0.02 by 0.2 by 0.3 m at 0.45, -0.02', 'the boxes weigh 4 kg', 'take box 3 away'],
+    arm: ['stack the three boxes on the pallet', 'put box 2 on box 1','put box 1 at 30, 0 cm', 'go to 40, 20, 30 cm', 'go to 40, 20, 30 cm with 3 kg in 1 s', 'go to box 2', 'down 5 cm', 'turn joint 1 to 40 degrees', 'go home', 'can it reach 90, 30, 40 cm?'],
+    things: ['a box at 30, 0 cm', 'a wall of 2 by 20 by 30 cm at 45, -2 cm', 'the boxes weigh 4 kg', 'take box 3 away'],
     pair: ['stack the boxes in two piles', 'put the boxes back', 'stack boxes 1, 2 and 4 in one pile', 'stack the boxes in three piles in 60 s', 'can they stack the boxes in one pile?'],
     cart: ['map this floor', 'go to the shower room', 'drive to 1.2, 4', 'go back', 'the cart is 60 cm wide', 'can it get to the bunk room?'],
     ask: ['what stops it?', 'how much can it carry?', 'how far does it reach?', 'where is the hand?', 'what is nearest?'],
@@ -13,6 +13,8 @@ export const EXAMPLES = {
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const N = String.raw`(-?\d+(?:\.\d+)?)`, UNIT = String.raw`(?: ?(mm|cm|m|metres?|meters?))?`, XY = `${N}[ ,]+${N}${UNIT}`, XYZ = `${N}[ ,]+${N}[ ,]+${N}${UNIT}`;
 const metres = (n, unit = 'm') => Number(n) * (/^mm/.test(unit) ? 0.001 : /^cm/.test(unit) ? 0.01 : 1), RAD = Math.PI / 180;
+// A place about an arm: no table is 5 m long, so what is that large without a unit is centimetres, as in the fields.
+const place = (list, unit) => list.map((n) => metres(n, unit || (list.some((v) => Math.abs(v) >= 5) ? 'cm' : 'm')));
 const listed = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] || '');
 const plain = (t) => t.trim().toLowerCase().replace(/^(?:the|a|an|my) /, ''), error = (text) => new Error(text), quote = (l) => l.map((e) => `"${e}"`).join(', ');
 
@@ -26,7 +28,7 @@ export function thingOf(things, words) {
 /** Those that are meant by "the three boxes", "boxes 1 and 3", "everything", "box 2": numbers of loose things. */
 export function thingsOf(things, words) {
     const w = plain(words).replace(/^all (?:of )?(?:the )?/, ''), loose = things.flatMap((t, i) => (t.loose ? [i] : [])), m = /^(?:(\d+|[a-z]+) )?(?:boxes|things)$/.exec(w);
-    if (!loose.length) throw error('There is nothing here that it could take. Say: a box at 0.3, 0');
+    if (!loose.length) throw error('There is nothing here that it could take. Say: a box at 30, 0 cm');
     if (/^(?:all|everything|them|them all)$/.test(w)) return loose;
     if (m) {
         const n = m[1] === undefined ? loose.length : /^\d+$/.test(m[1]) ? Number(m[1]) : WORDS.indexOf(m[1]);
@@ -47,9 +49,9 @@ const ARM = [
     [`(?:go |move |drive |back )*home`, () => ({ do: 'joints', home: true })],
     [`(?:stack|pile)(?: up)? (.+?) (?:on|onto|upon) (?:top of )?(.+)`, ([, what, on], s) => ({ do: 'carry', way: 'stack', things: thingsOf(s.things, what), on: thingOf(s.things, on) })],
     [`(?:stack|pile)(?: up)? (.+)`, ([, what], s) => ({ do: 'carry', way: 'stack', things: thingsOf(s.things, what), on: thingOf(s.things, 'pallet') })],
-    [`(?:put|place|set|lay|move|bring|take) (.+?) (?:to|at|on) ${XY}`, ([, what, x, y, u], s) => { const things = thingsOf(s.things, what); if (things.length > 1) throw error('Only one thing can stand at one place; say which'); return { do: 'carry', way: 'at', things, at: [metres(x, u), metres(y, u)] }; }],
+    [`(?:put|place|set|lay|move|bring|take) (.+?) (?:to|at|on) ${XY}`, ([, what, x, y, u], s) => { const things = thingsOf(s.things, what); if (things.length > 1) throw error('Only one thing can stand at one place; say which'); return { do: 'carry', way: 'at', things, at: place([x, y], u) }; }],
     [`(?:put|place|set|lay|move|bring|take) (.+?) (?:to|on|onto|upon) (?:top of )?((?!-?\\d).+)`, ([, what, on], s) => ({ do: 'carry', way: 'put', things: thingsOf(s.things, what), on: thingOf(s.things, on) })],
-    [`(?:go|move|reach|come|get)(?: the hand)?(?: to| over)? ${XYZ}`, ([, x, y, z, u]) => ({ do: 'go', to: [x, y, z].map((v) => metres(v, u)) })],
+    [`(?:go|move|reach|come|get)(?: the hand)?(?: to| over)? ${XYZ}`, ([, x, y, z, u]) => ({ do: 'go', to: place([x, y, z], u) })],
     [`(?:go|move|come)(?: the hand)? ${N}${UNIT} ${WAYS}`, ([, n, u, way]) => by(n, u, way)],
     [`(?:go |move |come )?(?:the hand )?${WAYS}(?: by)? ${N}${UNIT}`, ([, way, n, u]) => by(n, u, way)],
     [`(?:go|move|reach|come|get)(?: the hand)? (?:to|over|above) (.+)`, ([, what], s) => ({ do: 'go', over: thingOf(s.things, what) })],
@@ -81,7 +83,7 @@ const THINGS = [
         const loose = /box|crate|part/i.test(word), size = a ? [a, b, c].map((n) => metres(n, u)) : loose ? [0.1, 0.1, 0.08] : [0.06, 0.06, 0.4], k = s.things.length, called = name && name.replace(/^["“]|["”]$/g, '');
         if (!size.every((d) => d > 0.004)) throw error('A thing has three sizes above 4 mm');
         if (called && s.things.some((t) => t.name === called)) throw error(`There is a ${called} already`);
-        const t = { name: called || named(s.things, word.toLowerCase()), size, at: [0, 0, 0], angle: 0, mass: loose ? Number(kg || more || 1.2) : 0, loose, color: loose ? COLORS[k % COLORS.length] : '#7d8894' }, down = dropped(s.things, t, [metres(x, v), metres(y, v)]);
+        const t = { name: called || named(s.things, word.toLowerCase()), size, at: [0, 0, 0], angle: 0, mass: loose ? Number(kg || more || 1.2) : 0, loose, color: loose ? COLORS[k % COLORS.length] : '#7d8894' }, down = dropped(s.things, t, place([x, y], v));
         if (!down) throw error('There is no table at that place');
         t.at = down.at;
         const hit = inWay(s.things, t, { skip: [down.on.name] });
