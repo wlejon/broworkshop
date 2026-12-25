@@ -72,10 +72,12 @@ export class Terminals {
      * With `keep` its tab stays when it has ended, for what it printed. Answers the element.
      */
     open(cwd = this.app.root || bro.app.cwd, profile = (this.app.settings.data.terminals || []).find((p) => p && p.first) || {}, { keep = false } = {}) {
+        const refused = () => { const why = this.app.noPrograms; if (why) this.app.note(`A terminal needs ${why}`, 'error', ['Change it', () => this.app.openPrivacy()]); return !!why; };
+        if (refused()) return null;
         if (!this.available) { this.app.note('This build of bro has no terminal', 'warning'); return null; }
         const t = this.add({ name: profile.name || plainName(profile.command || bro.terminal.defaultShell), cwd: profile.cwd || cwd, keep });
         const { command, args, env } = profile;
-        try { t.term.spawn({ cwd: t.cwd, ...(command ? { command } : {}), ...(args ? { args } : {}), ...(env ? { env } : {}) }); } catch (e) { this.app.note(e.message, 'error'); this.close(t); return null; }
+        try { t.term.spawn({ cwd: t.cwd, ...(command ? { command } : {}), ...(args ? { args } : {}), ...(env ? { env } : {}) }); } catch (e) { if (!refused()) this.app.note(e.message, 'error'); this.close(t); return null; }
         this.select(this.list.length - 1);
         return t.term;
     }
