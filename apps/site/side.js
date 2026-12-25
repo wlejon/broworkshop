@@ -140,7 +140,7 @@ export class Side {
     choice(value, list, set) { const s = h('select', { onchange: (e) => set(e.target.value) }, ...list.map(([v, t]) => h('option', { value: v }, t))); s.value = value; return s; }
     /** Where a link leads: a page of the site, or an address. */
     link(value, set, more = {}) {
-        const pages = this.act.built()?.pages || [], known = pages.some((p) => p.path === value), other = value && !known, where = this.line(value, set, { placeholder: 'https://', 'aria-label': 'Address' });
+        const pages = (this.act.built()?.pages || []).filter((p) => p.path !== '/404.html'), known = pages.some((p) => p.path === value), other = value && !known, where = this.line(value, set, { placeholder: 'https://', 'aria-label': 'Address' });
         where.hidden = !other;
         const s = this.choice(other ? '?' : value || '', [['', more.none || 'Nowhere'], ...pages.map((p) => [p.path, p.title]), ['?', 'Another address…']], (v) => { where.hidden = v !== '?'; if (v === '?') { where.value = ''; where.focus(); } else set(v); });
         s.setAttribute('aria-label', 'Leads to');
