@@ -5,6 +5,7 @@ import { kindNamed } from '/lib/place/index.js';
 import { onFoot } from '/lib/place/walk.js';
 import { MONTHS } from '/lib/sky/time.js';
 import { oneOf, stretch, TAGS } from './changes.js';
+import { asking } from './views.js';
 
 export const EXAMPLES = [
     'Where can a wheelchair not go?', 'The coolest way to the school at 3 pm in July', 'Where would a bench be used most?', 'Which streets are in shade at 5 pm in August?', 'How loud is it?',
@@ -59,7 +60,7 @@ const gone = (words, here) => {
 export function placeIn(words, { here, marks = {}, near }) {
     const s = bare(words), from = near || marks.a || here.middle, away = (t) => bro.geo.distance(from, t.at);
     if (/^(a|here|me|start|mark a|point a|place)$/.test(s)) { if (marks.a) return { at: marks.a, name: 'here' }; throw new RangeError('"Here" is not set yet: click the map where it is'); }
-    if (/^(b|there|mark b|point b)$/.test(s)) { if (marks.b) return { at: marks.b, name: 'there' }; throw new RangeError('B is not set yet: click the map and choose "To here"'); }
+    if (/^(b|there|mark b|point b)$/.test(s)) { if (marks.b) return { at: marks.b, name: 'there' }; throw new RangeError('"There" is not set yet: click the map and choose "Way to here"'); }
     if (/^((town|city|village) )?(cent(re|er)|middle)( of (the )?(town|city|village|map))?$/.test(s)) return { at: here.middle, name: 'the middle of the map' };
     const told = /^(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)$/.exec(words.trim());
     if (told) return { at: [Number(told[2]), Number(told[1])], name: words.trim() };
@@ -97,10 +98,10 @@ function startFor(here, to) {
         const found = here.ways.search([here.onto(to, 'the end')], onFoot(), { back: true });
         for (let k = Math.floor(list.length * 0.75); k >= 0; k--) {
             const h = list[k][1];
-            if (here.ways.valueAt(found, h.on).value < Infinity) return { at: h.at, name: `the house at ${here.spot(h.x, h.y)}`, note: `No start was given: it is the house at ${here.spot(h.x, h.y)}, as three in four homes are nearer. Click the map for another.` };
+            if (here.ways.valueAt(found, h.on).value < Infinity) return { at: h.at, name: `the house at ${here.spot(h.x, h.y)}`, note: `No start was given: it is the house at ${here.spot(h.x, h.y)}, as three in four homes are nearer. Drag A for another.` };
         }
     }
-    return { at: here.middle, name: 'the middle of the map', note: 'No start was given: it is the middle of the map. Click the map for another.' };
+    return { at: here.middle, name: 'the middle of the map', note: 'No start was given: it is the middle of the map. Drag A for another.' };
 }
 
 // ---- changes ------------------------------------------------------------------------------------------
@@ -180,9 +181,9 @@ function endsIn(t) {
 }
 
 /**
- * What a sentence asks: { act: 'ask', kind, options, notes, day, hour, run(here), draw } where
- * `run` asks a Place and `draw` goes to its `map` or `drawing`; { act: 'change', change }; or
- * { act: 'undo' | 'redo' | 'before' | '3d' }. `ctx` is { here, parts, marks, day, hour }.
+ * What a sentence asks: a question (`asking` in views.js); { act: 'change', change };
+ * { act: 'go', place } for a name alone; or { act: 'undo' | 'redo' | 'before' | '3d' }.
+ * `ctx` is { here, parts, marks, day, hour }.
  */
 export function understand(sentence, ctx) {
     const { here } = ctx, t0 = String(sentence).toLowerCase().replace(/[’`]/g, '\'').replace(/[?!]+/g, ' ').replace(/\.(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
@@ -196,48 +197,43 @@ export function understand(sentence, ctx) {
     const when = whenIn(t0, { south: here.sky.lat < 0 }), t = when.rest, day = when.day || ctx.day, hour = when.hour ?? ctx.hour, notes = [], night = /\bnight\b/.test(t) || when.hour !== null && (hour >= 22 || hour < 6);
     const place = (words, near) => { const p = placeIn(words, { ...ctx, near }); if (p.note) notes.push(p.note); return p; };
     const ends = (words) => { const to = place(words[1], words[0] ? undefined : ctx.marks && ctx.marks.a), from = words[0] ? place(words[0]) : ctx.marks && ctx.marks.a ? { at: ctx.marks.a, name: 'here' } : startFor(here, to.at); if (!words[0] && from.note) notes.push(from.note); return { from: from.at, to: to.at }; };
-    const ask = (kind, options, run, more = {}) => ({ act: 'ask', kind, options, notes, day, hour, run, draw: {}, ...more });
+    const ask = (kind, options) => asking(kind, options, { day, hour, notes });
     const minutes = /(\d+)[ -]?min/.exec(t), n = minutes ? Number(minutes[1]) : 15, wheels = WHEELS.test(t), site = SITE.test(t) && !(wheels && /\bwhere (can|could)\b/.test(t));
 
     // Missing: a bench, a stop, a crossing; or where one would be used.
     const what = [['bench', /\bbench(es)?\b/], ['stop', /\b(bus |tram )?stops?\b/], ['crossing', /\b(crossings?|zebras?)\b/]].filter(([, r]) => r.test(t)).map(([k]) => k);
-    if (MISSING.test(t) && (what.length || !kindNamed(t)) || what.length && /\bwhere (would|is|are)\b.*\b(used|need|help|no)\b/.test(t)) return ask('missing', { what: what.length ? what : undefined }, (p) => p.missing(what.length ? { what } : {}));
+    if (MISSING.test(t) && (what.length || !kindNamed(t)) || what.length && /\bwhere (would|is|are)\b.*\b(used|need|help|no)\b/.test(t)) return ask('missing', { what: what.length ? what : undefined });
 
     if (site || /^(?:an? |the )?[a-zé ]+: ./.test(t) && kindNamed(t.split(':')[0])) {
         const words = t.replace(/^.*?\b(?:place|spot|site|location)s? (?:for|to (?:put|build|place|plant))\s+/, '').replace(/^.*?\bwhere (?:should|could|would|can|shall|to) (?:(?:we|one|i|they|you) )?(?:put |build |place )?/, '').replace(/\s+(?:go|stand|be (?:put|built|placed))\b/, ' ');
         const [name, wishes = ''] = words.split(/\s*[:,]\s*(.*)|\s+(?:that is|which is|that has|with|and) (.*)|\s+(?=(?:near|away|within|not|far|must) )(.*)/).filter((v) => v !== undefined && v.trim() !== '').map((v) => v.trim());
         const said = wishes ? `${name}: ${wishes.replace(/\b(?:it|that|and is|which) (?=must|is)/g, '')}` : name;
-        return ask('site', { what: said }, (p) => p.siteFor(said));
+        return ask('site', { what: said });
     }
     const words = endsIn(t);
     if (wheels) {
-        if (minutes || /\b(within|near(by)?|reach)\b/.test(t) && /\b(what|how far)\b/.test(t)) { const from = around(t, ctx, place); return ask('within', { from, minutes: n, wheels: true }, (p) => p.within(from, { minutes: n, wheels: true, speed: 4 })); }
-        if (words[1]) { const way = ends(words); return ask('wheels', way, (p) => p.wheels(way)); }
-        return ask('wheels', {}, (p) => p.wheels());
+        if (minutes || /\b(within|near(by)?|reach)\b/.test(t) && /\b(what|how far)\b/.test(t)) return ask('within', { from: around(t, ctx, place), minutes: n, wheels: true });
+        return ask('wheels', words[1] ? ends(words) : {});
     }
     if (COOL.test(t) && (WAY.test(t) || words[1]) && !/\b(streets?|where)\b/.test(t)) {
         if (!words[1]) throw new RangeError('Say where the way is to go, as in "the coolest way to the school at 3 pm in July"');
-        const way = { ...ends(words), day, hour };
-        return ask('coolWay', way, (p) => p.coolWay(way));
+        return ask('coolWay', ends(words));
     }
-    if (WATER.test(t)) { const mm = /(\d+(?:\.\d+)?) ?(?:mm|millimet)/.exec(t), rain = mm ? Number(mm[1]) : 50; return ask('water', { rain }, (p) => p.water({ rain })); }
+    if (WATER.test(t)) { const mm = /(\d+(?:\.\d+)?) ?(?:mm|millimet)/.exec(t); return ask('water', { rain: mm ? Number(mm[1]) : 50 }); }
     if (SIGHT.test(t)) return sightIn(t, ask, place, ctx);
-    if (NOISE.test(t)) { const street = streetIn(t, here); return ask('noise', { night }, (p) => { const a = p.noise({ night }), e = street && a.loudest.find((l) => l.name === street); if (e) a.sentences.unshift(`${street} has ${Math.round(e.level)} dB(A) 25 m beside it, number ${a.loudest.indexOf(e) + 1} of ${a.loudest.length} streets.`); return a; }); }
-    if (SHADE.test(t)) {
-        const street = streetIn(t, here);
-        return ask('shade', { day }, (p) => {
-            const a = p.shade({ day }), pieces = street ? p.ways.pieces.filter((s) => s.name === street) : [], sum = pieces.reduce((m, s) => m + s.metres, 0);
-            if (sum) a.sentences.unshift(`${street} has about ${(pieces.reduce((m, s) => m + s.metres * a.sun(s), 0) / sum).toFixed(1)} hours of sun from 8 to 20 o'clock.`);
-            return a;
-        }, { draw: { hour } });
-    }
+    if (NOISE.test(t)) return ask('noise', { night, street: streetIn(t, here) });
+    if (SHADE.test(t)) return ask('shade', { street: streetIn(t, here) });
     const homes = /\b(homes?|houses|everybody|everyone|people)\b/.test(t);
-    if (words[1] && WAY.test(t) && !minutes) { const way = { ...ends(words), day, hour }; return ask('coolWay', way, (p) => p.coolWay(way)); }
+    if (words[1] && WAY.test(t) && !minutes) return ask('coolWay', ends(words));
     if (minutes || homes || /\b(within|near(est|by)?|reach|around|close)\b/.test(t)) {
         const from = homes && !/\b(of|from|to|near|around) (here|the|[a-z]+ )/.test(t.replace(/\b(of|to|from) (the )?(homes?|people|houses)\b/g, '')) ? null : around(t, ctx, place, homes);
-        return ask('within', { from, minutes: n }, (p) => (from ? p.within(from, { minutes: n }) : p.within({ minutes: n })));
+        return ask('within', { from, minutes: n });
     }
-    if (/\b(walk(ed|able|ing)?|pavements?|sidewalks?|foot|pedestrians?)\b/.test(t)) return ask('walkable', {}, (p) => p.walkable());
+    if (/\b(walk(ed|able|ing)?|pavements?|sidewalks?|foot|pedestrians?)\b/.test(t)) return ask('walkable', {});
+    // The name of something alone: there it is.
+    let named = null;
+    try { named = placeIn(t0, ctx); } catch { /* it is none */ }
+    if (named) return { act: 'go', place: named };
     throw new RangeError(`That is not understood. One can ask, for example: "${EXAMPLES.slice(0, 5).join('", "')}"; or change the place: "${CHANGES.slice(0, 3).join('", "')}"`);
 }
 
@@ -251,18 +247,16 @@ function around(t, ctx, place, homes) {
 }
 
 function sightIn(t, ask, place, ctx) {
-    const tall = (at) => ctx.here.surface.building[ctx.here.surface.at(...ctx.here.surface.xy(at))] >= 0, name = (words) => words.replace(/\b(from|to) *$/, '').trim();
+    const name = (words) => words.replace(/\b(from|to) *$/, '').trim();
     let m = /\b(?:see|sees|sight of) (.+?) from (.+)$/.exec(t) || /\b(?:is|are|be) (.+?) (?:visible|seen|in sight|in view|hidden) from (.+)$/.exec(t);
-    if (m && !/^(what|where|who)/.test(m[1])) { const to = place(name(m[1])).at, from = place(name(m[2])).at; return ask('sight', { from, to }, (p) => p.sight({ from, to }), { of: to }); }
+    if (m && !/^(what|where|who)/.test(m[1])) { const to = place(name(m[1])).at, from = place(name(m[2])).at; return ask('sight', { from, to }); }
     m = /\b(?:seen|see|visible|sees?|view|sight) (?:is )?from (.+)$/.exec(t);
-    if (m && /\bwhat\b|\bview\b|\bhow (far|much)\b/.test(t)) { const from = place(name(m[1])).at; return ask('sight', { from }, (p) => p.sight({ from })); }
+    if (m && /\bwhat\b|\bview\b|\bhow (far|much)\b/.test(t)) return ask('sight', { from: place(name(m[1])).at });
     m = /\b(?:who|what|where|which .+?|one|we|you) (?:can |could |will |would |does |do )?(?:one |we |you |i )?sees? (.+)$/.exec(t) || /\b(?:is|are|can|will|would) (.+?) (?:be )?(?:visible|seen|in sight|hidden)\b/.exec(t) || /\b(?:sees?|sight of|view of|views of|hides?) (.+)$/.exec(t);
     if (m && !/^from here$|^from$/.test(m[1].trim())) {
         const words = name(m[1].replace(/ from (where|which.*)$/, ''));
-        if (/^here$/.test(words) && /\bwhat\b/.test(t)) { const from = place('here').at; return ask('sight', { from }, (p) => p.sight({ from })); }
-        const to = place(words).at;
-        return ask('sight', { to }, (p) => p.sight({ to, ...(tall(to) ? {} : { target: 2 }) }), { of: to });
+        if (/^here$/.test(words) && /\bwhat\b/.test(t)) return ask('sight', { from: place('here').at });
+        return ask('sight', { to: place(words).at });
     }
-    const from = around(t, ctx, place);
-    return ask('sight', { from }, (p) => p.sight({ from }));
+    return ask('sight', { from: around(t, ctx, place) });
 }

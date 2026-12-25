@@ -100,7 +100,7 @@ export class Space {
         this.on = true;
         board.use('look');
         el.stage.classList.add('space');
-        el.land.hidden = el.space.hidden = false;
+        el.land.hidden = false;
         el.terrain.classList.add('on');
         try {
             this.refresh();
@@ -125,6 +125,8 @@ export class Space {
         this.step(0);
         requestAnimationFrame(frame);
         app.renderWhen();
+        // After the note that it is being built is gone.
+        setTimeout(() => { if (this.on && !this.shown) { this.shown = true; app.note('Drag to turn, right-drag to move, the wheel goes nearer'); } }, 50);
     }
     close() {
         if (!this.on) return;
@@ -186,9 +188,9 @@ export class Space {
     // ---- the card ------------------------------------------------------------------------------------------
 
     render() {
-        const { app, side } = this, el = clear(app.el.space), both = app.desk.changes.length > 0;
-        if (both) el.append(h('div.line', null, [['before', 'Before'], ['now', 'With the change']].map(([k, words]) => h('button', { dataset: { side: k }, class: side === k ? 'on' : '', onclick: () => app.busy('Building it…', () => this.show(k)) }, words))));
-        el.append(h('div.line', null, h('button', { id: 'space-picture', onclick: () => app.choose('Pictures|pdf;png;jpg', 'place.pdf', (file) => this.picture(file)) }, 'Picture…'), h('span.quiet', null, 'Drag to turn, right-drag to move, wheel to come nearer.')));
+        const { app, side } = this, el = clear(app.el.space);
+        el.hidden = !app.desk.changes.length;
+        if (!el.hidden) el.append(h('div.choice', { role: 'group', 'aria-label': 'Which' }, [['before', 'Before'], ['now', 'After']].map(([k, words]) => h('button', { dataset: { side: k }, class: side === k ? 'on' : '', 'aria-pressed': String(side === k), onclick: () => app.busy('Building it…', () => this.show(k)) }, words))));
     }
     /** What is seen now, in a file; a .pdf is a sheet with a title. */
     picture(file, options) {

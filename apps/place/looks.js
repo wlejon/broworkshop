@@ -21,7 +21,7 @@ export const STREETS = [
 ];
 const PATHS = { where: { cars: 0 }, stroke: '#bdb29c', width: 1.1 };
 
-/** What lies under every answer: [below what an answer paints on the ground, above that]. */
+/** What lies under every answer: [below what an answer paints on the ground, above that, the names but for those an answer says]. */
 export function groundOf(here) {
     const { parks, woods, waters, streets, named, houses } = here.base, lat = here.middle[1], below = [], above = [];
     if (parks) below.push({ layer: parks, rules: [{ fill: '#d3e3c0' }] });
@@ -30,14 +30,24 @@ export function groundOf(here) {
     above.push({ layer: streets, rules: [...near(PATHS), ...roadRules(lat, STREETS)] });
     if (houses) above.push({ layer: houses, rules: [{ fill: '#a39784', stroke: '#7d705f', width: 1.2, maxZoom: 16.2 }, { fill: '#b3a794', stroke: '#7d705f', width: 0.9, minZoom: 16.2 }] });
     if (here.trees.length) above.push({ layer: here.points(here.trees), rules: byZoom(lat, (m) => (m > 6 ? [] : [{ fill: '#7da05f', opacity: 0.75, radius: Math.max(1.2, 3.6 / m) }])) });
-    return [below, above, namesOf(here, named)];
+    return [below, above, (said) => namesOf(here, named, said)];
 }
 // The names of streets, and of what is there from near by.
-function namesOf(here, named) {
-    const out = [], things = here.things.filter((t) => t.name && t.kinds.length), towers = here.buildings.filter((b) => b.name && !things.some((t) => t.name === b.name));
-    if (named) out.push({ layer: named, rules: [{ label: 'name', minZoom: 14.4, priority: 20, font: `500 12px ${SANS}`, color: '#4f493f', haloWidth: 3.5 }] });
+function namesOf(here, named, said = []) {
+    // What an answer names is not named twice.
+    const free = (t) => t.name && !said.some((s) => s.toLowerCase().startsWith(t.name.toLowerCase()));
+    const out = [], things = here.things.filter((t) => free(t) && t.kinds.length), towers = here.buildings.filter((b) => free(b) && !things.some((t) => t.name === b.name));
+    // Where there are many names, those of long streets come first, and those of things from close by.
+    const street = { label: 'name', priority: 20, font: `500 12px ${SANS}`, color: '#4f493f', haloWidth: 3.5 }, from = (n) => (n > 150 ? 17 : n > 40 ? 16 : 15);
+    if (named) {
+        const metres = named.lineLength(), order = [...metres].sort((a, b) => b - a), least = order[Math.min(40, order.length) - 1], long = [], short = [];
+        metres.forEach((m, i) => (m >= least ? long : short).push(i));
+        out.push({ layer: named.take(long), rules: [{ ...street, minZoom: 14.4 }] });
+        if (short.length) out.push({ layer: named.take(short), rules: [{ ...street, minZoom: from(short.length) - 0.4, priority: 18 }] });
+    }
     if (things.length || towers.length) {
-        out.push({ layer: here.points([...things, ...towers], (t) => ({ name: t.name })), rules: [{ fill: '#6d6254', stroke: '#ffffff', width: 1, radius: 3, minZoom: 15 }, { fill: 'rgba(0,0,0,0)', radius: 4, label: 'name', minZoom: 15, priority: 10, font: `12px ${SANS}`, color: '#6d6254' }] });
+        const minZoom = from(things.length + towers.length);
+        out.push({ layer: here.points([...things, ...towers], (t) => ({ name: t.name })), rules: [{ fill: '#6d6254', stroke: '#ffffff', width: 1, radius: 3, minZoom }, { fill: 'rgba(0,0,0,0)', radius: 4, label: 'name', minZoom, priority: 10, font: `12px ${SANS}`, color: '#6d6254' }] });
     }
     return out;
 }
@@ -81,7 +91,10 @@ export function entryOf(l, { lat, metres } = {}) {
 /** All layers for the view: the town, and an answer's drawing in it. */
 export function layersOf(here, drawing) {
     const [below, above, names] = here.looks || (here.looks = groundOf(here)), { under = [], layers = [] } = drawing || {};
-    return [...below, ...under.map((l) => entryOf(l)), ...above, ...layers.map((l) => entryOf(l)), ...names];
+    const said = layers.filter((l) => l.label).flatMap((l) => Array.from({ length: l.data.length }, (_, i) => String(l.data.get(i, l.label))));
+    // Where it is reckoned from there is a pin.
+    const own = layers.filter((l) => !(l.label && l.data.length === 1 && l.data.get(0, l.label) === 'from here'));
+    return [...below, ...under.map((l) => entryOf(l)), ...above, ...own.map((l) => entryOf(l)), ...names(said)];
 }
 
 // ---- what was changed ----------------------------------------------------------------------------------

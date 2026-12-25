@@ -1,39 +1,46 @@
 # Place
 
-A town that is asked in words. [lib/place](../../lib/place/README.md) answers, `bro.geo.view` draws the answer on a map one moves
-and zooms, and [lib/terrain3d](../../lib/terrain3d/README.md) shows it in 3D with the sun of a day and hour. Without a file it opens
-a town made in code.
+A town, what can be known of it, and what a change would do. [lib/place](../../lib/place/README.md) answers, `bro.geo.view` draws
+the answer on a map one moves and zooms, and [lib/terrain3d](../../lib/terrain3d/README.md) shows it in 3D with the sun of a day and
+hour. It begins with a town got from OpenStreetMap, a file, or Middleham, which is made in code.
 
 ```
-bro apps/place [town.osm.pbf | streets.geojson | walk.gpx | heights.tif] ...
+bro apps/place [town.place | town.osm.pbf | streets.geojson | walk.gpx | heights.tif] ...
 ```
 
-## Asking
+## What can be shown
 
-"Where can a wheelchair not go?", "The coolest way to the school at 3 pm in July", "Where would a bench be used most?", "Who sees
-the new tower?". The answer has its reasons in sentences, a key to its map, and what is unsure: what the map does not tell and was
-taken for granted, and how a word was understood ("the school" is the nearest of two).
+One button each: **Walking**, **Wheelchair**, **Shade** by the hour, **Noise** by day and night, what is **In reach** of a place or
+of every home, the **Way** from A to B on foot or in a wheelchair, what is **In sight**, where a bench, a stop or a crossing is
+**Missing**, where the water of **Heavy rain** goes, and the **Best spot** for something new, by what is wished for it.
 
-Places are named by what is on the map, by streets ("Main Road by East Street"), by latitude and longitude, or as "here" and
-"there", the marks A and B that a click on the map sets. A way without a start begins at a home that three in four homes are nearer
-than. Sentences are matched by patterns (`ask.js`), not by a language model; what is not understood is said, with what is.
+Under it are its settings, its numbers, and what was found as rows; a row leads to its place on the map. **In words, and how it is
+reckoned** unfolds the reasons and what is unsure: what the map does not tell and was taken for granted. The pins A and B are
+dragged, set by a name in their fields, or by a click on the map while a way still lacks an end. Any other click tells what is there.
+
+The field **Find a place, or ask** goes to a name, and takes the same questions and changes as sentences: "The coolest way to the
+school at 3 pm in July", "Who sees the new tower?", "Close Church Street to cars". Places are named by what is on the map, by streets
+("Main Road by East Street"), by latitude and longitude, or as "here" and "there", the pins. A way without a start begins at a home
+that three in four homes are nearer than. Sentences are matched by patterns (`ask.js`), not by a language model.
 
 ## Changing
 
-Draw a path, a row of trees, a building or a thing, or close a street from one crossing to the next, or say it: "Close Church Street
-to cars", "Plant trees along South Street", "Build a tower of 40 m at the market". The question is asked again of the place before
-and with the change; **Compare** puts both maps on the two sides of a divider. Where the cars of a closed street go instead is not
-reckoned, and new trees count as full grown; the answer says so.
+Draw a path, a row of trees, a building or another thing, or close a street from one crossing to the next. What is shown is reckoned
+again, with its numbers before and after; **Compare** puts both maps on the two sides of a divider. Where the cars of a closed
+street go instead is not reckoned, and new trees count as full grown; the answer says so.
 
 ## Files
 
+- **Save** keeps all of it in one `.place` file: the map's data and heights, the changes, the pins, and what was shown. Changes that
+  were not saved are kept aside and offered the next time.
 - OpenStreetMap (`.osm.pbf`, `.osm`, `.osm.gz`), and GeoJSON, KML or shapefiles with its tags as columns: lines with `highway`,
   areas with `building`. Several files are taken together.
 - A GPX track or a GeoTIFF of heights on the place that is open is laid over it; a track elsewhere is a place of its own.
-- Of a map wider than about 4 km the 2.6 km with the most houses are reckoned; **Take what is in view** takes others.
-- **Get…** asks overpass-api.de for the map about a place, only when **Get it** is pressed, and sends it only that box.
-
-The map is saved as PDF, SVG or PNG, a report with maps, numbers, reasons and doubts as PDF or HTML, the 3D view as PDF, PNG or JPEG.
+- Of a map wider than about 4 km the 2.6 km with the most houses are reckoned; **Use this view** takes others.
+- **Get a town** asks nominatim.openstreetmap.org where a name is, and overpass-api.de for the map there. Coordinates, or a map's
+  address from a browser, need only the second. Nothing is sent before a button is pressed, and the dialog names the server.
+- **Export** writes the map as PDF, SVG or PNG, a report with maps, numbers, reasons and doubts as PDF or HTML, and the 3D view as
+  PDF, PNG or JPEG.
 
 ## For agents
 
@@ -41,7 +48,8 @@ The map is saved as PDF, SVG or PNG, a report with maps, numbers, reasons and do
 
 | Call | What |
 |------|------|
-| `await open(files)` | files, or the made town without any; gives `state()` |
+| `await open(files)` | files, or the made town without any; gives `state()`. Before it nothing is open |
+| `await save(file)` | a `.place` file |
 | `await say(sentence)` | a question or a change; gives `{ asked, kind, title, sentences, unsure, difference, numbers }` |
 | `await change({ kind, … })` | `path` or `trees` with `line`; `close` with `at` or `name`, and `to: 'cars'` or `'all'`; `building` with `at` and `high`; `thing` with `what` and `at` |
 | `await undo()`, `await redo()` | |
@@ -56,10 +64,12 @@ The map is saved as PDF, SVG or PNG, a report with maps, numbers, reasons and do
 |------|------|
 | `main.js` | the page, and `globalThis.place` |
 | `desk.js` | the place, its changes with their history, the question asked before and after |
+| `views.js` | the views, and their questions as a kind with options |
+| `panel.js`, `findings.js`, `field.js` | the column beside the map; its rows; a field for a place's name |
 | `ask.js` | sentences as questions and changes |
 | `changes.js` | changes as data, put into the layers a place is made of |
-| `open.js` | files, the made town, OpenStreetMap |
-| `board.js`, `looks.js` | the map, its divider and tools; layers and key |
+| `open.js`, `get.js`, `placefile.js` | files, the made town, OpenStreetMap; the dialog that asks it; `.place` files |
+| `board.js`, `looks.js` | the map, its pins, divider and tools; layers and key |
 | `space.js` | 3D |
 | `report.js` | maps and reports in files |
 

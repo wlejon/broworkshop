@@ -19,16 +19,21 @@ const { place } = globalThis, say = (s) => settle(place.say(s), s), kindOf = (s)
 const clickAt = (p) => settle(Promise.resolve(app.board.click(p, app.board.view.project(p))), 'a click');
 const fails = (promise, re) => { let said = ''; try { settle(promise, 'an error'); } catch (e) { said = e.message; } check(re.test(said), `it says: ${said}`); };
 
-settle(started, 'the town');
+settle(started, 'the page');
+app.draft = file('unsaved.place');
 frames(3);
 
 try {
     test('a town to ask about', () => {
+        check(!document.getElementById('start').hidden && /Middleham/.test(text('#start')), 'nothing is open at first');
+        fails(place.say('How loud is it?'), /Open a place/);
+        settle(place.open(), 'the town');
+        frames(3);
         const s = place.state();
         eq(s.name, 'Middleham');
         check(s.streets.includes('Main Road') && s.homes > 100, `${s.homes} homes`);
         eq(app.desk.here.trees.length, 44, 'its trees one by one');
-        check(document.querySelectorAll('.example').length > 10, 'examples');
+        check(app.words.suggest.length > 10 && document.querySelectorAll('#views button').length === 10, 'what can be asked');
         check(app.board.view.labels.length > 5, 'names on the map');
         shot('town');
     });
@@ -60,6 +65,8 @@ try {
         settle(app.ask('Where can a wheelchair not go?'), 'the answer');
         eq(app.desk.asked.hearing.kind, 'wheels');
         check(/Hill Steps/.test(text('#answer')), 'the steps are named');
+        check(!document.querySelector('#unsure'), 'the words are folded away');
+        clickOn('#how');
         check(document.querySelectorAll('#unsure li').length >= 1 && document.querySelectorAll('.key').length >= 3, 'what is unsure, and a key');
         frames(3);
         shot('wheelchair');
@@ -81,7 +88,7 @@ try {
         check(/17:00/.test(app.drawing.title), app.drawing.title);
         setValue('#when input[type=range]', 10);
         frames(3);
-        check(/10:00/.test(app.drawing.title) && /10:00/.test(text('#answer h2')), app.drawing.title);
+        check(/10:00/.test(app.drawing.title) && /10:00/.test(text('#numbers')), app.drawing.title);
         shot('shade');
     });
 
@@ -166,13 +173,13 @@ try {
         app.board.fit(app.desk.here.box);
         frames(3);
         app.lookAt(by(500, 350), app.board.view.project(by(500, 350)));
-        check(/Hill Street/.test(text('#card b')) && /vehicles a day/.test(text('#card')), text('#card'));
+        check(/Hill Street/.test(text('#card b')) && /400 a day/.test(text('#card')), text('#card'));
         app.lookAt(by(-118, 48), app.board.view.project(by(-118, 48)));
         check(/Saint Anne/.test(text('#card b')), text('#card b'));
         shot('card');
         place.mark(by(-500, 240), by(-150, 10));
-        eq(document.querySelectorAll('.mark').length, 2);
         eq(say('The coolest way from here to there').kind, 'coolWay');
+        eq(document.querySelectorAll('.mark').length, 2);
     });
 
     test('in 3D with the sun of an hour', () => {
@@ -241,18 +248,28 @@ try {
     test('nothing is asked of a server by itself', () => {
         eq(placeFrom('59.913, 10.739'), [10.739, 59.913]);
         eq(placeFrom('33.9 S 18.4 E'), [18.4, -33.9]);
+        eq(placeFrom('https://www.openstreetmap.org/#map=15/59.9130/10.7390'), [10.739, 59.913]);
         throws(() => placeFrom('Oslo'), /latitude and longitude/);
         const { fetch } = globalThis, asked = [];
-        globalThis.fetch = (url) => { asked.push(String(url)); return Promise.resolve({ ok: false, status: 429 }); };
+        globalThis.fetch = (url) => {
+            asked.push(String(url));
+            return Promise.resolve(/nominatim/.test(url) ? { ok: true, json: () => Promise.resolve([{ name: 'Oslo', display_name: 'Oslo, Norway', lat: '59.913', lon: '10.739' }]) } : { ok: false, status: 429 });
+        };
         try {
-            clickOn('#fetch');
-            setValue('#fetch-at', '59.913, 10.739');
-            check(/overpass-api\.de/.test(text('#fetch-note')), text('#fetch-note'));
+            app.pickPlace();
+            waitFor(() => document.getElementById('where'), 'the dialog');
+            setValue('#where', '59.913, 10.739');
+            check(/overpass-api\.de/.test(text('#dialog .goes')), text('#dialog .goes'));
+            setValue('#where', 'oslo');
+            check(/nominatim/.test(text('#dialog .goes')), text('#dialog .goes'));
             frames(5);
             eq(asked.length, 0, 'before it is pressed');
-            clickOn('#fetch-form button');
+            clickOn('#dialog button.main');
+            waitFor(() => document.querySelector('#dialog .places button'), 'what is called that');
+            eq(asked.length, 1);
+            clickOn('#dialog .places button');
             waitFor(() => /busy/.test(text('#note')), 'what the server said');
-            eq(asked, [addressFor([10.739, 59.913], 1600)], 'one request, for the box only');
+            eq(asked.slice(1), [addressFor([10.739, 59.913], 1600)], 'one request, for the box only');
         } finally {
             globalThis.fetch = fetch;
         }
