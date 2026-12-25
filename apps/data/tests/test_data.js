@@ -57,8 +57,8 @@ test('several files are one table that says where each row is from', () => {
 test('a workbook is read from the row its names are in', () => {
     const file = `${dir}/book.xlsx`;
     bro.sheet.from({ Sales: [['Sales of the year', null, null], [null, null, null], ['city', 'day', 'amount'], ['Oslo', new Date(Date.UTC(2025, 0, 2)), 12.5], ['Bergen', new Date(Date.UTC(2025, 0, 3)), 7], ['Total', null, 19.5]], Other: [['a'], [1]] }).save(file);
-    const t = openSource(file); eq(t.names, ['city', 'day', 'amount']); eq(t.schema.map((c) => c.type), ['string', 'date', 'f64']); eq(t.rowCount, 3);
-    check(t.notes.warnings.some((w) => /row 3/.test(w)) && t.notes.warnings.some((w) => /"Other"/.test(w)) && t.notes.warnings.some((w) => /last row begins with "Total"/.test(w)), t.notes.warnings.join('; '));
+    const t = openSource(file); eq(t.names, ['city', 'day', 'amount']); eq(t.schema.map((c) => c.type), ['string', 'date', 'f64']); eq(t.rowCount, 2); eq(openSource(file, { total: true }).rowCount, 3);
+    check(t.notes.warnings.some((w) => /row 3/.test(w)) && t.notes.warnings.some((w) => /"Other"/.test(w)) && t.notes.warnings.some((w) => /last row, "Total", is the sum/.test(w)), t.notes.warnings.join('; '));
     eq(openSource(file, { sheet: 'Other' }).columnArray('a')[0], 1);
 });
 test('JSON lines, Parquet and GeoJSON', () => {

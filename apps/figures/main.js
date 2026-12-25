@@ -158,7 +158,12 @@ function filled(rows) {
 function start(rows, name) { tabs.select('chart'); take({ name, code: begin(rows), rows }); app.status.ok(`${toTable(rows).n.toLocaleString('en-US')} rows`); }
 
 function openPath(path) {
-    if (!/\.figure$/i.test(path)) return start(columns(openSource(path)), baseName(path).replace(/\.[^.]+$/, ''));
+    if (!/\.figure$/i.test(path)) {
+        const t = openSource(path), left = [t.notes.above?.length && 'the lines above the table', t.notes.total && 'its last row, a total'].filter(Boolean);
+        start(columns(t), baseName(path).replace(/\.[^.]+$/, ''));
+        if (left.length) app.status.ok(`${t.rowCount.toLocaleString('en-US')} rows, without ${left.join(' and ')}`);
+        return;
+    }
     const f = JSON.parse(fs.readFileSync(path, 'utf8'));
     if (f.figure !== 1) throw new Error('This is no figure saved here');
     const rows = f.rows && new Map(f.rows);

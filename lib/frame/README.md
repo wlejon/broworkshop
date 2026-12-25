@@ -40,7 +40,10 @@ CSV, TSV, JSON, JSON lines, Arrow (stream, file, Feather 2), Parquet, `.brotable
 rows, two columns of one name), `warnings` are readings to doubt (dates that may be day or month first).
 A column whose cells do not all fit one type stays text, and `why` shows the odd cells and where they are.
 `types: { zip: 'string', price: 'number' }` settles it; also `delimiter header missing dayFirst commaIsDecimal skip maxRows`.
-Digits with zeros in front stay text. Blank lines are no rows.
+Digits with zeros in front stay text. Blank lines are no rows, nor are those with nothing between their commas. A title above the names of
+the columns is left out unless `header` or `skip` is given (`notes.above` has it), and so is a last row called a total that is the
+sum of the others (`total: true` keeps it). Where one column has decimal commas, `1.200` in another is 1200. `warnings` tell all this.
+Spaces about a text are dropped unless it is in quotes.
 
 `scan(path)` is a query whose file is read when it is asked: of Parquet only the columns used, of CSV only those parsed.
 Nested Parquet and Arrow columns are left out and named in `notes.problems`.
