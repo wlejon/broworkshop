@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Circuit</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1 id="title">Circuit</h1>
+    <button id="undo" disabled>Undo</button>
+    <button id="redo" disabled>Redo</button>
+    <nav class="k-tabs" id="tabs">
+      <button data-view="sheet" class="active">Schematic</button>
+      <button data-view="board">Board</button>
+      <button data-view="code">Program</button>
+      <button data-view="parts">Parts</button>
+    </nav>
+    <div class="k-spacer"></div>
+    <button id="empty">New</button>
+    <button id="open">Open</button>
+    <button id="save">Save as</button>
+  </header>
+  <div class="k-body">
+    <section class="talk">
+      <form class="say" id="say">
+        <textarea id="words" rows="3" spellcheck="false" placeholder="Say what circuit you want, or what to change" aria-label="A circuit in words, a change, or a question"></textarea>
+        <button id="doit">Do it</button>
+      </form>
+      <div class="wrong" id="wrong" hidden>
+        <div class="wronghead"><h2 id="wrongtitle"></h2><button id="mendall">Mend all</button></div>
+        <div id="faults"></div>
+      </div>
+      <div class="log" id="log" aria-live="polite"></div>
+    </section>
+    <main class="k-main">
+      <div class="view" id="view-sheet">
+        <div class="palette" id="palette"></div>
+        <canvas class="sheet" id="sheet" aria-label="The schematic: drag signs, draw wires from pin to pin, click a wire for a probe"></canvas>
+      </div>
+      <div class="view" id="view-board" hidden>
+        <div class="bar">
+          <button id="over">Seen from below</button>
+          <label>Size <input id="wide" type="text" placeholder="least" aria-label="Width in mm"> by <input id="high" type="text" placeholder="least" aria-label="Height in mm"> mm</label>
+          <label><input id="holes" type="checkbox"> mounting holes</label>
+          <span class="k-spacer"></span>
+          <button id="gerber">Save Gerber files</button>
+        </div>
+        <div class="boards"><canvas id="flat" aria-label="The board with its copper"></canvas><div class="round" id="round"></div></div>
+        <p class="says" id="boardsays"></p>
+      </div>
+      <div class="view" id="view-code" hidden>
+        <div class="codes">
+          <div class="code">
+            <div class="bar"><b>What runs in the chip, in assembly</b><span class="k-spacer"></span><button id="runasm">Run this</button></div>
+            <textarea id="asm" spellcheck="false" aria-label="The program in assembly"></textarea>
+          </div>
+          <div class="code">
+            <div class="bar"><b>In C, for the board as it is wired</b><select id="cfile" aria-label="Which file"></select><span class="k-spacer"></span><button id="savecode">Save all</button><button id="compile">Compile and run</button></div>
+            <textarea id="ctext" spellcheck="false" aria-label="The C file"></textarea>
+          </div>
+        </div>
+        <p class="says" id="codesays"></p>
+      </div>
+      <div class="view" id="view-parts" hidden>
+        <div class="bar"><b id="count"></b><span class="k-spacer"></span><button id="saveparts">Save as a list</button></div>
+        <div class="list"><table id="parts"></table></div>
+      </div>
+      <div class="under" id="under">
+        <div class="bar">
+          <button id="run">Run</button>
+          <select id="rate" aria-label="How fast it runs"><option value="1" selected>real speed</option><option value="0.1">10 times slower</option><option value="0.01">100 times slower</option><option value="0.001">1000 times slower</option><option value="0.0001">10,000 times slower</option></select>
+          <span id="clock"></span>
+          <span class="k-spacer"></span>
+          <button id="fit">Show all</button>
+          <button id="tidy">Tidy up</button>
+        </div>
+        <canvas class="scope" id="scope" aria-label="The voltages at the probes over time"></canvas>
+      </div>
+    </main>
+    <section class="side" id="side">
+      <div id="screens"></div>
+      <div id="controls"></div>
+      <div id="part"></div>
+    </section>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="point"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

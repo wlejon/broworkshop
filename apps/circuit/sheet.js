@@ -1,0 +1,182 @@
+// apps/circuit/sheet.js: the schematic on a canvas, worked on by hand. A sign is dragged, a wire is drawn from pin to pin or
+// to a wire, a click on a wire or a pin places a probe there and takes it off again. The wheel goes nearer, dragging the
+// empty sheet shifts it. A button is pressed by pressing its sign while the circuit runs.
+
+import { schematic, show } from '/lib/circuit/index.js';
+import { netOf } from '/lib/circuit/signs.js';
+import { fitCanvas } from '/lib/kit/gauges.js';
+import { trackDrag } from '/lib/kit/dom.js';
+import { localPoint } from '/lib/kit/viewport3d.js';
+
+const G = 10, PAPER = '#f7f8f6', DOT = '#dfe3df';
+/** A voltage to be read: what is left of a calculation below a tenth of a millivolt is nothing. */
+export const volts = (v) => show(Math.abs(v) < 1e-4 ? 0 : v, 'V');
+/** The colours of the probes, the same on the sheet and under it. */
+export const INKS = ['#c2410c', '#1d4ed8', '#047857', '#a21caf', '#a16207', '#0e7490'];
+
+export class Sheet {
+    /** `on` has what is done: move(name, to), join(a, b), unjoin(end), probe(net), pick(ref), press(ref, down), attempt(fn), note(text). */
+    constructor(canvas, desk, on) {
+        this.canvas = canvas; this.desk = desk; this.on = on; this.view = { x: 0, y: 0, k: 1 }; this.picked = null; this.hover = null; this.rope = null; this.fresh = true; this.trial = null; this.marked = [];
+        canvas.addEventListener('mousedown', (e) => this.down(e));
+        canvas.addEventListener('mousemove', (e) => { if (!this.busy) this.point(e); });
+        canvas.addEventListener('mouseleave', () => { if (!this.busy) { this.hover = null; this.draw(); on.note(''); } });
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+        canvas.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = localPoint(canvas, e), v = this.view, k = Math.max(0.25, Math.min(5, v.k * Math.exp(-e.deltaY * 0.0012))); v.x = x - (x - v.x) * k / v.k; v.y = y - (y - v.y) * k / v.k; v.k = k; this.draw(); }, { passive: false });
+    }
+    get drawing() { return this.trial || this.desk.drawing; }
+    /** The place on the grid that is at a place of the canvas, and back. */
+    grid([x, y]) { const { view: v } = this; return [(x - v.x) / v.k / G, (y - v.y) / v.k / G]; }
+    spot([x, y]) { const { view: v } = this; return [x * G * v.k + v.x, y * G * v.k + v.y]; }
+
+    /** All of it in the middle. */
+    fit() {
+        const { w, h } = fitCanvas(this.canvas), { picture: p, origin: o } = this.drawing, k = Math.min(2.2, (w - 12) / p.width, (h - 12) / p.height);
+        this.view = { k, x: (w - p.width * k) / 2 + o[0] * G * k, y: (h - p.height * k) / 2 + o[1] * G * k };
+        this.draw();
+    }
+
+    // ---- What is under the pointer ----
+
+    pinAt([x, y], reach = 0.75) {
+        let best = null, near = reach;
+        for (const s of this.drawing.signs) if (s.unit.shape !== 'flag') for (const p of s.sign.pins) { const far = Math.hypot(s.x + p.x - x, s.y + p.y - y); if (far < near) { near = far; best = { ref: s.part.ref, pin: p.n, at: [s.x + p.x, s.y + p.y], net: s.nets.get(p.n), name: s.part.pins.find((q) => q.n === p.n).name }; } }
+        return best;
+    }
+    wireAt([x, y], reach = 0.6) {
+        let best = null, near = reach;
+        for (const [link, runs] of this.drawing.wires.lines) for (const [a, b] of runs) {
+            const u = Math.max(Math.min(a[0], b[0]), Math.min(Math.max(a[0], b[0]), x)), v = Math.max(Math.min(a[1], b[1]), Math.min(Math.max(a[1], b[1]), y)), far = Math.hypot(u - x, v - y);
+            if (far < near) { near = far; best = { net: netOf(link), at: [u, v] }; }
+        }
+        return best;
+    }
+    signAt([x, y]) {
+        const hit = (s) => { const b = s.sign.solid, m = 0.3; return x > s.x + b[0] - m && x < s.x + b[2] + m && y > s.y + b[1] - m && y < s.y + b[3] + m; };
+        return [...this.drawing.signs].reverse().find(hit) || null;
+    }
+    under(at) { const pin = this.pinAt(at); if (pin) return { pin }; const sign = this.signAt(at), wire = sign ? null : this.wireAt(at); return sign ? { sign } : wire ? { wire } : {}; }
+
+    point(e) {
+        const at = this.grid(localPoint(this.canvas, e)), u = this.under(at);
+        this.hover = u;
+        this.canvas.style.cursor = u.pin || u.wire ? 'crosshair' : u.sign ? 'grab' : 'default';
+        this.on.note(this.say(u)); this.draw();
+    }
+    /** A few words about what is there. */
+    say({ pin, sign, wire }) {
+        const { run } = this.desk, has = (n) => { try { return run ? `, ${volts(run.v(n))}` : ''; } catch { return ''; } };
+        if (pin) return `${pin.ref} ${pin.name}: ${pin.net ? `${pin.net}${has(pin.net)}. Drag to join it, click to probe it, right button to take it off` : 'joined to nothing; drag to another pin or wire'}`;
+        if (wire) return `${wire.net}${has(wire.net)}. Click to place a probe or to take it off`;
+        if (!sign || sign.unit.shape === 'flag') return sign ? sign.net : '';
+        const { part } = sign;
+        let more = '';
+        if (run && part.pins.length === 2) { const p = run.part(part.ref); more = `, ${volts(p.volts)}${p.amps === null ? '' : `, ${show(Math.abs(p.amps) < 1e-9 ? 0 : p.amps, 'A')}`}`; }
+        return `${part.ref}: ${part.text}${more}`;
+    }
+
+    // ---- By hand ----
+
+    down(e) {
+        const { canvas, desk, on } = this, from = localPoint(canvas, e), at = this.grid(from), u = this.under(at), far = (p) => Math.hypot(p[0] - from[0], p[1] - from[1]);
+        if (e.button === 2) { if (u.pin && u.pin.net) on.attempt(() => on.unjoin(u.pin)); return; }
+        const held = (move, up) => { this.busy = true; trackDrag((m) => move(localPoint(canvas, m)), (m) => { this.busy = false; up(localPoint(canvas, m)); }); };
+        if (e.button === 1 || (!u.pin && !u.sign && !u.wire)) {
+            const v = { ...this.view };
+            if (e.button !== 1) this.pick(null);
+            held((p) => { this.view.x = v.x + p[0] - from[0]; this.view.y = v.y + p[1] - from[1]; this.draw(); }, () => {});
+            return;
+        }
+        if (u.pin || u.wire) {
+            // A wire: from the pin, or from where the wire was taken hold of.
+            const start = u.pin || u.wire;
+            held((p) => { if (far(p) < 5 && !this.rope) return; const to = this.grid(p), end = this.under(to), t = end.pin || end.wire; this.rope = { from: start.at, to: t ? t.at : to, good: !!t }; this.hover = end; this.draw(); }, (p) => {
+                const pulled = this.rope, end = this.under(this.grid(p)), t = end.pin || end.wire;
+                this.rope = null;
+                if (!pulled) { if (start.net) on.attempt(() => on.probe(start.net)); } else if (t) on.attempt(() => on.join(start.pin ? start : { net: start.net }, t.pin ? t : { net: t.net }));
+                this.draw();
+            });
+            return;
+        }
+        const { sign } = u, flag = sign.unit.shape === 'flag';
+        if (!flag) this.pick(sign.part.ref);
+        if (!flag && sign.part.kind === 'SW' && desk.wish && desk.run) { on.attempt(() => on.press(sign.part.ref, true)); held(() => {}, () => on.attempt(() => on.press(sign.part.ref, false))); return; }
+        const places = JSON.parse(JSON.stringify(desk.drawing.places)), flags = desk.drawing.signs.filter((s) => s.unit.shape === 'flag'), key = flag ? { flag: flags.indexOf(sign) } : sign.name, one = flag ? places.flags[key.flag] : places.signs[key], was = [one.x, one.y];
+        let moved = false;
+        held((p) => {
+            const to = this.grid(p), x = was[0] + Math.round(to[0] - at[0]), y = was[1] + Math.round(to[1] - at[1]);
+            if (x === one.x && y === one.y) return;
+            one.x = x; one.y = y; moved = true;
+            this.trial = schematic(desk.now.d, { title: '', paper: '', places });
+            this.canvas.style.cursor = 'grabbing'; this.draw();
+        }, () => { this.trial = null; if (moved && (one.x !== was[0] || one.y !== was[1])) on.attempt(() => on.move(key, { x: one.x, y: one.y })); this.draw(); });
+    }
+    pick(ref) { if (this.picked !== ref) { this.picked = ref; this.on.pick(ref); } this.draw(); }
+    /** The sign of a part by its name, the first of several. */
+    signOf(ref) { return this.drawing.signs.find((s) => s.unit.shape !== 'flag' && s.part.ref === ref) || null; }
+    /** Turns the picked sign by a quarter, or mirrors it. */
+    turn(mirror = false) { const s = this.picked && this.signOf(this.picked); if (!s) return; const q = s.sign.quarters || 0; this.on.attempt(() => this.on.move(s.name, mirror ? { mirror: !s.mirror, turn: q } : { turn: (q + 1) % 4, mirror: !!s.mirror })); }
+    /** Whether a place of the page is on the sheet, and where on the grid. */
+    drop(e) { const r = this.canvas.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return null; const at = this.grid(localPoint(this.canvas, e)); return { at: at.map(Math.round), end: this.under(at) }; }
+    middle() { const { w, h } = fitCanvas(this.canvas); return this.grid([w / 2, h / 2]).map(Math.round); }
+
+    // ---- The drawing ----
+
+    draw() {
+        if (!this.canvas.clientWidth) return;
+        const { ctx: c, w, h } = fitCanvas(this.canvas), { view: v, desk } = this, s = this.drawing, p = s.picture, o = s.origin, { run } = desk, { probes, faults } = desk.now;
+        c.fillStyle = PAPER; c.fillRect(0, 0, w, h);
+        if (v.k > 0.9) { const [x0, y0] = this.grid([0, 0]).map(Math.floor), [x1, y1] = this.grid([w, h]); c.fillStyle = DOT; for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!(x % 2) && !(y % 2)) { const [a, b] = this.spot([x, y]); c.fillRect(a - 0.75, b - 0.75, 1.5, 1.5); } }
+        c.save(); c.translate(v.x, v.y); c.scale(v.k, v.k);
+        // An LED glows by the current through it.
+        if (run) for (const g of s.signs) if (g.part.def.led) { const i = run.glow(g.part.ref); if (i > 2e-5) { const r = 26, x = g.x * G, y = g.y * G, a = Math.min(0.85, Math.sqrt(i / 0.012) * 0.8), paint = g.part.def.name === 'LED-white' ? '#ffd84a' : g.part.def.paint, f = c.createRadialGradient(x, y, 2, x, y, r); f.addColorStop(0, tint(paint, a)); f.addColorStop(1, tint(paint, 0)); c.fillStyle = f; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); } }
+        // The wires that have a probe on them in its colour, under the lines of the drawing.
+        c.lineCap = 'round';
+        for (const [link, runs] of s.wires.lines) { const k = probes.indexOf(netOf(link)); if (k < 0) continue; c.strokeStyle = tint(INKS[k], 0.35); c.lineWidth = 6; for (const [a, b] of runs) { c.beginPath(); c.moveTo(a[0] * G, a[1] * G); c.lineTo(b[0] * G, b[1] * G); c.stroke(); } }
+        for (const g of s.signs) {
+            if (g.unit.shape === 'flag') continue;
+            const [a, b, d, e] = g.box, wrong = this.marked.includes(g.part.ref) || (faults || []).some((f) => f.level === 'wrong' && f.refs.includes(g.part.ref));
+            if (g.part.ref !== this.picked && !wrong && this.hover?.sign !== g) continue;
+            c.fillStyle = g.part.ref === this.picked ? 'rgba(29,78,216,0.10)' : wrong ? 'rgba(220,38,38,0.10)' : 'rgba(0,0,0,0.05)';
+            c.fillRect((g.x + a) * G - 3, (g.y + b) * G - 3, (d - a) * G + 6, (e - b) * G + 6);
+        }
+        c.translate(-o[0] * G, -o[1] * G); p.paint(c); c.translate(o[0] * G, o[1] * G);
+        if (run) for (const g of s.signs) if (run.down.has(g.part.ref)) { c.fillStyle = 'rgba(29,78,216,0.35)'; c.beginPath(); c.arc(g.x * G, g.y * G, 9, 0, 7); c.fill(); }
+        this.flags(c, s, probes);
+        // Pins that are joined to nothing, and what the pointer is on.
+        for (const g of s.signs) if (g.unit.shape !== 'flag') for (const q of g.sign.pins) if (g.nets.get(q.n) === null && !g.part.open.has(q.n)) ring(c, [g.x + q.x, g.y + q.y], 3.2, '#dc2626');
+        const at = this.hover && (this.hover.pin || this.hover.wire);
+        if (at) ring(c, at.at, 5, '#1d4ed8');
+        if (this.rope) { const { from, to, good } = this.rope; c.strokeStyle = good ? '#1d4ed8' : '#8a939c'; c.lineWidth = 1.6; c.setLineDash(good ? [] : [5, 4]); c.beginPath(); c.moveTo(from[0] * G, from[1] * G); c.lineTo(to[0] * G, to[1] * G); c.stroke(); c.setLineDash([]); }
+        c.restore();
+        if (!s.signs.length) { c.fillStyle = '#5b6670'; c.font = '15px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('Drag parts here from the row above, and wires from pin to pin.', w / 2, h / 2); c.textAlign = 'start'; }
+    }
+    /** Where a probe sits: on the longest level piece of the wire, else at a pin that has the net's name beside it. */
+    seat(s, net) {
+        const runs = [...s.wires.lines].filter(([l]) => netOf(l) === net).flatMap(([, r]) => r), long = ([a, b]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]), best = runs.reduce((a, b) => (!a || long(b) > long(a) ? b : a), null);
+        if (best) return [(best[0][0] + best[1][0]) / 2, (best[0][1] + best[1][1]) / 2];
+        for (const g of s.signs) for (const p of g.sign.pins) if (g.nets.get(p.n) === net) return [g.x + p.x, g.y + p.y];
+        return null;
+    }
+    flags(c, s, probes) {
+        const { run } = this.desk;
+        probes.forEach((net, k) => {
+            const at = this.seat(s, net);
+            if (!at) return;
+            let text = net;
+            try { if (run) text = `${net} ${volts(run.v(net))}`; } catch { /* a net that nothing is calculated on */ }
+            const x = at[0] * G, y = at[1] * G;
+            c.font = '600 9px system-ui, sans-serif'; c.textAlign = 'start';
+            const wide = c.measureText(text).width + 10;
+            c.strokeStyle = c.fillStyle = INKS[k]; c.lineWidth = 1.4;
+            c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill();
+            c.beginPath(); c.moveTo(x, y); c.lineTo(x + 9, y - 13); c.stroke();
+            c.beginPath(); c.roundRect(x + 9, y - 26, wide, 14, 3); c.fill();
+            c.fillStyle = '#ffffff'; c.fillText(text, x + 14, y - 16);
+        });
+    }
+}
+
+function ring(c, at, r, ink) { c.strokeStyle = ink; c.lineWidth = 1.5; c.beginPath(); c.arc(at[0] * G, at[1] * G, r, 0, 7); c.stroke(); }
+/** A colour as #rrggbb with a share of opacity. */
+export const tint = (ink, a) => `rgba(${[1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16)).join(',')},${a})`;

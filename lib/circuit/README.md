@@ -66,7 +66,7 @@ Signals go from left to right, supplies up and the ground down, and supplies are
 with its capacitors and plugs on the wire. A crystal lies between its capacitors, and a pull-up, a button and a capacitor stand round the net they are on. A chip with many signals
 has their names at its pins, and so has a net that finds no way or only a long one. `faults()` gives `{ crossings, overlaps, labelled, apart }`.
 
-`schematic(d).places` has where each sign lies, as plain data; `schematic(d, { places })` draws it with those places after they were changed by hand (`hand.js`).
+`schematic(d, { aspect: 1.8 })` is laid out for a sheet so much wider than high, to be shown as large as can be there. `schematic(d).places` has where each sign lies, as plain data; `schematic(d, { places })` draws it with those places after they were changed by hand (`hand.js`).
 
 ## The board
 
