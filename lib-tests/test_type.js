@@ -45,7 +45,8 @@ check(face.status === 'loaded', 'the engine reads it', face.status);
 document.fonts.add(face);
 const wide = (t) => { document.body.innerHTML = `<span style="font:100px 'Hearth test';white-space:pre">${t}</span>`; return document.body.firstChild.getBoundingClientRect().width; };
 const n = glyphs.find((g) => g.name === 'n');
-check(Math.abs(wide('n') - n.advance / 10) < 0.2, 'a letter is as wide as it was given', [wide('n'), n.advance / 10]);
+// (Where a page's own fonts are hinted, as on Linux, a letter is a whole number of pixels wide.)
+check(Math.abs(wide('n') - n.advance / 10) <= 0.5, 'a letter is as wide as it was given', [wide('n'), n.advance / 10]);
 check(wide('To') < wide('T') + wide('o') - 3 && Math.abs(wide('nn') - 2 * wide('n')) < 1, 'T and o are drawn together, n and n are not', [wide('To'), wide('T') + wide('o')]);
 check(Math.abs(wide('é') - wide('e')) < 0.01, 'an accent takes no room');
 
