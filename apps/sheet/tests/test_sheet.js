@@ -143,7 +143,7 @@ test('rows chosen without their heading keep the names of the columns, and a new
 });
 test('the columns go on to the edge of the window', () => { blank([[1]]); check(grid.X.total >= grid.view.right - grid.view.gutter, `${grid.X.total} px of columns in ${grid.view.right - grid.view.gutter}`); });
 test('a title is whole on paper too', () => {
-    blank([['A long title that wants much room', null, null], ['x', 1, 2]]); const c = document.createElement('canvas'); bro.pdf.open(printBook(doc.book)).page(1).render(c, { width: 800 });
+    blank([['A long title that wants much room, and more of it than two columns have', null, null], ['x', 1, 2]]); const c = document.createElement('canvas'); bro.pdf.open(printBook(doc.book)).page(1).render(c, { width: 800 });
     // Past the second column there is ink of the title alone.
     const d = c.getContext('2d').getImageData(190, 60, 120, 40).data; let ink = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 128) ink++;
     check(ink > 60, `${ink} dark pixels`);
