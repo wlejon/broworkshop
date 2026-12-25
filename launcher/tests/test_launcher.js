@@ -79,7 +79,7 @@ test('filter: typing narrows the grid, Escape clears it', () => {
 test('search: by what an app is for, and Enter would open the one named', () => {
     typeInto('#filter', 'pdf');
     frames(2);
-    check(visible().includes('apps/write') && visible().includes('apps/pdf'), 'those that speak of it: ' + visible());
+    check(visible().includes('apps/figures') &&visible().includes('apps/pdf'), 'those that speak of it: ' + visible());
     eq(q('.tile.first').dataset.dir, 'apps/pdf');
     press('Escape');
     frames(2);
