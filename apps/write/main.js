@@ -161,6 +161,7 @@ class App {
         const spare = this.desk.clientWidth - pages.size.width;
         this.paper.style.marginLeft = margin.wanted && spare / 2 < CARDS ? `${Math.max(16, spare - CARDS)}px` : '';
         this.paper.style.marginRight = margin.wanted && spare / 2 < CARDS ? `${CARDS}px` : '';
+        $('#margin').hidden = !margin.wanted;
         $('#margin').style.left = `${pages.size.width + 16}px`;
         if (pages.pages.length) $('#st-page').textContent = `Page ${pages.pageOf(ed.selection.head)} of ${pages.pages.length}`;
         this.context.update();

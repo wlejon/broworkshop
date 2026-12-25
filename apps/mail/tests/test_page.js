@@ -51,7 +51,7 @@ function fails(promise, what) {
 }
 
 function signIn(where, before) {
-    clickOn('#add');
+    if (before.length) clickOn('#add');     // (the first account is asked for by itself)
     setValue('#address', ME);
     eq(q('#imap').value, 'imap.example.com', 'the likely server');
     setValue('#imap', where.imap);

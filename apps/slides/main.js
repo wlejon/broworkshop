@@ -64,6 +64,8 @@ class App {
             if (document.getElementById('dialog') || document.getElementById('menu')) return;
             const name = keyName(e), busy = typing(document.activeElement), act = KEYS[name] || (!busy && PAGE_KEYS[name]);
             if (name === 'Escape' && this.leave()) return void e.preventDefault();
+            // The letter itself goes where the caret is by then.
+            if (!act && !busy && [...e.key].length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) return void this.stage.type();
             // Text has its own way back while it is written.
             if (!act || (busy && /^Ctrl\+(Shift\+)?[ZY]$/.test(name))) return;
             e.preventDefault();

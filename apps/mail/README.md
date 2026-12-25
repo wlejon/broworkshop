@@ -15,7 +15,7 @@ Run it with `bro apps/mail`.
 
 ## Accounts
 
-Add account asks for the address and password, and fills in the likely servers (`host` or `host:port`). Many providers want an app password here; one that only allows signing in through its web page cannot be used.
+Signing in takes the address and the password. The servers are those the address's domain names in the DNS, or those of the provider that takes its mail, or else guessed; **Servers** shows them to change (`host` or `host:port`). Many providers want an app password here; one that only allows signing in through its web page cannot be used.
 
 The address and the servers are remembered on this machine. **The password is not**: it is kept in memory only, and Mail asks for it at each start.
 

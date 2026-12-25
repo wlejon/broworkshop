@@ -58,15 +58,18 @@ const form = new AccountForm(ui.account, {
             clear(ui.threads);
         }
     },
+    first: () => !savedAccounts().length,
     closed() {
         ui.thread.hidden = false;
         boxes();
+        if (!savedAccounts().length && !here) ask(null);
     },
 });
 
 function ask(known) {
     unpanel();
     ui.thread.hidden = true;
+    document.body.classList.toggle('first', !savedAccounts().length);
     form.open(known);
 }
 
@@ -80,6 +83,7 @@ async function signIn(options, pass) {
     }
     open.set(options.id, account);
     keepAccount(options);
+    document.body.classList.remove('first');
     ui.write.disabled = false;
     const inbox = account.role('inbox') || account.folders[0];
     const listed = inbox && choose(account, inbox.path);
@@ -108,7 +112,7 @@ function boxes() {
 function progress() {
     const { filling } = here ? here.account : {};
     ui.filling.hidden = !filling || !filling.total;
-    if (!ui.filling.hidden) ui.filling.textContent = `Reading older mail for the search: ${filling.done} of ${filling.total}`;
+    if (!ui.filling.hidden) ui.filling.textContent = `Older mail: ${filling.done.toLocaleString()} of ${filling.total.toLocaleString()}`;
 }
 
 // ---- in place of a conversation ------------------------------------------------
@@ -170,6 +174,7 @@ function rules(account, like = '') {
 // ---- a folder ----------------------------------------------------------------
 
 function choose(account, path, search = '') {
+    document.body.classList.remove('first');
     here = { account, path, search, threads: 'Loading', chosen: '', many: STEP, more: false };
     ui.words.value = search;
     thread.clear();

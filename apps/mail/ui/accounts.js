@@ -1,11 +1,11 @@
 // The form for a new account, and for the password of one that is known.
 
 import { h, clear } from '/lib/kit/dom.js';
-import { guess, server } from '../settings.js';
+import { guess, look, server } from '../settings.js';
 import { reason } from '../format.js';
 
 export class AccountForm {
-    /** signIn(options, pass) answers a promise; forget(id); closed(). */
+    /** signIn(options, pass) answers a promise; forget(id); closed(); first() is whether there is no account yet. */
     constructor(root, hooks) {
         this.root = root;
         this.hooks = hooks;
@@ -27,22 +27,22 @@ export class AccountForm {
             return [h('label', { for: id }, label), input];
         };
         const pass = () => field('password', 'Password', { type: 'password' });
+        this.servers = this.found = null;
         this.wrong = h('p.wrong', { role: 'alert' });
         this.go = h('button#sign-in.main', { type: 'submit' }, 'Sign in');
         const form = h('form', { onsubmit: (e) => { e.preventDefault(); this.submit(known); } },
-            h('h2', null, known ? known.address : 'Add an account'),
+            h('h2', null, known ? known.address : 'Sign in to your mail'),
             known ? pass() : [
-                field('address', 'Mail address', { onchange: () => this.fill() }), pass(),
-                h('p.soft', null, 'If your provider offers app passwords, make one for Mail.'),
-                field('person', 'Your name, as others see it'),
-                field('imap', 'Server for incoming mail (IMAP)'), field('smtp', 'Server for outgoing mail (SMTP)'),
-                field('dav', 'Calendar address (CalDAV), if you have one', { placeholder: 'https://' }),
+                field('address', 'Mail address', { type: 'email', placeholder: 'name@example.com', onchange: () => this.fill() }), pass(),
+                field('person', 'Your name'),
+                this.servers = h('details', null, h('summary', null, 'Servers'),
+                    field('imap', 'Incoming mail'), field('smtp', 'Outgoing mail'), field('dav', 'Calendar', { placeholder: 'https://' })),
             ],
-            h('p.soft', null, 'The password is not saved: Mail asks for it at each start.'),
             this.wrong,
             h('div.row', null, this.go,
-                known && h('button#forget', { type: 'button', onclick: () => { this.hooks.forget(known.id); this.close(); } }, 'Remove account'),
-                h('button', { type: 'button', onclick: () => this.close() }, 'Cancel')));
+                !this.hooks.first() && h('button', { type: 'button', onclick: () => this.close() }, 'Cancel'),
+                known && h('span.grow'),
+                known && h('button#forget.plain', { type: 'button', onclick: () => { this.hooks.forget(known.id); this.close(); } }, 'Remove account')));
         clear(this.root).appendChild(form);
         this.root.hidden = false;
         (known ? this.password : this.address).focus();
@@ -51,8 +51,14 @@ export class AccountForm {
     // The servers an address probably has, where nothing else was written.
     fill() {
         if (!/@[^@\s]+\.[^@\s]+$/.test(this.address.value.trim())) return;
-        const likely = guess(this.address.value);
-        for (const key of ['imap', 'smtp', 'dav']) if (!this[key].value || this[key].value === this[key].dataset.guess) this[key].value = this[key].dataset.guess = likely[key];
+        const address = this.address.value.trim(), put = (likely) => {
+            if (!this.address.isConnected || this.address.value.trim() !== address) return;
+            for (const key of ['imap', 'smtp', 'dav']) if (!this[key].value || this[key].value === this[key].dataset.guess) this[key].value = this[key].dataset.guess = likely[key];
+        };
+        if (this.asked === address && this.found) return this.found;
+        put(guess(address));
+        this.asked = address;
+        return this.found = look(address).then(put, () => {});
     }
 
     async submit(known) {
@@ -62,7 +68,9 @@ export class AccountForm {
         let options = known;
         try {
             if (!known) {
-                this.fill();
+                this.go.disabled = true;
+                this.go.textContent = 'Signing in';
+                await this.fill();
                 const address = this.address.value.trim();
                 if (!/^[^@\s]+@[^@\s]+$/.test(address)) throw new Error('The mail address is missing.');
                 options = {
@@ -79,6 +87,8 @@ export class AccountForm {
             this.close();
         } catch (e) {
             this.wrong.textContent = reason(e);
+            // Another password mends nothing when it is the server that is wrong.
+            if (this.servers && ['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT'].includes(e.code)) this.servers.open = true;
         }
         this.go.disabled = false;
         this.go.textContent = 'Sign in';

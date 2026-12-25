@@ -31,8 +31,10 @@ export const maybeGone = (e) => e.code === 'ECONNRESET' || e.code === 'ETIMEDOUT
 
 /** What went wrong, for the person at the screen. */
 export function reason(e) {
-    if (e.serverCode === 'AUTHENTICATIONFAILED' || e.status === 401 || e.responseCode === 535) return 'The server does not accept this name and password. Many providers want an app password here.';
+    if (e.serverCode === 'AUTHENTICATIONFAILED' || e.status === 401 || e.responseCode === 535) return 'The server does not accept this password. Many providers want an app password here.';
     if (e.code === 'ETIMEDOUT') return 'The server does not answer.';
+    if (e.code === 'ENOTFOUND') return `There is no server ${e.hostname || 'of that name'}.`;
+    if (e.code === 'ECONNREFUSED') return 'The server takes no mail there.';
     if (e.code === 'ERR_ACCESS_DENIED') return 'Mail is not allowed to use the network.';
     return e.message || String(e);
 }
