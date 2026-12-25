@@ -360,7 +360,7 @@ class App {
         const { found } = this.el;
         this.hits = hits; this.at = 0;
         found.hidden = !query.trim() || !this.desk;
-        clear(found).append(...(hits.length ? hits.map((t, i) => { const s = t.symbol || t.word, of = s.of || s.within; return row(of ? `${of}.${s.name}` : s.name, { sub: `${s.file}:${s.line}`, side: s.kind, tone: i ? '' : 'on', onclick: () => this.act(() => this.take(i)) }); }) : [h('div.facts', null, this.names && !this.names.ready ? 'Nothing yet: names are still being read' : 'Nothing')]));
+        clear(found).append(...(hits.length ? hits.map((t, i) => { const s = t.symbol || t.word, of = s.of || s.within; return row(of ? `${of}.${s.name}` : s.name, { sub: `${s.file}:${s.line}`, side: s.kind, tone: i ? '' : 'on', onclick: () => this.act(() => this.take(i)) }); }) : [h('div.facts', null, this.names && !this.names.ready ? 'Still reading names…' : 'No match')]));
     }
     /** Shuts the list; what is still being looked for does not open it again. */
     shut() { this.finding = null; this.el.found.hidden = true; }

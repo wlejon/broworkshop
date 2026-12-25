@@ -14,10 +14,11 @@ button.small { font-size: 13px; padding: 3px 10px; }
 #search { position: relative; flex: 0 1 280px; min-width: 150px; }
 #find { width: 100%; height: 32px; }
 #found {
-    position: absolute; right: 0; top: calc(100% + 4px); width: 560px; max-height: 60vh; overflow-y: auto; z-index: 30;
+    position: absolute; right: 0; top: calc(100% + 4px); width: max-content; min-width: 100%; max-width: 560px; max-height: 60vh; overflow-y: auto; z-index: 30;
     background: var(--k-surface); border: 1px solid var(--k-border-hi); border-radius: 8px; padding: 4px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
 }
+#found > .facts { padding: 3px 6px; }
 
 .k-side { width: 290px; padding: 0 0 10px; gap: 0; }
 .k-side > section { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
