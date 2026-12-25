@@ -4,7 +4,7 @@ import {
     TRANSITIONS, addTrack, beatFrames, checkFilm, clipAt, closeGap, contactSheet, cutOut, detachSound, duplicate, edges, endOf, extract, filmLength, findBeats, findClip, findCuts,
     formatCaptions, joinedTo, kindOf, lift, move, parseTimecode, place, rateOf, retime, rippleTrim, savePicture, setClip, setEnter, setLeave, setMarkers, slip, snapCuts, split, timecode, toggleMarker,
 } from '/lib/film/index.js';
-import { says } from './inspector.js';
+import { SHADOW, says } from './inspector.js';
 import { ask, pick } from './palette.js';
 
 const frame = (app) => app.player.frame;
@@ -69,7 +69,8 @@ function title(app) {
     const at = frame(app), len = Math.round(rateOf(film) * 4);
     // Over the picture, so on a track above what is there.
     if (!track || track.clips.some((c) => c.at < at + len && endOf(c) > at)) { [film, id] = addTrack(film, 'picture'); track = { id }; }
-    [film, id] = place(film, track.id, { kind: 'text', text: 'Title', len, animate: { in: { kind: 'fade' }, out: { kind: 'fade' } } }, { at });
+    // White, with a shadow: it is read on a light picture too.
+    [film, id] = place(film, track.id, { kind: 'text', text: 'Title', len, style: { shadow: SHADOW }, animate: { in: { kind: 'fade' }, out: { kind: 'fade' } } }, { at });
     app.edit(film, [id]);
     // Where it has faded in, ready to be written.
     app.seek(at + Math.round(rateOf(film) * 0.6));

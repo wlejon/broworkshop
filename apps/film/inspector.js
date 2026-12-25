@@ -15,6 +15,8 @@ const PLACE = [['Across', 'x', 0, 0.001, 100, 1], ['Down', 'y', 0, 0.001, 100, 1
 const LIGHT = [['Exposure', 'grade.exposure', 0, 0.01, 1, 2], ['Warmth', 'grade.temperature', 0, 0.5, 1, 0, -100, 100], ['Tint', 'grade.tint', 0, 0.5, 1, 0, -100, 100], ['Contrast', 'grade.contrast', 1, 0.005, 100, 0, 0], ['Saturation', 'grade.saturation', 1, 0.005, 100, 0, 0], ['Vibrance', 'grade.vibrance', 0, 0.005, 100, 0, -1]];
 const SOUND = [['Gain, dB', 'gain', 0, 0.1, 1, 1, -96, 24], ['Left to right', 'pan', 0, 0.01, 100, 0, -1, 1]];
 const LETTERS = [['Size', 'style.size', TEXT_STYLE.size, 0.0005, 100, 1, 0.005], ['Weight', 'style.weight', TEXT_STYLE.weight, 5, 1, 0, 100, 900], ['Spacing', 'style.tracking', 0, 0.002, 100, 0], ['Width', 'style.width', TEXT_STYLE.width, 0.002, 100, 0, 0.05]];
+/** What a new title stands out by on a light picture. */
+export const SHADOW = { blur: 0.25, y: 0.02, colour: 'rgba(0,0,0,0.85)' };
 
 export class Inspector {
     constructor(app, el) {
@@ -181,7 +183,7 @@ export class Inspector {
         const moves = (side) => this.choice(side === 'in' ? 'Appears' : 'Leaves', ['at once', ...Object.keys(MOVES)], a[side] ? a[side].kind : 'at once', (v) => ({ animate: { ...this.clip.animate, [side]: v === 'at once' ? undefined : { ...(a[side] || {}), kind: v } } }));
         return [
             this.area(clip), h('div.field', null, h('label', null, 'Font'), font), ...LETTERS.map((f) => this.number(clip, ...f)),
-            this.colour('Colour', /^#[0-9a-f]{6}$/i.test(s.colour) ? s.colour : '#ffffff', (v) => style({ colour: v })), this.choice('Align', ['left', 'center', 'right'], s.align, (v) => style({ align: v })),
+            this.colour('Colour', /^#[0-9a-f]{6}$/i.test(s.colour) ? s.colour : '#ffffff', (v) => style({ colour: v })), this.choice('Shadow', ['none', 'soft'], s.shadow ? 'soft' : 'none', (v) => style({ shadow: v === 'none' ? undefined : SHADOW })), this.choice('Align', ['left', 'center', 'right'], s.align, (v) => style({ align: v })),
             moves('in'), moves('out'),
             this.choice('Moving by', ['line', 'word', 'letter'], (a.in || a.out || {}).by || 'line', (v) => ({ animate: Object.fromEntries(['in', 'out'].filter((k) => a[k]).map((k) => [k, { ...a[k], by: v }])) })),
         ];

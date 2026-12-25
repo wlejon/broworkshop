@@ -17,6 +17,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 #head button:disabled, #transport button:disabled { color: var(--edge); background: none; cursor: default; }
 button.main, #head button.main { background: #1f6fd6; color: #fff; }
 button.main:hover, #head button.main:hover { background: #2a7fec; }
+#head button.main:disabled { background: #1f3f6b; color: #8fa3bf; }
 #file { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
 #file b { font-size: 15px; font-weight: 600; }
 #undo, #redo { display: flex; align-items: center; }
