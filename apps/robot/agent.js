@@ -4,7 +4,7 @@
 import { can, down, Room } from '/lib/robot/index.js';
 import { solidOf } from './cell.js';
 
-export function agentOf({ desk, space, tell, load, store, picture, step, pick, change, EXAMPLES, ROBOTS, FLOORS }) {
+export function agentOf({ desk, space, tell, load, store, programme, readBack, picture, step, pick, change, EXAMPLES, ROBOTS, FLOORS }) {
     const armed = () => { const s = desk.now; if (!s.arm) throw new Error('That is for an arm; choose one: robot.choose(\'six-axis arm\')'); return s; };
     const hand = (fn, said) => { armed(); if (desk.take && desk.take.playing) desk.play(false, desk.take.duration); desk.grasp(); const stops = fn(); desk.settle(said); return { q: desk.now.q, stops }; };
     return {
@@ -16,6 +16,10 @@ export function agentOf({ desk, space, tell, load, store, picture, step, pick, c
         choose: (name) => { pick(name); return desk.describe(); },
         floor: (name) => { if (!FLOORS[name]) throw new Error(`There is no floor "${name}"; there are ${Object.keys(FLOORS).join(', ')}, or open a house`); desk.floor(name, FLOORS[name]()); return desk.describe(); },
         open: load, save: store,
+        /** The motion that is shown as lib/robot's Program: urscript(), ros('json'), ros('yaml'), check(), at(t). */
+        program: programme,
+        /** Reads a programme that was saved and holds it against the motion that is shown: { ok, program, limits, same, text }. */
+        readBack,
         /** Joints by hand: a list in radians and metres, as far as nothing is touched. */
         joints: (q) => hand(() => { if (q.length !== desk.now.arm.n) throw new Error(`The arm has ${desk.now.arm.n} joints`); return desk.toward(Array.from(q)); }, 'the joints were set'),
         /** The hand by hand, straight towards a pose, or a place it points down at. */

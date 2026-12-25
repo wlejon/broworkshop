@@ -29,7 +29,11 @@ rooms, not where walls or furniture are; the doors to the outside are shut. On a
 to know its place. After a knock it stops, backs off and looks for its place; if it loses it, that is said in red, and the map is
 not kept. A map that only ran out of time is kept as far as it goes.
 
-*Save as* writes the motion (.csv), the arm (.urdf) or the picture (.png). Undo and Redo go through every change.
+*Save as* writes the motion (.csv), the arm (.urdf) or the picture (.png), or the motion as a programme for a robot's own controller:
+a URScript (.script, six turning joints), or the goals of ROS 2's `FollowJointTrajectory` and `GripperCommand` (.json, .yaml). It is read
+back at once and held against the motion and the joints' limits; what comes of that stands in the log. A motion that something stops is
+not written. None of it has run on a real robot: the hand's output, its widths and the names of the actions are to be set to yours, and
+the joints are those of the arm shown. Undo and Redo go through every change.
 
 An agent drives it through `robot`:
 
@@ -40,6 +44,7 @@ robot.at(3.2);                                            // the motion at a tim
 robot.can({ to: [0.4, 0.2, 0.3], hold: 2 }).text;         // lib/robot's can() among what stands there; moves nothing
 robot.joints([0, 0.2, 0, 0, 1.4, 0]);  robot.hand([0.45, 0.1, 0.3]);     // by hand: { q, stops }
 robot.view('arm.png', { target: [0.3, 0, 0.2], far: 1.5 });
+robot.save('stacking.script');  robot.readBack('stacking.script').text;  robot.program().ros('yaml');     // for a real controller
 robot.choose('cart');  robot.floor('bungalow');  robot.open('arm.urdf');  robot.save('motion.csv');  robot.undo();
 ```
 

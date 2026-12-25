@@ -56,7 +56,7 @@ const ARM = [
 ];
 // What a cart is told.
 const CART = [
-    [`(?:map|explore|scan|look at|look round)(?: .*)?`, () => ({ do: 'map' })],
+    [`(?:map|explore|scan|look at|look round)(?: (?!.*\\b(?:with)?in (?:under |less than )?\\d).*)?`, () => ({ do: 'map' })],
     [`(?:go|drive|come|get)? ?(?:back|home)(?: to where it began)?`, () => ({ do: 'drive', back: true })],
     [`(?:go|drive|come|get|move)(?: to)? ${XY}`, ([, x, y, u]) => ({ do: 'drive', to: [metres(x, u), metres(y, u)] })],
     [`(?:go|drive|come|get|move) (?:to|into) (?:the )?(.+)`, ([, room], s) => ({ do: 'drive', room: roomOf(s.floor.rooms, room) })],

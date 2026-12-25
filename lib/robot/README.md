@@ -48,6 +48,8 @@ bounds that is. A motor's warmth is one time constant's.
 | `moveStraight(arm, q0, pose, { toolSpeed })` | straight for the tool |
 | `plan(room, q0, goal)` | round what is in the way: `{ ok, motion, least, why, text }` |
 | `takeTurns(room, a, b)` | two arms with a motion each: who waits, and how long |
+| `share(arms, things, boxes, goals)` | two arms that share out boxes and carry them at one time without meeting |
+| `borne(arm, motion)` | the motion as slow as the drives need it |
 
 `speed`, `acceleration`, `jerk` (numbers or one a joint) stand in for the joints' own limits, `share` scales them, `torque: true` keeps to the
 joints' torque as well. The path is timed by reachability analysis (`topp`), then its progress is averaged over a window that bounds
@@ -56,6 +58,19 @@ the jerk: for joints in a straight line that is the time-optimal motion, on bent
 A `Room` is one arm or several with things: `boxAt`, `rodAt`, `meshOf`. `clearance(q)` says how near what is to what; `between(a, b)` and
 `along(motion)` step no further than the clearance allows, so that nothing thin is missed. Between two boxes, or a box and a mesh,
 the distance is a lower bound. A mesh is a skin without an inside. A URDF's cylinders are taken with round ends.
+
+## For a robot's own controller
+
+```js
+const p = programOf(arm, [{ motion }, { grip: 'close', width: 0.1 }, { motion: next }], { name: 'stacking' });
+p.urscript();  p.ros('json');  p.ros('yaml');       // as text
+readProgram(text).compare(p).text;  p.check().text;
+```
+
+The points carry place, speed and acceleration, and stand close enough that also between them no joint passes its speed, its acceleration
+(by more than 1 %) or its range. The URScript works that out in the controller's own time steps and follows it with `servoj`; for ROS 2 each step is
+one goal for `FollowJointTrajectory` or `GripperCommand`. `readProgram` reads what was written here, not other scripts. None of it was
+tried on a real controller.
 
 ## Carts
 
@@ -79,5 +94,5 @@ could carry on that motion). A search for a way that gives up is told as that, n
 
 `show.js` puts them into a `bro.scene`: `ArmModel(scene, arm).set(q)`, `CartModel`, `showBox`, `showGrid`, `studio`, `cameraOn`.
 
-`examples/stacker.js` stacks boxes with a six-axis arm; `examples/mapper.js` sets a cart down in lib/building's cabin, whose rooms
+`examples/stacker.js` stacks boxes with a six-axis arm; `examples/pair.js` has two of them build two piles; `examples/mapper.js` sets a cart down in lib/building's cabin, whose rooms
 it maps. `examples/make.js` prints what both say and writes their pictures. Tests: `tests/`.

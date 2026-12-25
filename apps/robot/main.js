@@ -3,7 +3,7 @@
 
 import { boot } from '/lib/kit/app.js';
 import { clear, h, ids } from '/lib/kit/dom.js';
-import { toURDF } from '/lib/robot/index.js';
+import { Program, readProgram, toURDF } from '/lib/robot/index.js';
 import { placeOf, say as number, sayPlace } from '/lib/robot/common.js';
 import { standing } from './cell.js';
 import { Desk, FLOORS } from './desk.js';
@@ -164,10 +164,28 @@ function load(path) {
     app.status.ok(`Opened ${name}`);
     return desk.describe();
 }
-/** Writes the motion that is shown (.csv), the arm (.urdf) or what is seen (.png). */
+/** The motion that is shown as a programme for a robot's controller. */
+function programme() {
+    const { take } = desk;
+    if (!take) throw new Error('There is no motion to save; tell it to do something');
+    if (take.kind !== 'arm') throw new Error('Only an arm\'s motion is written as a programme');
+    if (!take.program) throw new Error(`That motion is not written as a programme: it is stopped by ${take.stops}`);
+    return new Program(take.program);
+}
+/** A programme that was written, read again: whether it keeps the joints' limits and is the motion that is shown. */
+function readBack(path) {
+    const p = readProgram(fs.readFileSync(path, 'utf8')), { take } = desk, limits = p.check(), same = take && take.kind === 'arm' ? p.compare({ duration: take.duration, at: (t) => ({ q: take.joints(t) }) }) : null;
+    return { ok: limits.ok && (!same || same.ok), program: p, limits, same, text: [p.text, limits.text, same ? same.text : 'No motion is shown to hold it against.'].join(' ') };
+}
+/** Writes the motion that is shown (.csv, or as a programme: .script, .json, .yaml), the arm (.urdf) or what is seen (.png). */
 function store(path) {
     const ending = path.split('.').pop().toLowerCase(), s = desk.now;
-    if (ending === 'csv') { if (!desk.take) throw new Error('There is no motion to save; tell it to do something'); fs.writeFileSync(path, desk.take.csv()); } else if (ending === 'urdf') { if (!s.arm) throw new Error('A cart has no URDF here; only arms are written'); fs.writeFileSync(path, toURDF(s.arm)); } else if (ending === 'png') picture(path); else throw new Error('What can be saved: the motion as .csv, the arm as .urdf, what is seen as .png');
+    if (/^(?:script|json|ya?ml)$/.test(ending)) {
+        const p = programme();
+        fs.writeFileSync(path, ending === 'script' ? p.urscript() : p.ros(ending === 'json' ? 'json' : 'yaml'));
+        const r = readBack(path);
+        line(r.ok ? 'reply' : 'bad', `Written to ${path} and read back. ${r.text}`);
+    } else if (ending === 'csv') { if (!desk.take) throw new Error('There is no motion to save; tell it to do something'); fs.writeFileSync(path, desk.take.csv()); } else if (ending === 'urdf') { if (!s.arm) throw new Error('A cart has no URDF here; only arms are written'); fs.writeFileSync(path, toURDF(s.arm)); } else if (ending === 'png') picture(path); else throw new Error('What can be saved: the motion as .csv, as a URScript (.script) or for ROS 2 (.json, .yaml), the arm as .urdf, what is seen as .png');
     app.status.ok(`Saved ${path}`);
     return path;
 }
@@ -178,9 +196,9 @@ function picture(path, options) {
     return path;
 }
 el.open.onclick = () => attempt(async () => { const [path] = [].concat((await showOpenFileDialogAsync('Robot or house|urdf;xml;json')) || []); if (path) load(path); });
-el.save.onclick = () => attempt(async () => { const [path] = [].concat((await showSaveFileDialogAsync('Motion, arm or picture|csv;urdf;png', desk.take ? 'motion.csv' : 'robot.png')) || []); if (path) store(path); });
+el.save.onclick = () => attempt(async () => { const [path] = [].concat((await showSaveFileDialogAsync('Motion, programme, arm or picture|csv;script;json;yaml;urdf;png', desk.take ? 'motion.csv' : 'robot.png')) || []); if (path) store(path); });
 
-globalThis.robot = agentOf({ desk, space, tell, load, store, picture, step, pick, change, EXAMPLES, ROBOTS, FLOORS });
+globalThis.robot = agentOf({ desk, space, tell, load, store, programme, readBack, picture, step, pick, change, EXAMPLES, ROBOTS, FLOORS });
 /** For the tests, which drive the page as a person does. */
 globalThis.__robot = { desk, space, strips, load, store };
 

@@ -6,11 +6,11 @@
 //
 // Where nothing can be done `q` is null, `text` saying what stops it.
 
-import { approach, can, Cart, compose, down, drives, explore, Follower, GridMap, inTurn, invert, matchScan, moveStraight, plan, pose, Room, then, timed, undo } from '/lib/robot/index.js';
+import { approach, borne, can, Cart, compose, down, explore, Follower, GridMap, invert, matchScan, moveStraight, plan, pose, programOf, Room, then, undo } from '/lib/robot/index.js';
 import { add, placeOf, plural, say, sayTime } from '/lib/robot/common.js';
 import { covers, dropped, inWay, onto, solidOf, spotOn, standing, standsOn, topOf, underOf } from './cell.js';
 
-const GRIP = 0.35, OVER = 0.07, SLOWER = [1, 0.7, 0.5, 0.35, 0.25];     // s to take hold or let go, m above a thing, shares of the joints' limits
+const GRIP = 0.35, OVER = 0.07;     // s to take hold or let go, m above a thing
 const upper = (t) => t[0].toUpperCase() + t.slice(1);
 export const plainMap = ({ cell, lo, w, h, odds }) => ({ cell, lo, w, h, odds });
 export function mapFrom({ cell, lo, w, h, odds }) { const m = new GridMap({ cell, lo, size: [w * cell, h * cell] }); m.odds.set(odds); return m; }
@@ -50,17 +50,6 @@ export function jobsOf(things, task, foot = [0, 0]) {
         put(i, s);
     }
     return jobs;
-}
-
-/** The motion as fast as the drives bear it; `motion` is null where they do not bear even the slowest. */
-function borne(robot, motion, toolSpeed) {
-    let d = null;
-    for (const share of SLOWER) {
-        const o = { share, ...(toolSpeed ? { toolSpeed: toolSpeed * share } : {}) }, m = share === 1 ? motion : motion.motions ? inTurn(motion.motions.map((p) => timed(robot, p.path, o))) : timed(robot, motion.path, o);
-        d = drives(robot, m, { steps: 200 });
-        if (d.ok) return { motion: m, drives: d };
-    }
-    return { motion: null, drives: d };
 }
 
 class Stopped extends Error { constructor(what, text) { super(text); this.what = what; } }
@@ -183,7 +172,19 @@ export function armWork({ arm, things, q, task }) {
         out.text += `${nearest.between ? ` Between setting down and taking up, ${nearest.between.join(' and ')} come nearest, ${say(1000 * nearest.left)} mm apart.` : ''}${w ? ` ${upper(w.name)} is pressed hardest, at ${say(100 * w.share)} % of the torque it bears.` : ''}`;
     }
     out.nearest = nearest;
+    if (out.ok) out.program = programme(arm, things, r, task);
     return out;
+}
+/** The motion as lib/robot's Program has it, as plain data: where nothing moves for a while, the hand opens or closes. */
+function programme(arm, things, { parts, carries = [], marks = [] }, task) {
+    const steps = [], said = (t) => { const m = marks.filter((k) => Math.abs(k.t - t) < 1e-6).pop(); return m ? m.text : ''; };
+    let t = 0;
+    for (const p of parts) {
+        if (p.from - t > 1e-6) { const taken = carries.find((c) => Math.abs(c.from - p.from) < 1e-6), c = taken || carries.find((k) => Math.abs(k.to - t) < 1e-6), thing = things[c.thing]; steps.push({ grip: taken ? 'close' : 'open', seconds: p.from - t, width: Math.min(thing.size[0], thing.size[1]), text: `${taken ? 'takes' : 'lets go of'} ${thing.name}` }); }
+        steps.push({ motion: p.motion, text: said(p.from) }); t = p.from + p.motion.duration;
+    }
+    const { name, robot, joints, steps: list } = programOf(arm, steps, { name: task.do === 'carry' ? (task.way === 'stack' ? 'stacking' : 'placing') : 'motion' });
+    return { name, robot, joints, steps: list };
 }
 
 /** The hand moved towards a pose from q by hand: { q, stops }: the joints that bring it there, or as near as it goes, and what holds it. */
