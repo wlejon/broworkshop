@@ -94,6 +94,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--m
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #notice { flex: none; display: flex; align-items: center; gap: 10px; margin: 10px 14px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--warn); }
 #notice span { flex: 1; }
+#notice.done { color: inherit; }
 #thread { flex: 1 1 50%; min-height: 0; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
 #thread > * { flex: none; }
 .letter { background: var(--card); border: 1px solid var(--line); border-radius: 9px; }

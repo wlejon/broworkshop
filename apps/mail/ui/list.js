@@ -6,6 +6,8 @@ import { calledBy, nameOf, opening, when } from '../format.js';
 
 const ORDER = ['inbox', 'flagged', 'drafts', 'sent', 'archive', 'all', 'junk', 'trash'];
 const NAMES = { inbox: 'Inbox', drafts: 'Drafts', sent: 'Sent', archive: 'Archive', junk: 'Junk', trash: 'Trash' };
+/** What a folder is called here. */
+export const boxName = (f) => NAMES[f.role] || f.name;
 
 /**
  * `known`: accounts as saved; `open`: those signed in, by id; `waiting`: how
@@ -29,7 +31,7 @@ export function showBoxes(root, { known, open, here, waiting }, { choose, signIn
             const chosen = here && here.account === account && here.path === f.path;
             const unread = f.role === 'drafts' || f.role === 'sent' ? 0 : account.unread.get(f.path) || 0;
             root.appendChild(h('button', { class: chosen ? 'chosen' : '', title: f.path, onclick: () => choose(account, f.path) },
-                h('span', null, NAMES[f.role] || f.name), unread > 0 && h('b.unread', { title: 'Not read yet' }, unread.toLocaleString())));
+                h('span', null, boxName(f)), unread > 0 && h('b.unread', { title: 'Not read yet' }, unread.toLocaleString())));
         }
         root.appendChild(h('button.rules.soft', { onclick: () => rules(account) }, 'Rules'));
     }

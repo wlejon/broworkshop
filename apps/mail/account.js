@@ -382,9 +382,19 @@ export class Account {
         if (this.store) this.store.flags(this.id, items);
     }
 
+    /** Answers what moves them back, or null where the server does not say which they are now. */
     async move(items, path) {
-        await this.each(items, (client, uids) => client.move(uids, path));
+        const moved = [];
+        await this.each(items, async (client, uids) => { moved.push({ folder: this.at, count: uids.length, now: (await client.move(uids, path)).map((m) => m.to) }); });
         this.gone(items);
+        if (!moved.every((m) => m.now.length === m.count)) return null;
+        return () => this.job(async (client) => {
+            await this.enter(client, path);
+            for (const { folder, now } of moved) {
+                await client.move(now, folder);
+                if (this.store) this.store.remove(this.id, path, now);
+            }
+        });
     }
 
     // No longer where they were: the store finds them again in their new place.
