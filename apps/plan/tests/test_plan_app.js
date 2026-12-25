@@ -1,13 +1,19 @@
-// The page as a person uses it: a sentence, a task and a shift dragged, the text changed, undo.
+// The page as a person uses it: a sentence, a task and a shift dragged or changed at the right, a
+// project and a roster begun by their forms, the text changed, undo.
 //
 // Run: bash scripts/validate.sh apps/plan
-import { check, clickOn, done, eq, frames, setValue, shot, test, text, typeInto, waitFor } from '/lib/kit/test.js';
+import { check, clickOn, done, eq, frames, press, setValue, shot, test, text, typeInto, waitFor } from '/lib/kit/test.js';
 import { understand } from '/app/words.js';
 
 const { desk, editor, now, sample, store } = globalThis.__plan;
 /** Waits for a state other than `before`. How many there are says nothing: after an undo those undone are still there. */
 const wait = (before, what) => { waitFor(() => desk.at >= 0 && now() !== before && !desk.busy, `${what || 'a plan'} (${text('#status')})`, 60000); frames(3); };
-const tell = (s) => { const before = now(); typeInto('#words', s); clickOn('#say button'); wait(before, s); };
+const tell = (s) => { const before = now(); typeInto('#words', s); press('Enter'); wait(before, s); };
+const all = (s) => [...document.querySelectorAll(s)], { plan } = globalThis;
+/** Chooses from the menu of a button. */
+const pick = (menu, label) => { clickOn(menu); frames(1); const row = all('#menu .row').find((x) => x.textContent.startsWith(label)); check(row, `no '${label}' in ${menu}`); clickOn(row); frames(3); };
+/** Presses a dialog's button and waits for the plan it makes. */
+const take = (what) => { const before = now(); clickOn('#dialog button.main'); wait(before, what); };
 const taskOf = (id) => now().answer.tasks.find((t) => t.id === id);
 /** Drags the middle of a spot by so many px, through the page's own input. */
 function drag(key, dx, dy) {
@@ -17,16 +23,24 @@ function drag(key, dx, dy) {
 }
 
 wait(null, 'the first example');
-setValue('#time', '1');
+plan.seconds = 1;
 test('the example stands there, with how good it is and why', () => {
-    eq(now().answer.kind, 'project'); check(document.querySelectorAll('.spot').length === now().answer.tasks.length, 'a spot for each task'); check(/Why it is so/.test(text('#side')), text('#side')); shot('kitchen');
+    eq(now().answer.kind, 'project'); check(document.querySelectorAll('.spot').length === now().answer.tasks.length, 'a spot for each task'); check(/Finished.*to spare/s.test(text('#side')) && !/undefined|NaN/.test(text('#side')), text('#side')); shot('kitchen');
 });
 test('a sentence changes it, and says what it cost', () => {
-    tell('top takes 3 days longer'); check(/The end/.test(text('#side')) && /What it cost/.test(text('#side')), text('#side')); eq(now().problem.tasks.find((t) => t.id === 'top').guess, ['8d', '9d', '12d']);
+    tell('top takes 3 days longer'); check(/Last change.*\+\d+ days/s.test(text('#side')), text('#side')); check(plan.cost.say.length > 1, 'and in sentences'); eq(now().problem.tasks.find((t) => t.id === 'top').guess, ['8d', '9d', '12d']);
     clickOn('#undo'); eq(now().problem.tasks.find((t) => t.id === 'top').guess[0], '5d'); clickOn('#redo'); eq(now().problem.tasks.find((t) => t.id === 'top').guess[0], '8d'); clickOn('#undo');
 });
 test('a sentence that is not understood changes nothing', () => {
-    const at = desk.at; typeInto('#words', 'make it nicer'); clickOn('#say button'); frames(5); eq(desk.at, at); check(/Not understood/.test(text('#status')), text('#status'));
+    const at = desk.at; typeInto('#words', 'make it nicer'); press('Enter'); frames(5); eq(desk.at, at); check(/Not understood/.test(text('#status')), text('#status'));
+});
+test('a task is changed at the right', () => {
+    clickOn('.spot[data-key="paint"]'); frames(2); eq(document.querySelector('#t-name').value, 'Paint'); shot('task');
+    let before = now(); setValue('#t-long', '4'); wait(before, 'four days'); eq(now().problem.tasks.find((t) => t.id === 'paint').duration, '4d');
+    // Two changes one right after the other are both kept.
+    before = now(); setValue('#t-notBefore', '2026-04-01'); frames(1); setValue('#t-needs', 'joiner'); wait(before, 'a date and a person'); const t = now().problem.tasks.find((x) => x.id === 'paint'); eq([t.notBefore, Object.keys(t.needs)], ['2026-04-01', ['painting', 'joiner']]);
+    before = now(); clickOn('#t-delete'); wait(before, 'without it'); check(!taskOf('paint'), 'deleted'); eq(now().problem.tasks.find((x) => x.id === 'units').after, ['delivery', 'floor+1ed', 'plaster+5ed', 'floor']);
+    clickOn('#undo'); clickOn('#undo'); clickOn('#undo'); frames(2); eq(taskOf('paint').days, 2);
 });
 test('a task is dragged a week on, and what waits for it follows', () => {
     const before = taskOf('lights').start; drag('lights', 7 * globalThis.__plan.picture.axis.day, 0);
@@ -39,11 +53,17 @@ test('the text is changed by hand', () => {
 test('a shift is dragged to somebody else, and the needs are still met', () => {
     const before = now();
     // An example chosen just after typing is not taken back by the text.
-    editor.value = editor.value.replace('"The old kitchen"', '"No kitchen"'); sample('clinic'); wait(before, 'the clinic'); frames(60); eq(now().answer.kind, 'roster'); setValue('#time', '3');
+    editor.value = editor.value.replace('"The old kitchen"', '"No kitchen"'); sample('clinic'); wait(before, 'the clinic'); frames(60); eq(now().answer.kind, 'roster'); plan.seconds = 3;
     const a = now().answer, day = a.dates.findIndex((_, d) => a.people[8].days[d] && !a.people[9].days[d]), shift = a.people[8].days[day]; check(day >= 0, 'a day to change'); drag(`8:${day}`, 0, globalThis.__plan.picture.grid.high);
-    eq([now().answer.people[8].days[day], now().answer.people[9].days[day]], [null, shift]); eq(now().problem.people[9].fixed[a.dates[day]], shift); check(/changed/.test(text('#side')), text('#side')); shot('roster');
+    eq([now().answer.people[8].days[day], now().answer.people[9].days[day]], [null, shift]); eq(now().problem.people[9].fixed[a.dates[day]], shift); check(/Last change/.test(text('#side')), text('#side')); shot('roster');
+    plan.seconds = 1; const first = now(); clickOn(`.spot[data-key="9:${day}"]`); frames(2); check(/Set by hand/.test(text('#side')), text('#side')); clickOn(all('.choices button').find((b) => b.textContent === 'Free')); wait(first, 'free'); eq(now().answer.people[9].days[day], null);
 });
-test('one is begun from nothing', () => {
+test('a project and a roster are begun by their forms', () => {
+    pick('#file', 'New project'); clickOn('#dialog button.main'); frames(1); check(/name/.test(text('#dialog .says')), text('#dialog .says')); typeInto('#f-name', 'Shed'); setValue('#f-start', '2026-03-02'); typeInto('#f-people', 'Ann, Tom'); take('an empty project'); eq([now().answer, now().problem.resources.length], [null, 2]); shot('empty');
+    clickOn('#start button'); frames(2); typeInto('#f-name', 'Base'); typeInto('#f-long', '2'); setValue('#f-who', 'Ann'); take('a task'); pick('#add', 'Task'); typeInto('#f-name', 'Walls'); typeInto('#f-long', '3'); setValue('#f-who', 'Tom'); take('another'); eq([now().answer.finish, now().answer.faults], ['2026-03-06T17:00', []]);
+    pick('#file', 'New roster'); typeInto('#f-name', 'Cafe'); setValue('#f-start', '2026-03-02'); typeInto('#f-people', 'Ann, Bo, Cy, Dee'); take('a roster'); eq([now().answer.people.length, now().answer.dates.length, now().answer.gaps, now().answer.broken], [4, 14, [], []]); check(/All filled/.test(text('#side')), text('#side')); shot('cafe');
+});
+test('one is begun by sentences', () => {
     for (const s of ['new project Shed from 2026-03-02', 'add person Ann who can building', 'add Base 2 days needs Ann', 'add Walls 3 days after Base needs building']) tell(s);
     eq(now().answer.finish, '2026-03-06T17:00'); eq(now().answer.faults, []);
     const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'bro-plan-')); store(`${dir}/shed.json`); eq(JSON.parse(require('fs').readFileSync(`${dir}/shed.json`, 'utf8')).tasks.length, 2); require('fs').rmSync(dir, { recursive: true, force: true });

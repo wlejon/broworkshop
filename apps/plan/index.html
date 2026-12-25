@@ -4,36 +4,27 @@
 <meta charset="utf-8">
 <title>Plan</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Plan</h1>
-    <button id="open">Open</button>
-    <select id="samples" aria-label="Examples"><option value="">Examples</option></select>
-    <button id="undo" disabled>Undo</button>
-    <button id="redo" disabled>Redo</button>
+    <button id="file" aria-haspopup="menu" title="New, open, save and examples"><b id="title">Plan</b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+    <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
     <div class="k-spacer"></div>
-    <label class="time">Look for <select id="time" aria-label="How long to look for a plan"><option value="1">1 s</option><option value="3" selected>3 s</option><option value="10">10 s</option><option value="60">1 min</option></select></label>
-    <button id="anew">Plan anew</button>
-    <button id="save">Save as</button>
+    <input id="words" type="text" spellcheck="false" placeholder="Quick change" aria-label="Quick change">
+    <button id="export">Export</button>
+    <button id="add" class="main" aria-haspopup="menu">+ Add</button>
   </header>
   <div class="k-body">
     <main class="k-main stage">
-      <form class="say" id="say">
-        <input id="words" type="text" autocomplete="off" spellcheck="false" aria-label="What is to be planned or changed">
-        <button>Do it</button>
-      </form>
-      <div class="desk" id="desk"><div class="paper" id="paper"></div></div>
-      <div class="k-toolbar">
-        <b>Problem</b>
-        <span class="k-sub">What is planned, as text; the plan above follows it</span>
-      </div>
-      <div class="editor" id="code"></div>
+      <div class="desk" id="desk"><div class="paper" id="paper"></div><div class="start" id="start" hidden></div></div>
+      <div class="editor" id="code" hidden></div>
     </main>
-    <aside class="side" id="side" aria-live="polite"></aside>
+    <aside class="side" id="side"></aside>
   </div>
-  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="point"></span></footer>
+  <footer class="k-statusbar"><span id="status"></span><span class="k-spacer"></span><span id="point"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>
