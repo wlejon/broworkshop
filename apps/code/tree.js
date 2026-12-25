@@ -2,6 +2,7 @@
 // disk changed, and the menu that makes, renames and deletes.
 
 import { clear, h } from '/lib/kit/dom.js';
+import { keyText } from '/lib/kit/keys.js';
 import { fs, isInside, keyOf, nameOf, path, readFolder } from './disk.js';
 import { menu } from './palette.js';
 import { Steps } from './steps.js';
@@ -171,7 +172,7 @@ export class Tree {
     }
 
     async remove(r) {
-        await this.change(async () => { await this.steps.remove(r.path); this.app.note(`Deleted ${nameOf(r.path)}. Ctrl+Z in the list brings it back`); }, r.path);
+        await this.change(async () => { await this.steps.remove(r.path); this.app.note(`Deleted ${nameOf(r.path)}. ${keyText('Ctrl+Z')} in the list brings it back`); }, r.path);
         this.el.focus();
     }
 }

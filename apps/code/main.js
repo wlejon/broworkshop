@@ -2,6 +2,7 @@
 // it. What a key, the palette or a menu does is in actions.js.
 
 import { $, clear, h, rowKeys, trackDrag } from '/lib/kit/dom.js';
+import { keyText } from '/lib/kit/keys.js';
 import { prefStore } from '/lib/kit/prefs.js';
 import { Doc, Emitter } from '/lib/code/document.js';
 import { codeEditor } from '/lib/code/editor.js';
@@ -112,6 +113,7 @@ class App extends Emitter {
         // The one that is shown already puts the side away.
         for (const b of el.sides.children) b.addEventListener('click', () => (b.classList.contains('on') && !el.side.classList.contains('closed') ? this.toggleSide() : this.showSide(b.dataset.side)));
         el['menu-button'].addEventListener('click', () => this.fileMenu());
+        const kbd = $('#go-to kbd'); kbd.textContent = keyText(kbd.textContent);
         for (const [button, command] of [['go-to', 'quickOpen'], ['run', 'runScratch'], ['show-terminal', 'toggleTerminal'], ['new-file', 'newFile']]) el[button].addEventListener('click', () => this.run(command));
         el['side-grip'].addEventListener('mousedown', (e) => {
             e.preventDefault();

@@ -3,6 +3,7 @@
 // the problems the servers found.
 
 import { clear, h } from '/lib/kit/dom.js';
+import { keyText } from '/lib/kit/keys.js';
 import { Doc } from '/lib/code/document.js';
 import { expand } from '/lib/code/find.js';
 import { outline } from '/lib/code/structure.js';
@@ -122,7 +123,7 @@ export class ReferencesPanel {
         this.app = app;
         this.query = h('input#uses-query', { placeholder: 'A name, or a call: load(null)', 'aria-label': 'A name, or a call', title: 'load: where it is used\nload(null): calls with null first\nload(_, null): second\nload(..., null): anywhere' });
         this.query.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.ask(this.query.value); });
-        this.count = h('div.quiet', { 'aria-live': 'polite' }, 'Shift+F12 on a name lists where it is used. Or write one above: load(null) lists who calls load with null.');
+        this.count = h('div.quiet', { 'aria-live': 'polite' }, keyText('Pick a name in the text and press Shift+F12, or write it above'));
         const results = h('div');
         this.list = new Results(results, app);
         el.append(h('div.form', null, this.query), this.count, results);

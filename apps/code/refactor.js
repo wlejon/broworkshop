@@ -2,6 +2,7 @@
 // shown before they are made with what could not be told, and taken back.
 
 import { clear, h } from '/lib/kit/dom.js';
+import { keyText } from '/lib/kit/keys.js';
 import { counterpart, toDeclaration, toDefinition } from '/lib/code/cpp/declare.js';
 import { toAsync } from '/lib/code/js/awaited.js';
 import { groupsOf, splitFile } from '/lib/code/js/split.js';
@@ -180,7 +181,7 @@ export class Refactorings {
         this.told.textContent = this.told.hidden ? '' : `What could not be told, to look at yourself: ${plan.unsure.length}`;
         this.unsure.show(plan ? plan.unsure.filter((p) => p.file).map((p) => ({ ...p, length: 0 })) : []);
         if (back) this.head.append(h('div', null, `${back.title}: done.`), h('div.line', null, button('Take it back', () => this.takeBack())));
-        if (!plan) { if (!back) this.head.append(h('div.quiet', null, 'Ctrl+Shift+R on a name or a selection offers what can be done with it.')); return; }
+        if (!plan) { if (!back) this.head.append(h('div.quiet', null, keyText('Select some code and press Ctrl+Shift+R'))); return; }
         this.head.append(h('div', null, plan.title));
         if (plan.refused) { this.head.append(h('div.warning', null, `Not done. ${plan.refused}`)); return; }
         this.head.append(h('div.line', null, button('Do it', () => this.apply()), button('Leave it', () => { this.plan = null; if (app.comparing) app.endCompare(); this.draw(); })));

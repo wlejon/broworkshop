@@ -6,6 +6,7 @@
 // tabs, and deleted after. settings.json's "bronze" is what runs it, else the one beside bro.
 
 import { clear, h } from '/lib/kit/dom.js';
+import { keyText } from '/lib/kit/keys.js';
 import { beside, gather, placeOf, plainly, prepare, readRun } from '/lib/code/js/scratch.js';
 import { folderOf } from '/lib/code/js/project.js';
 import { languageOf } from '/lib/code/lexer.js';
@@ -147,7 +148,7 @@ export class Scratch {
         this.head.append(h('div.line', null, this.stopper ? button('Stop', () => { this.stop(); this.draw(); }) : button('Run', () => { this.run(); }), !this.stopper && this.buffer ? button('Hide the values', () => { this.clear(); this.draw(); }) : null));
         clear(this.list);
         if (this.stopper) { this.list.append(h('div.quiet', null, 'It runs')); return; }
-        if (!r) { this.list.append(h('div.quiet', null, 'Alt+Enter runs what is selected, or the whole file, and shows what each line held.')); return; }
+        if (!r) { this.list.append(h('div.quiet', null, keyText('Press Alt+Enter to run the file, or what is selected'))); return; }
         const at = (line) => (line && line <= this.own ? String(line) : ''), go = (line) => { if (line && line <= app.editor.doc.lines) { app.editor.goTo(line); app.editor.focus(); } };
         if (r.taken.length) this.list.append(h('div.quiet', null, `With ${r.taken.join(', ')} from the file`));
         if (r.plain) this.list.append(h('div.quiet', null, 'Only what it printed: values are shown for JavaScript without types'));
