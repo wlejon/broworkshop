@@ -3,7 +3,7 @@
 // that stood when it was written, and the program, which makes it again.
 
 import { writeTable } from '/lib/frame/index.js';
-import { baseName, resolve } from './sources.js';
+import { baseName, resolve } from '/lib/frame/open.js';
 
 export const FORMAT = 'bro data provenance 1';
 export const WRITES = 'parquet;csv;tsv;xlsx;json;jsonl;arrow;feather;brotable;gz';

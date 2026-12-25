@@ -18,7 +18,7 @@ import { figureOf, figureText, freeTitle, gridStep, questionOf, questionText, jo
 import { SAMPLES, sampleFiles } from './samples.js';
 import { append, fresh, nameFor, namesIn, quote, scan } from './scan.js';
 import { Data } from './session.js';
-import { baseName, KINDS } from './sources.js';
+import { baseName, KINDS } from '/lib/frame/open.js';
 
 const app = boot({ title: 'Data' }), $ = (id) => document.getElementById(id), LOOK = { theme: 'dark', size: { width: 560, height: 350, text: 12 } };
 const data = new Data({ files: sampleFiles(), look: LOOK }), tabs = makeTabs('#tabs');
