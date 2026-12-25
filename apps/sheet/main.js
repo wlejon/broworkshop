@@ -91,6 +91,11 @@ doc.on('values', () => {
     for (const [i, w] of widened()) if (grid.X.get(i) < w) grid.setWidth(i, w, true);
     charts.update(); said(); panels.renew('values');
 });
+// A window that is wider than the sheet has more columns, not an empty strip.
+grid.on('resize', () => {
+    const { X, view } = grid, n = X.count + Math.ceil((view.right - view.gutter - X.total) / X.size);
+    if (n > X.count) { doc.across = n; doc.renew(false); }
+});
 grid.on('colsize', ({ i, size }) => attempt(() => { const r = chosen(), wide = i >= r.c0 && i <= r.c1 && r.r0 === 0 && r.r1 === grid.Y.count - 1 ? `${colName(r.c0)}:${colName(r.c1)}` : colName(i); doc.change('Column width', (book, sheet) => sheet.column(wide, { width: Math.max(1, (size - 5) / 7) })); }));
 grid.on('rowsize', ({ i, size }) => attempt(() => doc.change('Row height', (book, sheet) => sheet.row(i + 1, { height: size / PX }))));
 
@@ -218,7 +223,7 @@ grid.on('paint', ({ ctx, view }) => {
         return;
     }
     if (panels.kind !== 'explain') return;
-    const { row, col } = grid.selection, t = doc.trace(row, col), mid = (r) => { const b = view.outline(r); return [b.x + Math.min(b.w, 60) / 2, b.y + b.h / 2]; }, own = { r0: row, c0: col, r1: row, c1: col };
+    const { row, col } = grid.selection, t = doc.trace(row, col), mid = (r) => { const b = view.outline(r); return [b.x + Math.min(b.w, 60) / 2, b.y + b.h - 1]; }, own = { r0: row, c0: col, r1: row, c1: col };
     const arrow = ([x0, y0], [x1, y1], ink) => {
         const a = Math.atan2(y1 - y0, x1 - x0); if (Math.hypot(x1 - x0, y1 - y0) < 4) return;
         ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();

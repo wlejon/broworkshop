@@ -135,6 +135,19 @@ test('a pivot and a chart are made from the block round a cell', () => {
     blank([['kind', 'n'], ['a', 1], ['b', 2], ['a', 3]]); at('A2'); pick('#insert', 'Pivot'); clickOn('#panel button.main'); eq(doc.sheet.name, 'Pivot'); check(doc.sheet.rows().flat().includes(4), JSON.stringify(doc.sheet.rows()));
     globalThis.__sheet.go(0, readRange('A2')); panels.close(); pick('#insert', 'Chart'); clickOn('#panel button.main'); eq(doc.sheet.charts.length, 1); frames(3); check(document.querySelector('.chart canvas'), 'it is drawn'); panels.close();
 });
+test('rows chosen without their heading keep the names of the columns, and a new chart lies on no other', () => {
+    example('budget'); at('A6:G12'); pick('#insert', 'Chart'); clickOn('#panel button.main'); const all = doc.sheet.charts, c = all.at(-1);
+    eq(c.series.map((s) => s.name), ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun']); eq(c.series[0].categories.replace(/^.*!|\$/g, ''), 'A6:A12');
+    frames(3); const boxes = [...document.querySelectorAll('.chart')].map((e) => e.getBoundingClientRect()), last = boxes.at(-1);
+    eq(boxes.length, all.length); check(boxes.slice(0, -1).every((b) => b.right <= last.left || last.right <= b.left || b.bottom <= last.top || last.bottom <= b.top), JSON.stringify(boxes)); panels.close();
+});
+test('the columns go on to the edge of the window', () => { blank([[1]]); check(grid.X.total >= grid.view.right - grid.view.gutter, `${grid.X.total} px of columns in ${grid.view.right - grid.view.gutter}`); });
+test('a title is whole on paper too', () => {
+    blank([['A long title that wants much room', null, null], ['x', 1, 2]]); const c = document.createElement('canvas'); bro.pdf.open(printBook(doc.book)).page(1).render(c, { width: 800 });
+    // Past the second column there is ink of the title alone.
+    const d = c.getContext('2d').getImageData(190, 60, 120, 40).data; let ink = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 128) ink++;
+    check(ink > 60, `${ink} dark pixels`);
+});
 test('a row is as high as its text, and a text goes on over the empty cells beside it', () => {
     blank([['A long title that wants room', null, null], ['x']]); at('A1'); const plain = grid.Y.get(0); doc.change('Size', (book, s) => s.style('A1', { size: 24 })); check(grid.Y.get(0) > plain * 1.5, String(grid.Y.get(0))); eq(grid.Y.get(1), plain);
     clickOn('#undo'); eq(grid.Y.get(0), plain); at('A1'); pick('#align', 'Wrap'); check(grid.Y.get(0) > plain * 2, 'wrapped');

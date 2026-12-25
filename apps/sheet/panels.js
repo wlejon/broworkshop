@@ -12,7 +12,9 @@ const input = (label, value = '') => { const i = el('input'); i.type = 'text'; i
 const select = (label, options, value) => { const s = el('select'); s.setAttribute('aria-label', label); for (const o of options) { const [v, t] = Array.isArray(o) ? o : [o, o]; const q = el('option', '', t); q.value = v; s.append(q); } if (value !== undefined) s.value = value; return s; };
 const tick = (label) => { const l = el('label', 'tick'), i = el('input'); i.type = 'checkbox'; l.append(i, label); l.box = i; return l; };
 
-const said = (v) => (v === null || v === undefined ? 'empty' : v instanceof Date ? v.toISOString().slice(0, 10) : Array.isArray(v) ? `${v.length} rows` : typeof v === 'object' ? v.error || '' : typeof v === 'number' ? String(Number(v.toPrecision(10))) : typeof v === 'string' ? `"${v.slice(0, 60)}"` : String(v).toUpperCase());
+/** A block by its values where they are few, else by its size. */
+const blockSaid = (rows) => { const all = rows.flat(); return all.length <= 8 && all.every((v) => typeof v === 'number') ? all.map((v) => Number(v.toPrecision(10))).join(', ') : `${all.length} cells`; };
+const said = (v) => (v === null || v === undefined ? 'empty' : v instanceof Date ? v.toISOString().slice(0, 10) : Array.isArray(v) ? blockSaid(v) : typeof v === 'object' ? v.error || '' : typeof v === 'number' ? String(Number(v.toPrecision(10))) : typeof v === 'string' ? `"${v.slice(0, 60)}"` : String(v).toUpperCase());
 
 export class Panels {
     /** `app` has `doc`, `grid`, `go(index, range)`, `attempt(fn)` and `chosen()`. */
@@ -61,7 +63,9 @@ export class Panels {
     }
     step(s, depth) {
         const box = el('div', depth ? 'step' : ''), line = el('div', s.at ? 'go' : ''), code = el('code', '', s.text || s.formula || s.at || '');
-        if (s.at && s.text !== s.at) line.append(el('b', '', s.at + ' '));
+        // The place is said where the text does not say it already, and its sheet where that is another one.
+        const own = quoteSheet(this.app.doc.sheet.name) + '!', at = s.at && (s.at.startsWith(own) ? s.at.slice(own.length) : s.at);
+        if (at && s.text !== at) line.append(el('b', '', at + ' '));
         line.append(code, ` = ${said(s.value)}`);
         if (s.note) line.append(el('small', '', s.note));
         if (s.at) line.onclick = () => { const q = readRange(s.at), { doc } = this.app; if (q) this.app.go(q.sheet ? doc.indexOf(q.sheet) : doc.index, q); };
@@ -111,12 +115,20 @@ export class Panels {
     /** The chosen block, or the one round the chosen cell. */
     block() { const { doc, grid } = this.app, r = this.app.chosen(); return r.r0 === r.r1 && r.c0 === r.c1 ? doc.table(grid.selection.row, grid.selection.col) : doc.cut(r); }
 
+    /** The cell at or under `row` where so large a chart lies on no other. */
+    free(row, col, width, height) {
+        const { doc, grid: { X, Y } } = this.app, x = X.offset(col), taken = doc.sheet.charts.map((c) => { const q = readRange(String(c.at || 'A1').split(':')[0]); return { x: X.offset(q.c0) + (c.dx || 0), y: Y.offset(q.r0) + (c.dy || 0), w: c.width, h: c.height }; });
+        for (let hit; (hit = taken.find((t) => t.x < x + width && x < t.x + t.w && t.y < Y.offset(row) + height && Y.offset(row) < t.y + t.h));) row = Y.at(hit.y + hit.h) + 1;
+        return cellName(row, col);
+    }
+
     chart() {
-        const { doc } = this.app, r = this.block(), data = input('Data', rangeName(r)), type = select('Kind', [['column', 'Columns'], ['bar', 'Bars'], ['line', 'Line'], ['area', 'Area'], ['scatter', 'Points'], ['pie', 'Pie'], ['doughnut', 'Ring']]), title = input('Title'), stacked = tick('Stacked'), at = input('At', cellName(r.r0, doc.region(r.r0, r.c0).c1 + 2)), whole = data.value;
-        // Columns chosen out of a table keep their names: the heading over them and the first column beside them.
-        const all = doc.table(r.r0, r.c0), head = doc.hasHeader(all) ? all.r0 : -1, named = head >= 0 && r.c0 > all.c0 && r.r1 > r.r0, from = Math.max(r.r0, head + 1), ref = (c) => rangeName({ r0: from, c0: c, r1: r.r1, c1: c });
-        const series = () => Array.from({ length: r.c1 - r.c0 + 1 }, (_, i) => ({ name: String(doc.source.cell(head, r.c0 + i).v ?? ''), values: ref(r.c0 + i), categories: ref(all.c0) }));
-        if (named && r.c0 === r.c1) title.value = series()[0].name;
+        const { doc } = this.app, r = this.block(), data = input('Data', rangeName(r)), type = select('Kind', [['column', 'Columns'], ['bar', 'Bars'], ['line', 'Line'], ['area', 'Area'], ['scatter', 'Points'], ['pie', 'Pie'], ['doughnut', 'Ring']]), title = input('Title'), stacked = tick('Stacked'), at = input('At', this.free(r.r0, doc.region(r.r0, r.c0).c1 + 2, 460, 290)), whole = data.value;
+        // What is chosen out of a table keeps its names: the heading over its columns, and the table's first column.
+        const all = doc.table(r.r0, r.c0), head = doc.hasHeader(all) ? all.r0 : -1, rowNames = r.c0 === all.c0 && r.c1 > r.c0 && r.r0 > head && typeof doc.source.cell(r.r0, r.c0).v === 'string', first = r.c0 + (rowNames ? 1 : 0);
+        const named = head >= 0 && first > all.c0 && r.r1 > r.r0, from = Math.max(r.r0, head + 1), ref = (c) => rangeName({ r0: from, c0: c, r1: r.r1, c1: c });
+        const series = () => Array.from({ length: r.c1 - first + 1 }, (_, i) => ({ name: String(doc.source.cell(head, first + i).v ?? ''), values: ref(first + i), categories: ref(all.c0) }));
+        if (named && first === r.c1) title.value = series()[0].name;
         const f = this.form('Chart', data, () => { this.range(data.value); this.range(at.value); doc.change('Chart', (book, sheet) => sheet.chart({ type: type.value, ...(named && data.value === whole ? { series: series() } : { data: data.value.trim() }), title: title.value, at: at.value.trim(), width: 460, height: 290, ...(stacked.box.checked ? { stacked: true } : {}) })); });
         f.add(row('Data', data), row('Kind', type), row('Title', title), stacked, row('At', at)); f.end('Insert chart', true);
     }
