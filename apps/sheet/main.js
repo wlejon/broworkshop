@@ -43,6 +43,7 @@ const panels = new Panels($('panel'), { doc, grid, go, attempt, chosen });
 function shape() {
     const { sheet, source } = doc, used = source.used(), frozen = doc.freezeAt();
     source.columns.forEach((c, i) => { if (i > used.col + 1) return; const o = sheet.column(i + 1) || {}; c.hidden = !!o.hidden; if (o.width) c.width = Math.round(o.width * 7 + 5); });
+    for (const [i, w] of widened()) source.columns[i].width = w;
     merges = sheet.merges.map(readRange).filter(Boolean).map(({ r0, c0, r1, c1 }) => ({ r0, c0, r1, c1 }));
     grid.arrange([]); grid.frozenCols = frozen.cols; grid.options.frozenRows = frozen.rows; grid.options.lines = sheet.gridLines !== false;
     grid.Y.clear();
@@ -51,6 +52,26 @@ function shape() {
     for (let r = 0; r <= Math.min(used.row, 20000); r++) { const o = sheet.row(r + 1); if (o && o.hidden) grid.Y.set(r, 0); else if (o && o.height) grid.Y.set(r, Math.round(o.height * PX)); else if (r < fitting) { const h = tall(r, used.col); if (h > grid.options.rowHeight) grid.Y.set(r, h); } }
     grid.refresh(); grid.setMerges(merges);
     charts.update(); tabs(); said(); panels.renew('values');
+}
+/** The columns nobody gave a width whose numbers need more than the common one: [column, px]. Of a large sheet its beginning. */
+function widened() {
+    const { sheet, source } = doc, { view, options: o } = grid, used = source.used(), last = Math.min(used.col, 200), rows = Math.min(used.row, Math.floor(4000 / (last + 1))), out = [];
+    for (let c = 0; c <= last; c++) {
+        const own = (sheet.column(c + 1) || {}).width; let most = 0;
+        if (own && own !== doc.fitted.get(`${doc.index}:${c}`)) continue;
+        for (let r = 0; r <= rows; r++) {
+            const { v } = source.cell(r, c); if (typeof v !== 'number' && !(v instanceof Date)) continue;
+            const l = source.look(r, c); if (l.wrap || merges.some((m) => inRange(m, r, c))) continue;
+            // A number without a format gives up its decimals first.
+            most = Math.max(most, view.measure(l.loose ? String(Math.trunc(+v)) : l.text ?? '', view.font(l.bold, l.italic, l.size || o.fontSize)));
+        }
+        if (most + 16 > (own ? own * 7 + 5 : o.columnWidth)) out.push([c, Math.min(400, Math.ceil(most + 16))]);
+    }
+    return out;
+}
+/** Widths that came of themselves go into the file, so that it looks the same elsewhere; they still give way to longer numbers. */
+function keepWidths() {
+    for (const [c, w] of widened()) { const width = (w - 5) / 7; doc.sheet.column(c + 1, { width }); doc.fitted.set(`${doc.index}:${c}`, doc.sheet.column(c + 1).width); }
 }
 /** The height the texts of a row need. */
 function tall(row, last) {
@@ -67,6 +88,7 @@ doc.on('values', () => {
     const u = doc.source.used();
     // Room goes on past the last cell that is used.
     if (u.row + 50 > doc.source.rowCount || u.col + 2 > doc.source.columns.length) { doc.renew(); return; }
+    for (const [i, w] of widened()) if (grid.X.get(i) < w) grid.setWidth(i, w, true);
     charts.update(); said(); panels.renew('values');
 });
 grid.on('colsize', ({ i, size }) => attempt(() => { const r = chosen(), wide = i >= r.c0 && i <= r.c1 && r.r0 === 0 && r.r1 === grid.Y.count - 1 ? `${colName(r.c0)}:${colName(r.c1)}` : colName(i); doc.change('Column width', (book, sheet) => sheet.column(wide, { width: Math.max(1, (size - 5) / 7) })); }));
@@ -107,7 +129,7 @@ function said() {
     $('sum').textContent = s && s.numbers ? `Sum ${f(s.sum)}   Average ${f(s.mean)}   Count ${s.numbers}` : s && s.filled ? `${s.filled} filled` : '';
     if (report && report.circular.length) app.status.error(`${report.circular[0]} refers to itself`); else if (report && report.errors) app.status.set(`${report.errors} ${report.errors === 1 ? 'error' : 'errors'}`, 'warn'); else app.status.set('');
     const st = doc.sheet.cell(row + 1, col + 1).style || {}; for (const b of document.querySelectorAll('[data-style]')) b.classList.toggle('on', !!st[b.dataset.style]);
-    const shown = FORMATS.find(([v]) => v === (st.format || 'general')); $('format').textContent = shown ? shown[1] : 'Custom'; $('size').textContent = String(st.size || 11);
+    const shown = FORMATS.find(([v]) => codeOf(v) === (st.format || 'general')); $('format').textContent = shown ? shown[1] : 'Custom'; $('size').textContent = String(st.size || 11);
 }
 /** What a formula comes to while it is written, '' as long as it is none; one that takes long is not tried at each key. */
 let heavy = 0;
@@ -227,10 +249,12 @@ const flip = (k) => style({ [k]: !(doc.sheet.cell(grid.selection.row + 1, grid.s
 for (const b of document.querySelectorAll('[data-style]')) b.onclick = () => flip(b.dataset.style);
 for (const b of document.querySelectorAll('[data-align]')) b.onclick = () => style({ align: b.dataset.align });
 const FORMATS = [['general', 'General'], ['0', '1000'], ['0.00', '1000.00'], ['#,##0', '1,000'], ['#,##0.00', '1,000.00'], ['0%', '10%'], ['0.0%', '10.0%'], ['currency', 'Currency'], ['yyyy-mm-dd', '2025-03-31'], ['d mmm yyyy', '31 Mar 2025'], ['h:mm', '14:30'], ['@', 'Text']];
+/** 'currency' as a cell gives it back: written out for where one is. */
+const codes = new Map(), codeOf = (name) => { if (!/^currency$/.test(name)) return name; if (!codes.has(name)) { const s = bro.sheet.create().add('x'); s.style('A1', { format: name }); codes.set(name, s.cell('A1').style.format); } return codes.get(name); };
 const COLOURS = ['#1d1d1f', '#69707d', '#c62828', '#c2410c', '#8a5a00', '#15803d', '#0a66c2', '#7b3fb5'], FILLS = [[null, null, 'None'], '#ffe08a', '#fff3c4', '#dff2df', '#d6e4f4', '#e8eefa', '#fbe3e0', '#eeeef0'];
 const now = () => doc.sheet.cell(grid.selection.row + 1, grid.selection.col + 1).style || {};
 const mergedHere = () => { const r = doc.cut(chosen()); return merges.some((m) => inRange(r, m.r0, m.c0)); };
-$('format').onclick = () => menu($('format'), FORMATS.map(([value, title]) => ({ title, on: (now().format || 'general') === value, run: () => style({ format: value }) })));
+$('format').onclick = () => menu($('format'), FORMATS.map(([value, title]) => ({ title, on: (now().format || 'general') === codeOf(value), run: () => style({ format: value }) })));
 $('size').onclick = () => menu($('size'), [9, 10, 11, 12, 14, 16, 20, 24, 36].map((size) => ({ title: String(size), on: (now().size || 11) === size, run: () => style({ size }) })));
 $('color').onclick = () => menu($('color'), [swatches(COLOURS, (color) => { $('color').querySelector('span').style.background = color; style({ color }); })]);
 $('fill').onclick = () => menu($('fill'), [swatches(FILLS, (fill) => { $('fill').querySelector('span').style.background = fill || 'none'; style({ fill }); })]);
@@ -294,7 +318,7 @@ async function open() {
     if (path && mayLeave()) attempt(() => { take(bro.sheet.open(path), { path, name: base(path) }); });
 }
 const mayLeave = () => !doc.dirty || confirm(`"${doc.name}" has changes that are not saved. Leave them?`);
-function write(path) { doc.book.active = doc.sheet; doc.book.save(path); doc.path = path; doc.name = base(path); doc.dirty = false; said(); app.status.ok(/\.(csv|tsv)$/i.test(path) && doc.book.sheets.length > 1 ? `Saved ${path}: this sheet alone, as its values` : `Saved ${path}`); }
+function write(path) { doc.book.active = doc.sheet; keepWidths(); doc.book.save(path); doc.path = path; doc.name = base(path); doc.dirty = false; said(); app.status.ok(/\.(csv|tsv)$/i.test(path) && doc.book.sheets.length > 1 ? `Saved ${path}: this sheet alone, as its values` : `Saved ${path}`); }
 async function save(ask) {
     if (!grid.leave()) return;
     // An old .xls is read, not written.
