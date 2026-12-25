@@ -42,8 +42,9 @@ const side = new Side({ screens: el.screens, controls: el.controls, part: el.par
 
 // ---- What is said, and what comes back ----
 
-/** An answer or what went wrong, over the sheet until something else is done. */
-function tellNote(text, bad = false) { el.note.hidden = !text; el.note.classList.toggle('bad', bad); el.answer.textContent = text; }
+/** An answer or what went wrong, over the sheet or the start screen until something else is done. */
+const main = el.note.parentNode;
+function tellNote(text, bad = false) { (el.start.hidden ? main : el.start).append(el.note); el.note.hidden = !text; el.note.classList.toggle('bad', bad); el.answer.textContent = text; }
 el.note.querySelector('button').onclick = () => tellNote('');
 /** Runs something; what goes wrong is said, not thrown. */
 async function attempt(fn) { try { return await fn(); } catch (e) { tellNote(plain(e), true); app.status.ok(''); return undefined; } }
@@ -57,7 +58,7 @@ async function tell(sentence) {
     return reply;
 }
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-const words = wordsBox(el.words, { suggest: [], run: (sentence) => attempt(() => tell(sentence)).then((text) => { if (text === undefined) throw new Error('not done'); }) });
+const words = wordsBox(el.words, { suggest: EXAMPLES.make.slice(1, 7), run: (sentence) => attempt(() => tell(sentence)).then((text) => { if (text === undefined) throw new Error('not done'); }) });
 /** What can be said of the circuit that is there. */
 function suggestions() {
     const { d } = desk.now, parts = [...d.parts.values()], first = parts.find((p) => p.kind === 'R'), lamp = parts.find((p) => p.def.led), net = desk.now.probes[0] || [...d.nets().keys()].find((n) => !d.volts().has(n));

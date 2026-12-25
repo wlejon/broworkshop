@@ -10,7 +10,7 @@ import { wordsBox } from '/lib/kit/words.js';
 import { Sketch, drawSpectrum } from '/lib/chem/index.js';
 import { agentOf } from './agent.js';
 import { Desk, KIND_NAMES, UNSURE } from './desk.js';
-import { Facts } from './facts.js';
+import { called, Facts } from './facts.js';
 import { readMolecule, writeDrawing, writeModel, writeMolecule } from './files.js';
 import { Outcome } from './outcome.js';
 import { Paper, toolButtons } from './paper.js';
@@ -37,8 +37,9 @@ let byHand = false;
 
 /** What came of the last sentence, the whole of it. */
 let reply = '';
-/** An answer or what went wrong, over the page until something else is done, with sentences to go on with. */
-function tellNote(text, { bad = false, tries = [] } = {}) { if (text) reply = text; el.note.hidden = !text; el.note.classList.toggle('bad', bad); el.answer.textContent = text; clear(el.tries).append(...tries.map((t) => h('button', { type: 'button', onclick: () => speak(t) }, t))); }
+/** An answer or what went wrong, over the page or the start screen until something else is done, with sentences to go on with. */
+const main = el.note.parentNode;
+function tellNote(text, { bad = false, tries = [] } = {}) { if (text) reply = text; (el.start.hidden ? main : el.start).append(el.note); el.note.hidden = !text; el.note.classList.toggle('bad', bad); el.answer.textContent = text; clear(el.tries).append(...tries.map((t) => h('button', { type: 'button', onclick: () => speak(t) }, t))); }
 el.note.querySelector(':scope > button').onclick = () => tellNote('');
 /** Runs something; what goes wrong is said, not thrown. */
 async function attempt(fn) { try { return await fn(); } catch (e) { tellNote(upper(String(e.reason || e.message || e)), { bad: true }); return undefined; } }
@@ -120,7 +121,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---- Files ----
 
-const titleOf = () => { const s = desk.slow; return s && s.name ? s.name : desk.sketch.size ? desk.sketch.molecule.formula.hill : 'molecule'; };
+const titleOf = () => { const s = desk.slow; return s && (s.common || s.name) ? called(s.common || s.name) : desk.sketch.size ? desk.sketch.molecule.formula.hill : 'molecule'; };
 function load(path) {
     const name = path.split(/[\\/]/).pop();
     tellNote('');

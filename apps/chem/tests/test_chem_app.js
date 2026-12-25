@@ -23,7 +23,7 @@ settled();
 
 await test('it begins with aspirin: drawing, model, facts, spectrum', () => {
     is('CC(=O)Oc1ccccc1C(=O)O'); eq(text('#formula'), 'C9H8O4'); check(/acetyloxy/i.test(text('#name')), text('#name')); check(/180\.1/.test(text('#side')), text('#side')); eq(space.balls.length, 21); check(/usual lengths and angles/.test(document.querySelector('#modelsays').title), text('#modelsays'));
-    check(document.querySelector('#spectrum').hidden, 'the molecule alone'); eq(text('#title'), text('#name')); clickOn('#view-spectra'); frames(2); check(document.querySelectorAll('#peaks button').length >= 5, 'peaks'); check(/increments/.test(document.querySelector('#unsure').title), 'what it rests on'); frames(20); shot('first');
+    check(document.querySelector('#spectrum').hidden, 'the molecule alone'); eq(text('#common'), 'Aspirin'); eq(text('#title'), 'Aspirin'); clickOn('#view-spectra'); frames(2); check(document.querySelectorAll('#peaks button').length >= 5, 'peaks'); check(/increments/.test(document.querySelector('#unsure').title), 'what it rests on'); frames(20); shot('first');
 });
 await test('drawn with the mouse: a ring, bonds, an atom, a charge, erased, undone', () => {
     clickOn('#fresh'); eq(desk.sketch.size, 0); check(/empty sheet/i.test(text('#side')), 'nothing'); clickOn('#view-draw'); frames(3);

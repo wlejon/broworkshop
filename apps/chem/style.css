@@ -8,8 +8,8 @@
 .tabs button { padding: 6px 12px; background: none; border-color: transparent; color: var(--k-muted); white-space: nowrap; }
 .tabs button:hover { color: var(--k-text); }
 .tabs button.active { background: var(--k-btn); color: var(--k-text); }
-#start { flex: 1; min-height: 0; }
-.empty #undo, .empty #redo, .empty #views, .empty #export, .empty #fresh, .empty #words { visibility: hidden; }
+#start { flex: 1; min-height: 0; position: relative; }
+.empty #undo, .empty #redo, .empty #views, .empty #export, .empty #fresh { display: none; }
 .k-main { position: relative; min-width: 0; }
 .note { position: absolute; z-index: 3; left: 14px; bottom: 14px; display: flex; align-items: flex-start; gap: 10px; max-width: min(520px, 80%); padding: 10px 8px 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); line-height: 1.45; }
 .note p { margin: 0; overflow-wrap: anywhere; }
@@ -61,7 +61,7 @@
 .outcome th { padding: 4px 8px; color: var(--k-muted); font-weight: 400; text-align: right; }
 .outcome td { padding: 3px 8px; border-top: 1px solid var(--k-border); text-align: right; font-variant-numeric: tabular-nums; }
 .outcome th:first-child, .outcome td:first-child { text-align: left; }
-.outcome td input { width: 160px; height: 29px; box-sizing: border-box; text-align: right; }
+.outcome td input { width: 160px; height: 29px; padding: 0 8px; box-sizing: border-box; text-align: right; }
 .outcome tr.first td { background: #4a3d1c; }
 .outcome tr.made td:first-child { padding-left: 22px; }
 .outcome .work { color: var(--k-text); padding: 6px 0; }
@@ -74,6 +74,7 @@
 .side p { margin: 0 0 4px; overflow-wrap: anywhere; }
 .side p.big { margin-top: 10px; font-size: 22px; }
 .side p.soft { margin-top: 10px; color: var(--k-muted); }
+.side #common { font-size: 17px; }
 .side #name { margin: 0 0 8px; }
 .side dl { display: grid; grid-template-columns: auto auto; gap: 4px 10px; margin: 6px 0; }
 .side dt { color: var(--k-muted); }
@@ -81,7 +82,7 @@
 .weigh { display: flex; align-items: center; gap: 7px; margin-top: 8px; }
 .weigh i { font-style: normal; color: var(--k-muted); }
 .weigh label { flex: 1; display: flex; align-items: center; gap: 5px; }
-.weigh input { width: 100%; min-width: 0; height: 29px; box-sizing: border-box; text-align: right; }
+.weigh input { width: 100%; min-width: 0; height: 29px; padding: 0 8px; box-sizing: border-box; text-align: right; }
 .side button.part { display: flex; justify-content: space-between; gap: 8px; width: calc(100% + 12px); min-height: 27px; padding: 3px 6px; margin: 0 -6px; border: 0; background: none; color: var(--k-text); text-align: left; white-space: normal; }
 .side button.part:hover, .side button.part.lit { background: #574a22; }
 .side button.part span:last-child { flex: none; color: var(--k-muted); }

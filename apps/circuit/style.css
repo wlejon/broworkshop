@@ -9,8 +9,8 @@
 .tabs button { padding: 6px 12px; background: none; border-color: transparent; color: var(--k-muted); white-space: nowrap; }
 .tabs button:hover { color: var(--k-text); }
 .tabs button.active { background: var(--k-btn); color: var(--k-text); }
-#start { flex: 1; min-height: 0; }
-.empty #undo, .empty #redo, .empty #tabs, .empty #export, .empty #new { visibility: hidden; }
+#start { flex: 1; min-height: 0; position: relative; }
+.empty #undo, .empty #redo, .empty #tabs, .empty #export, .empty #new { display: none; }
 
 /* ---- The parts ---- */
 .palette { flex: none; width: 184px; overflow-y: auto; box-sizing: border-box; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 3px 4px; padding: 6px 8px; border-right: 1px solid var(--k-border); }
