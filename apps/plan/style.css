@@ -1,0 +1,27 @@
+/* apps/plan: the sentence, the plan on paper and its problem as text; at the right how good it is and what a change cost. */
+.k-header button, .k-header select { height: 27px; }
+.time { display: flex; gap: 6px; align-items: center; color: var(--k-muted); font: 13px var(--k-font-ui); }
+
+.stage { min-width: 0; padding: 0; overflow: hidden; }
+.say { flex: none; display: flex; gap: 8px; margin: 0; padding: 10px 12px; border-bottom: 1px solid var(--k-border); }
+.say input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; box-sizing: border-box; font: 14px var(--k-font-ui); }
+.desk { flex: 1; min-height: 160px; overflow: auto; background: #d9dce1; }
+.paper { position: relative; background: #fff; }
+.paper svg { display: block; }
+.editor { flex: none; height: 210px; position: relative; }
+
+.spot { position: absolute; box-sizing: border-box; padding: 0; border: 0; border-radius: 3px; background: none; cursor: grab; }
+.spot:hover { background: none; outline: 2px solid #1f6feb; }
+.spot:focus-visible { outline: 2px solid #1f6feb; }
+.spot.held { cursor: grabbing; background: rgba(31, 111, 235, 0.35); outline: 2px solid #1f6feb; z-index: 2; }
+.target { position: absolute; box-sizing: border-box; border: 2px dashed #1f6feb; pointer-events: none; }
+
+.side { flex: none; width: 360px; padding: 14px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; border-left: 1px solid var(--k-border); font: 13px/1.45 var(--k-font-ui); }
+.side > * { flex: none; }
+.side h2 { margin: 8px 0 0; font: 600 12px var(--k-font-ui); color: var(--k-muted); }
+.side h2:first-child { margin-top: 0; }
+.side p { margin: 0; overflow-wrap: anywhere; }
+.side .good { font-size: 14px; }
+.side .bad { padding-left: 9px; border-left: 2px solid var(--k-err); }
+.side .cost { padding-left: 9px; border-left: 2px solid var(--k-accent); }
+.side .cost.worse { border-left-color: var(--k-warn); }

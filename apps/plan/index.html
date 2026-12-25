@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plan</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Plan</h1>
+    <button id="open">Open</button>
+    <select id="samples" aria-label="Examples"><option value="">Examples</option></select>
+    <button id="undo" disabled>Undo</button>
+    <button id="redo" disabled>Redo</button>
+    <div class="k-spacer"></div>
+    <label class="time">Look for <select id="time" aria-label="How long to look for a plan"><option value="1">1 s</option><option value="3" selected>3 s</option><option value="10">10 s</option><option value="60">1 min</option></select></label>
+    <button id="anew">Plan anew</button>
+    <button id="save">Save as</button>
+  </header>
+  <div class="k-body">
+    <main class="k-main stage">
+      <form class="say" id="say">
+        <input id="words" type="text" autocomplete="off" spellcheck="false" aria-label="What is to be planned or changed">
+        <button>Do it</button>
+      </form>
+      <div class="desk" id="desk"><div class="paper" id="paper"></div></div>
+      <div class="k-toolbar">
+        <b>Problem</b>
+        <span class="k-sub">What is planned, as text; the plan above follows it</span>
+      </div>
+      <div class="editor" id="code"></div>
+    </main>
+    <aside class="side" id="side" aria-live="polite"></aside>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="point"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

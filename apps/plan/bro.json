@@ -1,0 +1,11 @@
+{
+  "title": "Plan",
+  "id": "plan",
+  "name": "Plan",
+  "description": "Plans projects, rosters, timetables, meetings, rounds and packing: change it by a sentence or by dragging, and the rest follows with what it costs",
+  "width": 1480,
+  "height": 920,
+  "minWidth": 1100,
+  "minHeight": 620,
+  "lib": "../../lib"
+}
