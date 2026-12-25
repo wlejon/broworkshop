@@ -5,6 +5,9 @@
 import { clear, h, rowKeys } from '/lib/kit/dom.js';
 
 const S = bro.score;
+export const TIMES = ['4/4', '3/4', '2/4', '6/8', '9/8', '12/8', '5/4', 'C', 'C|'], KEYS = ['Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#'];
+/** 'Bb major' as it is printed. */
+export const signs = (text) => text.replace(/b(?= )/g, '\u266d').replace(/#/g, '\u266f');
 
 /** A value as it is written: 1, 2, 4 ... 64. */
 export function valueIcon(base) {
@@ -66,7 +69,23 @@ export class Tools {
         write.classList.add('write');
         write.append('Write');
         box.append(write, h('i'));
-        if (bars) this.forBars(bars); else this.forNotes(entry ? [] : chosen);
+        if (bars) this.forBars(bars); else if (entry || chosen.length) this.forNotes(entry ? [] : chosen); else this.forPiece();
+    }
+
+    /** With nothing chosen: what goes for the whole piece. */
+    forPiece() {
+        const { app, box } = this;
+        box.append(h('span.bars', null, 'The piece'), ...this.signature(0, { part: 0, bar: 0, voice: 0, at: '0' }), h('i'),
+            this.button('Transpose', 'All the music moved to another key', () => app.run('transpose')));
+    }
+    /** Time, key and tempo from a bar on. */
+    signature(bar, place) {
+        const { app } = this, act = (fn) => app.act(fn);
+        return [
+            this.button('Time', 'Time from here on', (e, x) => this.under(x, [...TIMES.map((t) => [t, () => act((q) => q.setTime(bar, t))]), null, ['Another', () => this.type('time', place)]])),
+            this.button('Key', 'Key signature from here on; the notes stay', (e, x) => this.under(x, KEYS.map((k) => [`${signs(`${k} major, ${S.keyName({ fifths: S.key(k).fifths, mode: 'minor' })}`)}`, () => act((q) => q.setKey(bar, k))]))),
+            this.button('Tempo', 'Tempo from here on', () => this.type('tempo', place)),
+        ];
     }
 
     forNotes(places) {
@@ -114,9 +133,7 @@ export class Tools {
         const { app, box } = this, { score } = app.edit, b = score.bars[bars.from], n = bars.to - bars.from, last = score.bars[bars.to - 1], act = (fn) => app.act(fn);
         const place = { part: bars.parts[0], bar: bars.from, at: 0 };
         box.append(h('span.bars', null, n > 1 ? `Bars ${b.number}\u2013${last.number}` : `Bar ${b.number}`),
-            this.button('Time', 'Time from here on', (e, x) => this.under(x, [...['4/4', '3/4', '2/4', '6/8', '9/8', '12/8', '5/4', 'C', 'C|'].map((t) => [t, () => act((q) => q.setTime(bars.from, t))]), null, ['Another', () => this.type('time')]])),
-            this.button('Key', 'Key from here on', (e, x) => this.under(x, ['Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#'].map((k) => [`${k} major, ${S.keyName({ fifths: S.key(k).fifths, mode: 'minor' })}`.replace(/b(?= )/g, '\u266d').replace(/#/g, '\u266f'), () => act((q) => q.setKey(bars.from, k))]))),
-            this.button('Tempo', 'Tempo from here on', () => this.type('tempo')),
+            ...this.signature(bars.from),
             this.button('Clef', 'Clef from here on', (e, x) => this.under(x, ['treble', 'bass', 'alto', 'tenor', 'treble8', 'soprano'].map((c) => [c === 'treble8' ? 'Treble, an octave down' : c[0].toUpperCase() + c.slice(1), () => act((q) => q.setClef(place, c))]))));
         box.append(h('i'), this.button('Repeat', 'Repeats and bar lines', (e, x) => this.under(x, [
             [b.repeatStart && last.repeatEnd ? 'Take the repeat away' : 'Repeat these bars', () => act((q) => q.change('Repeat', () => { const on = !(b.repeatStart && last.repeatEnd); q.setBar(bars.from, { repeatStart: on }); q.setBar(bars.to - 1, { repeatEnd: on }); }))],
@@ -133,8 +150,8 @@ export class Tools {
      * A field at the place it is for. For lyrics a space goes on to the next note
      * and a hyphen goes on within the word.
      */
-    type(kind) {
-        const { app } = this, bars = app.bars, place = bars ? { part: bars.parts[0], bar: bars.from, voice: 0, at: '0' } : app.chosen[0];
+    type(kind, at = null) {
+        const { app } = this, bars = app.bars, place = at || (bars ? { part: bars.parts[0], bar: bars.from, voice: 0, at: '0' } : app.chosen[0]);
         if (!place) return;
         const f = app.edit.find(place), t = app.edit.score.parts[f.part].transpose, pb = app.edit.score.parts[f.part].bars[f.bar], bar = app.edit.score.bars[f.bar];
         if (kind === 'lyric' && !(f.event && f.event.notes.length)) { this.next(place); return; }
