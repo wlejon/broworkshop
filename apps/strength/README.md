@@ -21,7 +21,9 @@ does little (`lib/strength/advice`), each studied, which may take a minute. A me
 through every change with what was found of it.
 
 **The box at the top** takes the same as sentences, and shows what can be said: `make it hold 40 kg`, `40 kg down on the top`,
-`a leg 1.2 m long, 20 mm across, for 100 kg`, `will it hold 40 kg?`. The reply says what was taken for granted.
+`a leg 1.2 m long, 20 mm across, for 100 kg`, `will it hold 40 kg?`, `will a 2x4 hold 200 lb?`, `make it 5 cm longer`, `twice as thick`.
+The reply says what was taken for granted. `how thick should it be?` and `would oak be better?` are answered without changing anything;
+`yes` then does what was answered. Inches, feet and pounds are read (`lib/kit/plainly.js`), and wood is solid, in the sizes it is sold in.
 
 **How sure it is.** *Accuracy* goes on with smaller elements until neither safety nor movement changes by more than 3 %, and shows each step;
 it stops before a step that would take longer than some twelve seconds. What was put in stays unsure: the material's strength, how the part

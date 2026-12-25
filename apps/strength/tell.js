@@ -13,7 +13,9 @@ export const listed = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and $
 /** How many times over: two figures are as many as it is good for. */
 export const times = (v) => (v === null || v === undefined ? 'unknown' : v >= 100 ? 'over 100' : v >= 10 ? String(Math.round(v)) : String(+v.toPrecision(2)));
 export const sayMass = (kg) => (kg >= 1 ? `${three(kg)} kg` : `${three(1000 * kg)} g`);
-export const sayMove = (mm) => (mm < 0.001 ? 'less than a thousandth of a mm' : `${three(mm)} mm`);
+/** "of steel S235", "of pine": a steel's number alone says little to most. */
+export const madeOf = (material) => `of ${(typeof material === 'string' ? material : material.name).replace(/^(?=[SC]\d|\d+Cr)/, 'steel ')}`;
+export const sayMove =(mm) => (mm < 0.001 ? 'less than a thousandth of a mm' : `${three(mm)} mm`);
 export const sayHz = (f) => (f >= 1000 ? `${three(f / 1000)} kHz` : `${three(f)} Hz`);
 export const sayWay = (v) => { const l = Math.hypot(...v), k = [0, 1, 2].find((i) => Math.abs(v[i]) > 0.999 * l); return k === undefined ? `along (${v.map((c) => +(c / l).toFixed(2) || 0).join(', ')})` : [['to the left', 'to the right'], ['to the front', 'to the back'], ['down', 'up']][k][v[k] > 0 ? 1 : 0]; };
 export const facesOf = (e) => { const l = [...new Set(e.faces.map((g) => named(g.label)))]; return l.length > 3 ? `${e.faces.length} faces` : listed(l); };

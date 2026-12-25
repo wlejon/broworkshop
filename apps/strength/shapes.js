@@ -1,6 +1,7 @@
 // apps/strength/shapes.js: parts that can be said in words, "a shelf bracket for 20 kg, 3 mm steel". Each is a few measures in
 // mm, how it is usually held and loaded, and which measures may grow when it must hold more.
 
+import { metric, numbered } from '/lib/kit/plainly.js';
 import { MATERIALS, SAID } from '/lib/strength/materials.js';
 
 export const G = 9.80665;
@@ -45,7 +46,7 @@ export const SHAPES = {
         },
     },
     'shelf': {
-        words: /\b(?:(?:shelf|shelves)(?! (?:brackets?|angles?|consoles?))|(?:shelf )?boards?|planks?)\b/, params: { long: 800, deep: 250, thick: 18 }, called: { wide: 'deep', high: 'thick' }, pair: ['long', 'deep', 'thick'], thick: 'thick', load: 20 * G, material: 'pine',
+        words: /\b(?:(?:shelf|shelves)(?! (?:brackets?|angles?|consoles?))|(?:shelf )?boards?|planks?|(?:table|work|bench|desk) ?tops?|bench(?:es)?|treads?|(?:stair )?steps?)\b/, params: { long: 800, deep: 250, thick: 18 }, called: { wide: 'deep', high: 'thick' }, pair: ['long', 'deep', 'thick'], thick: 'thick', load: 20 * G, material: 'pine',
         about: 'resting on its two ends, its load spread over it', plate: 'the shelf',
         grow: [{ name: 'thicker', of: 'thick', by: 2, change: (p, thick) => ({ ...p, thick }), values: (p) => larger(p.thick), say: (v) => `${v} mm thick` }],
         build({ long: L, deep: D, thick: t }) { return { solid: bro.cad.box(L, D, t, { name: 'shelf' }), fix: ENDS, on: 'shelf:top', way: [0, 0, -1] }; },
@@ -105,6 +106,21 @@ export const SHAPES = {
             return { solid: cad.extrude(ring, L, { name: 'post' }), fix: ['post:bottom'], on: 'post:top', way: [0, 0, -1] };
         },
     },
+    'square post': {
+        words: /\bsquare (?:\w+ )?(?:posts?|legs?|columns?|pillars?|struts?|tubes?)\b/, params: { long: 700, wide: 40, deep: 40, wall: 2 }, called: { high: 'long', tall: 'long', thick: 'wide', across: 'wide' }, pair: ['wide', 'deep', 'long'], thick: 'wide', load: 100 * G,
+        about: 'held at its foot, free at the top, where its load presses down',
+        grow: [
+            { name: 'thicker', of: 'wide', by: 3, change: (p, wide) => ({ ...p, wide, deep: +((p.deep * wide) / p.wide).toFixed(1) }), values: (p) => larger(p.wide), say: (v) => `${v} mm wide` },
+            { name: 'a thicker wall', of: 'wall', by: 1, change: (p, wall) => ({ ...p, wall }), values: (p) => (p.wall ? larger(p.wall).filter((v) => 2.2 * v < Math.min(p.wide, p.deep)) : []), say: (v) => `a wall of ${v} mm` },
+        ],
+        build({ long: L, wide: W, deep: D, wall: t }) {
+            const { cad } = bro;
+            need(!t || 2.2 * t < Math.min(W, D), `A wall of ${t} mm leaves nothing hollow in ${W} by ${D} mm`);
+            let solid = cad.box(W, D, L, { name: 'post' });
+            if (t) solid = solid.subtract(cad.box(W - 2 * t, D - 2 * t, L + 2, { at: [0, 0, -1], name: 'inside' }));
+            return { solid, fix: ['post:bottom'], on: 'post:top', way: [0, 0, -1] };
+        },
+    },
     'shaft': {
         words: /\b(?:shafts?|axles?|spindles?)\b/, params: { long: 200, across: 20 }, called: { thick: 'across', wide: 'across', high: 'long' }, pair: ['across', 'long'], thick: 'across', load: 50000, turns: true,
         about: 'held at one end and turned at the other',
@@ -116,8 +132,23 @@ const N = String.raw`(\d+(?:\.\d+)?)`, UNIT = String.raw`(mm|cm|m|millimet(?:er|
 const mm = (n, unit) => +(Number(n) * (/^(?:mm|milli)/.test(unit) ? 1 : /^(?:cm|centi)/.test(unit) ? 10 : 1000)).toFixed(6);
 const LOAD = new RegExp(`${N} ?(kg|kilos?|kilograms?|t|tonnes?|kn ?m|nm|n m|newton ?met(?:er|re)s?|kn|n|newtons?)\\b`);
 const MEASURES = ['long', 'deep', 'high', 'tall', 'wide', 'thick', 'across'];
+export const NOUNS = { length: 'long', height: 'high', width: 'wide', depth: 'deep', thickness: 'thick', diameter: 'across' };
+/** What is not made hollow, nor of sheet, unless that is said. */
+export const isWood = (material) => !!(MATERIALS[material] && MATERIALS[material].creep);
+const shapeNamed = (t) => { const at = Object.entries(SHAPES).map(([shape, s]) => ({ shape, m: s.words.exec(t) })).filter((k) => k.m).sort((a, b) => a.m.index - b.m.index)[0]; return at ? at.shape : null; };
 
-export const plain = (text) => text.trim().toLowerCase().replace(/[−–]/g, '-').replace(/×/g, 'x').replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\s+/g, ' ');
+/** In small letters, with figures, metres and kilograms. */
+export const plain = (text) => metric(numbered(text.trim().toLowerCase().replace(/[−–]/g, '-').replace(/×/g, 'x').replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\s+/g, ' ')), { of: ['length', 'mass'] });
+
+/** What sawn timber measures that is sold by inches, in mm. */
+const SAWN = { 1: 19, 2: 38, 3: 64, 4: 89, 6: 140, 8: 184, 10: 235, 12: 286 };
+/** "a 2x4" as the beam or post that it is: { text, took }; `took` says what was made of it. */
+export function sawn(text) {
+    const m = /(?<![\d.])(1|2|4|6) ?(?:x|by) ?(2|3|4|6|8|10|12)s?(?! ?(?:x|by|mm|cm|m|in|inch|inches|feet|foot|ft|"|')\b)(?![\d.]|["'])(?: (lumber|timber|studs?))?/.exec(text);
+    if (!m) return { text, took: '' };
+    const size = `${SAWN[m[1]]} by ${SAWN[m[2]]} mm`, rest = `${text.slice(0, m.index)}${text.slice(m.index + m[0].length)}`, shape = shapeNamed(rest), pine = materialIn(rest) ? '' : ' pine';
+    return { text: `${text.slice(0, m.index)}${size}${pine}${shape ? '' : ' beam'}${text.slice(m.index + m[0].length)}`, took: `A ${m[1]}x${m[2]} is ${SAWN[m[1]]} by ${SAWN[m[2]]} mm${pine ? ' of pine' : ''}${shape && shape !== 'beam' ? '' : ', taken standing on edge'}.` };
+}
 
 /** An amount in words: { force (N) } or { torque (N mm) } with `text`, what it was; null where there is none. */
 export function amountIn(text) {
@@ -134,8 +165,11 @@ export function materialIn(text) { const t = ` ${plain(text).replace(/-/g, ' ')}
 /** Measures of a shape that a text gives, by the shape's own names; what is left of the text in `rest`. */
 export function measuresIn(text, shape) {
     const known = SHAPES[shape], out = {}, own = (word) => (word in known.params ? word : known.called[word]);
-    let t = plain(text);
+    // "a length of 1 m" and "1 m in length" are 1 m long.
+    let t = plain(text).replace(new RegExp(`(?:with )?(?:an? |the |its )?(${Object.keys(NOUNS).join('|')}) (?:of |is |= ?)?${N} ?${UNIT}`, 'g'), (_, noun, n, u) => `${n} ${u} ${NOUNS[noun]}`).replace(new RegExp(`${N} ?${UNIT} in (${Object.keys(NOUNS).join('|')})\\b`, 'g'), (_, n, u, noun) => `${n} ${u} ${NOUNS[noun]}`);
     const take = (re, act) => { t = t.replace(re, (...m) => (act(m) === false ? m[0] : ' ')); };
+    /** What "a 1 m shelf" gives: of its first measure, its thickness and its width across, the one that is usually about so much. */
+    const likely = (v) => [...new Set([known.thick, Object.keys(known.params)[0], ...('across' in known.params ? ['across'] : [])])].reduce((a, k) => (Math.abs(Math.log(v / known.params[k])) < Math.abs(Math.log(v / known.params[a])) ? k : a));
     take(new RegExp(`(?:with )?walls? (?:of )?${N} ?${UNIT}(?: thick)?|${N} ?${UNIT} walls?`, 'g'), ([, a, u, b, v]) => { if (!('wall' in known.params)) return false; out.wall = mm(a || b, u || v); return true; });
     take(/\bsolid\b/g, () => { if (!('wall' in known.params)) return false; out.wall = 0; return true; });
     take(/\b(?:hollow)\b/g, () => { if (!('wall' in known.params)) return false; if (out.wall === undefined) out.wall = known.params.wall || 3; return true; });
@@ -143,7 +177,7 @@ export function measuresIn(text, shape) {
     take(/\b(?:without a|no) rib\b/g, () => { if (!('rib' in known.params)) return false; out.rib = 0; return true; });
     take(new RegExp(`${N}(?: ?${UNIT})? ?(?:x|by) ?${N}(?: ?${UNIT})?(?: ?(?:x|by) ?${N})? ?${UNIT}`, 'g'), ([, a, , b, , c, u]) => { [a, b, c].forEach((v, i) => { if (v !== undefined && known.pair[i]) out[known.pair[i]] = mm(v, u); }); return true; });
     take(new RegExp(`${N} ?${UNIT}(?: ?(${MEASURES.join('|')}|in diameter|eyes?)\\b)?`, 'g'), ([, n, u, word]) => {
-        const name = !word ? known.thick : /^in d/.test(word) ? own('across') : /^eye/.test(word) ? own('eye') : own(word);
+        const name = !word ? likely(mm(n, u)) : /^in d/.test(word) ? own('across') : /^eye/.test(word) ? own('eye') : own(word);
         if (!name) return false;
         out[name] = mm(n, u);
         return true;
@@ -154,15 +188,43 @@ export function measuresIn(text, shape) {
 
 /** A part in words: { shape, params, material, load, said }, or null where no shape is named. `said` is what was taken for granted. */
 export function shapeIn(text) {
-    const t = plain(text), at = Object.entries(SHAPES).map(([shape, s]) => ({ shape, m: s.words.exec(t) })).filter((k) => k.m).sort((a, b) => a.m.index - b.m.index)[0];
-    if (!at) return null;
-    const { shape } = at, known = SHAPES[shape], amount = amountIn(t), { out } = measuresIn(amount ? t.replace(amount.text, ' ') : t, shape), params = { ...known.params, ...out }, material = materialIn(t);
+    const t = plain(text), material = materialIn(t), amount = amountIn(t), bare = amount ? t.replace(amount.text, ' ') : t;
+    let shape = shapeNamed(t);
+    if (!shape) return null;
+    // A leg of 40 by 40 mm is a square one, a tube of 40 by 2 mm is not.
+    if (shape === 'post') { const { out } = measuresIn(bare, 'square post'); if (out.wide && out.deep && Math.min(out.wide, out.deep) > 0.45 * Math.max(out.wide, out.deep)) shape = 'square post'; }
+    const known = SHAPES[shape], { out } = measuresIn(bare, shape);
+    if (shape === 'square post' && out.wide && !out.deep) out.deep = out.wide;
+    if (known.params.wall && out.wall === undefined && isWood(material || known.material)) out.wall = 0;
+    const params = { ...known.params, ...out };
     if (params.rib === true) params.rib = params.thick;
     if (amount && !!amount.torque !== !!known.turns) throw new Error(known.turns ? 'A shaft is turned: say by how much, as "50 Nm"' : `A ${shape} bears a weight or a force, as "20 kg" or "500 N"`);
-    const guessed = Object.keys(known.params).filter((k) => !(k in out) && params[k]).map((k) => `${sayMeasure(k, params[k])}`);
+    const guessed = Object.keys(known.params).filter((k) => !(k in out) && params[k]).map((k) => `${sayMeasure(k, params[k])}`), books = !amount && shape === 'shelf' && /\bbooks?\b/.test(t) ? 0.03 * params.long : 0;
     if (!material) guessed.push(`of ${known.material || 'steel S235'}`);
-    if (!amount) guessed.push(`bearing ${known.turns ? '50 Nm' : `${+(known.load / G).toFixed(0)} kg`}`);
-    return { shape, params, material: material || known.material || 'S235', load: amount ? amount.torque || amount.force : known.load, guessed };
+    if (!amount) guessed.push(books ? `bearing ${Math.round(books)} kg, as books weigh some 30 kg a metre` : `bearing ${known.turns ? '50 Nm' : `${+(known.load / G).toFixed(0)} kg`}`);
+    return { shape, params, material: material || known.material || 'S235', load: amount ? amount.torque || amount.force : books ? Math.round(books) * G : known.load, guessed };
+}
+
+const FURTHER = { longer: ['long', 1], shorter: ['long', -1], higher: ['high', 1], taller: ['high', 1], lower: ['high', -1], wider: ['wide', 1], broader: ['wide', 1], narrower: ['wide', -1], slimmer: ['wide', -1], deeper: ['deep', 1], shallower: ['deep', -1], thicker: ['thick', 1], thinner: ['thick', -1] };
+/**
+ * What "longer", "5 cm wider", "twice as thick" or "half the length" makes of a part's measures: only those that change, or
+ * null. Without a number a thickness goes to the next one that can be bought, all else a quarter further; "a bit" is a tenth.
+ */
+export function relative(text, shape, params) {
+    const t = plain(text), known = SHAPES[shape], own = (w) => (w in known.params ? w : known.called[w]), nouns = Object.keys(NOUNS).join('|'), words = MEASURES.join('|');
+    let name = null, way = 1, by = null, times = null;
+    const more = new RegExp(`(?:${N} ?${UNIT} )?\\b(${Object.keys(FURTHER).join('|')})\\b(?: by ${N} ?${UNIT})?`).exec(t), fold = new RegExp(`\\b(twice|double|half|(\\d+(?:\\.\\d+)?) times)(?: (?:as|the|its))? (${words}|${nouns})\\b`).exec(t), verb = new RegExp(`\\b(double|halve|triple|increase|reduce|decrease) (?:the |its )?(${nouns})(?: by ${N} ?${UNIT})?`).exec(t);
+    if (fold) { name = NOUNS[fold[3]] || fold[3]; times = fold[2] ? Number(fold[2]) : fold[1] === 'half' ? 0.5 : 2; }
+    else if (verb) { name = NOUNS[verb[2]]; way = /^(?:red|dec)/.test(verb[1]) ? -1 : 1; if (/^(?:double|halve|triple)$/.test(verb[1])) times = { double: 2, halve: 0.5, triple: 3 }[verb[1]]; else if (verb[3]) by = mm(verb[3], verb[4]); }
+    else if (more) { [name, way] = FURTHER[more[3]]; const n = more[1] || more[4]; if (n) by = mm(n, more[2] || more[5]); else { const x = new RegExp(`(?:(twice)|${N} times) (?:as )?${more[3]}`).exec(t); if (x) times = x[1] ? 2 : Number(x[2]); } }
+    else return null;
+    // "Shorter" of what stands is less high.
+    const key = own(name), was = key && params[key];
+    if (!was) return key || !name ? null : { none: name };
+    const step = /\b(?:a (?:little )?bit|a little|slightly|a touch)\b/.test(t) ? 0.1 : /\b(?:much|a lot|far)\b/.test(t) ? 0.5 : 0.25, thin = was < 60 && key !== 'long' && key !== 'deep' && key !== 'high', next = STOCK.filter((v) => (way > 0 ? v > 1.001 * was : v < 0.999 * was));
+    const v = times ? was * times : by ? was + way * by : thin && next.length ? (way > 0 ? next[0] : next[next.length - 1]) : +(was * (1 + way * step)).toPrecision(3);
+    if (!(v > 0)) throw new Error(`It is ${sayMeasure(key, was)}; ${by} mm less leaves nothing`);
+    return { params: { [key]: +v.toFixed(2), ...(shape === 'square post' && key === 'wide' && params.deep === was ? { deep: +v.toFixed(2) } : {}) } };
 }
 export const sayMeasure = (name, v) => (name === 'wall' ? `walls of ${v} mm` : name === 'rib' ? `a rib of ${v} mm` : name === 'eye' ? `eyes of ${v} mm` : `${v} mm ${name}`);
 /** "bracket, 200 mm deep, 150 mm high, 40 mm wide, 3 mm thick" */

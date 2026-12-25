@@ -5,7 +5,7 @@
 // tries }: what was found of just this state, by lib/strength.
 
 import { materialOf } from '/lib/strength/materials.js';
-import { amountIn, G, sayShape, SHAPES } from './shapes.js';
+import { amountIn, G, sayMeasure, sayShape, SHAPES } from './shapes.js';
 import { understand } from './words.js';
 import * as say from './tell.js';
 
@@ -14,7 +14,7 @@ export class Desk {
      * `tell(what)` is called with 'state', 'found', 'busy' or 'some' (a line or a row while it works). `quick` is
      * { elements, tries } for fewer elements and fewer cuts than usual: sooner known, and less sure.
      */
-    constructor(tell = () => {}) { Object.assign(this, { tell, quick: null, states: [], at: -1, worker: null, waits: null, id: 0, keys: 0, doing: null, some: [], choices: null }); }
+    constructor(tell = () => {}) { Object.assign(this, { tell, quick: null, states: [], at: -1, worker: null, waits: null, id: 0, keys: 0, doing: null, some: [], choices: null, offer: null }); }
     get now() { return this.states[this.at] || null; }
     get busy() { return !!this.waits; }
     get canUndo() { return this.at > 0; }
@@ -153,6 +153,28 @@ export class Desk {
         else { this.now.tries = own; this.tell('found'); }
         return own;
     }
+    /** How thick, wide or big it should be to hold what it bears: tried, and only told. A "yes" after it does it. */
+    async advise(of) {
+        const s = this.now, { source } = s;
+        if (source.kind !== 'shape') throw new Error('Only a part that was said in words has measures to try; "make it hold" thickens this one where it is weakest');
+        const known = SHAPES[source.shape], name = of === 'any' ? null : of in source.params ? of : known.called[of], r = await this.ask('hold', { part: this.part, how: this.how, as: `part-${++this.keys}` }, 'Trying how much it needs'), least = (w) => Math.min(w.safety ?? Infinity, w.buckling ?? Infinity);
+        if (name && source.params[name] && r.now.ok) return { text: `${say.cap(sayMeasure(name, source.params[name]))} is enough: it holds ${say.times(least(r.now))} times over.`, see: 'stress' };
+        if (r.now.ok) return { text: `As it is: it holds ${say.times(least(r.now))} times over.`, see: 'stress' };
+        const ways = r.ways.filter((w) => w.params && (!name || w.params[name] !== source.params[name])), good = ways.filter((w) => w.ok).sort((a, b) => a.mass - b.mass), [w] = good.length ? good : ways.sort((a, b) => least(b) - least(a));
+        if (!w) throw new Error(`Another ${name} does not make it hold more; say "make it hold"`);
+        const said = say.cap(Object.entries(w.params).filter(([k, v]) => v !== source.params[k] && !(k === 'deep' && source.shape === 'square post')).map(([k, v]) => `${sayMeasure(k, v)}, not ${source.params[k]}`).join(' and '));
+        if (!w.ok) return { text: `${said}, it would still hold only ${say.times(least(w))} times over. It wants another shape or material.`, see: 'stress' };
+        this.offer = `make it ${Object.entries(w.params).filter(([k, v]) => v !== source.params[k]).map(([k, v]) => (k === 'wall' ? `walls of ${v} mm` : k === 'rib' ? `with a rib of ${v} mm` : `${v} mm ${k}`)).join(', ')}`;
+        return { text: `${said}: then it holds ${say.times(least(w))} times over. Say "yes" to have it so.`, see: 'stress' };
+    }
+    /** What it would be of another material, only told. */
+    async compare(material) {
+        const s = this.now, f = await this.study(), least = (q) => Math.min(q.safety ?? Infinity, q.buckling ?? Infinity);
+        if (s.material === material) return { text: `It is ${say.madeOf(material)}. ${say.brief(f, s.source)}`, see: 'stress' };
+        const { study: g } = await this.ask('look', { part: this.part, how: { ...this.how, material } }, `Trying ${material}`), each = (q, name) => `${say.madeOf(name)} it holds ${say.times(least(q))} times over, bends ${say.sayMove(say.inYears(q))} and weighs ${say.sayMass(q.mass)}`;
+        this.offer = `make it of ${material}`;
+        return { text: `${say.cap(each(g, material))}; ${each(f, s.material)}. Say "yes" to have it ${say.madeOf(material)}.`, see: 'stress' };
+    }
     async lighter() {
         const s = this.now, as = `part-${++this.keys}`, r = await this.ask('lighter', { part: this.part, how: this.how, as }, 'Trying cuts'), { source, view, holds, loads, ...rest } = r, tries = { kind: 'lighter', target: s.target, ...rest };
         if (source) this.push({ ...s, key: as, source, name: `${s.name}, lightened`, view, holds, loads, tries }, `it was made ${Math.round(100 * r.saved)} % lighter`); else { s.tries = tries; this.tell('found'); }
@@ -170,15 +192,25 @@ export class Desk {
 
     /** Does what a sentence says; gives the reply and, as `see`, what is worth looking at. */
     async say(sentence) {
-        const t = understand(sentence, this.now), found = async (before = '') => ({ text: [before, this.ready ? say.brief(await this.study(), this.now.source) : this.missing()].filter(Boolean).join('\n'), see: 'stress' });
+        const t = understand(sentence, this.now), { offer } = this;
+        this.offer = null;
+        if (t.do === 'yes') { if (!offer) throw new Error('Nothing was offered; say what is to be done'); return this.say(offer); }
+        const { text, see } = await this.act(t);
+        return { text: t.took ? `${t.took} ${text}` : text, see };
+    }
+    async act(t) {
+        const found = async (before = '') => ({ text: [before, this.ready ? say.brief(await this.study(), this.now.source) : this.missing()].filter(Boolean).join('\n'), see: 'stress' });
         if (t.do === 'undo' || t.do === 'redo') { const by = t.do === 'undo' ? -1 : 1, was = this.now && this.now.said; if (!this.step(by)) throw new Error(by < 0 ? 'There is nothing to undo' : 'There is nothing to do again'); return { text: by < 0 ? `Undone: ${was}.` : `Done again: ${this.now.said}.`, see: null }; }
         if (t.do === 'stop') return { text: this.giveUp() ? 'Given up.' : 'Nothing is being worked out.', see: null };
         if (t.do === 'part') {
             const { part } = t; this.choices = null;
             await this.openShape(part, `a ${sayShape(part)} was made`);
+            if (t.then) { const r = await this.act(t.then); return { ...r, text: `${say.cap(this.now.name)}, ${say.madeOf(this.now.material)}. ${r.text}` }; }
             return found(`${say.cap(SHAPES[part.shape].about)}.${part.guessed.length ? ` Taken for granted: ${say.listed(part.guessed)}.` : ''}`);
         }
-        if (t.do === 'measures') { await this.measures(t.params, t.material); return found(`${say.cap(this.now.name)}.`); }
+        if (t.do === 'measures') { await this.measures(t.params, t.material); return found(`${say.cap(this.now.name)}${t.solid ? `, ${say.madeOf(t.material)} and solid` : ''}.`); }
+        if (t.do === 'advise') { this.need(); return this.advise(t.of); }
+        if (t.do === 'compare') { this.need(); return this.compare(t.material); }
         if (t.do === 'material') { this.change({ material: t.material }, `it is made of ${t.material}`); return found(`It is made of ${t.material} now.`); }
         if (t.do === 'target') { this.change({ target: t.target }, `it is to hold ${t.target} times over`); return found(); }
         if (t.do === 'load' || t.do === 'try') { this.load(t.amount); return found(`${say.cap(say.listed(this.now.loads.map(say.sayLoad)))}.`); }
@@ -203,7 +235,8 @@ export class Desk {
         const s = this.now, how = `It is ${this.size()}, of ${typeof s.material === 'string' ? s.material : s.material.name}. ${s.holds.length ? `${say.cap(say.listed(s.holds.map(say.sayHold)))}.` : ''} ${s.loads.length ? `It bears ${say.listed(s.loads.map(say.sayLoad))}.` : ''}`.trim();
         if (about === 'how') return { text: how, see: 'part' };
         if (about === 'mass') return { text: `It weighs ${say.sayMass((s.view.volume * materialOf(s.material).density) * 1e-9)}.`, see: null };
-        if (about === 'material') return { text: `It is made of ${(typeof s.material === 'string' ? s.material : s.material.name).replace(/^(?=[SC]\d|\d+Cr)/, 'steel ')}.`, see: null };
+        if (about === 'material') return { text: `It is made ${say.madeOf(s.material)}.`, see: null };
+        if (about === 'cost') return { text: `Prices are not known here. It takes ${say.sayMass((s.view.volume * materialOf(s.material).density) * 1e-9)} ${say.madeOf(s.material)}.`, see: null };
         if (about === 'size') return { text: `It is ${s.source.kind === 'shape' ? s.name.split(', ').slice(1).join(', ') : this.size()}.`, see: null };
         this.need();
         const f = await this.study();
