@@ -183,7 +183,7 @@ class App extends Emitter {
         const item = (name, id) => { const a = actions.find((x) => x.id === id); return [name, () => a.run(this), this.editor.keymap.keyOf(id)]; }, { left, bottom } = el['menu-button'].getBoundingClientRect(), { active } = this;
         menu(left, bottom + 2, [item('New file', 'newFile'), item('Open a file…', 'openFile'), item('Open a folder…', 'openFolder'), null,
             ...(active ? [item('Save', 'save'), item('Save as…', 'saveAs'), item('Save all', 'saveAll'), null] : []),
-            item('Search in files', 'showSearch'), item('Replace in files', 'replaceInFiles'), item('All commands', 'showCommands'), item('Settings', 'openSettings'),
+            item('Search in files', 'showSearch'), item('Replace in files', 'replaceInFiles'), item('All commands', 'showCommands'), item('Settings', 'openSettings'), item('What this app may do', 'openPrivacy'),
             ...(this.prefs.data.recent.some((r) => r !== this.root) ? [null, ...this.prefs.data.recent.filter((r) => r !== this.root).slice(0, 5).map((r) => [nameOf(r), () => this.openRoot(r)])] : [])]);
     }
 
@@ -385,13 +385,33 @@ class App extends Emitter {
     }
 
     /** Say something in the status bar for a while. */
-    note(text, kind = '') {
+    /** `does`, [name, fn], is a button that stands behind the note. */
+    note(text, kind = '', does = null) {
         el['st-note'].textContent = text;
+        if (does) el['st-note'].append(' ', h('button.link', { onclick: does[1] }, does[0]));
         el['st-note'].className = kind;
         this.lastNote = text;
         clearTimeout(this.noteTimer);
         this.noteTimer = setTimeout(() => { el['st-note'].textContent = ''; }, kind === 'error' ? 12000 : 5000);
         if (kind === 'error') this.editor.announce(text);
+    }
+
+    // ── What the user allows ────────────────────────────────────────────────
+
+    /** Why git and the terminal cannot work, when the user has not let this app start programs; else ''. */
+    get noPrograms() { return bro.app.permissions.denied.includes('spawn') ? 'to start programs, which you did not allow.' : ''; }
+
+    /** The page of bro's Preferences where that is changed. Git is asked again once it is. */
+    openPrivacy() {
+        bro.settings.openPreferences('privacy');
+        clearInterval(this.allowing);
+        const until = Date.now() + 300000;
+        this.allowing = this.noPrograms && setInterval(() => {
+            if (this.noPrograms && Date.now() < until) return;
+            clearInterval(this.allowing);
+            this.note('');
+            this.git.refresh();
+        }, 500);
     }
 
     status() {

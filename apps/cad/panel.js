@@ -23,7 +23,7 @@ export class Panel {
         const solid = run && run.value instanceof bro.cad.CadSolid ? run.value : null;
         // A machine's numbers are not all lengths.
         this.head.textContent = solid ? 'Sizes, mm' : 'Numbers';
-        if (!run || app.machine.busy) return;
+        if (!run || app.machine.busy || app.onPaper) return;
         if (list.length === 2) out.append(h('h2', null, 'Between them'), h('p.value', null, view.gap.text), ...list.map((p) => h('p.quiet', null, describe(p))));
         else if (list.length === 1 && solid && list[0].part.drawn === solid) {
             out.append(h('h2', null, describe(list[0])), h('div.deeds', null, deeds(solid, list[0]).map((d) => h('button', { type: 'button', onclick: () => app.does(d) }, d.title))),

@@ -158,6 +158,7 @@ export const actions = [
         app.editor.language = b.language || languageOf(b.path || b.name, b.doc.line(0)).name;
         app.servers.show(b);
     } },
+    { id: 'openPrivacy', title: 'What this app may do', run: (app) => app.openPrivacy() },
     { id: 'openSettings', title: 'Settings', key: 'mod+,', run: async (app) => { await app.openFile(await app.settings.ensure(), { keep: true }); } },
     { id: 'restartServers', title: 'Restart the language servers', key: '', run: async (app) => { await app.servers.stop(); app.servers.show(app.active); app.status(); } },
 ];
