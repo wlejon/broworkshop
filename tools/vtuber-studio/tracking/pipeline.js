@@ -489,6 +489,7 @@ export class TrackingPipeline {
                     }
                 }
             });
+            sock.on('error', (e) => { console.warn('VMC: ' + e.message); sock.close(); if (this.vmcSocket === sock) this.vmcSocket = null; });
             sock.bind(port, '127.0.0.1');
             this.vmcSocket = sock;
         } catch (err) {

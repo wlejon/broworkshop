@@ -53,7 +53,13 @@ export class Discovery {
     /** Opens again what the system closed. */
     tick() {
         if (!this.wanted || this.ear) return;
-        for (let i = 0; i < this.span && !this.ear; i++) this.ear = this.open(this.port + i, 'ear');
+        this.hear(0);
+    }
+
+    /** Listens on the first of the ports that no other copy has. */
+    hear(i) {
+        if (!this.wanted || i >= this.span) return;
+        this.ear = this.open(this.port + i, 'ear', () => this.hear(i + 1));
         if (!this.ear) return;
         this.ear.on('message', (bytes, from) => {
             if (!isHomeAddress(from.address)) return;
@@ -62,15 +68,15 @@ export class Discovery {
         });
     }
 
-    open(port, role) {
+    open(port, role, taken) {
         const socket = dgram.createSocket('udp4');
         const gone = () => { if (this[role] === socket) this[role] = null; };
-        socket.on('error', () => { gone(); socket.close(); });
+        socket.on('error', (e) => { gone(); socket.close(); if (taken && e.syscall === 'bind') taken(); });
         socket.on('close', gone);
         try {
             socket.bind(port, this.alone ? '127.0.0.1' : '0.0.0.0');
             return socket;
-        } catch (_) {   // another copy has the port
+        } catch (_) {   // the network may not be used
             socket.close();
             return null;
         }

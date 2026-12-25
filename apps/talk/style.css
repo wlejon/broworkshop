@@ -3,6 +3,7 @@
     --back: #f5f3ef;
     --card: #ffffff;
     --line: #dedad2;
+    --edge: #8c887d;
     --text: #26241f;
     --soft: #69655c;
     --button: #ebe7df;
@@ -20,6 +21,7 @@
         --back: #1c1d1f;
         --card: #27292c;
         --line: #3a3d41;
+        --edge: #777b82;
         --text: #ecebe7;
         --soft: #a8a69f;
         --button: #34373b;
@@ -60,7 +62,7 @@ button.on { background: var(--live-back); color: var(--live); border-color: var(
 button.plain { background: none; padding: 2px 6px; color: var(--main); }
 input[type=text], select {
     font: inherit; color: var(--text); background: var(--card);
-    border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; min-width: 0;
+    border: 1px solid var(--edge); border-radius: 9px; padding: 9px 12px; min-width: 0;
 }
 input[type=text]:focus, select:focus { outline: none; border-color: var(--voice); }
 
@@ -89,7 +91,7 @@ input[type=text]:focus, select:focus { outline: none; border-color: var(--voice)
 .person .who { flex: 1; min-width: 0; }
 .person .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person .what { font-size: 13px; color: var(--soft); }
-.person .what.voice { color: var(--voice); }
+.person .what.voice { color: var(--main); }
 .person .talk { flex: none; min-width: 76px; }
 .face { position: relative; flex: none; width: 42px; height: 42px; }
 .face i {
