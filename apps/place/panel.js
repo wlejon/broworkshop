@@ -136,7 +136,7 @@ export class Panel {
     // ---- the changes ------------------------------------------------------------------------------------------
 
     renderChanges() {
-        const { app } = this, { desk, el } = app, box = clear(el.changes);
+        const { app } = this, { desk, el } = app, more = desk.changes.length > el.changes.querySelectorAll('.line').length, box = clear(el.changes);
         el.undo.disabled = !desk.past.length;
         el.redo.disabled = !desk.future.length;
         box.hidden = !desk.changes.length;
@@ -144,5 +144,6 @@ export class Panel {
         box.append(h('h3', null, 'Changes'), ...desk.changes.map((c) => h('div.line', { dataset: { change: String(c.id) } },
             h('button.what', { title: 'Show it on the map', onclick: () => app.board.spot(c.segments ? { lines: c.segments } : c.line ? { lines: [c.line] } : { at: c.at }) }, titleOf(c)),
             h('button', { title: 'Take it out', 'aria-label': `Take out: ${titleOf(c)}`, onclick: () => app.busy('Reckoning…', () => { desk.remove(c.id); app.changed(); }) }, '×'))));
+        if (more) box.scrollTop = box.scrollHeight;
     }
 }

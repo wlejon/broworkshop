@@ -117,6 +117,16 @@ try {
         app.board.use('look');
     });
 
+    test('what a change does not touch keeps its numbers', () => {
+        clean();
+        for (const spot of [by(60, -100), by(160, -100)]) settle(app.change({ kind: 'building', at: spot, wide: 18, deep: 18, turn: 90, high: 30, name: 'the new building' }), 'a building');
+        eq(app.desk.changes.map((c) => c.name), ['the new building', 'the new building 2']);
+        const a = say('Where does the water go after 50 mm of rain?'), wet = a.numbers.find((e) => e.title === 'Buildings in its way');
+        eq(app.desk.here.box, app.desk.before.box, 'the same ground');
+        eq(wet.value, wet.was === undefined ? wet.before : wet.was, 'houses do not turn the water');
+        clean();
+    });
+
     test('before and after side by side', () => {
         clean();
         settle(place.say('Plant trees along South Street'), 'trees');
