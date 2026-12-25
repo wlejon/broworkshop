@@ -27,6 +27,7 @@ node_modules/
 /bin/
 bro.log
 *.png
+!launcher/thumbnails/*.png
 *.log
 demos/world/planet-coarse.bin
 
