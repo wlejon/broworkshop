@@ -93,6 +93,9 @@ rows }`, level `high` or `note`. Kinds: `missing empty constant 'nearly constant
 infinite 'numbers as text' 'dates as text' 'mixed types' spelling spaces blank encoding 'nearly unique'
 'suspicious dates' 'gap in time' duplicates 'same information' reading`.
 
+`oneWay(t)` of `/lib/frame/oneway.js` mends two of these: `{ table, changed }`, with one spelling for words that differ only in capitals
+or spaces, and with the few dates written another way read where only one day can be meant. `changed` is a list of `{ column, from, to, rows }`.
+
 ## Statistics
 
 Lists are arrays, typed arrays or columns; missing values are left out. Tests take lists, or a table and
@@ -117,7 +120,7 @@ What is random takes a `seed` and is the same each time.
 
 `column.js` columns; `dates.js`; `expr.js` expressions, `compile.js` their loops, `interpret.js` those without `new Function`; `table.js` verbs, `execute.js` the plan and
 its carrying out, `parallel.js` and `worker.js`; `keys.js group.js window.js join.js reshape.js` the work; `io.js` with `csv.js
-arrow.js parquet.js bytes.js`; `open.js` and `geoparquet.js`; `profile.js`; `summary.js distributions.js hypothesis.js bootstrap.js linalg.js regression.js smooth.js
+arrow.js parquet.js bytes.js`; `open.js` and `geoparquet.js`; `profile.js oneway.js`; `summary.js distributions.js hypothesis.js bootstrap.js linalg.js regression.js smooth.js
 cluster.js random.js` statistics.
 
 Tests: `bro-headless lib-tests lib/frame/tests/test_query.js`, and `test_io test_workers test_profile test_stats` beside it.

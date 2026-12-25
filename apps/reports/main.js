@@ -5,7 +5,7 @@ import { h } from '/lib/kit/dom.js';
 import { ask, form, menu } from '/lib/kit/float.js';
 import { baseName, KINDS, openSource } from '/lib/frame/open.js';
 import { EXAMPLES } from './examples.js';
-import { firstQuestions, kindOf, kindsOf, reasons, reportOf, roleOf, spanOf, subjects } from './model.js';
+import { firstQuestions, kindOf, kindsOf, reasons, nextQuestion, reportOf, roleOf, spanOf, subjects, tidy } from './model.js';
 
 const app = boot({ title: 'Reports', menu: false }), $ = (id) => document.getElementById(id);
 /** `doc` is what is saved (model.js); it is never changed in place, so that undoing is going back to an older one. */
@@ -116,7 +116,7 @@ const EVERY = [['1d', 'Each day'], ['1w', 'Each week'], ['1mo', 'Each month'], [
 const asks = (q) => JSON.stringify([q.about, q.by || null, q.of || 'mean', q.is ?? null, q.reduce || 'mean', q.given || []]);
 /** The form of a question: one that is there, or a new one. */
 async function question(i = -1) {
-    const { table, doc } = state, was = doc.questions[i] || { about: doc.questions[0].about };
+    const { table, doc } = state, was = doc.questions[i] || nextQuestion(table, doc.questions[0].about, doc.questions);
     const about = choice('q-about', subjects(table).map((k) => [k, nameOf(k)]), was.about), by = h('select', { id: 'q-by' }), more = h('div.more');
     let read = () => ({});
     const row = (label, el) => [h('label', { for: el.id }, label), el];
@@ -133,7 +133,7 @@ async function question(i = -1) {
         }
     };
     const fit = () => { const v = by.value, list = [['', 'nothing: how is it spread?'], ...reasons(table, about.value).map((k) => [k, nameOf(k)])]; if (roleOf(table, about.value) !== 'number') list[0][1] = 'nothing: how many are there?'; by.replaceChildren(...list.map(([k, t]) => h('option', { value: k }, t))); by.value = list.some(([k]) => k === v) ? v : ''; options(); };
-    about.onchange = fit; by.onchange = options; fit(); by.value = was.by || (i < 0 ? reasons(table, was.about).find((k) => !doc.questions.some((q) => q.about === was.about && q.by === k)) || '' : ''); options();
+    about.onchange = fit; by.onchange = options; fit(); by.value = was.by || ''; options();
     const made = await form(i < 0 ? 'New question' : 'Change question', i < 0 ? 'Add' : 'Change', [['What about', about], ['by', by], [null, more]], () => {
         const q = { about: about.value, ...(by.value ? { by: by.value } : {}), ...read() };
         if (doc.questions.some((o, k) => k !== i && asks(o) === asks(q))) throw new Error('The report answers this already');
@@ -159,7 +159,7 @@ const mayLeave = () => !state.doc || same(state.doc, state.saved) || confirm(`"$
 const pick = async (what) => [].concat((await showOpenFileDialogAsync(what)) || [])[0];
 /** A table that has no report yet: what is it to be about? */
 async function openTable(path) {
-    const table = openSource(path), able = subjects(table);
+    const table = tidy(openSource(path)), able = subjects(table);
     if (!able.length) throw new Error(`${baseName(path)} has no column with numbers or a few groups to ask about`);
     const plain = baseName(path).replace(/\.gz$/i, '').replace(/\.[^.]+$/, ''), numbers = able.filter((k) => roleOf(table, k) === 'number');
     const about = choice('q-about', able.map((k) => [k, k]), numbers[0]), title = h('input', { id: 'q-title', type: 'text', value: plain.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase()) });
@@ -173,7 +173,7 @@ async function openTable(path) {
 async function openReport(path) {
     const doc = JSON.parse(require('fs').readFileSync(path, 'utf8')), ex = EXAMPLES.find((e) => `example:${e.id}` === doc.table);
     let table = null;
-    if (ex) table = ex.table(); else try { table = openSource(doc.table); } catch { const other = await pick(`Where is ${baseName(doc.table)}?|${KINDS}`); if (!other) return; doc.table = other; table = openSource(other); }
+    if (ex) table = ex.table(); else try { table = tidy(openSource(doc.table)); } catch { const other = await pick(`Where is ${baseName(doc.table)}?|${KINDS}`); if (!other) return; doc.table = other; table = tidy(openSource(other)); }
     begin(doc, table, path);
 }
 const openPath = (path) => { if (mayLeave()) return attempt(() => (/\.report$/i.test(path) ? openReport(path) : openTable(path.replace(/\\/g, '/')))); };

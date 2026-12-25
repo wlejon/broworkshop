@@ -6,11 +6,22 @@
 //
 // A question is of one column, and mostly by another; what kind it is follows from what the two hold.
 
+import { oneWay } from '/lib/frame/oneway.js';
+import { num } from '/lib/report/words.js';
 import { compare, relate, report, share, spread, trend } from '/lib/report/index.js';
 
 const isNumber = (c) => ['f64', 'f32', 'i32'].includes(c.type);
 const different = (c, most) => { const seen = new Set(); for (let i = 0; i < c.length && seen.size <= most; i++) if (!c.isNull(i)) seen.add(c.get(i)); return seen.size; };
 
+/** A table with one spelling for each word, and its dates read; `spelt` says to the reader what was taken for what. */
+export function tidy(table) {
+    const { table: t, changed } = oneWay(table), by = new Map(), some = (l, what) => (l.length > 3 ? [`So ${what} ${num(l.length - 3)} more.`] : []);
+    const days = changed.filter((c) => c.to instanceof Date), day = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    for (const c of changed) if (!days.includes(c) && c.from.trim() !== c.to) { const k = `${c.column}\n${c.to}`; if (!by.has(k)) by.set(k, { to: c.to, from: new Set(), rows: 0 }); const g = by.get(k); g.from.add(c.from.trim()); g.rows += c.rows; }
+    const names = [...by.values()];
+    t.spelt = [...names.slice(0, 3).map((g) => `"${[...g.from].join('", "')}" (${num(g.rows)}) is counted as "${g.to}".`), ...some(names, 'are'), ...days.slice(0, 3).map((c) => `"${c.from}" is read as ${day(c.to)}.`), ...some(days, 'are')];
+    return t;
+}
 /** What a column holds: 'number', 'date', 'yes' (or no), 'kind' (a few groups), or 'name' (too many, or one: nothing to ask by). */
 export function roleOf(table, name) {
     const c = table.column(name);
@@ -53,6 +64,16 @@ export function spanOf(table, name) {
     return days > 2200 ? '1y' : days > 160 ? '1mo' : days > 40 ? '1w' : '1d';
 }
 
+/** What to ask next: the first question of this column, then of the other numbers, that is not asked yet and has rows enough for an answer. */
+export function nextQuestion(table, about, questions) {
+    const groups = (k) => (k && roleOf(table, k) === 'kind' ? different(table.column(k), 20) : 21);
+    for (const of of [about, ...subjects(table).filter((k) => k !== about && roleOf(table, k) === 'number')]) for (const by of [...reasons(table, of).sort((a, b) => groups(a) - groups(b)), null]) {
+        const q = by ? { about: of, by } : { about: of };
+        if (questions.some((o) => o.about === of && (o.by || null) === by)) continue;
+        try { report(table, { questions: [asked(q, table)] }); return q; } catch { /* too few rows for it */ }
+    }
+    return { about };
+}
 /** Up to four questions about a column, to begin with. */
 export function firstQuestions(table, about) {
     const order = ['date', 'kind', 'yes', 'number'], by = reasons(table, about).sort((a, b) => order.indexOf(roleOf(table, a)) - order.indexOf(roleOf(table, b))), out = [];
@@ -70,5 +91,5 @@ export function reportOf(doc, table) {
     const columns = {};
     for (const k in doc.columns || {}) { const c = Object.fromEntries(Object.entries(doc.columns[k]).filter(([, v]) => v && v.length)); if (table.names.includes(k) && Object.keys(c).length) columns[k] = c; }
     const text = ['title', 'subtitle', 'author', 'intro', 'about', 'rows'].filter((k) => doc[k]);
-    return report(table, { ...Object.fromEntries(text.map((k) => [k, doc[k]])), columns, claims: (doc.claims || []).filter((c) => c.trim()), ...(doc.drawn ? { design: { randomised: doc.drawn } } : {}), ...(doc.subject ? { subject: doc.subject } : {}), questions: doc.questions.map((q) => asked(q, table)) });
+    return report(table, { ...(table.spelt && table.spelt.length ? { notes: table.spelt } : {}), ...Object.fromEntries(text.map((k) => [k, doc[k]])), columns, claims: (doc.claims || []).filter((c) => c.trim()), ...(doc.drawn ? { design: { randomised: doc.drawn } } : {}), ...(doc.subject ? { subject: doc.subject } : {}), questions: doc.questions.map((q) => asked(q, table)) });
 }

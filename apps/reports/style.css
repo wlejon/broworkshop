@@ -28,6 +28,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 #start { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 #start p { margin: 0 0 26px; color: var(--dim); }
 #begin { padding: 11px 26px; font-size: 16px; }
+#start h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--dim); }
 #examples { display: flex; gap: 8px; }
 #examples button { background: #fff; border: 1px solid var(--line); padding: 7px 12px; }
 body:not(.none) #start, .none #work { display: none; }
