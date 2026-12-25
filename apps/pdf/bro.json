@@ -2,7 +2,7 @@
   "title": "PDF",
   "id": "pdf",
   "name": "PDF",
-  "description": "PDFs read, searched, marked, filled in, blacked out, and their pages put in order",
+  "description": "Read, mark, fill in and rearrange PDFs",
   "width": 1180,
   "height": 860,
   "minWidth": 640,

@@ -2,7 +2,7 @@
   "title": "Reports",
   "id": "reports",
   "name": "Reports",
-  "description": "Three reports made by lib/report, with their claims beside them to be changed and held against the numbers",
+  "description": "Reports whose claims are checked against the numbers",
   "singleInstance": true,
   "width": 1360,
   "height": 900,
