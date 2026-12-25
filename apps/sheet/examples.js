@@ -10,8 +10,8 @@ function budget() {
     const book = bro.sheet.create(), s = book.sheets.length ? book.sheet(0) : book.add('Budget');
     s.name = 'Budget';
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], lines = [['Rent', 980, 0], ['Food', 420, 60], ['Heating and light', 135, 45], ['Travel', 90, 35], ['Clothes', 60, 50], ['Going out', 110, 60], ['Insurance', 74, 0]], r = dice(11), last = 5 + lines.length;
-    s.set('A1', 'A household budget', TITLE).set('A2', 'Blue numbers are typed in; the rest is worked out.', NOTE);
-    s.setRows('A4', [['', ...months, 'Total', 'Planned', 'Left']]); s.style('A4:J4', HEAD);
+    s.set('A1', 'A household budget', TITLE).set('A2', 'Change the blue numbers', NOTE);
+    s.setRows('A4', [['', ...months, 'Total', 'Planned', 'Left']]); s.style('A4:J4', HEAD); s.style('B4:J4', { align: 'right' });
     s.set('A5', 'Income', { bold: true }); months.forEach((_, i) => s.set([5, i + 2], i === 2 ? 2650 : 2350, IN));
     lines.forEach(([name, base, more], i) => {
         const row = 6 + i;
@@ -35,8 +35,8 @@ function marks() {
     const names = ['Ada Moss', 'Ben Hale', 'Cara Finch', 'Dev Rao', 'Elsa Lind', 'Finn Oakes', 'Gita Sen', 'Hugo Marsh', 'Iris Vale', 'Jon Berg', 'Kaya Stone', 'Leo Brandt', 'Mina Cho', 'Noah Reed', 'Olga Petrov', 'Pia Holm', 'Quinn Ash', 'Rosa Lima'], n = names.length, end = 5 + n;
     // A sheet is there before a formula names it.
     const g = book.add('Grades', [['From', 'Grade', 'How many'], [0, 'F'], [40, 'E'], [50, 'D'], [60, 'C'], [70, 'B'], [85, 'A']]);
-    s.set('A1', 'Class 7b, spring term', TITLE).set('A2', 'Marks out of 100; how each part counts is in row 4.', NOTE);
-    s.setRows('A5', [['Name', 'Essay', 'Test 1', 'Test 2', 'Project', 'Mark', 'Grade', 'Place']]); s.style('A5:H5', HEAD);
+    s.set('A1', 'Class 7b, spring term', TITLE).set('A2', 'Marks out of 100', NOTE);
+    s.setRows('A5', [['Name', 'Essay', 'Test 1', 'Test 2', 'Project', 'Mark', 'Grade', 'Place']]); s.style('A5:H5', HEAD); s.style('B5:F5', { align: 'right' }); s.style('G5', { align: 'center' }); s.style('H5', { align: 'right' });
     s.set('A4', 'Counts', NOTE); [0.2, 0.25, 0.25, 0.3].forEach((w, i) => s.set([4, i + 2], w, { format: '0%', ...IN })); s.set('F4', '=SUM(B4:E4)', { format: '0%' });
     names.forEach((name, i) => {
         const row = 6 + i, able = 45 + r() * 45;
@@ -46,7 +46,7 @@ function marks() {
         s.set([row, 6], `=SUMPRODUCT($B$4:$E$4,B${row}:E${row})/SUMPRODUCT($B$4:$E$4,--ISNUMBER(B${row}:E${row}))`, { format: '0.0', bold: true });
         s.set([row, 7], `=VLOOKUP(F${row},Grades!$A$2:$B$7,2,TRUE)`, { align: 'center' }).set([row, 8], `=RANK(F${row},$F$6:$F$${end})`);
     });
-    s.set([end + 2, 1], 'Mean', { bold: true }).set([end + 3, 1], 'Median', { bold: true }).set([end + 4, 1], 'Under 50', { bold: true });
+    s.set([end + 2, 1], 'Average', { bold: true }).set([end + 3, 1], 'Median', { bold: true }).set([end + 4, 1], 'Under 50', { bold: true });
     for (const c of 'BCDEF') s.set(`${c}${end + 2}`, `=AVERAGE(${c}6:${c}${end})`, { format: '0.0' }).set(`${c}${end + 3}`, `=MEDIAN(${c}6:${c}${end})`, { format: '0.0' }).set(`${c}${end + 4}`, `=COUNTIF(${c}6:${c}${end},"<50")`);
     s.column('A', 18); s.column('B:H', 9); s.freeze('B6');
     s.highlight(`B6:E${end}`, { scale: ['#f4b6ae', '#fff3c4', '#b7dfb9'] }).highlight(`F6:F${end}`, { when: '<', value: 50, style: { color: '#c62828' } }).highlight(`H6:H${end}`, { formula: '=H6<=3', style: { bold: true, fill: '#ffe08a' } });
@@ -59,11 +59,11 @@ function marks() {
 function stock() {
     const book = bro.sheet.create(), s = book.sheets.length ? book.sheet(0) : book.add('Stock'), r = dice(5);
     s.name = 'Stock';
-    const goods = [['Tea, black', 'Drinks', 3.1, 5.2], ['Tea, green', 'Drinks', 3.4, 5.6], ['Coffee, 500 g', 'Drinks', 6.2, 9.9], ['Honey', 'Larder', 4.1, 7.5], ['Jam, plum', 'Larder', 2.2, 4.1], ['Olive oil', 'Larder', 6.8, 11.5], ['Rice, 1 kg', 'Larder', 1.6, 2.9], ['Soap', 'Home', 1.1, 2.8], ['Candles', 'Home', 2.6, 5.5], ['Matches', 'Home', 0.4, 1.2], ['Notebook', 'Paper', 1.9, 4.4], ['Pencils, 12', 'Paper', 2.3, 4.9], ['Envelopes', 'Paper', 1.2, 2.6]], end = 4 + goods.length, first = [40, 24, 30, 18, 35, 12, 60, 80, 26, 140, 45, 30, 50];
+    const goods = [['Tea, black', 'Drinks', 3.1, 5.2], ['Tea, green', 'Drinks', 3.4, 5.6], ['Coffee, 500 g', 'Drinks', 6.2, 9.9], ['Honey', 'Larder', 4.1, 7.5], ['Jam, plum', 'Larder', 2.2, 4.1], ['Olive oil', 'Larder', 6.8, 11.5], ['Rice, 1 kg', 'Larder', 1.6, 2.9], ['Soap', 'Home', 1.1, 2.8], ['Candles', 'Home', 2.6, 5.5], ['Matches', 'Home', 0.4, 1.2], ['Notebook', 'Paper', 1.9, 4.4], ['Pencils, 12', 'Paper', 2.3, 4.9], ['Envelopes', 'Paper', 1.2, 2.6]], end = 4 + goods.length, first = [70, 64, 60, 40, 75, 39, 60, 80, 36, 140, 45, 30, 50];
     const rows = Array.from({ length: 240 }, (_, i) => { const g = Math.floor(r() ** 1.3 * goods.length); return [day(2025, 3, 1 + Math.floor(i / 8)), goods[g][0], 1 + Math.floor(r() * 3)]; });
     const t = book.add('Sales', [['Day', 'Item', 'Pieces', 'Taken', 'Kind'], ...rows]);
     s.set('A1', 'The shop on the corner: stock', TITLE);
-    s.setRows('A4', [['Item', 'Kind', 'Cost', 'Price', 'Margin', 'At start', 'Sold', 'Left', 'Reorder at', 'Worth', 'To do']]); s.style('A4:K4', HEAD);
+    s.setRows('A4', [['Item', 'Kind', 'Cost', 'Price', 'Margin', 'At start', 'Sold', 'Left', 'Order at', 'Worth', 'To do']]); s.style('A4:K4', HEAD); s.style('C4:J4', { align: 'right' });
     goods.forEach(([item, kind, cost, price], i) => {
         const row = 5 + i;
         s.setRows(`A${row}`, [[item, kind, cost, price]]); s.style(`C${row}:D${row}`, { format: '0.00', ...IN });

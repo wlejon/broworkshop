@@ -17,7 +17,7 @@ export function chartFigure(c, size = { width: Math.round(c.width), height: Math
     }));
     if (!rows.length) return null;
     const title = (a) => (typeof a === 'string' ? a : (a && a.title) || ''), names = [...new Set(rows.map((r) => r.series))];
-    const x = { value: 'label', label: title(c.x) }, y = { value: 'value', label: title(c.y) || (many ? '' : names[0]), ...(c.y && c.y.min !== undefined ? { domain: [c.y.min, c.y.max ?? null] } : {}) }, color = many ? { color: { value: 'series', label: '' } } : {};
+    const x = { value: 'label', label: title(c.x) }, y = { value: 'value', label: title(c.y) || (many || names[0] === c.title ? '' : names[0]), ...(c.y && c.y.min !== undefined ? { domain: [c.y.min, c.y.max ?? null] } : {}) }, color = many ? { color: { value: 'series', label: '' } } : {};
     const layout = c.stacked === 'percent' ? 'normalize' : c.stacked ? 'stack' : 'dodge', spec = { title: c.title || '', theme: 'light', size, x, y, ...color };
     // Categories stand in the order of the sheet, not of the alphabet.
     if (!scatter && !rows.some((r) => r.label instanceof Date)) x.type = 'band';

@@ -53,7 +53,7 @@ class SheetSource {
         if (s.align) l.align = s.align === 'justify' ? 'left' : s.align;
         else if (c.error) l.align = 'center';
         if (r.bar) l.bar = r.bar; if (r.icon) l.icon = r.icon; if (r.only) l.only = true;
-        if (c.v !== null) l.text = cell.text;
+        if (c.v !== null) l.text = cell.text; if (!cell.format || /^general$/i.test(cell.format)) l.loose = true;
         return l;
     }
     /** What a cell holds, as it is written back: a formula, or its value. */
@@ -220,6 +220,21 @@ export class Doc {
             if (o.c0 > 0 && along(o.c0 - 1)) { o.c0--; grew = true; } if (o.c1 < u.col && along(o.c1 + 1)) { o.c1++; grew = true; }
         }
         return o;
+    }
+    /** The block round a cell without its totals: what begins at a sum of the column over it is no row of the table. */
+    table(row, col) {
+        const r = this.region(row, col), sums = (y, x) => { const f = this.sheet.cell(y + 1, x + 1).formula, m = f && /^=(?:SUM|SUBTOTAL|AVERAGE|COUNT|COUNTA)\((?:\d+,)?([^(),!]+)\)$/i.exec(f), q = m && readRange(m[1]); return q && q.c0 === x && q.c1 === x && q.r0 >= r.r0 && q.r1 === y - 1 && q.r1 > q.r0; };
+        for (let y = r.r0 + 2; y <= Math.min(r.r1, r.r0 + 20000); y++) for (let x = r.c0; x <= r.c1; x++) if (sums(y, x)) return y > row ? { ...r, r1: y - 1 } : r;
+        return r;
+    }
+    /** Where a sum in a cell would take its numbers from: the run over it, else the one left of it. */
+    above(row, col) {
+        const num = (r, c) => typeof this.source.cell(r, c).v === 'number', full = (r, c) => this.source.cell(r, c).v !== null;
+        let r = row - 1; while (r > 0 && !full(r, col)) r--;
+        if (r >= 0 && num(r, col)) { let top = r; while (top > 0 && num(top - 1, col)) top--; return { r0: top, c0: col, r1: row - 1, c1: col }; }
+        let c = col - 1; while (c > 0 && !full(row, c)) c--;
+        if (c >= 0 && num(row, c)) { let from = c; while (from > 0 && num(row, from - 1)) from--; return { r0: row, c0: from, r1: row, c1: col - 1 }; }
+        return null;
     }
     /** Whether a block's first row names its columns: texts over something that is not all text. */
     hasHeader(r) {
