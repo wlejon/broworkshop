@@ -182,6 +182,9 @@ if [ -n "$HEADLESS" ] && [ -x "$HEADLESS" ]; then
 fi
 PLATFORM="$OS-$ARCH${PROFILE:+-$PROFILE}"
 
+# A shell that a test opens is no login over ssh, which profiles greet with menus and with the sessions of the user.
+unset SSH_CONNECTION SSH_CLIENT SSH_TTY
+
 # --- a profile of its own ------------------------------------------------------
 # The apps' preferences and lists of last files are the user's: a run has a
 # scratch profile (BRO_APP_HOME, or the one that is set), and in it only the
