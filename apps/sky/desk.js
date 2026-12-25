@@ -76,8 +76,13 @@ export class Desk {
     sayWhere(thing) {
         const w = this.whereIs(thing), name = upper(this.nameOf(thing));
         if (w.alt >= 0) return `${name} is ${w.alt > 78 ? 'nearly overhead' : `${round(w.alt)}° up in the ${compass(w.az)}`}.`;
-        const { rise } = risings(this.objectOf(thing), this.place, this.t, this.t + 1.1 * DAY);
-        return `${name} is below the horizon, in the ${compass(w.az)}; ${rise.length ? `it rises at ${clock(this.place, rise[0])}` : 'it does not rise these days'}.`;
+        const rise = this.riseOf(thing);
+        return `${name} is below the horizon, in the ${compass(w.az)}; ${rise ? `it rises at ${clock(this.place, rise)}` : 'it does not rise these days'}.`;
+    }
+    /** When something that is down comes up next, or null when it is up or stays down. */
+    riseOf(thing) {
+        if (thing.az !== undefined || this.whereIs(thing).alt >= 0) return null;
+        return risings(this.objectOf(thing), this.place, this.t, this.t + 1.1 * DAY).rise[0] ?? null;
     }
     /** What is to be known of something that was pointed at: { title, rows: [[what, value]], thing }. */
     card(hit) {
@@ -193,7 +198,7 @@ export class Desk {
         if (task.do === 'map') { const e = solarEclipses(this.t, this.t + 5 * 365 * DAY).find((x) => x.central); return { text: `The next one with a path, on ${dateText(this.place, e.t)}.`, map: e }; }
         if (task.do === 'tonight') { const at = task.place || this.place, n = tonight(at, task.day ?? this.nightDay(at)); if (!task.place) { if (task.day !== null) this.t = n.darkFrom ?? n.sunset ?? task.day; this.night = n; this.tell('state'); } return { text: n.text.split('\n')[0], items: n.items, night: n, place: task.place || this.place, tab: task.place ? null : 'night' }; }
         if (task.do === 'describe') return { text: this.describe() };
-        if (task.do === 'look') { this.keep(); if (task.t !== null) this.t = task.t; return { text: this.lookAt(task.thing, { follow: task.follow, near: task.near }) }; }
+        if (task.do === 'look') { this.keep(); if (task.t !== null) this.t = task.t; const rise = this.riseOf(task.thing); return { text: this.lookAt(task.thing, { follow: task.follow, near: task.near }), later: rise && { t: rise + DAY / 48, thing: task.thing } }; }
         if (task.do === 'go') { this.keep(); if (task.place) this.setPlace(task.place); if (task.t !== null) this.setTime(task.t); this.tell('state'); return { text: this.sayTime() }; }
         const out = this.answer(task.question);
         if (out.visit) this.visit(out.visit);

@@ -2,6 +2,7 @@
 import { check, done, eq, frames, near, shot, test, text, waitFor } from '/lib/kit/test.js';
 import { SHEET } from '/app/country/country.js';
 import { app, started } from '/app/main.js';
+import { entryOf, printed } from '/app/styles.js';
 
 const fs = require('fs'), path = require('path');
 const root = path.join(require('os').tmpdir(), 'bro-maps-test-' + Date.now());
@@ -275,6 +276,14 @@ try {
         shot('fly-map');
         fly.repaint('painted');
         fly.toggle();
+    });
+
+    test('places coloured by a column are named, seen, and have their key on the sheet', () => {
+        const huts = { as: 'place', name: 'huts', color: '#a45aa8', look: { by: 'beds', width: 1, opacity: 1 }, layer: bro.geo.from([['Upper', 8.03, 12], ['Lake', 8.11, 60], ['Pass', 8.18, 30]].map(([name, x, beds]) => ({ type: 'Feature', properties: { name, beds }, geometry: { type: 'Point', coordinates: [x, 46.6] } }))) };
+        check(entryOf(huts).rules.some((r) => r.label === 'name'), 'names by themselves');
+        const layers = printed(huts, 100000), words = huts.classes.key.map(([, w]) => `beds ${w}`); eq(layers.map((l) => l.title).filter(Boolean), words);
+        const sheet = bro.geo.map({ layers, width: 600, height: 400 }).svg(); for (const w of ['Upper', 'Lake', 'Pass', 'beds']) check(sheet.includes(w), w);
+        eq(printed({ ...huts, look: { ...huts.look, by: '', label: '' } }, 100000, true).map((l) => [l.title, l.label]), [['huts', '']], 'one colour, no names');
     });
 
     test('printed at a scale', () => {
