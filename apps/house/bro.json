@@ -1,0 +1,12 @@
+{
+  "title": "House",
+  "id": "house",
+  "name": "House",
+  "description": "Houses from a sentence: change them in words or by dragging walls and doors, walk through them, see what is wrong and what they cost, and print the drawings",
+  "width": 1640,
+  "height": 980,
+  "minWidth": 1180,
+  "minHeight": 680,
+  "lib": "../../lib",
+  "permissions": ["files"]
+}

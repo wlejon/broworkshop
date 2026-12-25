@@ -51,7 +51,22 @@ ways, pipes and what was asked to touch or stay apart. Doors, windows, a stair a
 Each option has `building`, `points` (less is better), `reasons`, `faults` and `missing` (furniture that found no
 place). Houses it lays out are rectangles.
 
+`await designAsync(brief, { signal })` does the same in a Worker, without each option's `plan`.
+
 `furnish(building, { people, wheelchair })` furnishes any building anew.
+
+## Changing one by hand
+
+```js
+const pull = pullWall(house, wallId);               // or pullOpening(house, doorId)
+const { building, by, stopped } = pull.to(0.6);     // as far as the rules let it, and what stopped it
+refit(building, house);                             // furniture anew in the rooms that changed
+mend(building, check(building).faults[0]);          // { building, said, left }, or null
+```
+
+A pull goes in steps of 5 cm on copies and stops where a room would get too small or narrow, or a door, window or
+stair would be in the way; what was wrong before may stay so. `resize(house, roomId, area)` moves the wall that costs
+the other rooms least. `mend` tries a few changes for a fault and gives the one that leaves the fewest.
 
 ## Drawings
 
@@ -72,6 +87,8 @@ ones, not the law of one country; put your own in `rules`.
 for a region; `{ months: [{ t, south, side, north }, ...] }` takes those of the place. It compares designs and is no
 certificate. `quantities(building)` counts rooms, walls, openings, slabs and materials, as numbers and as tables.
 `sunHours(building, '2026-03-21')` says how long the sun shines into each room; neighbours are not in it.
+`costOf(building, { prices })` gives a total and its parts in euros. `PRICES` are rounded guesses, without land and
+tax: they compare two plans and are no offer.
 
 Nothing here works out whether a structure stands.
 
@@ -91,6 +108,7 @@ The house stands in grass with paving at its doors, shrubs and trees (`garden(bu
 Indoors the sky shines in at every window, each room has a lamp lit, and the exposure is the room's: the sun on the
 floor may burn, the walls are pale, and the land outside is held back. `setWhen` moves the sun. `picture(camera)` gives
 ImageData after some frames (`settle`) in which the light gathers from wall to wall. `solids(building)` are the meshes alone, one for each material and storey; `LOOKS` says what the materials look like.
+Rooms have curtains, rugs and pictures, each room in colours of its own; `dressed: false` leaves them away.
 
 `toIFC(building)` is an IFC4 file with walls in layers, openings, doors, windows, slabs, stairs, the roof, rooms with
 their areas, and furniture as boxes.
