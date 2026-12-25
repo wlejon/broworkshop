@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strength</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Strength</h1>
+    <button id="open">Open</button>
+    <select id="samples" aria-label="Examples"><option value="">Examples</option></select>
+    <select id="parts" aria-label="Which part of the file" hidden></select>
+    <button id="undo" disabled>Undo</button>
+    <button id="redo" disabled>Redo</button>
+    <div class="k-spacer"></div>
+    <button id="lighter">Make it lighter</button>
+    <button id="stronger">Make it hold</button>
+    <button id="report">Report as PDF</button>
+    <button id="save">Save part</button>
+  </header>
+  <div class="k-body">
+    <section class="talk">
+      <form class="say" id="say">
+        <textarea id="words" rows="3" spellcheck="false" aria-label="What part, how it is held and loaded, or a question"></textarea>
+        <button>Do it</button>
+      </form>
+      <div class="log" id="log" aria-live="polite"></div>
+    </section>
+    <main class="k-main">
+      <div class="bar">
+        <div class="tabs" id="modes">
+          <button data-mode="part" class="active">Part</button>
+          <button data-mode="stress">Stress</button>
+          <button data-mode="movement">Movement</button>
+          <button data-mode="ring">Swinging</button>
+          <button data-mode="buckle">Buckling</button>
+        </div>
+        <span class="k-spacer"></span>
+        <div class="tabs" id="sides">
+          <button data-side="iso">Corner</button>
+          <button data-side="front">Front</button>
+          <button data-side="right">Right</button>
+          <button data-side="top">Top</button>
+        </div>
+      </div>
+      <div class="space" id="space">
+        <form class="ask" id="ask" hidden>
+          <b id="which"></b>
+          <div><button type="button" id="hold">Hold it here</button><button type="button" id="rest">Rests here, may slide</button><button type="button" id="free">Let go</button></div>
+          <div>
+            <input id="amount" size="6" aria-label="How much" placeholder="20">
+            <select id="unit" aria-label="Unit"><option>kg</option><option>N</option><option>kN</option><option>Nm</option><option>N/mm2</option></select>
+            <select id="way" aria-label="Which way"><option value="down">down</option><option value="up">up</option><option value="in">into it</option><option value="out">out of it</option><option value="left">to the left</option><option value="right">to the right</option><option value="front">to the front</option><option value="back">to the back</option></select>
+            <button>Load it</button>
+          </div>
+        </form>
+        <div class="working" id="working" hidden><span></span><i></i><button type="button">Give up</button></div>
+      </div>
+      <div class="bar under" id="under" hidden>
+        <label id="stretchbox"><input type="range" id="stretch" min="0" max="1" step="0.002" aria-label="How far the bending is exaggerated"></label>
+        <span id="bent"></span>
+        <button id="true">As it is</button>
+        <span class="k-spacer"></span>
+        <span class="scale" id="scale"></span>
+      </div>
+    </main>
+    <section class="side" id="side"></section>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="about"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

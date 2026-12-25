@@ -23,7 +23,7 @@ const r = strength(bracket, {
 r.safety;  r.ok;          // the material's limit over the stress to go by; whether that and buckling reach `target` (2)
 r.first;                  // { how: 'yields' | 'breaks' | 'buckles', where, point, stress, sharp }
 r.thicken;  r.round;      // [{ wall, thickness, to, near, why }], and the corners that want a larger radius
-r.buckling;               // how many times the load until it buckles; worked out when first asked for
+r.buckling;               // how many times the load until it buckles, Infinity beyond a hundred; worked out when first asked for
 r.stress;                 // { max, at, away: { max, at } }: von Mises, and away from what is held
 r.displacement;           // { max, at, vector }
 r.settled;                // { ok, displacement, stress, safety, why }: what larger elements said
@@ -81,7 +81,7 @@ const j = bolted({
 }, { bolts: { size: 'M8', grade: '8.8', preload: 16000 }, friction: 0.12 });
 j.text;  j.ok;  j.faults;
 j.bolts;                  // [{ size, at, preload, tension, shear, used, under, swing }]
-j.contact;                // { force, before, along, slip, most, open }: how they press, what friction holds, what the load parts
+j.contact;                // { force, before, along, holds, slip, most, open, wavers }: how they press, what friction holds, what the load parts
 j.parts.bracket.safety;   // a Study of each part, with its picture
 j.fatigue({ cycles: 2e6 }).factor;
 ```
@@ -105,8 +105,10 @@ face. Conjugate gradients run on the GPU in 32 bits; what is left over is worked
 hundred millionth of the loads (`residual`). Stress at a place comes from a curved field fitted to the bricks about it.
 
 **Tetrahedra** (`elements.js`, on `lib/model/fem`) have ten nodes and one factored matrix in 64 bits. They are taken where the given `size` makes
-fewer than four thousand of them, on a machine without a GPU, and always for buckling and vibration, there with no more than some twelve thousand
-unless the size says so. The tests hold the two within 2 % of each other.
+fewer than four thousand of them, without a GPU (as in a Worker), where neither solver nor size is given and bricks come to no answer (thin
+sheets), and always for buckling and vibration, there with no more than some twelve thousand
+unless the size says so. An element is never larger than the wall it is in, whatever `size` says, so `settled` cannot tell anything of thin walls.
+A long part with thin walls and one section all along (a tube) is meshed in its section and stacked in long layers (`prism.js`). The tests hold the two within 2 % of each other.
 
 ## What to know
 
@@ -115,6 +117,7 @@ unless the size says so. The tests hold the two within 2 % of each other.
 - At a sharp inner corner, and at the rim of a held face, the stress has no greatest value: `stress.max` grows as the elements shrink.
   `safety` goes there by the stress straightened out through the wall (its mean and its bending), which has one; `first.sharp` says so.
   What a small radius would add is not in that.
+- A wall is what lies between two faces that look away from each other. Where a place has none (a wedge), `thicken` says nothing of it.
 - `thicken` is reckoned from the stress through each wall with the load as it is: study the changed part to see.
 - `buckling` is the bound for a perfect part. Real ones, thin shells above all, give way before.
 - A wall wants two bricks through it for its stress; set `size` for a thin one.
