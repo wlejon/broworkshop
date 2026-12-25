@@ -38,9 +38,9 @@ function createObstacles(n, rng) {
 
 register({
     id: 'pathfinding',
-    name: 'A* Pathfinding',
-    category: 'Path & Navigation',
-    subtitle: 'A* step by step: open set (frontier), closed set (visited), g-cost gradient, and the reconstructed path. Click to set the start, shift-click to set the goal.',
+    name: 'Finding a way (A*)',
+    category: 'Paths',
+    subtitle: 'Click to move the start, Shift-click to move the goal.',
 
     init({ stage, params }) {
         const life = lifetime();
@@ -52,13 +52,12 @@ register({
         const legend = h('div.k-hud.right.av-legend', null,
             h('div', null, h('span', { style: 'color:#7bed9f' }, '●'), ' start  ',
                            h('span', { style: 'color:#ffa502' }, '●'), ' goal'),
-            h('div', null, h('span.av-swatch', { style: 'background:#2c6a82' }), ' open set (frontier)'),
-            h('div', null, h('span.av-swatch.av-cost'), ' closed (by g-cost)'),
-            h('div', null, h('span', { style: 'color:#ffe066' }, '▢'), ' current expansion'),
-            h('div', null, h('span', { style: 'color:#fff' }, '━'), ' reconstructed path'));
-        const hint = h('div.av-hint', null, 'click: start · shift-click: goal · space: play/pause · n: step · r: randomize');
-        stage.append(statsHud, legend, hint);
-        const stats = readout(statsHud, { steps: 'steps', open: 'open', closed: 'closed', result: 'result' });
+            h('div', null, h('span.av-swatch', { style: 'background:#2c6a82' }), ' to look at next'),
+            h('div', null, h('span.av-swatch.av-cost'), ' seen, near to far'),
+            h('div', null, h('span', { style: 'color:#ffe066' }, '▢'), ' looking here'),
+            h('div', null, h('span', { style: 'color:#fff' }, '━'), ' the way'));
+        stage.append(statsHud, legend);
+        const stats = readout(statsHud, { closed: 'seen', open: 'to look at', result: 'way' });
 
         const state = {
             seed: 1, cell: 0.5, padding: 0.4, obstacles: 12,
@@ -222,9 +221,9 @@ register({
             dot(w2s(state.start.x, state.start.z, m), '#7bed9f', 'S');
             dot(w2s(state.goal.x, state.goal.z, m), '#ffa502', 'G');
 
-            stats.set({ steps: a.steps, open: a.openCount, closed: a.closedCount });
-            stats.set('result', !a.done ? 'searching…'
-                : a.found ? 'path · ' + a.path.length + ' cells · cost ' + a.cost.toFixed(2) : 'no path',
+            stats.set({ open: a.openCount, closed: a.closedCount });
+            stats.set('result', !a.done ? '…'
+                : a.found ? a.path.length + ' cells, length ' + a.cost.toFixed(1) : 'none',
                 a.done && a.found);
         }
 
@@ -267,26 +266,27 @@ register({
 
         // --- params ------------------------------------------------------------
         const panel = controls(params, state, {
-            seed:      { type: 'number', step: 1 },
-            cell:      { min: 0.25, max: 1.5, step: 0.05 },
-            padding:   { min: 0, max: 1, step: 0.05 },
+            seed:      { type: 'number', step: 1, label: 'map' },
             obstacles: { min: 0, max: 30, step: 1 },
-            heuristic: { options: Object.keys(HEURISTICS) },
-            weight:    { min: 0, max: 3, step: 0.1, label: 'h weight' },
-            speed:     { min: 1, max: 200, step: 1, fmt: (v) => (v | 0) + '/f' },
+            padding:   { min: 0, max: 1, step: 0.05, label: 'room around them' },
+            cell:      { min: 0.25, max: 1.5, step: 0.05, label: 'cell size' },
+            heuristic: { options: Object.keys(HEURISTICS), label: 'guess' },
+            weight:    { min: 0, max: 3, step: 0.1, label: 'trust in the guess' },
+            speed:     { min: 1, max: 200, step: 1, fmt: (v) => String(v | 0) },
         }, (key) => {
             if (key === 'seed') state.seed |= 0;
             if (key === 'seed' || key === 'cell' || key === 'padding' || key === 'obstacles') rebuild();
             else if (key === 'heuristic' || key === 'weight') resetSearch();
         });
-        toggle(params, '8-neighbor', state.diagonal, (on) => { state.diagonal = on; resetSearch(); });
-        toggle(params, 'cost color', state.showCost, (on) => { state.showCost = on; paint.valid = false; drawDirty = true; });
-        toggle(params, 'parents', state.showParents, (on) => { state.showParents = on; drawDirty = true; });
+        toggle(params, 'Diagonals', state.diagonal, (on) => { state.diagonal = on; resetSearch(); });
+        toggle(params, 'Distance', state.showCost, (on) => { state.showCost = on; paint.valid = false; drawDirty = true; });
+        toggle(params, 'Links', state.showParents, (on) => { state.showParents = on; drawDirty = true; });
         const playBtn = toggle(params, 'Play', false, (on) => setRunning(on));
-        button(params, 'Step', step);
+        playBtn.el.title = 'Space';
+        button(params, 'Step', step, 'N');
         button(params, 'Finish', () => { setRunning(false); grid.astar.runToCompletion(); drawDirty = true; });
-        button(params, 'Reset', () => { setRunning(false); resetSearch(); });
-        button(params, 'Randomize', randomize);
+        button(params, 'Again', () => { resetSearch(); setRunning(true); });
+        button(params, 'Another map', randomize, 'R');
 
         function setRunning(on) { state.running = on; playBtn.on = on; }
         function step() { setRunning(false); grid.astar.step(); drawDirty = true; }

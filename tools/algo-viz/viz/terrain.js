@@ -76,9 +76,9 @@ export function minMax(p) {
 
 register({
     id: 'terrain',
-    name: 'Terrain diffusion — stage decomposition',
-    category: 'Noise',
-    subtitle: 'Elevation is UNets in series, not one field. Coarse climate + elevation at 7.68 km, a latent at 240 m, then a Laplacian residual at 30 m. Every stage reads 96 of its own cells anchored at one corner, so the strip is that corner zooming in: coarse spans ~740 km, elevation ~2.9 km.',
+    name: 'Land from a trained model',
+    category: 'Land',
+    subtitle: 'Four stages, each closer in on the same corner: from 740 km across to 3 km.',
 
     init({ stage, params, status }) {
         // Default view: a shoreline (seed 1, ~46% land, ~1.2 km relief) so
@@ -164,7 +164,7 @@ register({
             try {
                 for (let k = 0; k < STAGES.length; k++) {
                     const name = STAGES[k];
-                    status.busy(`generating ${name}… (${k + 1}/${STAGES.length})`);
+                    status.busy(`Making ${name}, ${k + 1} of ${STAGES.length}`);
                     const div = ORIGIN_DIV[name];
                     const i1 = Math.floor(state.i / div), j1 = Math.floor(state.j / div);
                     const r = await rpc.request({ type: 'read', stage: name, i1, j1, i2: i1 + EXTENT, j2: j1 + EXTENT });
@@ -172,7 +172,7 @@ register({
                     state.results[name] = r;
                     draw();
                 }
-                status.ok(`ready — seed ${state.seed} at (${state.i}, ${state.j})`);
+                status.set('');
             } catch (e) {
                 if (!e.abandoned && !state.disposed) status.error(e);
             } finally {
@@ -182,11 +182,11 @@ register({
 
         async function load() {
             if (state.busy) return;
-            if (!state.dir) { status.error('no terrain checkpoint: set the weights folder'); return; }
+            if (!state.dir) { status.error('Say which folder the model is in'); return; }
             state.busy = true;
             state.results = {};
             draw();
-            status.busy(`loading checkpoint from ${state.dir}…`);
+            status.busy('Loading the model');
             try {
                 if (!rpc) { rpc = workerClient('viz/terrain-worker.js'); await rpc.ready; }
                 const r = await rpc.request({ type: 'load', dir: state.dir, seed: state.seed });
@@ -196,7 +196,7 @@ register({
                 await generateAll();
             } catch (e) {
                 state.busy = false;
-                if (!e.abandoned && !state.disposed) status.error('load failed: ' + e.message);
+                if (!e.abandoned && !state.disposed) status.error('The model did not load: ' + e.message);
             }
         }
 
@@ -210,7 +210,7 @@ register({
         }
 
         const panel = controls(params, state, {
-            dir:  { type: 'text', label: 'weights', hint: 'terrain-diffusion checkpoint folder (config.json inside)' },
+            dir:  { type: 'text', label: 'model', hint: 'The folder of the terrain model (with its config.json)' },
         }, () => {});
         panel.rows.dir.querySelector('input').classList.add('av-path');
         button(params, 'Browse…', () => {
@@ -220,19 +220,18 @@ register({
         button(params, 'Load', () => load()).classList.add('primary');
         const pos = controls(params, state, {
             seed: { type: 'number', step: 1 },
-            i:    { type: 'number', step: 256 },
-            j:    { type: 'number', step: 256 },
-            view: { options: STAGES },
+            i:    { type: 'number', step: 256, label: 'south' },
+            j:    { type: 'number', step: 256, label: 'east' },
+            view: { options: STAGES, label: 'stage' },
         }, (key) => {
             if (key === 'seed' || key === 'i' || key === 'j') state[key] |= 0;
             if (key === 'view') { state.channel = 0; syncChannels(); draw(); }
         });
-        params.appendChild(h('label.k-field', null, h('span', null, 'channel'), chanSel));
-        button(params, 'Regenerate', () => {
-            if (!state.config) { status.error('load a checkpoint first'); return; }
-            if (!state.busy) generateAll();
+        params.appendChild(h('label.k-field', null, h('span', null, 'what'), chanSel));
+        button(params, 'Go there', () => {
+            if (!state.config) load(); else if (!state.busy) generateAll();
         });
-        button(params, 'Reseed', () => {
+        button(params, 'Another world', () => {
             if (state.busy) return;
             pos.set('seed', (state.seed + 1) | 0, true);
             load();                     // the seed is fixed at load, so this reloads
@@ -246,11 +245,9 @@ register({
             placeholder.textContent = 'bro.diffusion is not available';
             status.error('bro.diffusion.loadTerrain is not available');
         } else if (!state.dir) {
-            placeholder.textContent = 'No terrain checkpoint found';
-            status.warn('terrain-diffusion-30m-bro not found: set the weights folder, then Load');
+            placeholder.textContent = 'The model is not on this computer';
         } else {
-            placeholder.textContent = 'Press Load to read the checkpoint';
-            status.set('press Load to read the checkpoint (~2 s), then each stage generates in turn');
+            placeholder.textContent = 'Press Load';
         }
         draw();
 

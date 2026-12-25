@@ -18,9 +18,8 @@ const btn = (label) => [...q('#params').querySelectorAll('button')].find((b) => 
 
 test('Load generates every stage', () => {
     clickOn(btn('Load'));
-    waitFor(() => /^ready/.test(q('#status').textContent) || q('#status').className === 'err',
-        'terrain ready', 240000, 50);
-    check(/^ready/.test(q('#status').textContent), 'status: ' + q('#status').textContent);
+    waitFor(() => !h.state.busy, 'terrain ready', 240000, 50);
+    eq(q('#status').textContent, '', 'status');
     for (const s of STAGES) {
         const r = h.state.results[s];
         check(r, s + ' read');

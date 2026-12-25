@@ -71,7 +71,7 @@ test('helpers: deterministic PRNG, packed palette', () => {
     eq(pal[255] >>> 0, 0xffff0000, 'last entry blue');
 });
 
-test('viz: Finish solves the default map, Randomize reseeds', () => {
+test('viz: Finish solves the default map, Another map is another', () => {
     clickOn('.viz-item[data-id="pathfinding"]');
     frames(3);
     const h = globalThis.algoViz.handle;
@@ -80,9 +80,9 @@ test('viz: Finish solves the default map, Randomize reseeds', () => {
     frames(2);
     check(h.grid.astar.done, 'search done');
     check(h.grid.astar.found, 'default map has a path');
-    check(/path/.test(q('.av-stats').textContent), 'result readout: ' + q('.av-stats').textContent);
+    check(/\d cells, length \d/.test(q('.av-stats').textContent), 'result readout: ' + q('.av-stats').textContent);
     const seed = h.state.seed;
-    const rand = [...q('#params').querySelectorAll('button')].find((b) => b.textContent === 'Randomize');
+    const rand = [...q('#params').querySelectorAll('button')].find((b) => b.textContent === 'Another map');
     clickOn(rand);
     frames(2);
     eq(h.state.seed, seed + 1, 'seed advanced');

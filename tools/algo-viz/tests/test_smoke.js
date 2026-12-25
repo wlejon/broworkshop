@@ -36,7 +36,6 @@ for (const id of ids) {
             // the view explains itself instead of drawing.
             const ph = q('#stage .av-placeholder');
             check(ph && ph.textContent.length > 0, 'terrain placeholder text');
-            check(q('#status').textContent.length > 0, 'terrain status line');
         } else {
             const cv = q('#stage canvas');
             check(drawn(cv), id + ': canvas appears empty');

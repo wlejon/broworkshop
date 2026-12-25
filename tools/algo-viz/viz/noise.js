@@ -13,7 +13,7 @@
 
 import { h } from "/lib/kit/dom.js";
 import { register } from "./registry.js";
-import { controls, toggle, overlay, lifetime } from "./ui.js";
+import { controls, toggle, lifetime } from "./ui.js";
 import { TYPES, fillNoise } from "./noise-kernel.js";
 
 const THUMB = 96;
@@ -23,17 +23,16 @@ const THUMB_REGEN_MS = 1000;
 
 register({
     id: 'noise',
-    name: 'FBm decomposition',
-    category: 'Noise',
-    subtitle: 'Fractional Brownian motion (FBm) = sum of octaves. Each octave is the base noise at frequency × lacunarityⁱ scaled by gainⁱ. Watch the sum (left) build from the octaves (right).',
+    name: 'Noise in layers (FBm)',
+    category: 'Land',
+    subtitle: 'The picture is the sum of the layers beside it, each finer and fainter.',
 
     init({ stage, params }) {
         const life = lifetime();
         const mainCanvas = h('canvas.av-fill');
         const mainBox = h('div.av-box.av-grow', null, mainCanvas);
-        const label = overlay(mainBox);
         const formula = h('div.av-formula');
-        const octCol = h('div.av-octaves', null, h('div.k-cap', null, 'Octaves (base × gainⁱ)'));
+        const octCol = h('div.av-octaves', null, h('div.k-cap', null, 'Layers (octaves)'));
         stage.appendChild(h('div.av-split', null,
             h('div.av-col.av-grow', null, mainBox, formula), octCol));
 
@@ -142,7 +141,6 @@ register({
                     });
                 }
             }
-            label.set('FBm sum  (' + state.octaves + ' octaves)\ntype     ' + state.type + '\nrange    auto (GPU EMA)');
         }
 
         function renderThumbnails(now) {
@@ -162,11 +160,10 @@ register({
                 const { min, max } = bro.image.reduce(t.buf, 'minmax', { stride: 4 });
                 bro.image.lookup(t.img.data, t.buf, octaveLut, { lo: min, hi: max - min > 1e-6 ? max : min + 1e-6 });
                 t.ctx.putImageData(t.img, 0, 0);
-                const text = 'freq  ' + f.toFixed(4) + '\namp   ' + amp.toFixed(4) + '\n'
-                    + (amp / totalAmp * 100).toFixed(1) + '% of FBm';
+                const text = 'frequency ' + f.toFixed(3) + '\n' + (amp / totalAmp * 100).toFixed(0) + '% of the sum';
                 if (text !== t.text) {
                     t.text = text;
-                    t.name.textContent = 'octave ' + (thumbs.indexOf(t) + 1);
+                    t.name.textContent = 'layer ' + (thumbs.indexOf(t) + 1);
                     t.info.textContent = text;
                 }
                 lac *= state.lacunarity;
@@ -198,11 +195,11 @@ register({
 
         controls(params, state, {
             type:       { options: TYPES },
-            frequency:  { min: 0.001, max: 0.05, step: 0.001, label: 'freq' },
+            frequency:  { min: 0.001, max: 0.05, step: 0.001 },
             octaves:    { min: 1, max: 8, step: 1 },
             gain:       { min: 0.1, max: 0.9, step: 0.05 },
-            lacunarity: { min: 1.5, max: 4.0, step: 0.1, label: 'lacun' },
-            speed:      { min: 0, max: 40, step: 1, fmt: (v) => (v | 0) + '/s' },
+            lacunarity: { min: 1.5, max: 4.0, step: 0.1 },
+            speed:      { min: 0, max: 40, step: 1, fmt: (v) => String(v | 0) },
             seed:       { type: 'number', step: 1 },
         }, (key) => {
             if (key === 'speed') return;

@@ -2,7 +2,6 @@
 
 /* ---- shell ---------------------------------------------------------------- */
 .av-nav { --k-side-w: 240px; padding: 0 0 10px; gap: 0; }
-.av-brand { padding: 14px 16px; font-weight: 600; color: var(--k-accent); border-bottom: 1px solid var(--k-border); }
 #viz-list { flex: 1; padding: 6px 0; }
 #viz-list > h2 {
     margin: 10px 16px 4px; font-size: 10px; font-weight: 600; letter-spacing: 1px;
@@ -14,9 +13,8 @@
 }
 .viz-item:hover { background: var(--k-surface); color: var(--k-text); }
 .viz-item.active { background: #16233a; color: #fff; border-left-color: var(--k-accent); }
-.av-nav > .k-note { padding: 10px 16px 0; border-top: 1px solid var(--k-border); font-size: 10px; font-style: italic; }
 .av-head { flex-direction: column; align-items: stretch; gap: 3px; padding-top: 10px; padding-bottom: 10px; }
-.av-head .k-sub { font-family: var(--k-font-ui); font-size: 11px; }
+.av-head .k-sub { font-family: var(--k-font-ui); font-size: 13px; }
 #stage { background: #050505; }
 
 /* ---- layout inside #stage --------------------------------------------------- */
@@ -36,9 +34,6 @@
 .av-placeholder {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     color: var(--k-dim); pointer-events: none;
-}
-.av-hint {
-    position: absolute; bottom: 8px; left: 12px; font-size: 10px; color: #666; pointer-events: none;
 }
 
 /* ---- pathfinding ------------------------------------------------------------ */
@@ -71,7 +66,6 @@
     padding: 6px 8px; gap: 8px; flex-wrap: nowrap;
     background: #0c0c0c; border: 1px solid #1c1c1c;
 }
-.av-slicestats { flex: none; padding: 2px 8px; color: #777; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .av-panelhdr {
     flex: none; display: flex; gap: 12px; align-items: center; padding: 5px 9px;
     background: #101015; border-bottom: 1px solid #1c1c1c; color: #bbb; font-size: 11px;

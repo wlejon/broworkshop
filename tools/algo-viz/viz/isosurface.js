@@ -32,9 +32,9 @@ import { wireMesh } from "./isosurface/wire.js";
 
 register({
     id: 'isosurface',
-    name: 'Isosurface extraction',
-    category: 'Voxels & Geometry',
-    subtitle: 'Watch the chosen algorithm run cell by cell on a 2D slice — micro-steps animate, the contour/net assembles behind the cursor. MC: lookup-table emit. SN: centroid + threading. DC: QEF from normal constraints.',
+    name: 'A surface from numbers',
+    category: 'Shapes',
+    subtitle: 'Cell by cell, slice by slice, a mesh is put round where the numbers pass the level.',
 
     init({ stage, params }) {
         const life = lifetime();
@@ -51,7 +51,6 @@ register({
         const bar2 = h('div.k-toolbar.av-bar');
         const sliceIn = h('input.av-grow', { type: 'range', min: '0', max: '0', step: '1', value: '0' });
         const sliceOut = h('span.k-val', null, '0 / 0');
-        const sliceStats = h('div.av-slicestats');
         const hdrAlgo = h('span.av-hdr-algo'), hdrPhase = h('span.av-hdr-phase'), hdrCell = h('span.dim');
         const animCanvas = h('canvas.av-fill');
         const badge = h('div.av-badge');
@@ -60,7 +59,7 @@ register({
             h('div.av-grow.av-rel', null, animCanvas, badge));
         const right = h('div.av-col.av-iso-side', null, bar1, bar2,
             h('div.k-toolbar.av-bar', null, h('span.k-cap', null, 'slice'), sliceIn, sliceOut),
-            sliceStats, panel);
+            panel);
         stage.appendChild(h('div.av-split', null, left, right));
         const animCtx = animCanvas.getContext('2d');
         const fieldCtx = h('canvas', { width: 1, height: 1 }).getContext('2d');
@@ -102,10 +101,7 @@ register({
             built = Mesh[state.algo](fieldData, state.grid, state.grid, state.grid, state.iso, state.cell);
             triCount = !built ? 0 : built.indices ? built.indices.length / 3 : built.positions ? built.positions.length / 9 : 0;
             createGhost(sw.ghostAlpha);
-            const n = state.grid;
-            meshLabel.set('algo:    ' + state.algo + '\nfield:   ' + state.field
-                + '\ngrid:    ' + n + '³ = ' + n * n * n + ' samples'
-                + '\niso:     ' + state.iso.toFixed(2) + '\ntris:    ' + (triCount | 0));
+            meshLabel.set((triCount | 0).toLocaleString('en') + ' triangles');
         }
 
         /** Mesh + sweep from scratch (the wire's scale and offset depend on grid and cell). */
@@ -127,8 +123,7 @@ register({
         button(bar1, 'Skip', () => sw.skip(), 'Finish the current cell (or stitch / fill)');
         button(bar1, 'Finish', () => sw.finish(), 'Sweep the rest of this slice');
         button(bar1, 'Reset', () => sw.reset());
-        const sweepBtn = toggle(bar2, 'Sweep volume', sw.sweepVolume, (on) => { sw.sweepVolume = on; });
-        sweepBtn.el.title = 'Advance through z slices automatically';
+        toggle(bar2, 'All slices', sw.sweepVolume, (on) => { sw.sweepVolume = on; });
         // Slider t in [0, 1] maps exponentially to a target of 1..50x, so the
         // low end moves in small steps and the top scrubs whole slices.
         bar2.append(h('span.k-cap', null, 'speed'), speedIn, speedOut);
@@ -138,11 +133,11 @@ register({
 
         // --- controls: field --------------------------------------------------------------
         controls(params, state, {
-            algo:  { options: ALGOS },
-            field: { options: FIELDS },
-            iso:   { min: -3, max: 3, step: 0.05, fmt: (v) => v.toFixed(2) },
-            grid:  { min: 16, max: 64, step: 4, fmt: (v) => String(v | 0) },
-            cell:  { min: 0.2, max: 1.0, step: 0.05, fmt: (v) => v.toFixed(2) },
+            algo:  { options: ALGOS, label: 'method' },
+            field: { options: FIELDS, label: 'shape' },
+            iso:   { min: -3, max: 3, step: 0.05, label: 'level', fmt: (v) => v.toFixed(2) },
+            grid:  { min: 16, max: 64, step: 4, label: 'cells across', fmt: (v) => String(v | 0) },
+            cell:  { min: 0.2, max: 1.0, step: 0.05, label: 'cell size', fmt: (v) => v.toFixed(2) },
             seed:  { type: 'number', step: 1 },
         }, (key) => {
             if (key === 'grid') state.grid |= 0;
@@ -150,7 +145,7 @@ register({
             if (key === 'field' || key === 'grid' || key === 'seed') rebuildField();
             else restart();
         });
-        const rotBtn = toggle(params, 'auto-rotate', state.autoRotate, (on) => { state.autoRotate = on; });
+        const rotBtn = toggle(params, 'Turn', state.autoRotate, (on) => { state.autoRotate = on; });
         const stopRotate = () => { state.autoRotate = false; rotBtn.on = false; };
 
         // --- input ------------------------------------------------------------------------
@@ -189,21 +184,20 @@ register({
             const s = sw.slice, total = sw.cellOrder.length;
             hdrAlgo.textContent = sw.algo;
             if (sw.filling) {
-                hdrPhase.textContent = 'phase: fill (' + ((sw.filling.t * 100) | 0) + '%)';
-                hdrCell.textContent = 'slices ' + state.grid + ' · α ' + sw.ghostAlpha.toFixed(2);
+                hdrPhase.textContent = 'filling in';
+                hdrCell.textContent = '';
             } else if (sw.stitching) {
-                hdrPhase.textContent = 'phase: stitch ' + (sw.prevSlice ? sw.prevSlice.slice.z : '?') + '→' + s.z;
-                hdrCell.textContent = sw.stitching.added + ' / ' + sw.stitching.segs.length + ' connectors';
+                hdrPhase.textContent = 'joining slice ' + (sw.prevSlice ? sw.prevSlice.slice.z : '?') + ' to ' + s.z;
+                hdrCell.textContent = '';
             } else {
-                hdrPhase.textContent = sw.sweptSlice ? 'slice swept' : 'phase: ' + sw.phase.id;
+                hdrPhase.textContent = sw.sweptSlice ? '' : sw.phase.id;
                 hdrCell.textContent = 'cell ' + Math.min(sw.cellStep, total) + ' / ' + total;
             }
-            const msg = sw.filling ? 'filling surface' : sw.stitching ? 'stitching slices'
-                : sw.finished && !sw.playing ? 'mesh complete' : sw.sweptSlice && total > 0 ? 'slice complete' : '';
+            const msg = sw.filling || sw.stitching ? ''
+                : sw.finished && !sw.playing ? 'done' : sw.sweptSlice && total > 0 ? 'slice done' : '';
             badge.textContent = msg;
             badge.style.display = msg ? '' : 'none';
             sliceOut.textContent = s.z + ' / ' + (s.n - 1);
-            sliceStats.textContent = 'range ' + s.mn.toFixed(2) + ' .. ' + s.mx.toFixed(2) + '    active cells: ' + total;
             speedOut.textContent = sw.speed.toFixed(sw.speed >= 10 ? 0 : 1) + 'x';
         }
 
