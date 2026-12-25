@@ -8,7 +8,7 @@ import { Store } from './store.js';
 import { savedAccounts, keepAccount, forgetAccount, rulesOf, keepRules } from './settings.js';
 import { reason } from './format.js';
 import { AccountForm } from './ui/accounts.js';
-import { showBoxes, showThreads } from './ui/list.js';
+import { boxName, showBoxes, showThreads } from './ui/list.js';
 import { ThreadView, save } from './ui/thread.js';
 import { Compose } from './ui/compose.js';
 import { Preview } from './ui/preview.js';
@@ -17,15 +17,26 @@ import { Week } from './ui/week.js';
 import { agentOf } from './agent.js';
 
 const ui = ids('write', 'boxes', 'add', 'find', 'words', 'filling', 'threads', 'account', 'panel', 'thread', 'preview', 'compose', 'week',
-    'notice', 'notice-text', 'notice-close');
+    'notice', 'notice-text', 'notice-undo', 'notice-close');
 
 const open = new Map();     // the accounts signed in, by id
 let here = null;            // { account, path, search, threads, chosen, many, more }; path '' is all that is kept
 const STEP = 150;           // messages of a folder that the list has at first, and that "Older mail" adds
 
-function tell(text) {
+/** Says something over the mail. `undo` takes back what was done; such a line goes by itself after a while. */
+function tell(text, undo = null) {
     ui.noticeText.textContent = text;
     ui.notice.hidden = !text;
+    ui.notice.classList.toggle('done', !!undo);
+    ui.noticeUndo.hidden = !undo;
+    clearTimeout(tell.going);
+    tell.undo = undo;
+    if (undo) tell.going = setTimeout(() => tell(''), 15000);
+}
+function takeBack() {
+    const { undo } = tell;
+    tell('');
+    if (undo) undo();
 }
 
 let store = null, outbox = null;
@@ -261,8 +272,15 @@ async function put(role) {
     if (to.path === path || !items.length) return tell('It is there already.');
     thread.clear();
     try {
-        await account.move(items, to.path);
+        const back = await account.move(items, to.path), said = `"${messages[0].subject || 'No subject'}" is in ${boxName(to)} now.`;
         account.fill([to.path]);
+        tell(said, back && (async () => {
+            try {
+                await back();
+                if (path) account.fill([path]);
+            } catch (e) { tell(reason(e)); }
+            if (here && here.account === account) refresh();
+        }));
     } catch (e) { tell(reason(e)); }
     if (here === at) refresh();
 }
@@ -324,6 +342,12 @@ ui.find.addEventListener('submit', (e) => {
     if (here) choose(here.account, here.path, ui.words.value.trim());
 });
 ui.noticeClose.addEventListener('click', () => tell(''));
+ui.noticeUndo.addEventListener('click', takeBack);
+document.addEventListener('keydown', (e) => {
+    if (!tell.undo || e.key !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.target.closest?.('input, textarea')) return;
+    e.preventDefault();
+    takeBack();
+});
 window.addEventListener('beforeunload', () => { for (const account of open.values()) account.close(); });
 
 if (bro.menu) bro.menu.hide();

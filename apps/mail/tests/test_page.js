@@ -153,6 +153,22 @@ function arriving() {
     clickOn('#archive');
     until(() => !row('Lunch'), 'it is archived');
     eq(servers.folders.get('Archive').length, 2, 'what was in this folder of it');
+    until(() => !q('#notice-undo').hidden, 'it says where it is');
+    check(/"Lunch" is in Archive now/.test(text('#notice')), text('#notice'));
+    clickOn('#notice-undo');
+    until(() => row('Lunch'), 'taken back');
+    eq([servers.folders.get('Archive').length, q('#notice').hidden], [0, true]);
+    clickOn(row('Lunch'));
+    until(() => document.querySelector('#delete'), 'the conversation');
+    clickOn('#delete');
+    until(() => !row('Lunch') && !q('#notice-undo').hidden, 'it is deleted');
+    press('z', 0x40);
+    until(() => row('Lunch'), 'taken back by its key');
+    eq(servers.folders.get('Trash').length, 0);
+    clickOn(row('Lunch'));
+    until(() => document.querySelector('#archive'), 'the conversation');
+    clickOn('#archive');
+    until(() => !row('Lunch') && servers.folders.get('Archive').length === 2, 'and archived for good');
     eq(servers.sent.length, 1, 'and in all this one mail was sent');
 }
 

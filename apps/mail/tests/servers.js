@@ -148,12 +148,13 @@ export class Servers {
             }
             if (verb === 'MOVE') {
                 const to = named(/^UID MOVE \S+ ("[^"]*"|\S+)/.exec(command));
+                const was = chosen.map((m) => m.uid), now = this.next;
                 for (const m of chosen) {
                     say(`* ${list.indexOf(m) + 1} EXPUNGE`);
                     list.splice(list.indexOf(m), 1);
                     this.folders.get(to).push({ ...m, uid: this.next++ });
                 }
-                return ok();
+                return ok(`[COPYUID 7 ${was.join(',')} ${was.map((_, i) => now + i).join(',')}] moved`);
             }
             if (verb === 'EXPUNGE') {
                 for (const m of chosen) if (m.flags.has('\\Deleted')) list.splice(list.indexOf(m), 1);

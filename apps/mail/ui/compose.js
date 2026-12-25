@@ -131,6 +131,12 @@ export class Compose {
         else {
             this.discardButton.dataset.sure = 'yes';
             this.discardButton.textContent = 'Discard it?';
+            // Asked a while ago is not asked: a click later on would lose the text at once.
+            const button = this.discardButton;
+            setTimeout(() => {
+                delete button.dataset.sure;
+                button.textContent = 'Discard';
+            }, 5000);
         }
     }
 
