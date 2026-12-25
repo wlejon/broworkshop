@@ -12,9 +12,13 @@ a form, open, save, examples. *+ Add* has a form for a task, a person or a shift
 - **By a sentence** in *Change or ask*. For projects: `add Paint 2 days after Plaster needs Tom`,
   `Paint takes 1 day longer`, `Tom is off on 5 March to 7 March`, `done by 2026-04-17`. For rosters:
   `3 on Early mon-fri`, `Ann is off on 5 March`, `Ann wants off on 8 March`, `at most 5 days in a row`.
-  `new project Kitchen from 2026-03-02` and `new roster Ward from 2026-03-02 for 14 days` begin one. These are
-  fixed forms (`words.js`): what fits none is refused, with examples. A question (`asks.js`) is answered in the
-  status line, and what it is about is picked out: `what is the longest task?`, `can Paint slip?`,
+  `new project Kitchen` and `new roster Ward from 2026-03-02 for 14 days` begin one. These are the forms of
+  `words.js`; `wishes.js` puts into them what one says without knowing them: `paint the kitchen` (a day, said in the
+  reply), `buy paint on Monday`, `move the paint to Friday`, `make it 2 days longer` ("it" is the task spoken of
+  last), `sand the floor, then varnish it`, `Tom paints the kitchen`, `Ann can't work on Friday`, `2 people per
+  shift`. Words that may be two tasks are asked about, and a name answers. What fits nothing is refused in a line.
+  Nothing repeats by itself, and what is done is not ticked off. A question (`asks.js`) is answered in the
+  status line, and what it is about is picked out: `what is next?`, `what do I do on Monday?`, `what is the longest task?`, `can Paint slip?`,
   `who works Early on 5 March?`.
 - **By dragging** a task along the days, or a shift to another day or person; Escape lets it go where it was. With
   the keyboard: Tab to it, then the arrow keys. A task taken later gets a `notBefore`; taken earlier, it

@@ -10,9 +10,11 @@ import { h } from '/lib/kit/dom.js';
 import { menu } from '/lib/kit/float.js';
 import { wordsBox } from '/lib/kit/words.js';
 import { recentFiles, startScreen } from '/lib/kit/start.js';
-import { idOf, many, nameOf } from '/lib/plan/common.js';
+import { dayed, heard, Lost, meaning, told } from '/lib/kit/plainly.js';
+import { DAY, idOf, many, minuteOf, nameOf, sayDay, weekdayOf } from '/lib/plan/common.js';
 import { linkOf } from '/lib/plan/project/network.js';
 import { asked, ASKS } from './asks.js';
+import { readied, reckoned, Which } from './wishes.js';
 import { EXAMPLES, understand } from './words.js';
 import { about, costOf, moveShift, moveTask } from './moves.js';
 import { drawSide } from './panels.js';
@@ -21,7 +23,7 @@ import { personForm, projectForm, rosterForm, shiftForm, taskForm } from './form
 const app = boot({ title: 'Plan' }), $ = (id) => document.getElementById(id);
 const editor = codeEditor('#code', { value: '', language: 'json', theme: 'dark', minimap: false, wrap: true });
 /** `states` are { problem, answer, said, cost }; the one at `at` is shown. An answer is null while there is too little to plan. */
-const desk = { states: [], at: -1, busy: false, wrong: [], path: null, saved: '', time: 1, select: null, pending: null };
+const desk = { states: [], at: -1, busy: false, wrong: [], path: null, saved: '', time: 1, select: null, pending: null, topic: '', which: null };
 const now = () => desk.states[desk.at] || { problem: null, answer: null, said: '', cost: null };
 const recent = recentFiles('plan');
 let stop = null, quiet = 0, timer = 0, held = null;
@@ -223,14 +225,53 @@ const act = {
 // ---- controls ------------------------------------------------------------------------------------
 /** Does what a sentence says. */
 function tell(sentence) {
-    const back = /^(undo|redo)[.!]?$/i.exec(sentence.trim());
+    const back = /^(undo|redo)(?: (?:that|it|this))?[.!]?$/i.exec(sentence.trim());
     if (back) { step(/^u/i.test(back[1]) ? -1 : 1); return Promise.resolve(); }
-    const answer = asked(sentence, now().problem, now().answer);
-    if (answer) { if (answer.select) choose(answer.select); app.status.ok(answer.say); return Promise.resolve(answer.say); }
     typed();
-    const u = understand(sentence, latest());
-    if (u.fresh) { desk.path = null; desk.select = null; }
-    return change(u.problem, { keep: u.fresh ? null : now().answer, said: u.said, anew: u.fresh });
+    // Which of several was asked; a name answers it.
+    const which = desk.which, named = which && which.names.filter((n) => n.toLowerCase().includes(sentence.trim().toLowerCase().replace(/^the /, '').replace(/[.!]$/, '')));
+    desk.which = null;
+    if (named && named.length === 1) sentence = which.make(named[0]);
+    const { answer } = now(), problem = latest(), names = () => [...COMMON, ...Object.values(EXAMPLES).flat(), ...Object.values(ASKS).flat(), ...['tasks', 'resources', 'people', 'shifts'].flatMap((k) => many(problem && problem[k]).map(nameOf))];
+    const topic = problem && problem.kind === 'project' ? many(problem.tasks).map(nameOf).find((n) => n === desk.topic) || '' : '';
+    try {
+        const { got, took, text } = heard(sentence, (s) => {
+            const day = today(), said = asked(problem ? dayed(ABOUT.test(s) ? meaning(s, topic) : s, reckoned(problem, answer, day)) : s, problem, answer, problem && reckoned(problem, answer, day));
+            if (said) return { said };
+            const r = readied(s, problem, answer, day, { topic });
+            if (r.move) return r;
+            let u = { problem };
+            const does = [];
+            try { for (const one of r.texts) { u = understand(one, u.problem); does.push(u.said); } } catch (e) { throw e instanceof Lost ? new Lost(s, e.hint) : e; }
+            return { ...u, said: null, does: does.join(', '), took: r.took };
+        }, { known: names });
+        if (got.said) { if (got.said.select) { choose(got.said.select); topicOf(got.said.select.task); } app.status.ok(told(took, got.said.say)); return Promise.resolve(told(took, got.said.say)); }
+        if (got.move) return moved(got.move, [took, got.took].filter(Boolean).join(' '));
+        if (got.fresh) { desk.path = null; desk.select = null; }
+        const was = new Set(many(problem && problem.tasks).map(idOf)), added = many(got.problem.tasks).filter((t) => !was.has(idOf(t))).pop(), low = text.toLowerCase(), spoken = added || many(got.problem.tasks).filter((t) => low.includes(nameOf(t).toLowerCase())).sort((a, b) => nameOf(b).length - nameOf(a).length)[0];
+        if (spoken) topicOf(idOf(spoken), got.problem);
+        return change(got.problem, { keep: got.fresh ? null : answer, said: told([took, got.took].filter(Boolean).join(' '), got.does), anew: got.fresh });
+    } catch (e) { if (e instanceof Which) desk.which = e; throw e; }
+}
+/** Questions in which "it" is a task; in the others it is the whole. */
+const ABOUT = /\bit (?:slip|wait|start|begin)|\bwaits? for it|^who (?:does|is on|is doing) it/i, COMMON = ['paint kitchen move Friday Monday Tuesday Wednesday Thursday Saturday Sunday tomorrow weekend longer shorter later earlier before after holiday finished deadline project bathroom ceiling floor garden'];
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** The task spoken of last is "it". */
+function topicOf(id, problem = now().problem) { const t = many(problem && problem.tasks).find((x) => idOf(x) === id); if (t) desk.topic = nameOf(t); }
+/** A task taken to a day or by some days; where it could not come to stand there it is said what holds it. */
+async function moved({ id, to, days }, took) {
+    const problem = latest(), { answer } = now(), day = (time) => Math.floor(minuteOf(time) / DAY), at = answer.tasks.find((t) => t.id === id), by = to ? day(to) - day(at.start) : days;
+    topicOf(id, problem);
+    if (!by) { const s = told(took, `${at.name} begins on ${sayDay(minuteOf(at.start))} already`); app.status.ok(s); return s; }
+    if (day(at.start) + by < day(problem.start)) throw new Error(`The project begins on ${sayDay(minuteOf(problem.start))}; “start on ${sayDay((day(at.start) + by) * DAY).slice(4)}” makes it begin sooner`);
+    const m = moveTask(problem, answer, id, by);
+    await change(m.problem, { ...m, said: told(took, m.said) });
+    const now2 = now().answer && now().answer.tasks.find((t) => t.id === id), wish = day(at.start) + by;
+    if (!now2 || day(now2.start) === wish) return undefined;
+    const before = many(problem.tasks.find((t) => idOf(t) === id).after).length;
+    const s = told(took, `${now2.name} begins on ${sayDay(minuteOf(now2.start))}: ${weekdayOf(wish * DAY) > 4 && day(now2.start) > wish && day(now2.start) - wish < 3 ? `${sayDay(wish * DAY)} is not worked` : before ? 'what it waits for is not done sooner' : 'there is nobody free, or no work, sooner'}`);
+    app.status.ok(s);
+    return s;
 }
 const words = wordsBox('#words', { suggest: EXAMPLES.none, run: (s) => { try { const done = tell(s); done.catch((e) => app.status.error(e)); } catch (e) { app.status.error(e); throw e; } } });
 /** Something new by its form: 'task', 'person' or 'shift'. */

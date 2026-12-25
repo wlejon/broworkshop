@@ -3,6 +3,8 @@
 //
 // Run: bash scripts/validate.sh apps/plan
 import { check, clickOn, done, eq, frames, press, setValue, shot, test, text, typeInto, waitFor } from '/lib/kit/test.js';
+import { nameOf } from '/lib/plan/common.js';
+import { readied } from '/app/wishes.js';
 import { understand } from '/app/words.js';
 
 const { desk, editor, now, sample, store } = globalThis.__plan;
@@ -47,7 +49,7 @@ test('questions of a project are answered, and what they are about is picked out
     check(ask('When is it finished?').includes(String(+finish.slice(8, 10))), text('#status'));
     check(/^Paint takes 2 working days/.test(ask('how long does Paint take')), text('#status'));
     for (const q of ['what holds up the end?', 'who is busiest?', 'what does it cost?', 'who does Paint?', 'when does Paint start?', 'when is Paint?', 'can Paint slip?', 'what waits for Floor?', 'what does Paint wait for?', 'is anything late?', 'how long does it take?']) { const said = ask(q); console.log(`  ${q}  ${said}`); check(!/Not understood|undefined|NaN|There is no/.test(said), `${q}: ${said}`); }
-    check(/Not understood.*longest/.test(ask('what is the colour of the sky?')), text('#status'));
+    check(/Not understood.*what is next/.test(ask('what is the colour of the sky?')), text('#status'));
     clickOn('#paper');
 });
 test('a task is changed at the right', () => {
@@ -88,6 +90,30 @@ test('one is begun by sentences', () => {
     for (const s of ['new project Shed from 2026-03-02', 'add person Ann who can building', 'add Base 2 days needs Ann', 'add Walls 3 days after Base needs building']) tell(s);
     eq(now().answer.finish, '2026-03-06T17:00'); eq(now().answer.faults, []);
     const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'bro-plan-')); store(`${dir}/shed.json`); eq(JSON.parse(require('fs').readFileSync(`${dir}/shed.json`, 'utf8')).tasks.length, 2); require('fs').rmSync(dir, { recursive: true, force: true });
+});
+test('one says what is to be done as one would to a friend', () => {
+    const said = (...l) => { for (const s of l) tell(s); return now().problem; }, task = (name) => now().problem.tasks.find((t) => nameOf(t) === name), at = (name) => now().answer.tasks.find((t) => t.name === name).start.slice(0, 10);
+    said('new project Flat from 2026-03-02', 'paint the kitchen', 'can you please buy brushes on Thursday');
+    eq(task('Paint the kitchen').duration, '1d'); eq(at('Buy brushes'), '2026-03-05');
+    said('move the kitchen to Friday'); eq(at('Paint the kitchen'), '2026-03-06');
+    said('make it 2 days longer'); eq(task('Paint the kitchen').duration, '3d'); said('it takes 2 days'); eq(task('Paint the kitchen').duration, '2d');
+    said('postpone it by a week'); eq(at('Paint the kitchen'), '2026-03-13');
+    said('buy brushes before paint the kitchen'); eq(task('Paint the kitchen').after.length, 1);
+    said('Tom paints the kitchen'); eq(now().problem.resources.map(nameOf), ['Tom']); check(JSON.stringify(task('Paint the kitchen').needs).includes('Tom'));
+    said('Tom is sick on March 16th'); check(JSON.stringify(now().problem.resources[0].off).includes('2026-03-16'));
+    said('sand the floor for 2 days, then varnish the floor'); eq(task('Sand the floor').duration, '2d'); eq(task('Varnish the floor').after.length, 1);
+    said('we work on saturdays too'); eq(now().problem.calendar.days, 'mon-sat');
+    said('we have to be finished by April 10th'); eq(now().problem.deadline, '2026-04-10');
+    said('rename varnish the floor to oil the floor', 'delete oil the floor'); eq(now().problem.tasks.length, 3);
+    // What may be meant in two ways is asked, and a word answers it.
+    ask('add Bob'); eq(now().problem.tasks.length, 3); said('person'); eq(now().problem.resources.map(nameOf), ['Tom', 'Bob']);
+    ask('delete the piano'); ask('make it nicer'); ask('what is next?'); eq(now().problem.tasks.length, 3);
+});
+test('people of a roster are off, wish and work as one says it', () => {
+    const p = { kind: 'roster', start: '2026-03-02', days: 14, shifts: [{ id: 'Early', from: '7:00', to: '15:00' }, { id: 'Late', from: '15:00', to: '23:00' }], people: [{ id: 'Ann' }, { id: 'Bo' }], needs: [] }, texts = (s) => readied(s, p, null, '2026-03-02').texts;
+    eq(texts("Ann can't work on Friday"), ['Ann is off on 2026-03-06']); eq(texts('Bo is on holiday next week'), ['Bo is off from 2026-03-09 to 2026-03-15']); eq(texts("Ann doesn't want to work on Sunday"), ['Ann wants off on 2026-03-08']);
+    eq(texts('add Cy and Dee'), ['add Cy', 'add Dee']); eq(texts('2 people per shift'), ['2 on Early', '2 on Late']); eq(texts('night shift from 11pm to 7am'), ['shift Night from 23:00 to 7:00']); eq(texts('put Bo on the late shift on Saturday'), ['Bo works Late on 2026-03-07']);
+    eq(texts('no more than 4 days in a row'), ['at most 4 days in a row']); eq(texts('Bo quit'), ['remove Bo']);
 });
 test('the forms of a roster', () => {
     let p = understand('new roster Ward from 2026-03-02 for 2 weeks', null).problem; eq(p.days, 14);

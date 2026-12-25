@@ -1,6 +1,7 @@
 // apps/plan/asks.js: a question answered from the plan that stands there, in a line; nothing is changed.
 
-import { count, idOf, listed, many, minuteOf, nameOf, round, sayDay } from '/lib/plan/common.js';
+import { Lost } from '/lib/kit/plainly.js';
+import { count, DAY, idOf, listed, many, minuteOf, nameOf, round, sayDay, weekdayOf } from '/lib/plan/common.js';
 import { linkOf } from '/lib/plan/project/network.js';
 import { DATE, dayOf, meant } from './words.js';
 
@@ -14,13 +15,23 @@ const day = (time) => sayDay(minuteOf(time)), days = (n) => count(n, 'working da
 const form = (text) => new RegExp(`^(?:${text})$`, 'i'), DONE = '(?:done|finished|ready|over|complete)', IT = '(?:it|this|everything|all of it|the (?:whole )?(?:project|plan))';
 const bare = (words) => words.trim().replace(/^the /i, '');
 
-function project(q, problem, answer) {
+function project(q, problem, answer, ref) {
     const { tasks, use } = answer, by = new Map(tasks.map((t) => [t.id, t])), ids = new Set(tasks.map((t) => t.id)), people = new Map(use.map((u) => [u.id, u.name]));
     const task = (w) => by.get(idOf(meant(problem.tasks, bare(w), 'task'))), about = (t, say) => ({ say, select: { task: t.id } }), names = (list) => listed(list.map((t) => t.name), 8);
     const span = (t) => (t.milestone || day(t.start) === day(t.finish) ? `on ${day(t.start)}` : `${day(t.start)} to ${day(t.finish)}`);
     let m;
+    // What there is to do on a day, in a week, next, or at all.
+    const real = tasks.filter((t) => !t.milestone), on = (a, b) => real.filter((t) => minuteOf(t.start) < b && minuteOf(t.finish) > a), told = (list, when) => (list.length ? about(list[0], `${when}: ${names(list)}`) : { say: `Nothing is to be done ${when.toLowerCase()}` });
+    if ((m = form(`(?:what|who|which tasks?)(?: is| are|'s|'re| do| does| am| have| must| should| will)?(?: i| we| you| there| anyone| works?)?(?: (?:have|need) to)?(?: to)?(?: do| doing| done| be done| on| planned| happening| happens| work| working| there)*(?: on)? (${DATE})`).exec(q))) { const d = minuteOf(dayOf(m[1], problem.start)); return told(on(d, d + DAY), `On ${sayDay(d)}`); }
+    if ((m = form('(?:what|which tasks?)(?: is| are|\'s| do| am| have)?(?: i| we| there)?(?: (?:have|need) to)?(?: to)?(?: do| doing| done| be done| on| planned| happening| happens)* (this|next) week').exec(q))) { const d = minuteOf(ref) - weekdayOf(minuteOf(ref)) * DAY + (/next/i.test(m[1]) ? 7 * DAY : 0); return told(on(d, d + 7 * DAY), `In the week of ${sayDay(d)}`); }
+    if (form('(?:what|which task)(?: is|\'s| comes| do (?:i|we) do| happens| should (?:i|we) do)? (?:first|next|now)(?: to do)?|where do (?:i|we) (?:start|begin)').test(q)) {
+        const now = minuteOf(ref), later = real.filter((t) => (/first|where/i.test(q) ? true : minuteOf(t.finish) > now)).sort((a, b) => minuteOf(a.start) - minuteOf(b.start)), first = later.filter((t) => t.start === later[0].start);
+        return later.length ? about(first[0], `${names(first)}, ${span(first[0])}`) : { say: 'Nothing is left to do' };
+    }
+    if (form('how many tasks(?: are there| do (?:i|we) have| are left)?|what(?: is|\'s)? (?:there )?to do|(?:what|which) tasks (?:are there|do (?:i|we) have)|what (?:is|are) (?:the |all the )?tasks').test(q)) return { say: `${count(real.length, 'task')}: ${names(real)}` };
+    if (form('when (?:do|can|does|will|should) (?:i|we|it|the project|the work) (?:start|begin)').test(q)) return { say: `It begins on ${day(answer.start)}` };
     if ((m = form('(?:what|which)(?: is| are|\'s)? (?:the )?(longest|shortest)(?: tasks?)?|(?:what|which)(?: task)? takes (?:the )?(longest|shortest)').exec(q))) {
-        const short = /short/i.test(m[1] || m[2]), real = tasks.filter((t) => !t.milestone), most = (short ? Math.min : Math.max)(...real.map((t) => t.days)), like = real.filter((t) => Math.abs(t.days - most) < 1e-6);
+        const short = /short/i.test(m[1] || m[2]), most = (short ? Math.min : Math.max)(...real.map((t) => t.days)), like = real.filter((t) => Math.abs(t.days - most) < 1e-6);
         return about(like[0], like.length > 1 ? `${names(like)} take ${days(most)} each` : `${like[0].name} takes ${days(most)}, ${span(like[0])}`);
     }
     if (form(`(?:when|how soon)(?: is| are| will| does| do| can)? (?:${IT}|we)(?: be)?(?: ${DONE}| end| finish)`).test(q)) return { say: `It is finished on ${day(answer.finish)}` };
@@ -64,12 +75,13 @@ function project(q, problem, answer) {
 function roster(q, problem, answer) {
     const { people, dates, shifts, gaps } = answer, shiftOf = new Map(shifts.map((s) => [s.id, s])), hours = (p) => `${round(p.hours)} h`, about = (p, say) => ({ say, select: { person: p.id } });
     let m;
-    if ((m = form(`who (?:works|is(?: working)?)(?: (?:on )?(.+?))? on (${DATE})`).exec(q))) {
+    if ((m = form(`who (?:works|is(?: working)?)(?! (?:off|free|away|not))(?:(?: (?:on )?(.+?))? on)? (${DATE})`).exec(q))) {
         const date = dayOf(m[2], problem.start), at = dates.indexOf(date), only = m[1] && idOf(meant(problem.shifts, m[1].replace(/ shift$/i, ''), 'shift'));
         if (at < 0) return { say: `${sayDay(minuteOf(date))} is not in this roster: it is from ${day(dates[0])} to ${day(dates[dates.length - 1])}` };
         const on = shifts.filter((s) => !only || s.id === only).map((s) => [s.name, people.filter((p) => p.days[at] === s.id).map((p) => p.name)]).filter(([, l]) => l.length);
         return { say: on.length ? `${sayDay(minuteOf(date))}: ${on.map(([name, l]) => `${name} ${listed(l, 12)}`).join('; ')}` : `Nobody works on ${sayDay(minuteOf(date))}` };
     }
+    if ((m = form(`who (?:is|has) (?:off|free|away|not working)(?: on)? (${DATE})`).exec(q))) { const date = dayOf(m[1], problem.start), at = dates.indexOf(date); if (at >= 0) { const l = people.filter((p) => !p.days[at]).map((p) => p.name); return { say: `${sayDay(minuteOf(date))}: ${l.length ? `${listed(l, 12)} ${l.length > 1 ? 'are' : 'is'} free` : 'nobody is free'}` }; } }
     if ((m = form('who (?:has|works)(?: the)? (most|least|fewest)(?: hours)?').exec(q))) { const most = /most/i.test(m[1]), end = (most ? Math.max : Math.min)(...people.map((p) => p.hours)), l = people.filter((p) => p.hours === end); return about(l[0], `${listed(l.map((p) => p.name))} ${l.length > 1 ? 'have' : 'has'} the ${most ? 'most' : 'fewest'} hours, ${hours(l[0])}`); }
     if (form('(?:what|which(?: shifts?)?|is anything) ?(?:is|are)? ?(?:not filled|open|missing|unfilled|short)|is (?:everything|it) filled|where is somebody missing').test(q)) return { say: gaps.length ? `Not filled: ${listed(gaps.map((g) => `${g.shift ? `${shiftOf.get(g.shift).name} ` : ''}${day(g.date)}`), 6)}` : 'All shifts are filled' };
     if ((m = form('how (?:many hours|much|long) (?:does|has|is) (.+?)(?: (?:have|work|working))?').exec(q))) { const id = idOf(meant(problem.people, m[1], 'person')), p = people.find((x) => x.id === id); return about(p, `${p.name} has ${hours(p)}${p.target ? ` of ${round(p.target)} h` : ''}`); }
@@ -82,13 +94,13 @@ function roster(q, problem, answer) {
 
 /**
  * The answer to a question, { say, select } with `select` what it is about, or null for a sentence that asks nothing.
- * Throws an Error with two examples for a question that is not understood.
+ * `ref` is the day "this week" and "next" are reckoned from. Throws an Error that says what can be asked for one that is not understood.
  */
-export function asked(sentence, problem, answer) {
+export function asked(sentence, problem, answer, ref = null) {
     const text = sentence.trim().replace(/\s+/g, ' ');
     if (!/\?$/.test(text) && !/^(?:who|what|when|which|how|is|are|can|does|will)(?:'s)? /i.test(text)) return null;
-    if (!answer) throw new Error('There is no plan yet');
-    const know = { project, roster }[answer.kind], found = know && know(text.replace(/[?.! ]+$/, '').replace(/^(what|who|when)'s /i, '$1 is '), problem, answer);
+    if (!answer) throw new Error('Nothing is planned yet; say first what is to be done, as in “paint the kitchen”');
+    const know = { project, roster }[answer.kind], found = know && know(text.replace(/[?.! ]+$/, '').replace(/^(what|who|when)'s /i, '$1 is '), problem, answer, ref || String(problem.start).slice(0, 10));
     if (found) return found;
-    throw new Error(know ? `Not understood. Try "${ASKS[answer.kind][0]}" or "${ASKS[answer.kind][1]}"` : 'Questions are for projects and rosters');
+    throw know ? new Lost(sentence, answer.kind === 'project' ? 'Ask when it is finished, what is next, how long a task takes, or who does it' : 'Ask who works on a day, how many hours somebody has, or what is not filled') : new Error('Questions are for projects and rosters');
 }
