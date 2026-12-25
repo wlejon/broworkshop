@@ -48,7 +48,7 @@ class App {
 
     /** Before there is a part. */
     begin() {
-        startScreen(el.start, { begin: SHAPES.map(([title, code]) => [title, () => this.start(code)]), recent: this.recent.files, open: (file) => this.load(file), examples: EXAMPLES.map((e) => [e.title, () => this.start(e.code)]) });
+        startScreen(el.start, { begin: [...SHAPES.map(([title, code]) => [title, () => this.start(code)]), ['Open…', () => this.open()]], recent: this.recent.files, open: (file) => this.load(file), examples: EXAMPLES.map((e) => [e.title, () => this.start(e.code)]) });
         el.start.hidden = false;
         document.body.classList.add('empty');
         el.side.hidden = true;
