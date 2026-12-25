@@ -177,7 +177,7 @@ function forecastPage(f, book) {
 export function saveReport(desk, kind, path, options) {
     const r = desk.report(kind, options), type = path.split('.').pop().toLowerCase();
     if (kind !== 'forecast') r.save(path);
-    else if (type === 'pdf') { const el = forecastPage(r, desk.book); el.querySelector('figure').remove(); reportPdf([], { path, title: 'Cash ahead', more: [el, forecastFigure(r)] }); } else if (type === 'xlsx') saveSheets(desk.book, [], path, { forecast: r }); else require('fs').writeFileSync(path, `${r.text}\n`);
+    else if (type === 'pdf') { const el = forecastPage(r, desk.book); el.querySelector('figure').remove(); reportPdf([], { path, title: 'Cash ahead', more: [el, forecastFigure(r, { under: true })] }); } else if (type === 'xlsx') saveSheets(desk.book, [], path, { forecast: r }); else require('fs').writeFileSync(path, `${r.text}\n`);
     return `Saved ${path}.`;
 }
 
@@ -188,7 +188,7 @@ export function drawReports(box, desk, ui, act) {
     let page;
     try {
         const r = desk.report(ui.report, { year: ui.year, by: ui.by || undefined });
-        if (ui.report === 'forecast') { page = forecastPage(r, desk.book); page.querySelector('figure').append(forecastFigure(r).element); } else page = r.element;
+        if (ui.report === 'forecast') { page = forecastPage(r, desk.book); page.querySelector('figure').append(forecastFigure(r, { under: true }).element); } else page = r.element;
         page = sheet(page);
     } catch (e) { if (e.name !== 'LedgerError') throw e; page = h('div.empty', null, e.message); }
     redraw(box, bar, under, page);
