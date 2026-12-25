@@ -3,33 +3,32 @@
 <head>
 <meta charset="utf-8">
 <title>Reports</title>
-<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
-  <header class="k-header">
-    <h1>Reports</h1>
-    <span class="k-sub">lib/report; the data here is made up</span>
+<body class="none">
+  <header id="bar">
+    <button id="file" title="Open, save, examples" aria-haspopup="menu"><span id="name">Untitled</span><span id="dot" title="Not saved" hidden></span></button>
+    <span class="line"></span>
+    <button id="undo" class="sign" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>&#8630;</button>
+    <button id="redo" class="sign" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>&#8631;</button>
+    <span class="line"></span>
+    <button id="ask" disabled>+ Question</button>
+    <button id="point" disabled>+ Key point</button>
+    <span class="room"></span>
+    <button id="faults" hidden></button>
+    <button id="export" class="main" aria-haspopup="menu" disabled>Export</button>
   </header>
-  <div class="k-body">
-    <main class="k-main stage">
-      <div class="k-toolbar">
-        <label class="k-field">report <select id="which"></select></label>
-        <div class="k-spacer"></div>
-        <button id="pdf">PDF</button>
-        <button id="pptx">Slides</button>
-        <button id="html">HTML</button>
-      </div>
-      <div class="sheet" id="sheet"></div>
-    </main>
-    <aside class="side">
-      <label class="head" for="claims">Claims, one to a line</label>
-      <textarea id="claims" spellcheck="false"></textarea>
-      <div class="head">Review</div>
-      <pre class="said" id="review"></pre>
-    </aside>
+  <section id="start">
+    <button id="begin" class="main">Open a table</button>
+    <p>or drop a file here</p>
+    <div id="examples"></div>
+  </section>
+  <div id="work">
+    <main id="sheet"></main>
+    <aside id="side" aria-label="Contents"></aside>
   </div>
-  <footer class="k-statusbar"><span id="status">starting</span></footer>
+  <footer id="foot"><span id="status" role="status"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>
