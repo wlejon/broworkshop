@@ -3,7 +3,7 @@
 Text, mathematics, JavaScript, data and sliders on one page. A change runs again what depends on it, and nothing else.
 
 ```bash
-bro apps/notebook                         # opens with an example; the others are in the menu of its name
+bro apps/notebook                         # opens empty, with the examples below; they are also in the menu of its name
 bro apps/notebook path/to/notes.nb.md     # also .ipynb, and web pages it made
 ```
 

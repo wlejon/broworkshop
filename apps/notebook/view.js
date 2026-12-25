@@ -13,7 +13,7 @@ const WAIT = 300;   // ms after the last key before a cell runs on what is typed
 const LANGUAGE = { prose: 'markdown', js: 'javascript' };
 /** What an empty cell of each kind says of how to write in it. */
 const HINTS = {
-    prose: 'Text in Markdown, $x^2$, and values: {=name}',
+    prose: 'Write: # heading, **bold**, - list, $x^2$, and values as {=name}',
     math: 'f(x) := x^2 e^(-x)    or TeX    or  steps integrate(f(x), x)',
     geometry: 'A = point(0, 0)   k = circle(A, 3)   claim |A B| = |A C|   a line for each step',
     chem: 'Fe + O2 -> Fe2O3   pH 0.1 mol/L CH3COOH   molecule CC(=O)O   a line for each question',
@@ -164,14 +164,17 @@ class CellView {
             value: cell.source, language: LANGUAGE[cell.kind] || 'text', theme: 'light', wrap: cell.kind !== 'data', minimap: false, lineNumbers: code, gutter: code, folding: false, scrollBeyond: false,
             highlightLine: false, indentGuides: false, fontSize: 13, suggest: code, autoClose: code, label: KINDS[cell.kind],
         });
+        const hint = h('span.hint', { 'aria-hidden': 'true', hidden: !!cell.source }, HINTS[cell.kind]);
+        host.append(hint);
         const size = () => { const px = `${Math.ceil(Math.max(1, ed.view.layout.totalRows) * ed.view.lineHeight) + 8}px`; if (host.style.height !== px) host.style.height = px; };
         size();
         requestAnimationFrame(() => { if (host.isConnected && this.editor === ed) size(); });
-        ed.on('change', () => { size(); clearTimeout(this.typing); this.typing = setTimeout(() => this.take(), WAIT); });
+        ed.on('change', () => { size(); hint.hidden = !!ed.value; page.onSteps(); clearTimeout(this.typing); this.typing = setTimeout(() => this.take(), WAIT); });
         ed.on('blur', () => setTimeout(() => { if (this.editor === ed && !this.element.contains(document.activeElement) && document.hasFocus()) this.finish(); }, 0));
         if (place && place[0] <= ed.doc.lines) ed.goTo(place[0], Math.min(place[1], ed.doc.line(place[0] - 1).length + 1)); else ed.select(ed.doc.length);
         ed.focus();
         this.update();
+        page.onSteps();
     }
     /** What is typed becomes the cell's source. */
     take() {
@@ -205,8 +208,8 @@ class CellView {
             null,
             { title: 'Up', key: 'Alt+Up', off: at === 0, run: change(() => nb.move(cell, at - 1)) },
             { title: 'Down', key: 'Alt+Down', off: at === nb.cells.length - 1, run: change(() => nb.move(cell, at + 1)) },
-            { title: 'Twice', run: change(() => nb.insert(at + 1, makeCell(cell.kind, cell.source, cell))) },
-            { title: 'Take away', key: 'Delete', run: () => page.removeCell(this) },
+            { title: 'Duplicate', run: change(() => nb.insert(at + 1, makeCell(cell.kind, cell.source, cell))) },
+            { title: 'Delete', key: 'Delete', run: () => page.removeCell(this) },
             null,
             ...Object.entries(KINDS).filter(([k]) => k !== cell.kind).map(([kind, title]) => ({ title: `As ${title[0].toLowerCase()}${title.slice(1)}`.replace('javaScript', 'JavaScript'), run: change(() => nb.edit(cell, { kind })) })),
         ]);
@@ -215,9 +218,9 @@ class CellView {
 }
 
 export class Page {
-    /** `onChange` hears of every change to what would be saved. */
-    constructor(host, { onChange }) {
-        this.host = host; this.onChange = onChange; this.views = new Map(); this.on = null; this.nb = null; this.past = []; this.future = [];
+    /** `onChange` hears of every change to what would be saved; `onSteps` when there is more or less to undo. */
+    constructor(host, { onChange, onSteps = () => {} }) {
+        this.host = host; this.onChange = onChange; this.onSteps = onSteps; this.views = new Map(); this.on = null; this.nb = null; this.past = []; this.future = [];
         this.top = this.between(() => 0);
         this.top.classList.add('top');
         this.end = h('div.end', null, h('span.dim', null, 'Add'), this.kinds(() => this.nb.cells.length));
@@ -232,6 +235,7 @@ export class Page {
         clear(this.host);
         this.host.append(this.top, this.end);
         this.lay();
+        this.onSteps();
         return nb.run();
     }
     close() {
@@ -304,8 +308,10 @@ export class Page {
 
     state() { return this.nb.cells.map((cell) => ({ cell, kind: cell.kind, source: cell.source, name: cell.name, folded: cell.folded })); }
     /** Keeps how things are, before a change to them. */
-    remember() { this.past.push(this.state()); if (this.past.length > 200) this.past.shift(); this.future = []; this.turning = null; }
-    forgetLast() { this.past.pop(); }
+    remember() { this.past.push(this.state()); if (this.past.length > 200) this.past.shift(); this.future = []; this.turning = null; this.onSteps(); }
+    /** Whether there is something to undo: a cell that was only opened is not. */
+    get undoable() { const { on } = this; return this.past.length > (on && on.editor && on.editor.value === on.before ? 1 : 0); }
+    forgetLast() { this.past.pop(); this.onSteps(); }
     /** One step back for a whole drag of a slider. */
     turned(cell, name) {
         const key = `${cell.id}.${name}`, now = Date.now();
@@ -322,6 +328,7 @@ export class Page {
         for (const s of state) if (['kind', 'source', 'name'].some((k) => s[k] !== s.cell[k]) || !nb.states.has(s.cell.id)) { Object.assign(s.cell, { kind: s.kind, source: s.source, name: s.name }); nb.touch(s.cell); }
         for (const s of state) s.cell.folded = s.folded;
         nb.replace(state.map((s) => s.cell));
+        this.onSteps();
         return true;
     }
     forth() { return this.back(this.future, this.past); }

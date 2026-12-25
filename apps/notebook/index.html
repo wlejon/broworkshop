@@ -9,12 +9,15 @@
 <body>
   <header id="bar">
     <button id="file" title="Open, save, examples"><span id="file-name">Untitled</span><span id="file-dot" title="Not saved" hidden></span></button>
+    <span class="line"></span>
+    <button id="undo" class="sign" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>&#8630;</button>
+    <button id="redo" class="sign" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>&#8631;</button>
     <span class="room"></span>
     <button id="run-all" title="Everything once more, files read again (F5)">Run all</button>
     <button id="make" title="A web page, a PDF, a Word document">Export</button>
   </header>
   <div id="held" role="alert" hidden><span>The code in this notebook has not run: it came from elsewhere, and code can read and change your files.</span><button id="allow" class="main">Run its code</button></div>
-  <main id="desk"><div id="page" class="notebook"></div></main>
+  <main id="desk"><div id="page" class="notebook"></div><div id="examples" hidden></div></main>
   <footer id="status"><span id="st-run"></span><span id="st-note" role="status"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
