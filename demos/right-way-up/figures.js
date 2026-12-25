@@ -101,7 +101,7 @@ export function createBend() {
         width: WIDE, height: H, label: 'A cat over a round map of the ways its back can bend', cursor: 'crosshair',
         draw(ctx) {
             map(ctx, x, y, r, { line, place }); letters(ctx, 'to its back', x, y - r - 9); letters(ctx, 'to its belly', x, y + r + 20); letters(ctx, 'to one side', x - r - 8, y + 5, 'right'); letters(ctx, 'to the other', x + r + 6, y + 5, 'left');
-            form.draw(ctx, cat({ size: 1.02, turn: Math.PI + turn, ...bent(place), out: [0.35, 0.55] }), { x: 236, y: 142, see, palette: PALETTE, ink: INK });
+            form.draw(ctx, cat({ size: 0.96, turn: Math.PI + turn, ...bent(place), out: [0.35, 0.55] }), { x: 236, y: 156, see, palette: PALETTE, ink: INK });
         },
         drag(px, py, dx, dy, first) { if (first) { if (py < y - r - 20) return; fresh(); back = [(py - y) / k, (px - x) / k]; if (Math.hypot(...back) > far * 1.15) return; const from = place, to = back; if (Math.hypot(to[0] - from[0], to[1] - from[1]) > 0.12) { figure.go(0.35, (q) => move([mix(from[0], to[0], q), mix(from[1], to[1], q)])); return; } } if (!figure.moving) move([(py - y) / k, (px - x) / k]); },
         keys: (dx, dy) => { fresh(); move([place[0] + dy * 0.03, place[1] + dx * 0.03]); },
