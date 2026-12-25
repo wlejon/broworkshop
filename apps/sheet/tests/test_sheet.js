@@ -19,6 +19,17 @@ const pick = (button, title) => { clickOn(button); const all = [...document.quer
 const value = (ref) => doc.sheet.get(ref);
 const blank = (rows) => { const b = bro.sheet.create(); if (!b.sheets.length) b.add('Sheet1'); if (rows) b.sheet(0).setRows('A1', rows); take(b); grid.focus(); frames(2); };
 
+// --- typing a table ---
+test('Tab goes along, and Enter to the start of the next line', () => {
+    blank(); at('B2');
+    for (const line of [['Item', 'January', 'February'], ['Rent', '950', '960'], ['Food', '412', '388']]) { line.forEach((v, i) => { type(v); if (i < line.length - 1) key('Tab'); }); key('Enter'); }
+    eq(['B2', 'C2', 'D2', 'B3', 'C3', 'D3', 'B4', 'D4'].map(value), ['Item', 'January', 'February', 'Rent', 950, 960, 'Food', 388]);
+    // Empty cells on the way, and an arrow, which begins nothing.
+    key('Tab'); key('Tab'); key('Enter'); eq([grid.selection.row, grid.selection.col], [5, 1]);
+    key('ArrowRight'); key('Enter'); eq([grid.selection.row, grid.selection.col], [6, 2]);
+    type('x'); key('Tab'); type('y'); key('ArrowDown'); eq([grid.selection.row, grid.selection.col], [7, 3]);
+});
+
 // --- places in formulas ---
 test('the places a formula names are found, and nothing else', () => {
     eq(refsIn('=SUM(A1:B2)+$C$3*LOG10(D4)&"E5"+\'My sheet\'!F6+TAXB12').map((r) => r.text), ['A1:B2', '$C$3', 'D4', "'My sheet'!F6"]);

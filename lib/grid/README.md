@@ -63,7 +63,8 @@ the funnel or Alt+Down opens its filter: a histogram to brush, or values to
 tick. Edges of headings are dragged, or double-clicked to fit; headings are
 dragged to another place.
 
-Arrows, Page Up and Down, Home, End, Tab and Enter move; Shift extends, Ctrl
+Arrows, Page Up and Down, Home, End, Tab and Enter move; Enter after a run of
+Tabs goes under where the run began. Shift extends, Ctrl
 goes to the end of what is filled, Ctrl with a click adds a range. Ctrl+Space
 and Shift+Space choose columns and rows. Typing replaces a cell, F2 or a
 double-click opens it, Alt+Enter is a new line, Escape leaves it. Ctrl+D and
