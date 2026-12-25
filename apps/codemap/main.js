@@ -123,9 +123,9 @@ class App {
     }
     /** The folder's commits and branches: { refs, commits, recent }, or null. */
     async learn(desk) {
-        this.el.git.textContent = '';
+        this.el.git.textContent = this.el.git.title = '';
         let got;
-        try { got = await desk.ask('learn'); } catch (e) { if (this.desk === desk && !e.gone) this.el.git.textContent = `git: ${e.message}`; return null; }
+        try { got = await desk.ask('learn'); } catch (e) { if (this.desk === desk && !e.gone) { this.el.git.textContent = 'No git history'; this.el.git.title = e.message; } return null; }
         // Another folder was opened while git was at work.
         if (!got || this.desk !== desk) return null;
         this.history = got;

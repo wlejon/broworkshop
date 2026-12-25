@@ -35,7 +35,9 @@ export function repoOf(dir) {
     }
 }
 
-const ALWAYS = ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.quotepath=false', '-c', 'color.ui=false', '-c', 'log.showSignature=false'];
+// How git is to work here. As variables, so that a person who is asked whether git may start reads what it is to do.
+const SET = [['core.quotepath', 'false'], ['color.ui', 'false'], ['log.showSignature', 'false']];
+const ALWAYS = { GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', GIT_OPTIONAL_LOCKS: '0', GIT_LITERAL_PATHSPECS: '1', GIT_CONFIG_COUNT: String(SET.length), ...Object.fromEntries(SET.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) };
 const FIELD = '\x1f', RECORD = '\x1e', LOG = '--format=%x1e%H%x1f%an%x1f%at%x1f%s';
 
 /** `git log -z --name-status` in the form of LOG: [{ hash, author, time, subject, files: [{ status, path, from }] }], the newest first. */
@@ -63,7 +65,7 @@ export class Git {
     constructor(dir) { this.dir = path.resolve(dir); }
 
     async git(args, options) {
-        const r = await run('git', [...ALWAYS, ...args], this.dir, { ...options, env: { GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat' } });
+        const r = await run('git', args, this.dir, { ...options, env: ALWAYS });
         if (r.code !== 0) throw new Error((r.error || r.text).trim().split('\n').slice(0, 3).join(' ') || `git ${args[0]} ended with ${r.code}`);
         return r.text;
     }

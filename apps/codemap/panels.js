@@ -71,7 +71,7 @@ export class Panels {
             out.push(h('div.facts', null, [count(o.files, 'source file'), count(o.lines, 'line'), o.functions && count(o.functions, 'function'), o.classes && count(o.classes, 'class', 'classes'), o.circles && count(o.circles, 'circle')].filter(Boolean).join(', ')));
             const file = (f, side) => row(nameOf(f), { sub: f, side, onclick: () => app.act(() => app.showId('modules', f)) });
             out.push(list('Imported by the most', o.used, (u) => file(u.file, u.by)), list('Largest', o.largest, (f) => file(f.file, number(f.lines))));
-            out.push(list('Imports that lead nowhere', o.missing, (m) => row(m.to, { sub: `${m.from}:${m.line}`, onclick: this.opens(m.from, m.line) })), notes);
+            out.push(list('Imported, but not in here', o.missing, (m) => row(m.to, { sub: `${m.from}:${m.line}`, onclick: this.opens(m.from, m.line) })), notes);
         }
         return out;
     }
