@@ -5,6 +5,7 @@
 import { addDays, findDocument, isCash, keyOf, monthEnd, openDocuments, statusOf, yearOf } from '/lib/ledger/index.js';
 import { isCredit, isSale } from '/lib/ledger/documents.js';
 import { count, daysBetween, listed, monthStart, simple } from '/lib/ledger/money.js';
+import { Lost } from '/lib/kit/plainly.js';
 import { rootOf } from '/lib/ledger/book.js';
 import { MONTHS } from './words.js';
 
@@ -12,7 +13,7 @@ import { MONTHS } from './words.js';
 export const ASKS = ['who owes me money?', 'how much did I spend this year?', 'what do I spend most on?', 'how much is in the bank?', 'how much did I earn last month?', 'how am I doing?'];
 
 const form = (text) => new RegExp(`^(?:${text})$`, 'i'), capital = (s) => s[0].toUpperCase() + s.slice(1);
-const WHEN = String.raw`(?: (?:in |for |during |so far )?((?:this|last) (?:month|year)|today|\d{4}|(?:${MONTHS.join('|')})[a-z]*(?: \d{4})?))?`;
+const WHEN = String.raw`(?: (?:in |for |during |so far )?((?:this|last) (?:week|month|year)|today|yesterday|\d{4}|(?:${MONTHS.join('|')})[a-z]*(?: \d{4})?))?`;
 const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** The words of a name, one and many alike, so that 'tool' finds Tools. */
 const stem = (s) => simple(s).split(' ').map((w) => w.replace(/(?!^)s$/, '')).join(' ');
@@ -24,6 +25,8 @@ const sayDay = (d, today) => `${+d.slice(8)} ${LONG[+d.slice(5, 7) - 1]}${d.slic
 function spanOf(words, book, today) {
     const w = (words || 'this year').toLowerCase(), year = yearOf(today, book.year), month = (d, say) => ({ from: monthStart(d), to: monthEnd(d), say });
     if (w === 'today') return { from: today, to: today, say: 'today' };
+    if (w === 'yesterday') return { from: addDays(today, -1), to: addDays(today, -1), say: w };
+    if (/ week$/.test(w)) { const monday = addDays(today, -((new Date(`${today}T00:00Z`).getUTCDay() + 6) % 7) - (/^last/.test(w) ? 7 : 0)); return { from: monday, to: addDays(monday, 6), say: w }; }
     if (w === 'this month') return month(today, w);
     if (w === 'last month') return month(addDays(monthStart(today), -1), w);
     if (w === 'this year') return { ...year, say: w };
@@ -86,6 +89,20 @@ function paid(book, today, words) {
 
 function answer(q, book, today) {
     let m;
+    if ((m = form(`(?:what|how much)(?: money)? (?:does|do|did) (.+?) (?:still )?owe(?: (?:me|us))?`).exec(q)) && !/^(?:i|we)$/i.test(m[1])) {
+        const list = openDocuments(book, { on: today, side: 'sales' }).filter((s) => s.open > 0 && !isCredit(s.doc) && has(s.doc.party, m[1])), by = new Map();
+        for (const s of list) by.set(s.currency, (by.get(s.currency) || 0) + s.open);
+        return { say: list.length ? `${listed([...new Set(list.map((s) => s.doc.party))])} owes ${listed([...by].map(([c, v]) => book.money(v, c)))}` : `${capital(m[1])} owes you nothing`, go: ['documents', 'open'] };
+    }
+    if (form('(?:am i|are we) (?:making|losing) (?:a |any )?(?:money|profit|loss)|(?:am i|are we) (?:in profit|profitable|broke)').test(q)) return answer('how am i doing', book, today);
+    if (form('how many (?:open |unpaid )?(invoices|bills)(?: are)?(?: there| open| unpaid| not paid| do (?:i|we) have)*').test(q)) {
+        const bills = /bills/i.test(q), all = book.documents.filter((d) => isSale(d) === !bills && !isCredit(d)).length, still = openDocuments(book, { on: today, side: bills ? 'purchases' : 'sales' }).filter((s) => s.open > 0 && !isCredit(s.doc)).length;
+        return { say: `${count(all, bills ? 'bill' : 'invoice')}, ${still} of them open`, go: ['documents', bills ? 'bills' : 'open'] };
+    }
+    if (form(`how much (?:tax|vat)(?: do (?:i|we) (?:owe|have to pay)| is (?:due|owed))?${WHEN}`).test(q)) return { say: 'The tax of each period stands in the report', go: ['showReport', 'taxes'] };
+    if (form('(?:what|how much)(?: money)? (?:do|have) (?:i|we)(?: have| got)* left|how much(?: money)? is left|(?:what|how) (?:is|are) (?:my|our|the) (?:balances?|money)').test(q)) return cash(book, today);
+    if ((m = form(`what (?:did|have) (?:i|we) (?:buy|bought|spend (?:my |our |the )?money on|spent (?:my |our |the )?money on|pay for)${WHEN}`).exec(q))) return answer(`what did i spend most on${m[1] ? ` ${m[1]}` : ''}`, book, today);
+    if ((m = form(`how much (?!money |profit )(\\w[\\w ]*?) (?:did|have) (?:i|we) (?:buy|bought|pay|paid)${WHEN}|how much (?:did|was|were|is) (?!i |we |my |our |the |it |owed|left)(.+?)(?: cost)?${WHEN}`).exec(q))) return moved(book, today, 'Expenses', m[1] || m[3], m[2] || m[4]);
     if (form('who (?:still )?(?:owes|has to pay)(?: me| us)?(?: (?:any |some )?money)?|who (?:has|have) ?n(?:o|\')t (?:yet )?paid(?: me| us)?(?: yet)?|(?:what|how much)(?: money)? (?:am i|are we|is) (?:still )?owed(?: to (?:me|us))?').test(q)) return open(book, today, 'sales');
     if (form('(?:what|who|whom|how much) do (?:i|we) (?:still )?(?:owe|have to pay)(?: money)?(?: to)?').test(q)) return open(book, today, 'purchases');
     if (form('(?:who|what|which|which invoices?|is anything|is anybody|are any invoices)(?: is| are)? (?:late|overdue)').test(q)) return open(book, today, 'sales', true);
@@ -118,12 +135,12 @@ function cash(book, today, words) {
 
 /**
  * The answer to a question, { say, go } with `go` the page's step to where it stands, or null for a
- * sentence that asks nothing. Throws an Error with two examples for a question that is not understood.
+ * sentence that asks nothing. Throws an Error that says what can be asked for a question that is not understood.
  */
 export function asked(sentence, book, today) {
     const text = sentence.trim().replace(/\s+/g, ' ');
     if (!/\?$/.test(text) && !/^(?:who|whom|what|when|where|which|how|is|are|did|does|do|has|have)(?:'s)? /i.test(text)) return null;
     const found = answer(text.replace(/[?.! ]+$/, '').replace(/^(what|who|when|how)'s /i, '$1 is '), book, today);
-    if (!found) throw new Error(`Not understood. Try "${ASKS[0]}" or "${ASKS[1]}"`);
+    if (!found) throw new Lost(sentence, 'Ask who owes you, what you spent on something, or how much is in the bank');
     return { ...found, say: capital(found.say) };
 }

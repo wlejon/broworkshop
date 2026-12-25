@@ -6,6 +6,7 @@
 import { check, clickOn, done, eq, frames, setValue, press, shot, test, text, throws, typeInto } from '/lib/kit/test.js';
 import { readBook, statusOf, totalsOf } from '/lib/ledger/index.js';
 import { asked } from '/app/asks.js';
+import { Desk } from '/app/desk.js';
 import { Unsure, dayOf, understand } from '/app/words.js';
 
 const { desk, ui, editor } = globalThis.__books, { books } = globalThis, fs = require('fs'), path = require('path');
@@ -91,7 +92,19 @@ test('questions are answered from the book', () => {
     eq(ask('what is in the bank?'), 'Bank holds 454.80 EUR'); eq(ask('how much money do I have?'), 'Bank holds 454.80 EUR and Cash holds 4.50 EUR'); eq(ask('how am I doing?'), 'A profit of 79.30 EUR this year: 124.50 EUR in, 45.20 EUR out');
     eq(ask('is 2026-002 paid?'), '2026-002 is paid'); eq(ask('has Mill Bakery paid?', '2026-01-10'), '2026-001 is due 19 January'); eq(ask('when is the invoice due?'), '2026-001 is 13 days late');
     eq([ask('2026-001 is paid'), ask('spent 5 at Corner'), b.text() === before], [undefined, undefined, true]);
-    throws(() => ask('what is the weather?'), /Not understood\. Try "who owes me/); throws(() => ask('how much did I spend on boats?'), /called 'boats'/);
+    throws(() => ask('what is the weather?'), /Not understood: .what is the weather\?/); throws(() => ask('how much did I spend on boats?'), /called 'boats'/);
+});
+test('said as one says it: bought paint for 45, Anna paid, I have 1000 in the bank', () => {
+    const d = new Desk(); d.sample('empty');
+    const back = (s) => { try { d.hear(s); } catch (e) { check(e instanceof Unsure, `${s}: ${e.message}`); return e; } throw new Error(`nothing was asked by '${s}'`); }, last = (who) => { const e = d.book.entries.filter((x) => x.payee === who).pop(); return [e.payee, e.date, ...e.postings.map((p) => [p.account, p.amount])]; }, on = (n) => { const t = new Date(`${d.today}T00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }, account = (name) => (d.book.balances({ to: '2100-01-01' }).get(name) || {})[d.book.currency] || 0;
+    const e = back('I bought paint for 45'); eq(e.options.map((o) => o.label), ['Assets:Bank', 'Assets:Cash']); eq(d.at, 0, 'nothing is done before it is answered'); d.hear(e.options[0].sentence); eq(last('Paint'), ['Paint', d.today, ['Expenses:Materials', 4500], ['Assets:Bank', -4500]]);
+    d.hear('paid rent 800 yesterday'); eq(last('Rent'), ['Rent', on(-1), ['Expenses:Rent', 80000], ['Assets:Bank', -80000]]); d.hear('lunch 12.50'); d.hear('no, it was 14.50'); eq(last('Lunch'), ['Lunch', d.today, ['Expenses:Food', 1450], ['Assets:Bank', -1450]]); eq(d.book.entries.length, 3);
+    eq(d.hear('how much did I spend?').say.includes('859.50'), true); d.hear('invoice Anna 300 for painting'); eq(d.book.documents[0].lines.map((l) => [l.text, l.price]), [['Painting', '300']]); d.hear('Anna paid'); eq([statusOf(d.book, d.book.documents[0], d.today).open, d.hear('is it paid?').say], [0, `${d.book.documents[0].number} is paid`]);
+    throws(() => d.hear('Anna paid'), /Nothing is open with Anna/); d.hear('send Bob an invoice for 150'); d.hear('Bob paid me 100'); eq(statusOf(d.book, d.book.documents[1], d.today).open, 5000); check(/50\.00/.test(d.hear('how much does Bob owe me?').say));
+    const b = back('i have 1000 in the bank'); d.hear(b.options[0].sentence); eq(account('Assets:Bank'), 100000); d.hear('withdrew 100'); eq([account('Assets:Bank'), account('Assets:Cash')], [90000, 10000]);
+    d.hear('spent 20 at Lidl on groceries in cash'); eq(last('Lidl'), ['Lidl', d.today, ['Expenses:Food', 2000], ['Assets:Cash', -2000]]); d.hear('I owe Carl 60 for wood'); check(/Carl/.test(d.hear('what do I owe?').say)); d.hear('paid Carl by card'); eq([d.hear('what do I owe?').say, account('Assets:Bank')], ['You owe nothing', 84000]);
+    eq(d.hear('bougt nails for 3 with my card').took, '\u201cbougt\u201d was read as \u201cbought\u201d.'); eq(last('Nails')[2],['Expenses:Materials', 300]); d.hear('undo'); eq(account('Assets:Bank'), 84000); eq(back('candles 20').options.map((o) => o.label), ['Spent', 'Received']);
+    for (const [s, how] of [['pay rent every month', /by itself/], ['sing', /Not understood/], ['bought paint', /how much/], ['invoice Anna', /how much/]]) throws(() => d.hear(s), how);
 });
 test('a question is answered under the field, and leads to where it stands', () => {
     const before = desk.at; tell('who owes me money?'); check(/ owes /.test(text('#unsure p')), text('#unsure')); shot('answer');

@@ -3,7 +3,7 @@
 // Run: scripts/validate.sh lib-tests/test_plainly.js
 
 import { done, eq, test, throws } from '/lib/kit/test.js';
-import { heard, Lost, meaning, mended, metric, near, numbered, plainly } from '/lib/kit/plainly.js';
+import { dayed, heard, Lost, meaning, mended, metric, near, numbered, plainly } from '/lib/kit/plainly.js';
 
 const each = (fn, pairs) => { for (const [a, b] of pairs) eq(fn(a), b, a); };
 
@@ -21,6 +21,12 @@ await test('inches, pounds and cups', () => each(metric, [
     ['3 feet long', '91.44 cm long'], ['5\'6" tall', '167.6 cm tall'], ['6 ft 2 in', '188 cm'], ['2 by 4 inches', '5.08 by 10.16 cm'], ['12 x 24 x 1 inches', '30.48 x 60.96 x 2.54 cm'], ['a 6-foot beam', 'a 182.9 cm beam'], ['20 lbs', '9.072 kg'], ['2 cups', '473.2 mL'],
     ['1200 square feet', '111.5 m2'], ['70 degrees F', '21.11 °C'], ['4 in the kitchen', '4 in the kitchen'], ['4 in wide', '10.16 cm wide'], ['20 cm', '20 cm'],
 ]));
+await test('days', () => {
+    // 2026-03-05 is a Thursday.
+    each((t) => dayed(t, '2026-03-05'), [['buy paint on Monday', 'buy paint on 2026-03-09'], ['move it to Thursday', 'move it to 2026-03-05'], ['next Thursday', '2026-03-12'], ['last friday', '2026-02-27'], ['by fri', 'by 2026-03-06'], ['3 on Early on mon-fri', '3 on Early on mon-fri'],
+        ['tomorrow', '2026-03-06'], ['in 2 weeks', '2026-03-19'], ['2 days ago', '2026-03-03'], ['a month ago', '2026-02-05'], ['due March 20th', 'due 20 March'], ['the 3rd of April', '3 April'], ['by the end of the month', 'by 2026-03-31'], ['may I sit', 'may I sit'], ['add Monday meeting', 'add Monday meeting'], ['it takes 3 days', 'it takes 3 days']]);
+    each((t) => dayed(t, '2026-03-05', { past: true }), [['on Monday', 'on 2026-03-02'], ['on Friday', 'on 2026-02-27'], ['next Friday', '2026-03-06'], ['yesterday', '2026-03-04']]);
+});
 await test('it', () => each((t) => meaning(t, 'box 2'), [['put it on the table', 'put box 2 on the table'], ['how heavy is it', 'how heavy is box 2'], ['move that to the left', 'move box 2 to the left'], ['that box', 'that box']]));
 await test('one wrong letter in a known word', () => {
     eq([near('kichen', 'kitchen'), near('ktichen', 'kitchen'), near('kitten', 'kitchen')], [true, true, false]);

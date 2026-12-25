@@ -31,7 +31,7 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `float.js`, `float.css` | what comes up over a page: `menu(anchor, entries)` (an entry with `more` opens to others), `ask(title, fields)` dialogs, `form(title, action, rows, make)` for a dialog of an app's own controls, `swatches`, `placeNear(el, rect)`, `pointAt(x, y)` |
 | `names.js`, `float.css` | a field to choose in by name with what is found under it: `nameField({ title, find, take, none })`, `offerNames(input, …)` for an input that is there already |
 | `words.js` | `wordsBox(input, { suggest, run })`: a box that takes a sentence and shows what can be said while it has the focus; styles in `float.css` |
-| `plainly.js` | what such sentences have in common: politeness taken off (`plainly`), numbers in words (`numbered`), inches, pounds, cups and °F (`metric`), "it" (`meaning`), one letter wrong (`mended`), `heard` which reads a sentence with all that, and the refusal `Lost`; no DOM |
+| `plainly.js` | what such sentences have in common: politeness taken off (`plainly`), numbers in words (`numbered`), inches, pounds, cups and °F (`metric`), "on Monday" and "3 days ago" (`dayed`), "it" (`meaning`), one letter wrong (`mended`), `heard` which reads a sentence with all that, and the refusal `Lost`; no DOM |
 | `prefs.js` | `prefStore(key, defaults)`: one localStorage JSON record with `set` / `snapshot` / `restore` |
 | `weights.js` | model weight resolution (`BRO_WEIGHTS`, sibling repos, model cache) alongside `bro.models`; no DOM, works in workers |
 | `worker-rpc.js` | request/response over a module worker: `workerClient(url)` (page) + `serveWorker(handlers)` / `emit` (worker) |

@@ -6,7 +6,8 @@
 //     const does = understand('invoice Mill Bakery 12 hours at 60, 14 days', book, '2026-03-02');
 //     does(book);      // { said: 'Invoice 2026-014 to Mill Bakery ...', number: '2026-014' }
 
-import { LedgerError, addDays, creditFor, findDocument, isCash, issue, keyOf, pay, statusOf, totalsOf } from '/lib/ledger/index.js';
+import { LedgerError, addDays, creditFor, findDocument, isCash, issue, keyOf, pay, putDocument, statusOf, totalsOf } from '/lib/ledger/index.js';
+import { Lost } from '/lib/kit/plainly.js';
 import { daysBetween, isDay, listed, simple } from '/lib/ledger/money.js';
 import { ROOTS, rootOf } from '/lib/ledger/book.js';
 import { isCredit, isSale } from '/lib/ledger/documents.js';
@@ -71,6 +72,9 @@ function cashOf(book, words, again) {
     if (words) return accountOf(book, words, ['Assets', 'Liabilities'], again);
     const all = book.accounts.filter((a) => isCash(book, a.name)), banks = all.filter((a) => a.meta.iban || a.meta.number), one = all.length === 1 ? all : banks;
     if (one.length === 1) return one[0].name;
+    // Where all that was ever entered went through one of them, this does too; the reply names it.
+    const used = new Set(book.entries.flatMap((e) => e.postings.map((p) => p.account)).filter((a) => all.some((x) => x.name === a)));
+    if (used.size === 1) return [...used][0];
     throw new Unsure('Which account does the money go through?', (all.length ? all : book.accounts.filter((a) => rootOf(a.name) === 'Assets')).map((a) => ({ label: a.name, sentence: again(a.name) })));
 }
 /** A document by its number, or by 'Party number' or 'Party/number'. */
@@ -173,6 +177,18 @@ const FORMS = [
             throw e;
         }
     }],
+    [String.raw`move %S(?: ([A-Z]{3}))? from (.+?) to (.+?)%W`, (book, today, [, amount, currency, a, z, on]) => {
+        const said = (x, y) => `move ${amount}${currency ? ` ${currency}` : ''} from ${x} to ${y}${on ? ` on ${on}` : ''}`, held = ['Assets', 'Liabilities'], from = accountOf(book, a, held, (x) => said(x, z)), to = accountOf(book, z, held, (x) => said(from, x), true);
+        if (from === to) fail('It is moved from one account to another.');
+        return (b) => { if (!b.account(to)) b.declare(to, []); const e = b.add({ date: on ? dayOf(on, today, { past: true }) : today, payee: '', note: 'Transfer', postings: [[to, decimalOf(amount), currency ? currency.toUpperCase() : undefined], [from]] }); return { said: `${b.money(Math.abs(e.postings[0].amount), e.postings[0].currency)} moved from ${named(from)} to ${named(to)}, on ${e.date}.` }; };
+    }],
+    // The day stands for a number that was not told.
+    [String.raw`bill from (.+?)(?: number (\S+))? %S(?: ([A-Z]{3}))?(?: for (.+?))?%W`, (book, today, [, who, number, amount, currency, what, on]) => {
+        const said = (a) => `bill from ${who}${number ? ` number ${number}` : ''} ${amount}${currency ? ` ${currency}` : ''}${a ? ` for ${a}` : ''}${on ? ` on ${on}` : ''}`, date = on ? dayOf(on, today, { past: true }) : today, was = book.documents.filter((d) => d.kind === 'bill' && simple(d.party) === simple(who)).pop(), before = was && (was.lines[0].to || was.meta.to);
+        if (!what && !before) throw new Unsure(WHAT_FOR, book.accounts.filter((a) => rootOf(a.name) === 'Expenses').map((a) => ({ label: a.name, sentence: said(a.name) })));
+        const account = what ? accountOf(book, what, ['Expenses', 'Assets'], said, true) : before, n = number || date;
+        return (b) => { if (!b.account(account)) b.declare(account, []); const d = putDocument(b, { kind: 'bill', date, number: n, party: who, meta: currency ? { currency: currency.toUpperCase() } : {}, lines: [{ quantity: '1', price: decimalOf(amount), text: named(account), to: account }] }), t = totalsOf(b, d); return { said: `You owe ${who} ${b.money(t.total, t.currency)}, for ${named(account)}.${number ? '' : ` The day stands for the bill's number.`} When it is settled, say “paid ${who}”.`, number: keyOf(d) }; };
+    }],
     [String.raw`party ([^,]+?)(?:,\s*(.+))?`, (book, today, [, name, more = '']) => {
         const meta = {};
         for (const s of more.split(/,\s+/).filter(Boolean)) { const m = /^(address|postcode|city|country|email|phone|tax-id|reg-id|iban):?\s+(.+)$/i.exec(s) || fail(`'${s}' is not read; of a party there are address, postcode, city, country, email, phone, tax-id, reg-id and iban.`); meta[m[1].toLowerCase()] = m[2]; }
@@ -181,6 +197,7 @@ const FORMS = [
     [String.raw`(.+?) (?:always )?goes to %A`, (book, today, [, words, to]) => { const account = accountOf(book, to, ROOTS, (a) => `${words} goes to ${a}`); return (b) => { b._add({ kind: 'rule', account, words: simple(words) }); return { said: `What the bank calls '${simple(words)}' goes to ${account} from now on.` }; }; }],
     [String.raw`(?:new |add )?account %A`, (book, today, [, said]) => { const [, account, currency] = /^(.+?)(?: in ([A-Za-z]{3}))?$/.exec(said); return (b) => { b.declare(account, currency ? [currency.toUpperCase()] : []); return { said: `${account} is there.` }; }; }],
     [String.raw`budget %S (?:a|per|each) (month|quarter|year) for (.+?)(?: from %D)?`, (book, today, [, amount, every, what, from]) => { const said = (a) => `budget ${amount} a ${every} for ${a}${from ? ` from ${from}` : ''}`, account = accountOf(book, what, ['Expenses', 'Income'], said), date = from ? dayOf(from, today) : `${today.slice(0, 7)}-01`; return (b) => { const i = b.budget(date, account, decimalOf(amount), `${every.toLowerCase()}ly`); return { said: `The budget of ${account} is ${b.money(i.amount, i.currency)} a ${every.toLowerCase()} from ${date} on.` }; }; }],
+    [String.raw`(.+?) (?:began|begins) with (-?)%S`, (book, today, [, what, minus, amount]) => { const account = accountOf(book, what, ['Assets', 'Liabilities'], (a) => `${a} began with ${minus}${amount}`), date = book.entries.map((e) => e.date).sort()[0] || today, sum = `${minus}${decimalOf(amount)}`; return (b) => { begins(b, date < today ? date : today, account, sum); return { said: `${named(account)} began with ${b.money(b.amount(sum))} on ${date < today ? date : today}.` }; }; }],
     [String.raw`(.+?) (?:holds|has) (-?)%S%W`, (book, today, [, what, minus, amount, on]) => { const account = accountOf(book, what, ['Assets', 'Liabilities'], (a) => `${a} holds ${minus}${amount}${on ? ` on ${on}` : ''}`), date = on ? dayOf(on, today, { past: true }) : today, sum = `${minus}${decimalOf(amount)}`; return (b) => { // Where the book has nothing on an account yet, this is what it begins with.
         if (+sum && !b.entries.some((e) => e.date <= date && e.postings.some((p) => p.account === account))) { begins(b, date, account, sum); return { said: `${named(account)} begins at ${b.money(b.amount(sum))} on ${date}.` }; }
         const it = b.assert(date, account, sum), a = b.assertions().find((x) => x.item === it); return { said: a.ok ? `${named(account)} holds ${b.money(a.said, it.currency)} at the end of ${date}, and the book agrees.` : `${named(account)} should hold ${b.money(a.said, it.currency)} at the end of ${date}; the book has ${b.money(a.have, it.currency)}.` }; }; }],
@@ -192,5 +209,5 @@ export function understand(sentence, book, today) {
     const s = sentence.trim().replace(/\s+/g, ' ').replace(/[.!]$/, ''), i = /^(?:make |write )?(?:an )?invoice(?: for| to)?\s+(.+)$/i.exec(s);
     if (i) return invoice(`invoice ${i[1]}`, i[1], book, today);
     for (const [re, make] of FORMS) { const m = re.exec(s); if (m) return make(book, today, m); }
-    return fail('Not understood. Try "spent 24.50 on stamps" or "invoice Mill Bakery 12 hours at 60".');
+    throw new Lost(sentence, 'Say what was spent, received or invoiced, and how much, as in “bought paint for 45”');
 }

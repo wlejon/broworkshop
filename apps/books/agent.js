@@ -12,6 +12,7 @@
 
 import { findDocument, invoicePdf, openDocuments, statusOf, toUbl } from '/lib/ledger/index.js';
 import { listed } from '/lib/ledger/money.js';
+import { told } from '/lib/kit/plainly.js';
 import { EXAMPLES, Unsure } from './words.js';
 import { REPORTS } from './desk.js';
 import { saveReport } from './views.js';
@@ -45,9 +46,7 @@ export function agentOf(desk) {
         month: (month = last(), account = null) => { const rows = desk.month(month, account); return !rows.length ? `Nothing in ${month}.` : account ? table(rows.map((r) => [r.date, r.payee, r.note, desk.book.money(r.amount, r.currency), desk.book.money(r.balance, r.currency)])) : rows.map((r) => desk.book.say(r.entry)).join('\n'); },
         /** Does what a sentence says, or answers what it asks; where it leaves something open, gives the question and the sentences that answer it. */
         say(sentence) {
-            const found = desk.ask(sentence);
-            if (found) return found.say;
-            try { return desk.say(sentence).said; } catch (e) { if (!(e instanceof Unsure)) throw e; return `Not done yet. ${e.message}\n${e.options.map((o) => o.sentence).join('\n')}`; }
+            try { const out = desk.hear(sentence); return told(out.took, out.say || out.said); } catch (e) { if (!(e instanceof Unsure)) throw e; return `Not done yet. ${e.message}\n${e.options.map((o) => o.sentence).join('\n')}`; }
         },
         /** Reads a file of the bank by its path; books nothing. */
         bank(path) { if (path !== undefined) desk.drop(path.split(/[\\/]/).pop(), require('fs').readFileSync(path)); return read(); },

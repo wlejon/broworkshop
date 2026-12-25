@@ -13,8 +13,13 @@ import { rootOf } from '/lib/ledger/book.js';
 import { isSale } from '/lib/ledger/documents.js';
 import { CLUB } from '/lib/ledger/examples/club.js';
 import { shop } from '/lib/ledger/examples/shop.js';
-import { asked } from './asks.js';
-import { understand } from './words.js';
+import { heard, meaning } from '/lib/kit/plainly.js';
+import { asked, ASKS } from './asks.js';
+import { readied } from './wishes.js';
+import { Unsure, understand } from './words.js';
+
+/** The words a spelling is mended by, with the names in the book. */
+const KNOWN = ['bought paid spent received earned sold invoice bill budget month transfer moved withdrew deposited customer category yesterday paint groceries lunch petrol electricity rent phone stamps wood nails travel cash card bank'];
 
 const fail = (s) => { throw new LedgerError(s); };
 const now = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -95,6 +100,30 @@ export class Desk {
 
     /** Does what a sentence says (words.js): { said, number }. */
     say(sentence) { const does = understand(sentence, this.book, this.today); let out = null; this.change((b) => { out = does(b); return out.said; }); return out; }
+    /**
+     * Does or answers what somebody says in words of their own (wishes.js): { said, number }, or { say, go } for a question. `took`
+     * is what was taken for granted. Throws Unsure where it has to be asked.
+     */
+    hear(sentence) {
+        const known = () => [...KNOWN, ...ASKS, ...this.book.accounts.map((a) => a.name.split(':').pop()), ...this.book.items.filter((i) => i.kind === 'party').map((i) => i.name), ...this.book.documents.map((d) => d.party)];
+        // What is only to be asked back is understood: its spelling is left alone.
+        const { got, took } = heard(sentence, (text) => {
+            try {
+                const found = this.ask(this.topic && /\b(?:paid|due|late|open)\b/i.test(text) ? meaning(text, this.topic) : text);
+                if (found) return found;
+                if (/^redo$/i.test(text)) { const s = this.redo(); return { said: s ? `Done again: ${s}` : 'There is nothing to do again.', step: true }; }
+                const last = this.last && this.last.at === this.at && this.last.of === this.states.length ? this.last : null, r = readied(text, this.book, this.today, { topic: this.topic, last: last && last.text });
+                if (r.undo) { const s = this.at > 0 && this.undo(); return { said: s ? `Undone: ${s}` : 'There is nothing to undo.', step: true }; }
+                if (r.again) { this.undo(); try { return { ...this.told(r.again), step: false }; } catch (e) { this.redo(); throw e; } }
+                const done = this.told(r.text);
+                return r.took ? { ...done, said: `${done.said} ${r.took}` } : done;
+            } catch (e) { if (e instanceof Unsure) return { unsure: e }; throw e; }
+        }, { known });
+        if (got.unsure) throw got.unsure;
+        return { ...got, took };
+    }
+    /** What a sentence of words.js does, kept for "no, it was 54". */
+    told(text) { const out = this.say(text); if (out.number) this.topic = out.number; this.last = { text, at: this.at, of: this.states.length }; return out; }
     /** The answer to a question (asks.js): { say, go }, or null where nothing is asked. */
     ask(sentence) { return asked(sentence, this.book, this.today); }
     /** The item that begins on a line of the text. */

@@ -21,7 +21,10 @@ book's menu, with the currency, stand at the head of an invoice.
   `credit 2026-014`, `spent 45.20 at Hammer House on tools`, `received 50 from Aunt Mary for fees`,
   `party ..., address ...`, `fuel goes to Expenses:Van`, `account ...`, `budget 200 a month for rent`,
   `Cash holds 232.50 on 30 June`, `close to 2026-03-31`. What an account holds before the
-  book has anything on it is what it begins with. What fits none (`words.js`) is refused with examples.
+  book has anything on it is what it begins with. What fits none (`words.js`) is refused.
+  What one says without knowing how books are kept is put into these forms first (`wishes.js`): `bought paint for 45`,
+  `paid rent 800 yesterday`, `invoice Anna 300`, `Anna paid`, `I have 1000 in the bank`, `withdrew 100`, `I owe Carl 60 for wood`,
+  and of the last one `no, it was 54`. What can be meant in two ways is asked, with a button for each.
 - **Questions** go in the same field: `who owes me money?`, `how much did I spend on tools last month?`, `what is in the
   bank?`, `is 2026-014 paid?`, `how am I doing?`. The answer comes up under it (`asks.js`), with *Show* to where it stands.
 - **Invoices and bills** shows how each stands, an invoice as it is printed, and saves it as PDF or UBL.
