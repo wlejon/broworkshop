@@ -9,9 +9,11 @@
   <header id="bar">
     <div class="side">
       <button id="new" title="New score (Ctrl+N)">New</button>
-      <button id="open"title="Open (Ctrl+O)">Open</button>
+      <button id="open" title="Open (Ctrl+O)">Open</button>
       <button id="save" title="Save (Ctrl+S)">Save</button>
       <button id="print" title="Print to PDF (Ctrl+P)">Print</button>
+      <button id="undo" class="line" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg viewBox="0 0 20 20"><path d="M7 3 3 7l4 4M3 7h8a5 5 0 0 1 0 10H7"/></svg></button>
+      <button id="redo" class="line" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg viewBox="0 0 20 20"><path d="m13 3 4 4-4 4M17 7H9a5 5 0 0 0 0 10h4"/></svg></button>
       <span id="name"></span>
     </div>
     <div id="transport">
@@ -27,6 +29,7 @@
       <button id="keys" title="What the keys do (F1)">?</button>
     </div>
   </header>
+  <div id="tools" role="toolbar" aria-label="What can be done with what is chosen"></div>
   <div id="work">
     <aside id="parts" aria-label="Parts"></aside>
     <main id="desk" tabindex="0" aria-label="The score"><div id="paper"></div></main>

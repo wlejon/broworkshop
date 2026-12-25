@@ -49,11 +49,32 @@ const KNOWN = {
     'yahoo.com': ['imap.mail.yahoo.com', 'smtp.mail.yahoo.com'],
 };
 
+// Who takes the mail of a domain of one's own, by the servers it names for it.
+const TAKES = [[/\.google(mail)?\.com$/, 'gmail.com'], [/\.messagingengine\.com$/, 'fastmail.com'], [/\.icloud\.com$/, 'icloud.com'], [/\.yahoodns\.net$/, 'yahoo.com']];
+
+const domainOf = (address) => address.slice(address.lastIndexOf('@') + 1).trim().toLowerCase();
+const known = (domain) => { const [imap, smtp, dav = ''] = KNOWN[domain]; return { imap, smtp, dav }; };
+
 /** The likely servers of an address: { imap, smtp, dav }. */
 export function guess(address) {
-    const domain = address.slice(address.lastIndexOf('@') + 1).trim().toLowerCase();
-    const [imap, smtp, dav = ''] = KNOWN[domain] || ['imap.' + domain, 'smtp.' + domain];
-    return { imap, smtp, dav };
+    const domain = domainOf(address);
+    return KNOWN[domain] ? known(domain) : { imap: 'imap.' + domain, smtp: 'smtp.' + domain, dav: '' };
+}
+
+/** The servers its domain names (RFC 6186, RFC 6764), or those of who takes its mail; what neither says is guessed. */
+export async function look(address) {
+    const domain = domainOf(address), likely = guess(address);
+    if (KNOWN[domain]) return likely;
+    const dns = require('dns').promises, none = () => [];
+    // A target of "." says that there is no such service.
+    const named = async (service) => (await dns.resolveSrv(`${service}._tcp.${domain}`).catch(none)).filter((r) => r.name && r.name !== '.').sort((a, b) => a.priority - b.priority)[0];
+    const [mx, imap, smtps, smtp, dav] = await Promise.all([dns.resolveMx(domain).catch(none), named('_imaps'), named('_submissions'), named('_submission'), named('_caldavs')]);
+    const taker = mx.length ? TAKES.find(([name]) => name.test(mx.slice().sort((a, b) => a.priority - b.priority)[0].exchange.toLowerCase())) : null;
+    const base = taker ? known(taker[1]) : likely, out = smtps || smtp;
+    return {
+        imap: imap ? `${imap.name}:${imap.port}` : base.imap, smtp: out ? `${out.name}:${out.port}` : base.smtp,
+        dav: dav ? `https://${dav.name}${dav.port === 443 ? '' : ':' + dav.port}` : base.dav,
+    };
 }
 
 /**

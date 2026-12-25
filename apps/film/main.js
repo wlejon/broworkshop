@@ -8,14 +8,14 @@ import { prefStore } from '/lib/kit/prefs.js';
 import {
     Mixer, Player, Pool, Stage, addCaptions, addMedia, addTrack, endOf, filmLength, findClip, fromText, mapPaths, newFilm, parseCaptions, place, probeMedia, rateOf, renderFilm, soundKey, timecode, toFrames, toText,
 } from '/lib/film/index.js';
-import { actions, keyOf } from './actions.js';
+import { actions, joinWith, keyOf, keyText } from './actions.js';
 import { Inspector } from './inspector.js';
 import { menu } from './palette.js';
 import { Timeline } from './timeline.js';
 import { Viewer } from './viewer.js';
 
 const path = require('path'), fs = require('fs');
-const el = ids('viewer', 'picture', 'handles', 'welcome', 'open-media', 'open-film', 'transport', 'tr-start', 'tr-play', 'tr-time', 'tr-length', 'tr-level', 'tr-note', 'tr-check', 'tr-render', 'tr-more', 'tr-bar', 'grip', 'timeline', 'lanes');
+const el = ids('file', 'title', 'undo', 'redo', 'viewer', 'picture', 'handles', 'inspector', 'welcome', 'open-media', 'open-film', 'transport', 'tr-start', 'tr-play', 'tr-time', 'tr-length', 'tr-level', 'tr-note', 'tr-show', 'tr-check', 'tr-render', 'tr-join', 'tr-more', 'tr-snap', 'tr-bar', 'grip', 'timeline', 'lanes');
 const FILES = 'Media|webm;mp4;mov;mkv;png;jpg;jpeg;webp;avif;wav;flac;mp3;ogg;opus;m4a;html;srt;vtt';
 
 // What a file says is 29.97 a second is 30000/1001 of them.
@@ -26,7 +26,7 @@ function rateFor(fps) {
 
 class App {
     constructor() {
-        this.prefs = prefStore('film.v1', { snap: true, inspector: true, height: 300, draft: null, file: '', recent: [] });
+        this.prefs = prefStore('film.v1', { snap: true, inspector: true, height: 300, draft: null, unsaved: false, file: '' });
         this.film = newFilm();
         this.file = '';
         this.past = [];
@@ -46,7 +46,7 @@ class App {
     async start() {
         this.timeline = new Timeline(this, el.timeline, el.lanes);
         this.viewer = new Viewer(this, el.viewer, el.picture, el.handles);
-        this.inspector = new Inspector(this, document.body);
+        this.inspector = new Inspector(this, el.inspector);
         el.timeline.style.height = this.prefs.data.height + 'px';
         this.player.onChange(() => this.moved());
         this.listen();
@@ -54,7 +54,9 @@ class App {
         const draft = this.prefs.data.draft, given = (bro.app.argv || []).find((a) => /\.film$/i.test(a));
         if (given) await this.openFile(path.resolve(bro.app.cwd || '.', given));
         else if (draft) {
-            try { await this.load(fromText(draft), this.prefs.data.file); } catch (e) { this.note(e.message, true); }
+            // (Read before load(), which keeps the draft anew.)
+            const { file, unsaved } = this.prefs.data;
+            try { await this.load(fromText(draft), file); if (unsaved) { this.saved = null; this.named(); } } catch (e) { this.note(e.message, true); }
         }
         if (!this.film.tracks.length) await this.load(this.empty(), '');
         this.layout();
@@ -75,6 +77,11 @@ class App {
         el.trCheck.onclick = () => (this.findings && this.checked === this.film ? this.showFindings(this.findings) : this.run('check'));
         el.trRender.onclick = () => (this.busy ? this.stopWork() : this.run('render'));
         el.trMore.onclick = () => this.run('palette');
+        el.undo.onclick = () => this.undo();
+        el.redo.onclick = () => this.redo();
+        el.file.onclick = () => this.menuUnder(el.file, ['new', 'open', null, 'save', 'saveAs', 'render', null, 'import', 'sheet', 'captions', null, 'palette']);
+        el.trJoin.onclick = () => { const r = el.trJoin.getBoundingClientRect(); menu(r.left, r.top, joinWith(this), true); };
+        for (const b of el.transport.querySelectorAll('[data-do]')) b.onclick = () => this.run(b.dataset.do);
         el.grip.addEventListener('mousedown', (e) => {
             const from = el.timeline.offsetHeight, y = e.clientY;
             e.preventDefault();
@@ -113,7 +120,11 @@ class App {
     note(text, bad = false) {
         el.trNote.textContent = text;
         el.trNote.classList.toggle('bad', bad);
+        el.trShow.hidden = true;
     }
+
+    /** Whether the film on the table may go: it is saved, or not wanted. */
+    mayGo() { return this.saved === this.film || !Object.keys(this.film.media).length && !filmLength(this.film) || confirm(`Leave “${this.film.title}” without saving it?`); }
 
     // ── The film ────────────────────────────────────────────────────────────
 
@@ -162,14 +173,21 @@ class App {
         el.welcome.hidden = !!Object.keys(film.media).length || filmLength(film) > 0;
         el.trLength.textContent = timecode(film, filmLength(film));
         const same = this.checked === film;
+        const wrong = same ? this.findings.filter((f) => f.severity !== 'note').length : 0;
+        el.trCheck.textContent = !same ? 'Check' : wrong ? `${wrong} to look at` : '✓ Checked';
         el.trCheck.classList.toggle('bad', same && this.findings.some((f) => f.severity !== 'note'));
         el.trCheck.classList.toggle('good', same && !this.findings.some((f) => f.severity !== 'note'));
-        document.title = `${film.title}${this.file && this.saved !== film ? ' •' : ''} – Film`;
+        this.named();
         this.redraw();
         this.told(this.pool.ready(film).then((wrong) => { if (this.film !== film) return; if (wrong.length) this.note(`${path.basename((film.media[wrong[0].media] || {}).path || wrong[0].media)}: ${wrong[0].message}`, true); this.player.draw(); }));
         clearTimeout(this.keeping);
-        this.keeping = setTimeout(() => this.prefs.set({ draft: toText(film), file: this.file }), 600);
+        this.keeping = setTimeout(() => this.prefs.set({ draft: toText(film), unsaved: this.saved !== film, file: this.file }), 600);
         this.remix();
+    }
+
+    named() {
+        el.title.textContent = this.film.title;
+        document.title = `${this.saved !== this.film ? '• ' : ''}${this.film.title} – Film`;
     }
 
     // The sound is worked out again, by a worker, when something that is heard has changed. Until
@@ -228,6 +246,15 @@ class App {
         if (now > -45) ctx.fillRect(0, 2, x(now), 4);
         ctx.fillStyle = '#e4e7ee';
         if (typeof want === 'number') ctx.fillRect(x(want), 0, 1, 8);
+        el.trPlay.title = player.playing ? 'Pause (Space)' : 'Play (Space)';
+        el.trPlay.setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
+        el.undo.disabled = !this.past.length;
+        el.redo.disabled = !this.future.length;
+        el.trSnap.classList.toggle('on', this.prefs.data.snap);
+        const none = !filmLength(film);
+        for (const b of el.transport.querySelectorAll('[data-do=split], #tr-join')) b.disabled = none;
+        el.transport.querySelector('[data-do=extract]').disabled = !this.selection.size;
+        el.trRender.disabled = el.trCheck.disabled = none && !this.busy;
         if (player.playing) this.timeline.reveal(player.frame); else this.inspector.show();
         this.timeline.draw();
         this.viewer.draw();
@@ -261,6 +288,7 @@ class App {
     newFilm() { return this.load(this.empty(), ''); }
 
     async openDialog() {
+        if (!this.mayGo()) return;
         const [file] = [].concat(await showOpenFileDialogAsync('Film|film', false) || []);
         if (file) await this.openFile(file);
     }
@@ -301,7 +329,7 @@ class App {
         let { film } = this, at = spot ? spot.at : null;
         const ids = [], lost = [], first = !Object.keys(film.media).length;
         for (const file of files) {
-            if (/\.film$/i.test(file)) { await this.openFile(file); return; }
+            if (/\.film$/i.test(file)) { if (this.mayGo()) await this.openFile(file); return; }
             if (/\.(srt|vtt)$/i.test(file)) { [film] = addCaptions(film, parseCaptions(fs.readFileSync(file, 'utf8'))); continue; }
             let media = null;
             try { media = probeMedia(file); } catch (e) { console.error(e); }
@@ -319,19 +347,24 @@ class App {
             ids.push(id);
         }
         const whole = !filmLength(this.film);
-        this.edit(film, ids);
+        // One is chosen, to be gone on with; of several none, or the next cut would be only theirs.
+        this.edit(film, ids.length === 1 ? ids : []);
         if (whole) this.timeline.fit();
         this.note(lost.length ? `${lost.join(', ')} cannot be read` : '', true);
     }
 
     async render(file = null) {
-        if (!file) file = await showSaveFileDialogAsync('Video|webm;mp4;mov;gif', `${this.film.title}.webm`);
+        if (!file) file = await showSaveFileDialogAsync('Video|mp4;webm;mov;gif', `${this.film.title}.mp4`);
         if (!file) return null;
         const { film } = this, began = Date.now();
         this.player.pause();
-        const r = await this.work('Rendering', async (o) => renderFilm(film, file, { pool: this.pool, mix: await this.sound(), ...o }));
+        const r = await this.work('Exporting', async (o) => renderFilm(film, file, { pool: this.pool, mix: await this.sound(), ...o }));
         this.player.draw();
-        if (r) this.note(`${path.basename(file)} is done, in ${toFrames({ fps: 1 }, (Date.now() - began) / 1000)} s`);
+        if (r) {
+            this.note(`${path.basename(file)} is done, in ${toFrames({ fps: 1 }, (Date.now() - began) / 1000)} s`);
+            el.trShow.hidden = false;
+            el.trShow.onclick = () => bro.app.revealPath(file);
+        }
         return r;
     }
 
@@ -347,7 +380,7 @@ class App {
         el.trRender.textContent = 'Stop';
         this.note(what + '…');
         try {
-            const r = await job({ signal, onProgress: (u) => { bar.style.width = (u * 100).toFixed(1) + '%'; } });
+            const r = await job({ signal, onProgress: (u) => { bar.style.width = (u * 100).toFixed(1) + '%'; this.note(`${what}… ${Math.floor(u * 100)}%`); } });
             this.note('');
             return r;
         } catch (e) {
@@ -358,7 +391,7 @@ class App {
             this.busy = null;
             el.trBar.hidden = true;
             bar.style.width = '0';
-            el.trRender.textContent = 'Render';
+            el.trRender.textContent = 'Export';
         }
     }
 
@@ -379,12 +412,15 @@ class App {
 
     // ── Waveforms and thumbnails ────────────────────────────────────────────
 
-    /** The 'wave' or the 'strip' of a media; null until the worker has it. */
+    /** Whether the worker is still at a look that was asked for. */
+    waits(media, kind) { return !!media && this.looks.get(kind + '|' + media.path) === undefined; }
+
+    /** The 'wave' or the 'strip' of a media; nothing until the worker has it, or when it has none. */
     look(media, kind) {
         if (!media || !media.path) return null;
         const key = kind + '|' + media.path;
         if (this.looks.has(key)) return this.looks.get(key);
-        this.looks.set(key, null);
+        this.looks.set(key, undefined);
         if (!this.worker) {
             this.worker = new Worker(new URL('./look_worker.js', import.meta.url), { type: 'module' });
             this.worker.onmessage = ({ data }) => {
@@ -403,8 +439,10 @@ class App {
     }
 
     menu(x, y, list) {
-        menu(x, y, list.map((id) => { if (!id) return null; const a = actions.find((q) => q.id === id); return [a.title, () => this.run(id), '']; }));
+        menu(x, y, list.map((id) => { if (!id) return null; const a = actions.find((q) => q.id === id); return [a.title, () => this.run(id), keyText(a.key)]; }));
     }
+
+    menuUnder(button, list) { const r = button.getBoundingClientRect(); this.menu(r.left, r.bottom + 4, list); }
 }
 
 export const app = new App();

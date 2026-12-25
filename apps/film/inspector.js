@@ -1,13 +1,14 @@
-// inspector.js — what a clip is like, in a small panel by the clip itself.
+// inspector.js — what is chosen is like, beside the picture: a clip, a track, or else the film.
 //
 // Drag a name sideways to change its number, or type one; twice on the name puts it back.
 // The diamond puts a key where the playhead is, or takes it away.
 
 import { asButton, clear, h, trackDrag } from '/lib/kit/dom.js';
-import { DEFAULTS, EASES, MOVES, TEXT_STYLE, TRANSITIONS, cropClip, evaluate, findClip, getAt, hasSound, isKeyed, isTimed, joinedTo, key, kindOf, parseCube, rateOf, retime, setAt, setClip, setEnter, setLeave, setTrack, valueAt } from '/lib/film/index.js';
+import { DEFAULTS, EASES, MOVES, TEXT_STYLE, TRANSITIONS, cropClip, evaluate, filmLength, findClip, getAt, hasSound, isKeyed, isTimed, joinedTo, key, kindOf, nameOf, parseCube, rateOf, retime, setAt, setClip, setEnter, setLeave, setTrack, valueAt } from '/lib/film/index.js';
 import { curvePad, wheel } from './pads.js';
 
 const CURVES = [['all', 'All', '#e4e7ee'], ['r', 'Red', '#ff7b7b'], ['g', 'Green', '#7fd98a'], ['b', 'Blue', '#7fb2ff']], SIDES = ['left', 'top', 'right', 'bottom'];
+const SIZES = [[1920, 1080, 'Wide'], [1280, 720, 'Wide'], [3840, 2160, '4K'], [1080, 1920, 'Tall'], [1080, 1080, 'Square']], LOUD = [[-14, 'For the web'], [-16, 'For podcasts'], [-23, 'For broadcast'], [null, 'As it is']];
 
 // [name, path, what it is with nothing said, a pixel of dragging, shown times, digits, least, most]
 const PLACE = [['Across', 'x', 0, 0.001, 100, 1], ['Down', 'y', 0, 0.001, 100, 1], ['Scale', 'scale', 1, 0.005, 100, 1, 0.01], ['Turn', 'rotate', 0, 0.5, 1, 1], ['Opacity', 'opacity', 1, 0.005, 100, 0, 0, 1], ['Blur', 'blur', 0, 0.0005, 100, 2, 0]];
@@ -16,35 +17,65 @@ const SOUND = [['Gain, dB', 'gain', 0, 0.1, 1, 1, -96, 24], ['Left to right', 'p
 const LETTERS = [['Size', 'style.size', TEXT_STYLE.size, 0.0005, 100, 1, 0.005], ['Weight', 'style.weight', TEXT_STYLE.weight, 5, 1, 0, 100, 900], ['Spacing', 'style.tracking', 0, 0.002, 100, 0], ['Width', 'style.width', TEXT_STYLE.width, 0.002, 100, 0, 0.05]];
 
 export class Inspector {
-    constructor(app, host) {
+    constructor(app, el) {
         this.app = app;
-        this.el = h('div#inspector', { hidden: true });
+        this.el = el;
         this.tab = 'Place';
         this.curve = 'all';
         this.shown = '';
-        host.append(this.el);
-        this.el.addEventListener('mousedown', (e) => e.stopPropagation());
+        this.trackId = null;
     }
 
-    /** Show it for the one chosen clip, by it; or not at all. */
+    /** What is chosen: one clip, several, a track, or nothing, which is the film itself. */
     show() {
-        if (this.trackId) return;
-        const { app, el } = this, id = app.selection.size === 1 ? [...app.selection][0] : null, box = id && app.prefs.data.inspector ? app.timeline.boxOf(id) : null;
-        if (!box || app.timeline.dragging) { el.hidden = true; this.shown = ''; return; }
-        const { track, clip } = findClip(app.film, id);
-        this.id = id;
-        el.hidden = false;
+        const { app, el } = this, { film, selection } = app, away = !app.prefs.data.inspector;
+        if (el.hidden !== away) { el.hidden = away; app.viewer.layout(); app.player.draw(); }
+        if (away) return;
+        if (selection.size || !film.tracks.some((t) => t.id === this.trackId)) this.trackId = null;
+        const id = selection.size === 1 ? [...selection][0] : null, key = id ? id + this.tab : this.trackId ? 'track ' + this.trackId : selection.size ? 'several' : 'film', same = this.shown === key;
         // While a field here is what changes it, that field stays as it is.
-        if (!(this.holding || el.contains(document.activeElement)) || this.shown !== id + this.tab) this.fill(track, clip);
-        this.shown = id + this.tab;
-        this.stand(box);
+        if (same && (this.holding || app.timeline.dragging || el.contains(document.activeElement))) return;
+        this.shown = key;
+        if (id) {
+            const { track, clip } = findClip(film, id);
+            this.id = id;
+            this.fill(track, clip);
+            return;
+        }
+        // (These say nothing of the frame that is seen.)
+        if (same && this.of === film && !selection.size) return;
+        this.of = film;
+        clear(el).append(...(this.trackId ? this.trackRows(film.tracks.find((t) => t.id === this.trackId)) : selection.size ? [h('h2', null, `${selection.size} clips`)] : this.filmRows(film)));
     }
 
-    // Over the timeline, by the clip, and never off the window.
-    stand(box) {
-        const { el } = this, x = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, box.left)), top = this.app.timeline.canvas.getBoundingClientRect().top;
-        el.style.left = x + 'px';
-        el.style.top = Math.max(8, top - el.offsetHeight - 44) + 'px';
+    /** The film's own: its size, its frames in a second, and how loud it is. */
+    filmRows(film) {
+        const sizes = [...SIZES], now = `${film.width} × ${film.height}`, rates = [24, 25, 30, 50, 60], rate = rateOf(film), target = (film.loudness || {}).target ?? null, loud = LOUD.find(([l]) => l === target);
+        if (!sizes.some(([w, t]) => w === film.width && t === film.height)) sizes.unshift([film.width, film.height, '']);
+        if (!rates.some((r) => r === film.fps)) rates.unshift(rate);
+        const field = (name, list, value, change) => {
+            const s = h('select', { 'aria-label': name }, list.map((v) => h('option', { value: v }, v)));
+            s.value = value;
+            s.addEventListener('change', () => { this.app.edit({ ...this.app.film, ...change(list.indexOf(s.value)) }); this.app.layout(); });
+            return h('div.field.broad', null, h('label', null, name), s);
+        };
+        // The frames in a second are what every length is counted in: they are chosen before there is any.
+        const begun = filmLength(film) > 0, shape = ([w, t, what]) => (what ? `${what}  ${w} × ${t}` : `${w} × ${t}`);
+        return [
+            h('h2', null, 'Film'),
+            field('Size', sizes.map(shape), shape(sizes.find(([w, t]) => `${w} × ${t}` === now)), (i) => ({ width: sizes[i][0], height: sizes[i][1] })),
+            begun ? h('div.field', null, h('label', null, 'Frames a second'), h('span', null, String(+rate.toFixed(2)))) : field('Frames a second', rates.map((r) => String(+r.toFixed(2))), String(+rate.toFixed(2)), (i) => ({ fps: rates[i] })),
+            field('Loudness', [...LOUD.map(([, name]) => name), ...(loud ? [] : [`${target} LUFS`])], loud ? loud[1] : `${target} LUFS`, (i) => ({ loudness: { ...this.app.film.loudness, target: LOUD[i] ? LOUD[i][0] : target } })),
+        ];
+    }
+
+    /** Its text ready to be typed over. */
+    write() {
+        this.tab = 'Text';
+        this.shown = '';
+        this.show();
+        const a = this.el.querySelector('textarea');
+        if (a) { a.focus(); a.select(); }
     }
 
     get clip() { return findClip(this.app.film, this.id).clip; }
@@ -58,9 +89,9 @@ export class Inspector {
         if (track.kind === 'picture' && kind !== 'text' && kind !== 'colour') tabs.Colour = () => this.grade(clip);
         if (isTimed(film, clip)) tabs.Time = () => this.time(clip);
         if (hasSound(film, track, clip)) tabs.Sound = () => [...SOUND.map((f) => this.number(clip, ...f)), this.frames('Fade in', clip.fadeIn, (n) => (f) => setClip(f, this.id, { fadeIn: n || undefined })), this.frames('Fade out', clip.fadeOut, (n) => (f) => setClip(f, this.id, { fadeOut: n || undefined }))];
-        if (track.kind === 'picture') tabs.Join = () => this.joins(track, clip);
+        if (track.kind === 'picture') tabs.Ends = () => this.joins(track, clip);
         const names = Object.keys(tabs), tab = names.includes(this.tab) ? this.tab : names[0];
-        clear(this.el).append(h('nav', null, names.map((n) => h(n === tab ? 'button.on' : 'button', { onclick: () => { this.tab = n; this.shown = ''; this.show(); } }, n))), ...tabs[tab]().filter(Boolean));
+        clear(this.el).append(h('h2', null, nameOf(film, clip)), h('nav', null, names.map((n) => h(n === tab ? 'button.on' : 'button', { onclick: () => { this.tab = n; this.shown = ''; this.show(); } }, n))), ...tabs[tab]().filter(Boolean));
     }
 
     /** Change the film by `fn(film)`: while dragging, over and over from where it began. */
@@ -110,7 +141,7 @@ export class Inspector {
     refresh() { this.shown = ''; if (document.activeElement && this.el.contains(document.activeElement)) document.activeElement.blur(); this.show(); }
 
     pickField(name, list, value, done) {
-        const s = h('select', { 'aria-label': name }, list.map((v) => h('option', { value: v }, v)));
+        const s = h('select', { 'aria-label': name }, list.map((v) => h('option', { value: v }, says(v))));
         s.value = value;
         s.addEventListener('change', () => done(s.value));
         return h('div.field', null, h('label', null, name), s);
@@ -147,12 +178,12 @@ export class Inspector {
         const s = { ...TEXT_STYLE, ...clip.style }, font = h('input.wide', { value: s.font, 'aria-label': 'Font' }), a = clip.animate || {};
         this.typed(font, (v) => this.change((f) => setClip(f, this.id, { style: { ...this.clip.style, font: v || undefined } })));
         const style = (change) => ({ style: { ...this.clip.style, ...change } });
-        const moves = (side) => this.choice(side === 'in' ? 'Comes in' : 'Goes', ['at once', ...Object.keys(MOVES)], a[side] ? a[side].kind : 'at once', (v) => ({ animate: { ...this.clip.animate, [side]: v === 'at once' ? undefined : { ...(a[side] || {}), kind: v } } }));
+        const moves = (side) => this.choice(side === 'in' ? 'Appears' : 'Leaves', ['at once', ...Object.keys(MOVES)], a[side] ? a[side].kind : 'at once', (v) => ({ animate: { ...this.clip.animate, [side]: v === 'at once' ? undefined : { ...(a[side] || {}), kind: v } } }));
         return [
             this.area(clip), h('div.field', null, h('label', null, 'Font'), font), ...LETTERS.map((f) => this.number(clip, ...f)),
-            this.colour('Colour', /^#[0-9a-f]{6}$/i.test(s.colour) ? s.colour : '#ffffff', (v) => style({ colour: v })), this.choice('Lines', ['left', 'center', 'right'], s.align, (v) => style({ align: v })),
+            this.colour('Colour', /^#[0-9a-f]{6}$/i.test(s.colour) ? s.colour : '#ffffff', (v) => style({ colour: v })), this.choice('Align', ['left', 'center', 'right'], s.align, (v) => style({ align: v })),
             moves('in'), moves('out'),
-            this.choice('Moves by', ['line', 'word', 'letter'], (a.in || a.out || {}).by || 'line', (v) => ({ animate: Object.fromEntries(['in', 'out'].filter((k) => a[k]).map((k) => [k, { ...a[k], by: v }])) })),
+            this.choice('Moving by', ['line', 'word', 'letter'], (a.in || a.out || {}).by || 'line', (v) => ({ animate: Object.fromEntries(['in', 'out'].filter((k) => a[k]).map((k) => [k, { ...a[k], by: v }])) })),
         ];
     }
 
@@ -230,20 +261,24 @@ export class Inspector {
             out.push(this.pickField(name, kinds, at ? at.kind : 'cut', (v) => { this.change((f) => edit(f, v === 'cut' ? null : { ...(at || { len: half }), kind: v })); this.refresh(); }));
             if (at) out.push(this.frames('Lasts', at.len, (len) => (f) => edit(f, { ...at, len })));
         };
-        side(joinedTo(track.clips, i) ? 'From the clip before' : 'Comes from nothing', clip.enter, (f, v) => setEnter(f, this.id, v));
-        if (!n || clip.at + clip.len !== n.at) side('Goes to nothing', clip.leave, (f, v) => setLeave(f, this.id, v));
+        side(joinedTo(track.clips, i) ? 'From the last clip' : 'Start', clip.enter, (f, v) => setEnter(f, this.id, v));
+        if (!n || clip.at + clip.len !== n.at) side('End', clip.leave, (f, v) => setLeave(f, this.id, v));
         return out;
     }
 
     // ── A track ─────────────────────────────────────────────────────────────
 
     /** The same panel for a track: its name, its level, and what it gives way to. */
-    track(id, x, y) {
-        const { app, el } = this, track = app.film.tracks.find((t) => t.id === id), set = (change) => this.change((f) => setTrack(f, id, change)), name = h('input.wide', { value: track.name || '', 'aria-label': 'Name' });
-        app.select([]);
+    track(id) {
+        this.app.select([]);
         this.trackId = id;
+        this.show();
+    }
+
+    trackRows(track) {
+        const { app } = this, { id } = track, set = (change) => this.change((f) => setTrack(f, id, change)), name = h('input.wide', { value: track.name || '', placeholder: trackName(app.film, track), 'aria-label': 'Name' });
         this.typed(name, (v) => set({ name: v || undefined }));
-        const rows = [h('div.field', null, h('label', null, 'Name'), name)];
+        const rows = [h('h2', null, trackName(app.film, track)), h('div.field', null, h('label', null, 'Name'), name)];
         if (track.kind === 'sound') {
             const gain = h('input', { value: track.gain || 0, 'aria-label': 'Level' }), others = app.film.tracks.filter((t) => t !== track && t.kind !== 'captions' && t.clips.some((c) => hasSound(app.film, t, c)));
             this.typed(gain, (v) => { if (Number.isFinite(Number(v))) set({ gain: Number(v) || undefined }); });
@@ -255,15 +290,20 @@ export class Inspector {
                     const duck = app.film.tracks.find((t) => t.id === id).duck, under = ((duck && duck.under) || []).filter((q) => q !== o.id).concat(box.checked ? [o.id] : []);
                     set({ duck: under.length ? { by: 12, ...duck, under } : undefined });
                 });
-                rows.push(h('div.field', null, h('label', null, `Quieter under ${o.name || (o.kind === 'sound' ? 'A' : 'V') + (app.film.tracks.filter((t) => t.kind === o.kind).indexOf(o) + 1)}`), box));
+                rows.push(h('div.field', null, h('label', null, `Quieter under ${trackName(app.film, o)}`), box));
             }
         }
-        const away = (e) => { if (el.contains(e.target)) return; document.removeEventListener('mousedown', away, true); if (document.activeElement && el.contains(document.activeElement)) document.activeElement.blur(); this.trackId = null; el.hidden = true; };
-        clear(el).append(...rows);
-        el.hidden = false;
-        this.shown = '';
-        el.style.left = x + 'px';
-        el.style.top = Math.max(8, Math.min(innerHeight - el.offsetHeight - 8, y - el.offsetHeight / 2)) + 'px';
-        document.addEventListener('mousedown', away, true);
+        return rows;
     }
+}
+
+const WORDS = { dip: 'Through black', cut: 'Straight cut', contain: 'Fit inside', cover: 'Fill the frame', fill: 'Stretch', none: 'Own size', center: 'Centre' };
+/** A choice as a person reads it: 'soft-light' is Soft light. */
+export const says = (v) => WORDS[v] || v[0].toUpperCase() + v.slice(1).replace(/-/g, ' ').replace(/[A-Z]/g, (m) => ' ' + m.toLowerCase());
+
+const TRACKS = { picture: 'Video', sound: 'Sound', captions: 'Captions' };
+/** What a track is called: its own name, or its kind and which of them it is. */
+export function trackName(film, track) {
+    const same = film.tracks.filter((t) => t.kind === track.kind);
+    return track.name || TRACKS[track.kind] + (track.kind === 'captions' && same.length === 1 ? '' : ` ${same.indexOf(track) + 1}`);
 }

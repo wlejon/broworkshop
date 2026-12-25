@@ -20,7 +20,7 @@ import { checkAll, keysAmong } from './checks.js';
 import { effectOf } from './effect.js';
 import { exportTable } from './provenance.js';
 import { append, instrument, scan } from './scan.js';
-import { baseName, expand, openSource, stamp, unpackTable } from './sources.js';
+import { baseName, expand, openSource, stamp, unpackTable } from '/lib/frame/open.js';
 
 const { Query, Table, call, col, frame, literal, when } = stats, isFrame = (x) => x instanceof Table || x instanceof Query;
 /** From here on work is taken off the page when there is someone to wait for it. */
@@ -62,7 +62,7 @@ export class Data {
 
     /**
      * Opens a file, several ('sales-*.csv', or a list) as one, or takes rows as they are.
-     * Options: `name`, `sheet`, `header`, `layer`, `file` (sources.js), and those of lib/frame's reading (`types`, `dayFirst`, ...).
+     * Options: `name`, `sheet`, `header`, `layer`, `file` (lib/frame/open.js), and those of lib/frame's reading (`types`, `dayFirst`, ...).
      */
     open(source, { name, ...options } = {}) {
         const c = this.called_(), named = typeof source === 'string' || (Array.isArray(source) && typeof source[0] === 'string'), where = { root: this.root, files: this.files };

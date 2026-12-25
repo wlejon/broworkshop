@@ -9,7 +9,7 @@ Reads PDFs and changes them, made of `bro.pdf` (bro's `docs/pdf-read-api.js`). R
   give it another colour or delete it; those that are not of the text are dragged.
 - **Forms**: fields are tinted and filled in where they are; Tab goes to the next.
 - **Black out** takes text, pictures and shapes out of the file that is saved, and not only from sight.
-- **Pages** at the side are dragged to another place (several, with Ctrl or Shift), turned and taken out. Add puts in another
+- **Pages** at the side are dragged to another place (several, with Ctrl or Shift); a right-click turns, saves or deletes them. Add puts in another
   file's pages, as does dropping it there; Save as makes a file of those that are chosen.
 - **Signatures** are named in the bar, with whether the file is still what was signed and what was changed since. A signed
   file is added to when it is saved, not written anew, so that they hold. Sign asks for a certificate (.p12, .pfx or .pem),
@@ -24,7 +24,7 @@ Everything can be undone until the file is closed.
 | Ctrl+F, Enter, Shift+Enter | find, the next, the one before |
 | Ctrl+plus, minus, 0, wheel | larger, smaller, fit the width |
 | Delete | take out the chosen pages |
-| Escape | put the tool away |
+| Escape | put the tool away; what was being written is kept |
 
 | File | What |
 |------|------|

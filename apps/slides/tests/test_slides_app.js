@@ -48,6 +48,29 @@ settle(started, 'the start');
 app.prefs.set({ master: 'Paper' });
 
 try {
+    test('a deck begins by typing: a click or a letter writes in an empty place, which says what it is for', () => {
+        const keys = (string) => { for (const c of string) { keyDown(c); textInput(c); keyUp(c); } frames(2); };
+        app.clean = true;
+        app.newDeck();
+        frames(3);
+        eq($$('#stage .hint').map((x) => x.textContent), ['Title', 'Who, where and when']);
+        eq($$('#rail .hint').length, 0, 'only where it is written');
+        keys('Our garden');
+        eq(textOf(app.slide.items[0]), 'Our garden');
+        const [x, y] = at(200, 430);
+        mouseMove(x, y);
+        mouseDown(x, y);
+        mouseUp(x, y);
+        flush();
+        keys('2027');
+        eq(textOf(app.slide.items[1]), '2027');
+        const title = stage.rectOf(boundsOf(stage.placedOf('title'))), bar = app.context.bar.getBoundingClientRect();
+        check(!app.context.bar.hidden && bar.top >= title.bottom, 'the bar does not lie on the title');
+        stage.endEdit();
+        app.pick([]);
+        eq($$('#stage .hint').length, 0);
+    });
+
     test('slides: new, copied, moved, deleted, and back', () => {
         fresh();
         eq($$('.thumb').length, 2);

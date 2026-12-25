@@ -4,6 +4,7 @@ import {
     TRANSITIONS, addTrack, beatFrames, checkFilm, clipAt, closeGap, contactSheet, cutOut, detachSound, duplicate, edges, endOf, extract, filmLength, findBeats, findClip, findCuts,
     formatCaptions, joinedTo, kindOf, lift, move, parseTimecode, place, rateOf, retime, rippleTrim, savePicture, setClip, setEnter, setLeave, setMarkers, slip, snapCuts, split, timecode, toggleMarker,
 } from '/lib/film/index.js';
+import { says } from './inspector.js';
 import { ask, pick } from './palette.js';
 
 const frame = (app) => app.player.frame;
@@ -30,19 +31,37 @@ function trimTo(app, edge) {
     if (edge === 'head') app.seek(clip.at);
 }
 
-// The cut nearest to the playhead, on the selected clip's track or the lowest one with pictures.
+// What is chosen, where the playhead is over it; or else the pictures there, and the sound only
+// where there are none, so that music under them stays whole.
+function cutHere(app) {
+    const f = frame(app), over = app.film.tracks.filter((t) => !t.locked).flatMap((t) => t.clips.filter((c) => c.at < f && endOf(c) > f).map((c) => ({ id: c.id, picture: t.kind === 'picture' })));
+    const want = [over.filter((c) => app.selection.has(c.id)), over.filter((c) => c.picture), over].find((l) => l.length);
+    if (want) app.edit(split(app.film, f, want.map((c) => c.id))); else app.note('The white line is over no clip');
+}
+
+// The cut nearest to the playhead, on the selected clip's track or else the lowest with one.
 function nearestCut(app) {
-    const one = chosen(app)[0], track = one ? findClip(app.film, one).track : app.film.tracks.find((t) => t.kind === 'picture' && t.clips.length);
-    if (!track) return null;
-    let best = null;
-    track.clips.forEach((c, i) => { if (joinedTo(track.clips, i) && (!best || Math.abs(c.at - frame(app)) < Math.abs(best.at - frame(app)))) best = c; });
-    return best;
+    const one = chosen(app)[0], own = one && findClip(app.film, one).track, tracks = app.film.tracks.filter((t) => t.kind === 'picture');
+    for (const track of own ? [own, ...tracks] : tracks) {
+        let best = null;
+        track.clips.forEach((c, i) => { if (joinedTo(track.clips, i) && (!best || Math.abs(c.at - frame(app)) < Math.abs(best.at - frame(app)))) best = c; });
+        if (best) return best;
+    }
+    return null;
 }
 
 function dissolve(app, kind = 'dissolve') {
     const cut = nearestCut(app), len = Math.round(rateOf(app.film) / 2);
     if (!cut) { app.note('There is no cut to put it on'); return; }
     app.edit(setEnter(app.film, cut.id, cut.enter && cut.enter.kind === kind ? null : { kind, len }));
+}
+
+/** The ways the nearest cut can go, for a menu: the one it has is marked. */
+export function joinWith(app) {
+    const cut = nearestCut(app);
+    if (!cut) return [['Two clips that meet are needed', () => {}, '']];
+    const now = cut.enter ? cut.enter.kind : null, len = Math.round(rateOf(app.film) / 2);
+    return [['Straight cut', () => app.edit(setEnter(app.film, cut.id, null)), now ? '' : '✓'], null, ...Object.keys(TRANSITIONS).map((kind) => [says(kind), () => { app.edit(setEnter(app.film, cut.id, { ...(cut.enter || { len }), kind })); app.seek(cut.at); }, now === kind ? '✓' : ''])];
 }
 
 function title(app) {
@@ -52,6 +71,9 @@ function title(app) {
     if (!track || track.clips.some((c) => c.at < at + len && endOf(c) > at)) { [film, id] = addTrack(film, 'picture'); track = { id }; }
     [film, id] = place(film, track.id, { kind: 'text', text: 'Title', len, animate: { in: { kind: 'fade' }, out: { kind: 'fade' } } }, { at });
     app.edit(film, [id]);
+    // Where it has faded in, ready to be written.
+    app.seek(at + Math.round(rateOf(film) * 0.6));
+    app.inspector.write();
 }
 
 function soundClip(app) {
@@ -156,7 +178,7 @@ export const actions = [
     ['end', 'To the end', 'end', (a) => a.seek(filmLength(a.film))],
     ['goTo', 'Go to a time', 'ctrl+g', goTo],
 
-    ['split', 'Cut here', 's', (a) => a.edit(split(a.film, frame(a), a.selection.size ? chosen(a) : null))],
+    ['split', 'Split here', 's', cutHere],
     ['lift', 'Delete, leaving a gap', 'delete', (a) => a.edit(lift(a.film, chosen(a)), [])],
     ['extract', 'Delete and close up', 'shift+delete', (a) => a.edit(extract(a.film, chosen(a)), [])],
     ['trimHead', 'Trim the start to here', 'q', (a) => trimTo(a, 'head')],
@@ -193,14 +215,14 @@ export const actions = [
     ['undo', 'Undo', 'ctrl+z', (a) => a.undo()],
     ['redo', 'Redo', 'ctrl+shift+z', (a) => a.redo()],
     ['redo2', '', 'ctrl+y', (a) => a.redo()],
-    ['new', 'New film', 'ctrl+n', (a) => a.newFilm()],
-    ['open', 'Open a film', 'ctrl+o', (a) => a.openDialog()],
+    ['new', 'New film', 'ctrl+n', (a) => (a.mayGo() ? a.newFilm() : null)],
+    ['open', 'Open…','ctrl+o', (a) => a.openDialog()],
     ['save', 'Save', 'ctrl+s', (a) => a.save()],
-    ['saveAs', 'Save as', 'ctrl+shift+s', (a) => a.save(true)],
-    ['import', 'Add files', 'ctrl+i', (a) => a.importDialog()],
-    ['render', 'Render to a file', 'ctrl+e', (a) => a.render()],
-    ['sheet', 'Save a contact sheet', '', sheet],
-    ['captions', 'Save the captions', '', saveCaptions],
+    ['saveAs', 'Save as…', 'ctrl+shift+s', (a) => a.save(true)],
+    ['import', 'Add files…', 'ctrl+i', (a) => a.importDialog()],
+    ['render', 'Export the film…', 'ctrl+e', (a) => a.render()],
+    ['sheet', 'Export a sheet of its shots…', '', sheet],
+    ['captions', 'Export the captions…', '', saveCaptions],
     ['check', 'Look for mistakes', 'ctrl+shift+c', check],
 
     ['zoomIn', 'Zoom in', '=', (a) => a.timeline.zoomBy(1.4)],
@@ -208,10 +230,10 @@ export const actions = [
     ['zoomFit', 'See the whole film', '\\', (a) => a.timeline.fit()],
     ['snap', 'Snapping on or off', 'n', (a) => { a.prefs.set({ snap: !a.prefs.data.snap }); a.note(a.prefs.data.snap ? 'Snapping' : 'Not snapping'); }],
     ['inspector', 'Properties on or off', 'i', (a) => { a.prefs.set({ inspector: !a.prefs.data.inspector }); a.inspector.show(); }],
-    ['palette', '', 'ctrl+p', async (a) => { const p = await pick('Do', actions.filter((x) => x[1]).map(([id, label, key]) => ({ id, label, detail: keyText(key) }))); if (p) a.run(p.id); }],
+    ['palette', 'Every command…', 'ctrl+p', async (a) => { const p = await pick('Find a command', actions.filter((x) => x[1] && x.id !== 'palette').map(([id, label, key]) => ({ id, label, detail: keyText(key) }))); if (p) a.run(p.id); }],
 ].map(([id, name, key, run]) => { const all = [id, name, key, run]; return Object.assign(all, { id, title: name, key, run }); });
 
-const NAMES = { arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', delete: 'Del', space: 'Space', escape: 'Esc' };
+const NAMES = { arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', delete: 'Del', space: 'Space', escape: 'Esc', ctrl: /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl' };
 export const keyText = (key) => key.split('+').filter(Boolean).map((k) => NAMES[k] || k[0].toUpperCase() + k.slice(1)).join('+');
 
 /** The key pressed, as it is written above. */

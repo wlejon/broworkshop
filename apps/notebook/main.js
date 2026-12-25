@@ -29,7 +29,7 @@ class App {
         const style = h('style');
         style.textContent = CONTENT_CSS;
         document.head.append(style);
-        this.page = new Page($('#page'), { onChange: () => this.touched() });
+        this.page = new Page($('#page'), { onChange: () => this.touched(), onSteps: () => this.steps() });
         this.runners = makeRunners({ folder: () => (this.file ? path.dirname(this.file) : ''), held: () => this.held });
         this.put({ about: {}, cells: [] });
         this.wire();
@@ -38,13 +38,16 @@ class App {
 
     async start() {
         const [file] = this.given(bro.app.argv, bro.app.cwd);
-        if (file) await this.openFile(file); else await this.example('pendulum');
+        if (file) await this.openFile(file); else this.newNotebook();
     }
     given(argv, cwd) { return (argv || []).filter((a) => a && !a.startsWith('-')).map((a) => path.resolve(cwd || '.', a)); }
 
     wire() {
         $('#file').addEventListener('click', (e) => menu(e.currentTarget, this.fileMenu()));
         $('#make').addEventListener('click', (e) => menu(e.currentTarget, Object.entries(MAKES).map(([kind, [, title]]) => ({ title, key: kind === 'pdf' ? 'Ctrl+P' : '', run: () => this.make(kind) }))));
+        $('#undo').addEventListener('click', () => this.page.back());
+        $('#redo').addEventListener('click', () => this.page.forth());
+        $('#examples').append(...this.examples().map(({ title, run }) => h('button', { type: 'button', onclick: run }, title)));
         $('#run-all').addEventListener('click', () => this.runAll());
         $('#allow').addEventListener('click', () => this.allow());
         window.addEventListener('keydown', (e) => {
@@ -77,12 +80,17 @@ class App {
     typing(el) { return this.page.editing || !!(el && el.closest && el.closest('input, select, textarea, button, audio, .figure')); }
     get suggesting() { const ed = this.page.on && this.page.on.editor; return !!(ed && ((ed.completion && ed.completion.open) || (ed.finder && ed.finder.open))); }
 
+    examples() { return Object.entries(EXAMPLES).map(([name, title]) => ({ title, run: () => { if (this.mayLeave()) this.example(name); } })); }
+    steps() {
+        if (!this.page) return;
+        $('#undo').disabled = !this.page.undoable; $('#redo').disabled = !this.page.future.length;
+    }
     fileMenu() {
         const recent = this.prefs.data.recent.filter((f) => f !== this.file).slice(0, 6);
         return [
             { title: 'New', key: 'Ctrl+N', run: () => this.newNotebook() }, { title: 'Open...', key: 'Ctrl+O', run: () => this.open() },
             { title: 'Save', key: 'Ctrl+S', run: () => this.save() }, { title: 'Save as...', key: 'Ctrl+Shift+S', run: () => this.save(true) },
-            null, ...Object.entries(EXAMPLES).map(([name, title]) => ({ title, run: () => { if (this.mayLeave()) this.example(name); } })),
+            null, ...this.examples().map((e) => ({ ...e, title: `Example: ${e.title}` })),
             ...(recent.length ? [null, ...recent.map((f) => ({ title: nameOf(f), run: () => this.openFile(f) }))] : []),
         ];
     }
@@ -127,6 +135,8 @@ class App {
         const name = this.file ? nameOf(this.file) : (this.nb && titleOf(this.nb)) || 'Untitled';
         $('#file-name').textContent = name; $('#file-dot').hidden = this.clean;
         document.title = `${name} - Notebook`;
+        // An empty notebook offers what there is to look at.
+        $('#examples').hidden = !this.clean || !!this.file || this.nb.cells.some((c) => c.source.trim());
     }
     mayLeave() { this.page.finish(); return this.clean || confirm(`Leave ${this.file ? nameOf(this.file) : 'this notebook'} without saving what was changed?`); }
 

@@ -122,7 +122,7 @@ console.log(data.describe()); console.log(data.check().text);
 |---|---|
 | `session.js` | `data`: opening, steps, figures, questions, running a program, what is kept between runs |
 | `scan.js` | the program as text: its calls, what each uses, putting steps in |
-| `sources.js`, `geoparquet.js`, `worker.js` | files to tables |
+| `worker.js` | large files read off the page, by lib/frame's `open.js` |
 | `about.js` | profiles, and keys between tables |
 | `effect.js`, `checks.js`, `units.js` | what a step did, and what may be wrong |
 | `forms.js` | a step filled in instead of written |

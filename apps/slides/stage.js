@@ -111,7 +111,7 @@ export class Stage {
         if (more) return void app.pick(app.picked.includes(at.id) ? app.picked.filter((i) => i !== at.id) : [...app.picked, at.id]);
         const again = app.picked.length === 1 && app.picked[0] === at.id;
         if (!app.picked.includes(at.id)) app.pick([at.id]);
-        this.drag(x, y, again ? at : null);
+        this.drag(x, y, again || isEmpty(at) ? at : null);
     }
 
     /** A click beside all items: the layout's place for a picture asks what goes there, else a band is drawn. */
@@ -139,7 +139,7 @@ export class Stage {
         });
     }
 
-    /** Move what is picked. A click that moves nothing on an item that was picked already writes in it. */
+    /** Move what is picked. A click that moves nothing writes in `clicked`: what was picked already, or a text with nothing in it. */
     drag(x, y, clicked) {
         const { app } = this, items = app.items, all = this.around(items);
         let to = null;
@@ -334,6 +334,12 @@ export class Stage {
     write(x, y) {
         const id = this.app.insert('text', { doc: words(), look: { size: 20 }, ...(x === undefined ? {} : { x: Math.round(x), y: Math.round(y - 20) }) }, 420, 48);
         this.edit(id);
+    }
+
+    /** Writes in what is picked, which the words typed replace; with nothing picked in the first text that is empty. */
+    type() {
+        const { app } = this, item = app.picked.length ? app.item : app.slide.items.map((i) => this.placedOf(i.id)).find(isEmpty);
+        if (item?.kind === 'text' || item?.kind === 'shape') this.edit(item.id);
     }
 
     /** Change what an item says. `all` false is a click on a picked one, which only texts take. */

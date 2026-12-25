@@ -42,7 +42,7 @@ export function paint(p) {
     underpaint(p, '#8d7a66', { how: 'flat', medium: 'gouache' });
     at.sketch(p, { only: FACES.map((f) => `skin ${f.name}`), paint: { burntSienna: 0.8 }, press: 0.6, twice: false });
     for (const [i, f] of all().entries()) {
-        const { s, h } = f, skin = skinOf(f.skin), locks = tonesOf(f.locks, { dark: '#15100f', light: '#f5dcae', high: f.head.age > 70 ? 0.8 : 0.55 }), cloth = tonesOf(f.cloth, { dark: '#17181f', high: 0.5 });
+        const { s, h } = f, skin = skinOf(f.skin), locks = tonesOf(f.locks, { dark: '#15100f', light: '#f5dcae', high: f.head.age > 70 ? 0.8 : 0.55 }), cloth = tonesOf(f.cloth, { dark: '#17181f', high: 0.26 });
         const style = f.head.hair, way = s.combed(style === 'braid' ? { to: h.to(h.marks.knot) } : { from: h.to(style === 'curls' ? h.marks.crown : h.marks.parting) });
         p.use({ medium: 'gouache', brush: 'flat', layer: `ground ${f.name}` });
         grade(p, box(f.x, f.y, ...CELL), (x, y) => between(f.ground, (x - f.x) / CELL[0] * 0.85 + (y - f.y) / CELL[1] * 0.2), { size: 46, angle: 0.9, long: 2.4, stray: 0.5, broken: 0.022, seed: i + 1, name: `ground of the ${f.name}` });

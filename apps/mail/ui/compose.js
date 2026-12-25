@@ -42,6 +42,13 @@ export class Compose {
             this[id] = h('input#c-' + id, { type: 'text', value: value || '', autocomplete: 'off' });
             return h('div.field', null, h('label', { for: 'c-' + id }, label), this[id]);
         };
+        // Cc and Bcc are there when they have something, or are asked for.
+        const to = field('to', 'To', list(options.to)), copies = [field('cc', 'Cc', list(options.cc)), field('bcc', 'Bcc', list(options.bcc))];
+        if (!this.cc.value && !this.bcc.value) {
+            const more = h('button#c-copies.plain', { type: 'button', onclick: () => { more.remove(); for (const f of copies) f.hidden = false; this.cc.focus(); } }, 'Cc / Bcc');
+            for (const f of copies) f.hidden = true;
+            to.appendChild(more);
+        }
         const accounts = this.hooks.accounts();
         this.from = h('select#c-from', null, accounts.map((a) => h('option', { value: a.options.id }, addressLine([a.me]))));
         this.from.value = account.options.id;
@@ -55,8 +62,8 @@ export class Compose {
         this.sendButton = h('button#c-send.main', { type: 'button', onclick: () => this.send() }, 'Send');
         this.draftButton = h('button#c-draft', { type: 'button', onclick: () => this.keep() }, 'Save draft');
         clear(this.root).append(
-            h('div.field', null, h('label', { for: 'c-from' }, 'From'), this.from),
-            field('to', 'To', list(options.to)), field('cc', 'Cc', list(options.cc)), field('bcc', 'Bcc', list(options.bcc)),
+            ...(accounts.length > 1 ? [h('div.field', null, h('label', { for: 'c-from' }, 'From'), this.from)] : []),
+            to, ...copies,
             field('subject', 'Subject', options.subject), this.text, this.chips,
             this.laterRow(),
             h('div.row', null, this.sendButton, h('button#c-later', { type: 'button', disabled: !this.hooks.later, onclick: () => { this.when.hidden = !this.when.hidden; } }, 'Send later'),

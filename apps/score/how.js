@@ -52,10 +52,10 @@ export class How {
         clear(host);
         let performance;
         try { ({ performance } = this); } catch (e) { host.append(h('div.why.warn', null, e.message)); return; }
-        const style = h('select', { 'aria-label': 'Style', title: performance.style.why }, h('option', { value: '' }, `By the instruments${this.style ? '' : `: ${performance.style.title}`}`), ...Object.keys(STYLES).map((k) => h('option', { value: k }, STYLES[k].title)));
+        const style = h('select', { 'aria-label': 'Style', title: performance.style.why }, h('option', { value: '' }, this.style ? 'Suggested' : `${performance.style.title} (suggested)`), ...Object.keys(STYLES).map((k) => h('option', { value: k }, STYLES[k].title)));
         style.value = this.style;
         style.addEventListener('change', () => this.setStyle(style.value));
-        host.append(h('div.line', null, style));
+        host.append(h('div.line.named', null, h('span', null, 'Style'), style));
         const list = this.decisions(), { score } = app.edit;
         host.append(h('div.line.head', null, h('span.title', null, bar === null ? 'All bars' : `Bar ${score.bars[bar].number}`),
             bar === null ? null : h('button.small-text', { title: 'This part has the melody in what is chosen', onclick: () => this.lead() }, 'Melody'), bar === null ? null : h('button.small-text', { onclick: () => app.unchoose() }, 'All bars')));

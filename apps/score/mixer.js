@@ -75,16 +75,16 @@ export class Mixer {
     draw() {
         const { host, app, result, busy } = this, { data } = app.prefs, heard = app.edit.score.parts.filter((p) => app.player.heard(p)), manner = MANNERS[heard.length ? kindOf(heard) : 'solo'];
         clear(host);
-        const hall = h('select', { 'aria-label': 'Hall' }, h('option', { value: '' }, `By the players: ${title(manner.hall)}`), ...Object.keys(HALLS).map((k) => h('option', { value: k }, title(k))));
+        const hall = h('select', { 'aria-label': 'Hall' }, h('option', { value: '' }, `${title(manner.hall)} (suggested)`), ...Object.keys(HALLS).map((k) => h('option', { value: k }, title(k))));
         hall.value = HALLS[data.hall] ? data.hall : '';
         hall.addEventListener('change', () => { app.prefs.set({ hall: hall.value }); app.player.stop(); this.changed(); });
-        const target = h('select', { 'aria-label': 'Loudness' }, h('option', { value: '0' }, `By the players: ${manner.target} LUFS`), ...[[-14, 'streaming'], [-16, 'podcast'], [-18, ''], [-23, 'broadcast']].map(([v, name]) => h('option', { value: String(v) }, `${v} LUFS${name ? `, ${name}` : ''}`)));
+        const target = h('select', { 'aria-label': 'Loudness' }, h('option', { value: '0' }, `${manner.target} LUFS (suggested)`), ...[[-14, 'streaming'], [-16, 'podcast'], [-18, ''], [-23, 'broadcast']].map(([v, name]) => h('option', { value: String(v) }, `${v} LUFS${name ? `, ${name}` : ''}`)));
         target.value = String(data.target || 0);
         target.addEventListener('change', () => { app.prefs.set({ target: Number(target.value) }); app.player.stop(); this.changed(); });
-        host.append(h('div.line', null, hall), h('div.line', null, target));
+        host.append(h('div.line.named', null, h('span', null, 'Hall'), hall), h('div.line.named', null, h('span', null, 'Loudness'), target));
         if (busy) { host.append(h('div.progress', null, h('i')), h('div.line', null, h('span.doing'), h('button.small-text', { onclick: () => this.changed() }, 'Stop'))); this.progress(); return; }
-        if (!result) { host.append(h('div.line', null, h('button.go', { onclick: () => app.run('mixNow') }, 'Mix'))); return; }
-        host.append(h('div.line', null, h('button.go', { onclick: () => app.attempt(() => app.player.playMix(result, this.performance, null)) }, 'Play the mix'), h('button', { onclick: () => app.attempt(() => this.saveDialog()) }, 'Save WAV')));
+        if (!result) { host.append(h('div.line', null, h('button.go', { onclick: () => app.run('mixNow') }, 'Make the recording'))); return; }
+        host.append(h('div.line', null, h('button.go', { onclick: () => app.attempt(() => app.player.playMix(result, this.performance, null)) }, 'Play it'), h('button', { onclick: () => app.attempt(() => this.saveDialog()) }, 'Save as WAV…')));
         host.append(h('div.why', null, `${result.loudness.integrated.toFixed(1)} LUFS, peak ${signed(result.loudness.peak)} dB${result.stems.length > 1 ? `, masking ${Math.round(result.masking.before * 100)}% to ${Math.round(result.masking.after * 100)}%` : ''}`));
         result.stems.forEach((s) => host.append(this.stem(s, result)));
         for (const r of result.report.filter((x) => !x.stem && x.step !== 'masking')) host.append(h('div.why', { title: r.why }, `${title(r.step)}: ${r.what}`));

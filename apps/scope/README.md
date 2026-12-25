@@ -5,17 +5,18 @@ spectrogram and as a spectrum together. It is the page of [lib/signal](../../lib
 
 - **Look.** Drag over the upper two plots to select, wheel to go nearer, shift and wheel to go along. The spectrum,
   the questions and what is heard are of the selection, or without one of what is seen. While the microphone records the last four seconds are shown.
-- **Ask.** `study` answers in sentences, each with its figure; frequencies and times it names are marked in the plots.
+- **Findings.** Analyse lists what `study` finds, a row each: what, how much, and a badge where it is a fault of the recording. A row opens to its figure
+  and has the whole sentence as its tooltip; a question puts what bears on it first. Frequencies and times are marked in the plots.
 - **Filter.** Choose a kind, then drag the ring (where the pass band ends), the square (where the stop band begins, and
   how deep) or the curve itself. The filtered signal is drawn over the other; heard, it changes when the drag ends. What is sampled too slowly to be heard
   is played faster, and the status line says how much.
-- **Loop.** A plant as numbers above and below, highest power first, with dead time. The ringed pair of poles is dragged
+- **Control.** A plant as a numerator and a denominator, highest power first, with dead time. The ringed pair of poles is dragged
   (or moved by the arrow keys), and kp and ki are those that put it there; kd is given. Blue crosses are all the closed loop's poles, grey ones the plant's.
   The answer to a step and then to a push is below. `Tune` finds gains by `tunePid`. From a table with two columns of numbers the plant can be found, as a
   first order with dead time.
 - **Compare.** The signal and another channel or column, or another recording begun at the same time: where the two go together, how much later
   the second comes and how sure that is, gain and phase. With the speed of what travels and the distance between two microphones, the angle it comes from.
-- **Orders.** A machine that changes its speed, by times a turn: which orders stand out, at which speed each is largest, and what rings.
+- **Rotation.** A machine that changes its speed, by times a turn: which orders stand out, at which speed each is largest, and what rings.
   The speed comes from pulses in another column, from a column in turns a minute, or from the strongest moving line in the signal, whose order you give.
 - **Report.** All that was found since the recording was opened, with its figures, as a page to look through and save as PDF or HTML.
 
@@ -28,6 +29,7 @@ Questions, spectra and the filtered line take at most 2^20 samples at once, and 
 | `main.js` | the page: selection, hearing, asking, recording |
 | `sources.js` | files, tables and examples as recordings |
 | `wav.js` | `.wav` files, 8 to 32 bits and floats |
+| `rows.js` | a finding as a row |
 | `report.js` | what was found as a document, by `lib/report`'s page |
 | `draw.js` | the trace and the spectrogram, and the axes |
 | `curve.js` | the spectrum with the filter's curve and handles |

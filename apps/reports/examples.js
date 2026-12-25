@@ -1,7 +1,7 @@
 // apps/reports/examples.js — three reports over data made up from a seed: one of
 // groups, one over time, and one of a trial in which chance decided the groups.
-import { Random } from "/lib/frame/index.js";
-import { compare, relate, report, share, spread, trend } from "/lib/report/index.js";
+// `doc` is what model.js makes a report of.
+import { frame, Random } from "/lib/frame/index.js";
 
 const DAY = 86400000, round = (v, d = 1) => Number(v.toFixed(d));
 
@@ -37,33 +37,30 @@ export function reminderTrial() {
 
 export const EXAMPLES = [
     {
-        id: 'clinics', title: 'Waiting at four clinics', claims: ['Waits are longest in Harbour and shortest in Mill Lane.', 'Each further person ahead goes with a longer wait.'],
-        make: (claims) => report(clinicVisits(), {
-            title: 'Waiting at four clinics', subtitle: 'Walk-in visits over one month', claims, rows: 'visit',
+        id: 'clinics', table: () => frame(clinicVisits()).table(), doc: {
+            title: 'Waiting at four clinics', subtitle: 'Walk-in visits over one month', rows: 'visit', claims: ['Waits are longest in Harbour and shortest in Mill Lane.', 'Each further person ahead goes with a longer wait.'],
             intro: 'Patients say the wait depends on where they go. This report asks how long they wait, whether the clinics differ, and what else goes with a long wait.',
             about: 'Visits made up for this example, 120 to a clinic. Reception notes when a patient arrives and when they are seen; how many were ahead is counted at arrival.',
             columns: { wait: { label: 'Waiting time', unit: 'min', better: 'lower' }, ahead: { label: 'People ahead' }, clinic: { label: 'Clinic' } },
-            questions: [compare('wait', 'clinic'), relate('wait', 'ahead', { given: ['clinic'], step: 1 }), share('left', { by: 'clinic', said: 'left before being seen' }), spread('wait')],
-        }),
+            questions: [{ about: 'wait', by: 'clinic' }, { about: 'wait', by: 'ahead', given: ['clinic'], step: 1 }, { about: 'left', by: 'clinic', said: 'left before being seen' }, { about: 'wait' }],
+        },
     },
     {
-        id: 'meter', title: 'Four years of a house\'s electricity', claims: ['Electricity use fell from 2021 to 2024.', 'Colder days go with higher use.'],
-        make: (claims) => report(meterReadings(), {
-            title: 'Four years of a house\'s electricity', claims, rows: 'day',
+        id: 'meter', table: () => frame(meterReadings()).table(), doc: {
+            title: 'Four years of a house\'s electricity', rows: 'day', claims: ['Electricity use fell from 2021 to 2024.', 'Colder days go with higher use.'],
             intro: 'The house was insulated bit by bit. Did it use less, and how much of its use goes with the weather?',
             about: 'Daily readings made up for this example, with the mean temperature outside.',
             columns: { kwh: { label: 'Electricity use', unit: 'kWh', words: ['use'], better: 'lower' }, temp: { label: 'Outside temperature', unit: '\u00b0C', words: ['colder', 'warmer'], more: ['warmer'], less: ['colder'] }, day: { label: 'Day' } },
-            questions: [trend('kwh', 'day', { every: '1mo', reduce: 'sum', season: 'month' }), relate('kwh', 'temp', { step: 1 }), trend('temp', 'day', { every: '1mo', season: 'month' })],
-        }),
+            questions: [{ about: 'kwh', by: 'day', every: '1mo', reduce: 'sum', season: 'month' }, { about: 'kwh', by: 'temp', step: 1 }, { about: 'temp', by: 'day', every: '1mo', season: 'month' }],
+        },
     },
     {
-        id: 'reminders', title: 'Do reminders bring patients in?', claims: ['The message raised the share that came.'],
-        make: (claims) => report(reminderTrial(), {
-            title: 'Do reminders bring patients in?', subtitle: 'A trial with 640 patients', claims, rows: 'patient', subject: 'patient', design: { randomised: 'arm' },
+        id: 'reminders', table: () => frame(reminderTrial()).table(), doc: {
+            title: 'Do reminders bring patients in?', subtitle: 'A trial with 640 patients', rows: 'patient', subject: 'patient', drawn: 'arm', claims: ['The message raised the share that came.'],
             intro: 'Half of the patients with a booking, drawn by lot, were sent a message the day before.',
             about: 'Bookings made up for this example. Every patient is in the trial once.',
             columns: { came: { label: 'Came' }, arm: { label: 'Reminder' }, minutes: { label: 'Length of the visit', unit: 'min' }, age: { label: 'Age', unit: 'years' }, patient: { label: 'Patient' } },
-            questions: [share('came', { by: 'arm', said: 'came' }), compare('minutes', 'arm'), spread('age')],
-        }),
+            questions: [{ about: 'came', by: 'arm', said: 'came' }, { about: 'minutes', by: 'arm' }, { about: 'age' }],
+        },
     },
 ];

@@ -1,52 +1,65 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Painting</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
-  <div class="k-toolbar">
-    <select id="gallery" title="Watch a painting being made"><option value="">Paintings</option></select>
-    <select id="surface" title="What a new page is"><option value="canvas">canvas</option><option value="paper">paper</option><option value="board">board</option></select>
-    <button id="new">New</button>
-    <button id="open">Open</button>
-    <button id="save">Save</button>
-    <button id="picture">Picture</button>
-    <span class="k-sep"></span>
-    <button id="undo" title="Ctrl+Z">Undo</button>
-    <button id="redo" title="Ctrl+Y">Redo</button>
-    <button id="dry" title="Let everything dry: what comes next does not stir it">Dry</button>
-    <span class="k-spacer"></span>
-    <div id="views" class="k-row"></div>
-  </div>
+<body class="k-app k-people">
+  <header class="k-header">
+    <button id="file" aria-haspopup="menu" title="New, open, save"><b id="title">Untitled</b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+    <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
+    <button id="gallery">Gallery</button>
+    <div class="k-spacer"></div>
+    <div id="views" class="views" role="group" aria-label="How the painting is shown"></div>
+    <button id="picture" class="main">Export picture</button>
+  </header>
   <div class="k-body">
-    <aside class="k-side">
-      <div class="k-panel"><div id="media" class="media"></div></div>
-      <div class="k-panel">
-        <label class="k-field"><span>brush</span><select id="brush"></select></label>
-        <label class="k-field"><span>size</span><input type="range" id="size" min="1" max="140" step="1"><span class="k-val" id="sizeVal"></span></label>
-        <label class="k-field"><span>load</span><input type="range" id="load" min="0.05" max="1.4" step="0.05" value="1"><span class="k-val" id="loadVal"></span></label>
-        <label class="k-field"><span>steady</span><input type="range" id="steady" min="0" max="1" step="0.05" value="0.35"><span class="k-val" id="steadyVal"></span></label>
-      </div>
-      <div class="k-panel">
-        <div class="colour"><div id="swatch"></div><div class="k-col"><input type="color" id="want" value="#8a5a34" title="Mix the nearest to a colour"><span id="recipe" class="dim"></span></div></div>
-        <div id="pigments"></div>
-        <div id="used"></div>
-      </div>
+    <aside class="k-side" aria-label="Tools">
+      <div id="media" class="media"></div>
+      <section>
+        <canvas id="trial" title="A stroke of this brush"></canvas>
+        <label class="dial"><span>Brush</span><select id="brush"></select></label>
+        <label class="dial"><span>Size</span><input type="range" id="size" min="1" max="140" step="1"><output id="sizeVal"></output></label>
+        <label class="dial" title="How much paint the brush holds"><span>Paint</span><input type="range" id="load" min="0.05" max="1.4" step="0.05" value="1"><output id="loadVal"></output></label>
+        <label class="dial" title="Smooths a shaking hand"><span>Steady</span><input type="range" id="steady" min="0" max="1" step="0.05" value="0.35"><output id="steadyVal"></output></label>
+        <button id="dry" title="What comes next does not stir what is there">Dry the paint</button>
+      </section>
     </aside>
     <main class="k-main">
-      <div class="k-viewport" id="easel"><canvas id="page"></canvas><canvas id="seen" hidden></canvas></div>
-      <div class="replay">
-        <button id="play">Watch</button>
-        <input type="range" id="time" min="0" max="0" value="0" step="1">
-        <span id="where" class="k-val"></span>
+      <div class="k-viewport" id="easel">
+        <canvas id="page"></canvas><canvas id="seen" hidden></canvas>
+        <div id="ring" aria-hidden="true" hidden></div>
+        <div id="hint">Drag on the page to paint</div>
+        <div id="zoom"><button data-by="-1" aria-label="Smaller">−</button><button id="fit" title="Fit the page (0)">100%</button><button data-by="1" aria-label="Larger">+</button></div>
+      </div>
+      <div class="replay" id="replay" inert>
+        <button id="play">▶ Replay</button>
+        <input type="range" id="time" min="0" max="0" value="0" step="1" aria-label="How far the painting is">
+        <span id="where"></span>
       </div>
     </main>
-    <aside class="k-side right">
-      <div class="k-panel"><h2>Layers</h2><div id="layers"></div><button id="layer" class="small">New layer</button></div>
-      <div class="k-panel"><h2>Made of</h2><div id="passages"></div></div>
+    <aside class="k-side right" aria-label="Colour and layers">
+      <section>
+        <div class="colour">
+          <div id="swatch" title="The colour on the brush"></div>
+          <div class="k-col">
+            <label class="pick" title="Mix the nearest to any colour"><input type="color" id="want" value="#8a5a34"><span>Choose</span></label>
+            <button id="dropper" title="Take a colour from the painting (hold Alt)">From page</button>
+          </div>
+        </div>
+        <div id="used" aria-label="Colours used"></div>
+        <div id="pigments"></div>
+        <small id="recipe"></small>
+      </section>
+      <section>
+        <h2>Layers <button id="layer" aria-label="New layer" title="New layer">+</button></h2>
+        <div id="layers"></div>
+      </section>
+      <section id="steps" hidden><h2>Steps</h2><div id="passages"></div></section>
     </aside>
   </div>
   <footer class="k-statusbar"><span id="status"></span></footer>

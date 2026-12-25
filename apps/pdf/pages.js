@@ -2,6 +2,7 @@
 // taken out, added from another file, saved as one of their own; and the
 // document's contents.
 
+import { menu, pointAt } from '/lib/kit/float.js';
 import { $, $$, clear, h, rowKeys, trackDrag } from '/lib/kit/dom.js';
 
 const WIDE = 112;
@@ -60,6 +61,17 @@ export class Side {
         const high = Math.max(8, Math.min(240, Math.round(WIDE * size.height / size.width))), wide = Math.round(high * size.width / size.height);
         const el = h('div.thumb', { dataset: { page: number } }, h('div.paper', { style: { width: `${wide}px`, height: `${high}px` } }), h('span', null, String(number)));
         el.addEventListener('mousedown', (e) => this.down(e, number));
+        el.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            if (!this.chosen.has(number)) this.pick(number, {});
+            const all = [...this.chosen], several = all.length > 1;
+            menu(pointAt(e.clientX, e.clientY), [
+                { title: 'Turn right', run: () => this.turn(all) }, { title: 'Turn left', run: () => this.turn(all, 270) },
+                { title: several ? `Save ${all.length} pages as...` : 'Save page as...', run: () => this.extract() },
+                { title: 'Add pages after it...', run: () => this.add() }, null,
+                { title: several ? `Delete ${all.length} pages` : 'Delete page', key: 'Delete', off: all.length === this.items.length, run: () => this.remove(all) },
+            ]);
+        });
         return { el, number, wide, drawn: false };
     }
 
@@ -70,7 +82,7 @@ export class Side {
         page.render(canvas, { width: Math.round(t.wide * (window.devicePixelRatio || 1)) });
         t.el.firstChild.append(canvas);
         if (page.label) t.el.children[1].textContent = page.label;
-        t.el.append(h('span.acts', null, act('\u21bb', 'Turn', (all) => this.turn(all)), act('\u2715', 'Take out', (all) => this.remove(all))));
+        t.el.append(h('span.acts', null, act('\u21bb', 'Turn', (all) => this.turn(all)), act('\u2715', 'Delete', (all) => this.remove(all))));
     }
 
     /** Fill in those in sight, a few at a time. */
@@ -167,7 +179,7 @@ export class Side {
         this.app.change((doc) => doc.arrange(order));
     }
 
-    turn(pages) { this.app.change((doc) => { for (const n of pages) doc.page(n).rotate(90); }); }
+    turn(pages, by = 90) { this.app.change((doc) => { for (const n of pages) doc.page(n).rotate(by); }); }
 
     remove(pages) {
         const rest = this.items.map((_, i) => i + 1).filter((n) => !pages.includes(n));

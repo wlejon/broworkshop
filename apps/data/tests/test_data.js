@@ -8,14 +8,14 @@ import { frame, readTable, writeTable } from '/lib/frame/index.js';
 import { formatTable } from '/lib/frame/index.js';
 import { parquetSchema } from '/lib/frame/parquet.js';
 import { findKeys, nearMisses, profileOf } from '/app/about.js';
-import { boxOf, readCentres } from '/app/geoparquet.js';
+import { boxOf, readCentres } from '/lib/frame/geoparquet.js';
 import { hashFile, remake } from '/app/provenance.js';
 import { figureOf, figureText, questionOf, questionText, remedyFor, statement, withRemedy } from '/app/remedies.js';
 import { firstStep, STEPS } from '/app/forms.js';
 import { SAMPLES, sampleFiles } from '/app/samples.js';
 import { append, insertAfter, instrument, mask, nameFor, scan } from '/app/scan.js';
 import { Data } from '/app/session.js';
-import { openSource, packTable, unpackTable } from '/app/sources.js';
+import { openSource, packTable, unpackTable } from '/lib/frame/open.js';
 import { mixedUnits, unitIn } from '/app/units.js';
 
 const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-data-')).replace(/\\/g, '/');

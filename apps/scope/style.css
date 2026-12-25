@@ -18,10 +18,19 @@
 .pane .facts { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; align-items: center; }
 .pane .facts label { color: var(--k-muted); }
 #words { flex: 1; min-width: 0; }
-#answer { font-size: 14px; }
-#findings { display: flex; flex-direction: column; gap: 12px; }
-.found { display: flex; flex-direction: column; gap: 6px; padding-left: 10px; border-left: 2px solid var(--k-border-hi); }
-.found button { align-self: flex-start; }
+#answer { color: var(--k-muted); }
+#answer:empty { display: none; }
+#findings { display: flex; flex-direction: column; gap: 2px; }
+.pane { overflow-x: hidden; }
+#findings h3 { margin: 12px 10px 4px; font-size: 13px; font-weight: 600; color: var(--k-muted); }
+#findings .open { background: var(--k-surface); }
+.drawn { padding: 4px 10px 12px; }
+.pane summary { cursor: pointer; color: var(--k-muted); }
+.pane details pre { margin-top: 8px; }
+.side .k-tabs > button { padding: 9px 11px; }
+.stage .k-toolbar { padding: 8px var(--k-pad); flex-wrap: nowrap; white-space: nowrap; }
+#part, #shape, #name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1240px) { .side { width: 340px !important; } .side .k-tabs > button { padding: 9px 7px; } #part { display: none; } }
 #plane { width: 100%; height: 250px; display: block; }
 #answer-in-time { width: 100%; height: 170px; display: block; }
 #paper { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--k-bg); }

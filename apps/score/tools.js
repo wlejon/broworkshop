@@ -1,4 +1,4 @@
-// tools.js — what can be done with what is chosen, in a strip just over it: values
+// tools.js — what can be done with what is chosen, in a strip over the page: values
 // and signs for notes, time and repeats for bars. And the small field that lyrics,
 // chords and words are typed into at their place, and menus.
 
@@ -46,7 +46,7 @@ export function menu(x, y, entries) {
 export class Tools {
     constructor(app) {
         this.app = app;
-        this.box = h('div#tools', { hidden: true, onmousedown: (e) => e.stopPropagation() });
+        this.box = document.getElementById('tools');
         this.field = null;
     }
 
@@ -57,27 +57,22 @@ export class Tools {
     }
     under(b, entries) { const r = b.getBoundingClientRect(); menu(r.left, r.bottom + 4, entries); }
 
-    /** Draws the strip for what is chosen now, at its place; none when nothing is. */
+    /** Draws the strip for what is chosen now; with nothing chosen, what a note would be written with. */
     draw() {
         const { app, box } = this, { chosen, entry, bars } = app;
         clear(box);
-        const at = entry || chosen[0] || (bars && { part: bars.parts[0], bar: bars.from, voice: 0, at: 0 });
-        box.hidden = !at || app.playing;
-        if (box.hidden) return;
+        box.classList.toggle('away', app.playing);
+        const write = this.button('<svg class="line" viewBox="0 0 20 20"><path d="M3 17l1-4L14 3l3 3L7 16z"/></svg>', entry ? 'Leave note entry (Esc)' : 'Write notes: A to G, or a click on the staff (N)', () => app.setEntry(entry ? null : app.startPlace()), !!entry);
+        write.classList.add('write');
+        write.append('Write');
+        box.append(write, h('i'));
         if (bars) this.forBars(bars); else this.forNotes(entry ? [] : chosen);
-        app.page.paper.append(box);
-        const spot = app.page.spot(at), sheet = app.page.view.pages[0];
-        if (!spot) { box.hidden = true; return; }
-        // Over the line of music when there is room, else under it.
-        const y = spot.top - 78 > app.page.desk.scrollTop ? spot.top - 78 : spot.bottom + 40;
-        box.style.left = Math.max(sheet.offsetLeft, Math.min(spot.x - 20, sheet.offsetLeft + sheet.offsetWidth - box.offsetWidth)) + 'px';
-        box.style.top = y + 'px';
     }
 
     forNotes(places) {
         const { app, box } = this, line = () => box.append(h('i'));
         const events = places.map((p) => app.edit.find(p).event).filter(Boolean), sounding = events.filter((e) => e.notes.length);
-        const base = app.entry ? app.value.base : events[0] && events.every((e) => e.base === events[0].base && !e.wholeBar) ? events[0].base : 0, dots = app.entry ? app.value.dots : events[0] ? events[0].dots : 0;
+        const base = app.entry || !places.length ? app.value.base : events[0] && events.every((e) => e.base === events[0].base && !e.wholeBar) ? events[0].base : 0, dots = app.entry ? app.value.dots : events[0] ? events[0].dots : 0;
         for (const [b, name, key] of [[16, 'Sixteenth', 3], [8, 'Eighth', 4], [4, 'Quarter', 5], [2, 'Half', 6], [1, 'Whole', 7]]) box.append(this.button(valueIcon(b), `${name} (${key})`, () => app.setValue(b), b === base));
         box.append(this.button('<svg width="6" height="14" viewBox="0 0 6 14"><circle cx="3" cy="8" r="2.2"/></svg>', 'Dot (.)', () => app.toggleDot(), dots > 0));
         if (app.entry) {
@@ -85,9 +80,10 @@ export class Tools {
             line();
             for (const [a, sign, name, key] of [[1, 'accidentalSharp', 'Sharp', '+'], [0, 'accidentalNatural', 'Natural', '='], [-1, 'accidentalFlat', 'Flat', '-']]) box.append(this.button(signIcon(sign), `${name}, for the next note (${key})`, () => app.accidental(a), app.value.alter === a));
             line();
-            box.append(this.button(String((app.entry.voice || 0) % 4 + 1), 'Voice', (e, b) => this.under(b, [0, 1, 2, 3].map((v) => [`Voice ${v + 1}`, () => app.setVoice(v)]))), this.button('Done', 'Leave note entry (Esc)', () => app.setEntry(null)));
+            box.append(this.button(`Voice ${(app.entry.voice || 0) % 4 + 1}`, 'Another line of notes on the same staff', (e, b) => this.under(b, [0, 1, 2, 3].map((v) => [`Voice ${v + 1}`, () => app.setVoice(v)]))));
             return;
         }
+        if (!places.length) return;
         if (sounding.length) {
             line();
             for (const [a, sign, name, key] of [[1, 'accidentalSharp', 'Sharp', '+'], [0, 'accidentalNatural', 'Natural', '='], [-1, 'accidentalFlat', 'Flat', '-']]) box.append(this.button(signIcon(sign), `${name} (${key})`, () => app.accidental(a)));
@@ -117,7 +113,7 @@ export class Tools {
     forBars(bars) {
         const { app, box } = this, { score } = app.edit, b = score.bars[bars.from], n = bars.to - bars.from, last = score.bars[bars.to - 1], act = (fn) => app.act(fn);
         const place = { part: bars.parts[0], bar: bars.from, at: 0 };
-        box.append(h('span', { style: { padding: '0 8px', color: 'var(--muted)' } }, n > 1 ? `Bars ${b.number}\u2013${last.number}` : `Bar ${b.number}`),
+        box.append(h('span.bars', null, n > 1 ? `Bars ${b.number}\u2013${last.number}` : `Bar ${b.number}`),
             this.button('Time', 'Time from here on', (e, x) => this.under(x, [...['4/4', '3/4', '2/4', '6/8', '9/8', '12/8', '5/4', 'C', 'C|'].map((t) => [t, () => act((q) => q.setTime(bars.from, t))]), null, ['Another', () => this.type('time')]])),
             this.button('Key', 'Key from here on', (e, x) => this.under(x, ['Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#'].map((k) => [`${k} major, ${S.keyName({ fifths: S.key(k).fifths, mode: 'minor' })}`.replace(/b(?= )/g, '\u266d').replace(/#/g, '\u266f'), () => act((q) => q.setKey(bars.from, k))]))),
             this.button('Tempo', 'Tempo from here on', () => this.type('tempo')),

@@ -6,9 +6,18 @@
 
 import { trackDrag } from '/lib/kit/dom.js';
 import { edges, endOf, filmLength, findClip, hasSound, joinedTo, keyTimes, kindOf, move, nameOf, rateOf, rippleTrim, roll, setTrack, slide, slip, sourceTime, timecode, transitionsOf, trim } from '/lib/film/index.js';
+import { trackName } from './inspector.js';
 
-const HEAD = 92, RULER = 22, HEIGHTS = { picture: 54, sound: 46, captions: 24 }, GAP = 2;
+const HEAD = 118, RULER = 22, HEIGHTS = { picture: 54, sound: 46, captions: 24 }, GAP = 2;
 const FILLS = { video: '#2d4a6b', image: '#3a5560', html: '#54467a', scene: '#54467a', canvas: '#54467a', text: '#6b4a75', colour: '#4a4f5c', sound: '#28564a', caption: '#6a5a30', missing: '#5c2230' };
+
+// What a track's own buttons show, 16 px wide.
+const ICONS = {
+    lock: 'M4 7.500h8v6H4z M5.500 7.500V5a2.500 2.500 0 0 1 5 0v2.500', open: 'M4 7.500h8v6H4z M5.500 7.500V5a2.500 2.500 0 0 1 4.800-1',
+    seen: 'M1.500 8C3.500 4.800 5.700 3.500 8 3.500S12.500 4.800 14.500 8C12.500 11.200 10.300 12.500 8 12.500S3.500 11.200 1.500 8z M10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z', unseen: 'M1.500 8C3.500 4.800 5.700 3.500 8 3.500S12.500 4.800 14.500 8C12.500 11.200 10.300 12.500 8 12.500S3.500 11.200 1.500 8z M3 14 13 2',
+    heard: 'M2.500 6v4H5l3.500 3V3L5 6z M11 5.500a3.500 3.500 0 0 1 0 5 M13 3.500a6.400 6.400 0 0 1 0 9', unheard: 'M2.500 6v4H5l3.500 3V3L5 6z M11 6l4 4 M15 6l-4 4',
+};
+const SAYS = { off: (t) => (t.kind === 'sound' ? (t.muted ? 'Let it be heard' : 'Mute') : t.hidden ? 'Show' : 'Hide'), lock: (t) => (t.locked ? 'Unlock' : 'Lock') };
 
 export class Timeline {
     constructor(app, host, canvas) {
@@ -106,7 +115,7 @@ export class Timeline {
         const r = this.rows().find((q) => y >= q.y && y < q.y + q.h);
         if (!r) return { part: 'none' };
         const { track } = r;
-        if (x < HEAD) return { part: 'head', track, button: x > HEAD - 22 ? 'off' : x > HEAD - 42 ? 'lock' : null };
+        if (x < HEAD) return { part: 'head', track, button: x > HEAD - 26 ? 'off' : x > HEAD - 48 ? 'lock' : null };
         for (let i = track.clips.length - 1; i >= 0; i--) {
             const c = track.clips[i], a = this.x(c.at), b = this.x(endOf(c)), near = Math.min(8, (b - a) / 4);
             if (x < a - 3 || x > b + 1) continue;
@@ -118,7 +127,9 @@ export class Timeline {
     }
 
     cursorAt(e) {
-        const { part, track } = this.hit(e);
+        const { part, track, button } = this.hit(e);
+        this.canvas.title = part === 'head' && button ? SAYS[button](track) : '';
+        if (button) return 'pointer';
         if (track && track.locked && part !== 'head') return 'default';
         return { cut: 'col-resize', headEdge: 'w-resize', tailEdge: 'e-resize', clip: e.altKey ? 'ew-resize' : 'grab', head: 'default', ruler: 'pointer' }[part] || 'default';
     }
@@ -145,7 +156,7 @@ export class Timeline {
         if (e.button !== 0) return;
         e.preventDefault();
         if (hit.part === 'ruler') { this.scrub(e); return; }
-        if (hit.part === 'head') { this.pressHead(hit, e); return; }
+        if (hit.part === 'head') { this.pressHead(hit); return; }
         if (hit.part === 'none' || hit.part === 'empty') { this.sweep(e); return; }
         const { clip, track, part } = hit;
         if (e.shiftKey) {
@@ -192,6 +203,8 @@ export class Timeline {
             this.guide = null;
             app.player.frame = shown;
             if (keep && moved) app.edit(last); else app.cancel();
+            // A click on one of several chooses that one.
+            if (keep && !moved && ids.length > 1) app.select([id]);
             app.redraw();
         };
         const escape = (k) => { if (k.key === 'Escape') { k.stopPropagation(); k.preventDefault(); end(false); } };
@@ -219,11 +232,11 @@ export class Timeline {
         }, () => { this.box = null; this.dragging = false; app.redraw(); });
     }
 
-    pressHead({ track, button }, e) {
+    pressHead({ track, button }) {
         const { app } = this, set = (change) => app.edit(setTrack(app.film, track.id, change));
         if (button === 'off') set(track.kind === 'sound' ? { muted: track.muted ? undefined : true } : { hidden: track.hidden ? undefined : true });
         else if (button === 'lock') set({ locked: track.locked ? undefined : true });
-        else app.inspector.track(track.id, e.clientX, e.clientY);
+        else app.inspector.track(track.id);
     }
 
     contextMenu(e) {
@@ -245,7 +258,7 @@ export class Timeline {
     }
 
     paint() {
-        const { ctx, app, width: W, height: H } = this, { film } = app;
+        const { ctx, app, width: W, height: H } = this, { film } = app, empty = !filmLength(film);
         ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
         ctx.fillStyle = '#1a1c22';
         ctx.fillRect(0, 0, W, H);
@@ -259,6 +272,7 @@ export class Timeline {
             ctx.rect(HEAD, Math.max(RULER, r.y), W - HEAD, r.h);
             ctx.clip();
             ctx.globalAlpha = r.track.muted || r.track.hidden ? 0.35 : 1;
+            if (empty && r.track === film.tracks.find((t) => t.kind === r.track.kind)) { ctx.font = '13px system-ui, sans-serif'; ctx.fillStyle = '#7d8596'; ctx.fillText(r.track.kind === 'sound' ? 'Music and sound go here' : 'Videos and pictures go here', HEAD + 14, r.y + r.h / 2); }
             r.track.clips.forEach((c) => { if (this.x(endOf(c)) > HEAD && this.x(c.at) < W) this.clip(r, c); });
             for (const t of transitionsOf(r.track)) this.transition(r, t);
             ctx.restore();
@@ -291,14 +305,16 @@ export class Timeline {
             ctx.fillStyle = '#4a5060';
             ctx.fillRect(x, RULER - 7, 1, 7);
             ctx.fillStyle = '#8d95a5';
-            ctx.fillText(timecode(film, f), x + 4, 10);
+            // Whole seconds are said without their frames.
+            ctx.fillText(step >= Math.round(rate) ? timecode(film, f).replace(/:\d\d$/, '').replace(/^0/, '') : timecode(film, f), x + 4, 10);
         }
         ctx.fillStyle = '#23262e';
         ctx.fillRect(0, 0, HEAD, RULER);
     }
 
     head({ track, y, h }) {
-        const { ctx } = this, off = track.muted || track.hidden, same = this.app.film.tracks.filter((t) => t.kind === track.kind);
+        const { ctx } = this, off = track.muted || track.hidden, name = trackName(this.app.film, track);
+        const icon = (which, x, colour) => { ctx.save(); ctx.translate(x, y + h / 2 - 8); ctx.strokeStyle = colour; ctx.lineWidth = 1.3; ctx.stroke(new Path2D(ICONS[which])); ctx.restore(); };
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, RULER, HEAD, this.height);
@@ -307,11 +323,9 @@ export class Timeline {
         ctx.fillRect(0, y, HEAD - 2, h);
         ctx.font = '12px system-ui, sans-serif';
         ctx.fillStyle = '#c9cedb';
-        ctx.fillText(track.name ? track.name.slice(0, 7) : { picture: 'V', sound: 'A', captions: 'CC' }[track.kind] + (same.indexOf(track) + 1), 8, y + h / 2);
-        ctx.fillStyle = track.locked ? '#ffcf5c' : '#565d6d';
-        ctx.fillText('L', HEAD - 36, y + h / 2);
-        ctx.fillStyle = off ? '#ff6276' : '#565d6d';
-        ctx.fillText(track.kind === 'sound' ? 'M' : 'H', HEAD - 18, y + h / 2);
+        ctx.fillText(name.length > 9 ? name.slice(0, 8) + '…' : name, 10, y + h / 2);
+        icon(track.locked ? 'lock' : 'open', HEAD - 45, track.locked ? '#ffcf5c' : '#6f7686');
+        icon(track.kind === 'sound' ? (off ? 'unheard' : 'heard') : off ? 'unseen' : 'seen', HEAD - 23, off ? '#ff6276' : '#99a1b1');
         ctx.restore();
     }
 
@@ -344,6 +358,7 @@ export class Timeline {
     // A picture for every width of one, each from about the time it stands at.
     strip(c, m, x, y, w, h) {
         const s = this.app.look(m, 'strip');
+        if (!s && this.app.waits(m, 'strip') && w > 130) { this.ctx.font = '11px system-ui, sans-serif'; this.ctx.fillStyle = '#9fb0cc'; this.ctx.fillText('Reading…', Math.max(x, HEAD) + 5, y + h / 2 + 7); }
         if (!s || !s.count || h < 8) return;
         const wide = s.width * h / s.height, from = Math.max(0, Math.floor((HEAD - x) / wide)), to = Math.min(Math.ceil(w / wide), Math.ceil((this.width - x) / wide));
         for (let i = from; i < to; i++) {

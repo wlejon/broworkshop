@@ -3,7 +3,7 @@
 
 import { clear, h } from '/lib/kit/dom.js';
 import { ask, menu, placeNear, pointAt, swatches } from '/lib/kit/float.js';
-import { BUILDS, SHAPES, color, partCount, rowsOf } from '/lib/deck/index.js';
+import { BUILDS, SHAPES, boundsOf, color, partCount, rowsOf } from '/lib/deck/index.js';
 import { languageNames } from '/lib/code/index.js';
 import { insertEntries } from './actions.js';
 
@@ -46,7 +46,14 @@ export class Context {
         this.of = items.map((i) => i.id).join();
         clear(bar).append(...this.parts(items).filter(Boolean));
         bar.hidden = false;
-        placeNear(bar, app.stage.rectOf(app.stage.around(items)), { gap: 12 });
+        // Above, unless that hides something else of the slide and below does not.
+        const box = app.stage.rectOf(app.stage.around(items)), { width, height } = bar.getBoundingClientRect();
+        const hides = (top) => app.slide.items.some((i) => {
+            if (app.picked.includes(i.id)) return false;
+            const o = app.stage.rectOf(boundsOf(app.stage.placedOf(i.id)));
+            return o.left < box.left + width && o.right > box.left && o.top < top + height && o.bottom > top;
+        });
+        placeNear(bar, box, { gap: 12, below: hides(box.top - 12 - height) && !hides(box.bottom + 12) });
     }
 
     // ── The bar ──

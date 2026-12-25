@@ -1,6 +1,6 @@
 // Painting: a stroke from a pointer, colours mixed, layers, undo, a painting saved, and every painting
 // of the gallery made whole. Run: scripts/validate.sh apps/painting
-import { check, eq, test, done, frames, q, text, clickOn, setValue, press, shot, skip, waitFor, QUICK } from '/lib/kit/test.js';
+import { check, eq, near, test, done, frames, q, text, clickOn, setValue, press, shot, skip, waitFor, QUICK } from '/lib/kit/test.js';
 import { state, openText, onPage } from '/app/main.js';
 import { GALLERY } from '/app/gallery/index.js';
 import { createPainting } from '/lib/paint/painting.js';
@@ -50,7 +50,36 @@ test('undo and redo, by button and by key', () => {
     check(most(full, state.painting.image()) > 20, 'it is gone');
     clickOn('#redo'); frames(1);
     eq(most(full, state.painting.image()), 0, 'and back as it was');
-    check(text('#where').startsWith(`${n} / ${n}`), 'the clock says so: ' + text('#where'));
+    check(text('#where').startsWith(`${n} stroke`), 'the clock says so: ' + text('#where'));
+});
+
+test('a colour is taken from the painting', () => {
+    const was = state.painting.ops.length, [x, y] = at(...state.painting.ops[0].line[Math.floor(state.painting.ops[0].line.length / 2)]);
+    setValue('#p-ultramarine', 1.2); frames(1);
+    clickOn('#dropper'); click(x, y); frames(2);
+    check(!state.dropper && state.painting.ops.length === was, 'and nothing is painted');
+    check((state.paint.ochre ?? 0) + (state.paint.burntSienna ?? 0) + (state.paint.vermilion ?? 0) > 0.2 && !(state.paint.ultramarine > 0.3), 'it is the stroke\'s: ' + JSON.stringify(state.paint));
+});
+
+test('nothing is lost without asking', () => {
+    const n = state.painting.ops.length;
+    setDialogAnswer(false);
+    try {
+        press('n', 0x40); frames(3);
+        check(!document.querySelector('#dialog') && state.painting.ops.length === n, 'a new page is refused');
+        check(!requestClose(), 'and so is closing');
+    } finally { setDialogAnswer(true); }
+});
+
+test('nearer by the buttons, and the ring is as large as the brush', () => {
+    const wide = q('#page').getBoundingClientRect().width;
+    mouseMove(...at(600, 450)); frames(1);
+    const ring = q('#ring').getBoundingClientRect().width;
+    check(!q('#ring').hidden && Math.abs(ring - state.size * wide / state.painting.width) < 3, 'the ring: ' + ring);
+    clickOn('#zoom [data-by="1"]'); frames(1);
+    check(q('#page').getBoundingClientRect().width > wide * 1.4, 'larger');
+    clickOn('#fit'); frames(1);
+    near(q('#page').getBoundingClientRect().width, wide, 1, 'and as it was');
 });
 
 test('a colour is mixed, and its recipe told', () => {
@@ -96,7 +125,7 @@ test('views do not change the painting', () => {
     openText(saved);
     waitFor(() => !state.busy && state.painting.ops.length > 0, 'it to open');
     frames(2);
-    test('a painting that was saved opens the same', () => { eq(most(full, state.painting.image()), 0, 'every px'); eq(document.title, 'Trial', 'its title'); });
+    test('a painting that was saved opens the same', () => { eq(most(full, state.painting.image()), 0, 'every px'); eq(text('#title'), 'Trial', 'its name'); });
 }
 
 test('watching: from the first stroke to the last', () => {

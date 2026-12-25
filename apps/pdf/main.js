@@ -1,6 +1,7 @@
 // main.js — the app: one PDF, the file it is from, its changes and the keys.
 
 import { $, $$, clear, h } from '/lib/kit/dom.js';
+import { menu } from '/lib/kit/float.js';
 import { prefStore } from '/lib/kit/prefs.js';
 import { closeFloat, openFloat } from './float.js';
 import { Layers } from './layers.js';
@@ -40,7 +41,7 @@ class App {
     given(argv, cwd) { return (argv || []).filter((a) => a && !a.startsWith('-')).map((a) => path.resolve(cwd || '.', a)); }
 
     wire() {
-        $('#open').addEventListener('click', () => this.open());
+        $('#file').addEventListener('click', (e) => { closeFloat(); menu(e.currentTarget, this.fileMenu()); });
         $('#open-first').addEventListener('click', () => this.open());
         $('#save').addEventListener('click', () => this.save());
         $('#undo').addEventListener('click', () => this.undo());
@@ -121,6 +122,15 @@ class App {
 
     // ── The file ──
 
+    fileMenu() {
+        const recent = this.prefs.data.recent.filter((f) => f !== this.file).slice(0, 6);
+        return [
+            { title: 'Open...', key: 'Ctrl+O', run: () => this.open() },
+            { title: 'Save', key: 'Ctrl+S', run: () => this.save() }, { title: 'Save as...', key: 'Ctrl+Shift+S', run: () => this.save(true) },
+            ...(recent.length ? [null, ...recent.map((f) => ({ title: path.basename(f), run: () => this.openFile(f) }))] : []),
+        ];
+    }
+
     mayLeave() { return this.clean || confirm(`Leave ${path.basename(this.file) || 'this document'} without saving what was changed?`); }
 
     async open() {
@@ -151,7 +161,7 @@ class App {
             this.openFile(file, word.value);
         };
         word.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } });
-        openFloat($('#open').getBoundingClientRect(), [
+        openFloat($(this.doc ? '#file' : '#open-first').getBoundingClientRect(), [
             h('div.wide', null, wrong ? 'That is not its password' : `${path.basename(file)} is locked`), word, h('button.main', { onclick: go }, 'Open'),
         ], { label: 'Password' });
     }
@@ -165,7 +175,7 @@ class App {
         this.layers.shown.clear();
         this.layers.forget();
         $('#find').value = $('#find-count').textContent = '';
-        for (const id of ['#side', '#status']) $(id).hidden = false;
+        for (const id of ['#bar', '#side', '#status']) $(id).hidden = false;
         $('#empty').hidden = true;
         this.view = bro.pdf.view($('#desk'), doc, {
             background: '#e9e9ec',

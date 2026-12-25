@@ -3,13 +3,16 @@
 <head>
   <meta charset="utf-8">
   <title>PDF</title>
+  <link rel="stylesheet" href="/lib/kit/float.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body>
-  <header id="bar">
-    <button id="open" title="Open (Ctrl+O)">Open</button>
-    <button id="save" title="Save (Ctrl+S), under another name (Ctrl+Shift+S)" disabled>Save</button>
-    <span id="file"><span id="file-name"></span><span id="file-dot" title="Not saved" hidden></span></span>
+  <header id="bar" hidden>
+    <button id="file" title="Open, save" aria-haspopup="menu"><span id="file-name"></span><span id="file-dot" title="Not saved" hidden></span></button>
+    <button id="save" title="Save (Ctrl+S)" disabled>Save</button>
+    <span class="line"></span>
+    <button id="undo" class="sign" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>&#8630;</button>
+    <button id="redo" class="sign" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>&#8631;</button>
     <button id="signed" hidden></button>
     <span class="room"></span>
     <span id="tools">
@@ -20,9 +23,6 @@
       <button data-tool="redact" title="Take what is under a box out of the file">Black out</button>
       <button data-tool="sign" title="Sign with a certificate: drag out where it is seen">Sign</button>
     </span>
-    <span class="line"></span>
-    <button id="undo" title="Undo (Ctrl+Z)" disabled>&#8630;</button>
-    <button id="redo" title="Redo (Ctrl+Y)" disabled>&#8631;</button>
     <span class="room"></span>
     <span id="find-count"></span>
     <input id="find" placeholder="Find" aria-label="Find" title="Ctrl+F; Enter for the next, Shift+Enter for the one before">

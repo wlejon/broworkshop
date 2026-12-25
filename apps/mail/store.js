@@ -9,7 +9,8 @@ PRAGMA journal_mode = WAL;
 CREATE TABLE IF NOT EXISTS message (
     id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL, folder TEXT NOT NULL, uid INTEGER NOT NULL, validity INTEGER NOT NULL,
     thread INTEGER, date INTEGER NOT NULL, flags TEXT NOT NULL, head TEXT NOT NULL, body TEXT NOT NULL, UNIQUE (account, folder, uid));
-CREATE INDEX IF NOT EXISTS message_thread ON message (account, thread);
+DROP INDEX IF EXISTS message_thread;
+CREATE INDEX IF NOT EXISTS message_talk ON message (account, thread, date);
 CREATE INDEX IF NOT EXISTS message_date ON message (account, date);
 CREATE TABLE IF NOT EXISTS known (account TEXT NOT NULL, msgid TEXT NOT NULL, thread INTEGER NOT NULL, PRIMARY KEY (account, msgid)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS known_thread ON known (account, thread);
@@ -170,7 +171,8 @@ export class Store {
         const named = Array.from(new Set(items.flatMap((m) => idsOf(m.messageId).concat(idsOf(m.references), idsOf(m.inReplyTo)).map(bareId))));
         for (let i = 0; i < named.length; i += 200) {
             const some = named.slice(i, i + 200);
-            for (const { thread } of this.all(`SELECT DISTINCT thread FROM known WHERE account = ? AND msgid IN (${some.map(() => '?').join()})`, account, ...some)) threads.add(thread);
+            // (With DISTINCT it would go through all that is known of the account, in the order of the threads.)
+            for (const { thread } of this.all(`SELECT thread FROM known WHERE account = ? AND msgid IN (${some.map(() => '?').join()})`, account, ...some)) threads.add(thread);
         }
         for (const thread of threads) {
             for (const row of this.all(`SELECT ${HEAD} FROM message WHERE account = ? AND thread = ? ORDER BY date DESC LIMIT 200`, account, thread)) {

@@ -95,9 +95,11 @@ export class Curve {
             const line = (more, color) => { ctx.strokeStyle = color; ctx.beginPath(); let k = 1, first = true; while (k < s.f.length) { const px = X(s.f[k]); let p = s.p[k], at = k, j = k + 1; while (j < s.f.length && X(s.f[j]) < px + 1) { if (s.p[j] > p) { p = s.p[j]; at = j; } j++; } const py = Y(Math.max(LOW - 20, 10 * Math.log10(p / top + 1e-30) + (more ? more(s.f[at]) : 0))); if (first) ctx.moveTo(px, py); else ctx.lineTo(px, py); first = false; k = j; } ctx.stroke(); };
             line(null, W.filter ? 'rgba(92, 157, 255, 0.5)' : INK.line);
             if (W.filter) line((f) => times * W.filter.gain(f), INK.over);
-            ctx.fillStyle = INK.text; ctx.textAlign = 'right'; ctx.fillText(`0 dB is ${(10 * Math.log10(top)).toFixed(1)} dB of 1 ${s.unit}`, w - 8, 10); ctx.textAlign = 'left';
+            // What the top is, where the signal has a unit for it to be in.
+            ctx.fillStyle = INK.text; ctx.textAlign = 'right'; if (!/^1\//.test(s.unit)) ctx.fillText(`0 dB is ${(10 * Math.log10(top)).toFixed(1)} dB of 1 ${s.unit}`, w - 8, 10); ctx.textAlign = 'left';
             ctx.fillStyle = INK.mark;
-            for (const t of tones || []) { ctx.fillRect(X(t) - 0.5, 0, 1, 8); ctx.fillText(`${hertz(t)}`, X(t) + 4, 6); }
+            let said = -Infinity;
+            for (const t of [...(tones || [])].sort((a, b) => a - b)) { ctx.fillRect(X(t) - 0.5, 0, 1, 8); if (X(t) > said) { ctx.fillText(`${hertz(t)}`, X(t) + 4, 6); said = X(t) + 34; } }
         }
         if (W.filter) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.beginPath(); for (let px = x0; px <= w; px += 1) { const y = Y(Math.max(LOW - 20, W.filter.gain(scale.at((px - x0) / (w - x0))))); if (px === x0) ctx.moveTo(px, y); else ctx.lineTo(px, y); } ctx.stroke(); ctx.lineWidth = 1; }
         ctx.lineWidth = 2;
