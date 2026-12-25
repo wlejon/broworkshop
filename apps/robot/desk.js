@@ -75,15 +75,18 @@ export class Desk {
     get shown() { return this.take && this.take.playing ? this.now : this.seen; }
     /** What is seen: the state, or the arm in the midst of a motion that carries nothing. */
     get seen() { const s = this.now, { take } = this; if (!s || !take || take.asked || take.ended || take.kind !== 'arm' || take.carries.length) return s; return { ...s, q: take.joints() }; }
+    /** Starts the Worker, which takes a while the first time: before the first task, and after one was given up. */
+    hire() {
+        if (this.worker) return;
+        this.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+        this.worker.onmessage = ({ data }) => this.heard(data);
+        this.worker.onerror = (e) => { if (this.waits) this.heard({ id: this.waits.id, error: e.message || 'the Worker failed' }); };
+    }
     /** Works a task out and plays it; its end is the new state unless it was only asked for, or cannot be. */
     async run(task, said = 'a task') {
         this.giveUp();
         const s = this.shown, id = ++this.id;
-        if (!this.worker) {
-            this.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-            this.worker.onmessage = ({ data }) => this.heard(data);
-            this.worker.onerror = (e) => { if (this.waits) this.heard({ id: this.waits.id, error: e.message || 'the Worker failed' }); };
-        }
+        this.hire();
         this.busy = true; this.frame = null; this.tell('busy');
         const data = await new Promise((resolve, reject) => {
             this.waits = { id, resolve, reject };
@@ -110,6 +113,7 @@ export class Desk {
         if (!this.waits) return;
         const w = this.waits;
         this.worker.terminate(); this.worker = null; this.waits = null; this.busy = false; this.frame = null;
+        this.hire();
         this.tell('busy');
         w.reject(new Error('Given up, as something else was wanted'));
     }

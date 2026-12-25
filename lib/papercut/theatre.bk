@@ -1,0 +1,163 @@
+// Sheets of cut paper one behind another with lamps before, between and behind them: what an eye in front sees. theatre.js runs these.
+//
+// Centimetres. x right, y up, z towards the audience. Every sheet is a plane of one z; they are given from the back to the front.
+
+import std::math::*;
+
+pub struct Stage {
+    eye: vec4<f32>,         // w: tangent of half the height of the view
+    right: vec4<f32>,
+    up: vec4<f32>,
+    ahead: vec4<f32>,       // w: how far off things are sharp
+    count: vec4<f32>,       // sheets, lamps, samples, which picture of a run
+    room: vec4<f32>,        // light from nowhere; w: opening of the lens
+    ground: vec4<f32>,      // colour of the boards; w: 1 if there are any
+    deep: vec4<f32>,        // the boards from z to z, their height
+}
+
+fn hash2(p: vec2<f32>) -> f32 { var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn noise2(p: vec2<f32>) -> f32 {
+    let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash2(i + vec2<f32>(0.0, 1.0)), hash2(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+fn fbm2(p: vec2<f32>, octaves: i32) -> f32 {
+    var a = 0.5; var s = 0.0; var n = 0.0; var q = p;
+    for (var i: i32 = 0; i < octaves; i += 1) { s += a * noise2(q); n += a; a *= 0.5; q = vec2<f32>(q.x * 1.6 + q.y * 1.2, q.y * 1.6 - q.x * 1.2) + 17.7; }
+    return s / n;
+}
+// Colours of papers are given as a screen shows them.
+fn colour(c: u32) -> vec3<f32> {
+    let v = vec3<f32>((c & 255u) as f32, ((c >> 8u) & 255u) as f32, ((c >> 16u) & 255u) as f32) / 255.0;
+    return v * (v * (v * 0.305306 + 0.682171) + 0.012523);
+}
+
+// A sheet is six vec4 in `sheets`: 0: its x axis (long as the scale is), where its 0, 0 is. 1: z, thick, side seen (-1 turned over), curl.
+// 2: its upper left corner in itself, cells to a cm, through. 3: first cell, wide, high, number. 4: core; w: 1 with tissue. 5: shine of its own.
+fn local(a: vec4<f32>, b: vec4<f32>, p: vec2<f32>) -> vec2<f32> {
+    let q = p - a.zw; let s = dot(a.xy, a.xy);
+    return vec2<f32>(dot(q, a.xy) * b.z, q.y * a.x - q.x * a.y) / s;
+}
+fn edge_at(edge: read_store<f32, 1>, c: vec4<f32>, d: vec4<f32>, u: vec2<f32>) -> f32 {
+    let q = vec2<f32>(u.x - c.x, c.y - u.y) * c.z - 0.5; let w = d.y as i32; let h = d.z as i32;
+    if (q.x < 0.0 || q.y < 0.0 || q.x >= d.y - 1.0 || q.y >= d.z - 1.0) { return -1.0; }
+    let i = floor(q); let f = q - i; let at = d.x as i32 + i.y as i32 * w + i.x as i32;
+    return mix(mix(edge[at], edge[at + 1], f.x), mix(edge[at + w], edge[at + w + 1], f.x), f.y);
+}
+fn cell_of(c: vec4<f32>, d: vec4<f32>, u: vec2<f32>) -> i32 {
+    let q = vec2<f32>(u.x - c.x, c.y - u.y) * c.z;
+    return d.x as i32 + clamp(q.y as i32, 0, d.z as i32 - 1) * d.y as i32 + clamp(q.x as i32, 0, d.y as i32 - 1);
+}
+// How far a sheet stands out of its plane there.
+fn bulge(b: vec4<f32>, n: f32, u: vec2<f32>) -> f32 { return b.w * (noise2(u * 0.11 + n * 7.3) * 2.0 - 1.0); }
+
+// The first thing a ray meets: how far, which sheet, what (1 paper, 2 tissue, 3 the cut, 4 boards, 0 nothing).
+fn meet(sheets: read_store<vec4<f32>, 1>, edge: read_store<f32, 1>, back: read_store<u32, 1>, s: Stage, o: vec3<f32>, v: vec3<f32>, skip: i32, finely: bool) -> vec3<f32> {
+    let n = s.count.x as i32; var best = vec3<f32>(1e6, -1.0, 0.0);
+    if (s.ground.w > 0.5 && v.y < -1e-5) { let t = (s.deep.z - o.y) / v.y; let z = o.z + v.z * t; if (t > 1e-3 && z > s.deep.x && z < s.deep.y) { best = vec3<f32>(t, -1.0, 4.0); } }
+    if (abs(v.z) < 1e-5) { return best; }
+    for (var k: i32 = 0; k < n; k += 1) {
+        let i = select(v.z < 0.0, n - 1 - k, k); if (i == skip) { continue; }
+        let b = sheets[i * 6 + 1]; var t = (b.x - o.z) / v.z; if (t > best.x + 1.0) { break; } if (t < 1e-3) { continue; }
+        let a = sheets[i * 6]; let c = sheets[i * 6 + 2]; let d = sheets[i * 6 + 3];
+        var u = local(a, b, o.xy + v.xy * t);
+        // Far outside: done with it quickly.
+        let q = vec2<f32>(u.x - c.x, c.y - u.y) * c.z; if (q.x < -4.0 || q.y < -4.0 || q.x > d.y + 4.0 || q.y > d.z + 4.0) { continue; }
+        if (b.w > 0.0) { t = (b.x + bulge(b, d.w, u) - o.z) / v.z; if (t < 1e-3) { continue; } u = local(a, b, o.xy + v.xy * t); }
+        if (t > best.x) { continue; }
+        if (edge_at(edge, c, d, u) > 0.0) { return vec3<f32>(t, i as f32, 1.0); }
+        // Past the front of the sheet, but not past its back: the cut itself.
+        if (finely) { let far = t + b.y / abs(v.z); let w = local(a, b, o.xy + v.xy * far); if (edge_at(edge, c, d, w) > 0.0) { return vec3<f32>(far - 0.3 * b.y / abs(v.z), i as f32, 3.0); } }
+        if (sheets[i * 6 + 4].w > 0.5 && q.x >= 0.0 && q.y >= 0.0 && q.x < d.y && q.y < d.z) { if ((back[cell_of(c, d, u)] >> 24u) > 90u) { return vec3<f32>(t, i as f32, 2.0); } }
+    }
+    return best;
+}
+// What of a lamp's light gets from one place to another.
+fn passes(sheets: read_store<vec4<f32>, 1>, edge: read_store<f32, 1>, back: read_store<u32, 1>, s: Stage, o: vec3<f32>, v: vec3<f32>, far: f32, skip: i32) -> vec3<f32> {
+    let n = s.count.x as i32; var c = vec3<f32>(1.0);
+    if (s.ground.w > 0.5 && abs(v.y) > 1e-5) { let t = (s.deep.z - o.y) / v.y; let z = o.z + v.z * t; if (t > 1e-3 && t < far && z > s.deep.x && z < s.deep.y) { return vec3<f32>(0.0); } }
+    if (abs(v.z) < 1e-5) { return c; }
+    for (var i: i32 = 0; i < n; i += 1) {
+        if (i == skip) { continue; }
+        let b = sheets[i * 6 + 1]; var t = (b.x - o.z) / v.z; if (t < 1e-3 || t > far) { continue; }
+        let a = sheets[i * 6]; let e = sheets[i * 6 + 2]; let d = sheets[i * 6 + 3]; let u = local(a, b, o.xy + v.xy * t);
+        let q = vec2<f32>(u.x - e.x, e.y - u.y) * e.z; if (q.x < 0.0 || q.y < 0.0 || q.x >= d.y || q.y >= d.z) { continue; }
+        if (edge_at(edge, e, d, u) > 0.0) { return vec3<f32>(0.0); }
+        if (sheets[i * 6 + 4].w > 0.5) { let k = back[cell_of(e, d, u)]; if ((k >> 24u) > 90u) { c *= colour(k) * 0.4; } }
+    }
+    return c;
+}
+
+// A lamp is two vec4: place and radius; colour, its strength in it.
+struct Skin { front: vec3<f32>, through: vec3<f32>, up: vec3<f32> }
+
+fn from_lamp(sheets: read_store<vec4<f32>, 1>, edge: read_store<f32, 1>, back: read_store<u32, 1>, lamps: read_store<vec4<f32>, 1>, s: Stage, j: i32, p: vec3<f32>, k: Skin, skip: i32, r: vec2<f32>) -> vec3<f32> {
+    let at = lamps[j * 2]; let h = r.y * 2.0 - 1.0; let a = r.x * 6.2831853; let w = sqrt(max(0.0, 1.0 - h * h));
+    let l = at.xyz + vec3<f32>(w * cos(a), w * sin(a), h) * at.w - p; let far = length(l); let v = l / far; let cs = dot(v, k.up);
+    let k2 = select(cs > 0.0, k.front, k.through); if (max(k2.x, max(k2.y, k2.z)) < 1e-4) { return vec3<f32>(0.0); }
+    // At a hand's breadth (10 cm) a lamp gives its colour. Nothing is nearer than its own size.
+    let e = lamps[j * 2 + 1].xyz * (100.0 / (far * far + at.w * at.w) * abs(cs)); if (max(e.x, max(e.y, e.z)) < 2e-4) { return vec3<f32>(0.0); }
+    return k2 * e * passes(sheets, edge, back, s, p, v, far, skip);
+}
+
+// What a thing met is made of, seen from the side the ray came from.
+fn skin(sheets: read_store<vec4<f32>, 1>, edge: read_store<f32, 1>, face: read_store<u32, 1>, back: read_store<u32, 1>, s: Stage, hit: vec3<f32>, p: vec3<f32>, v: vec3<f32>) -> Skin {
+    var k: Skin; let side = select(v.z < 0.0, 1.0, -1.0);
+    if (hit.z > 3.5) {
+        let plank = floor(p.x / 3.1); let g = fbm2(vec2<f32>(p.x * 2.4 + plank * 9.0, p.z * 0.16), 3); let e = abs(fract(p.x / 3.1) - 0.5);
+        k.front = s.ground.xyz * (0.6 + 0.8 * g) * (1.0 - 0.7 * smoothstep(0.48, 0.5, e)); k.through = vec3<f32>(0.0); k.up = vec3<f32>(0.0, 1.0, 0.0); return k;
+    }
+    let i = hit.y as i32; let a = sheets[i * 6]; let b = sheets[i * 6 + 1]; let c = sheets[i * 6 + 2]; let d = sheets[i * 6 + 3]; let core = sheets[i * 6 + 4];
+    let u = local(a, b, p.xy); let at = cell_of(c, d, u); let fine = fbm2(u * vec2<f32>(9.0, 7.0) + d.w * 13.0, 3);
+    if (hit.z > 2.5) {
+        // Into the paper is where its edge grows; out of it is the way the cut looks.
+        let q = 1.5 / c.z; let gx = edge_at(edge, c, d, u + vec2<f32>(q, 0.0)) - edge_at(edge, c, d, u - vec2<f32>(q, 0.0)); let gy = edge_at(edge, c, d, u + vec2<f32>(0.0, q)) - edge_at(edge, c, d, u - vec2<f32>(0.0, q));
+        let m = vec2<f32>(gx * b.z, gy); let w = vec2<f32>(m.x * a.x - m.y * a.y, m.x * a.y + m.y * a.x);
+        k.up = normalize(vec3<f32>(-w * 40.0, 0.35 * side)); k.front = mix(colour(face[at]), core.xyz, 0.75) * (0.8 + 0.3 * fine); k.through = k.front * 0.25; return k;
+    }
+    // Leaning as it bulges, rough as paper is.
+    let q = 0.8; let g = vec2<f32>(bulge(b, d.w, u + vec2<f32>(q, 0.0)) - bulge(b, d.w, u), bulge(b, d.w, u + vec2<f32>(0.0, q)) - bulge(b, d.w, u)) / q;
+    k.up = normalize(vec3<f32>(-g.x * b.z + (noise2(u * 11.0 + 5.0) - 0.5) * 0.12, -g.y + (noise2(u * 11.0 + 50.0) - 0.5) * 0.12, 1.0)); if (side < 0.0) { k.up = -k.up; }
+    // Held against the light, paper is cloudy.
+    let cloud = 0.62 + 0.76 * fbm2(u * 1.7 + d.w * 5.0, 4);
+    if (hit.z > 1.5) { let t = colour(back[at]); k.front = t * 0.35 * (0.9 + 0.2 * fine); k.through = t * (0.62 * cloud); return k; }
+    let f = colour(face[at]); let near = edge_at(edge, c, d, u);
+    // Pressed down a little where the knife went.
+    k.front = f * (0.9 + 0.2 * fine) * (0.8 + 0.2 * smoothstep(0.0, 0.05, near));
+    k.through = f * sqrt(max(f, vec3<f32>(1e-4))) * (c.w * cloud); return k;
+}
+
+@kernel @grid(2)
+fn k_theatre(g: grid<2>, out: write_store<vec4<f32>, 1>, s: Stage, sheets: read_store<vec4<f32>, 1>, edge: read_store<f32, 1>, face: read_store<u32, 1>, back: read_store<u32, 1>, lamps: read_store<vec4<f32>, 1>, width: i32, height: i32, first: i32) {
+    let samples = s.count.z as i32; let many = s.count.y as i32; var sum = vec3<f32>(0.0);
+    let px = g.x() as f32; let py = (g.y() + first) as f32; let start = hash2(vec2<f32>(px + s.count.w * 5.3, py + s.count.w * 3.1)); let other = hash2(vec2<f32>(py + 71.0 + s.count.w * 1.7, px + 13.0));
+    for (var m: i32 = 0; m < samples; m += 1) {
+        let n = m as f32 + start * 61.0; let r1 = fract(n * 0.7548777 + other); let r2 = fract(n * 0.5698403 + start);
+        let ring = sqrt((m as f32 + start) / samples as f32); let turn = (n + other * 31.0) * 2.3999632;
+        let e = vec2<f32>((px + r1) / width as f32 * 2.0 - 1.0, 1.0 - (py + r2) / height as f32 * 2.0) * vec2<f32>(width as f32 / height as f32, 1.0) * s.eye.w;
+        let lens = (s.right.xyz * cos(turn) + s.up.xyz * sin(turn)) * (ring * s.room.w); let o = s.eye.xyz + lens; let v = normalize((s.ahead.xyz + s.right.xyz * e.x + s.up.xyz * e.y) * s.ahead.w - lens);
+        let hit = meet(sheets, edge, back, s, o, v, -1, true); if (hit.z < 0.5) { sum += s.room.xyz * 0.2; continue; }
+        let p = o + v * hit.x; let k = skin(sheets, edge, face, back, s, hit, p, v); var c = vec3<f32>(0.0); let own = hit.y as i32;
+        if (own >= 0) { c += sheets[own * 6 + 5].xyz; }
+        for (var j: i32 = 0; j < many; j += 1) { let q = n + j as f32 * 7.31; c += from_lamp(sheets, edge, back, lamps, s, j, p, k, own, vec2<f32>(fract(q * 0.8191725 + other), fract(q * 0.6710436 + start))); }
+        // Once more round: light that other paper sends here, onto this side or, now and then, onto the far one.
+        let lf = max(k.front.x, max(k.front.y, k.front.z)); let lt = max(k.through.x, max(k.through.y, k.through.z)); let behind = lt / (lf + lt + 1e-5); let pick = fract(n * 0.4502 + other * 3.0);
+        let away = select(pick < behind, -k.up, k.up); let part = select(pick < behind, k.through / max(behind, 1e-3), k.front / max(1.0 - behind, 1e-3));
+        let h = fract(n * 0.6180340 + start); let a = fract(n * 0.3247180 + other * 7.0) * 6.2831853; let rr = sqrt(h);
+        let t1 = normalize(cross(away, select(abs(away.y) > 0.9, vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0)))); let t2 = cross(away, t1);
+        let w = normalize(t1 * (rr * cos(a)) + t2 * (rr * sin(a)) + away * sqrt(max(0.0, 1.0 - h)));
+        let next = meet(sheets, edge, back, s, p, w, own, false);
+        if (next.z < 0.5) { c += part * s.room.xyz; }
+        else {
+            let p2 = p + w * next.x; let k2 = skin(sheets, edge, face, back, s, next, p2, w); var got = vec3<f32>(0.0); if (next.y >= 0.0) { got += sheets[next.y as i32 * 6 + 5].xyz; }
+            // One lamp for this one, the likelier the more it gives there.
+            var all = 0.0; for (var j: i32 = 0; j < many; j += 1) { let l = lamps[j * 2].xyz - p2; let z = lamps[j * 2 + 1].xyz; all += (z.x + z.y + z.z) / (dot(l, l) + 4.0); }
+            var x = fract(n * 0.2360680 + start * 5.0) * all; for (var j: i32 = 0; j < many; j += 1) {
+                let l = lamps[j * 2].xyz - p2; let z = lamps[j * 2 + 1].xyz; let one = (z.x + z.y + z.z) / (dot(l, l) + 4.0); x -= one;
+                if (x <= 0.0 && one > 0.0) { got += from_lamp(sheets, edge, back, lamps, s, j, p2, k2, next.y as i32, vec2<f32>(r2, r1)) * (all / one); break; }
+            }
+            c += part * min(got + s.room.xyz * k2.front * 0.5, vec3<f32>(3.0));
+        }
+        sum += min(c, vec3<f32>(30.0));
+    }
+    out[(g.y() + first) * width + g.x()] = vec4<f32>(sum / samples as f32, 1.0);
+}

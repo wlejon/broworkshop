@@ -240,3 +240,4 @@ try {
     desk.openScene(was, 'the last scene');
     if (file && fs.existsSync(file)) { docs.set(desk.now.doc, { file, saved: fs.readFileSync(file, 'utf8') }); title(); }
 } catch { desk.choose('six-axis arm'); }
+desk.hire();
