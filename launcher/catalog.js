@@ -25,7 +25,7 @@ export function readJSON(p) {
     catch (e) { return null; }
 }
 
-/** The raw apps.json entries ({ dir, server?, title?, width?, height? }). */
+/** The raw apps.json entries ({ dir, words?, server?, title?, width?, height? }); `words` are what else a person might type for it. */
 export function manifest() {
     const m = readJSON('apps.json');
     return m && Array.isArray(m.apps) ? m.apps : [];
@@ -37,7 +37,7 @@ export function appExists(dir) {
 }
 
 /**
- * Resolved entries: { dir, category, leaf, appPath, title, about, width, height,
+ * Resolved entries: { dir, category, leaf, appPath, title, about, words, width, height,
  * server, thumb } where thumb is 'thumbnails/<leaf>.png' or null. Thumbnails
  * are flat, keyed by the app's leaf name.
  */
@@ -54,6 +54,7 @@ export function loadApps() {
             appPath: path.join(APPS_ROOT, dir),
             title: entry.title || cfg.title || leaf,
             about: cfg.description || '',
+            words: entry.words || '',
             width: entry.width || cfg.width || 1280,
             height: entry.height || cfg.height || 720,
             server: entry.server || null,
@@ -62,9 +63,22 @@ export function loadApps() {
     });
 }
 
-/** Whether all the words are in its title, its folder or what it is for. */
+const wordsOf = (s) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/** Whether one of the words begins so; one asked for in the plural is found in the singular too. */
+const begins = (words, asked) => words.some((w) => w.startsWith(asked) || (asked.length > 3 && asked === `${w}s`));
+
+/** Whether each word asked for is in its title or folder, or begins one of what it is for or is also called. */
 export function matches(app, query) {
-    if (!query) return true;
-    const all = `${app.title} ${app.dir} ${app.about}`.toLowerCase();
-    return query.toLowerCase().split(/\s+/).every((word) => all.includes(word));
+    const name = `${app.title} ${app.dir}`.toLowerCase(), more = wordsOf(`${app.about} ${app.words}`);
+    return wordsOf(query).every((asked) => name.includes(asked) || begins(more, asked)) && (!query || wordsOf(query).length > 0);
+}
+
+/** What is most likely meant of the apps found: the one of that name, the one that is also called so, then by how they begin. */
+export function likeliest(apps, query) {
+    const q = query.toLowerCase(), title = (a) => a.title.toLowerCase(), words = (a) => wordsOf(a.words);
+    for (const is of [(a) => title(a) === q, (a) => words(a).some((w) => w === q || `${w}s` === q), (a) => title(a).startsWith(q), (a) => begins(words(a), q), (a) => title(a).includes(q)]) {
+        const found = apps.find(is);
+        if (found) return found;
+    }
+    return apps[0];
 }

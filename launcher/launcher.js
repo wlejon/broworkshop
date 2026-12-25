@@ -4,7 +4,7 @@
 
 import { boot, $, h, clear, segmented } from "/lib/kit/index.js";
 import { rowKeys } from "/lib/kit/dom.js";
-import { CATEGORIES, APPS_ROOT, loadApps, matches } from "./catalog.js";
+import { CATEGORIES, APPS_ROOT, likeliest, loadApps, matches } from "./catalog.js";
 import { runner } from "./runner.js";
 
 const fs = require('fs');
@@ -39,7 +39,7 @@ export function start() {
         if (e.key === 'Escape' && filter.value) {
             filter.value = ''; state.query = ''; applyFilter(status);
         } else if (e.key === 'Enter') {
-            const first = firstOf(visibleApps());
+            const first = likeliest(visibleApps(), state.query);
             if (first) launch(run, first);
         }
     });
@@ -109,12 +109,6 @@ function visibleApps() {
                                     && matches(a, state.query));
 }
 
-/** What is most likely meant: one whose name begins so before one that only speaks of it. */
-function firstOf(apps) {
-    const q = state.query.toLowerCase(), named = (f) => apps.find((a) => f(a.title.toLowerCase()));
-    return named((t) => t.startsWith(q)) || named((t) => t.includes(q)) || apps[0];
-}
-
 function applyFilter(status) {
     const visible = visibleApps();
     const shown = new Set(visible.map((a) => a.dir));
@@ -130,7 +124,7 @@ function applyFilter(status) {
     empty.hidden = shown.size > 0;
     empty.textContent = 'Nothing found';
     // What Enter opens.
-    const first = state.query ? firstOf(visible) : null;
+    const first = state.query ? likeliest(visible, state.query) : null;
     for (const [dir, t] of tiles) t.classList.toggle('first', !!first && dir === first.dir);
     status.clear?.();
 }

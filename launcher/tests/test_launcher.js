@@ -86,6 +86,19 @@ test('search: by what an app is for, and Enter would open the one named', () => 
     eq(document.querySelectorAll('.tile.first').length, 0);
 });
 
+test('search: the words people use lead to the app that does it', () => {
+    for (const [asked, dir] of [['email', 'mail'], ['videos', 'film'], ['photo', 'painting'], ['draw', 'painting'], ['excel', 'sheet'], ['word', 'write'], ['3d print', 'cad'], ['invoice', 'books'], ['cad', 'cad']]) {
+        typeInto('#filter', asked);
+        frames(2);
+        eq(q('.tile.first')?.dataset.dir, 'apps/' + dir, asked);
+    }
+    typeInto('#filter', 'art');
+    frames(2);
+    check(!visible().includes('apps/cad'), 'the middle of a word (part) is not found');
+    press('Escape');
+    frames(2);
+});
+
 test('categories: a chip shows only that category', () => {
     clickOn('#cats [data-value=tools]');
     frames(2);
