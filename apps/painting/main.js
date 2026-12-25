@@ -1,4 +1,4 @@
-// Painting: a page, brushes of hairs and eight pigments in the hand, and any painting watched
+// Painting: a page, brushes of hairs and twelve pigments in the hand, and any painting watched
 // being made. lib/paint does the painting; this is the easel round it.
 import { $, h, clear, rowKeys } from '/lib/kit/dom.js';
 import { statusLine, segmented } from '/lib/kit/ui.js';
@@ -22,9 +22,9 @@ const TOOLS = {
     Draw: [['pencil', 'Pencil'], ['charcoal', 'Charcoal'], ['pastel', 'Pastel'], ['pen', 'Pen'], ['marker', 'Marker']],
     Change: [['smudge', 'Smudge'], ['blend', 'Blend'], ['eraser', 'Rubber'], ['scrape', 'Scrape']],
 };
-const COLOURS = ['lemon', 'ochre', 'vermilion', 'crimson', 'ultramarine', 'phthalo', 'burntSienna', 'white'];
-const capital = (s) => s[0].toUpperCase() + s.slice(1), WORDS = { burntSienna: 'Burnt sienna' }, wordOf = (n) => WORDS[n] ?? capital(n);
-const told = (paint) => recipe(paint).replace(/burntSienna/g, 'burnt sienna');
+const COLOURS = ['lemon', 'ochre', 'burntSienna', 'vermilion', 'rose', 'crimson', 'violet', 'ultramarine', 'phthalo', 'cerulean', 'sap', 'white'];
+const capital = (s) => s[0].toUpperCase() + s.slice(1), WORDS = { burntSienna: 'Burnt sienna', sap: 'Sap green' }, wordOf = (n) => WORDS[n] ?? capital(n);
+const told = (paint) => recipe(paint).replace(/burntSienna/g, 'burnt sienna').replace(/\bsap\b/g, 'sap green');
 const MOD = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
 /** What the app is doing, for its tests too. */

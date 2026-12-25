@@ -84,8 +84,14 @@ test('nearer by the buttons, and the ring is as large as the brush', () => {
 
 test('a colour is mixed, and its recipe told', () => {
     setValue('#want', '#4f7a4a'); frames(1);
-    check(/ultramarine|phthalo/.test(text('#recipe')), text('#recipe'));
-    check(+q('#p-lemon').value > 0 || +q('#p-ochre').value > 0, 'the sliders follow');
+    check(/sap green|ultramarine|phthalo/.test(text('#recipe')), text('#recipe'));
+    check(+q('#p-lemon').value > 0 || +q('#p-sap').value > 0, 'the sliders follow');
+    // Leaves, a purple, a pink, a sky: what comes of each is the colour that was chosen.
+    for (const want of ['#5d7f3a', '#7a3fa0', '#d86a9a', '#8fb6d8', '#4f7a4a']) {
+        setValue('#want', want); frames(1);
+        const parts = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), got = parts(q('#want').value);
+        check(parts(want).every((v, i) => Math.abs(v - got[i]) < 28), `${want} is mixed as ${q('#want').value}`);
+    }
     drag(line(420));
     check(q('#used').children.length >= 1, 'and it is there to take up again');
 });
