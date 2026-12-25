@@ -27,6 +27,9 @@ eq(friend.mesh.people.size, 0, 'who sees nobody');
 flush();
 shot('hello');
 
+setValue('#name', '');
+clickOn('#join');
+until(() => /Type your name/.test(document.body.innerText), 'without a name it says so');
 setValue('#name', 'Birch');
 clickOn('#join');
 until(() => friend.sees(mesh.id) && friend.sees(mesh.id).name === 'Birch', 'the friend sees us');
@@ -63,13 +66,17 @@ eq([friend.log.messages[0].text, q('#words').value, late.log.messages.length], [
 late.mesh.leave();
 until(() => mesh.people.size === 1, 'the second one leaves');
 until(() => /^To Ash {2}/.test(text('.item.mine .head')), 'and is known to have arrived');
-friend.mesh.write(mesh.id, 'hello yourself');
+friend.mesh.write(mesh.id, 'hello yourself, see https://example.org/soup.');
 until(() => document.querySelectorAll('.item').length === 2, 'and one comes in');
+eq([text('.item:not(.mine) .body'), q('.item a').getAttribute('href')], ['hello yourself, see https://example.org/soup.', 'https://example.org/soup'], 'an address in it is a link');
 friend.mesh.files.offer(mesh.id, new File([new Uint8Array(2048)], 'photo.jpg'));
 until(() => document.querySelector('.item .file'), 'a file is offered');
 eq([text('.item .file small'), text('.item .file button.main')], ['2.0 KB', 'Save']);
 flush();
 shot('written');
+clickOn('.item .file button:not(.main)');
+until(() => text('.item .file small') === 'You said no thanks', 'a file that is turned down says by whom');
+until(() => Array.from(friend.mesh.files.all.values())[0].why === 'no', 'and the friend knows');
 
 clickOn('#leave');
 until(() => !friend.sees(mesh.id), 'leaving is seen at once');

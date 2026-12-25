@@ -9,6 +9,9 @@ const time = (at) => {
     return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
+/** Words, with each web address in them as a link that opens in the browser. */
+const linked = (text) => text.split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]'])/).map((t, i) => (i % 2 ? h('a', { href: t, target: '_blank', rel: 'noopener' }, t) : t));
+
 export class Chat {
     /**
      * @param {Element} log
@@ -51,7 +54,7 @@ export class Chat {
             head = m.name + (m.all ? ', to everyone' : '');
         }
         it.head.textContent = `${head}  ${time(m.at)}`;
-        it.body.textContent = m.text;
+        if (!it.body.firstChild) it.body.append(...linked(m.text));
         this.settle(it);
     }
 
@@ -74,7 +77,7 @@ export class Chat {
             moving: `${fmtBytes(f.at)} of ${size}`,
             done: f.mine ? `${size}, saved by ${name}` : `${size}, saved`,
             stopped: 'Not finished',
-            gone: 'No longer offered',
+            gone: { no: f.mine ? `${name} said no thanks` : 'You said no thanks', back: f.mine ? 'Taken back' : `${name} took it back` }[f.why] || 'No longer offered',
         }[f.state];
         const moving = f.state === 'moving';
         save.hidden = f.mine || (f.state !== 'offered' && f.state !== 'stopped');
