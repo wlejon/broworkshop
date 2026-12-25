@@ -24,8 +24,8 @@ Set `font-size` and `font-family` in `css` and leave line heights to `lead` and 
 
 ## The text
 
-`*italic*`, `^small capitals^`, `[^a note]` (with markup of its own), `~` a space no line breaks at, and a backslash before
-any of these where it is meant. Small capitals are the face's own (`smcp`): type them in lower case.
+`*italic*`, `^small capitals^`, `[^a note]` (with markup of its own), `~` a space no line breaks at, `{words|name}` words of the
+classes `go` and `go-name` (for [`lib/essay`](../essay/README.md), where they do something), and a backslash before any of these where it is meant. Small capitals are the face's own (`smcp`): type them in lower case.
 
 Words are divided by `bro.text.hyphenate`. `divide` says better where it is wrong, or that a word is not to be divided:
 `{ grandmother: 'grand-mother', every: 'every' }`. A word that has a hyphen is divided at it and nowhere else.

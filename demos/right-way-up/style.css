@@ -1,0 +1,17 @@
+html, body { margin: 0; background: #f7f2e8; color: #2b2320; }
+body { font-family: 'Hoefler Text', 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, 'Noto Serif', serif; }
+#page { min-height: 100vh; padding: 40px 0 60px; box-sizing: border-box; }
+.text { font-size: 20px; }
+.note, figcaption { font-size: 14.5px; line-height: 20px; }
+.note { color: #5d5146; }
+.go { color: #b03a21; }
+.go:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.go:focus-visible, canvas:focus-visible { outline: 1.5px solid #b03a21; outline-offset: 3px; border-radius: 2px; }
+canvas:focus { outline: none; }
+canvas:focus-visible { outline: 1.5px solid #b03a21; }
+h1 { font-size: 58px; line-height: 90px; letter-spacing: -0.01em; }
+.under { font-style: italic; font-size: 20px; line-height: 30px; text-wrap: balance; }
+@media (max-width: 560px) { h1 { font-size: 42px; line-height: 60px; } .under { margin-bottom: 30px !important; } }
+h2 { font-size: 20px; font-style: italic; line-height: 30px; box-sizing: border-box; padding-top: 45px !important; }
+figcaption { min-height: 40px; padding: 6px 0 0; font-style: italic; text-wrap: pretty; cursor: default; }
+figcaption .go { cursor: pointer; }
