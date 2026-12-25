@@ -3,38 +3,45 @@
 <head>
   <meta charset="utf-8">
   <title>CAD</title>
+  <link rel="stylesheet" href="/lib/kit/float.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body>
   <header id="bar">
-    <select id="example" title="Begin from an example" aria-label="Examples"></select>
-    <button id="open" title="Open a program (Ctrl+O)">Open</button>
-    <button id="save" title="Save the program (Ctrl+S)">Save</button>
-    <span id="file"></span>
+    <button id="menu-button" aria-haspopup="menu" title="New, open, save and examples"><b id="file">CAD</b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+    <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
     <span class="gap"></span>
-    <span class="group" id="views">
-      <button data-view="iso">Fit</button><button data-view="front">Front</button><button data-view="right">Right</button><button data-view="top">Top</button>
-    </span>
-    <button id="all" title="Every dimension, not only those of the line with the caret">All sizes</button>
-    <span class="group" id="cuts" title="Cut across an axis"><span>Section</span><button data-axis="0">X</button><button data-axis="1">Y</button><button data-axis="2">Z</button></span>
-    <span class="group" id="machine"><button id="run" title="Run the machine" hidden>Run</button><button id="strain" title="The part under its load" hidden>Strength</button><button id="fold" title="From the flat sheet to the part" hidden>Fold</button><button id="print" title="Layer by layer on a 3D printer, with its time and plastic">Print</button></span>
-    <button id="sheet">Drawing</button>
-    <span class="group" id="exports"><button data-as="step">STEP</button><button data-as="stl">STL</button><button data-as="3mf">3MF</button><button data-as="gcode" title="For a 3D printer">G-code</button><button data-as="dxf" title="The flat pattern, with its bend lines" hidden>DXF</button><button data-as="pdf">PDF</button></span>
+    <button id="program" title="The part as text, which can be changed there too">Program</button>
+    <button id="export" aria-haspopup="menu">Export <span aria-hidden="true">▾</span></button>
+    <button id="new" class="main" aria-haspopup="menu">+ New part</button>
   </header>
   <main id="work">
-    <section id="left">
+    <section id="left" hidden>
       <div id="editor"></div>
-      <div id="problem" role="alert" hidden></div>
     </section>
-    <div id="grip"></div>
+    <div id="grip" hidden></div>
     <section id="right">
-      <div id="view"></div>
-      <div id="chip" hidden></div>
-      <div id="cut" hidden><input id="cut-at" type="range" min="0" max="1" step="0.002" aria-label="Where the section is"><span id="cut-mm"></span></div>
-      <div id="motion" hidden><button id="play">Pause</button><input id="motion-at" type="range" min="0" max="1" step="1" aria-label="Where in its motion the machine is"><span id="motion-says"></span></div>
-      <div id="said" role="status" hidden></div>
-      <div id="paper" hidden></div>
+      <div id="tools">
+        <span class="group" id="machine"><button id="plain" class="on">Part</button><button id="sheet">Drawing</button><button id="run" title="Run the machine" hidden>Run</button><button id="strain" title="The part under its load" hidden>Strength</button><button id="fold" title="From the flat sheet to the part" hidden>Fold</button><button id="print" title="Layer by layer on a 3D printer, with its time and plastic">3D print</button></span>
+        <span class="gap"></span>
+        <button id="all" title="Every size on the part, not only those of what is picked">All sizes</button>
+        <button id="cuts" aria-haspopup="menu">Cut open <span aria-hidden="true">▾</span></button>
+        <span class="group" id="views"><button data-view="iso">Corner</button><button data-view="front">Front</button><button data-view="right">Right</button><button data-view="top">Top</button></span>
+      </div>
+      <div id="space">
+        <div id="view"></div>
+        <div id="chip" hidden></div>
+        <div id="cut" hidden><input id="cut-at" type="range" min="0" max="1" step="0.002" aria-label="Where it is cut"><span id="cut-mm"></span></div>
+        <div id="motion" hidden><button id="play">Pause</button><input id="motion-at" type="range" min="0" max="1" step="1" aria-label="Where in its motion the machine is"><span id="motion-says"></span></div>
+        <div id="said" role="status" hidden></div>
+        <div id="paper" hidden></div>
+        <div id="working" role="status" hidden></div>
+        <div id="problem" role="alert" hidden></div>
+        <div id="start" hidden></div>
+      </div>
     </section>
+    <aside id="side"></aside>
   </main>
   <footer id="status"><span id="facts"></span><span class="gap"></span><span id="note"></span></footer>
   <script type="module" src="/app/main.js"></script>

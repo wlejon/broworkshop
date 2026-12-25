@@ -2,7 +2,7 @@
   "title": "CAD",
   "id": "cad",
   "name": "CAD",
-  "description": "Parts as short programs: drag a dimension and its number follows",
+  "description": "Make a part in 3D, to print, cut or send to a workshop",
   "width": 1280,
   "height": 820,
   "minWidth": 720,

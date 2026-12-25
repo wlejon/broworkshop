@@ -24,6 +24,7 @@ export class View extends Emitter {
         this.labels = h('div.labels');
         root.append(this.canvas, this.over, this.labels);
         this.scene = this.canvas.getContext('scene');
+        if (!this.scene) throw new Error('There is no 3D here');
         this.scene.setAmbient({ color: [0.34, 0.36, 0.4] });
         this.lights = [2.6, 0.9].map((intensity) => this.scene.createLight({ type: 'directional', direction: [0, 0, -1], color: [1, 1, 1], intensity, castsShadow: false }));
         this.cam = { target: [0, 0, 0], yaw: VIEWS.iso[0], pitch: VIEWS.iso[1], size: 100 };
@@ -46,10 +47,11 @@ export class View extends Emitter {
 
     /** Show parts: [{ name, solid, color }]. */
     show(parts) {
-        const first = !this.parts;
+        const first = !this.parts, was = this.reach;
         this.parts = parts;
         this.build();
-        if (first) this.look('iso');
+        // One that has become much larger or smaller is seen whole again.
+        if (first) this.look('iso'); else if (!this.dragging && Math.abs(Math.log(this.reach / was)) > 0.3) this.look('');
     }
 
     /** Cut what is shown by a plane { origin, normal }, taking away what is before it; null for all of it. */
@@ -69,14 +71,30 @@ export class View extends Emitter {
             const c = this.plane && part.solid.section(this.plane), drawn = c ? c.solid : part.solid;
             if (!drawn) continue;
             const cuts = new Set(c ? c.faces : []), m = meshOf(drawn);
-            const nodes = cad.show(this.scene, drawn, { color: part.color || [0.5, 0.55, 0.61], metallic: 0, roughness: 0.62, chord: m.chord, edgeColor: [0.03, 0.035, 0.045] });
-            const own = [nodes.faces, ...(nodes.edges ? [nodes.edges] : []), ...(cuts.size ? [this.faceMesh(drawn, cuts, [0.62, 0.3, 0.12], false)] : [])];
+            const nodes = cad.show(this.scene, drawn, { color: part.color || [0.5, 0.55, 0.61], metallic: 0, roughness: 0.62, chord: m.chord, edges: false });
+            const own = [nodes.faces, ...(cuts.size ? [this.faceMesh(drawn, cuts, [0.62, 0.3, 0.12], false)] : [])];
             this.shown.push({ ...part, drawn, cuts, nodes: own });
             this.nodes.push(...own);
         }
         if (this.shown.length || (this.parts || []).length) { this.lo = lo; this.hi = hi; this.reach = Math.max(1e-3, len(sub(hi, lo))); }
+        this.lined = 0;
         this.repick();
         this.later();
+    }
+
+    // The edges as bars about as wide as a pen's line, made again when the eye has come much nearer or gone.
+    outline() {
+        const wide = 1.7 * this.pixel;
+        if (this.lined && Math.abs(Math.log(wide / this.lined)) < 0.2) return;
+        this.lined = wide;
+        for (const s of this.shown) {
+            const e = s.drawn.edgeMesh({ width: wide, chord: meshOf(s.drawn).chord }), [faces] = s.nodes, had = s.pen;
+            s.pen = e.indices.length ? this.scene.createMesh({ positions: e.positions, normals: e.normals, indices: e.indices, color: [0.03, 0.035, 0.045], unlit: true }) : null;
+            if (s.pen) { s.pen.position = faces.position; s.pen.quaternion = faces.quaternion; s.pen.visible = faces.visible; }
+            s.nodes = [...s.nodes.filter((n) => n !== had), ...(s.pen ? [s.pen] : [])];
+            this.nodes = [...this.nodes.filter((n) => n !== had), ...(s.pen ? [s.pen] : [])];
+            if (had) had.destroy();
+        }
     }
 
     /** Parts moved from where they are built, by name: { p, q }; null for all back in their places. */
@@ -351,6 +369,7 @@ export class View extends Emitter {
     draw() {
         const w = this.width, H = this.height, k = devicePixelRatio || 1, { over } = this;
         if (!w || !H) return;
+        this.outline();
         this.view = this.options;
         this.scene.setCamera(this.view);
         // Lit from over the reader's left shoulder, whichever way the part is turned.
