@@ -43,6 +43,8 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 | `doing.js`, `arms.js` | Verbs as poses and what they need: `DOINGS`, `addDoing`. Where a hand goes, by a word: `ARMS`. |
 | `things.js` | Some eighty everyday things by name: `object('bicycle')`, `addThing`. |
 | `creatures.js` | Animals and birds, standing, walking, running, eating, sitting, lying, asleep: `creature('hen', { doing: 'eat' })`. |
+| `moods.js` | A limited palette for a feeling (`MOODS`): `moodFor` a scene, `seenIn` for its colours. |
+| `book.js` | The same characters over several pictures, printed with their words: `bookOf`, `paintPage`, `seenAgain`, `printed`. |
 | `styles.js` | One picture in one material or another (`STYLES`): gouache, oil, pastel, ink and wash, a lino print. |
 | `group.js` | Several people and things under one light: `gather`, which says what is wrong with them, and `paintGroup`. |
 | `animals.js` | A dog or a cat, sitting, standing, walking, running, eating, lying or asleep: `beast`, `paintFur`, `paintMuzzle`. |
@@ -228,7 +230,7 @@ console.log(it.brief, it.unread, it.said);                // its own eight answe
 const p = await createPainting(it.sheet);  it.paint(p);
 ```
 
-- Any sentence to a file: `bro-headless --grant files,declared lib-tests lib/paint/examples/scenes.js -- "<sentence>" [style] [composition]`.
+- Any sentence to a file: `bro-headless --grant files,declared lib-tests lib/paint/examples/scenes.js -- "<sentence>" [style] [composition] [mood]`.
 - It knows the places of `ALL_PLACES`, five hours (`HOURS`) and lamplight, the `SEASONS`, rain, fog, snow and wind, the people of `KINDS`, the
   animals of `creatures.js`, the things of `things.js`, the postures of `posture.js` and the verbs of `doing.js`. `readScene(sentence)` gives what it
   read in `cast`, and in `assumed` what it filled in. A noun it does not know is painted as nothing and is in `unread`.
@@ -245,12 +247,39 @@ addDoing('sprinkle', { words: 'sprinkl(es|ing)', pose: { right: 'scatter', nod: 
 
 - The first person named is the focus: their clothes take the first colour that makes `tryPlan` read. Who watches looks at them; who
   talks looks at the one they talk with; who sits is given a seat; a grown person and a child who walk together hold hands.
-- Four `COMPOSITIONS` are tried small: as one comes upon it, past something near that the page cuts (a bow, a trunk, a doorway), from low down
-  and large against the sky, and small in a wide place. Each gets a score: whether it reads and how strongly, who is hidden or cut off, how far
-  off the middle the first person stands and how large, and whether the scene asks for it. The best is painted. `it.compositions` has them all with a `plan()` to look at; `{ composition: 2 }` takes that one.
+- Five `COMPOSITIONS` are tried small: as one comes upon it, past something near that the page cuts (a bow, a trunk, a doorway), from low down
+  and large against the sky, small in a wide place, and close by. Each gets a score: whether it reads and how strongly, who is hidden or cut off, who
+  overlaps, how far off the middle the first person stands and how large, and whether the scene asks for it. The best is painted, turned out of doors so that
+  the first person stands a third across. `it.compositions` has them all with a `plan()` to look at; `{ composition: 2 }` takes that one.
 - `{ style: 'pastel' }` is one of `STYLES`. Oil and pastel are the same strokes in another medium. `'ink and wash'` and `'lino print in two colours'`
   paint a study first, take its values, take it off the page and begin again on bare paper; they look at the page while painting, so `p.plan()` cannot hold them.
+- `{ mood: 'mist' }` is one of `MOODS`: six pigments, and every colour drawn toward two to four hues. The hour, the season and the weather choose it when it is not
+  said. For a painting made by hand, `p.palette(...MOODS.ember.pigments)` and `p.tune(seenIn('ember'))` do the same to every colour mixed after them.
+- Brushes go by the subject: the sky broadest, then ground and walls, cloth about twice as broad as skin, and whoever is not looked at first broader than who is.
+- In the rain paving shines (`paved` places): houses, people and a lit lamp lie upside down in it, broken by the stones.
+- Each picture's clouds are its own. Those farther off than the first person have more of their edges lost; a low sun
+  or a lamp catches the edges that face it; a thin shade quiets the page away from the first person. In fog, and early and late in the country, mist lies
+  low over what is far, in soft veils (`veil`), each before what is farther than it.
+- Lamps and lit windows throw light on the ground at dusk and at night; by day posts, things and animals throw shadows the way people do. Fallen leaves lie
+  thick under the trees and in drifts elsewhere, smaller the farther off. A market stall that is near has someone keeping it.
+- A child has a larger head, with round eyes low in it, and wonders at what it watches, hears or finds; otherwise it smiles, unless a word says how it feels.
+  Goslings, lambs and other young stand round a grown one of their kind, and whoever watches someone who has several animals by them looks at the animals.
 - It is a beginning, with everything in its right place. A picture worth keeping is then planned by hand, from step 1.
+
+### The same people again: a picture book
+
+```js
+const book = bookOf({ title: 'The Goose Nobody Lost', cast: { Nell: { kind: 'girl', age: 8, wear: ['dress'], colours: { dress: '#b8402f' }, head: { hair: 'braid' } } },
+    pages: [{ say: 'Nell feeds five hens in the farmyard', text: 'Every morning Nell counted the hens.' }] });
+const made = [];  for (const page of book.pages) made.push(await paintPage(page));
+look.write(seenAgain(made, 'Nell'), 'nell.png');  writeFile('book.pdf', printed(book, made.map((m) => m.image)));
+```
+
+- `addCharacter(name, who)` makes a name known to every sentence. Whoever has one keeps their age, build, head, hair and clothes in every picture; `out` is what they
+  wear in the wet and the cold, best in the same colours. An animal has a `coat` and a `scarf`, a band of colour round its neck.
+- Give each a silhouette and one strong colour of their own. `seenAgain` puts one character's figures from all pages side by side.
+- `say` is for the painter, plain and short. `text` is for the reader, and tells what the picture cannot.
+- `examples/story.js` is a story in eight pictures; `examples/book.js` paints it, a few pages at a time if asked (`-- 1 2 3 4`), and binds it as a PDF.
 
 ## How paint behaves
 
@@ -279,4 +308,4 @@ addDoing('sprinkle', { words: 'sprinkl(es|ing)', pose: { right: 'scatter', nod: 
 - `sheet()`, `crop()` and `views()` make pictures within what an agent's eye takes whole, with what is
   compared side by side at one scale. Repetition, and marks that read as something else, only looking finds.
 
-Tests: `lib-tests/test_paint.js` (washes), `lib-tests/test_people.js` (forms in the round, people, animals, commissions), `lib-tests/test_figures.js` (posture, clothes, rooms, groups), `lib-tests/test_scenes.js` (six sentences painted, four compositions, five styles), `lib-tests/test_places.js` (every place, season and weather), `lib-tests/test_doing.js` (verbs, animals, things, relations; `test_doing_sheets.js` paints them), `lib-tests/test_painting.js` (the rest). Used by `apps/painting`.
+Tests: `lib-tests/test_paint.js` (washes), `lib-tests/test_people.js` (forms in the round, people, animals, commissions), `lib-tests/test_figures.js` (posture, clothes, rooms, groups), `lib-tests/test_scenes.js` (six sentences painted, five compositions, five styles), `lib-tests/test_book.js` (moods, characters, a book), `lib-tests/test_places.js` (every place, season and weather), `lib-tests/test_doing.js` (verbs, animals, things, relations; `test_doing_sheets.js` paints them), `lib-tests/test_painting.js` (the rest). Used by `apps/painting`.

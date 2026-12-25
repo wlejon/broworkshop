@@ -1,11 +1,13 @@
 // What a sentence alone comes to (lib/paint/scene.js): who, where, when and doing what are read from it, and six
 // sentences are painted from nothing else. Each is left in tests/out/shots/scene-<n>.png, and all six on one sheet,
-// two across, in tests/out/shots/paint-sentences.png.
+// two across, in tests/out/shots/paint-sentences.png. The first is painted in each of its compositions
+// (paint-compositions.png) and in each of the five styles (paint-styles.png, and each alone in style-<n>.png).
 //
 // Run: bro-headless --grant files,declared lib-tests lib-tests/test_scenes.js
 import { createPainting } from '/lib/paint/painting.js';
-import { looker } from '/lib/paint/look.js';
-import { paintingOf, readScene } from '/lib/paint/scene.js';
+import { looker, together } from '/lib/paint/look.js';
+import { COMPOSITIONS, paintingOf, readScene } from '/lib/paint/scene.js';
+import { STYLES } from '/lib/paint/styles.js';
 
 let failed = 0;
 const check = (ok, what, seen) => { if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ': ' + JSON.stringify(seen)}`); };
@@ -45,6 +47,17 @@ all.forEach((it, i) => {
     check(gap < 0.2, 'the mother has the child by the hand', gap);
 }
 
+// ── ways to stand before it ──
+all.forEach((it, i) => {
+    const scores = it.compositions.map((c) => c.score);
+    console.log(`  ${i + 1}: ${it.compositions.map((c) => `${c.name} ${c.score}`).join('; ')}: ${it.compositions[it.chosen].name}`);
+    check(scores.length === COMPOSITIONS.length && scores.every(Number.isFinite) && scores[it.chosen] === Math.max(...scores), `${i + 1}: the best of its compositions is taken`, scores);
+});
+check(new Set(all.map((it) => it.chosen)).size > 1, 'and it is not always the same one', all.map((it) => it.chosen));
+check(paintingOf(SENTENCES[0], { composition: 2 }).chosen === 2, 'one that is asked for is taken');
+check(refused(() => paintingOf(SENTENCES[0], { composition: 7 })).includes(COMPOSITIONS[1].name), 'one there is not is refused');
+check(refused(() => paintingOf(SENTENCES[0], { style: 'crayon' })).includes('pastel'), 'and so is a style');
+
 // ── painted ──
 if (bro.kernel?.gpu) {
     const made = [];
@@ -65,6 +78,27 @@ if (bro.kernel?.gpu) {
         }
         p.destroy();
     }
+
+    const sheetOf = async (list, scale, path, each = null) => {
+        const out = [];
+        let look = null;
+        for (const [i, [name, it]] of list.entries()) {
+            const p = await createPainting({ ...it.sheet, scale, keeps: 0 });
+            it.paint(p);
+            look = looker(p, { plan: it.plan() });
+            const im = p.image(), range = look.values().range;
+            check(p.ops.length > 3 && range > 0.25, `${name}: painted, from dark to light`, { marks: p.ops.length, range });
+            if (each) look.write(im, `tests/out/shots/${each}-${i + 1}.png`);
+            out.push({ name, image: new ImageData(im.data.slice(), im.width, im.height) });
+            p.destroy();
+        }
+        look.write(together(out, { across: 2 }), path);
+        return out;
+    };
+    await sheetOf(COMPOSITIONS.map((c, i) => [c.name, paintingOf(SENTENCES[0], { composition: i })]), 0.4, 'tests/out/shots/paint-compositions.png');
+    const five = await sheetOf(Object.keys(STYLES).map((style) => [style, paintingOf(SENTENCES[0], { style })]), 0.6, 'tests/out/shots/paint-styles.png', 'style');
+    const off = (a, b) => { let sum = 0; for (let i = 0; i < a.data.length; i += 4) sum += Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]); return sum / a.data.length * 4 / 3; };
+    check(five.slice(1).every((q) => off(q.image, five[0].image) > 2), 'each style is a picture of its own', five.map((q) => off(q.image, five[0].image)));
 }
 
 console.log(failed ? `RESULT FAIL ${failed}` : 'RESULT PASS');
