@@ -52,9 +52,16 @@ until(() => what() === 'Here', 'who stops');
 
 eq(q('#words').placeholder, 'Write to Ash');
 setValue('#words', 'hello there');
+// Somebody comes while one writes: it still goes to the one it was begun for.
+const late = person('late', { name: 'Cleo' });
+finish(late.mesh.join(), 'a second one joins');
+until(() => mesh.people.size === 2 && Array.from(mesh.people.values()).every((p) => p.connected), 'and is there');
+eq([q('#to').value, q('#words').placeholder], ['friend', 'Write to Ash'], 'the words keep who gets them');
 clickOn('#send');
 until(() => friend.log.messages.length === 1, 'a message goes out');
-eq([friend.log.messages[0].text, q('#words').value], ['hello there', '']);
+eq([friend.log.messages[0].text, q('#words').value, late.log.messages.length], ['hello there', '', 0]);
+late.mesh.leave();
+until(() => mesh.people.size === 1, 'the second one leaves');
 until(() => /^To Ash {2}/.test(text('.item.mine .head')), 'and is known to have arrived');
 friend.mesh.write(mesh.id, 'hello yourself');
 until(() => document.querySelectorAll('.item').length === 2, 'and one comes in');
@@ -68,6 +75,7 @@ clickOn('#leave');
 until(() => !friend.sees(mesh.id), 'leaving is seen at once');
 check(!q('#hello').hidden && q('#home').hidden, 'and the question is back');
 friend.mesh.close();
+late.mesh.close();
 mesh.close();
 voice.oscillator.stop();
 settings.name = before.name;

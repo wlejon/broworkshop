@@ -64,6 +64,10 @@ const mesh = new Mesh({
         left(p) {
             if (listen) listen.forget(p.id);
             if (wish === p.id || (wish && !mesh.people.size)) stopTalking();
+            if (addressed === p.id) {
+                addressed = '';
+                if (ui.words.value.trim() && mesh.people.size) tell(`${p.name} has left. What you write goes to ${writesTo() === ALL ? 'everyone' : nameOf(writesTo())} now.`);
+            }
             later();
         },
         track(p, kind, track) {
@@ -209,7 +213,7 @@ async function talk(id) {
         } catch (e) {
             if (wish) {
                 stopTalking();
-                tell(e.name === 'NotAllowedError' ? 'Talk is not allowed to use the microphone.' : 'The microphone could not be opened.');
+                tell(e.name === 'NotAllowedError' ? 'Talk is not allowed to use the microphone.' : mic.all.length ? 'The microphone could not be opened.' : 'No microphone is connected.');
             }
             return;
         } finally { opening = false; }
@@ -298,7 +302,7 @@ async function toggleCamera() {
 
 // ---- writing and files ------------------------------------------------------
 
-let addressed = '';     // chosen in the list beside the words
+let addressed = '';     // chosen in the list beside the words, or the one written to till now
 
 /** Whom a message or a file goes to: the one chosen, else the one we talk to, else everyone. */
 function writesTo() {
@@ -374,9 +378,10 @@ function moveOwn() {
 
 function sign() {
     if (opening) return ['off', 'Opening the microphone', ''];
+    if (mic.state === 'preview' && !mic.used) return ['off', 'No microphone', 'You can still hear and write'];
     if (mic.state === 'preview') return ['off', 'Microphone on, for you only', 'Nobody hears it'];
     if (mic.state === 'off' || !mesh.target) return ['off', 'Microphone off', ''];
-    if (!mesh.open) return ['muted', 'Muted', settings.key && hotkey ? `Hold Space, or ${settings.key} in any window` : 'Hold Space to talk'];
+    if (!mesh.open) return ['muted', 'Muted', settings.key && hotkey ? `Hold Space, or ${settings.key}` : 'Hold Space to talk'];
     const hears = mesh.listeners().map((p) => p.name);
     if (!hears.length) return ['live', 'Microphone live', 'Nobody is connected just now'];
     return ['live', 'Microphone live', `${list(hears)} ${hears.length > 1 ? 'hear' : 'hears'} you`];
@@ -407,13 +412,13 @@ function show() {
     ui.sign.className = state;
     ui.signTitle.textContent = title;
     ui.signMore.textContent = more;
-    ui.ownLevel.hidden = mic.state === 'off';
+    ui.ownLevel.hidden = mic.state === 'off' || !mic.used;
 
     ui.mute.hidden = !talking;
     ui.mute.textContent = mesh.open ? 'Mute' : 'Unmute';
     ui.mute.classList.toggle('on', !mesh.open);
     ui.deaf.hidden = !joined;
-    ui.deaf.textContent = mesh.deaf ? 'Sound on' : 'Sound off';
+    ui.deaf.textContent = mesh.deaf ? 'Hear others' : 'Mute others';
     ui.deaf.classList.toggle('on', mesh.deaf);
     ui.camera.hidden = !talking;
     ui.camera.disabled = false;
@@ -442,6 +447,8 @@ ui.write.addEventListener('submit', (e) => {
     e.preventDefault();
     if (mesh.write(writesTo(), ui.words.value)) ui.words.value = '';
 });
+// Whoever comes meanwhile does not get what was begun for somebody else.
+ui.words.addEventListener('input', () => { addressed = writesTo(); });
 ui.to.addEventListener('change', () => {
     addressed = ui.to.value;
     people.choose(addressed);

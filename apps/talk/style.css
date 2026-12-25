@@ -183,8 +183,8 @@ canvas.mine { display: block; width: 116px; height: auto; margin-top: 8px; borde
 /* ---- a wide window ---- */
 @media (min-width: 760px) {
     #home { flex-direction: row; }
-    #people { flex: 1 1 50%; }
-    #chat { flex: 1 1 50%; border-top: none; border-left: 1px solid var(--line); }
+    #people { flex: 0 0 min(400px, 45%); }
+    #chat { flex: 1; border-top: none; border-left: 1px solid var(--line); }
     footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
     #notice { flex: 1 1 100%; margin: 0; }
     #sign { flex: 1 1 320px; }

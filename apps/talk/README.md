@@ -5,7 +5,7 @@ Talk with the people on your home network. Each person starts Talk on their own 
 - **Talk** on a card talks to that person, or to everyone. The line at the bottom always says whether the microphone is live and who hears it.
 - Whoever talks to you is heard at once. That never opens your own microphone; **Answer** does.
 - Hold **Space** to talk while muted. A second key (Ctrl+Shift+Space, changed in Settings) works from any window while you talk.
-- Beside the words stands who gets them: one person or everyone. **File** offers them a file, as does dropping one on a card. Click a card to set that person's volume.
+- Beside the words stands who gets them: one person or everyone. Who comes while you write does not change that. **File** offers them a file, as does dropping one on a card. Click a card to set that person's volume.
 - **Camera** shows your picture to those you talk to. It goes off when you stop, or turn to somebody else.
 
 Run it with `bro apps/talk`.
