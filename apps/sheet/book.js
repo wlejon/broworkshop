@@ -219,6 +219,10 @@ export class Doc {
             if (o.r0 > 0 && across(o.r0 - 1)) { o.r0--; grew = true; } if (o.r1 < u.row && across(o.r1 + 1)) { o.r1++; grew = true; }
             if (o.c0 > 0 && along(o.c0 - 1)) { o.c0--; grew = true; } if (o.c1 < u.col && along(o.c1 + 1)) { o.c1++; grew = true; }
         }
+        // An empty cell beside the block is where one stands, and no part of it.
+        const rowOf = (r) => { for (let c = o.c0; c <= o.c1; c++) if (full(r, c)) return true; return false; }, colOf = (c) => { for (let r = o.r0; r <= o.r1; r++) if (full(r, c)) return true; return false; };
+        while (o.r1 > o.r0 && !rowOf(o.r1)) o.r1--; while (o.r1 > o.r0 && !rowOf(o.r0)) o.r0++;
+        while (o.c1 > o.c0 && !colOf(o.c1)) o.c1--; while (o.c1 > o.c0 && !colOf(o.c0)) o.c0++;
         return o;
     }
     /** The block round a cell without its totals: what begins at a sum of the column over it is no row of the table. */
