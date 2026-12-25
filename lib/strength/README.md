@@ -121,7 +121,7 @@ A long part with thin walls and one section all along (a tube) is meshed in its 
 - `thicken` is reckoned from the stress through each wall with the load as it is: study the changed part to see.
 - `buckling` is the bound for a perfect part. Real ones, thin shells above all, give way before.
 - A wall wants two bricks through it for its stress; set `size` for a thin one.
-- A brittle material is weighed by its greatest pull. `MATERIALS` has usual values and no more; a printed part is weaker between its layers.
+- A brittle material is weighed by its greatest pull, one with `crush` (wood and boards) by its greatest push as well. `MATERIALS` has usual values and no more; a printed part is weaker between its layers.
 - Wood is taken as equally stiff and strong all ways, by its values along the grain: right for boards and posts that bend or press along it, not
   for a pull across it or for its screws. `creep` is how much further it sags in years; the answer itself is the first sag.
 - A way in which nothing holds the part (a board with both ends `along: 'yz'`) is allowed as long as the loads do not push it that way.
