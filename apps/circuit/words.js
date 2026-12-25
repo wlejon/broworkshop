@@ -3,7 +3,9 @@
 // examples, never guessed at.
 
 import { isGround, partNamed, partsList, show, value } from '/lib/circuit/index.js';
+import { heard, Lost, numbered, told } from '/lib/kit/plainly.js';
 import { COLORS, recipeOf } from './recipes.js';
+import { another, brighter, coloured, fedFrom, lasting, paced, remember } from './wishes.js';
 
 export const EXAMPLES = {
     make: ['a lamp that fades when it gets dark, from a USB plug', 'a lamp that fades when it gets dark, without a chip', 'a red light that blinks twice a second', 'a lamp with a button', 'a dimmer', 'a thermometer with a display', 'a counter', 'a servo with a knob', 'a 3.3 V supply', 'a headphone amplifier', 'an empty sheet'],
@@ -48,7 +50,23 @@ const FORMS = [
     [`(?:what does it do|how does it work|describe it)`, (desk) => desk.describe()],
     [`what is (\\w+)`, (desk, [, w]) => { const { d } = desk.now, ref = refIn(d, w); if (ref) { const p = d.part(ref); return `${ref} is ${/^[aeiou]/i.test(p.text) ? 'an' : 'a'} ${p.text}: ${p.pins.filter((q) => p.nets.has(q.n)).map((q) => `${q.name === q.n ? `pin ${q.n}` : q.name} on ${p.nets.get(q.n)}`).join(', ') || 'joined to nothing'}.`; } const net = netOf(d, w); return `${net} joins ${listed((d.nets().get(net) || []).map(({ part, pin }) => `${part.ref} ${pin.name}`))}.`; }],
 
+    [`(?:is it|will it be|is this|is that) (?:ok|okay|safe|good|correct|fine)|(?:does|will|would|can) it work`, (desk) => { const wrong = desk.faults.filter((f) => f.level === 'wrong'); return wrong.length ? `Not yet: ${wrong[0].says}. ${wrong[0].remedy}.${wrong.length > 1 ? ` And ${wrong.length - 1} more; ask “what is wrong?”` : ''}` : `As far as it is reckoned here, yes${desk.faults.length ? `, but: ${desk.faults[0].says}` : ': voltages, currents and heat are within what its parts bear'}.`; }],
+    [`how long (?:will|does|would|can) (?:the |a |my )?(?:batter(?:y|ies)|it|they) (?:last|run|work|hold|go on)(?: (?:on|from|with) (.+))?|(?:what is the |what's the )?battery life(?: (?:on|from|with) (.+))?|how long (?:will|does|would) (.+?) last`, (desk, [, a, b, c]) => lasting(desk, (a || b || c || '').replace(/^(?:an? |the |my )/i, '').replace(/^(?:battery|batteries)$/i, ''))],
+    [`how bright (?:is|are|will) (?:it|they|the (?:light|lamp|led)s?)(?: be)?`, (desk) => { desk.live.mean(); const lit = [...desk.now.d.parts.values()].filter((p) => p.def.led).map((p) => [p.ref, desk.live.glow(p.ref)]); if (!lit.length) throw error('There is no light in it'); const most = Math.max(...lit.map(([, i]) => i)); return most < 5e-5 ? 'They are out now.' : `${show(most, 'A', 2)} ${lit.length > 1 ? 'go through each light' : `goes through ${lit[0][0]}`}: ${most < 2e-3 ? 'a dim glow' : most < 9e-3 ? 'bright enough to see by day, too little to read by' : 'bright, as far as small LEDs are'}.`; }],
+
+    // ---- The whole of it, as a wish ----
+    [`(?:make )?(?:it|them|this|the (?:light|lamp|led)s?|D\\d+)?(?: be)? ?(a (?:little|bit) |a little bit |slightly |much |a lot |even )?(brighter|dimmer|less bright|weaker|stronger)|(more|less) light|(?:turn|dim) (?:it|the (?:light|lamp|led)s?) (up|down)`, (desk, [, much, how, light, turn]) => { const up = /^(?:brighter|stronger)/i.test(how || '') || /^more/i.test(light || '') || /^up/i.test(turn || ''), by = /much|lot/i.test(much || '') ? 2.5 : /little|bit|slight/i.test(much || '') ? 1.25 : 1.6; return brighter(desk, up ? by : 1 / by); }],
+    [`(?:make )?(?:it|them|the (?:light|lamp|led)s?)?(?: be)? ?darker`, (desk) => { if ([...desk.now.d.parts.values()].some((p) => p.def.light)) throw error('Say “make it dark” for the room, or “dimmer” for the lamp'); return brighter(desk, 1 / 1.6); }],
+    [`(?:make|paint|colou?r|turn|change|set|switch) (?:it|them|this|the (?:colou?r|(?:light|lamp|led)s?))(?: colou?r)?(?: in)?(?: to| into)? (?:an? )?(${COLORS.join('|')})(?: one| (?:light|lamp|led))?|(?:(?:use|take) )?(?:an? )?(${COLORS.join('|')}) (?:(?:light|lamp|led)s? |one )?instead`, (desk, [, a, b]) => coloured(desk, (a || b).toLowerCase())],
+    [`(?:make )?(?:it|them|this|the (?:light|lamp|led))?(?: (?:blink|flash)(?:es)?)? ?(much |a (?:little|bit) |a little bit |slightly )?(faster|quicker|slower|more slowly|more quickly)`, (desk, [, much, how]) => { const by = /much/i.test(much || '') ? 4 : much ? 1.3 : 2; return paced(desk, { by: /^(?:f|q|more q)/i.test(how) ? by : 1 / by }); }],
+    [`(?:(?:make )?(?:it|them) )?(?:blink )?(twice|half) as (?:fast|quick|often)`, (desk, [, how]) => paced(desk, { by: /^t/i.test(how) ? 2 : 0.5 })],
+    [`(?:make |let |have )?(?:it |them |the (?:light|lamp|led) )?(?:should )?(?:blink|flash)(?:es)? (?:(once|twice|\\d+(?:\\.\\d+)?)(?: times?)? (?:a|per|every|each) second|(?:every|once (?:in|every)) (?:(\\d+(?:\\.\\d+)?) )?seconds?|(?:at |with )?(\\d+(?:\\.\\d+)?) ?hz)`, (desk, [, n, s, hz]) => paced(desk, n ? { hertz: { once: 1, twice: 2 }[n.toLowerCase()] ?? Number(n) } : hz ? { hertz: Number(hz) } : { seconds: Number(s || 1) })],
+    [`(?:make |set |let )?(?:it|the timer|the time)(?: stay on| last| be| is)?(?: to| for)? (\\d+(?:\\.\\d+)?) ?(s|sec|seconds?|min|minutes?)|(?:make )?(?:it )?(?:stay on |last )?(longer|shorter)`, (desk, [, n, unit, way]) => paced(desk, way ? { by: /^l/i.test(way) ? 1 / 1.5 : 1.5 } : { seconds: Number(n) * (/^m/i.test(unit) ? 60 : 1) })],
+    [`(?:run|power|feed|drive|supply|make|let) (?:it |this )?(?:run |work )?(?:from|on|with|off|by) (.+?)(?: instead)?|(?:make it |let it be )?(battery|usb)[- ](?:powered|operated|driven)|use (?:an? |the )?((?:.+ )?(?:batter(?:y|ies)|usb.*|cells?|power ?bank))(?: instead)?|put it on (?:an? )?(batter(?:y|ies)|usb)`, (desk, [, a, b, c, d]) => fedFrom(desk, a || b || c || d)],
+    [`(?:add|put(?: in)?|give it|with) (?:another|a second|one more|an? extra|1 more|(\\d+) (?:more|extra|other)) (?:${COLORS.join('|')})? ?(?:light|lamp|led|bulb)s?(?: (?:to|in) it)?`, (desk, [, n]) => another(desk, Number(n || 1))],
+
     // ---- As it runs ----
+    [`(?:it is |it's |it gets |at |make it )?(?:night|dark outside|dark in the room)|(?:turn|switch) (?:off )?the (?:room )?lights? (?:out|off)|cover (?:the )?(?:light )?sensor|(?:put|hold) (?:a |my )?(?:hand|finger) (?:over|on) (?:the )?(?:light )?sensor`, (desk) => { const list = [...desk.now.d.parts.values()].filter((p) => p.def.light); if (!list.length) return null; for (const p of list) desk.light(p.ref, 0.5); return `It is dark now: ${listed(list.map((p) => p.ref))} has 0.5 lux.`; }],
     [`(?:run|start|go|turn it on|switch it on)`, (desk) => { desk.start(); if (!desk.run) throw error(desk.trouble); return desk.now.probes.length ? 'It runs.' : 'It runs. Click a wire to place a probe on it.'; }],
     [`(?:stop|halt|pause|turn it off)`, (desk) => { desk.stop(); return 'It stands still.'; }],
     [`run (?:it )?(?:for )?${N} ?(ms|milliseconds?|s|seconds?)`, (desk, [, n, u]) => { const { live } = desk; live.step(Number(n) * (/^m/.test(u) ? 1e-3 : 1)); live.mean(); desk.tell('live'); if (live.fault) throw error(live.fault); return `${show(live.t, 's')} have gone by.${desk.now.probes.length ? ` ${desk.now.probes.map((p) => `${p} ${show(live.v(p), 'V')}`).join(', ')}.` : ''}`; }],
@@ -94,16 +112,38 @@ const FORMS = [
     }],
 ].map(([form, act]) => [new RegExp(`^(?:${form})$`, 'i'), act]);
 
-/** Does what a sentence says: the reply, or a promise of it. `ui.view(name)` brings something to the front. */
+// Wishes that are understood and that nothing here can do, and what can be had instead.
+const CANNOT = [
+    [/\b(?:alarm )?clock\b/,'It keeps a time, but cannot ring: “a light that stays on for 3 minutes”'],
+    [/\btraffic lights?\b/, 'Three lights in turn are not among its circuits, two are: “two lights that blink alternately”'],
+    [/\b(?:buzz(?:er|es)?|beep(?:er|s)?|sound|alarm|siren|door ?bell|speaker|music|noise|loud)\b/, 'There is no buzzer or speaker among its parts. A light can call instead: “a red light that blinks twice a second”'],
+    [/\b(?:motor|fan|pump|robot|wheel)s?\b/, 'Of motors there is only a servo here: “a servo with a knob”'],
+    [/\b(?:radio|wi-?fi|bluetooth|remote control|internet|phone app)\b/, 'Nothing here sends or receives by radio'],
+    [/\b(?:motion|movement|moisture|humidity|distance|smoke|gas) (?:sensor|detector|alarm)\b/, 'It senses light, warmth, a button and a knob, and nothing else: “a night light”, “a thermometer”'],
+    [/\b(?:solar)\b/, 'There is no solar cell among its parts; a USB plug or batteries can feed it'],
+    [/\b(?:mains|230 ?v|220 ?v|240 ?v|110 ?v|120 ?v|wall socket|wall outlet)\b/, 'Nothing here goes on the mains, which can kill. A USB plug or a 12 V adapter does the same'],
+    [/\b(?:cost|price|expensive|cheap)\b/, 'It knows no prices; “what is in it?” lists what to buy'],
+];
+const KNOWN = [...Object.values(EXAMPLES).flat(), ...Object.keys(WORDS), ...COLORS, 'brighter dimmer resistor battery batteries button switch blinking flashing thermometer temperature volts light lights supply charger night dark'];
+
+/** Does what a sentence says: the reply, or a promise of it. `ui.view(name)` brings something to the front; `desk.took` is what was taken for granted, which the reply begins with. */
 export function respond(desk, sentence, ui = { view() {} }) {
-    const s = sentence.trim().replace(/\s+/g, ' ').replace(/[?.!]+$/, '').replace(/^(?:please|now) /i, ''), made = recipeOf(s);
-    if (made) { desk.wish = true; desk.make(made); ui.view('sheet'); return `${made.about}${desk.trouble ? ` ${desk.trouble}` : ''}`; }
-    if (!desk.now) throw error(`Not understood. Try ${quote([EXAMPLES.make[2], EXAMPLES.make[5]])}`);
-    for (const [form, act] of FORMS) {
-        const m = form.exec(s);
-        if (!m) continue;
-        const reply = act(desk, m, ui);
-        if (reply !== null) return reply;
-    }
-    throw error(`Not understood. Try ${quote([EXAMPLES.make[3], EXAMPLES.change[1], EXAMPLES.ask[0]])}`);
+    desk.took = '';
+    let granted = '';
+    const { got, took } = heard(sentence, (text) => {
+        granted = '';
+        const s = numbered(text).replace(/[?.!]+$/, ''), made = recipeOf(s);
+        if (made) { granted = made.took || ''; desk.wish = true; desk.make(made); remember(desk, made); ui.view('sheet'); return `${made.about}${desk.trouble ? ` ${desk.trouble}` : ''}`; }
+        if (desk.now) for (const [form, act] of FORMS) {
+            const m = form.exec(s);
+            if (!m) continue;
+            const reply = act(desk, m, ui);
+            if (reply !== null) return reply;
+        }
+        const cannot = CANNOT.find(([re]) => re.test(s.toLowerCase()));
+        if (cannot) throw error(cannot[1]);
+        throw new Lost(sentence, desk.now ? 'Say what to change, as in “make it brighter” or “R1 is 4k7”, or ask “what is wrong?”' : 'There is no circuit yet; begin with one, as in “a night light”, “a blinking red light” or “a lamp with a button”');
+    }, { known: KNOWN });
+    desk.took = [took, granted].filter(Boolean).join(' ');
+    return got instanceof Promise ? got.then((reply) => told(desk.took, reply)) : told(desk.took, got);
 }

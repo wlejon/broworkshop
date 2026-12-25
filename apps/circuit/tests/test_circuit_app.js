@@ -30,7 +30,7 @@ await test('it opens with the lamp for the dark, which runs', () => {
     check(document.querySelector('#controls [data-of="LDR1"]') && document.querySelector('#controls [data-of="VCC"]'), 'the light and the supply can be turned'); frames(5); check(desk.run.t > 0, 'time goes on'); shot('first'); halt();
 });
 await test('every circuit in words is right as it comes, and is drawn', () => {
-    const more = ['a red light from 12 V', 'a night light from 9 V', 'a green lamp with a button', 'a light that blinks every 5 seconds', 'a 5 V supply', 'a speech filter', 'an AVR board', 'a white lamp with a knob from a battery'];
+    const more = ['a red light from 12 V', 'a night light from 9 V', 'a green lamp with a button', 'a light that blinks every 5 seconds', 'a 5 V supply', 'a speech filter', 'an AVR board', 'a white lamp with a knob from a battery', 'a night light that turns on when it is dark', 'an egg timer', 'two lights that blink alternately', 'a light that stays on for 30 seconds', 'a red light on 2 AA batteries', 'a battery powered light', 'a phone charger from 12 V'];
     for (const s of [...EXAMPLES.make.slice(0, -1), ...more]) {
         const r = recipeOf(s); check(r, `not known: ${s}`);
         const e = examine(design(r.text)); eq(e.faults.filter((f) => f.level === 'wrong').map((f) => f.says), [], s); check(e.rest, `${s}: ${e.notes}`);
@@ -48,7 +48,24 @@ await test('in the light the lamp is out, in the dark it comes up over a second'
     check(some < all && all > 4e-3, `${some} A, then ${all} A in the dark`); check(circuit.v('light') < 1, `${circuit.v('light')} V`); eq(circuit.check().problems, []); frames(2); shot('dark');
 });
 await test('what is not understood is refused with examples', () => {
-    const said = tell('make me a sandwich'); check(/Not understood/.test(said) && /lamp/.test(said), said); check(document.querySelector('#note.bad'), 'in red'); check(/no part "R99"/.test(tell('take R99 out')), reply()); tell('what is wrong?'); check(!/R99/.test(reply()), 'what was refused goes away');
+    const said = tell('make me a sandwich'); check(/Not understood: “make me a sandwich”/.test(said), said); check(document.querySelector('#note.bad'), 'in red'); check(/no part "R99"/.test(tell('take R99 out')), reply()); tell('what is wrong?'); check(!/R99/.test(reply()), 'what was refused goes away');
+});
+await test('wishes of the whole circuit: brighter, another colour, batteries, one light more', () => {
+    const ohms = (r) => desk.now.d.part(r).value, wrongs = () => desk.faults.filter((f) => f.level === 'wrong').map((f) => f.says);
+    tell('can you make me a night light that turns on when it is dark?'); halt(); const first = ohms('R5');
+    tell('make it brighter'); check(ohms('R5') < first, `${first} to ${ohms('R5')}`); tell('too bright'); check(ohms('R5') >= first, 'as before'); check(wrongs().length === 0, wrongs().join());
+    tell('make it blue'); eq(['D1', 'D2', 'D3'].map((r) => desk.now.d.part(r).def.name), ['LED-blue', 'LED-blue', 'LED-blue']);
+    tell('run it on three AA batteries'); near(desk.now.d.supplies.get('VCC'), 4.5, 1e-9); eq(desk.now.d.part('D1').def.name, 'LED-blue'); eq(wrongs(), []);
+    const said = tell('how long will the battery last?'); check(/\d+ hours/.test(said), said);
+    tell('add another light'); check(desk.now.d.parts.has('D4'), 'a fourth light'); eq(wrongs(), []); clickOn('#undo'); check(!desk.now.d.parts.has('D4'), 'undone');
+    const was = desk.now; tell('make it darker'); check(document.querySelector('#note.bad') && desk.now === was, 'the room or the lamp?'); tell('it is night'); eq(desk.set.lux.LDR1, 0.5);
+    tell('usb phone charger'); check(document.querySelector('#note.bad') && desk.now === was, 'nothing for the mains');
+});
+await test('a blinker goes at the pace that is said, and a timer keeps its time', () => {
+    const flips = (s) => { let n = 0, on = null; for (let k = 0; k < s * 100; k++) { circuit.run(0.01); const now = circuit.glow('D1') > 1e-3; if (on !== null && now && !on) n++; on = now; } return n; };
+    tell('a blinking red light'); halt(); tell('blink 4 times a second'); halt(); circuit.run(0.5); near(flips(3), 12, 1); tell('make it slower'); halt(); circuit.run(1); near(flips(3), 6, 1);
+    tell('a light that stays on for 2 seconds'); halt(); circuit.run(0.2); tell('press SW1'); circuit.run(1); check(circuit.glow('D1') > 1e-3, 'on after a second'); circuit.run(1.5); circuit.glow('D1'); circuit.run(0.1); check(circuit.glow('D1') < 1e-4, 'off after three');
+    throws(() => respond(desk, 'make it blink faster and louder'), /./);
 });
 await test('a value is changed by words and by its slider while it runs', () => {
     tell('a red light'); halt(); circuit.run(0.01); const { run } = desk, before = circuit.part('D1').amps; near(before, 8e-3, 3e-3);

@@ -53,7 +53,7 @@ export class Desk {
         const d = design(text);
         this.set = { lux: {}, celsius: {}, wiper: {}, volts: {} };
         this.docs = (this.docs || 0) + 1;
-        return this.push({ d, places, probes, program, main, uses, board, about, doc: this.docs }, said || `made ${d.title || 'a circuit'}`);
+        return this.push({ d, places, probes, program, main, uses, board, about, made: null, doc: this.docs }, said || `made ${d.title || 'a circuit'}`);
     }
     clear() { return this.make({ text: 'supply VCC 5V' }, 'an empty sheet'); }
 

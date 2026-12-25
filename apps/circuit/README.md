@@ -28,9 +28,11 @@ its own file. What was open is there again the next time.
 **In words**, in the box at the top: `a lamp that fades when it gets dark, from a USB plug`, `a red light that blinks twice a second from 9 V`,
 `a thermometer with a display`. These circuits are in `recipes.js`, their programs in `programs.js`. Then what is there is changed:
 `R1 is 4k7`, `add a 10k resistor from light to GND`, `join U1.PB1 to led`, `cut R1.2`, `take R3 out`, `call n1 light`, `VCC is 4.5 V`,
-`mend it`; worked: `probe light`, `make it dark`, `5 lux`, `press SW1`, `turn RV1 to 30 %`, `it is 30 degrees`, `run 2 s`, `stop`; and
-asked about: `what is wrong?`, `what is the voltage on light?`, `how much current goes through D1?`, `what is U1?`. These are fixed forms
-(`words.js`); what fits none is refused, with examples.
+`mend it`; or the whole of it (`wishes.js`): `make it brighter`, `make it blue`, `blink 3 times a second`, `run it on 3 AA batteries`,
+`add another light`; worked: `probe light`, `make it dark`, `5 lux`, `press SW1`, `turn RV1 to 30 %`, `it is 30 degrees`, `run 2 s`, `stop`; and
+asked about: `what is wrong?`, `what is the voltage on light?`, `how much current goes through D1?`, `what is U1?`,
+`how long will the battery last?`. These are fixed forms (`words.js`); what fits none is refused in one line, and what was taken for
+granted is said. Nothing is made for the mains.
 
 An agent drives it through `circuit`:
 

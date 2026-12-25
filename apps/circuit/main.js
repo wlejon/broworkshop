@@ -53,7 +53,7 @@ async function tell(sentence) {
     tellNote('');
     const { now: was } = desk, reply = await respond(desk, sentence, { view: open });
     // Another circuit is seen; what was changed or asked is said.
-    if (desk.now !== was && desk.now.about) begun(null); else tellNote(reply);
+    if (desk.now?.about && desk.now.doc !== was?.doc) { begun(null); tellNote(desk.took); } else tellNote(reply);
     app.status.ok(desk.now !== was ? cap(desk.now.said) : '');
     return reply;
 }
