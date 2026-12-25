@@ -5,9 +5,9 @@
 import { $, h } from '/lib/kit/dom.js';
 import { prefStore } from '/lib/kit/prefs.js';
 import {
-    addItem, copySlide, drawSlide, dropItems, faultsOf, freshId, isEmpty, newDeck, newSlide, placed, setItems, setSlide, slideOf, textOf, words,
+    addItem, copySlide, drawSlide, dropItems, faultsOf, freshId, isEmpty, isTable, newDeck, newSlide, placed, setItems, setSlide, slideOf, textOf, words,
 } from '/lib/deck/index.js';
-import { keyName } from '/lib/prose/index.js';
+import { keyName, makeTable } from '/lib/prose/index.js';
 import { KEYS, PAGE_KEYS, openMenu } from './actions.js';
 import { Context } from './context.js';
 import { OPENS, SAVES, dataURL, extOf, isPicture, nameOf, readFile, sizeOfPicture, writeFile } from './files.js';
@@ -65,6 +65,8 @@ class App {
             if (document.getElementById('dialog') || document.getElementById('menu')) return;
             const name = keyName(e), busy = typing(document.activeElement), act = KEYS[name] || (!busy && PAGE_KEYS[name]);
             if (name === 'Escape' && this.leave()) return void e.preventDefault();
+            // From a title on to the text under it.
+            if (busy && (name === 'Tab' || name === 'Shift+Tab') && this.stage.nextText(name === 'Tab' ? 1 : -1)) return void (e.preventDefault(), e.stopPropagation());
             // The letter itself goes where the caret is by then.
             if (!act && !busy && [...e.key].length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) return void this.stage.type();
             // Text has its own way back while it is written.
@@ -286,7 +288,7 @@ class App {
     insert(kind, fields = {}, w = 560, high = 340) {
         this.stage.endEdit();
         const { slide, deck } = this, id = freshId(kind, slide.items);
-        const place = !this.layout && ['image', 'figure', 'diagram', 'code'].includes(kind) && deck.layouts[slide.layout]?.items.find((i) => i.kind === 'object' && !slide.items.some((o) => o.role === i.role));
+        const place = !this.layout && (['image', 'figure', 'diagram', 'code'].includes(kind) || isTable(fields)) && deck.layouts[slide.layout]?.items.find((i) => i.kind === 'object' && !slide.items.some((o) => o.role === i.role));
         const middle = kind === 'line' ? {} : (!place && fields.x === undefined && this.stage.room(w, high)) || { x: Math.round((1280 - w) / 2), y: Math.round((720 - high) / 2), w: Math.round(w), h: Math.round(high) };
         const item = { id, kind, ...(place ? { role: place.role } : middle), ...fields };
         // Two of a kind do not lie on one another.
@@ -294,6 +296,11 @@ class App {
         this.changeSlide((s) => addItem(s, item));
         this.pick([id]);
         return id;
+    }
+
+    insertTable(rows, columns) {
+        const doc = { type: 'doc', children: [makeTable(rows, columns).toJSON()] };
+        return this.insert('text', { doc, look: { size: 18 } }, Math.min(1120, 160 + 160 * columns), Math.min(560, 48 * rows + 4));
     }
 
     remove() {

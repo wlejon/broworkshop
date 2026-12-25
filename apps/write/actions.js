@@ -2,11 +2,10 @@
 // lib/prose keys.js, whose own keys go on working in the text.
 
 import { keyFor } from '/lib/prose/index.js';
-import { ask, menu, swatches } from '/lib/kit/float.js';
+import { ask, menu, swatches, tablePicker } from '/lib/kit/float.js';
 import { CHART, DIAGRAM } from './figures.js';
 import { SIZES, styleOf } from './paper.js';
 import { openSource } from './source.js';
-import { tablePicker } from './widgets.js';
 import { bookDialog, citeDialog, entryDialog, referDialog, worksDialog } from './works.js';
 
 const MM = 72 / 25.4;

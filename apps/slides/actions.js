@@ -2,7 +2,7 @@
 // lib/prose keys.js.
 
 import { h } from '/lib/kit/dom.js';
-import { ask, menu, swatches } from '/lib/kit/float.js';
+import { ask, menu, swatches, tablePicker } from '/lib/kit/float.js';
 import { LAYOUTS, MASTERS, SHAPES, TRANSITIONS, drawSlide, newSlide, relayout, remaster } from '/lib/deck/index.js';
 import sky from './examples/sky.js';
 import tuning from './examples/tuning.js';
@@ -56,9 +56,10 @@ export function insertEntries(app, place = false) {
         { title: 'Diagram', run: () => { app.insert('diagram', { text: 'one -> two: leads to\none -> three' }, 560, 340); app.context.source(app.item); } },
         { title: 'Code', run: () => stage.edit(app.insert('code', { text: '', language: 'javascript', look: { size: 18 } }, 640, 300)) },
     ];
-    if (place) return things;
+    if (place) return [...things, null, tablePicker((rows, columns) => stage.edit(app.insertTable(rows, columns)))];
     return [
         { title: 'Text', run: () => stage.write() }, ...things, null,
+        tablePicker((rows, columns) => stage.edit(app.insertTable(rows, columns))), null,
         h('div.swatches', null, Object.entries(SHAPES).map(([name, [title, path]]) => {
             const el = h('button', { 'data-pick': '', title, onclick: () => app.insert('shape', { shape: name, ...soft }, 200, 130), style: 'background: none; border: none; width: 24px; padding: 2px' });
             el.innerHTML = `<svg width="20" height="16"><path d="${path(20, 16)}" fill="#6e6e73"/></svg>`;

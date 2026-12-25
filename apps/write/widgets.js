@@ -1,22 +1,6 @@
-// widgets.js — what the menus have besides rows: a grid for a new table, and a
-// dialog to find one of many things in.
+// widgets.js — a dialog to find one of many things in.
 
 import { h } from '/lib/kit/dom.js';
-
-/** A grid to choose how many rows and columns a table has. */
-export function tablePicker(pick) {
-    const says = h('span', null, 'Table'), cells = h('div.cells');
-    for (let y = 1; y <= 6; y++) for (let x = 1; x <= 8; x++) cells.append(h('i', { dataset: { pick: '', x, y } }));
-    const at = (e) => (e.target.dataset.x ? [Number(e.target.dataset.y), Number(e.target.dataset.x)] : null);
-    cells.addEventListener('mousemove', (e) => {
-        const to = at(e);
-        if (!to) return;
-        for (const c of cells.children) c.classList.toggle('on', Number(c.dataset.y) <= to[0] && Number(c.dataset.x) <= to[1]);
-        says.textContent = `${to[1]} by ${to[0]}`;
-    });
-    cells.addEventListener('click', (e) => { if (at(e)) pick(...at(e)); });
-    return h('div.grid', null, says, cells);
-}
 
 const MOST = 200;       // rows shown at once; more words find the rest
 

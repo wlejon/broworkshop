@@ -92,11 +92,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 #dialog .choose .sub { color: var(--dim); margin-left: 10px; }
 #dialog .choose .none { color: var(--dim); padding: 5px 8px; }
 #dialog .choose .room { flex: 1; }
-#menu .grid { padding: 6px 10px 3px; }
-#menu .grid .cells { display: grid; grid-template-columns: repeat(8, 18px); gap: 3px; }
-#menu .grid .cells i { width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 2px; }
-#menu .grid .cells i.on { background: var(--on); border-color: var(--accent); }
-#menu .grid span { color: var(--dim); }
 
 #find { position: fixed; z-index: 15; top: 48px; right: 26px; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); padding: 7px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; width: 372px; }
 #find-text { width: 178px; }

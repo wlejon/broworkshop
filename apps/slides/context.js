@@ -6,6 +6,7 @@ import { clear, h } from '/lib/kit/dom.js';
 import { ask, menu, placeNear, pointAt, swatches } from '/lib/kit/float.js';
 import { BUILDS, SHAPES, boundsOf, color, partCount, rowsOf } from '/lib/deck/index.js';
 import { languageNames } from '/lib/code/index.js';
+import { gridAt } from '/lib/prose/index.js';
 import { insertEntries } from './actions.js';
 
 const INKS = ['#b3261e', '#c2410c', '#a16207', '#11734b', '#0a66c2', '#6a3fb5'];
@@ -109,6 +110,11 @@ export class Context {
             line(), button('List', 'Points and numbers', (el) => menu(el, [
                 { title: 'Points', key: 'Ctrl+Shift+8', run: () => run('bullets') }, { title: 'Numbers', key: 'Ctrl+Shift+7', run: () => run('numbers') },
                 { title: 'Further in', key: 'Tab', off: !ed.can('indent'), run: () => run('indent') }, { title: 'Further out', key: 'Shift+Tab', off: !ed.can('outdent'), run: () => run('outdent') },
+            ])),
+            gridAt(ed.doc, ed.selection.head) && button('Table', 'Its rows and columns', (el) => menu(el, [
+                { title: 'Row above', run: () => run('addRow', -1) }, { title: 'Row below', run: () => run('addRow', 1) }, { title: 'Delete row', run: () => run('deleteRows') }, null,
+                { title: 'Column before', run: () => run('addColumn', -1) }, { title: 'Column after', run: () => run('addColumn', 1) }, { title: 'Delete column', run: () => run('deleteColumns') }, null,
+                { title: 'First row is a header', run: () => run('toggleHeader', 'row') },
             ])),
             button('Formula', 'A formula in the line, as LaTeX', async () => {
                 const got = await ask('Formula', [{ name: 'latex', label: 'LaTeX', value: '', hint: 'I \\propto \\lambda^{-4}' }]);
