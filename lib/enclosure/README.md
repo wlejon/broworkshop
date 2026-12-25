@@ -37,13 +37,13 @@ A name out of `BOARDS` (Raspberry Pi 4 and 5, Pico, Arduino Uno, ESP32 dev kit w
 | `lid` | `screws` (four, in the corners), `snaps`, `slide` (in from the right) |
 | `wall` `floor` `thick` `radius` `gap` `room` `play` | walls 2 (2.4 for a slide), floor 2, lid 2, corners 4, 1 round the boards, 1 above, 0.4 round plugs |
 | `vents` | true (in the lid, over what is warmest), or `{ side, at, size, width, rib }` or a list |
-| `text` | words, or `{ text, side, at, size, turn, raised, depth }` or a list. Capitals of one stroke's width |
-| `screw` `plastic` `printer` `quality` | the lid's screw; the rest as in lib/print3d. The plastic says how long a snap must be |
+| `text` | words, or `{ text, side, at, size, turn, raised, depth }` or a list. Capitals of one stroke's width. Words that stand out of the side on the bed (`raised` on the floor, or on a lid that does not slide) are named as a fault |
+| `screw` `plastic` `printer` `quality` | the lid's screw, with a `head` that is `pan` (on the lid) or `flat` (let into a lid of 2.6); the rest as in lib/print3d. The plastic says how long a snap must be |
 
 ## How it is laid out
 
 A connector that sticks out over its board's edge stays clear of the wall, since the board goes straight down past it. Where the wall then
-keeps the plug's grip too far from the mouth, the opening is made as wide as the grip. An opening wider than 10 mm has a roof with slopes at its
+keeps the plug's grip too far from the mouth, the opening is made as wide as the grip. An opening wider than a bridge (20 mm) has a roof with slopes at its
 ends, and the lid's snaps and rails slope by 45 degrees, so that both pieces print without supports: the base as it stands, the lid on its face.
 
 ## What is checked
