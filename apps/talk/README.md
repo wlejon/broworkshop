@@ -53,3 +53,6 @@ The bars listen to every input while Settings is open. A Bluetooth headset may s
 - `test_mesh.js`: three copies of the connections in one process, over the loopback interface, with tones for voices: finding, joining, talking, muting, messages, a file, breaks, leaving.
 - `test_page.js`: the page, with a friend in the same process.
 - `test_devices.js`: choosing microphones and outputs, on silent devices.
+
+Between two real machines: `apps/talk/tests/pair.sh one` on the first and `apps/talk/tests/pair.sh two` on the second. They find each other,
+write, talk, send files, break the line in every way and leave, with made-up devices and on ports of their own.
