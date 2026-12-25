@@ -21,11 +21,16 @@ dragged, set by a name in their fields, or by a click on the map while a way sti
 The field **Find a place, or ask** goes to a name, and takes the same questions and changes as sentences: "The coolest way to the
 school at 3 pm in July", "Who sees the new tower?", "Close Church Street to cars". Places are named by what is on the map, by streets
 ("Main Road by East Street"), by latitude and longitude, or as "here" and "there", the pins. A way without a start begins at a home
-that three in four homes are nearer than. Sentences are matched by patterns (`ask.js`), not by a language model.
+that three in four homes are nearer than. Several things are put in at once ("Add 3 benches in South Street", "Put trees and a café at
+the market"), and what was put in last is "it": "Move it to the church", "Make it 60 m high", "Remove it"; "Start over" takes all of them out.
+A wish that lacks its place is asked for it, and "at the market" completes it. How many there are of something, how long, high or steep
+it is, and where one can buy bread is said in a line. Sentences are matched by patterns (`wishes.js`, `ask.js`), not by a language model;
+a word with one letter wrong is read as the known one, and the reply says so.
 
 ## Changing
 
-Draw a path, a row of trees, a building or another thing, or close a street from one crossing to the next. What is shown is reckoned
+Draw a path, a row of trees, a building or another thing, or close a street from one crossing to the next. In words a street can also
+be made slower ("30 km/h on Main Road"), which changes its noise. What is shown is reckoned
 again, with its numbers before and after; **Compare** puts both maps on the two sides of a divider. Where the cars of a closed
 street go instead is not reckoned, and new trees count as full grown; the answer says so.
 
@@ -51,7 +56,7 @@ street go instead is not reckoned, and new trees count as full grown; the answer
 | `await open(files)` | files, or the made town without any; gives `state()`. Before it nothing is open |
 | `await save(file)` | a `.place` file |
 | `await say(sentence)` | a question or a change; gives `{ asked, kind, title, sentences, unsure, difference, numbers }` |
-| `await change({ kind, … })` | `path` or `trees` with `line`; `close` with `at` or `name`, and `to: 'cars'` or `'all'`; `building` with `at` and `high`; `thing` with `what` and `at` |
+| `await change({ kind, … })` | `path` or `trees` with `line`; `close` with `at` or `name`, and `to: 'cars'` or `'all'`; `slow` with `at` or `name`, and `speed`; `building` with `at` and `high`; `thing` with `what` and `at` |
 | `await undo()`, `await redo()` | |
 | `mark(a, b)`, `when({ day, hour })`, `compare(on)`, `in3d(on)` | |
 | `saveMap(file)`, `saveReport(file, questions)` | the report is of the last answer, or of several questions |
@@ -66,7 +71,8 @@ street go instead is not reckoned, and new trees count as full grown; the answer
 | `desk.js` | the place, its changes with their history, the question asked before and after |
 | `views.js` | the views, and their questions as a kind with options |
 | `panel.js`, `findings.js`, `field.js` | the column beside the map; its rows; a field for a place's name |
-| `ask.js` | sentences as questions and changes |
+| `wishes.js` | sentences that put in, move, change and take out, and what there is on the map |
+| `ask.js` | sentences as questions, closed streets and paths |
 | `changes.js` | changes as data, put into the layers a place is made of |
 | `open.js`, `get.js`, `placefile.js` | files, the made town, OpenStreetMap; the dialog that asks it; `.place` files |
 | `board.js`, `looks.js` | the map, its pins, divider and tools; layers and key |

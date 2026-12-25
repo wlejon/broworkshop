@@ -12,7 +12,7 @@ export const EXACT = 15;
 
 /** The tags of things that can be put somewhere. */
 export const TAGS = {
-    bench: { amenity: 'bench' }, stop: { highway: 'bus_stop' }, crossing: { highway: 'crossing', crossing: 'zebra' }, playground: { leisure: 'playground' }, food: { shop: 'supermarket' }, bakery: { shop: 'bakery' }, school: { amenity: 'school' },
+    bench: { amenity: 'bench' }, park: { leisure: 'park' }, stop: { highway: 'bus_stop' }, crossing: { highway: 'crossing', crossing: 'zebra' }, playground: { leisure: 'playground' }, food: { shop: 'supermarket' }, bakery: { shop: 'bakery' }, school: { amenity: 'school' },
     kindergarten: { amenity: 'kindergarten' }, doctor: { amenity: 'doctors' }, pharmacy: { amenity: 'pharmacy' }, cafe: { amenity: 'cafe' }, library: { amenity: 'library' }, sport: { leisure: 'pitch' }, post: { amenity: 'post_office' },
 };
 export const oneOf = (kind) => ({ stop: 'a bus stop', cafe: 'a café', library: 'a library', post: 'a post office', sport: 'a pitch' })[kind] || KINDS[kind].one;
@@ -22,7 +22,8 @@ const lengthOf = (line) => line.reduce((m, p, i) => (i ? m + bro.geo.distance(li
 /** A change in a few words, for the list. */
 export function titleOf(c) {
     if (c.kind === 'path') return `New path, ${said(lengthOf(c.line))}`;
-    if (c.kind === 'trees') return `${treesOn(c).length} new trees`;
+    if (c.kind === 'trees') { const n = treesOn(c).length; return n === 1 ? 'A new tree' : `${n} new trees`; }
+    if (c.kind === 'slow') return `${c.name || 'A street without a name'}: ${c.speed} km/h`;
     if (c.kind === 'close') return `${c.name || 'A street without a name'} closed to ${c.to === 'cars' ? 'cars' : 'all'}, ${said(c.segments.reduce((m, s) => m + bro.geo.distance(...s), 0))}`;
     if (c.kind === 'building') return `${c.name.charAt(0).toUpperCase() + c.name.slice(1)}, ${c.high} m high`;
     return `New: ${oneOf(c.what)}`;
@@ -45,18 +46,20 @@ export function outlineOf({ at, wide, deep, turn = 90 }) {
     const { from } = plane(at), u = [Math.sin(turn * RAD), Math.cos(turn * RAD)], v = [u[1], -u[0]];
     return [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([s, t]) => from([(u[0] * s * wide + v[0] * t * deep) / 2, (u[1] * s * wide + v[1] * t * deep) / 2]));
 }
-/** Where the trees of a row stand; with `aside` on both sides of its line, so many metres off it. */
-export function treesOn({ line, aside = 0 }) {
+/** Where the trees of a row stand; with `aside` on both sides of its line, so many metres off it; with `count` so many. */
+export function treesOn({ line, aside = 0, count = 0 }) {
     const { to, from } = plane(line[0]), out = [];
-    let left = TREE / 2;
+    // So many of them are spread over all of it.
+    const gap = count ? Math.max(0.5, lengthOf(line) * (aside ? 2 : 1) / count) : TREE;
+    let left = gap / 2;
     for (let i = 1; i < line.length; i++) {
         const a = to(line[i - 1]), b = to(line[i]), long = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (!long) continue;
         const dx = (b[0] - a[0]) / long, dy = (b[1] - a[1]) / long;
-        for (; left <= long; left += TREE) for (const s of aside ? [-aside, aside] : [0]) out.push(from([a[0] + dx * left - dy * s, a[1] + dy * left + dx * s]));
+        for (; left <= long; left += gap) for (const s of aside ? [-aside, aside] : [0]) out.push(from([a[0] + dx * left - dy * s, a[1] + dy * left + dx * s]));
         left -= long;
     }
-    return out;
+    return count ? out.slice(0, count) : out;
 }
 
 // ---- streets as lines ---------------------------------------------------------------------------
@@ -143,11 +146,18 @@ export function changeOf(c, layer) {
         const run = stretch(layer, c.at || [0, 0], c.name);
         if (!run) throw new RangeError(c.name ? `There is no street named ${c.name}` : 'There is no street within 25 m of there');
         return { kind: 'close', to: c.to === 'all' ? 'all' : 'cars', ...run };
+    } else if (c.kind === 'slow') {
+        need(c.speed > 0, '`speed`, km/h');
+        if (c.segments) return { name: '', ...c };
+        need(spot(c.at) || c.name, '`at`, a place [lon, lat] on a street, or its `name`');
+        const run = stretch(layer, c.at || [0, 0], c.name);
+        if (!run) throw new RangeError(c.name ? `There is no street named ${c.name}` : 'There is no street within 25 m of there');
+        return { kind: 'slow', speed: c.speed, ...run };
     } else if (c.kind === 'building') {
         need(spot(c.at) && c.high > 0, '`at`, a place [lon, lat], and `high`, its metres');
         return { wide: 18, deep: 18, turn: 90, name: 'the new building', ...c };
     } else if (c.kind === 'thing') need(spot(c.at) && TAGS[c.what], `\`at\`, a place [lon, lat], and \`what\`, one of ${Object.keys(TAGS).join(', ')}`);
-    else throw new TypeError(`'${c.kind}' is no kind of change; there are path, trees, close, building and thing`);
+    else throw new TypeError(`'${c.kind}' is no kind of change; there are path, trees, close, slow, building and thing`);
     return { ...c };
 }
 
@@ -216,8 +226,8 @@ function closedTags(tags, to) {
     if (to !== 'cars') return { ...tags, access: 'no', foot: 'no', traffic: 0 };
     return { ...Object.fromEntries(Object.entries(tags).filter(([k]) => !CARS.includes(k))), highway: 'pedestrian', foot: 'yes' };
 }
-// A street with some of its segments closed, in pieces that are alike all along.
-function closed(lines, { segments, to: whom }) {
+// A street with other tags on some of its segments, as `tagsOf(tags)` gives them, in pieces that are alike all along.
+function retagged(lines, segments, tagsOf) {
     const { to } = plane(segments[0][0]), shut = segments.map((s) => s.map(to));
     return lines.flatMap((l) => {
         const at = l.line.map(to), is = [];
@@ -229,7 +239,7 @@ function closed(lines, { segments, to: whom }) {
         const out = [];
         for (let i = 0, start = 0; i < is.length; i++) {
             if (i + 1 < is.length && is[i + 1] === is[i]) continue;
-            out.push({ tags: is[i] ? closedTags(l.tags, whom) : l.tags, line: l.line.slice(start, i + 2) });
+            out.push({ tags: is[i] ? tagsOf(l.tags) : l.tags, line: l.line.slice(start, i + 2) });
             start = i + 1;
         }
         return out;
@@ -256,7 +266,9 @@ export function applied(parts, changes) {
         else if (c.kind === 'thing') things.push(feature('Point', c.at, { ...TAGS[c.what], name: c.name || '', added: c.id }));
     }
     const shut = changes.filter((c) => c.kind === 'close');
-    for (const c of shut) lines = closed(streets(), c);
+    for (const c of changes) if (c.kind === 'slow') lines = retagged(streets(), c.segments, (tags) => ({ ...tags, maxspeed: String(c.speed) }));
+    if (changes.some((c) => c.kind === 'slow')) out.notes.push('Cars are taken to keep to the new speed, and to be as many as before.');
+    for (const c of shut) lines = retagged(streets(), c.segments, (tags) => closedTags(tags, c.to));
     if (shut.length) out.notes.push('Where the cars of a closed street go instead is not reckoned; other streets may become louder.');
     if (lines) out.streets = layerOf(lines.map((l) => feature('LineString', l.line, l.tags)));
     if (buildings.length) out.buildings = added(parts.buildings, buildings);

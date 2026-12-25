@@ -3,6 +3,7 @@
 // sentence (ask.js) and a file (placefile.js) all come to it by `asking`.
 
 import { USUAL } from '/lib/place/index.js';
+import { listed } from '/lib/place/words.js';
 
 export const VIEWS = [
     ['walk', 'Walking', 'Which streets are good to walk'], ['wheels', 'Wheelchair', 'Where a wheelchair can and cannot go'],
@@ -22,8 +23,9 @@ const RUNS = {
         return a;
     },
     coolWay: (way) => (p) => p.coolWay(way),
-    noise: ({ night, street }) => (p) => {
-        const a = p.noise({ night: !!night }), e = street && a.loudest.find((l) => l.name === street);
+    noise: ({ night, street, quiet }) => (p) => {
+        const a = p.noise({ night: !!night }), e = street && a.loudest.find((l) => l.name === street), least = a.loudest.slice(-3).reverse();
+        if (quiet && least.length) a.sentences.unshift(`The quietest streets are ${listed(least.map((l) => l.name))}, with ${Math.round(least[0].level)} to ${Math.round(least[least.length - 1].level)} dB(A).`);
         if (e) a.sentences.unshift(`${street} has ${Math.round(e.level)} dB(A) 25 m beside it, number ${a.loudest.indexOf(e) + 1} of ${a.loudest.length} streets.`);
         return a;
     },

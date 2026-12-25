@@ -47,6 +47,7 @@ export class Board {
     fit(box, options) { this.view.fitBounds(box, { padding: 40, ...options }); }
     /** Moves only when something is not in view, or under what lies at the map's edges. */
     include(box) {
+        if (!box) return;
         const { stage } = this.app.el, [x0, y1] = this.view.project([box[0], box[1]]), [x1, y0] = this.view.project([box[2], box[3]]);
         if (x0 < 30 || y0 < 70 || x1 > stage.clientWidth - 30 || y1 > stage.clientHeight - 90) this.fit(box, { padding: 100, animate: true });
     }

@@ -62,7 +62,7 @@ export class Space {
             }
         }
         // New houses and trees stand there; paths and closed streets are drawn.
-        if (this.side === 'now') over.push(...changeLayers(desk.changes.filter((c) => ['path', 'close', 'thing'].includes(c.kind))).map((l) => entryOf(l, { lat, metres })));
+        if (this.side === 'now') over.push(...changeLayers(desk.changes.filter((c) => ['path', 'close', 'slow', 'thing'].includes(c.kind))).map((l) => entryOf(l, { lat, metres })));
         const said = new Set(names.map((n) => n.text));
         for (const t of [...here.things, ...here.buildings]) if (t.name && t.at && !said.has(t.name)) { said.add(t.name); names.push({ at: t.at, text: t.name.charAt(0).toUpperCase() + t.name.slice(1), kind: 'village', rank: 1 }); }
         return { over, names };

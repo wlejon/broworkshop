@@ -16,7 +16,8 @@ const settle = (promise, what) => {
     return value;
 };
 const { place } = globalThis, say = (s) => settle(place.say(s), s), kindOf = (s) => app.desk.hear(s).kind, clean = () => { while (app.desk.changes.length) app.step(-1); };
-const clickAt = (p) => settle(Promise.resolve(app.board.click(p, app.board.view.project(p))), 'a click');
+const now0 = () => app.desk.changes[0];
+const clickAt =(p) => settle(Promise.resolve(app.board.click(p, app.board.view.project(p))), 'a click');
 const fails = (promise, re) => { let said = ''; try { settle(promise, 'an error'); } catch (e) { said = e.message; } check(re.test(said), `it says: ${said}`); };
 
 settle(started, 'the page');
@@ -58,11 +59,11 @@ try {
         eq(app.desk.hear('Where does the water go after 30 mm of rain?').options.rain, 30);
         const { from, to } = app.desk.hear('The way from Upper Row to the doctor in a wheelchair').options;
         check(from && bro.geo.distance(to, by(232, -30)) < 5, 'to the doctor');
-        fails(place.say('Who sees the lighthouse?'), /lighthouse" is not found.*Main Road|lighthouse" is not found/);
-        fails(place.say('What is the meaning of life?'), /^Not understood\. Try .*wheelchair/);
+        fails(place.say('Who sees the lighthouse?'), /lighthouse” is not found.*Main Road/);
+        fails(place.say('What is the meaning of life?'), /^Not understood: .*Ask about shade/);
         eq(['What happens when it rains hard?', 'Where does it flood in a rainstorm?'].map(kindOf), ['water', 'water']);
         const stop = app.desk.hear('Where is the nearest bus stop?'), far = app.desk.hear('Show me the nearest pharmacy to the school'); eq([stop.act, stop.place.name, far.place.name], ['go', 'West End', 'East Pharmacy']);
-        fails(place.say('How many people live here?'), new RegExp(`${place.state().homes} homes here; the map does not say`));
+        check(say('How many people live here?').reply.includes(`${place.state().homes} homes here; the map does not say`), 'how many homes');
         fails(place.say('What is near here?'), /not set yet/);
     });
 
@@ -182,6 +183,43 @@ try {
         eq(app.desk.here.of('bench').length, 2);
         fails(place.change({ kind: 'path', line: [by(0, 0)] }), /two places/);
         fails(place.change({ kind: 'moat' }), /no kind of change/);
+    });
+
+    test('things put in, moved, changed and taken out as one says it', () => {
+        clean();
+        const now = () => app.desk.changes, away = (a, b) => bro.geo.distance(a, b), named = (s) => app.desk.here.buildings.concat(app.desk.here.things).find((t) => t.name === s).at;
+        fails(place.say('add a playground'), /Where\?/); eq(now().length, 0);
+        say('at the market'); eq(now().map((c) => c.what), ['playground']); check(away(now()[0].at, named('Market Hall')) < 5, 'at the market');
+        say('move it to the church'); eq(now().length, 1); check(away(now()[0].at, named('Saint Anne\'s Church')) < 5, 'at the church');
+        say('remove it'); eq(now().length, 0);
+        say('build a 5 storey house next to the doctor'); eq(now()[0].high, 15); say('make it twice as high'); eq(now()[0].high, 30); say('make it 60 feet high'); near(now()[0].high, 18.3, 0.05); say('make the house higher'); check(now()[0].high > 18.3, 'higher');
+        eq(app.desk.hear('Who can see it?').kind, 'sight');
+        say('add 3 benches in South Street'); eq(now().filter((c) => c.what === 'bench').length, 3); check(away(now()[1].at, now()[2].at) > 100, 'along the street');
+        say('put trees and a cafe at the market'); eq(now().slice(-2).map((c) => c.what || c.kind), ['trees', 'cafe']);
+        say('remove the benches'); eq(now().filter((c) => c.what === 'bench').length, 0);
+        const stood = app.desk.here.trees.length; say('plant 10 trees along South Street'); eq(app.desk.here.trees.length, stood + 10);
+        say('start over'); eq(now().length, 0); say('undo'); eq(now().length, 4); say('start over');
+        // What is on the map itself is not taken out, and a wish for something else is no question about noise.
+        for (const s of ['remove the church', 'build a bridge', 'build a car park', 'make Main Road quieter', 'make it nice', 'add a volcano at the market', 'open Main Road again']) { fails(place.say(s), /./); eq(now().length, 0, s); }
+    });
+
+    test('a street is slower, closed and open again', () => {
+        clean();
+        say('How loud is it?'); say('slow down Main Road');
+        const loud = app.desk.asked.numbers; eq(now0().speed, 30); check(loud.some((e) => e.value < e.was), 'less noise');
+        say('undo'); say('speed limit of 20 mph on Main Road'); eq(now0().speed, 32);
+        say('start over'); say('close main road'); eq(now0().kind, 'close'); say('open it again'); eq(app.desk.changes.length, 0);
+        say('close the street in front of the school'); eq(now0().kind, 'close'); clean();
+    });
+
+    test('what there is on the map', () => {
+        const says = (s, re) => check(re.test(say(s).reply), `${s}: ${app.el.note.textContent}`);
+        clean(); fails(place.say('did it help?'), /Nothing was changed/); say('how loud is it?'); say('make Main Road car free'); eq(now0().kind, 'close'); says('did it help?', /homes over 65/i); clean();
+        say('I would like a bench at the market'); eq(now0().what, 'bench'); clean();
+        fails(place.say('who lives in Church Street?'), /not on a map/);
+        says('How long is Main Road?', /1\.6 km/); says('how many trees are there', /^44 /); says('what is the tallest building?', /Saint Anne.*36 m/); says('is there a playground?', /^Yes/); says('where can I buy bread?', /no bakery/); says('where is it steep?', /Hill Street/); says('how big is this town?', /1\.7 km by/); says('where is the scool?', /“scool”.*Hill School/);
+        eq(['take me to the market', 'where should I live?', 'where is it quiet?', 'is Main Road noisy?'].map(kindOf), ['coolWay', 'site', 'noise', 'noise']);
+        fails(place.say('where can I park my car?'), /Parking/);
     });
 
     test('what is at a place', () => {

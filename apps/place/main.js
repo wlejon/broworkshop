@@ -5,9 +5,11 @@
 import { clear, h, ids } from '/lib/kit/dom.js';
 import { ask as dialog, menu } from '/lib/kit/float.js';
 import { recentFiles, startScreen } from '/lib/kit/start.js';
+import { Lost } from '/lib/kit/plainly.js';
 import { wordsBox } from '/lib/kit/words.js';
-import { capital } from '/lib/place/words.js';
+import { capital, far, minutes } from '/lib/place/words.js';
 import { CHANGES, EXAMPLES } from './ask.js';
+import { Where } from './wishes.js';
 import { Board } from './board.js';
 import { changeOf, titleOf } from './changes.js';
 import { Desk, plain } from './desk.js';
@@ -229,19 +231,55 @@ class App {
     say(sentence) {
         const { desk } = this;
         if (!desk.parts) throw new RangeError('Open a place first');
-        const heard = desk.hear(sentence);
-        if (heard.act === 'undo' || heard.act === 'redo') this.step(heard.act === 'undo' ? -1 : 1);
-        else if (heard.act === 'before') this.compare(true);
+        let heard, reply = '';
+        try { heard = desk.hear(sentence); } catch (e) { desk.begun = e instanceof Where ? e.begun : null; throw e; }
+        desk.begun = null;
+        if (heard.act === 'undo' || heard.act === 'redo') {
+            if (!(heard.act === 'undo' ? desk.past : desk.future).length) throw new RangeError(`There is nothing to ${heard.act}`);
+            this.step(heard.act === 'undo' ? -1 : 1);
+            reply = heard.act === 'undo' ? 'Undone' : 'Done again';
+        } else if (heard.act === 'before') this.compare(true);
         else if (heard.act === '3d') this.space.open();
-        else if (heard.act === 'change') this.add(heard.change);
-        else if (heard.act === 'go') this.goTo(heard.place);
-        else {
-            desk.question(sentence, heard);
+        else if (heard.act === 'whole') this.board.fit(desk.here.box, { animate: true });
+        else if (heard.act === 'zoom') { const { view } = this.board; view.setView({ center: view.center, zoom: view.zoom + heard.by }, { animate: true }); }
+        else if (heard.act === 'change') {
+            const was = desk.changes.length;
+            this.add(...heard.changes);
+            this.speakOf(desk.changes.slice(was));
+            reply = [...heard.notes, `${heard.changes.length > 3 ?`${heard.changes.length} × ${titleOf(heard.changes[0]).replace(/^New: /, '')}` : desk.changes.slice(was).map((c) => titleOf(c).replace(/^New: /, '')).join('; ')}${heard.at ? /^(?:t?here)$/.test(heard.at) ? ` ${heard.at}` : ` at ${heard.at}` : ''}`].map((s) => s.replace(/\.$/, '')).join('. ');
+        } else if (heard.act === 'set') {
+            desk.set(heard.changes);
+            this.changed();
+            this.speakOf(desk.changes.filter((c) => c.id === heard.id));
+            reply = heard.say;
+        } else if (heard.act === 'difference') {
+            if (!desk.changes.length) throw new RangeError('Nothing was changed yet');
+            if (!desk.asked) throw new RangeError('Ask first what is to be compared, as in “how loud is it?”');
+            reply = desk.difference;
+        } else if (heard.act === 'go' || heard.act === 'tell') {
+            const { place } = heard;
+            if (place) {
+                this.goTo(place);
+                if (place.at) desk.topic = { name: place.name, at: place.at, named: [...desk.here.things, ...desk.here.buildings].some((t) => t.name === place.name) };
+            }
+            const spot = heard.act === 'go' && place.at ? desk.here.spot(...desk.here.surface.xy(place.at)) : '';
+            reply = heard.say || `${/nearest of/.test(place.note) ? place.note : ''} ${place.name}${spot && !place.name.includes(spot) && !spot.includes(place.name) ? `, ${spot}` : ''}`.trim();
+        } else {
+            desk.question(heard.again || sentence, heard);
             this.board.lit = null;
             this.refresh();
             this.showWay();
+            const { answer: a, hearing } = desk.asked, [first = ''] = a.sentences;
+            reply = hearing.kind === 'coolWay' ? `${far(a.quick.metres)}, ${minutes(a.quick.value)} on foot${a.cool.metres > a.quick.metres * 1.02 ? `; with less sun ${far(a.cool.metres)}` : ''}` : first.length < 160 ? first : '';
         }
+        heard.reply =[heard.took, reply].filter(Boolean).join(' ').replace(/^./, (c) => c.toUpperCase());
+        if (heard.reply) this.note(`${heard.reply.replace(/\.$/, '')}.`, 'said');
         return heard;
+    }
+    /** What was put in last is "it" in the next sentence. */
+    speakOf(changes) {
+        const c = changes[changes.length - 1], line = c && (c.line || c.segments && c.segments[0]);
+        this.desk.topic = c ? { id: c.id, ids: changes.map((k) => k.id), name: c.name || titleOf(c).replace(/^New: an? /, 'the '), at: c.at || line[Math.floor(line.length / 2)], named: c.kind === 'building' } : null;
     }
     /** The same from the page, with what goes wrong said there. */
     ask(sentence) { return this.busy('Reckoning…', () => this.say(sentence)); }
@@ -250,8 +288,8 @@ class App {
         this.space.close();
         this.board.spot(street ? { lines: here.ways.pieces.filter((s) => s.name === street).map((s) => s.xy.map(([x, y]) => here.surface.place(x, y))) } : { at });
     }
-    add(change) {
-        this.desk.add(change);
+    add(...changes) {
+        this.desk.add(...changes);
         this.changed();
     }
     change(change) { return this.busy('Reckoning…', () => this.add(change)); }
@@ -291,8 +329,8 @@ class App {
             return out === undefined ? true : out;
         } catch (e) {
             // What was asked for and cannot be is a RangeError; anything else may be a fault here.
-            if (!failed && !(e instanceof RangeError)) console.error(e);
-            this.note(`${failed ? `${failed}: ` : ''}${failed ? (e.message || e) : plain(e)}.`, 'bad');
+            if (!failed && !(e instanceof RangeError || e instanceof Lost)) console.error(e);
+            this.note(`${failed ? `${failed}: ` : ''}${failed ? (e.message || e) : plain(e)}.`.replace(/\?\.$/, '?'), 'bad');
             return null;
         }
     }
@@ -302,7 +340,7 @@ class App {
         note.textContent = text;
         note.hidden = !text;
         note.className = kind === 'bad' ? 'bad' : '';
-        if (text && kind !== 'stay') this.hush = setTimeout(() => { note.hidden = true; }, kind === 'bad' ? 12000 : 4000);
+        if (text && kind !== 'stay') this.hush = setTimeout(() => { note.hidden = true; }, kind ? 12000 : 4000);
     }
 
     refresh() {
@@ -526,7 +564,7 @@ globalThis.place = {
     /** Keeps the place and its changes as a .place file. */
     async save(file) { await started; writePlace(file, app.desk, app.state); return file; },
     /** A question or a change in words. */
-    async say(sentence) { await started; app.say(sentence); return told() || globalThis.place.state(); },
+    async say(sentence) { await started; const { reply } = app.say(sentence); return { ...(told() || globalThis.place.state()), reply }; },
     /** A change as data: { kind: 'path' | 'trees', line }, { kind: 'close', at, name, to }, { kind: 'building', at, high, wide, deep, turn, name }, { kind: 'thing', what, at }. */
     async change(change) { await started; app.add(changeOf(change, app.desk.now.streets)); return told() || globalThis.place.state(); },
     async undo() { await started; app.step(-1); return globalThis.place.state(); },

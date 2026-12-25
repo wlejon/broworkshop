@@ -3,7 +3,7 @@
 
 import { DAILY, Place } from '/lib/place/index.js';
 import { far, share } from '/lib/place/words.js';
-import { understand } from './ask.js';
+import { hearing } from './wishes.js';
 import { applied } from './changes.js';
 import { asking } from './views.js';
 
@@ -63,7 +63,7 @@ export class Desk {
         this.first = this.changes;
         this.places.set(this.changes, place);
         this.marks = { a: null, b: null };
-        this.asked = this.moved = null;
+        this.asked = this.moved = this.topic = this.begun = null;
         return place;
     }
 
@@ -126,9 +126,9 @@ export class Desk {
 
     // ---- questions ------------------------------------------------------------------------------------
 
-    get context() { return { here: this.here, parts: this.now, marks: this.marks, day: this.day, hour: this.hour }; }
-    /** What a sentence means, by lib/place's questions (ask.js). */
-    hear(sentence) { return understand(sentence, this.context); }
+    get context() { return { here: this.here, parts: this.now, marks: this.marks, day: this.day, hour: this.hour, changes: this.changes, topic: this.topic, begun: this.begun }; }
+    /** What a sentence means (wishes.js, ask.js). `topic` is "it" in it: { name, at, id, named }; `begun` a sentence that still lacks its place. */
+    hear(sentence) { return hearing(sentence, this.context); }
     /** Asks what a sentence was heard as; the hour is the sentence's again. */
     question(sentence, hearing = this.hear(sentence)) {
         this.moved = null;

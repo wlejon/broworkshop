@@ -1,17 +1,17 @@
-// ask.js: a sentence as a question to lib/place, or as a change to the place. What is not
-// understood throws, with what is.
+// ask.js: a sentence as a question to lib/place, or as a street that is closed or a path that is
+// made. What is not understood throws, with what is. wishes.js takes the other changes, and comes first.
 
 import { kindNamed } from '/lib/place/index.js';
 import { onFoot } from '/lib/place/walk.js';
 import { MONTHS } from '/lib/sky/time.js';
-import { oneOf, stretch, TAGS } from './changes.js';
+import { oneOf, stretch } from './changes.js';
 import { asking } from './views.js';
 
 export const EXAMPLES = [
     'Where can a wheelchair not go?', 'The coolest way to the school at 3 pm in July', 'Where would a bench be used most?', 'Which streets are in shade at 5 pm in August?', 'How loud is it?',
     'What is within 15 minutes of the town centre?', 'The best place for a playground: quiet, shady, near a school', 'Where does the water go after 50 mm of rain?', 'Who sees the church?', 'Where can one walk?',
 ];
-export const CHANGES = ['Close Church Street to cars', 'Plant trees along South Street', 'Build a tower of 40 m at the market', 'A path from Upper Row to North Street', 'Put a bench here'];
+export const CHANGES = ['Close Church Street to cars', 'Plant trees along South Street', 'Build a tower of 40 m at the market', '30 km/h on Main Road', 'A path from Upper Row to North Street', 'Put a bench here'];
 
 const pad = (n) => String(n).padStart(2, '0');
 const WHEELS = /\b(wheel ?chairs?|on wheels|step-free|prams?|pushchairs?|strollers?|bugg(y|ies)|barrier-free)\b/;
@@ -52,14 +52,15 @@ export function whenIn(text, { today = new Date().toISOString().slice(0, 10), so
 
 const bare = (s) => s.toLowerCase().replace(/[?!.,;]+/g, ' ').replace(/^\s*(?:(?:an?|the|my|our|this|that|new|next|nearest)\s+)+/, '').replace(/\s+/g, ' ').trim();
 const gone = (words, here) => {
-    const names = [...here.things, ...here.buildings].map((t) => t.name).filter(Boolean).slice(0, 5), streets = here.byStreet(here.ways.pieces).map((e) => e.name).slice(0, 4);
-    return new RangeError(`"${words}" is not found here. There are ${[...names, ...streets].join(', ') || 'no names on this map'}; "here" is the mark A, which a click on the map sets`);
+    const names = [...here.things, ...here.buildings].map((t) => t.name).filter(Boolean).slice(0, 1), streets = here.byStreet(here.ways.pieces).map((e) => e.name).slice(0, 1), some = [...names, ...streets].join(' or ');
+    return new RangeError(`“${words}” is not found here${some ? `; say a name on the map, such as ${some}` : ''}`);
 };
 
 /** A place by its words: { at, name, note }. `near`: the point the nearest of several is taken to. Throws when there is none. */
-export function placeIn(words, { here, marks = {}, near }) {
+export function placeIn(words, { here, marks = {}, near, topic }) {
     const s = bare(words), from = near || marks.a || here.middle, away = (t) => bro.geo.distance(from, t.at);
     if (/^(a|here|me|start|mark a|point a|place)$/.test(s)) { if (marks.a) return { at: marks.a, name: 'here' }; throw new RangeError('"Here" is not set yet: click the map where it is'); }
+    if (topic && topic.at && (/^(it|that|this|them)$/.test(s) || s === 'there' && !marks.b)) return { at: topic.at, name: topic.name };
     if (/^(b|there|mark b|point b)$/.test(s)) { if (marks.b) return { at: marks.b, name: 'there' }; throw new RangeError('"There" is not set yet: click the map and choose "Way to here"'); }
     if (/^((town|city|village) )?(cent(re|er)|middle)( of (the )?(town|city|village|map))?$/.test(s)) return { at: here.middle, name: 'the middle of the map' };
     const told = /^(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)$/.exec(words.trim());
@@ -108,10 +109,13 @@ function startFor(here, to) {
 
 function changeIn(t, ctx) {
     const { here, parts } = ctx, shut = /^(?:please )?(?:close|shut|pedestriani[sz]e|make) (.+)$/.exec(t);
-    if (shut && (!/^make/.test(t) || /car-?free|pedestrian/.test(t))) {
-        const all = /\b(to|for) (all|everyone|everybody)|completely|entirely\b/.test(shut[1]) && !/^pedestrian/.test(t), words = shut[1].replace(/\b(?:to|for) (?:all|everyone|everybody|cars|traffic|motor traffic).*$|\b(?:completely|entirely)\b|\b(?:car-?free|pedestrian|a pedestrian street)\b/g, '').trim(), place = placeIn(words, ctx);
-        const run = stretch(parts.streets, place.at, place.street);
-        if (!run) throw new RangeError(`There is no street within 25 m of ${place.name}`);
+    if (shut && (!/^make/.test(t) || /car[- ]?free|pedestrian/.test(t))) {
+        const all = /\b(to|for) (all|everyone|everybody)|completely|entirely\b/.test(shut[1]) && !/^pedestrian/.test(t), words = shut[1].replace(/^(?:the )?(?:street|road) (?=(?:in front of|outside|at|by|near|next to|beside) )|^(?:in front of|outside|at|by|near|next to|beside) /g, '').replace(/^(?:in front of|outside|at|by|near|next to|beside) /, '').replace(/\b(?:to|for) (?:all|everyone|everybody|cars|traffic|motor traffic).*$|\b(?:completely|entirely)\b|\b(?:car[- ]?free|pedestrian|a pedestrian street)\b/g, '').trim(), place = placeIn(words, ctx);
+        let run = stretch(parts.streets, place.at, place.street);
+        // What lies beside no street has one near it.
+        const q = run ? null : here.ways.near(...here.surface.xy(place.at), { within: 200, which: (s) => s.cars });
+        if (q) run = stretch(parts.streets, here.surface.place(q.x, q.y));
+        if (!run) throw new RangeError(`There is no street near ${place.name}`);
         return { kind: 'close', to: all ? 'all' : 'cars', ...run };
     }
     const path = /^(?:please )?(?:add |build |draw |make |lay )?(?:an? |the )?(?:new )?(?:footpath|path|footway|shortcut) (?:from|between) (.+?) (?:to|and) (.+)$/.exec(t);
@@ -120,22 +124,6 @@ function changeIn(t, ctx) {
         // From where the two streets are nearest to each other, or from the points themselves.
         const [p, q] = nearestEnds(here, a, b) || [from, foot(b)];
         return { kind: 'path', line: [here.surface.place(p.x, p.y), here.surface.place(q.x, q.y)], name: '' };
-    }
-    const trees = /^(?:please )?(?:plant|add|put) (?:an? )?(?:row of |avenue of |some |new )*trees? (?:along|in|on|beside|at) (.+)$/.exec(t);
-    if (trees) {
-        const place = placeIn(trees[1], ctx);
-        if (!place.street) return { kind: 'trees', line: [place.at, bro.geo.destination(place.at, 90, 40)] };
-        // Its longest run, on both sides.
-        const [i] = here.base.named ? here.base.named.indices((p) => bare(p.name) === bare(place.street)) : [];
-        if (i === undefined) throw gone(place.street, here);
-        return { kind: 'trees', line: here.base.named.geometry(i).coordinates, aside: 5.5 };
-    }
-    const build = /^(?:please )?(?:build|put up|add|put|place(?! (?:for|to)\b)) (?:an? |the |new )*(.+?)(?:\s+(?:at|by|near|beside|on|in)\s+(.+)|\s+(here|there))$/.exec(t);
-    if (build) {
-        const [, what, near, spot] = build, place = placeIn(spot || near, ctx), high = /(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)\b/.exec(what), kind = kindNamed(what);
-        if (kind && TAGS[kind] && !/\b(tower|building|block|house)\b/.test(what)) return { kind: 'thing', what: kind, at: place.at };
-        if (/\b(tower|high-?rise|building|block|house|hall|chimney)\b/.test(what)) return building({ at: place.at, high: high ? Number(high[1]) : /tower|high-?rise|chimney/.test(what) ? 40 : 9, name: `the new ${/\b(tower|high-?rise|building|block|house|hall|chimney)\b/.exec(what)[1]}` }, here);
-        throw new RangeError(`What "${what}" is, is not known here. One can put ${Object.keys(TAGS).map(oneOf).join(', ')}, or a tower, block or house of so many metres`);
     }
     return null;
 }
@@ -198,14 +186,13 @@ export function understand(sentence, ctx) {
 
     const when = whenIn(t0, { south: here.sky.lat < 0 }), t = when.rest, day = when.day || ctx.day, hour = when.hour ?? ctx.hour, notes = [], night = /\bnight\b/.test(t) || when.hour !== null && (hour >= 22 || hour < 6);
     const place = (words, near) => { const p = placeIn(words, { ...ctx, near }); if (p.note) notes.push(p.note); return p; };
-    const ends = (words) => { const to = place(words[1], words[0] ? undefined : ctx.marks && ctx.marks.a), from = words[0] ? place(words[0]) : ctx.marks && ctx.marks.a ? { at: ctx.marks.a, name: 'here' } : startFor(here, to.at); if (!words[0] && from.note) notes.push(from.note); return { from: from.at, to: to.at }; };
+    const ends = (words) => { const to = place(words[1], words[0] ? undefined : ctx.marks && ctx.marks.a), there = ctx.marks && ctx.marks.a && bro.geo.distance(ctx.marks.a, to.at) < 20, from = words[0] ? place(words[0]) : ctx.marks && ctx.marks.a && !there ? { at: ctx.marks.a, name: 'here' } : startFor(here, to.at); if (!words[0] && from.note) notes.push(from.note); return { from: from.at, to: to.at }; };
     const ask = (kind, options) => asking(kind, options, { day, hour, notes });
     const minutes = /(\d+)[ -]?min/.exec(t), n = minutes ? Number(minutes[1]) : 15, wheels = WHEELS.test(t), site = SITE.test(t) && !(wheels && /\bwhere (can|could)\b/.test(t));
 
     // The nearest of something: there it is.
     const closest = /^(?:where(?: is|'s)?|which is|show(?: me)?|find) (?:the |my |our )?(?:nearest|closest) (.+?)(?: (?:to|from) (.+))?$/.exec(t);
     if (closest) return { act: 'go', place: placeIn(closest[1], { ...ctx, near: closest[2] ? place(closest[2]).at : undefined }) };
-    if (/^how many (?:people|homes?|houses|inhabitants|residents)(?: (?:live|are|is|stand))?(?: there)?(?: (?:here|in (?:this|the) (?:town|place|city|village)|in total))?$/.test(t)) throw new RangeError(`There are ${here.homeCount} homes here${/people|inhab|resid/.test(t) ? '; the map does not say how many live in them' : ''}`);
     // Missing: a bench, a stop, a crossing; or where one would be used.
     const what = [['bench', /\bbench(es)?\b/], ['stop', /\b(bus |tram )?stops?\b/], ['crossing', /\b(crossings?|zebras?)\b/]].filter(([, r]) => r.test(t)).map(([k]) => k);
     if (MISSING.test(t) && (what.length || !kindNamed(t)) || what.length && !/\bhow far\b/.test(t) && (/\bwhere (would|is|are)\b.*\b(used|need|help|no)\b/.test(t) || /\b(far|farthest|furthest|without|no|not)\b/.test(t) && /\b(homes?|houses|streets?|walks?|people)\b/.test(t))) return ask('missing', { what: what.length ? what : undefined });
@@ -227,8 +214,17 @@ export function understand(sentence, ctx) {
     }
     if (WATER.test(t)) { const mm = /(\d+(?:\.\d+)?) ?(?:mm|millimet)/.exec(t); return ask('water', { rain: mm ? Number(mm[1]) : 50 }); }
     if (SIGHT.test(t)) return sightIn(t, ask, place, ctx);
-    if (NOISE.test(t)) return ask('noise', { night, street: streetIn(t, here) });
-    if (SHADE.test(t)) return ask('shade', { street: streetIn(t, here) });
+    if (NOISE.test(t)) return ask('noise', { night, street: streetIn(t, here), ...(/\bquiet/.test(t) ? { quiet: true } : {}) });
+    if (SHADE.test(t)) {
+        let street = streetIn(t, here);
+        // Of a thing it is told by the street beside it.
+        const spot = street ? null : /\b(?:at|on|in|near|by) (?!the (?:shade|sun)\b)(.+)$/.exec(t);
+        if (spot && !/\b(?:streets?|town|shade|sun|day)\b/.test(spot[1])) {
+            const { at, name } = place(spot[1]), q = here.ways.near(...here.surface.xy(at), { within: 150, which: (s) => s.name });
+            if (q) { street = q.piece.name; notes.push(`Shade is told by streets: ${name} is on ${street}.`); }
+        }
+        return ask('shade', { street });
+    }
     const homes = /\b(homes?|houses|everybody|everyone|people)\b/.test(t);
     if (words[1] && WAY.test(t) && !minutes) return ask('coolWay', ends(words));
     if (minutes || homes || /\b(within|near(est|by)?|reach|around|close)\b/.test(t)) {

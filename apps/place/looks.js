@@ -104,6 +104,7 @@ const collected = (type, shapes) => bro.geo.from({ type: 'FeatureCollection', fe
 export function changeLayers(changes) {
     const of = (kind) => changes.filter((c) => c.kind === kind), out = [], put = (type, shapes, look) => { if (shapes.length) out.push({ data: collected(type, shapes), label: false, detail: 0, ...look }); };
     put('LineString', of('close').flatMap((c) => c.segments), { as: 'route', stroke: '#8a2233', width: 2.6, dash: [2, 5], casing: null, title: 'Closed' });
+    put('LineString', of('slow').flatMap((c) => c.segments), { as: 'route', stroke: '#b0701c', width: 2.6, dash: [2, 5], casing: null, title: 'Slower' });
     put('LineString', of('path').map((c) => c.line), { as: 'route', stroke: '#b3402a', width: 2.6, dash: [7, 4], casing: null, title: 'New path' });
     put('Polygon', of('building').map((c) => [outlineOf(c)]), { as: 'area', fill: '#b3402a', stroke: '#7a2417', width: 1, smallest: 0, title: 'New building' });
     put('Point', of('trees').flatMap((c) => treesOn(c)), { as: 'place', fill: '#4f8a3a', stroke: '#ffffff', width: 0.6, radius: 2.6, title: 'New tree' });
