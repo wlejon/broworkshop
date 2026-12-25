@@ -53,6 +53,23 @@ for (const ex of EXAMPLES) test(`${ex.id}: sound, with dimensions that can be dr
     check(!lost.length, `no line for ${lost.map((f) => `${f.type} ${f.tags}`).join(', ')}`);
 });
 
+test('steps put on a hollowed box by hand stay on their faces and edges at any size', () => {
+    let code = SHAPES[0][1];
+    const solid = () => new Run(code).value, deed = (item, title) => { const s = solid(), d = deeds(s, item(s)).find((x) => x.title === title); ({ code } = withStep(code, d.name, d.sizes(1), d.make)); };
+    const face = (looks) => (s) => { const data = s.face(looks); return { kind: 'face', data, point: data.center }; };
+    deed(face('>z'), 'Hollow out');
+    deed(face('<y'), 'Hole');
+    deed((s) => { const [data] = s.edges({ near: [30, -20, 10] }); return { kind: 'edge', data, point: data.mid }; }, 'Round');
+    check(!/near/.test(code), code);
+    for (const [w, d, high] of [[60, 40, 20], [140, 40, 20], [60, 130, 70], [35, 30, 60]]) {
+        const run = new Run(code.replace('width = 60, depth = 40, height = 20', `width = ${w}, depth = ${d}, height = ${high}`)), s = run.value;
+        check(!run.error && s.check().ok, run.error || 'sound');
+        const [corner] = s.faces({ type: 'cylinder', axis: 'z', inward: false }), [hole] = s.faces({ type: 'cylinder', axis: 'y', inward: true });
+        check(corner && Math.abs(corner.origin[0] - (w / 2 - corner.radius)) < 1e-6 && Math.abs(corner.origin[1] + (d / 2 - corner.radius)) < 1e-6, `${w} x ${d} x ${high}: the round is at its corner`);
+        check(hole && Math.abs(hole.origin[0]) < 1e-6 && Math.abs(hole.origin[2] - high / 2) < 1e-6, `${w} x ${d} x ${high}: the hole is in the middle of its wall`);
+    }
+});
+
 test('a call that is as it was is not made again', () => {
     const code = 'return cad.box(10, 10, 10).add(cad.cylinder(2, 20))';
     const a = new Run(code).parts[0].solid, b = new Run(code).parts[0].solid;

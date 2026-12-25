@@ -52,15 +52,26 @@ export function withStep(code, name, sizes, make) {
 const round = (v, step = 1) => +(Math.round(v / step) * step).toFixed(3) || 0;
 const list = (p) => `[${p.map((v) => round(v, 0.01)).join(', ')}]`;
 
-/** How a program finds a face again: by its name where that is the only one, else by its place. */
+/**
+ * What names a face at any size of the part, as a pick of bro.cad, or null: its name; or, as a hollowed part's inner walls
+ * answer to the outer ones' names too, its name and which way it looks.
+ */
+function lasting(solid, face) {
+    const names = face.tags.filter((t) => !t.startsWith(':')), only = (pick) => { const l = solid.faces(pick); return l.length === 1 && l[0].id === face.id; };
+    const plainly = names.find(only);
+    if (plainly) return plainly;
+    const looks = face.type === 'plane' ? { normal: face.normal.map((v) => +v.toFixed(6) || 0) } : { type: face.type, inward: !!face.inward };
+    return names.map((tag) => ({ tag, ...looks })).find(only) || null;
+}
+const written = (pick) => (typeof pick === 'string' ? `'${pick}'` : `{ ${Object.entries(pick).map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : typeof v === 'string' ? `'${v}'` : v}`).join(', ')} }`);
+/** How a program finds a face again: by what lasts, else by its place. */
 export function faceBy(solid, face) {
-    const tag = face.tags.find((t) => !t.startsWith(':') && solid.faces(t).length === 1);
-    return tag ? `'${tag}'` : `{ type: '${face.type}', near: ${list(face.center)} }`;
+    const pick = lasting(solid, face);
+    return pick ? written(pick) : `{ type: '${face.type}', near: ${list(face.center)} }`;
 }
 export function edgeBy(solid, edge) {
-    const sides = edge.faces.map((id) => solid.faces(id)[0]), tags = sides.map((f) => f.tags.find((t) => !t.startsWith(':') && solid.faces(t).length === 1));
-    const pick = `{ between: ['${tags[0]}', '${tags[1]}'] }`;
-    return tags[0] && tags[1] && solid.edges({ between: tags }).length === 1 ? pick : `{ near: ${list(edge.mid)} }`;
+    const between = edge.faces.map((id) => lasting(solid, solid.faces(id)[0]));
+    return between.length === 2 && between.every(Boolean) && solid.edges({ between }).length === 1 ? `{ between: [${between.map(written).join(', ')}] }` : `{ near: ${list(edge.mid)} }`;
 }
 
 /** A size that suits a part: about a share of its smaller sides, in whole or half millimetres. */
