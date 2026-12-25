@@ -31,20 +31,22 @@ export class Git {
     // ── The folder ──────────────────────────────────────────────────────────
 
     async setRoot(root) {
+        // Nothing is shown of the folder before.
         this.repo = null;
+        this.state = null;
         this.reasons.clear();
+        this.app.emit('git');
         const top = root ? await repoOf(root) : '';
         if (root !== this.app.root) return;
         this.repo = top ? new Repo(top) : null;
         await this.refresh();
     }
 
-    /** Ask git how the folder is. Asked while it is being asked, it is asked once more after. */
+    /** Ask git how the folder is. While it is being asked, the answer to come may be of before: it is asked once more, and that is waited for. */
     async refresh() {
-        if (this.asking) { this.again = true; return this.asking; }
+        if (this.asking) return this.next ||= this.asking.catch(() => {}).then(() => { this.next = null; return this.refresh(); });
         this.asking = this.ask();
         try { await this.asking; } finally { this.asking = null; }
-        if (this.again) { this.again = false; await this.refresh(); }
     }
 
     async ask() {

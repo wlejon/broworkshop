@@ -3,6 +3,8 @@
 An editor for a folder of code, made of [`lib/code`](../../lib/code/README.md). Run it with
 `bro apps/code`, or `bro apps/code <folder or file>`.
 
+- **The bar at the top**: the folder's name opens the menu (new, open, save, settings, folders opened before), the box goes to a file, *Run*
+  runs a JavaScript file and shows its values, *Terminal* a shell. The strip at the left chooses what stands beside the text; a second press puts it away.
 - **Files**: the folder as a tree. Click looks at a file (its tab gives way to the next one),
   a double click keeps it; the right button makes, renames and deletes.
 - **Ctrl+P** goes to a file by a few letters of it, `>` before them to a command, `@` to a name in
@@ -31,7 +33,7 @@ An editor for a folder of code, made of [`lib/code`](../../lib/code/README.md). 
 - **Terminals** (Ctrl+`): shells in the folder. The ▾ button offers the others that are here, Ctrl+F finds in
   what was printed, Ctrl+click on a path opens it at its line, and Ctrl+K Ctrl+Enter runs what is selected
   in the text. A shell goes on when the page is loaded again, and one that failed stays to be read.
-- **Git** (Ctrl+Shift+G): what is changed and what is staged, the commit, and below it the commits with their files.
+- **Git** (Ctrl+Shift+G): what is changed and what is staged, the commit (of all that is changed, when nothing is staged), and below it the commits with their files.
   Lines that differ from what is staged are marked beside them. Ctrl+K Ctrl+Alt+S stages the selected
   lines, or unstages them where what is staged is shown; Ctrl+K Ctrl+R takes them back, as an edit that undo
   knows. Ctrl+K B names who wrote each line, and a click there shows the commit; Ctrl+K G compares with the last
@@ -48,7 +50,7 @@ An editor for a folder of code, made of [`lib/code`](../../lib/code/README.md). 
 - **Review** (Ctrl+K R, or the button over a comparison): beside the changes stands what is worth a second look, a check that is gone, another
   default, an error nobody hears of, and each function that changed with its callers and the tests that use it. Ctrl+K R says in a few lines what the whole
   change does (moved, renamed, called in another way, acting differently, still used though gone) and lists its files; what is staged and the last commit are commands of their own.
-- **Scratch** (Alt+Enter, JavaScript): runs what is selected, or the whole file, with bronze and shows beside each line what it held, until the text is
+- **Values** (*Run*, or Alt+Enter, JavaScript): runs what is selected, or the whole file, with bronze and shows beside each line what it held, until the text is
   changed. A piece brings along the declarations of the file that it uses, and asks what the names are that only exist inside a function. The line in
   the panel tries something at the end of the file. It runs outside bro, so without `document` and `bro`, does not find packages of
   `node_modules`, and is ended after 30 seconds. TypeScript and JSX run too, but show only what they print.

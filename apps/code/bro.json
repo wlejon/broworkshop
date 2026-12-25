@@ -2,7 +2,7 @@
   "title": "Code",
   "id": "code",
   "name": "Code",
-  "description": "Edit a folder of code: tabs, search, language servers, Git, a debugger, terminals",
+  "description": "Write code: a folder of files, Git, a debugger and terminals",
   "width": 1280,
   "height": 820,
   "minWidth": 560,
