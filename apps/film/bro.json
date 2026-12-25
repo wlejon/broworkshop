@@ -2,7 +2,7 @@
   "title": "Film",
   "id": "film",
   "name": "Film",
-  "description": "Cut films: a timeline, titles, colour, sound, and a file at the end",
+  "description": "Cut films with titles, colour and sound",
   "width": 1360,
   "height": 860,
   "minWidth": 720,
