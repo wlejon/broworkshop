@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sky</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Sky</h1>
+    <select id="place" aria-label="The place"></select>
+    <button id="back" disabled>Back</button>
+    <div class="k-spacer"></div>
+    <label class="show"><input type="checkbox" id="lines" checked> Figures</label>
+    <label class="show"><input type="checkbox" id="names" checked> Names</label>
+    <label class="show"><input type="checkbox" id="milkyway" checked> Milky Way</label>
+    <label class="show"><input type="checkbox" id="ecliptic"> Path of the Sun</label>
+    <button id="red" aria-pressed="false">Red light</button>
+    <button id="save">Save picture</button>
+  </header>
+  <div class="k-body">
+    <section class="talk">
+      <form class="say" id="say">
+        <textarea id="words" rows="2" spellcheck="false" placeholder="Ask, or say where to look" aria-label="A question, or where to look"></textarea>
+        <button id="doit">Ask</button>
+      </form>
+      <div class="log" id="log" aria-live="polite"></div>
+    </section>
+    <main class="k-main">
+      <div class="dome" id="box">
+        <canvas id="dome" tabindex="0" aria-label="The sky: drag to turn, the wheel goes nearer, a click tells what something is"></canvas>
+        <div class="card" id="card" hidden></div>
+      </div>
+      <div class="bar">
+        <button id="play">Play</button>
+        <select id="rate" aria-label="How fast time runs"></select>
+        <button id="ways" aria-pressed="false" title="Whether time runs backwards">Backwards</button>
+        <input type="date" id="date" aria-label="The day">
+        <input type="range" id="hour" min="0" max="1439" step="1" value="0" aria-label="The time of day">
+        <span id="clock"></span>
+        <button id="dusk">Dusk</button>
+        <button id="now">Now</button>
+      </div>
+    </main>
+    <section class="side">
+      <div class="k-tabs" id="tabs">
+        <button data-tab="night" class="active">Tonight</button>
+        <button data-tab="way">Way</button>
+        <button data-tab="dial">Sundial</button>
+        <button data-tab="calendar">Year</button>
+      </div>
+      <div class="pane" id="night"></div>
+      <div class="pane" id="way" hidden>
+        <p>The way of a planet or a comet among the stars.</p>
+        <label class="k-field"><span>Of</span><select id="wayof"></select></label>
+        <label class="k-field"><span>From</span><input type="date" id="wayfrom"></label>
+        <label class="k-field"><span>Months</span><input type="number" id="waylong" min="1" max="144" value="8"></label>
+        <div class="k-row"><button id="wayshow">Show</button><button id="wayhide">Hide</button></div>
+        <p id="waytext"></p>
+        <label class="k-stack"><span>Another comet, by its line of the Minor Planet Center's elements</span><input type="text" id="comet" spellcheck="false"></label>
+      </div>
+      <div class="pane" id="dial" hidden>
+        <label class="k-field"><span>Stands on</span><select id="kind"><option value="table">a table, level</option><option value="wall">a wall</option><option value="leaning">a leaning face</option></select></label>
+        <label class="k-field" id="facingrow"><span>Faces</span><input type="number" id="facing" min="0" max="360" step="1"><span id="facingtext"></span></label>
+        <label class="k-field" id="tiltrow"><span>Leans</span><input type="number" id="tilt" min="1" max="89" step="1"><span>° from level</span></label>
+        <label class="k-field"><span>Wide</span><input type="number" id="width" min="60" max="2000" step="10"><span>mm</span></label>
+        <label class="k-field"><span>High</span><input type="number" id="height" min="60" max="2000" step="10"><span>mm</span></label>
+        <label class="k-field"><span>Shows</span><select id="time"><option value="zone">the clock's time</option><option value="sun">the Sun's time</option></select></label>
+        <canvas id="plan" aria-label="The sundial"></canvas>
+        <button id="dialsave">Save to print or cut</button>
+        <p id="dialtext"></p>
+      </div>
+      <div class="pane" id="calendar" hidden>
+        <div class="k-row"><input type="number" id="year" min="1600" max="2400" aria-label="The year"><button id="yearmake">List</button><button id="yearsave" disabled>Save .ics</button></div>
+        <div id="events"></div>
+      </div>
+    </section>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="point"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

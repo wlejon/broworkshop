@@ -31,7 +31,7 @@ sheets of the very parts that are bought before a board is ordered; `Board.descr
 | | |
 |---|---|
 | values | `4k7` `100n` `2R2` `3V3`; M is mega and m milli. `nearest(x, 'E24')`, `divider({ from, to, total })`, `isSold` |
-| parts | `partNames()` lists them: R, C, CP (electrolytic), L, diodes, LEDs, transistors, regulators, op-amps, NE555, 74HC logic, four families of microcontrollers, a thermometer, a display and a servo to plug in. Made as asked for: `header-6`, `header-2x3`, `screw-2`, `zener-5V1`. `addPart` and `addFootprint` add your own |
+| parts | `partNames()` lists them: R, C, CP (electrolytic), L, diodes, LEDs, transistors, regulators, op-amps, NE555, 74HC logic, four families of microcontrollers, a thermometer, a display, a servo and a USB socket (`USB-5V`) to plug in, and `LDR`, whose value is its resistance at 10 lux. Made as asked for: `header-6`, `header-2x3`, `screw-2`, `zener-5V1`. `addPart` and `addFootprint` add your own |
 | options | `fp` `V` `W` `tol` `esr` `type` `at` `turn` `side` `closed` `wiper` `load` `note` `maker` |
 | pins left open | `PB3=nc`, or `nc=*` for all that are not named |
 | within it | `sub name ports ... end`, placed by `X1 name nets`; its parts become `X1_R1`, its nets `X1.mid`. The ground is one, and so are supplies said before it is placed |
@@ -65,6 +65,8 @@ The solver is `lib/model`'s; results have its `trust`. Also `sweep`, `noise`, `w
 Signals go from left to right, supplies up and the ground down, and supplies are signs, not wires, but for a regulator's: it stands between its input and its output,
 with its capacitors and plugs on the wire. A crystal lies between its capacitors, and a pull-up, a button and a capacitor stand round the net they are on. A chip with many signals
 has their names at its pins, and so has a net that finds no way or only a long one. `faults()` gives `{ crossings, overlaps, labelled, apart }`.
+
+`schematic(d).places` has where each sign lies, as plain data; `schematic(d, { places })` draws it with those places after they were changed by hand (`hand.js`).
 
 ## The board
 
@@ -136,7 +138,7 @@ A whole picture on the two-wire bus is some 20,000 edges, each of them calculate
 
 ## Files
 
-`units`, `parts`, `design`, `checks`: the circuit. `models`, `bench`, `measure`: the bench. `symbols`, `signs`, `cells`, `schematic`, `wires`, `shapes`: the schematic and
+`units`, `parts`, `design`, `checks`: the circuit. `models`, `bench`, `measure`: the bench. `symbols`, `signs`, `cells`, `schematic`, `hand`, `wires`, `shapes`: the schematic and
 pictures. `footprints`, `place`, `route`, `copper`, `print`, `board`, `fab`: the board. `extract`: its resistances. `solid`: the board in the round.
 `firmware/`: `wiring` and `source` read the wires and write the C; `avr` is the core, `chip`, `timers`, `serial328` and `spi` what is round it,
 `mega328` and `tiny85` the chips and `chips` the table of them; `asm` is the assembler, `live` the circuit carried on in time, `rig` the two together, `peers` and `real` what is plugged in.

@@ -1,0 +1,61 @@
+/* apps/sky: what is asked at the left, the sky over its clock in the middle, the night, ways, dials and the year at the right. */
+[hidden] { display: none !important; }
+.k-header { align-items: center; }
+.k-header button, .k-header select { height: 27px; padding-top: 0; padding-bottom: 0; }
+.show { display: flex; align-items: center; gap: 5px; color: var(--k-muted); font: 13px var(--k-font-ui); }
+button[aria-pressed=true] { background: var(--k-on); border-color: var(--k-on-border); color: var(--k-on-text); }
+
+/* One light for eyes that are used to the dark: every colour of the page is a red. */
+body.red { --k-bg: #0a0000; --k-surface: #140202; --k-input: #180303; --k-border: #330808; --k-border-hi: #571010; --k-edge: #b83722; --k-text: #e8402a; --k-muted: #d63f29; --k-dim: #d63f29; --k-value: #e8381f; --k-btn: #260505; --k-btn-hover: #380808; --k-on: #6e1208; --k-on-border: #a01c0e; --k-on-text: #ff6a4a; --k-accent: #ff4a2c; --k-ok: #e0331c; --k-warn: #ff4a2c; --k-err: #ff6a4a; }
+body.red .k-statusbar { color: var(--k-muted); }
+body.red input[type=checkbox], body.red input[type=range] { accent-color: #c02612; }
+
+/* ---- What is asked ---- */
+.talk { flex: none; width: 310px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--k-border); font: 15px/1.45 var(--k-font-ui); }
+.say { flex: none; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px; }
+.say textarea { width: 100%; padding: 8px 10px; resize: none; font: 15px/1.4 var(--k-font-ui); }
+.say button { align-self: flex-end; height: 28px; padding-top: 0; padding-bottom: 0; }
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+.log > div { flex: none; display: flex; flex-direction: column; gap: 7px; }
+.log p { margin: 0; overflow-wrap: anywhere; }
+.log .me { align-self: flex-start; padding: 6px 10px; border-radius: 8px; background: var(--k-btn); }
+.log .bad { color: var(--k-err); }
+.log .hint { color: var(--k-muted); }
+.log canvas { width: 100%; border-radius: 6px; }
+.log button.try { padding: 0; border: 0; background: none; color: var(--k-accent); font: 15px/1.5 var(--k-font-ui); text-align: left; white-space: normal; }
+
+/* ---- The sky ---- */
+.dome { flex: 1; position: relative; min-height: 0; overflow: hidden; background: #05070d; }
+.dome canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; outline: none; cursor: grab; }
+.dome.held canvas { cursor: grabbing; }
+.dome:has(canvas:focus-visible)::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--k-accent); pointer-events: none; }
+.card { position: absolute; left: 14px; bottom: 14px; width: 250px; padding: 10px 12px; border: 1px solid var(--k-border-hi); border-radius: 8px; background: var(--k-surface); font: 13px/1.5 var(--k-font-ui); }
+.card h2 { margin: 0 0 4px; font: 600 15px var(--k-font-ui); }
+.card div.row { display: flex; justify-content: space-between; gap: 12px; }
+.card div.row span { flex: none; color: var(--k-muted); }
+.card div.row b { font-weight: 400; text-align: right; }
+.card .do { display: flex; gap: 6px; margin-top: 8px; }
+.card .do button { height: 24px; padding: 0 9px; font: 12px var(--k-font-ui); }
+.bar { flex: none; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px; border-top: 1px solid var(--k-border); font: 13px var(--k-font-ui); }
+.bar button, .bar select, .bar input[type=date] { height: 27px; padding-top: 0; padding-bottom: 0; }
+.bar input[type=date] { width: 132px; }
+.bar #play { width: 62px; }
+.bar input[type=range] { flex: 1; min-width: 80px; }
+.bar span { min-width: 42px; font-variant-numeric: tabular-nums; }
+
+/* ---- The night, ways, dials, the year ---- */
+.side { flex: none; width: 320px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--k-border); font: 13px/1.5 var(--k-font-ui); }
+.side .k-tabs > button { padding: 9px 13px; font: 13px var(--k-font-ui); }
+.pane { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.pane > * { flex: none; }
+.pane p { margin: 0; color: var(--k-muted); }
+.pane h2 { margin: 4px 0 0; font: 600 13px var(--k-font-ui); }
+.pane .k-field > span:first-child { width: 72px; }
+.pane .k-field > select, .pane .k-field > input[type=date] { flex: 1; min-width: 0; }
+.pane .k-stack span { color: var(--k-muted); }
+.pane button.item { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--k-border); background: var(--k-surface); color: var(--k-text); font: 13px/1.5 var(--k-font-ui); text-align: left; white-space: normal; }
+.pane button.item:hover { border-color: var(--k-border-hi); background: var(--k-btn); }
+.pane button.item small { display: block; color: var(--k-muted); font-size: 12px; }
+#plan { width: 100%; border-radius: 4px; }
+#dialtext { white-space: pre-line; }
+#events { display: flex; flex-direction: column; gap: 6px; }
