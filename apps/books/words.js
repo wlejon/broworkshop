@@ -127,7 +127,7 @@ function invoice(sentence, text, book, today) {
     });
     const date = end.on ? dayOf(end.on, today) : today, last = before.find((d) => d.meta.due), days = end.due ? null : end.days !== undefined ? +end.days : last ? daysBetween(last.date, last.meta.due) : null;
     if (end.days === undefined && !end.due && days !== null) notes.push(`It is due in ${days} days, as ${last.number} was.`);
-    if (!book.party(who.name)) notes.push(`${who.name} has no address in the book; say "party ${who.name}, address ..., postcode ..., city ...".`);
+    if (!book.party(who.name)) notes.push(`${who.name} has no address yet.`);
     const meta = { ...(end.due ? { due: dayOf(end.due, today) } : {}), ...(end.less ? { less: /%/.test(end.less) ? end.less.replace(/\s/g, '') : decimalOf(end.less) } : {}), ...(end.within ? { prices: 'with tax' } : {}), ...(end.order ? { order: end.order } : {}), ...(end.note ? { note: end.note } : {}) };
     return (b) => { const d = issue(b, { date, party: who.name, days, meta, lines }), t = totalsOf(b, d); return { said: [`Invoice ${d.number} to ${d.party} for ${b.money(t.total, t.currency)}.`, ...notes].join(' '), number: d.number }; };
 }
