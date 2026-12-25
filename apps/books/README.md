@@ -3,14 +3,17 @@
 The books of a household, a club or a small firm, over `lib/ledger`. Run it with `bro apps/books`, or
 `bro apps/books shop.book`. It gives no tax advice: rates are those the book has.
 
-A book is one text file. The accounts stand at the left, with what is on them at the end of the chosen month; the
-month's entries in the middle; at the right the last step, what was chosen, and what does not agree in the book.
+A book is one text file. **Overview** shows what there is, what is owed, twelve months side by side, and what needs
+attention, each leading to where it is. **Transactions** has the accounts at the left, with what is on them at the end of
+the chosen month, and the month's entries. **+ New** has a form for an invoice, a bill, money spent, received or moved, a
+customer and an account; a name that was there before brings its category and tax with it. *Your details* in the
+book's menu stand at the head of an invoice.
 
-- **The bank.** Drop its file on the page (CSV, OFX, QFX, CAMT.053, MT940), or press *Read a bank's file*. Reading
-  books nothing. What is sure is listed with its reason, and only the rest is asked, with the likely answers as
-  buttons. *From now on* makes a rule of an answer, which holds for the other lines at once. *Book* enters what is
+- **The bank.** Drop its file on the page (CSV, OFX, QFX, CAMT.053, MT940), or press *Import from bank*. Reading
+  books nothing. What is recognised is listed (its reason when one points at it), and only the rest is asked, with the likely answers as
+  buttons. *Always* makes a rule of an answer, which holds for the other lines at once. *Add* enters what is
   sure and what was answered; what was not stays asked. Lines read before are known again.
-- **A sentence** in the field at the top: `invoice Mill Bakery 12 hours at 60 and 3 loaves at 4.50, 14 days`. An
+- **Quick entry** at the top takes a sentence: `invoice Mill Bakery 12 hours at 60 and 3 loaves at 4.50, 14 days`. An
   invoice may also say, each after a comma, `tax high`, `no tax`, `prices with tax`, `less 5%`, `to Income:Repairs`,
   `on 3 March`, `due 31 March`, `order 123`, `note ...`. Account, tax and term are those the same thing had before,
   which is then said; where there is nothing to go by it is asked, never assumed. Other forms: `2026-014 is paid`,
@@ -29,6 +32,6 @@ An agent drives the page through `books`: `books.describe()`, `books.say(sentenc
 `books.invoice('2026-014', 'out.pdf')`, `books.change((book) => ...)`, `books.undo()`, `books.save()`; `agent.js` has
 all of it. Each step is one a person sees and can take back.
 
-`desk.js` is the open book without a page, `words.js` the sentences, `views.js` what is drawn, `main.js` the page.
+`desk.js` is the open book without a page, `words.js` the sentences, `forms.js` the forms, `views.js` what is drawn, `main.js` the page.
 
 `bash scripts/validate.sh apps/books` runs the tests.

@@ -1,15 +1,18 @@
-// The page as a person uses it: a month, the bank's file dropped and answered, an invoice by a
-// sentence, reports, the text, undo; then the same as an agent does it.
+// The page as a person uses it: the overview, a month, the bank's file dropped and answered, an
+// invoice and an expense by their forms and by a sentence, reports, the text, undo; then the same
+// as an agent does it.
 //
 // Run: bash scripts/validate.sh apps/books
-import { check, clickOn, done, eq, frames, setValue, shot, test, text, throws, typeInto } from '/lib/kit/test.js';
+import { check, clickOn, done, eq, frames, setValue, press, shot, test, text, throws, typeInto } from '/lib/kit/test.js';
 import { readBook, statusOf, totalsOf } from '/lib/ledger/index.js';
 import { Unsure, dayOf, understand } from '/app/words.js';
 
 const { desk, ui, editor } = globalThis.__books, { books } = globalThis, fs = require('fs'), path = require('path');
 const all = (s) => [...document.querySelectorAll(s)], labelled = (scope, label) => { const b = all(`${scope} button`).find((x) => x.textContent === label); check(b, `no button '${label}' in ${scope}`); return b; };
 /** Says something at the top; what it does comes back within a few frames. */
-const tell = (s) => { typeInto('#words', s); clickOn('#say button'); frames(4); };
+const tell = (s) => { typeInto('#words', s); press('Enter'); frames(4); };
+/** Chooses from the menu of a button. */
+const pick = (menu, label) => { clickOn(menu); frames(1); const row = all('#menu .row').find((x) => x.textContent.startsWith(label)); check(row, `no '${label}' in ${menu}`); clickOn(row); frames(3); };
 
 const BOOK = `title Test
 currency EUR
@@ -67,11 +70,16 @@ test('sentences: the rest', () => {
     check(/200\.00 EUR monthly/.test(does('budget 200 a month for tools').b.text())); eq([dayOf('30 December', '2026-01-05'), dayOf('2nd Feb', '2026-01-05')], ['2025-12-30', '2026-02-02']);
 });
 
-test('the shop stands there: accounts, a month, an account', () => {
-    eq(ui.month, '2026-12'); check(all('#accounts button').length === desk.book.accounts.length && /December|2026-12/.test(text('#accounts')), text('#accounts')); check(all('#month tbody tr').length > 10, 'entries'); shot('month');
+test('the overview leads to what it shows', () => {
+    const home = text('#overview'); check(/Owed to you/.test(home) && /days late/.test(home) && !/Income:|Assets:|undefined|NaN/.test(home), home); eq(all('.bar2').length, 12); shot('overview');
+    const late = all('#overview .k-found').find((x) => /days late/.test(x.textContent)), number = late.querySelector('small').textContent; clickOn(late); frames(3); eq([globalThis.__books.tabs.current, ui.number], ['documents', number]);
+    clickOn('[data-tab="overview"]'); frames(2); clickOn(all('.bar2')[5]); frames(3); eq([globalThis.__books.tabs.current, ui.month], ['month', '2026-06']); ui.month = '2026-12'; clickOn(all('#accounts button')[0]); frames(2);
+});
+test('accounts, a month, an account', () => {
+    eq(ui.month, '2026-12'); clickOn('#accounts .more'); frames(2); eq(all('#accounts button[data-key*=":"]').length, desk.book.accounts.length); check(all('#month tbody tr').length > 10, 'entries'); shot('month');
     clickOn(all('#accounts button').find((b) => b.dataset.key === 'Assets:Bank')); frames(2); setValue('#month select', '2026-11'); frames(2);
     const rows = all('#month tbody tr'), last = rows[rows.length - 1].querySelectorAll('td'); eq(last[last.length - 1].textContent, desk.book.money(desk.book.balance('Assets:Bank', { to: '2026-11-30' })));
-    clickOn(rows[rows.length - 1]); frames(2); check(/Chosen/.test(text('#side')), text('#side')); shot('account');
+    clickOn(rows[rows.length - 1]); frames(2); check(!document.querySelector('#side').hidden && /From.*To/s.test(text('#side')), text('#side')); shot('account');
 });
 const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-books-'));
 test('the bank\'s file is dropped, and only what is unsure is asked', () => {
@@ -90,12 +98,25 @@ test('an answer for always makes a rule', () => {
     while (desk.at > at) desk.undo(); frames(2);
 });
 test('an invoice by a sentence, its questions as buttons', () => {
-    const before = desk.at; tell('invoice Mill Bakery 12 hours at 60 and 3 loaves at 4.50, 14 days'); eq(desk.at, before); check(/Which income is 'Hours'/.test(text('#side')), text('#side')); shot('asked');
-    for (let k = 0; k < 4 && document.querySelector('#unsure'); k++) { const label = /tax/.test(ui.unsure.message) ? 'high, 21%' : 'Income:Repairs'; clickOn(labelled('#unsure', label)); frames(4); }
+    const before = desk.at; tell('invoice Mill Bakery 12 hours at 60 and 3 loaves at 4.50, 14 days'); eq(desk.at, before); check(/Which income is 'Hours'/.test(text('#unsure')), text('#unsure')); shot('asked');
+    for (let k = 0; k < 4 && document.querySelector('#unsure'); k++) { const label = /tax/.test(ui.unsure.message) ? 'high, 21%' : 'Repairs'; clickOn(labelled('#unsure', label)); frames(4); }
     eq(desk.at, before + 1); const d = desk.book.documents.filter((x) => x.party === 'Mill Bakery').pop(); eq([d.lines.length, desk.book.money(totalsOf(desk.book, d).total)], [2, '887.54 EUR']);
     check(new RegExp(d.number).test(text('#documents')) && /To pay|Please pay/.test(text('#documents')), text('#documents')); shot('invoice');
-    clickOn('#paid'); frames(4); eq(statusOf(desk.book, desk.book.documents.find((x) => x.number === d.number)).state, 'settled');
+    clickOn('#paid'); frames(3); clickOn('#dialog button.main'); frames(4); eq(statusOf(desk.book, desk.book.documents.find((x) => x.number === d.number)).state, 'settled');
     clickOn('#undo'); clickOn('#undo'); frames(3); eq([desk.at, desk.book.documents.some((x) => x.number === d.number)], [before, false]);
+});
+test('an invoice and an expense by their forms', () => {
+    const before = desk.at; pick('#new', 'Invoice'); clickOn('#dialog button.main'); frames(2); check(/customer/.test(text('#dialog .says')), text('#dialog .says'));
+    typeInto('#f-party', 'Mill Bakery'); const cells = () => all('#dialog tbody tr').pop().querySelectorAll('input, select'); let c = cells(); typeInto(c[0], 'Wheel'); typeInto(c[1], '2'); typeInto(c[3], '1,250.00'); frames(1); check(/3,025\.00/.test(text('#f-total')), text('#f-total'));
+    clickOn('#f-add'); frames(1); c = cells(); typeInto(c[0], 'Bell'); typeInto(c[3], '9,50'); shot('form'); clickOn('#dialog button.main'); frames(4);
+    eq(desk.at, before + 1); const d = desk.book.documents.filter((x) => x.party === 'Mill Bakery').pop(); eq(d.lines.map((l) => [l.quantity, l.price, l.text]), [['2', '1250.00', 'Wheel'], ['1', '9.50', 'Bell']]); eq(ui.number, d.number);
+    pick('#new', 'Money spent'); typeInto('#f-sum', '45.20'); typeInto('#f-payee', 'Nail and Board'); setValue('#f-what', 'Expenses:Tools'); clickOn('#dialog button.main'); frames(4); const e = desk.book.entries.find((x) => x.payee === 'Nail and Board'); eq([e.postings[0].account, e.postings[0].amount], ['Expenses:Tools', 4520]);
+    // The next time the name is enough: its category comes by itself.
+    pick('#new', 'Money spent'); typeInto('#f-payee', 'Nail and Board'); clickOn('#f-sum'); frames(1); eq(document.querySelector('#f-what').value, 'Expenses:Tools'); press('Escape'); frames(2); check(!document.querySelector('#dialog'), 'cancelled');
+    pick('#new', 'Bill'); typeInto('#f-party', 'Wheel Works'); clickOn('#f-number'); typeInto('#f-number', '77'); typeInto('#f-sum', '121'); setValue('#f-tax', 'high'); setValue('#f-what', 'Expenses:Parts'); clickOn('#dialog button.main'); frames(4);
+    const b = desk.book.documents.find((x) => x.number === '77'); eq([ui.number, totalsOf(desk.book, b).total, totalsOf(desk.book, b).tax], ['Wheel Works/77', 12100, 2100]); shot('bill');
+    pick('#file', 'Your details'); typeInto('#f-name', 'Rosewood and Sons'); clickOn('#dialog button.main'); frames(4); eq([desk.book.owner.name, desk.book.owner.meta.city], ['Rosewood and Sons', 'Merrowan']);
+    for (let i = 0; i < 4; i++) clickOn('#undo'); frames(3); eq(desk.at, before);
 });
 test('reports as pages', () => {
     clickOn('[data-tab="reports"]'); frames(5);
@@ -103,7 +124,7 @@ test('reports as pages', () => {
 });
 test('the text is changed by hand, faults and all', () => {
     const before = desk.at; clickOn('[data-tab="text"]'); frames(5); eq(editor.value, desk.now.text); editor.value = editor.value.replace('title ', 'title The '); frames(60); eq(desk.at, before + 1); check(/^The /.test(desk.book.title), desk.book.title);
-    editor.value += '\nnonsense here\n'; frames(60); check(/nonsense/.test(text('#side')), text('#side')); shot('text');
+    editor.value += '\nnonsense here\n'; frames(60); shot('text'); clickOn('[data-tab="overview"]'); frames(2); check(/nonsense/.test(text('#overview')), text('#overview')); clickOn('[data-tab="text"]'); frames(2);
     // A line that is not understood is never lost by a change made elsewhere.
     tell('account Expenses:Garden'); check(/not understood and would be lost/.test(text('#status')), text('#status'));
     clickOn('#undo'); clickOn('#undo'); frames(3); eq([desk.at, editor.value], [before, desk.now.text]);

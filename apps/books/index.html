@@ -4,35 +4,31 @@
 <meta charset="utf-8">
 <title>Books</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Books</h1>
-    <button id="open">Open</button>
-    <select id="samples" aria-label="Examples"><option value="">Examples</option></select>
-    <button id="undo" disabled>Undo</button>
-    <button id="redo" disabled>Redo</button>
-    <span class="k-sub" id="title"></span>
+    <button id="file" aria-haspopup="menu" title="Open, save and examples"><b id="title">Books</b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+    <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
     <div class="k-spacer"></div>
-    <button id="read">Read a bank's file</button>
-    <button id="save">Save</button>
-    <button id="save-as">Save as</button>
+    <input id="words" type="text" spellcheck="false" placeholder="Quick entry" aria-label="Quick entry">
+    <button id="read">Import from bank</button>
+    <button id="new" class="main" aria-haspopup="menu">+ New</button>
   </header>
-  <form class="say" id="say">
-    <input id="words" type="text" autocomplete="off" spellcheck="false" aria-label="What is to be done">
-    <button>Do it</button>
-  </form>
+  <div class="k-tabs" id="tabs">
+    <button data-tab="overview" class="active">Overview</button>
+    <button data-tab="month">Transactions</button>
+    <button data-tab="bank" id="bank-tab">Bank import</button>
+    <button data-tab="documents">Invoices and bills</button>
+    <button data-tab="reports">Reports</button>
+    <button data-tab="text">Text</button>
+  </div>
   <div class="k-body">
     <nav class="accounts" id="accounts" aria-label="Accounts"></nav>
     <main class="k-main stage">
-      <div class="k-tabs" id="tabs">
-        <button data-tab="month" class="active">Month</button>
-        <button data-tab="bank" id="bank-tab">Bank</button>
-        <button data-tab="documents">Invoices and bills</button>
-        <button data-tab="reports">Reports</button>
-        <button data-tab="text">Text</button>
-      </div>
+      <section class="pane" id="overview" data-pane="overview"></section>
       <section class="pane" id="month" data-pane="month"></section>
       <section class="pane" id="bank" data-pane="bank"></section>
       <section class="pane" id="documents" data-pane="documents"></section>
@@ -41,7 +37,7 @@
     </main>
     <aside class="side" id="side" aria-live="polite"></aside>
   </div>
-  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="point"></span></footer>
+  <footer class="k-statusbar"><span id="status"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

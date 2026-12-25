@@ -20,12 +20,12 @@ const now = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 export const EMPTY = `title My books\ncurrency EUR\nnumbers {year}-###\n\naccount Assets:Bank  EUR\naccount Assets:Cash  EUR\naccount Assets:Receivable\n    for: invoices\naccount Liabilities:Payable\n    for: bills\naccount Equity:Start\naccount Income:Sales\naccount Expenses:Other\n`;
 /** The example books: { title, make } with make() as { text, today, offered }. */
 export const EXAMPLE_BOOKS = {
-    shop: { title: 'A bicycle repair shop, its December still at the bank', make() { const s = shop(); s.book.add(loanEntry(s.loan.rows[11], { payee: 'Harbour Bank', from: 'Assets:Bank', loan: 'Liabilities:Van loan', interest: 'Expenses:Interest' })); return { text: s.book.text(), today: '2026-12-31', offered: { name: 'december.csv', source: s.december } }; } },
-    club: { title: 'A rowing club', make: () => ({ text: CLUB, today: '2026-12-31', offered: null }) },
-    empty: { title: 'An empty book', make: () => ({ text: EMPTY, today: null, offered: null }) },
+    shop: { title: 'Bicycle repair shop', make() { const s = shop(); s.book.add(loanEntry(s.loan.rows[11], { payee: 'Harbour Bank', from: 'Assets:Bank', loan: 'Liabilities:Van loan', interest: 'Expenses:Interest' })); return { text: s.book.text(), today: '2026-12-31', offered: { name: 'december.csv', source: s.december } }; } },
+    club: { title: 'Rowing club', make: () => ({ text: CLUB, today: '2026-12-31', offered: null }) },
+    empty: { title: 'New book', make: () => ({ text: EMPTY, today: null, offered: null }) },
 };
 /** The reports there are, by the names report() takes. */
-export const REPORTS = { income: 'Income and expenses', balance: 'Balance', cash: 'Cash flow', budget: 'Budget and actual', owed: 'Owed to us', owing: 'Owed by us', taxes: 'Tax', forecast: 'Cash ahead' };
+export const REPORTS = { income: 'Income and expenses', balance: 'Balance', cash: 'Cash flow', budget: 'Budget', owed: 'Owed to you', owing: 'You owe', taxes: 'Tax', forecast: 'Cash ahead' };
 
 /** Reads a bank's file against a book: { name, statements, asks, plan }. `asks` are { id, about: 'file' | 'line', question, options, said, step }. */
 function look(text, b) {

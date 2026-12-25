@@ -1,21 +1,23 @@
-// apps/books: a book of lib/ledger kept on a page: its accounts and a month, the bank's file with
-// only what is unsure asked, invoices by a sentence, reports as pages and PDF. Every step can be
-// undone. What the page does is done by desk.js; views.js draws it.
+// apps/books: a book of lib/ledger kept on a page: how it stands at a glance, its transactions,
+// the bank's file with only what is unsure asked, invoices, reports as pages and PDF. Every step
+// can be undone. What the page does is done by desk.js; views.js draws it, forms.js asks.
 
 import { boot } from '/lib/kit/app.js';
 import { tabs as makeTabs } from '/lib/kit/ui.js';
+import { menu } from '/lib/kit/float.js';
+import { wordsBox } from '/lib/kit/words.js';
 import { codeEditor } from '/lib/code/index.js';
-import { findDocument, invoicePdf, toUbl } from '/lib/ledger/index.js';
-import { h } from '/lib/kit/dom.js';
+import { findDocument, invoicePdf, keyOf, toUbl } from '/lib/ledger/index.js';
 import { Desk, EXAMPLE_BOOKS } from './desk.js';
-import { EXAMPLES, Unsure } from './words.js';
-import { drawAccounts, drawBank, drawDocuments, drawMonth, drawReports, drawSide, saveReport } from './views.js';
+import { Unsure } from './words.js';
+import { accountForm, billForm, customerForm, invoiceForm, moneyForm, moveForm, ownerForm, payForm } from './forms.js';
+import { drawAccounts, drawBank, drawDocuments, drawMonth, drawOverview, drawReports, drawSide, drawUnsure, saveReport } from './views.js';
 import { agentOf } from './agent.js';
 
 const app = boot({ title: 'Books' }), $ = (id) => document.getElementById(id), path = require('path');
 const editor = codeEditor('#code', { value: '', language: 'text', theme: 'dark', minimap: false });
 /** What is chosen on the page. */
-const ui = { month: '', account: null, line: null, number: null, report: 'income', year: '', by: 'quarter', unsure: null, always: [] };
+const ui = { month: '', account: null, line: null, number: null, kind: 'open', report: 'income', year: '', by: 'quarter', unsure: null, always: [] };
 let timer = 0, quiet = 0, tabs = null, still = 1;
 
 const desk = new Desk({ onChange: (what) => { settleUi(what); draw(); } });
@@ -23,7 +25,7 @@ const desk = new Desk({ onChange: (what) => { settleUi(what); draw(); } });
 /** Runs something; what goes wrong is said, not thrown, and what is left open is asked. */
 async function attempt(fn) {
     try { return await fn(); } catch (e) {
-        if (e instanceof Unsure) { ui.unsure = e; app.status.set(e.message, 'warn'); drawSide($('side'), desk, ui, act); } else app.status.error(e);
+        if (e instanceof Unsure) { ui.unsure = e; drawUnsure(ui, act); } else app.status.error(e);
         return undefined;
     }
 }
@@ -44,15 +46,15 @@ function settleUi(what) {
     ui.always = ui.always.filter((id) => open.has(id));
     if (what === 'push') app.status.ok(desk.now.said);
 }
-const PANES = { month: drawMonth, bank: drawBank, documents: drawDocuments, reports: drawReports };
+const PANES = { overview: drawOverview, month: drawMonth, bank: drawBank, documents: drawDocuments, reports: drawReports };
 function pane() { const f = PANES[tabs.current]; if (f) f($(tabs.current), desk, ui, act); else code(); }
 function draw() {
     const { now, bank } = desk, asks = bank ? bank.asks.filter((a) => !a.said).length : 0;
     $('undo').disabled = desk.at <= 0; $('redo').disabled = desk.at >= desk.states.length - 1;
-    $('title').textContent = `${desk.book.title || 'Without a title'}${now.path ? `, ${path.basename(now.path)}` : ''}${desk.dirty ? ', not saved' : ''}`;
-    $('point').textContent = desk.summary;
-    $('bank-tab').textContent = asks ? `Bank (${asks})` : 'Bank';
-    drawAccounts($('accounts'), desk, ui, act); pane(); drawSide($('side'), desk, ui, act);
+    $('title').textContent = `${desk.book.title || 'Untitled'}${desk.dirty ? ' •' : ''}`; $('file').title = `${now.path || 'Not saved yet'}`;
+    $('bank-tab').textContent = asks ? `Bank import (${asks})` : 'Bank import';
+    document.body.classList.toggle('listed', tabs.current === 'month');
+    drawAccounts($('accounts'), desk, ui, act); pane(); drawSide($('side'), desk, ui, act); drawUnsure(ui, act);
 }
 /** The text in its editor, with what is wrong with it marked. */
 function code() {
@@ -80,21 +82,34 @@ async function where(filter, name) { const [to] = [].concat((await showSaveFileD
 
 const act = {
     account: (account) => choose({ account, line: null }, 'month'),
-    month: (month) => { if (month) choose({ month, line: null }); },
+    entry: (e) => choose({ month: e.date.slice(0, 7), account: null, line: (e.from || e).line }, 'month'),
+    documents: (kind) => choose({ kind, number: null }, 'documents'),
+    showReport: (report) => choose({ report }, 'reports'),
+    everyFault: () => choose({ everyFault: true }), everyAccount: () => choose({ everyAccount: !ui.everyAccount }),
+    unsure: (e) => { ui.unsure = e; drawUnsure(ui, act); },
+    month: (month) => { if (month) choose({ month, line: null, ...(tabs.current === 'month' ? {} : { account: null }) }, 'month'); },
     line: (line) => choose({ line: ui.line === line ? null : line }),
     number: (number) => choose({ number }, 'documents'),
     report: (more) => choose(more),
     say: (sentence) => did(() => {
         const out = desk.say(sentence);
-        $('words').value = '';
         if (out.number) act.number(out.number);
         return out;
     }),
-    example: (sentence) => { $('words').value = sentence; $('words').focus(); },
+    /** Something new, by its form: 'invoice', 'bill', 'owner', 'spent', 'received', 'move', 'customer' or 'account'. */
+    make: (what) => did(async () => {
+        const does = await { invoice: invoiceForm, bill: billForm, owner: ownerForm, spent: (d) => moneyForm(d, true), received: (d) => moneyForm(d, false), move: moveForm, customer: customerForm, account: accountForm }[what](desk);
+        if (!does) return;
+        desk.change(does);
+        if (does.number) act.number(does.number);
+    }),
+    pay: (doc) => did(async () => { const does = await payForm(desk, doc); if (does) desk.change(does); }),
+    customer: (name) => did(async () => { const does = await customerForm(desk, name); if (does) desk.change(does); }),
+    read: () => did(async () => { const [file] = [].concat((await showOpenFileDialogAsync('Files of a bank|csv;txt;tsv;ofx;qfx;xml;sta;mt940;940')) || []); if (file) { desk.drop(path.basename(file), require('fs').readFileSync(file)); tabs.select('bank'); draw(); } }),
     move: (line, from, to) => did(() => desk.move(line, from, to)),
     flag: (line, flag) => did(() => desk.flag(line, flag)),
     remove: (line) => did(() => desk.remove(line)),
-    offered: () => did(() => { const { name, source } = desk.now.offered; desk.drop(name, source); tabs.select('bank'); }),
+    offered: () => did(() => { const { name, source } = desk.now.offered; desk.drop(name, source); choose({}, 'bank'); }),
     answer: (id, value, always) => did(() => desk.answer(id, value, { always: always && !!value && value !== 'leave' })),
     always: (id, on) => { ui.always = on ? [...ui.always, id] : ui.always.filter((x) => x !== id); },
     enter: () => did(() => desk.enter()),
@@ -102,6 +117,7 @@ const act = {
     /** Goes to where a fault is: its entry in its month, or its line in the text. */
     fault(f) {
         const it = f.item && (f.item.from || f.item);
+        if (it && it.lines && it.number && !it.faults.length) { act.number(keyOf(it)); return; }
         if (it && it.date && it.kind && !it.faults.length) choose({ month: it.date.slice(0, 7), account: null, line: it.line }, 'month');
         else if (f.line) { choose({}, 'text'); editor.goTo(f.line); }
     },
@@ -125,11 +141,19 @@ function take(file) {
     tabs.select('bank');
     return said;
 }
-$('open').onclick = () => did(async () => { const [file] = [].concat((await showOpenFileDialogAsync('Books|book;ledger;txt')) || []); if (file) desk.open(file); });
-$('read').onclick = () => did(async () => { const files = [].concat((await showOpenFileDialogAsync('Files of a bank|csv;txt;tsv;ofx;qfx;xml;sta;mt940;940')) || []); if (files[0]) { desk.drop(path.basename(files[0]), require('fs').readFileSync(files[0])); tabs.select('bank'); } });
-const saveAs = async () => { const to = await where('Books|book', path.basename(desk.now.path || `${desk.book.title || 'my books'}.book`)); if (to) app.status.ok(desk.save(to)); };
-$('save').onclick = () => did(() => (desk.now.path ? app.status.ok(desk.save()) : saveAs()));
-$('save-as').onclick = () => did(saveAs);
+const open = () => did(async () => { const [file] = [].concat((await showOpenFileDialogAsync('Books|book;ledger;txt')) || []); if (file && leave()) begin(() => desk.open(file)); });
+/** Another book than the one that is open, seen from its overview. */
+const begin = (fn) => { fn(); choose({ number: null, account: null }, 'overview'); };
+const leave = () => !desk.now.path || !desk.dirty || confirm('Leave the changes that are not saved?');
+const saveAs = async () => { const to = await where('Books|book', path.basename(desk.now.path || `${desk.book.title || 'My books'}.book`)); if (to) app.status.ok(desk.save(to)); };
+const save = () => did(() => (desk.now.path ? app.status.ok(desk.save()) : saveAs()));
+$('file').onclick = () => menu($('file'), [
+    { title: 'New book', run: () => did(() => { if (leave()) begin(() => desk.sample('empty')); }) }, { title: 'Open…', key: 'Ctrl+O', run: open }, null,
+    { title: 'Save', key: 'Ctrl+S', run: save }, { title: 'Save as…', run: () => did(saveAs) }, null, { title: 'Your details…', run: () => act.make('owner') }, null,
+    ...Object.entries(EXAMPLE_BOOKS).filter(([name]) => name !== 'empty').map(([name, { title }]) => ({ title: `Example: ${title}`, run: () => did(() => { if (leave()) begin(() => desk.sample(name)); }) })),
+]);
+$('new').onclick = () => menu($('new'), [['Invoice', 'invoice'], ['Bill', 'bill'], ['Money spent', 'spent'], ['Money received', 'received'], ['Transfer', 'move'], null, ['Customer', 'customer'], ['Account', 'account']].map((e) => e && { title: e[0], run: () => act.make(e[1]) }));
+$('read').onclick = () => act.read();
 document.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('over'); });
 document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('over'); });
 document.addEventListener('drop', (e) => {
@@ -141,27 +165,23 @@ document.addEventListener('drop', (e) => {
 });
 window.addEventListener('beforeunload', (e) => { typed(); if (desk.dirty && !confirm('The book has changes that are not saved. Leave them?')) e.preventDefault(); });
 
-$('say').onsubmit = (e) => { e.preventDefault(); if ($('words').value.trim()) act.say($('words').value); };
-$('words').placeholder = EXAMPLES[0];
+wordsBox('#words', { suggest: [['Invoice', 'invoice Mill Bakery 12 hours at 60', 'invoice '], ['Expense', 'spent 45.20 at Hammer House', 'spent '], ['Income', 'received 50 from Aunt Mary', 'received '], ['Budget', 'budget 200 a month for tools', 'budget '], ['Close a period', 'close to 31 December', 'close to ']], run: async (s) => { const out = await act.say(s); if (!out && !ui.unsure) throw new Error('not done'); } });
 $('undo').onclick = () => step(-1); $('redo').onclick = () => step(1);
 document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
-    if (key === 's' || key === 'o') { e.preventDefault(); $(key === 's' ? 'save' : 'open').click(); return; }
+    if (key === 's' || key === 'o') { e.preventDefault(); if (key === 's') save(); else open(); return; }
     // The text and the field have an undo of their own.
-    if (editor.focused || document.activeElement === $('words')) return;
+    if (editor.focused || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) return;
     const by = key === 'z' && !e.shiftKey ? -1 : key === 'y' || (key === 'z' && e.shiftKey) ? 1 : 0;
     if (by) { e.preventDefault(); step(by); }
 });
-for (const [name, { title }] of Object.entries(EXAMPLE_BOOKS)) $('samples').append(h('option', { value: name }, title));
-$('samples').onchange = () => { const name = $('samples').value; $('samples').value = ''; if (name) did(() => desk.sample(name)); };
-
 /** The page for whoever drives it from outside (agent.js). */
 globalThis.books = agentOf(desk);
 /** For the tests, which drive the page as a person does. */
 globalThis.__books = { desk, ui, editor, act, take, get tabs() { return tabs; } };
 
-tabs = makeTabs('#tabs', { onChange: () => { if (!still) pane(); } });
+tabs = makeTabs('#tabs', { onChange: () => { if (!still) draw(); } });
 still = 0;
 const given = (bro.app.argv || []).find((a) => a && !a.startsWith('-') && /\.(book|ledger|txt)$/i.test(a));
 if (given) attempt(() => desk.open(path.resolve(bro.app.cwd || '.', given)));
