@@ -6,7 +6,7 @@ import { clear, h, ids } from '/lib/kit/dom.js';
 import { menu } from '/lib/kit/float.js';
 import { recentFiles, startScreen } from '/lib/kit/start.js';
 import { wordsBox } from '/lib/kit/words.js';
-import { Building, drawPlan, flowering, gardenSheet, Grounds, MONTHS, planSheet, quantities, Sheet, shopping, sunHours, toIFC, View, writeDrawings } from '/lib/building/index.js';
+import { Building, check, drawPlan, flowering, gardenSheet, Grounds, MONTHS, planSheet, quantities, Sheet, shopping, sunHours, toIFC, View, writeDrawings } from '/lib/building/index.js';
 import { bungalow, cabin } from '/lib/building/examples/houses.js';
 import { boxOf } from '/lib/building/plane.js';
 import { Desk } from './desk.js';
@@ -141,7 +141,9 @@ function plans() {
         const c = h('canvas', { width: 180, height: 132 }), paper = [60, 44], sheet = new Sheet({ paper }), { size, middle } = boxOf(o.building.plan(0).outline), scale = 1000 * Math.max(size[0] / 54, size[1] / 39), k = 1000 / scale;
         drawPlan(new View(sheet, [paper[0] / 2 - middle[0] * k, paper[1] / 2 + middle[1] * k], scale), o.building, 0, { dims: false, furniture: false, names: false, floors: false });
         sheet.paint(c.getContext('2d'), 3);
-        cards.append(h('button', { type: 'button', class: i === desk.plans.chosen ? 'active' : '', title: [...o.reasons, ...o.faults].join('\n'), onclick: () => attempt(() => { desk.pick(i); app.status.ok(`Plan ${'ABCDEFGH'[i]}`); }) }, c, h('b', null, 'ABCDEFGH'[i]), ` ${o.building.area.toFixed(0)} m²`, o.faults.length ? h('i', { title: 'Findings' }, String(o.faults.length)) : null));
+        // What breaks a rule is counted; what merely speaks against it is in the tip.
+        const wrong = o.wrong ??= check(o.building, desk.options).faults.length;
+        cards.append(h('button', { type: 'button', class: i === desk.plans.chosen ? 'active' : '', title: [...o.reasons, ...o.faults].join('\n'), onclick: () => attempt(() => { desk.pick(i); app.status.ok(`Plan ${'ABCDEFGH'[i]}`); }) }, c, h('b', null, 'ABCDEFGH'[i]), ` ${o.building.area.toFixed(0)} m²`, wrong ? h('i', { title: 'Findings' }, String(wrong)) : null));
     });
 }
 
@@ -267,7 +269,8 @@ const fileName = () => (desk.building ? desk.building.name : 'house').replace(/[
 const ask = async (what, ending) => { need(); const [to] = [].concat((await showSaveFileDialogAsync(`${what}|${ending}`, `${fileName()}.${ending}`)) || []); return to && (/\.\w+$/.test(to) ? to : `${to}.${ending}`); };
 const save = (as = false) => attempt(async () => { const to = (!as && path) || await ask('House', 'json'); if (!to) return; store(to); path = to; saved = desk.building; recent.add(to); show(); app.status.ok(`Saved ${to}`); });
 const give = (what, ending) => attempt(async () => { const to = await ask(what, ending); if (to) store(to); });
-el.file.onclick = () => menu(el.file, [{ title: 'Open…', key: 'Ctrl+O', run: open }, { title: 'Save', key: 'Ctrl+S', run: () => save() }, { title: 'Save as…', run: () => save(true) }]);
+const lastOnes = () => recent.files.filter((f) => f !== path).map((f) => ({ title: f.split(/[\\/]/).pop().replace(/\.json$/, ''), run: () => attempt(() => load(f)) }));
+el.file.onclick = () => menu(el.file, [{ title: 'Open…', key: 'Ctrl+O', run: open }, ...(lastOnes().length ? [{ title: 'Open recent', more: lastOnes() }] : []), null, { title: 'Save', key: 'Ctrl+S', run: () => save() }, { title: 'Save as…', run: () => save(true) }]);
 el.sheets.onclick = () => menu(el.sheets, [
     { title: 'All drawings', key: 'PDF', run: () => give('Drawings', 'pdf') }, null,
     { title: 'For CAD', key: 'DXF', run: () => give('Drawings', 'dxf') }, { title: 'Building model', key: 'IFC', run: () => give('Building model', 'ifc') }, null,

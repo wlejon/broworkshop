@@ -14,7 +14,7 @@ const PLANTED = [['Tree', 'an apple tree'], ['Terrace', 'a terrace of 20 m2'], [
 
 const pick = (label, value, list, take) => { const s = h('select', { 'aria-label': label, onchange: () => take(s.value) }, ...list.map(([v, t]) => h('option', { value: v }, t))); if (!list.some(([v]) => v === value)) s.append(h('option', { value: '' }, 'Mixed')); s.value = list.some(([v]) => v === value) ? value : ''; return h('label.pick', null, h('span', null, label), s); };
 const number = (label, value, unit, { step = 1, digits = 0, min = 0, name = label, title = '' }, take) => { const i = h('input', { type: 'number', step: String(step), min: String(min), value: value.toFixed(digits), 'aria-label': name, onchange: () => { const v = Number(i.value); if (v > 0) take(v); else i.value = value.toFixed(digits); } }); return h('label', { title }, h('span', null, label), i, h('i', null, unit)); };
-const tick = (label, on, take) => h('label.tick', null, h('input', { type: 'checkbox', checked: on, 'aria-label': label, onchange: (e) => take(e.target.checked) }), ` ${label}`);
+const tick = (label, on, take, title = '') => h('label.tick', { title }, h('input', { type: 'checkbox', checked: on, 'aria-label': label, onchange: (e) => take(e.target.checked) }), ` ${label}`);
 
 /** The house itself. `say(sentence)` makes a change. */
 export function houseControls(box, building, { people, wheelchair }, say) {
@@ -28,6 +28,7 @@ export function houseControls(box, building, { people, wheelchair }, say) {
             filled ? number('Insulation', filled.thickness * 100, 'cm', { title: 'In the outer walls' }, (v) => say(`insulation ${v} cm`)) : null,
             number('Room height', building.plan(0).clear, 'm', { step: 0.05, digits: 2, min: 2 }, (v) => say(`rooms ${v} m high`)),
             number('People', people, '', { min: 1 }, (v) => say(`for ${Math.round(v)} people`))),
+        tick('Heat recovery', !!building.recovery, (on) => say(on ? 'heat recovery' : 'no heat recovery'), 'A ventilation unit warms the fresh air with the used'),
         tick('Wheelchair', wheelchair, (on) => say(on ? 'wheelchair' : 'no wheelchair')));
 }
 
@@ -54,7 +55,7 @@ export function gardenControls(box, building, say) {
 /** Asks for a new house: the sentence that describes it, or null. */
 export function askHouse() {
     const id = (n, el) => { el.id = `ask-${n}`; return el; }, choice = (n, list, value) => { const s = id(n, h('select', null, ...list.map(([v, t]) => h('option', { value: v }, t)))); s.value = value; return s; };
-    const people = id('people', h('input', { type: 'number', min: '1', max: '8', value: '4' })), floors = choice('floors', [['1', 'One'], ['2', 'Two'], ['3', 'Three']], '2'), area = id('area', h('input', { type: 'number', min: '25', step: '5', placeholder: 'as needed', 'aria-label': 'Size in m²' })), side = choice('side', SIDES.map((s) => [s, upper(s.replace('-', ' '))]), 'south');
+    const people = id('people', h('input', { type: 'number', min: '1', max: '8', value: '4' })), floors = choice('floors', [['1', 'One'], ['2', 'Two'], ['3', 'Three']], '2'), area = id('area', h('input', { type: 'number', min: '25', step: '5', placeholder: 'any', 'aria-label': 'Size in m²' })), side = choice('side', SIDES.map((s) => [s, upper(s.replace('-', ' '))]), 'south');
     const extras = [['Study', 'a study'], ['Guest room', 'a guest room'], ['Utility room', 'a utility room'], ['Garage', 'a garage'], ['Open kitchen', 'open plan'], ['Wheelchair', 'wheelchair accessible']].map(([t, words]) => { const c = h('input', { type: 'checkbox' }); return { c, words, el: h('label.tick', null, c, ` ${t}`) }; });
     return form('New house', 'Find plans', [['People', people], ['Floors', floors], ['Size, m²', area], ['Garden to the', side], ['With', h('div.extras', { id: 'ask-extras' }, ...extras.map((e) => e.el))]], () => {
         const n = Math.round(Number(people.value)), size = Number(area.value);

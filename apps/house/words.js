@@ -139,6 +139,7 @@ const FORMS = [
         const k = b.plan(0).net.edges.find((e) => e.exterior).wall.type;
         return `the outer walls are ${Math.round(thicknessOf(b.wallTypes[k]) * 100)} cm thick, U ${f2(uValue(b.wallTypes[k]))}`;
     }],
+    ['(?:(with|without|no) )?(?:a )?(?:heat recovery|ventilation unit)', (b, [, how]) => { const on = !/no|out/i.test(how || ''); b.recovery = on ? 0.8 : 0; b.touch(); return on ? 'a ventilation unit keeps the heat of the used air' : 'it has no ventilation unit'; }],
     ['(timber|wooden|brick|plastered|rendered) (?:outer )?walls', (b, [, what]) => { const type = /timber|wood/i.test(what) ? 'timber exterior' : /brick/i.test(what) ? 'brick cavity' : 'exterior'; for (const s of b.storeys) for (const w of s.walls) if (!b.wallTypes[w.type].inner) w.type = type; b.touch(); return `the outer walls are of ${what.toLowerCase()}, ${Math.round(thicknessOf(b.wallTypes[type]) * 100)} cm thick`; }],
     ['(?:furnish(?: it)?(?: anew| again)?|new furniture)', (b, _, options) => { const missing = furnish(b, options); return missing.length ? `it is furnished anew; there is no place for ${listed(missing.map((m) => `${m.what} (${m.room})`))}` : 'it is furnished anew'; }],
 ].map(([form, act]) => [new RegExp(`^${form}$`, 'i'), act]);

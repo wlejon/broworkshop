@@ -49,7 +49,8 @@ rooms: [{ use: 'study', area: 10 }], to: { kitchen: 'garden' }, touch: [['kitche
 A search cuts rectangles into rooms about a hall and keeps what does best for sizes, proportions, daylight,
 ways, pipes and what was asked to touch or stay apart. Doors, windows, a stair and furniture are then set.
 Each option has `building`, `points` (less is better), `reasons`, `faults` and `missing` (furniture that found no
-place). Houses it lays out are rectangles.
+place). Houses it lays out are rectangles. What the search leaves short of the rules of `check` is mended first, as far as
+it can be.
 
 `await designAsync(brief, { signal })` does the same in a Worker, without each option's `plan`.
 
@@ -66,7 +67,8 @@ mend(building, check(building).faults[0]);          // { building, said, left },
 
 A pull goes in steps of 5 cm on copies and stops where a room would get too small or narrow, or a door, window or
 stair would be in the way; what was wrong before may stay so. `resize(house, roomId, area)` moves the wall that costs
-the other rooms least. `mend` tries a few changes for a fault and gives the one that leaves the fewest.
+the other rooms least. `mend` tries a few changes for a fault and gives the one that leaves the fewest; `mendAll(building, options)` goes
+through all faults: `{ building, said, left }`.
 
 ## The garden
 
@@ -88,6 +90,7 @@ DXF is release 12 in millimetres of the building, a layer each for walls, doors,
 stair, the way out, doors that hit each other or furniture, U-values and heating. Each fault has `says` and `remedy`. The limits (`RULES`) are usual European
 ones, not the law of one country; put your own in `rules`.
 
+`building.recovery` is the share of the used air's heat that a ventilation unit keeps (0 without one, some 0.8 with it).
 `heatDemand(building, { climate, recovery })` follows the monthly method of EN ISO 13790. `CLIMATES` are rounded figures
 for a region; `{ months: [{ t, south, side, north }, ...] }` takes those of the place. It compares designs and is no
 certificate. `quantities(building)` counts rooms, walls, openings, slabs and materials, as numbers and as tables.
