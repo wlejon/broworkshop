@@ -6,7 +6,7 @@ import { clear, h, ids, trackDrag } from '/lib/kit/dom.js';
 import { ask, form, menu } from '/lib/kit/float.js';
 import { fitCanvas } from '/lib/kit/gauges.js';
 import { wordsBox } from '/lib/kit/words.js';
-import { COMETS, DAY, MONTHS, TOWNS, calendarText, clock, compass, dateText, eclipseMap, readComet, skyChart, sundialOutlines, sundialPlan, sundialSolid, toCanvas, toSVG, townNamed, wallClock } from '/lib/sky/index.js';
+import { COMETS, DAY, MONTHS, TOWNS, calendarText, clock, compass, dateText, readComet, skyChart, sundialOutlines, sundialPlan, sundialSolid, toCanvas, toSVG, townNamed, wallClock } from '/lib/sky/index.js';
 import { agentOf } from './agent.js';
 import { Desk, RATES, RATE_NAMES, magnitudeText } from './desk.js';
 import { Dome, anglesOf, redden } from './dome.js';
@@ -38,6 +38,21 @@ function told(text) { hands(); app.status.ok(text); }
 const go = (e, place) => attempt(() => told(desk.showEvent(e, place)));
 /** An answer over the sky: what was asked, the text, and what can be done with it. */
 function answer(asked, text, ...more) { clear(el.answer).append(h('button.close', { type: 'button', 'aria-label': 'Close', onclick: () => { el.answer.hidden = true; } }, '×'), h('p.asked', null, asked), h('p', null, text), ...more.filter(Boolean)); el.answer.hidden = false; el.answer.scrollTop = 0; }
+/** Puts the map of an eclipse under the answer that is shown, unless that is another by then. */
+async function mapOf(eclipse) {
+    const { firstElementChild: shown } = el.answer, id = mapOf.count = (mapOf.count || 0) + 1, worker = mapOf.worker ||= new Worker(new URL('./map_worker.js', import.meta.url), { type: 'module' });
+    const drawing = await new Promise((resolve, reject) => {
+        worker.addEventListener('message', function heard({ data }) { if (data.id !== id) return; worker.removeEventListener('message', heard); if (data.error) reject(new Error(data.error)); else resolve(data.drawing); });
+        worker.onerror = (e) => reject(new Error(e.message || 'The map could not be drawn'));
+        worker.postMessage({ id, eclipse, options: { size: 150, theme: 'night' } });
+    });
+    if (el.answer.hidden || el.answer.firstElementChild !== shown) return;
+    const map = toCanvas(drawing, 4);
+    map.setAttribute('aria-label', 'Where the eclipse is seen');
+    if (desk.red) redden(map.getContext('2d'), map.width, map.height);
+    el.answer.append(map);
+    map.style.height = `${Math.round(map.clientWidth * map.height / map.width)}px`;
+}
 /** Does what a sentence says and gives the reply; throws what was not understood. */
 async function tell(sentence) {
     app.status.busy('Looking it up…');
@@ -53,7 +68,7 @@ async function tell(sentence) {
         answer(sentence, out.text, out.there && h('button.try', { type: 'button', onclick: () => attempt(() => told(desk.visit(out.there))) }, 'See it from there'), ...(night ? nightRows(out.night, (i) => go(i, out.place)).slice(1) : []));
         app.status.ok('');
     }
-    if (out.map) setTimeout(() => attempt(() => { const map = toCanvas(eclipseMap(out.map, { size: 150, theme: 'night' }), 4); map.setAttribute('aria-label', 'Where the eclipse is seen'); if (desk.red) redden(map.getContext('2d'), map.width, map.height); el.answer.append(map); map.style.height = `${Math.round(map.clientWidth * map.height / map.width)}px`; }), 0);
+    if (out.map) attempt(() => mapOf(out.map));
     return out;
 }
 wordsBox(el.words, { suggest: EXAMPLES, run: async (sentence) => { try { await tell(sentence); } catch (e) { wrong(e); throw e; } } });

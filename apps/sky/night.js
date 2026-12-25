@@ -23,6 +23,12 @@ function told(i) {
     return { name: 'Milky Way', detail: 'Away from lamps, without the Moon', size: 6, color: '#8f9cc4' };
 }
 
+/** The best of a night in a sentence, or nothing. */
+export function bestOf({ place, items }) {
+    const named = [...new Map(items.map((i) => [told(i).name, i.best ?? i.from])).entries()].slice(0, 3).map(([name, t]) => `${name} at ${clock(place, t)}`);
+    return named.length ? ` Best: ${named.join(', ')}.` : '';
+}
+
 /** The night as a scale from sunset to sunrise and a row for each thing, whose bar is the time it can be seen; `go(item)` when one is pressed. */
 export function nightRows(night, go) {
     const { place, items } = night, [from, to] = spanOf(night), at = (t) => `${(max(0, min(1, (t - from) / (to - from))) * 100).toFixed(2)}%`, part = (name, a, b) => h(`i.${name}`, { style: { left: at(a), width: `${(max(0.004, (min(to, b) - max(from, a)) / (to - from)) * 100).toFixed(2)}%` } });

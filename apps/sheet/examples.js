@@ -72,12 +72,12 @@ function stock() {
     });
     s.set(`A${end + 1}`, 'All', { bold: true }); for (const c of 'FGHJ') s.set(`${c}${end + 1}`, `=SUM(${c}5:${c}${end})`, { bold: true, format: '#,##0' });
     s.column('A', 17); s.column('B:K', 10); s.freeze('B5');
-    s.highlight(`H5:H${end}`, { icons: '3TrafficLights1' }).highlight(`A5:K${end}`, { formula: '=$K5="Sold out"', style: { fill: '#fbdcd9' } }).highlight(`E5:E${end}`, { bars: '#b7dfb9' });
+    s.highlight(`K5:K${end}`, { when: '=', value: 'Order', style: { fill: '#ffe08a', bold: true } }).highlight(`A5:K${end}`, { formula: '=$K5="Sold out"', style: { fill: '#fbdcd9' } }).highlight(`E5:E${end}`, { bars: '#b7dfb9' });
     s.validate(`B5:B${end}`, { list: ['Drinks', 'Larder', 'Home', 'Paper'], message: 'One of the four kinds' });
     t.style('A1:E1', HEAD);
     for (let i = 2; i <= 241; i++) t.set(`D${i}`, `=C${i}*VLOOKUP(B${i},Stock!$A$5:$D$${end},4,FALSE)`).set(`E${i}`, `=VLOOKUP(B${i},Stock!$A$5:$B$${end},2,FALSE)`);
     t.style('A2:A241', { format: 'yyyy-mm-dd' }); t.style('D2:D241', { format: '0.00' }); t.column('A', 12); t.column('B', 17); t.freeze('A2'); t.validate('B2:B241', { list: `=Stock!$A$5:$A$${end}`, message: 'An item of the stock' });
-    const p = book.add('By kind'); p.pivot('A3', { source: 'Sales!A1:E241', rows: 'Kind', values: [{ field: 'Taken', as: 'sum' }, { field: 'Pieces', as: 'sum' }] }); p.set('A1', 'Taken by kind', TITLE);
+    const p = book.add('By kind'); p.pivot('A3', { source: 'Sales!A1:E241', rows: 'Kind', values: [{ field: 'Taken', as: 'sum' }, { field: 'Pieces', as: 'sum' }] }); p.set('A1', 'Taken by kind', TITLE); p.column('A', 14); p.column('B:C', 16); p.style('B4:B9', { format: '#,##0.00' });
     s.chart({ type: 'bar', series: [{ name: 'Left', values: `H5:H${end}`, categories: `A5:A${end}` }], title: 'What is left', at: `A${end + 4}`, ...SMALL, height: 340 });
     return book;
 }

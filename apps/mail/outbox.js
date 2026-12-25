@@ -4,7 +4,8 @@
 //
 // States: waiting; going; late (Mail was closed at the time); failed (the
 // server refused it); unsure (the connection broke off, it may have gone);
-// stopped (taken back by the person).
+// stopped (taken back by the person). One more, unfinished, is of a mail still
+// being written: it is not among those that wait, and never goes by itself.
 
 import { maybeGone, reason } from './format.js';
 
@@ -24,7 +25,28 @@ export class Outbox {
         this.timer = setInterval(() => this.tick(), EVERY);
     }
 
-    get items() { return this.store.queued(); }
+    get items() { return this.store.queued().filter((i) => i.state !== 'unfinished'); }
+
+    /** Keeps a mail as far as it is written, in place of `old`. Answers its id. */
+    keepUnfinished({ account, bytes, options, about }, old) {
+        const id = this.store.queue({ account, due: 0, envelope: {}, bytes, options, about, state: 'unfinished' });
+        if (old) this.store.unqueue(old);
+        return id;
+    }
+
+    /** What was being written in an account when Mail ended: { id, options, about }, or null. */
+    unfinished(account) {
+        const found = this.store.queued().filter((i) => i.state === 'unfinished' && i.account === account).pop();
+        return found ? { id: found.id, ...this.written(this.store.waiting(found.id)) } : null;
+    }
+
+    // The options and what it is about, with the files out of its bytes.
+    written(item) {
+        const { calendar } = item.options;
+        const attachments = mail.parse(item.bytes).attachments.filter((p) => !(calendar && p.type === 'application/ics'))
+            .map((p) => ({ filename: p.filename, type: p.type, content: p.content }));
+        return { options: { ...item.options, attachments }, about: item.about, account: item.account };
+    }
 
     /** Keeps what mail.build gave until `due`. options: what was written; about: { answered, draft, event }. */
     add(account, message, { due, options, about }) {
@@ -76,10 +98,7 @@ export class Outbox {
         const item = this.store.waiting(id);
         if (!item || (item.state !== 'stopped' && (item.state === 'going' || !this.store.turn(id, item.state, 'stopped')))) return null;
         this.hooks.changed();
-        const { calendar } = item.options;
-        const attachments = mail.parse(item.bytes).attachments.filter((p) => !(calendar && p.type === 'application/ics'))
-            .map((p) => ({ filename: p.filename, type: p.type, content: p.content }));
-        return { options: { ...item.options, attachments }, about: item.about, account: item.account };
+        return this.written(item);
     }
 
     drop(id) {

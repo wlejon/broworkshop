@@ -1,7 +1,9 @@
 // apps/sky/desk.js: from where, when and which way one looks, what is laid over the sky, and what is said about it. The page shows it.
 
 import { DAY, almanac, axis, clock, cometAt, compass, dateText, dayStart, eqToEcl, fromAngles, fromGalactic, observe, risings, solarEclipses, sundial, titled, toAngles, tonight, twilightAt, wallClock, wayAmong, when, zodiac } from '/lib/sky/index.js';
+import { skyLight } from '/lib/sky/horizon.js';
 import { starTitle } from '/lib/sky/stars.js';
+import { bestOf } from './night.js';
 import { townIn, understand, wallTo } from './words.js';
 
 const { abs, max, min, round, exp, hypot } = Math;
@@ -78,6 +80,17 @@ export class Desk {
         if (w.alt >= 0) return `${name} is ${w.alt > 78 ? 'nearly overhead' : `${round(w.alt)}° up in the ${compass(w.az)}`}.`;
         const rise = this.riseOf(thing);
         return `${name} is below the horizon, in the ${compass(w.az)}; ${rise ? `it rises at ${clock(this.place, rise)}` : 'it does not rise these days'}.`;
+    }
+    /** Whether something stands in the sky, but the light of the day hides it. */
+    hiddenByDay(thing) {
+        if (thing.az !== undefined || thing.body === 'sun' || thing.body === 'moon' || this.whereIs(thing).alt < 0) return false;
+        const { alt } = observe('sun', this.place, this.t);
+        return alt > -9 && (observe(this.objectOf(thing), this.place, this.t).magnitude ?? 2.5) > skyLight(alt).limit + 0.4;
+    }
+    // An empty sky is no answer: when it can be seen instead.
+    whenDark(thing, text) {
+        const best = this.darkest(observe(this.objectOf(thing), this.place, this.t), this.t), hidden = `${text.slice(0, -1)}, but the sky is too bright to see it.`;
+        return best.dark ? { text: `${hidden} It stands highest in the dark at ${clock(this.place, best.t)}.`, later: { t: best.t, thing } } : { text: `${hidden} It does not stand in a dark sky these days.` };
     }
     /** When something that is down comes up next, or null when it is up or stays down. */
     riseOf(thing) {
@@ -196,9 +209,9 @@ export class Desk {
         if (task.do === 'calendar') { const { events } = await this.setYear(task.year); return { text: `${events.length} events of ${task.year} over ${this.place.name}. They can be saved for your calendar.`, tab: 'calendar' }; }
         if (task.do === 'way') return { text: this.setWay(task.what, task.from, task.to), tab: 'way' };
         if (task.do === 'map') { const e = solarEclipses(this.t, this.t + 5 * 365 * DAY).find((x) => x.central); return { text: `The next one with a path, on ${dateText(this.place, e.t)}.`, map: e }; }
-        if (task.do === 'tonight') { const at = task.place || this.place, n = tonight(at, task.day ?? this.nightDay(at)); if (!task.place) { if (task.day !== null) this.t = n.darkFrom ?? n.sunset ?? task.day; this.night = n; this.tell('state'); } return { text: n.text.split('\n')[0], items: n.items, night: n, place: task.place || this.place, tab: task.place ? null : 'night' }; }
+        if (task.do === 'tonight') { const at = task.place || this.place, n = tonight(at, task.day ?? this.nightDay(at)); if (!task.place) { if (task.day !== null) this.t = n.darkFrom ?? n.sunset ?? task.day; this.night = n; this.tell('state'); } return { text: n.text.split('\n')[0] + bestOf(n), items: n.items, night: n, place: task.place || this.place, tab: task.place ? null : 'night' }; }
         if (task.do === 'describe') return { text: this.describe() };
-        if (task.do === 'look') { this.keep(); if (task.t !== null) this.t = task.t; const rise = this.riseOf(task.thing); return { text: this.lookAt(task.thing, { follow: task.follow, near: task.near }), later: rise && { t: rise + DAY / 48, thing: task.thing } }; }
+        if (task.do === 'look') { this.keep(); if (task.t !== null) this.t = task.t; const { thing } = task, rise = this.riseOf(thing), text = this.lookAt(thing, { follow: task.follow, near: task.near }); return this.hiddenByDay(thing) ? this.whenDark(thing, text) : { text, later: rise && { t: rise + DAY / 48, thing } }; }
         if (task.do === 'go') { this.keep(); if (task.place) this.setPlace(task.place); if (task.t !== null) this.setTime(task.t); this.tell('state'); return { text: this.sayTime() }; }
         const out = this.answer(task.question);
         if (out.visit) this.visit(out.visit);

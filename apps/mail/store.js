@@ -218,9 +218,9 @@ export class Store {
     // ---- mail that waits ----------------------------------------------------------
 
     /** Answers its id. */
-    queue({ account, due, envelope, bytes, options, about }) {
-        return this.run("INSERT INTO waiting (account, due, state, why, envelope, bytes, options, about) VALUES (?, ?, 'waiting', '', ?, ?, ?, ?)",
-            account, due, JSON.stringify(envelope), bytes, JSON.stringify(options), JSON.stringify(about)).lastInsertRowid;
+    queue({ account, due, envelope, bytes, options, about, state = 'waiting' }) {
+        return this.run("INSERT INTO waiting (account, due, state, why, envelope, bytes, options, about) VALUES (?, ?, ?, '', ?, ?, ?, ?)",
+            account, due, state, JSON.stringify(envelope), bytes, JSON.stringify(options), JSON.stringify(about)).lastInsertRowid;
     }
 
     /** All that wait, without their bytes, the soonest first. */

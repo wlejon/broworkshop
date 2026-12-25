@@ -8,6 +8,10 @@ import { dressed } from './rules.js';
 const px = (chars) => Math.round(chars * 7 + 5), CSS_ALIGN = { middle: 'middle', top: 'top', bottom: 'bottom' };
 const lineOf = (b) => { if (!b) return ''; const o = typeof b === 'object' ? b : { style: b === true ? 'thin' : b }, w = { medium: 1.5, thick: 2.5, double: 3 }[o.style] || 0.75, kind = /dash/.test(o.style) ? 'dashed' : /dot/.test(o.style) ? 'dotted' : o.style === 'double' ? 'double' : 'solid'; return `${w}px ${kind} ${o.color || '#333'}`; };
 
+const ruler = document.createElement('canvas').getContext('2d');
+/** Whether a cell has nothing in it and looks like nothing. */
+const bare = (sheet, r, c) => { const cell = sheet.cell(r + 1, c + 1), s = cell.style || {}; return cell.value === null && !s.fill && !s.border; };
+
 /** A sheet as an HTML table of what it shows. */
 function tableOf(sheet, lines) {
     const rows = sheet.rowCount, cols = sheet.columnCount, merges = sheet.merges.map(readRange).filter(Boolean), table = document.createElement('table');
@@ -29,6 +33,13 @@ function tableOf(sheet, lines) {
             const cell = sheet.cell(r + 1, c + 1), v = cell.value, x = dressed(sheet, r, c, cell.style || {}), s = x.style, td = document.createElement('td'), b = s.border;
             if (m) { td.colSpan = m.c1 - m.c0 + 1; td.rowSpan = m.r1 - m.r0 + 1; }
             td.textContent = x.only ? '' : cell.text;
+            // A text that is too long goes on over the empty cells beside it, as on the screen.
+            if (!m && typeof v === 'string' && !s.wrap && !s.align && !x.only) {
+                ruler.font = `${s.italic ? 'italic ' : ''}${s.bold ? '600 ' : ''}${s.size || 11}px system-ui, sans-serif`;
+                const needs = ruler.measureText(cell.text).width + 10; let to = c;
+                for (let has = wide[c]; has < needs && to + 1 < cols && bare(sheet, r, to + 1) && !merges.some((q) => inRange(q, r, to + 1)); to++) has += wide[to + 1];
+                if (to > c) { td.colSpan = to - c + 1; c = to; }
+            }
             const css = ['padding:2px 4px', 'overflow:hidden', `text-align:${s.align || (typeof v === 'number' || v instanceof Date ? 'right' : typeof v === 'boolean' ? 'center' : 'left')}`, `vertical-align:${CSS_ALIGN[s.valign] || 'bottom'}`, `white-space:${s.wrap ? 'pre-wrap' : 'nowrap'}`];
             if (lines) css.push('border:0.5px solid #d9dce2');
             if (b) for (const k of ['left', 'right', 'top', 'bottom']) { const l = lineOf(typeof b === 'object' && ('left' in b || 'right' in b || 'top' in b || 'bottom' in b) ? b[k] : b); if (l) css.push(`border-${k}:${l}`); }

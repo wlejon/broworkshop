@@ -101,7 +101,7 @@ export class Doc {
         this.kept = null; this.index = Math.min(this.index, this.book.sheets.length - 1); this.stale(); this.report = this.book.calculate();
         const u = this.source.used();
         // Past what is used there is always room to go on.
-        this.source.columns = Array.from({ length: Math.min(16384, Math.max(26, u.col + 6)) }, (_, i) => ({ key: colName(i), label: colName(i), type: 'text' }));
+        this.source.columns = Array.from({ length: Math.min(16384, Math.max(26, u.col + 6, this.across || 0)) }, (_, i) => ({ key: colName(i), label: colName(i), type: 'text' }));
         this.source.rowCount = Math.min(1048576, Math.max(200, u.row + 101));
         if (dirty) this.dirty = true;
         this.emit('sheet');
