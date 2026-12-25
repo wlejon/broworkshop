@@ -10,6 +10,7 @@ import { recentFiles, startScreen } from '/lib/kit/start.js';
 import { codeEditor } from '/lib/code/index.js';
 import { findDocument, invoicePdf, keyOf, toUbl } from '/lib/ledger/index.js';
 import { Desk, EXAMPLE_BOOKS } from './desk.js';
+import { ASKS } from './asks.js';
 import { Unsure } from './words.js';
 import { accountForm, billForm, customerForm, invoiceForm, moneyForm, moveForm, openingForm, ownerForm, payForm } from './forms.js';
 import { drawAccounts, drawBank, drawDocuments, drawMonth, drawOverview, drawReports, drawSide, drawUnsure, saveReport } from './views.js';
@@ -104,6 +105,9 @@ const act = {
     number: (number) => choose({ number }, 'documents'),
     report: (more) => choose(more),
     say: (sentence) => did(() => {
+        act.unsure(null);   // what was asked or answered before is done with
+        const found = desk.ask(sentence);
+        if (found) { app.status.ok(''); act.unsure({ message: found.say, go: found.go, options: [] }); return found; }
         const out = desk.say(sentence);
         if (out.number) act.number(out.number);
         return out;
@@ -180,7 +184,10 @@ document.addEventListener('drop', (e) => {
 });
 window.addEventListener('beforeunload', (e) => { typed(); if (desk.dirty && !confirm('The book has changes that are not saved. Leave them?')) e.preventDefault(); });
 
-wordsBox('#words', { suggest: [['Invoice', 'invoice Mill Bakery 12 hours at 60', 'invoice '], ['Expense', 'spent 45.20 at Hammer House', 'spent '], ['Income', 'received 50 from Aunt Mary', 'received '], ['Budget', 'budget 200 a month for tools', 'budget '], ['Close a period', 'close to 31 December', 'close to ']], run: async (s) => { const out = await act.say(s); if (!out && !ui.unsure) throw new Error('not done'); } });
+wordsBox('#words', { suggest: [['Invoice', 'invoice Mill Bakery 12 hours at 60', 'invoice '], ['Expense', 'spent 45.20 at Hammer House', 'spent '], ['Income', 'received 50 from Aunt Mary', 'received '], ['Budget', 'budget 200 a month for tools', 'budget '], ['Close a period', 'close to 31 December', 'close to '], ...ASKS], run: async (s) => { const out = await act.say(s); if (!out && !ui.unsure) throw new Error('not done'); } });
+// A question or an answer goes with Escape, an answer also with a press elsewhere.
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.unsure) act.unsure(null); }, true);
+document.addEventListener('mousedown', (e) => { if (ui.unsure?.go && !e.target.closest('#unsure')) act.unsure(null); });
 $('undo').onclick = () => step(-1); $('redo').onclick = () => step(1);
 document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey)) return;

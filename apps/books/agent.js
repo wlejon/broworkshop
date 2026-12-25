@@ -43,8 +43,10 @@ export function agentOf(desk) {
         change: (fn) => desk.change((b) => String(fn(b) || 'The book was changed.')),
         accounts: (month = last()) => table(desk.accounts(month).filter((a) => a.sums.length).map((a) => [a.name, a.say])),
         month: (month = last(), account = null) => { const rows = desk.month(month, account); return !rows.length ? `Nothing in ${month}.` : account ? table(rows.map((r) => [r.date, r.payee, r.note, desk.book.money(r.amount, r.currency), desk.book.money(r.balance, r.currency)])) : rows.map((r) => desk.book.say(r.entry)).join('\n'); },
-        /** Does what a sentence says; where it leaves something open, gives the question and the sentences that answer it. */
+        /** Does what a sentence says, or answers what it asks; where it leaves something open, gives the question and the sentences that answer it. */
         say(sentence) {
+            const found = desk.ask(sentence);
+            if (found) return found.say;
             try { return desk.say(sentence).said; } catch (e) { if (!(e instanceof Unsure)) throw e; return `Not done yet. ${e.message}\n${e.options.map((o) => o.sentence).join('\n')}`; }
         },
         /** Reads a file of the bank by its path; books nothing. */

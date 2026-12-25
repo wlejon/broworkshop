@@ -25,17 +25,17 @@ const fail = (s) => { throw new LedgerError(s); };
 const DATE = String.raw`\d{4}-\d{2}-\d{2}|\d{1,2}(?:st|nd|rd|th)? [a-z]{3,9}(?: \d{4})?|today|yesterday`, SUM = String.raw`\d[\d.,]*`, ACCOUNT = `(?:${ROOTS.join('|')})(?::[^,:]+)+`;
 /** A form: %D a day, %W the day at its end that may be left out, %S a sum, %A an account written in full. */
 const form = (text) => new RegExp(`^${text.replaceAll('%W', `(?:,? (?:on )?(${DATE}))?`).replaceAll('%D', `(${DATE})`).replaceAll('%S', `(${SUM})`).replaceAll('%A', `(${ACCOUNT})`)}$`, 'i');
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
 
-/** '2026-03-05' of '5 March': of the years it may be in, the one nearest to today. */
-export function dayOf(text, today) {
+/** '2026-03-05' of '5 March': of the years it may be in, the one nearest to today, or with `past` the last one that has been. */
+export function dayOf(text, today, { past = false } = {}) {
     const s = text.trim().toLowerCase();
     if (s === 'today') return today;
     if (s === 'yesterday') return addDays(today, -1);
     if (isDay(s)) return s;
     const m = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+)(?: (\d{4}))?$/.exec(s), at = m ? MONTHS.indexOf(m[2].slice(0, 3)) : -1, y = +today.slice(0, 4), years = m && m[3] ? [+m[3]] : [y - 1, y, y + 1];
-    const days = at < 0 ? [] : years.map((k) => `${k}-${String(at + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`).filter(isDay);
+    const days = at < 0 ? [] : years.map((k) => `${k}-${String(at + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`).filter((d) => isDay(d) && (!past || m[3] || d <= today));
     if (!days.length) fail(`'${text}' is not a day; write 2026-03-31 or 31 March.`);
     return days.sort((a, b) => Math.abs(daysBetween(today, a)) - Math.abs(daysBetween(today, b)))[0];
 }
@@ -49,11 +49,22 @@ function decimalOf(text) {
 
 // ---- what is meant ------------------------------------------------------------------------
 
-/** The account some words mean: its name, its last part, or a part only one has. `again(name)` is the sentence with the account in it. */
-function accountOf(book, words, roots, again) {
+/** An account without its heading, as it is said: 'Tools' of 'Expenses:Tools'. */
+const named = (account) => account.split(':').slice(1).join(' › ');
+/** Has an account begin with what was on it. */
+export function begins(book, date, account, sum) {
+    if (!book.account('Equity:Start')) book.declare('Equity:Start', []);
+    return book.add({ date, payee: 'Opening balance', postings: [[account, sum], ['Equity:Start']] });
+}
+/** An answer that makes a category of its own: 'new Expenses:Tools', where a name can be one. */
+const fresh = (root, words, again) => (/^[^:;,\d][^:;,]*$/.test(words) ? [{ label: `+ ${capital(words)}`, sentence: again(`new ${root}:${capital(words)}`) }] : []);
+/** The account some words mean: its name, its last part, or a part only one has. `again(name)` is the sentence with the account in it. With `make`, 'new Expenses:Tools' is one that is not there yet. */
+function accountOf(book, words, roots, again, make = false) {
+    const own = make && new RegExp(`^new (${ACCOUNT})$`, 'i').exec(words);
+    if (own) return own[1];
     const w = simple(words), mine = book.accounts.map((a) => a.name).filter((a) => roots.includes(rootOf(a))), full = mine.filter((a) => a.toLowerCase() === words.trim().toLowerCase()), last = full.length ? full : mine.filter((a) => simple(a.split(':').pop()) === w), some = last.length ? last : mine.filter((a) => ` ${simple(a)} `.includes(` ${w} `));
     if (some.length === 1) return some[0];
-    throw new Unsure(some.length ? `'${words}' may be ${listed(some)}. Which is it?` : `No account is called '${words}'. Where does it go?`, (some.length ? some : mine).map((a) => ({ label: a, sentence: again(a) })));
+    throw new Unsure(some.length ? `'${words}' may be ${listed(some)}. Which is it?` : `No account is called '${words}'. Where does it go?`, [...(some.length || !make ? [] : fresh(roots[0], words, again)), ...(some.length ? some : make ? mine.filter((a) => rootOf(a) === roots[0]) : mine).map((a) => ({ label: a, sentence: again(a) }))]);
 }
 /** The account money comes from or goes to where a sentence does not say: the only one of cash, or the only one with a number at a bank. */
 function cashOf(book, words, again) {
@@ -134,6 +145,7 @@ function invoice(sentence, text, book, today) {
 
 // ---- all forms ----------------------------------------------------------------------------
 
+const WHAT_FOR = 'What was it for?';
 const FORMS = [
     [String.raw`credit (.+?)%W`, (book, today, [, key, on]) => {
         const d = documentOf(book, key), n = d.number;
@@ -142,21 +154,24 @@ const FORMS = [
     }],
     [String.raw`(.+?) (?:is|was) paid(?: with %S)?(?: (?:into|from) (.+?))?%W`, (book, today, [s, key, amount, through, on]) => {
         const d = documentOf(book, key), k = keyOf(d), day = on ? ` on ${on}` : '', account = cashOf(book, through, (a) => `${key} is paid${amount ? ` with ${amount}` : ''} into ${a}${day}`);
-        return (b) => { const e = pay(b, { date: on ? dayOf(on, today) : today, account, amount: amount && decimalOf(amount), documents: [k] }); return { said: `${b.money(Math.abs(e.postings[0].amount), e.postings[0].currency)} on ${account}. ${statusOf(b, findDocument(b, k)).sentence}`, number: k }; };
+        return (b) => { const e = pay(b, { date: on ? dayOf(on, today, { past: true }) : today, account, amount: amount && decimalOf(amount), documents: [k] }); return { said: `${b.money(Math.abs(e.postings[0].amount), e.postings[0].currency)} on ${named(account)}. ${statusOf(b, findDocument(b, k)).sentence}`, number: k }; };
     }],
     [String.raw`(spent|paid|received|got) %S(?: ([A-Z]{3}))? (?:at|to|from) (.+?)(?: (?:on|for) (?!\d|today|yesterday)(.+?))?(?: (?:from|into) (.+?))?%W`, (book, today, [, verb, amount, currency, payee, what, through, on]) => {
         const out = /spent|paid/i.test(verb), sum = decimalOf(amount), said = (w, t) => `${verb} ${amount}${currency ? ` ${currency}` : ''} ${out ? 'at' : 'from'} ${payee}${w ? ` for ${w}` : ''}${t ? ` ${out ? 'from' : 'into'} ${t}` : ''}${on ? ` on ${on}` : ''}`;
         const roots = out ? ['Expenses', 'Assets', 'Liabilities'] : ['Income', 'Assets', 'Liabilities'], last = book.entries.filter((e) => !e.from && simple(e.payee) === simple(payee)).pop(), was = !what && last && last.postings.find((p) => !isCash(book, p.account));
-        if (!what && !was) throw new Unsure(`What was it for?`, book.accounts.filter((a) => rootOf(a.name) === roots[0]).map((a) => ({ label: a.name, sentence: said(a.name, through) })));
-        const account = was ? was.account : accountOf(book, what, roots, (a) => said(a, through)), cash = cashOf(book, through, (a) => said(what || account, a));
-        return (b) => { const e = b.add({ date: on ? dayOf(on, today) : today, payee, postings: [[account, out ? sum : `-${sum}`, currency ? currency.toUpperCase() : undefined], [cash]] }); return { said: `${b.money(Math.abs(e.postings[0].amount), e.postings[0].currency)} ${out ? 'from' : 'into'} ${cash}, for ${account}${was ? ' as the last time' : ''}, on ${e.date}.` }; };
+        if (!what && !was) throw new Unsure(WHAT_FOR,book.accounts.filter((a) => rootOf(a.name) === roots[0]).map((a) => ({ label: a.name, sentence: said(a.name, through) })));
+        const account = was ? was.account : accountOf(book, what, roots, (a) => said(a, through), true), cash = cashOf(book, through, (a) => said(what || account, a));
+        return (b) => { if (!b.account(account)) b.declare(account, []); const e = b.add({ date: on ? dayOf(on, today, { past: true }) : today, payee, postings: [[account, out ? sum : `-${sum}`, currency ? currency.toUpperCase() : undefined], [cash]] }); return { said: `${b.money(Math.abs(e.postings[0].amount), e.postings[0].currency)} ${out ? 'from' : 'into'} ${named(cash)}, for ${named(account)}${was ? ' as the last time' : ''}, on ${e.date}.` }; };
     }],
     // Without a payee: 'spent 24.50 on stamps'. What it was for is an account, or something bought before, or is asked.
     [String.raw`(spent|paid|received|got) %S(?: ([A-Z]{3}))? (?:for|on) (?!\d|today|yesterday)(.+?)(?: (?:from|into) (.+?))?%W`, (book, today, [, verb, amount, currency, what, through, on]) => {
         const out = /spent|paid/i.test(verb), payee = capital(what), side = out ? 'at' : 'from', of = `${verb} ${amount}${currency ? ` ${currency}` : ''} ${side} ${payee}`, rest = `${through ? ` ${out ? 'from' : 'into'} ${through}` : ''}${on ? ` on ${on}` : ''}`;
         let account = null;
         try { account = accountOf(book, what, [out ? 'Expenses' : 'Income'], () => ''); } catch (e) { if (!(e instanceof Unsure)) throw e; }
-        return understand(`${of}${account ? ` for ${account}` : ''}${rest}`, book, today);
+        try { return understand(`${of}${account ? ` for ${account}` : ''}${rest}`, book, today); } catch (e) {
+            if (e instanceof Unsure && e.message === WHAT_FOR) e.options.push(...fresh(out ? 'Expenses' : 'Income', payee, (a) => `${of} for ${a}${rest}`));
+            throw e;
+        }
     }],
     [String.raw`party ([^,]+?)(?:,\s*(.+))?`, (book, today, [, name, more = '']) => {
         const meta = {};
@@ -166,7 +181,9 @@ const FORMS = [
     [String.raw`(.+?) (?:always )?goes to %A`, (book, today, [, words, to]) => { const account = accountOf(book, to, ROOTS, (a) => `${words} goes to ${a}`); return (b) => { b._add({ kind: 'rule', account, words: simple(words) }); return { said: `What the bank calls '${simple(words)}' goes to ${account} from now on.` }; }; }],
     [String.raw`(?:new |add )?account %A`, (book, today, [, said]) => { const [, account, currency] = /^(.+?)(?: in ([A-Za-z]{3}))?$/.exec(said); return (b) => { b.declare(account, currency ? [currency.toUpperCase()] : []); return { said: `${account} is there.` }; }; }],
     [String.raw`budget %S (?:a|per|each) (month|quarter|year) for (.+?)(?: from %D)?`, (book, today, [, amount, every, what, from]) => { const said = (a) => `budget ${amount} a ${every} for ${a}${from ? ` from ${from}` : ''}`, account = accountOf(book, what, ['Expenses', 'Income'], said), date = from ? dayOf(from, today) : `${today.slice(0, 7)}-01`; return (b) => { const i = b.budget(date, account, decimalOf(amount), `${every.toLowerCase()}ly`); return { said: `The budget of ${account} is ${b.money(i.amount, i.currency)} a ${every.toLowerCase()} from ${date} on.` }; }; }],
-    [String.raw`(.+?) (?:holds|has) (-?)%S%W`, (book, today, [, what, minus, amount, on]) => { const account = accountOf(book, what, ['Assets', 'Liabilities'], (a) => `${a} holds ${minus}${amount}${on ? ` on ${on}` : ''}`), date = on ? dayOf(on, today) : today; return (b) => { const it = b.assert(date, account, `${minus}${decimalOf(amount)}`), a = b.assertions().find((x) => x.item === it); return { said: a.ok ? `${account} holds ${b.money(a.said, it.currency)} at the end of ${date}, and the book agrees.` : `${account} should hold ${b.money(a.said, it.currency)} at the end of ${date}; the book has ${b.money(a.have, it.currency)}.` }; }; }],
+    [String.raw`(.+?) (?:holds|has) (-?)%S%W`, (book, today, [, what, minus, amount, on]) => { const account = accountOf(book, what, ['Assets', 'Liabilities'], (a) => `${a} holds ${minus}${amount}${on ? ` on ${on}` : ''}`), date = on ? dayOf(on, today, { past: true }) : today, sum = `${minus}${decimalOf(amount)}`; return (b) => { // Where the book has nothing on an account yet, this is what it begins with.
+        if (+sum && !b.entries.some((e) => e.date <= date && e.postings.some((p) => p.account === account))) { begins(b, date, account, sum); return { said: `${named(account)} begins at ${b.money(b.amount(sum))} on ${date}.` }; }
+        const it = b.assert(date, account, sum), a = b.assertions().find((x) => x.item === it); return { said: a.ok ? `${named(account)} holds ${b.money(a.said, it.currency)} at the end of ${date}, and the book agrees.` : `${named(account)} should hold ${b.money(a.said, it.currency)} at the end of ${date}; the book has ${b.money(a.have, it.currency)}.` }; }; }],
     [String.raw`close(?: the book)?(?: to| at)? %D`, (book, today, [, on]) => { const date = dayOf(on, today); return (b) => { b.close(date); return { said: `The book is closed to ${date}: what is changed before that is found and named.` }; }; }],
 ].map(([text, make]) => [form(text), make]);
 

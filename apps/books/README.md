@@ -20,7 +20,10 @@ book's menu, with the currency, stand at the head of an invoice.
   which is then said; where there is nothing to go by it is asked, never assumed. Other forms: `2026-014 is paid`,
   `credit 2026-014`, `spent 45.20 at Hammer House on tools`, `received 50 from Aunt Mary for fees`,
   `party ..., address ...`, `fuel goes to Expenses:Van`, `account ...`, `budget 200 a month for rent`,
-  `Cash holds 232.50 on 30 June`, `close to 2026-03-31`. What fits none (`words.js`) is refused with examples.
+  `Cash holds 232.50 on 30 June`, `close to 2026-03-31`. What an account holds before the
+  book has anything on it is what it begins with. What fits none (`words.js`) is refused with examples.
+- **Questions** go in the same field: `who owes me money?`, `how much did I spend on tools last month?`, `what is in the
+  bank?`, `is 2026-014 paid?`, `how am I doing?`. The answer comes up under it (`asks.js`), with *Show* to where it stands.
 - **Invoices and bills** shows how each stands, an invoice as it is printed, and saves it as PDF or UBL.
 - **Reports** are pages, saved as PDF or as a workbook with formulas.
 - **Text** is the file itself, to be changed by hand.
@@ -33,6 +36,6 @@ An agent drives the page through `books`: `books.describe()`, `books.say(sentenc
 `books.invoice('2026-014', 'out.pdf')`, `books.change((book) => ...)`, `books.undo()`, `books.save()`; `agent.js` has
 all of it. Each step is one a person sees and can take back.
 
-`desk.js` is the open book without a page, `words.js` the sentences, `forms.js` the forms, `views.js` what is drawn, `main.js` the page.
+`desk.js` is the open book without a page, `words.js` the sentences, `asks.js` the questions, `forms.js` the forms, `views.js` what is drawn, `main.js` the page.
 
 `bash scripts/validate.sh apps/books` runs the tests.

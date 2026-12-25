@@ -10,6 +10,7 @@ import { addDays, daysBetween, isDay, simple } from '/lib/ledger/money.js';
 import { rootOf } from '/lib/ledger/book.js';
 import { isCredit, isSale } from '/lib/ledger/documents.js';
 import { CURRENCY_OF } from './desk.js';
+import { begins } from './words.js';
 import { h } from '/lib/kit/dom.js';
 import { form as dialog } from '/lib/kit/float.js';
 
@@ -109,7 +110,7 @@ export function openingForm(desk) {
     const account = choice('f-account', list.map((a) => [a, short(a)]), cashOf(book)[0]), sum = field('f-sum', { placeholder: `0.00 ${book.currency}` }), date = day('f-date', first && first < today ? first : today);
     return dialog('Opening balance', 'Save', [['Account', account], ['Balance', sum], ['On', date]], () => {
         const a = need(account, 'the account'), s = sumOf(sum, 'the balance'), on = dateOf(date), owed = rootOf(a) === 'Liabilities';
-        return (b) => { if (!b.account('Equity:Start')) b.declare('Equity:Start', []); b.add({ date: on, payee: 'Opening balance', postings: [[a, owed ? `-${s}` : s], ['Equity:Start']] }); return `${short(a)} begins at ${b.money(b.amount(s))}`; };
+        return (b) => { begins(b, on, a, owed ? `-${s}` : s); return `${short(a)} begins at ${b.money(b.amount(s))}`; };
     });
 }
 

@@ -5,6 +5,7 @@
 // Run: bash scripts/validate.sh apps/books
 import { check, clickOn, done, eq, frames, setValue, press, shot, test, text, throws, typeInto } from '/lib/kit/test.js';
 import { readBook, statusOf, totalsOf } from '/lib/ledger/index.js';
+import { asked } from '/app/asks.js';
 import { Unsure, dayOf, understand } from '/app/words.js';
 
 const { desk, ui, editor } = globalThis.__books, { books } = globalThis, fs = require('fs'), path = require('path');
@@ -73,8 +74,31 @@ test('sentences: the rest', () => {
     eq(does('spent 30 on tools from cash').b.balance('Assets:Cash'), -3000); const stamps = asks('paid 24.50 for stamps yesterday'); eq(stamps.options[0].sentence, 'paid 24.50 at Stamps for Expenses:Tools on yesterday'); eq(does(stamps.options[0].sentence.replace(' on yes', ' from cash on yes')).b.entries.filter((e) => e.payee === 'Stamps').map((e) => e.date), ['2026-01-31']);
     eq(does('credit 2026-001').d.meta.for, '2026-001'); eq(does('party Mill Bakery, address 3 Mill Lane, postcode 1011 AB').b.party('Mill Bakery').meta, { city: 'Merrowan', address: '3 Mill Lane', postcode: '1011 AB' });
     check(/^account Income:Garden  USD$/m.test(does('account Income:Garden in USD').b.text())); check(/^rule Expenses:Tools  hammer house$/m.test(does('Hammer House goes to Expenses:Tools').b.text()));
-    check(/the book agrees/.test(does('Cash holds 0 on 31 January').said)); check(/the book has 0\.00 EUR/.test(does('Cash holds 5').said)); eq(does('close to 2026-01-31').b.closedTo, '2026-01-31');
+    check(/the book agrees/.test(does('Cash holds 0 on 31 January').said)); const cash = does('spent 3 at Corner for tools from cash').b; check(/the book has -3\.00 EUR/.test(does('Cash holds 5', cash).said)); eq(does('close to 2026-01-31').b.closedTo, '2026-01-31');
     check(/200\.00 EUR monthly/.test(does('budget 200 a month for tools').b.text())); eq([dayOf('30 December', '2026-01-05'), dayOf('2nd Feb', '2026-01-05')], ['2025-12-30', '2026-02-02']);
+    // What an account of which nothing is known holds is what it begins with, and a day that has been is not in the next year.
+    const begun = does('Bank holds 2400 on 1 January'); eq([begun.said, begun.b.balance('Assets:Bank'), begun.b.assertions().length], ['Bank begins at 2,400.00 EUR on 2026-01-01.', 240000, 0]);
+    eq([dayOf('1 March', '2026-12-25', { past: true }), dayOf('1 January', '2026-12-25', { past: true }), dayOf('1 January', '2026-12-25')], ['2026-03-01', '2026-01-01', '2027-01-01']);
+    const glue = asks('spent 12 at Corner on glue'); eq([glue.options[0], glue.options.some((o) => /^Assets/.test(o.label))], [{ label: '+ Glue', sentence: 'spent 12 at Corner for new Expenses:Glue' }, false]); eq(does(`${glue.options[0].sentence} from cash`).b.balance('Expenses:Glue'), 1200);
+    eq(asks('spent 12 on glue').options.pop(), { label: '+ Glue', sentence: 'spent 12 at Glue for new Expenses:Glue' });
+});
+test('questions are answered from the book', () => {
+    let b = readBook(BOOK); for (const s of ['Bank holds 500 on 1 January', 'spent 45.20 at Hammer House on tools from bank on 20 January', '2026-002 is paid into cash']) b = does(s, b).b;
+    const ask = (q, today = '2026-02-01') => asked(q, b, today)?.say, before = b.text();
+    eq(ask('who owes me money?'), 'Mill Bakery owes 145.20 EUR'); eq(ask('what is late?'), 'Late: Mill Bakery 145.20 EUR, 13 days'); eq(ask('what do I owe?'), 'You owe nothing');
+    eq(ask('how much did I spend on tools?'), 'You spent 45.20 EUR on Tools this year'); eq(ask('how much did I spend at Hammer House last month?'), 'You spent 45.20 EUR at Hammer House last month'); eq(ask('what did I spend in 2025'), 'Nothing spent in 2025'); eq(ask('what do I spend most on?'), 'Most this year: Tools 45.20 EUR');
+    eq(ask('how much did I earn in January?'), 'You earned 124.50 EUR in January'); eq(ask('how much did I earn from Mill Bakery'), 'You earned 120.00 EUR from Mill Bakery this year'); eq(ask('who is my best customer?'), 'Most this year: Mill Bakery 120.00 EUR, Mill House 4.50 EUR');
+    eq(ask('what is in the bank?'), 'Bank holds 454.80 EUR'); eq(ask('how much money do I have?'), 'Bank holds 454.80 EUR and Cash holds 4.50 EUR'); eq(ask('how am I doing?'), 'A profit of 79.30 EUR this year: 124.50 EUR in, 45.20 EUR out');
+    eq(ask('is 2026-002 paid?'), '2026-002 is paid'); eq(ask('has Mill Bakery paid?', '2026-01-10'), '2026-001 is due 19 January'); eq(ask('when is the invoice due?'), '2026-001 is 13 days late');
+    eq([ask('2026-001 is paid'), ask('spent 5 at Corner'), b.text() === before], [undefined, undefined, true]);
+    throws(() => ask('what is the weather?'), /Not understood\. Try "who owes me/); throws(() => ask('how much did I spend on boats?'), /called 'boats'/);
+});
+test('a question is answered under the field, and leads to where it stands', () => {
+    const before = desk.at; tell('who owes me money?'); check(/ owes /.test(text('#unsure p')), text('#unsure')); shot('answer');
+    press('Escape'); frames(1); eq([document.querySelector('#unsure'), desk.at], [null, before]);
+    tell('spent 5 at Corner'); check(/What was it for/.test(text('#unsure')), 'asked'); tell('who owes me money?'); check(!/What was it for/.test(text('#unsure')), 'one at a time');
+    clickOn(labelled('#unsure', 'Show')); frames(3); eq([globalThis.__books.tabs.current, document.querySelector('#unsure')], ['documents', null]);
+    clickOn('[data-tab="overview"]'); frames(2);
 });
 
 test('the overview leads to what it shows', () => {

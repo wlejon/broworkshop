@@ -83,7 +83,7 @@ export function drawOverview(box, desk, ui, act) {
         h('section.card', null, h('h2', null, 'Needs attention', list.length > 0 && h('span.k-badge', null, String(list.length))),
             waits && found({ what: `${now.offered.name} from the bank`, badge: 'Import', tone: 'ok', go: () => act.offered() }),
             all.map((f) => faultRow(desk, f, act)), !list.length && !waits && h('p.dim', null, 'All in order'), list.length > all.length && button(`Show all ${list.length}`, () => act.everyFault(), { class: 'k-link' })),
-        h('section.card', null, h('h2', null, 'Latest', button('All transactions', () => act.account(null), { class: 'k-link' })), recent.map((e) => { const p = e.postings.find((x) => isCash(book, x.account)) || e.postings[0]; return found({ what: e.payee || e.note || 'No name', detail: `${dayName(e.date, year)} · ${e.from ? `${KINDS[e.from.kind] || ''} ${e.from.number || ''}` : short((e.postings.find((x) => !isCash(book, x.account)) || p).account)}`, value: book.money(p.amount, p.currency), go: () => act.entry(e) }); }))));
+        h('section.card', null, h('h2', null, 'Latest', button('All transactions', () => act.account(null), { class: 'k-link' })), recent.map((e) => { const p = e.postings.find((x) => isCash(book, x.account)) || e.postings[0]; return found({ what: e.payee || e.note || 'No name', detail: `${dayName(e.date, year)} · ${e.from ? `${KINDS[e.from.kind] || ''} ${e.from.number || ''}` : e.meta?.pays ? `Payment of ${e.meta.pays}` : short((e.postings.find((x) => !isCash(book, x.account)) || p).account)}`, value: book.money(p.amount, p.currency), go: () => act.entry(e) }); }))));
 }
 
 // ---- accounts and a month -------------------------------------------------------------------
@@ -208,11 +208,11 @@ export function drawSide(box, desk, ui, act) {
         h('div.answers', null, it.lines && button('Open', () => act.number(keyOf(it))), !why && it.flag && button(it.flag === '!' ? 'Mark as checked' : 'Mark in question', () => act.flag(it.line, it.flag === '!' ? '*' : '!')), !why && button('Delete', () => act.remove(it.line), { id: 'remove', class: 'danger' })));
 }
 
-/** What a sentence left open, with an answer to each button, under the box it was said in. */
+/** What a sentence left open, with an answer to each button, or the answer to a question with the way to where it stands, under the box it was said in. */
 export function drawUnsure(ui, act) {
     document.getElementById('unsure')?.remove();
     if (!ui.unsure) return;
-    const box = h('div#unsure.k-words', { role: 'dialog', 'aria-label': ui.unsure.message }, h('p', null, ui.unsure.message), h('div.answers', null, ui.unsure.options.map((o) => button(short(o.label), () => act.say(o.sentence))), button('Cancel', () => act.unsure(null)))), r = document.getElementById('words').getBoundingClientRect();
+    const box = h('div#unsure.k-words', { role: 'dialog', 'aria-label': ui.unsure.message }, h('p', null, ui.unsure.message), h('div.answers', null, ui.unsure.options.map((o) => button(short(o.label), () => act.say(o.sentence))), ui.unsure.go ? button('Show', () => { const [what, of] = ui.unsure.go; act.unsure(null); act[what](of); }) : button('Cancel', () => act.unsure(null)))), r = document.getElementById('words').getBoundingClientRect();
     box.style.top = `${Math.round(r.bottom + 6)}px`; box.style.right = `${Math.round(innerWidth - r.right)}px`;
     document.body.append(box);
 }

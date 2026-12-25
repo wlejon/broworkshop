@@ -13,6 +13,7 @@ import { rootOf } from '/lib/ledger/book.js';
 import { isSale } from '/lib/ledger/documents.js';
 import { CLUB } from '/lib/ledger/examples/club.js';
 import { shop } from '/lib/ledger/examples/shop.js';
+import { asked } from './asks.js';
 import { understand } from './words.js';
 
 const fail = (s) => { throw new LedgerError(s); };
@@ -94,6 +95,8 @@ export class Desk {
 
     /** Does what a sentence says (words.js): { said, number }. */
     say(sentence) { const does = understand(sentence, this.book, this.today); let out = null; this.change((b) => { out = does(b); return out.said; }); return out; }
+    /** The answer to a question (asks.js): { say, go }, or null where nothing is asked. */
+    ask(sentence) { return asked(sentence, this.book, this.today); }
     /** The item that begins on a line of the text. */
     item(line, book = this.book) { return book.items.find((i) => i.line === line) || fail(`Nothing begins on line ${line}.`); }
     /** Whether an entry may still be changed, and if not why. */
