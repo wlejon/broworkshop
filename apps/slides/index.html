@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Slides</title>
+  <link rel="stylesheet" href="/lib/kit/float.css">
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <header id="bar">
+    <button id="file" title="Open, save, export"><span id="file-name">Untitled</span><span id="file-dot" title="Not saved" hidden></span></button>
+    <span class="line"></span>
+    <button id="new-slide" title="Another slide (Ctrl+M)">New slide</button>
+    <button id="insert" title="Text, shape, picture, chart, diagram, code">Insert</button>
+    <span class="line"></span>
+    <button id="design" title="How all slides look">Design</button>
+    <button id="slide-menu" title="Layout, transition and background of this slide">Slide</button>
+    <span class="room"></span>
+    <button id="present" class="main" title="From this slide (F5 from the first)">Present</button>
+  </header>
+  <div id="work">
+    <nav id="rail" aria-label="Slides"></nav>
+    <main id="middle">
+      <div id="stage" tabindex="0" aria-label="The slide">
+        <div id="view"></div>
+        <div id="over"></div>
+      </div>
+      <div id="says" role="status"></div>
+      <textarea id="notes" placeholder="Notes: what you say, seen only by you" aria-label="Notes"></textarea>
+    </main>
+  </div>
+  <footer id="status"><span id="st-slide"></span><span id="st-time"></span><span id="st-note" role="status"></span></footer>
+  <div id="show" hidden></div>
+  <div id="speaker" hidden>
+    <div id="sp-now"></div>
+    <aside>
+      <div class="cap" id="sp-ahead">Next</div>
+      <div id="sp-next"></div>
+      <div id="sp-notes"></div>
+    </aside>
+    <footer>
+      <span id="sp-clock" title="The time"></span>
+      <button id="sp-time" title="How long you have talked: click to begin again"></button>
+      <span id="sp-pace"><i id="sp-gone"></i><b id="sp-here"></b></span>
+      <span id="sp-says"></span>
+      <span class="room"></span>
+      <span id="sp-place"></span>
+      <button id="sp-back" title="Back">&#8592;</button><button id="sp-go" title="On">&#8594;</button>
+      <button id="sp-black" title="Screen black (B)">Black</button>
+      <button id="sp-end" title="End (Escape)">End</button>
+    </footer>
+  </div>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

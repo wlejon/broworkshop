@@ -1,0 +1,81 @@
+// Where fields and gardens are, with their borders. fields.js is the same, number for
+// number: what is changed here is changed there.
+module fields;
+
+// plots.js's: the same number from 0 to 1 for the same place on a grid.
+pub fn chance(i: i32, j: i32, k: i32) -> f32 {
+    var h: u32 = (bitcast<u32>(i) * 374761393u) ^ (bitcast<u32>(j) * 668265263u) ^ (bitcast<u32>(k + 1) * 1274126177u);
+    h = (h ^ (h >> 13u)) * 1103515245u;
+    h = (h ^ (h >> 16u)) * 2246822519u;
+    return (h ^ (h >> 13u)) as f32 / 4294967296.0;
+}
+
+pub fn noise(p: vec2<f32>, k: i32) -> f32 {
+    let c = floor(p);
+    let f = p - c;
+    let s = f * f * (3.0 - 2.0 * f);
+    let i = c.x as i32;
+    let j = c.y as i32;
+    return mix(mix(chance(i, j, k), chance(i + 1, j, k), s.x), mix(chance(i, j + 1, k), chance(i + 1, j + 1, k), s.x), s.y);
+}
+
+fn cut(n: i32, j: i32, k: i32) -> f32 {
+    return (n as f32) + 0.5 * (chance(n, j, k + 4) - 0.5);
+}
+
+// The parcel at a place, about `size` m wide, of the kind `k`: x its own number, y the
+// metres to its nearest border, z that border's number, w the metres across its rows.
+pub fn parcel(at: vec2<f32>, size: f32, k: i32) -> vec4<f32> {
+    let t = vec2<f32>(0.921 * at.x + 0.389 * at.y, 0.921 * at.y - 0.389 * at.x) / size;
+    let q = t + 1.1 * vec2<f32>(noise(t / 4.3, k) - 0.5, noise(t / 4.3, k + 1) - 0.5);
+    let strip = floor(q.y);
+    let j = strip as i32;
+    let f = q.y - strip;
+    let wide = 0.8 + 0.9 * chance(j, 0, k + 2);
+    let u = q.x / wide + 17.0 * chance(j, 0, k + 3);
+    var i = floor(u) as i32;
+    if (u < cut(i, j, k)) {
+        i = i - 1;
+    } else if (u >= cut(i + 1, j, k)) {
+        i = i + 1;
+    }
+    let half_at = 0.35 + 0.3 * chance(i, j, k + 5);
+    let halved = chance(i, j, k + 6) < 0.45;
+    var part = i * 2;
+    if (halved && f > half_at) { part = part + 1; }
+    var edge = (u - cut(i, j, k)) * wide;
+    var key = chance(i, j, k + 7);
+    let right = (cut(i + 1, j, k) - u) * wide;
+    if (right < edge) {
+        edge = right;
+        key = chance(i + 1, j, k + 7);
+    }
+    if (f < edge) {
+        edge = f;
+        key = chance(j, 5, k + 8);
+    }
+    if (1.0 - f < edge) {
+        edge = 1.0 - f;
+        key = chance(j + 1, 5, k + 8);
+    }
+    if (halved && abs(f - half_at) < edge) {
+        edge = abs(f - half_at);
+        key = 0.0;
+    }
+    var across = q.y;
+    if (chance(part, j, k + 10) < 0.5) { across = q.x; }
+    return vec4<f32>(chance(part, j, k + 9), edge * size, key, across * size);
+}
+
+// How far the land about a place is tilled; between lie commons.
+pub fn farmed(at: vec2<f32>) -> f32 {
+    return smoothstep(0.24, 0.4, noise(at / 2600.0, 40));
+}
+
+pub const FIELD: f32 = 190.0;    // metres along a field
+pub const HEDGED: f32 = 0.35;    // the least number of a border with a hedge on it
+
+// How much of a pixel `one` m wide is within `half` m of a border that is `edge` m away.
+pub fn line(edge: f32, half: f32, one: f32) -> f32 {
+    return clamp((half - edge) / max(one, 0.001) + 0.5, 0.0, 1.0) * clamp(2.0 * half / max(one, 0.001), 0.0, 1.0);
+}

@@ -1,0 +1,56 @@
+/* apps/data: tables and steps at the left, the table over its program, what is known of it at the right. */
+.k-header button, .k-header select { height: 27px; }
+
+.flow { flex: none; width: 232px; box-sizing: border-box; padding: 10px 8px; display: flex; flex-direction: column; gap: 3px; overflow-y: auto; border-right: 1px solid var(--k-border); font: 13px/1.4 var(--k-font-ui); }
+.flow button { display: block; width: 100%; padding: 6px 9px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--k-text); text-align: left; font: inherit; }
+.flow button:hover { background: var(--k-surface); }
+.flow button.on { background: var(--k-btn); border-color: var(--k-border-hi); }
+.flow b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow small { display: block; color: var(--k-muted); font-size: 12px; }
+.flow .step { margin-left: 11px; width: calc(100% - 11px); border-left: 2px solid var(--k-border-hi); border-radius: 0 5px 5px 0; }
+.flow .grave { color: var(--k-err); }
+.flow .stop { margin: 6px 4px; padding: 7px 9px; border-left: 2px solid var(--k-err); color: var(--k-err); }
+.flow .none { margin: 8px; color: var(--k-muted); }
+
+.stage { min-width: 0; padding: 0; overflow: hidden; }
+.stage .k-toolbar b { font: 600 13px var(--k-font-ui); }
+.stage .k-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.stage [hidden] { display: none; }
+#ask { width: 72px; }
+#grid { flex: 1; min-height: 120px; position: relative; }
+.divide { border-top: 1px solid var(--k-border); cursor: ns-resize; }
+.divide .auto { display: flex; gap: 6px; align-items: center; color: var(--k-muted); font: 13px var(--k-font-ui); cursor: default; }
+.editor { flex: none; height: 300px; position: relative; }
+
+.side { flex: none; width: 400px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--k-border); }
+.pane { flex: 1; min-height: 0; padding: 12px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; font: 13px/1.45 var(--k-font-ui); }
+.pane[hidden] { display: none; }
+.pane > * { flex: none; }
+.pane h2 { margin: 0; font: 600 14px var(--k-font-ui); overflow-wrap: anywhere; }
+.pane h3 { margin: 4px 0 0; font: 600 12px var(--k-font-ui); color: var(--k-muted); }
+.pane p { margin: 0; }
+.pane small { color: var(--k-muted); font-size: 12px; }
+.pane pre { margin: 0; padding: 8px 10px; border-radius: 5px; background: var(--k-surface); font: 12px/1.5 var(--k-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pane .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pane .facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; }
+.pane .facts span:nth-child(odd) { color: var(--k-muted); }
+.pane .bars { display: grid; grid-template-columns: minmax(60px, 40%) 1fr auto; gap: 3px 9px; align-items: center; }
+.pane .bars span:first-child, .pane .bars .word { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane .bars i { display: block; height: 9px; border-radius: 2px; background: var(--k-accent); }
+.pane .bars .count { color: var(--k-muted); text-align: right; }
+.found { padding: 7px 10px; border-left: 2px solid var(--k-border-hi); display: flex; flex-direction: column; gap: 5px; }
+.found.high { border-left-color: var(--k-err); }
+.found.accepted { opacity: 0.65; }
+.found .where { color: var(--k-muted); font-size: 12px; }
+.found button, .pane .link { align-self: flex-start; }
+.link { padding: 0; border: 0; background: none; color: var(--k-accent); font: inherit; text-align: left; }
+.link:hover { text-decoration: underline; background: none; }
+.match { display: flex; height: 11px; border-radius: 3px; overflow: hidden; background: var(--k-surface); }
+.match i { display: block; height: 100%; background: var(--k-ok); }
+.match i.not { background: var(--k-err); }
+.card { display: flex; flex-direction: column; gap: 7px; padding-bottom: 12px; border-bottom: 1px solid var(--k-border); }
+.card:last-child { border-bottom: 0; }
+.card .answer { font-size: 14px; }
+.card .doubt { padding-left: 9px; border-left: 2px solid var(--k-err); }
+.card summary { color: var(--k-muted); cursor: pointer; }
+.card details p { margin: 5px 0 0; }

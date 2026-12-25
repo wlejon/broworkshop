@@ -1,0 +1,11 @@
+{
+  "title": "Sheet",
+  "id": "sheet",
+  "name": "Sheet",
+  "description": "A spreadsheet: formulas that explain themselves, a check for mistakes, pivots, charts and conditional formats; opens and saves .xlsx, .ods and .csv",
+  "width": 1360,
+  "height": 880,
+  "minWidth": 900,
+  "minHeight": 520,
+  "lib": "../../lib"
+}

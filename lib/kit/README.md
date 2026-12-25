@@ -28,6 +28,7 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `gauges.js` | live values: `levelMeter` (`.k-meter` bar), `historyPlot` (scrolling line plot), `fitCanvas` (HiDPI canvas sizing every canvas widget uses) |
 | `evidence.js` | an engine's answer beside what the page checked itself (solver-lab, superopt-lab): `verdict` (`.k-verdict`), `checks` (`.k-checks` ✓/✗/• list, `set` returns the pass tally), `legend`, `presetPicker` (chips), `kitColors()` (the tokens for canvas drawing), `alpha(hex, a)` |
 | `params.js` | controls bound to values / objects (`bindControl`, `params`, `logMap`) |
+| `float.js`, `float.css` | what comes up over a page: `menu(anchor, entries)`, `ask(title, fields)` dialogs, `swatches`, `placeNear(el, rect)`, `pointAt(x, y)` |
 | `prefs.js` | `prefStore(key, defaults)`: one localStorage JSON record with `set` / `snapshot` / `restore` |
 | `weights.js` | model weight resolution (`BRO_WEIGHTS`, sibling repos, model cache) alongside `bro.models`; no DOM, works in workers |
 | `worker-rpc.js` | request/response over a module worker: `workerClient(url)` (page) + `serveWorker(handlers)` / `emit` (worker) |

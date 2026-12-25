@@ -175,7 +175,8 @@ export function kill(pid, tree, done) {
 
 /** Show a file in the OS file manager. */
 export function reveal(path) {
-    if (isWindows) cp.spawn('explorer.exe', ['/select,' + path]);
-    else if (process.platform === 'darwin') cp.spawn('open', ['-R', path]);
-    else cp.spawn('xdg-open', [require('path').dirname(path)]);
+    const [file, args] = isWindows ? ['explorer.exe', ['/select,' + path]]
+        : process.platform === 'darwin' ? ['open', ['-R', path]]
+        : ['xdg-open', [require('path').dirname(path)]];
+    cp.spawn(file, args, { stdio: 'ignore' }).on('error', (e) => console.error('reveal:', e.message));
 }

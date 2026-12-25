@@ -1,0 +1,12 @@
+{
+  "title": "PDF",
+  "id": "pdf",
+  "name": "PDF",
+  "description": "PDFs read, searched, marked, filled in, blacked out, and their pages put in order",
+  "width": 1180,
+  "height": 860,
+  "minWidth": 640,
+  "minHeight": 420,
+  "lib": "../../lib",
+  "permissions": ["files"]
+}

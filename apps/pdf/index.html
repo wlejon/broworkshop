@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>PDF</title>
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <header id="bar">
+    <button id="open" title="Open (Ctrl+O)">Open</button>
+    <button id="save" title="Save (Ctrl+S), under another name (Ctrl+Shift+S)" disabled>Save</button>
+    <span id="file"><span id="file-name"></span><span id="file-dot" title="Not saved" hidden></span></span>
+    <button id="signed" hidden></button>
+    <span class="room"></span>
+    <span id="tools">
+      <button data-tool="note" title="A note: click where it goes">Note</button>
+      <button data-tool="text" title="Text on the page: click where it begins">Text</button>
+      <button data-tool="ink" title="Draw">Draw</button>
+      <button data-tool="rectangle" title="A box: drag it out">Box</button>
+      <button data-tool="redact" title="Take what is under a box out of the file">Black out</button>
+      <button data-tool="sign" title="Sign with a certificate: drag out where it is seen">Sign</button>
+    </span>
+    <span class="line"></span>
+    <button id="undo" title="Undo (Ctrl+Z)" disabled>&#8630;</button>
+    <button id="redo" title="Redo (Ctrl+Y)" disabled>&#8631;</button>
+    <span class="room"></span>
+    <span id="find-count"></span>
+    <input id="find" placeholder="Find" aria-label="Find" title="Ctrl+F; Enter for the next, Shift+Enter for the one before">
+  </header>
+  <div id="work">
+    <aside id="side" hidden>
+      <div id="tabs"><button data-side="pages" class="on">Pages</button><button data-side="outline">Contents</button></div>
+      <div id="pages" tabindex="0" aria-label="Pages"></div>
+      <nav id="outline" aria-label="Contents" hidden></nav>
+      <div id="side-acts"><button id="add" title="Pages of another file, behind the one that is shown">Add&#8230;</button><button id="extract" title="The chosen pages as a file of their own" hidden></button></div>
+    </aside>
+    <main id="desk"></main>
+    <div id="empty"><button id="open-first" class="main">Open a PDF</button><div id="recent"></div></div>
+  </div>
+  <footer id="status" hidden>
+    <span id="st-page"></span>
+    <span id="st-note" role="status"></span>
+    <span class="room"></span>
+    <button id="smaller" title="Smaller (Ctrl+-)">&#8722;</button><button id="scale" title="Fit the width (Ctrl+0)"></button><button id="larger" title="Larger (Ctrl++)">+</button>
+  </footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

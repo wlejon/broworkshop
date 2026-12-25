@@ -111,7 +111,7 @@ try {
         const name = 'pwbait' + Date.now().toString(36);
         fs.mkdirSync(dir, { recursive: true });
         fs.copyFileSync('C:/Windows/System32/PING.EXE', dir + '/' + name + '.exe');
-        const bait = cp.spawn(dir + '/' + name + '.exe', ['-n', '300', '127.0.0.1']);
+        const bait = cp.spawn(dir + '/' + name + '.exe', ['-n', '300', '127.0.0.1'], { stdio: 'ignore' });
         let gone = false;
         bait.on('exit', () => { gone = true; });
 

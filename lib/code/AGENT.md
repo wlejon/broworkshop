@@ -1,0 +1,77 @@
+# The editor, for an agent
+
+`apps/code` does by calls what a person does in it with keys. Prefer them over grep and sed:
+
+- `uses` and `callers` leave out comments and strings, and say which function each place is in. `callers('load(null)')` answers
+  "who calls this with null", which no pattern does.
+- `edit` fails when the old text is not there, or is there twice, and never writes over what the user is typing.
+- `rename` goes through the language server; `test` gives failures as files and lines; `stage` takes one hunk and your reason for it.
+
+## Start
+
+```bash
+BRO_CONTROL=code bro apps/code /path/to/project &
+bro-ctl -s code eval 'code.help()'
+bro-ctl -s code eval 'code.callers("load(null)")'
+bro-ctl -s code eval --timeout=20000 -f call.js      # a longer script, from a file
+```
+
+Everything is on the global `code`. An answer is JSON; what goes wrong is an error that says what to do. Paths are from the
+folder that is open, lines and columns from 1.
+
+## Calls
+
+`code.help()` lists them all with what they are given; `code.help('edit')` one.
+
+| For | Calls |
+|-----|-------|
+| Where things are | `state` `openFolder` `files` `symbols` `outline` `definition` `uses` `callers` `hover` `search` |
+| Text | `read` `edit` `create` `move` `remove` `replace` `rename` `takeBack` `undo` `save` `format` `show` |
+| JavaScript | `findCode` `replaceCode` `rename` `extract` `inline` `moveSymbol` `signature` `toAsync` `groups` `split` |
+| C and C++ | `rename` `counterpart` `toDefinition` `toDeclaration` `includes` `tidyIncludes` |
+| Problems | `diagnostics` `fixes` `test` |
+| Trying | `scratch` |
+| Debugger | `breakpoint` `debugChoices` `debug` `step` `pause` `where` `variables` `evaluate` `output` `stopDebugging` |
+| Git | `status` `changes` `review` `stage` `unstage` `commit` `log` `blame` `discard` |
+| Branches | `branches` `switchTo` `branch` `deleteBranch` `merge` `conflict` `settle` `goOn` `abort` `fetch` `pull` `push` |
+
+```js
+code.uses({ file: 'src/a.js', line: 12, name: 'load' })          // the one that is meant there
+code.edit('src/a.js', [{ old: 'load(null)', new: 'load("")' }])   // or { from: 3, to: 5, text }
+code.signature('load', 'how, url, size', { given: { size: '10' } })   // and every caller with it
+code.moveSymbol('load', 'src/load.js', { dry: true })             // only shows what would change
+code.findCode('load($url, $...rest)', { where: { url: '!string' } })   // by form, not by text
+code.replaceCode('load($a, $b)', 'load({ url: $a, how: $b })', { files: 'src', dry: true })
+code.split('src/a.js', (await code.groups('src/a.js')).groups.slice(1))   // the first group stays
+code.toDefinition({ file: 'src/pile.h', line: 7, name: 'add' })   // in pile.cpp, after its neighbour
+code.diagnostics(['src/a.js'])                                    // { problems, unsure, none }
+code.test({ command: 'npm', args: ['test'], shell: true })        // { ok, failures: [{ name, message, places }] }
+code.scratch('parse("a=1")', { file: 'src/a.js' })                // { values: [{ line, name, value }], printed, error }
+code.changes('src/a.js')                                          // [{ id, line, removed, added }]
+code.stage('src/a.js', { hunks: ['k3x9'], reason: 'null is no url' })
+```
+
+## What to know
+
+- **`by`** says who answered: `'server'` knows types, `'name'` goes by the word alone, so that two things of one name are
+  mixed. The index reads JavaScript, TypeScript, C, C++, C#, Java, Go, Rust, Python and shaders, files up to 1 MB. It is kept as
+  files change, and a call waits until it is up to date.
+- **Refactorings** answer `changes`, the `patch`, `unsure`, `tests` and `takeBack`, or `refused` with the reason, and then nothing was changed. Look at each
+  place in `unsure` yourself: it may need a change that the text alone did not tell. `rename` with `by: 'scopes'` is one of them. A patch
+  over 100,000 characters leaves out the files in `patchLeft`.
+- **`tests`** are the test files that the change can reach, the nearest first: run those. `by: 'calls'` follows who calls what was changed,
+  `'imports'` only who imports its file, `'name'` (in folders of more than 4000 files) who has its name. None is no proof that nothing tests it: `testsWhy` says when it is not known.
+- **`review()`** before a commit shows what you changed as somebody else would read it. Its risks are questions, and none of them is no
+  proof: it knows how lines look, and names. A `line` with `side: 'old'` is one of the text before.
+- **`given: 'maybe'`** in `callers`: one side of a choice, a variable that is given the value above, or an argument left out; `why` says which.
+- **`unsure`** in `diagnostics`: the server had not answered in time, so no problems there means nothing. `none`: no server for the file.
+- **Jobs.** What takes longer than 8 seconds answers `{ job, state: 'running' }`; `code.job(id, { wait: 8000 })` asks again,
+  `{ cancel: true }` gives it up. Keep `wait` below bro-ctl's `--timeout`.
+- **The user decides** about `push`, `discard`, `remove`, `abort`, `deleteBranch`, and `settle` with `take`. These answer
+  `{ job, state: 'waiting', question }` while a bar in the app asks. Tell the user, and ask the job later. Nothing in the app
+  can stop you from pressing Yes in that bar, or from changing `confirm`, so this is a rule for you to keep: do neither. The
+  answer is the user's.
+- **Files the user has changes in** are edited in their tab and not saved; the answer says so.
+- `commit` is made here and not asked about: do it when you were told to. `evaluate`, `test` and `scratch` run code.
+- **`scratch`** runs in bronze, not in bro: there is no `document` and no `bro`, and packages of `node_modules` are not found. `taken` are the
+  declarations that came along from the file; what other lines do to them did not happen. A value that is seen often is listed for some of its turns, `n` is which.

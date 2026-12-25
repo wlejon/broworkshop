@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Model</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<style>
+body { margin: 0; background: var(--k-bg); color: var(--k-text); font-family: var(--k-font-ui); }
+main { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 18px; }
+section { background: var(--k-surface); border: 1px solid var(--k-border); border-radius: 6px; padding: 14px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+label { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--k-muted); }
+input[type=range] { flex: 1; }
+.value { min-width: 70px; text-align: right; color: var(--k-value); }
+.picture { height: 300px; margin-top: 8px; }
+canvas { width: 560px; height: 300px; }
+.note { font-size: 12px; margin-top: 6px; color: var(--k-muted); }
+.note.error { color: var(--k-err); }
+</style>
+</head>
+<body>
+<main>
+    <section id="circuit"><h2>Bridge rectifier</h2></section>
+    <section id="motor"><h2>Motor under speed control</h2></section>
+    <section id="bracket"><h2>Stress in a loaded bracket</h2></section>
+    <section id="solid"><h2>Stress in a bracket loaded off its middle</h2></section>
+    <section id="queue"><h2>Mean wait at a counter</h2></section>
+</main>
+<script type="module" src="/app/main.js"></script>
+</body>
+</html>

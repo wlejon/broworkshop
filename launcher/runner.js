@@ -42,7 +42,7 @@ export function runner(opts) {
 
         let client;
         try {
-            client = cp.spawn(BRO, [app.appPath], { cwd: SPAWN_CWD, detached: true });
+            client = cp.spawn(BRO, [app.appPath], { cwd: SPAWN_CWD, detached: true, stdio: 'ignore' });
         } catch (e) {
             console.error('client spawn failed:', e);
             say('Failed to launch ' + app.title + ': ' + e.message, 'err');
@@ -53,17 +53,23 @@ export function runner(opts) {
         running.set(app.dir, { app, client, server });
         target = app.dir;
         changed();
-        say(app.title + ' running (pid ' + client.pid + '). Ctrl+V pastes a new thumbnail for it.', 'ok');
+        if (client.pid) say(app.title + ' running (pid ' + client.pid + '). Ctrl+V pastes a new thumbnail for it.', 'ok');
 
-        client.on('exit', (code) => {
+        const over = (text, kind) => {
             const entry = running.get(app.dir);
-            if (!entry) return;
+            if (!entry || entry.client !== client) return;
             if (entry.server) entry.server.terminate();
             running.delete(app.dir);
             if (target === app.dir) target = running.keys().next().value || null;
             changed();
-            say(app.title + ' exited (code ' + code + ').', code ? 'warn' : '');
+            say(text, kind);
+        };
+        // A program that could not be started has an 'error' and no 'exit'.
+        client.on('error', (e) => {
+            console.error('client:', e);
+            if (!client.pid) over('Failed to launch ' + app.title + ': ' + e.message, 'err');
         });
+        client.on('exit', (code) => over(app.title + ' exited (code ' + code + ').', code ? 'warn' : ''));
         return true;
     }
 

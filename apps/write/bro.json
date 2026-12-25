@@ -1,0 +1,12 @@
+{
+  "title": "Write",
+  "id": "write",
+  "name": "Write",
+  "description": "A word processor for letters and books: pages, styles, tables, numbered headings, contents, index, citations, comments, Word files, PDF, EPUB",
+  "width": 1240,
+  "height": 860,
+  "minWidth": 640,
+  "minHeight": 420,
+  "lib": "../../lib",
+  "permissions": ["files"]
+}

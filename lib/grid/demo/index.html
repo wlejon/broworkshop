@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Grid: a million rows</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<style>
+  #grid { flex: 1; min-width: 0; min-height: 0; padding: 0; overflow: hidden; }
+</style>
+</head>
+<body class="k-app">
+  <div class="k-toolbar">
+    <label class="k-field">rows
+      <select id="rows"><option value="1000">1,000</option><option value="100000">100,000</option><option value="1000000" selected>1,000,000</option><option value="paged">asked for by the page</option></select>
+    </label>
+    <label class="k-field">group by
+      <select id="group"><option value="">nothing</option><option value="region">region</option><option value="region,product">region, product</option></select>
+    </label>
+    <button id="clear">Clear filters</button>
+    <span class="k-spacer"></span>
+    <span id="sum"></span>
+  </div>
+  <div class="k-body"><main class="k-main" id="grid"></main></div>
+  <footer class="k-statusbar"><span id="status">starting</span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

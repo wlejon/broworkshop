@@ -51,9 +51,23 @@ fn fbm2(p: vec2<f32>, octaves: i32) -> f32 {
 // The sheet of paper. x: its surface, 0 in the valleys and 1 on the peaks; y: how
 // readily it takes water, patchy as sizing is; z: where fine grains clump; w: 1
 // where it is masked and takes nothing.
+// `corner` is where the picture begins on the sheet (px): a study of a part of a page has that part's grain.
+// `weave` 1 is primed canvas, over and under, in place of felt.
 @kernel @grid(2)
-fn k_paper(g: grid<2>, paper: write_store<vec4<f32>, 1>, width: i32, seed: f32, grain: f32, tooth: f32) {
-    let p = vec2<f32>(g.x() as f32, g.y() as f32) + seed * 131.7;
+fn k_paper(g: grid<2>, paper: write_store<vec4<f32>, 1>, width: i32, seed: f32, grain: f32, tooth: f32, corner: vec2<f32>, weave: f32) {
+    let p = vec2<f32>(g.x() as f32, g.y() as f32) + corner + seed * 131.7;
+    if (weave > 0.5) {
+        let q = p / grain + (noise2(p / (grain * 9.0)) - 0.5) * 0.7;
+        let cell = floor(q);
+        let f = q - cell - 0.5;
+        let across = fract((cell.x + cell.y) * 0.5) < 0.25;
+        let crown = select(across, cos(3.14159 * f.y), cos(3.14159 * f.x));
+        let ends = select(across, cos(3.14159 * f.x), cos(3.14159 * f.y));
+        let knot = noise2(cell * 0.73 + 5.0) - 0.5;
+        let thread = 0.5 + ((0.3 + 0.7 * crown) * (0.65 + 0.35 * ends) - 0.5 + knot * 0.25) * tooth;
+        paper[g.y() * width + g.x()] = vec4<f32>(clamp(thread, 0.0, 1.0), 0.6, noise2(p / 2.6), 0.0);
+        return;
+    }
     // Pressed felt: soft bumps of no one size and no direction, and fine fibre on them.
     let bumps = fbm2(p / grain, 2) * 0.62 + fbm2(p / (grain * 2.3) + 31.0, 2) * 0.38;
     let fibre = noise2(vec2<f32>(p.x + 0.35 * p.y, p.y - 0.35 * p.x) * vec2<f32>(0.55, 0.23)) * 0.5
@@ -187,7 +201,7 @@ fn k_settle(g: grid<2>, paper: read_store<vec4<f32>, 1>, inside: read_store<f32,
         water[i] = 0.0;
         return;
     }
-    let valley = (1.0 - p.x) * 1.2 + (p.z - 0.5) * 0.8;
+    let valley = (1.0 - p.x) * 1.2 + (p.z - 0.5) * 0.45;
     let thin = 1.0 / (0.25 + w);
     let downA = min(SINK * weightA * thin * exp(grainA * (valley - 0.7) * 1.5), vec4<f32>(0.5)) * a[i];
     let downB = min(SINK * weightB * thin * exp(grainB * (valley - 0.7) * 1.5), vec4<f32>(0.5)) * b[i];

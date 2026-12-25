@@ -1,0 +1,220 @@
+// The app by its keys, mouse and files. Nothing is played: app.player is silent.
+import { check, clickOn, done, eq, frames, press, setValue, shot, test, text, waitFor } from '/lib/kit/test.js';
+import { app, started } from '/app/main.js';
+
+app.player.silent = true;
+const S = bro.score, fs = require('fs'), path = require('path');
+const root = path.join(require('os').tmpdir(), 'bro-score-test-' + Date.now()), saved = app.prefs.snapshot();
+fs.mkdirSync(root, { recursive: true });
+const SHIFT = 0x0001, CTRL = 0x0040;
+const notes = () => [...app.edit.score.events(0)].filter((x) => x.event.notes.length).map((x) => x.event.notes.map((n) => S.pitchName(n)).join('+'));
+const midis = (score) => [...score.events()].flatMap((x) => x.event.notes.map((n) => S.midiOf(n))).sort((a, b) => a - b);
+const row = (name) => { const r = [...document.querySelectorAll('#menu .row')].find((x) => x.firstChild.textContent === name); check(r, `${name} is in the menu`); return r; };
+
+let up = false;
+started.then(() => { up = true; });
+waitFor(() => up, 'the start');
+
+try {
+    test('writing with the keys', () => {
+        app.use(S.create({ title: 'Test', parts: ['Violin'], bars: 6 }));
+        for (const k of ['n', '4', 'c', 'd', '5', 'e']) press(k);
+        press('c', SHIFT);
+        eq(notes(), ['C5', 'D5', 'C5+E5']);
+        check(document.body.classList.contains('entering') && !document.getElementById('caret').hidden, 'the caret shows');
+        press('0');
+        press('+');
+        press('f');
+        eq(notes().pop(), 'F#5');
+        press('Backspace');
+        eq(notes(), ['C5', 'D5', 'C5+E5']);
+        press('z', CTRL);
+        eq(notes().length, 4, 'undone');
+        press('Escape');
+        check(!app.entry && document.getElementById('caret').hidden, 'left');
+        eq(app.edit.score.check(), []);
+        check(app.dirty && text('#name').includes('\u2022'), 'not saved yet');
+    });
+
+    test('tuplets while writing', () => {
+        app.use(S.create({ title: 'Test', parts: ['Violin'], bars: 6 }));
+        press('n');
+        press('5');
+        press('3', CTRL);
+        for (const k of ['c', 'd', 'e', '5', 'f']) press(k);
+        eq([...app.edit.score.events(0)].slice(0, 4).map((x) => String(x.event.length)), ['1/12', '1/12', '1/12', '1/4']);
+        press('Escape');
+    });
+
+    test('a MIDI keyboard', () => {
+        app.use(S.create({ title: 'Test', parts: ['Violin'], bars: 6, key: 'F' }));
+        press('n');
+        const k = app.keyboard;
+        k.message([0x90, 65, 80]); k.message([0x90, 70, 80]); k.message([0x80, 65, 0]); k.message([0x90, 70, 0]);
+        k.message([0x90, 72, 80]); k.message([0x80, 72, 0]);
+        eq(notes(), ['F4+Bb4', 'C5']);
+        press('Escape');
+    });
+
+    test('choosing on the page', () => {
+        app.use(S.parse('@title Test\n@part Violin\nC5:4 D5 E5 F5 | G5 A5 B5 C6 |]'));
+        frames(2);
+        const heads = [...document.querySelectorAll('#paper [data-head]')];
+        eq(heads.length, 8);
+        const point = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+        click(...point(heads[1]));
+        frames(1);
+        eq(app.chosen.map((p) => [p.bar, p.at]), [[0, '1/4']]);
+        check(!document.getElementById('tools').hidden, 'the strip is there');
+        shot('chosen');
+        press('ArrowUp');
+        eq(notes()[1], 'E5');
+        press('ArrowRight', SHIFT);
+        eq(app.chosen.length, 2);
+        press('s');
+        eq(app.edit.score.parts[0].bars[0].voices[0][1].slurStart.length, 1);
+        press('Escape');
+        check(document.getElementById('tools').hidden, 'and gone');
+        app.chooseBars(0, 0);
+        press('r');
+        eq(app.edit.score.bars.length, 2, 'over the bar after it');
+        eq(notes().slice(4), notes().slice(0, 4));
+    });
+
+    test('lyrics from note to note', () => {
+        app.use(S.parse('@title Test\n@part Voice\nC5:4 D5 E5 F5 |]'));
+        app.choose([{ part: 0, bar: 0, voice: 0, at: '0' }]);
+        press('l', CTRL);
+        textInput('Glo');
+        press('-');
+        textInput('ri');
+        press(' ');
+        textInput('a');
+        press('Enter');
+        eq([...app.edit.score.events(0)].map((x) => (x.event.lyrics || []).map((l) => l.text + (l.hyphen ? '-' : '')).join()), ['Glo-', 'ri', 'a', '']);
+        check(!document.getElementById('typing'), 'the field is gone');
+    });
+
+    test('what cannot be done is said and changes nothing', () => {
+        const before = JSON.stringify(app.edit.score);
+        app.choose([{ part: 0, bar: 0, voice: 0, at: '0' }]);
+        app.run('tie');
+        check(document.getElementById('note').className === 'warn' && text('#note'), 'said');
+        eq(JSON.stringify(app.edit.score) === before, true);
+        check(app.page.view.engraving.score === app.edit.score, 'the page is of the score there is');
+    });
+
+    test('parts and the mixer', () => {
+        app.use(S.create({ title: 'Test', parts: ['Violin'], bars: 4 }));
+        frames(1);
+        clickOn('#parts .foot button');
+        clickOn(row('Winds'));
+        clickOn(row('Flute'));
+        eq(app.edit.score.parts.map((p) => p.name), ['Violin', 'Flute']);
+        eq(document.querySelectorAll('#parts .part').length, 2);
+        clickOn('#parts .part[data-part="0"] .small');
+        check(!app.player.heard(app.edit.score.parts[0]) && app.player.heard(app.edit.score.parts[1]), 'the violin is quiet');
+        clickOn('#parts .part[data-part="0"] .small');
+        const slider = document.querySelector('#parts .part[data-part="1"] input[type=range]');
+        slider.value = '0.4';
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        slider.dispatchEvent(new Event('change', { bubbles: true }));
+        eq(app.edit.score.parts[1].volume, 0.4);
+        app.edit.undo();
+        eq(app.edit.score.parts[1].volume, 1);
+        app.show(1);
+        check(app.page.view.engraving.staves.every((s) => s.part === 1), 'one part on the page');
+        app.show(null);
+        shot('parts');
+    });
+
+    test('files', () => {
+        const made = S.parse('@title Tune\n@key G\n@part Violin\nG4:4 A4 B4 D5 | E5:4. F#5:8 G5:2 |]'), want = midis(made);
+        for (const ending of ['musicxml', 'mxl', 'mid', 'abc', 'txt', 'json']) {
+            app.use(made.clone());
+            app.edit.setTitle({ composer: 'Someone' });
+            const file = path.join(root, `tune.${ending}`), whole = !['mid', 'abc'].includes(ending);
+            app.save(file);
+            eq(app.dirty, !whole, `${ending} keeps ${whole ? 'all' : 'not all'} of it`);
+            app.open(file);
+            eq(midis(app.edit.score), want, ending);
+            eq(app.edit.score.check(), [], ending);
+            eq(app.path, whole ? file : '', `where ${ending} is saved again`);
+        }
+    });
+
+    test('printing', () => {
+        app.use(S.create({ title: 'Long', parts: ['Violin', 'Piano'], bars: 90 }));
+        const file = path.join(root, 'long.pdf');
+        app.print(file, null);
+        check(fs.readFileSync(file).subarray(0, 5).toString() === '%PDF-', 'a PDF');
+        check(app.print(null, 0).length > 1000, 'one part as bytes');
+        check(!document.getElementById('print-sheets'), 'nothing is left on the page');
+    });
+
+    const DUET = '@title Duet\n@tempo 90\n@part Violin\nC5:4 E5 G5 E5 | A5:2 G5 | F5:4 E5 D5 F5 | E5:1 |]\n@part Cello\nC3:2 G3 | F3 C3 | D3 G2 | C3:1 |]';
+    test('how it is played', () => {
+        app.prefs.set({ style: '', hall: '', target: 0 });
+        app.use(S.parse(DUET));
+        frames(1);
+        clickOn('#perform');
+        check(!document.getElementById('how').hidden && document.getElementById('perform').classList.contains('on'), 'the panel is there');
+        const all = document.querySelectorAll('#how .decision').length;
+        check(all > 4 && all <= app.how.performance.decisions.length, `${all} decisions`);
+        shot('perform');
+        const ending = () => app.how.performance.decisions.find((d) => d.rule === 'ending'), was = ending().value;
+        clickOn('#how .decision[data-rule="ending"] .small');
+        clickOn(row('Less'));
+        check(ending().by === 'mark' && ending().value > was, 'a mark in the score has the last word');
+        check(app.edit.score.parts.some((p) => p.bars.some((b) => b.marks.some((m) => /^=ending/.test(m.text || '')))), 'and stands there');
+        press('z', CTRL);
+        eq([ending().by, ending().value], ['style', was], 'undone');
+        app.chooseBars(1, 0);
+        frames(1);
+        check(text('#how .title') === 'Bar 2' && [...document.querySelectorAll('#how .decision')].length < all, 'only what is decided there');
+        setValue('#how select', 'plain');
+        eq(app.how.performance.style.title, 'As written');
+        setValue('#how select', '');
+        const file = path.join(root, 'played.mid');
+        app.how.midi(file);
+        check(S.read(file).parts.length >= 2, 'as MIDI');
+        clickOn('#perform');
+        check(document.getElementById('how').hidden, 'and put away');
+        press('Escape');
+    });
+
+    test('the mix', () => {
+        app.use(S.parse(DUET));
+        frames(1);
+        clickOn('#mix');
+        clickOn('#mixer .go');
+        waitFor(() => app.mixer.result, 'the mix', 120000);
+        const m = app.mixer.result;
+        eq(m.stems.map((s) => s.name), ['Violin', 'Cello']);
+        check(Math.abs(m.loudness.integrated - m.target) < 1.2, `${m.loudness.integrated.toFixed(1)} LUFS`);
+        eq(document.querySelectorAll('#mixer .stem').length, 2);
+        shot('mix');
+        const file = path.join(root, 'mix.wav');
+        app.mixer.save(file);
+        check(fs.statSync(file).size > m.samples.length, 'a WAV');
+        app.act((e) => e.setPart(1, { volume: 0.5 }), { quiet: true });
+        check(!app.mixer.result && text('#mixer .go') === 'Mix', 'another balance asks for another mix');
+        clickOn('#mix');
+    });
+
+    test('the list of keys', () => {
+        app.run('help');
+        const field = document.querySelector('#help input');
+        field.value = 'octave';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        eq(document.querySelectorAll('#help .row').length, 2);
+        press('Escape');
+        check(!document.getElementById('help'), 'closed');
+    });
+} finally {
+    app.dirty = false;
+    app.prefs.restore(saved);
+    fs.rmSync(root, { recursive: true, force: true });
+}
+
+done('score');

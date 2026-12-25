@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Talk</title>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <section id="hello">
+    <h1>Talk</h1>
+    <p id="there"></p>
+    <form id="come">
+      <label for="name">Your name</label>
+      <input id="name" type="text" maxlength="40" autocomplete="off">
+      <button id="join" class="main" type="submit">Join</button>
+    </form>
+    <p class="soft">Joining shows your name to the others. Your microphone stays off until you talk to someone.</p>
+  </section>
+
+  <main id="home" hidden>
+    <div id="people"></div>
+    <section id="chat">
+      <div id="log"></div>
+      <form id="write">
+        <input id="words" type="text" maxlength="4000" autocomplete="off">
+        <button id="send" type="submit">Send</button>
+      </form>
+    </section>
+  </main>
+
+  <section id="setup" hidden>
+    <header><h2>Sound and picture</h2><button id="setup-close">Done</button></header>
+    <div id="setup-body"></div>
+  </section>
+
+  <footer>
+    <div id="notice" hidden><span id="notice-text"></span><button id="notice-close" title="Close">OK</button></div>
+    <div id="sign" class="off">
+      <i></i>
+      <div><b id="sign-title">Microphone off</b><span id="sign-more"></span></div>
+      <div id="own-level" class="meter"><i></i></div>
+    </div>
+    <div id="tools">
+      <button id="mute" hidden></button>
+      <button id="deaf" hidden></button>
+      <button id="camera" hidden></button>
+      <button id="settings">Settings</button>
+      <button id="leave" hidden>Leave</button>
+    </div>
+  </footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

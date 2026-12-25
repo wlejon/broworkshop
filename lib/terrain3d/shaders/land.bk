@@ -1,0 +1,242 @@
+// The ground of a tile: painted by what grows on it, its height, its slope and the
+// time of year, or with a picture laid over it, or both (roads on painted land).
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import year;
+import fields;
+
+struct Params {
+    curve: vec2<f32>,    // year.bk's
+    morph: vec2<f32>,    // from where to where (m) it turns into the tile it is a part of
+    fresh: f32,          // 1 when it has just come, and looks as that tile does
+    apron: f32,          // the share of its textures' side that lies beyond its edge
+    sea: f32,            // 1 where what is below 0 m is water
+    gaps: f32,           // 1 when there is ground it has no height for
+    seasons: vec4<f32>,  // leaf, turn, fresh, dry (sun.js)
+    snow: f32,           // the metres it lies from
+    cold: f32,           // the mean temperature by the sea: what grows where
+    shown: f32,          // how strongly what is seen is marked
+    pad: f32,
+    seen_box: vec4<f32>, // x0, z0, and one over its sides
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var kinds: texture2d<vec4<f32>>;   // forest, built-up, water
+@binding(4, 2) var over: texture2d<vec4<f32>>;    // a picture, its colours times its alpha
+@binding(4, 3) var relief: texture2d<vec4<f32>>;  // rise to the east and south, metres above the sea, whether it is known
+@binding(4, 4) var seen: texture2d<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // color: x how high this place is on the tile it is a part of.
+    let far = smoothstep(params.morph.x, params.morph.y, length(v_in.world_pos));
+    let m = max(far, params.fresh);
+    v.pos.y = mix(v_in.pos.y, v_in.color.x, m);
+    v.v0 = vec4<f32>(m, 0.0, 0.0, 0.0);
+    return v;
+}
+
+fn decoded(c: vec3<f32>) -> vec3<f32> {
+    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
+// A hedge's leaves, or its twigs.
+fn hedge() -> vec3<f32> {
+    let leaves = mix(vec3<f32>(0.032, 0.056, 0.016), vec3<f32>(0.13, 0.07, 0.02), 0.7 * params.seasons.y);
+    return mix(vec3<f32>(0.058, 0.047, 0.037), leaves, params.seasons.x);
+}
+
+// Fields: pasture, grain, roots, hay, rape and fallow land, each as the year has it, between
+// hedges and strips of grass. Where they are too small to be told apart, their mean.
+fn tilled(at: vec2<f32>, grass: vec3<f32>, fine: f32, one: f32) -> vec3<f32> {
+    let leaf = params.seasons.x;
+    let fresh = params.seasons.z;
+    let ripe = leaf * (1.0 - params.seasons.y) * clamp(params.seasons.w * 2.5, 0.0, 1.0);
+    let bare = clamp(params.seasons.y + 1.0 - leaf, 0.0, 1.0);
+    let soil = vec3<f32>(0.115, 0.083, 0.058);
+    let grain = mix(mix(vec3<f32>(0.085, 0.128, 0.032), vec3<f32>(0.31, 0.235, 0.095), 0.2 + 0.8 * ripe), vec3<f32>(0.065, 0.145, 0.026), fresh);
+    let roots = mix(vec3<f32>(0.046, 0.088, 0.022), soil, 0.7 * fresh);
+    let mean = mix(grass, mix(mix(grain, roots, 0.4), soil, 0.55 * bare + 0.12), 0.55);
+    let there = 1.0 - smoothstep(25.0, 100.0, one);
+    if (there <= 0.0) { return mean; }
+    let f = fields::parcel(at, fields::FIELD, 0);
+    let own = f.x;
+    var crop = grass * 1.06;
+    var rows = 0.0;
+    if (own > 0.93) {
+        crop = mix(soil, vec3<f32>(0.15, 0.13, 0.075), 0.5 * leaf);
+        rows = 0.6;
+    } else if (own > 0.84) {
+        crop = mix(mix(grain, vec3<f32>(0.42, 0.35, 0.025), 0.9 * clamp(fresh * 1.6, 0.0, 1.0)), soil, 0.6 * bare);
+        rows = 0.6;
+    } else if (own > 0.73) {
+        crop = mix(vec3<f32>(0.135, 0.16, 0.055), grass, bare);
+        rows = 0.35;
+    } else if (own > 0.59) {
+        crop = mix(roots, soil, bare);
+        rows = 1.0;
+    } else if (own > 0.33) {
+        // Some of it is sown before the winter.
+        crop = mix(grain, mix(soil, vec3<f32>(0.08, 0.115, 0.035), step(0.47, own)), bare);
+        rows = 0.7;
+    }
+    crop *= 0.87 + 0.26 * fract(own * 57.0);
+    // The tractor's lanes and the drills.
+    let lanes = 1.0 - smoothstep(0.12, 0.45, one / 3.4);
+    crop *= 1.0 + 0.12 * rows * lanes * sin(f.w * 1.848) - 0.16 * rows * fields::line(abs(fract(f.w / 21.0) - 0.5) * 21.0, 0.7, one);
+    crop *= 0.86 + 0.28 * fine;
+    crop = mix(crop, grass, fields::line(f.y, 1.6, one));
+    var out_color = mix(mean, crop, there * clamp(f.y / max(one, 0.001) + 0.35, 0.0, 1.0));
+    if (f.z > fields::HEDGED) {
+        let ragged = 1.5 + 0.9 * (year::grain(at, 4.0, one) - 0.5);
+        out_color = mix(out_color, hedge() * (0.7 + 0.6 * fine), 0.95 * fields::line(f.y, ragged, one) * there);
+    }
+    return out_color;
+}
+
+// Gardens and yards of a town, and from afar one tone of them and its roofs.
+fn gardens(at: vec2<f32>, fine: f32, small: f32, one: f32) -> vec3<f32> {
+    let mean = mix(vec3<f32>(0.118, 0.13, 0.07), vec3<f32>(0.17, 0.135, 0.105), smoothstep(6.0, 28.0, one));
+    let there = 1.0 - smoothstep(3.5, 13.0, one);
+    if (there <= 0.0) { return mean * (0.85 + 0.3 * small); }
+    let f = fields::parcel(at, 27.0, 20);
+    let own = f.x;
+    let lawn = mix(mix(vec3<f32>(0.066, 0.115, 0.027), vec3<f32>(0.09, 0.125, 0.036), fract(own * 31.0)), vec3<f32>(0.125, 0.118, 0.062), 0.8 * params.seasons.w * (1.0 - 0.5 * params.seasons.x));
+    var ground = lawn;
+    if (own > 0.86) {
+        // Paved, in slabs.
+        let slab = max(fields::line(abs(fract(f.w / 1.9) - 0.5) * 1.9, 0.04, one), 0.0);
+        ground = vec3<f32>(0.215, 0.205, 0.19) * (1.0 - 0.4 * slab);
+    } else if (own > 0.74) {
+        ground = vec3<f32>(0.235, 0.21, 0.17);
+    } else if (own > 0.6) {
+        // Beds in rows.
+        let bed = smoothstep(-0.25, 0.25, sin(f.w * 2.6));
+        ground = mix(vec3<f32>(0.095, 0.07, 0.05), mix(vec3<f32>(0.06, 0.105, 0.03), vec3<f32>(0.1, 0.08, 0.055), 1.0 - params.seasons.x), mix(0.5, bed, 1.0 - smoothstep(0.3, 1.0, one)));
+    } else if (own > 0.46) {
+        // Shrubs on a lawn.
+        ground = mix(lawn, hedge(), smoothstep(0.55, 0.7, year::noise(at / 3.7)));
+    }
+    ground *= 0.8 + 0.4 * fine;
+    // Hedges, and here and there a wall.
+    let fence = mix(vec3<f32>(0.26, 0.24, 0.21), hedge(), step(0.3, f.z));
+    ground = mix(ground, fence, 0.9 * step(0.12, f.z) * fields::line(f.y, mix(0.2, 0.6, step(0.3, f.z)), one));
+    return mix(mean * (0.85 + 0.3 * small), ground, there);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let uv = (v.uv + params.apron) / (1.0 + 2.0 * params.apron);
+    let p = year::place(v.world_pos);
+    let one = max(length(dpdx(v.world_pos)), length(dpdy(v.world_pos)));
+    // As coarse as the tile it turns into, so that nothing jumps when they change.
+    let across = max(length(dpdx(uv)), length(dpdy(uv)));
+    let lod = max(v.v0.x, log2(max(across * 256.0, 0.001)));
+    let r = relief.sample_lod(custom::linear, uv, lod);
+    let k = kinds.sample_lod(custom::linear, uv, lod);
+    out.metallic = 0.0;
+    out.alpha = mix(1.0, step(0.5, r.w), params.gaps);
+    let high = r.z;
+    let bend = 2.0 * params.curve.x * p.xz;
+    let true_slope = vec2<f32>(r.x, r.y);
+    let level = 1.0 / sqrt(1.0 + dot(true_slope, true_slope));
+    var normal = normalize(vec3<f32>((bend.x - r.x) * params.curve.y, 1.0, (bend.y - r.y) * params.curve.y));
+
+    let fine = year::grain(p.xz, 2.3, one);
+    let small = year::grain(p.xz + 71.0, 17.0, one);
+    let broad = year::grain(p.xz + 311.0, 130.0, one);
+    let wide = year::grain(p.xz + 977.0, 900.0, one);
+    let rough = 0.45 * broad + 0.35 * small + 0.2 * fine;
+
+    // Grass: greener low down and in spring, straw in winter and late summer.
+    let here = params.cold - 0.0065 * max(high, 0.0);   // the mean temperature there
+    let bleak = smoothstep(5.0, -2.0, here + 5.0 * (wide - 0.5));
+    var grass = mix(vec3<f32>(0.078, 0.112, 0.032), vec3<f32>(0.105, 0.122, 0.04), broad);
+    grass = mix(grass, vec3<f32>(0.075, 0.14, 0.028), 0.75 * params.seasons.z);
+    grass = mix(grass, vec3<f32>(0.19, 0.158, 0.082), params.seasons.w * (0.55 + 0.6 * (wide - 0.3)));
+    grass = mix(grass, mix(vec3<f32>(0.115, 0.104, 0.062), vec3<f32>(0.15, 0.142, 0.115), broad), bleak);
+    grass *= 0.72 + 0.4 * fine + 0.18 * small;
+
+    // Under the trees: litter near by, and from afar the crowns themselves.
+    let needles = smoothstep(9.0, 3.0, here + 3.0 * (broad - 0.5));
+    let crown = mix(mix(vec3<f32>(0.034, 0.058, 0.018), vec3<f32>(0.05, 0.095, 0.02), params.seasons.z), vec3<f32>(0.19, 0.088, 0.022), params.seasons.y);
+    var wood = mix(vec3<f32>(0.075, 0.058, 0.046), crown, params.seasons.x);
+    wood = mix(wood, vec3<f32>(0.02, 0.038, 0.018), needles);
+    wood *= 0.6 + 0.5 * year::grain(p.xz, 11.0, one) + 0.35 * small;
+    let forest = smoothstep(0.3, 0.7, k.x + 0.45 * (small - 0.5) + 0.2 * (broad - 0.5));
+    let built = smoothstep(0.3, 0.6, k.y);
+    var color = grass;
+    // Tilled where it is low, open and not steep.
+    let open = (1.0 - forest) * (1.0 - built) * smoothstep(4.0, 7.5, here) * smoothstep(0.95, 0.982, level) * fields::farmed(p.xz);
+    if (open > 0.01) { color = mix(color, tilled(p.xz, grass, fine, one), open); }
+    color = mix(color, wood, forest);
+    if (built > 0.01) { color = mix(color, gardens(p.xz, fine, small, one), built); }
+
+    // Rock where nothing holds, and scree under it.
+    let steep = smoothstep(0.86, 0.72, level + 0.12 * (rough - 0.5));
+    let rock = mix(vec3<f32>(0.125, 0.118, 0.11), vec3<f32>(0.23, 0.22, 0.205), 0.6 * rough + 0.4 * year::noise(vec2<f32>(p.x + p.z, high * 3.0) / 41.0));
+    color = mix(color, rock * (0.7 + 0.6 * fine), max(steep, 0.55 * bleak * smoothstep(0.55, 0.75, rough)));
+
+    // Metres to the sea's edge, by the slope there; sand along it, wet where it was last washed.
+    let run = high / max(length(true_slope), 0.006);
+    let near_by = 1.0 - smoothstep(12.0, 50.0, one);
+    let sandy = params.sea * near_by * (1.0 - smoothstep(9.0, 24.0, run + 10.0 * (small - 0.5))) * smoothstep(0.9, 0.96, level) * (1.0 - 0.8 * built);
+    color = mix(color, mix(vec3<f32>(0.17, 0.14, 0.095), vec3<f32>(0.37, 0.315, 0.215), smoothstep(2.0, 7.0, run)) * (0.86 + 0.28 * fine), sandy);
+    // Reeds and mud beside lakes and rivers.
+    color = mix(color, vec3<f32>(0.11, 0.105, 0.05) * (0.7 + 0.6 * fine), 0.6 * smoothstep(0.12, 0.4, k.z) * (1.0 - smoothstep(4.0, 14.0, one)));
+
+    let white = year::snow(high, params.snow, level, rough) * (1.0 - 0.45 * forest);
+    color = mix(color, year::SNOW * (0.92 + 0.08 * fine), white);
+
+    // The sea, whose shore is where its height is 0, and lakes and rivers.
+    let edge = max(fwidth(high), 0.02);
+    let sea = params.sea * (1.0 - smoothstep(-edge, edge, high));
+    let wet = max(sea, smoothstep(0.4, 0.6, k.z));
+    let shallow = params.sea * smoothstep(-14.0, 0.0, high) * sea;
+    let water = mix(vec3<f32>(0.006, 0.022, 0.032), vec3<f32>(0.03, 0.075, 0.07), shallow);
+    color = mix(color, water, wet);
+    // Waves break towards the shore, and wash up on it.
+    var foam = 0.0;
+    let surf = sea * (1.0 - smoothstep(5.0, 16.0, one));
+    if (surf > 0.0 && run > -90.0) {
+        let off = max(-run, 0.0);
+        let drift = year::noise(p.xz / 41.0);
+        let beat = fract(off / 18.0 + v.time * 0.085 + 1.7 * drift);
+        let crest = smoothstep(0.66, 0.9, beat) * (1.0 - smoothstep(0.93, 1.0, beat)) * exp(-off / 24.0) * smoothstep(0.2, 0.6, year::noise(p.xz / 23.0 + 5.0));
+        let wash = 1.0 - smoothstep(1.5, 4.5, off + 1.2 * sin(v.time * 0.55 + 9.0 * drift) + 2.0 * (small - 0.5));
+        let lace = year::grain(p.xz + v.time * vec2<f32>(0.25, 0.15), 1.4, one);
+        foam = surf * clamp((0.85 * wash + 1.1 * crest) * (0.45 + 0.9 * lace), 0.0, 1.0);
+        color = mix(color, vec3<f32>(0.68, 0.72, 0.73), foam);
+    }
+    out.roughness = mix(mix(mix(0.95, 0.75, white), 0.09 + 0.16 * smoothstep(200.0, 9000.0, v.cam_dist), wet), 0.85, foam);
+    out.specular = mix(0.25, 1.0, wet * (1.0 - 0.7 * foam));
+    let ripple = vec2<f32>(year::grain(p.xz + v.time * vec2<f32>(1.3, 0.7), 3.1, one) - 0.5, year::grain(p.zx - v.time * vec2<f32>(0.8, 1.1), 2.7, one) - 0.5)
+               + 0.6 * vec2<f32>(year::grain(p.xz - v.time * vec2<f32>(1.9, 0.4), 13.0, one) - 0.5, year::grain(p.zx + v.time * vec2<f32>(0.6, 1.7), 11.0, one) - 0.5);
+    let flat_n = normalize(vec3<f32>(bend.x * params.curve.y + 0.05 * ripple.x, 1.0, bend.y * params.curve.y + 0.05 * ripple.y));
+    // (What is painted finer than the heights leans the ground a little too.)
+    normal = normalize(normal + vec3<f32>(fine - 0.5, 0.0, small - 0.5) * 0.12 * (1.0 - white));
+    out.normal = normalize(mix(normal, flat_n, wet));
+
+    // What is laid over it.
+    let laid = over.sample_lod(custom::linear, uv, max(v.v0.x, lod + 1.0));
+    if (laid.w > 0.003) {
+        color = mix(color, decoded(laid.xyz / laid.w) * 0.72, laid.w);
+        out.roughness = mix(out.roughness, 0.92, laid.w);
+        out.specular = mix(out.specular, 0.25, laid.w);
+        out.normal = normalize(mix(out.normal, normalize(vec3<f32>((bend.x - r.x) * params.curve.y, 1.0, (bend.y - r.y) * params.curve.y)), laid.w));
+    }
+
+    // What is seen from a place glows; what is not is darker.
+    if (params.shown > 0.0) {
+        let q = (p.xz - params.seen_box.xy) * params.seen_box.zw;
+        if (q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0) {
+            let t = seen.sample_lod(custom::linear, q, 0.0);
+            let yes = smoothstep(0.35, 0.65, t.x);
+            color = mix(color, mix(color * 0.32, mix(color, vec3<f32>(0.85, 0.42, 0.04), 0.5), yes), params.shown * smoothstep(0.35, 0.65, t.y));
+        }
+    }
+    out.base_color = color;
+    return out;
+}

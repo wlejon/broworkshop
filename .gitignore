@@ -36,3 +36,4 @@ demos/world/planet-coarse.bin
 
 # Demos' capture.js output (stills, strips, webms, traces)
 */*/captures/
+lib-tests/tests/out/

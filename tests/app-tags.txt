@@ -76,6 +76,7 @@ demos/reef                                  timeout=240
 demos/shore                                 timeout=240
 demos/metropolis                            timeout=240
 demos/valley                                timeout=240
+apps/maps                                   timeout=600
 # the world alone; test_place.js opens the valley itself, on a world in memory
 demos/valley/tests/test_*.js                args=world
 demos/metropolis/tests/test_tier4_scenarios_eye.js timeout=300
@@ -93,6 +94,8 @@ ai/birds/tests/test_process.js              needs=bro.vision
 # --- many things built and driven, each drawn as it goes: minutes on a laptop -
 demos/valley/tests/test_drive.js            timeout=900
 demos/valley/tests/test_things.js           timeout=900
+# twenty-one whole paintings, stroke by stroke
+apps/painting/tests/test_main.js            timeout=2400
 
 # --- the test writes tests/out (outside the app), which the app never does ----
 demos/fitted-world/tests/*.js               grant=files

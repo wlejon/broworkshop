@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Score</title>
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <header id="bar">
+    <div class="side">
+      <button id="new" title="New score (Ctrl+N)">New</button>
+      <button id="open"title="Open (Ctrl+O)">Open</button>
+      <button id="save" title="Save (Ctrl+S)">Save</button>
+      <button id="print" title="Print to PDF (Ctrl+P)">Print</button>
+      <span id="name"></span>
+    </div>
+    <div id="transport">
+      <button id="rewind" title="To the start (Home)" aria-label="To the start"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2h2v10H2zM12 2v10L5 7z"/></svg></button>
+      <button id="play" title="Play from here (Space)" aria-label="Play"></button>
+      <span id="clock">1</span>
+    </div>
+    <div class="side end">
+      <button id="perform" title="How it is played (Ctrl+E)">Perform</button>
+      <button id="mix" title="The parts mixed in a hall (Ctrl+M)">Mix</button>
+      <button id="keyboard" title="Listen to a MIDI keyboard">MIDI</button>
+      <button id="smaller" title="Smaller (Ctrl+-)" aria-label="Smaller">&#8722;</button><button id="zoom" title="Natural size (Ctrl+0)">100%</button><button id="larger" title="Larger (Ctrl++)" aria-label="Larger">+</button>
+      <button id="keys" title="What the keys do (F1)">?</button>
+    </div>
+  </header>
+  <div id="work">
+    <aside id="parts" aria-label="Parts"></aside>
+    <main id="desk" tabindex="0" aria-label="The score"><div id="paper"></div></main>
+    <aside id="how" class="panel" aria-label="How it is played" hidden></aside>
+    <aside id="mixer" class="panel" aria-label="The mix" hidden></aside>
+  </div>
+  <footer id="status"><span id="where"></span><span id="note"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

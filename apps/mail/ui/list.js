@@ -1,0 +1,67 @@
+// The accounts with their folders, and the conversations of the folder chosen.
+
+import { h, clear } from '/lib/kit/dom.js';
+import { isSeen, isFlagged } from '../account.js';
+import { nameOf, when } from '../format.js';
+
+const ORDER = ['inbox', 'flagged', 'drafts', 'sent', 'archive', 'all', 'junk', 'trash'];
+const NAMES = { inbox: 'Inbox', drafts: 'Drafts', sent: 'Sent', archive: 'Archive', junk: 'Junk', trash: 'Trash' };
+
+/**
+ * `known`: accounts as saved; `open`: those signed in, by id; `waiting`: how
+ * many mails wait to be sent. keeps(id) says whether mail of an account is kept.
+ */
+export function showBoxes(root, { known, open, here, waiting }, { choose, signIn, kept, keeps, rules, showWaiting }) {
+    clear(root);
+    if (waiting) root.appendChild(h('button#waiting', { onclick: showWaiting }, `Waiting to be sent (${waiting})`));
+    for (const options of known) {
+        root.appendChild(h('h3', { title: options.address }, options.address));
+        const account = open.get(options.id);
+        if (!account) {
+            root.appendChild(h('button.sign-in', { onclick: () => signIn(options) }, 'Sign in'));
+            const chosen = here && here.account.id === options.id;
+            if (keeps(options.id)) root.appendChild(h('button.kept-mail', { class: chosen ? 'chosen' : '', onclick: () => kept(options) }, 'Mail kept here'));
+            continue;
+        }
+        const place = (f) => (f.role && ORDER.includes(f.role) ? ORDER.indexOf(f.role) : ORDER.length);
+        const folders = account.folders.slice().sort((a, b) => place(a) - place(b) || a.path.localeCompare(b.path));
+        for (const f of folders) {
+            const chosen = here && here.account === account && here.path === f.path;
+            root.appendChild(h('button', { class: chosen ? 'chosen' : '', title: f.path, onclick: () => choose(account, f.path) }, NAMES[f.role] || f.name));
+        }
+        root.appendChild(h('button.rules.soft', { onclick: () => rules(account) }, 'Rules'));
+    }
+}
+
+function people(thread, me) {
+    const names = [];
+    for (const m of thread.messages) {
+        const own = m.from && m.from.address.toLowerCase() === me.address.toLowerCase();
+        const name = own ? 'me' : nameOf(m.from);
+        if (!names.includes(name)) names.push(name);
+    }
+    // Of mail only sent, whom it went to says more.
+    if (names.length === 1 && names[0] === 'me' && thread.messages[0].to.length) return 'To ' + thread.messages[0].to.map(nameOf).join(', ');
+    return names.join(', ');
+}
+
+/** Says `threads`, or the words given in place of them; `older`, when there are more, is called to have them. */
+export function showThreads(root, threads, { me, path, chosen, choose, older }) {
+    const top = root.scrollTop;
+    clear(root);
+    if (typeof threads === 'string') {
+        root.appendChild(h('p.soft', null, threads));
+        return;
+    }
+    for (const thread of threads) {
+        const fresh = thread.messages.some((m) => (!path || m.folder === path) && !isSeen(m));
+        const count = thread.messages.length;
+        root.appendChild(h('button.talk', {
+            class: [fresh && 'new', thread.key === chosen && 'chosen'].filter(Boolean).join(' '), dataset: { key: thread.key }, onclick: () => choose(thread),
+        },
+        h('div.top', null, h('span.who', null, people(thread, me) + (count > 1 ? ` (${count})` : '')), h('time', null, when(thread.messages[count - 1].date))),
+        h('div.what', null, (thread.messages.some(isFlagged) ? '\u2605 ' : '') + (thread.messages[0].subject || 'No subject'))));
+    }
+    if (older) root.appendChild(h('button#older', { onclick: older }, 'Older mail'));
+    root.scrollTop = top;
+}

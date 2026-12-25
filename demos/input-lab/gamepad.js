@@ -122,9 +122,9 @@ function updateReadouts() {
 }
 
 // ── rumble ──────────────────────────────────────────────────────────────────
-// playEffect() resolves once the effect is handed to SDL, not after its
-// duration, so a ramp is sequenced by the app; a second ramp or a reset
-// cancels the first rather than interleaving with it.
+// A ramp's pulses overlap, each preempting the one before, so the app
+// sequences it; a second ramp or a reset cancels the first rather than
+// interleaving with it.
 
 let rampTimer = null;
 export const rumbleLog = [];

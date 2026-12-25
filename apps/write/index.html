@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Write</title>
+  <link rel="stylesheet" href="/lib/kit/float.css">
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <header id="bar">
+    <button id="file" title="Open, save, print, page"><span id="file-name">Untitled</span><span id="file-dot" title="Not saved" hidden></span></button>
+    <span class="line"></span>
+    <button id="style-name" title="The style of this line">Normal</button>
+    <span class="line"></span>
+    <button data-mark="strong" title="Bold (Ctrl+B)"><b>B</b></button>
+    <button data-mark="em" title="Italic (Ctrl+I)"><i>I</i></button>
+    <button data-mark="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+    <button id="more-text" title="More for text">A</button>
+    <span class="line"></span>
+    <button id="lists" title="Lists">List</button>
+    <button id="align" title="Alignment">Align</button>
+    <span class="line"></span>
+    <button id="insert" title="Put in a table, picture, note, formula...">Insert</button>
+    <span class="room"></span>
+    <button id="review" title="Comments and tracked changes">Review</button>
+  </header>
+  <div id="work">
+    <nav id="outline" aria-label="Outline" hidden></nav>
+    <main id="desk">
+      <div id="paper">
+        <div id="sheets" aria-hidden="true"></div>
+        <div id="text"></div>
+        <div id="margin"></div>
+      </div>
+    </main>
+    <aside id="styles" aria-label="Styles" hidden></aside>
+  </div>
+  <div id="find" role="search" hidden>
+    <input id="find-text" placeholder="Find" aria-label="Find"><span id="find-count"></span>
+    <button id="find-last" title="The one before (Shift+Enter)">&#8593;</button><button id="find-next" title="The next (Enter)">&#8595;</button>
+    <button id="find-case" title="Capitals matter">Aa</button><button id="find-word" title="Whole words">&#8203;W</button><button id="find-regex" title="A pattern">.*</button>
+    <div id="find-by"><input id="replace-text" placeholder="Replace with" aria-label="Replace with"><button id="replace-one">Replace</button><button id="replace-all">All</button></div>
+  </div>
+  <footer id="status"><span id="st-page"></span><span id="st-words"></span><span id="st-note" role="status"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

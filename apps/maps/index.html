@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Maps</title>
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <aside id="side">
+    <div class="open">
+      <button id="open" class="main" title="Open files (Ctrl+O)">Open…</button>
+      <button id="address" title="Open tiles or a file from the network">Address</button>
+    </div>
+    <form id="address-form" hidden>
+      <input id="url" placeholder="https://… with {z}/{x}/{y}, .pmtiles, .tif, .geojson" spellcheck="false">
+      <button type="submit">Fetch</button>
+    </form>
+    <div id="layers" aria-label="Layers"></div>
+  </aside>
+  <main id="stage">
+    <canvas id="map" tabindex="0" aria-label="Map"></canvas>
+    <canvas id="over"></canvas>
+    <div id="marks"></div>
+    <canvas id="land" hidden aria-label="The land in 3D"></canvas>
+    <nav id="tools">
+      <button data-tool="look" class="on" title="Click something to see what it is">Look</button>
+      <button data-tool="measure" title="Distances and areas (M)">Measure</button>
+      <button data-tool="route" title="Routes, and how far one comes (R)">Route</button>
+      <button data-tool="journey" title="Timetables, stops in the best order, walks (J)">Journey</button>
+      <i></i>
+      <button id="terrain" title="Fly over the land (T)">3D</button>
+      <button id="print" title="Print to PDF at a scale (Ctrl+P)">Print</button>
+    </nav>
+    <div id="find-box"><input id="find" placeholder="Find a place" spellcheck="false" title="Ctrl+F"><div id="found" hidden></div></div>
+    <section id="route" class="card" hidden></section>
+    <section id="journey" class="card" hidden></section>
+    <section id="fly" class="card" hidden></section>
+    <section id="card" class="card" hidden></section>
+    <div id="scale"><span></span><b></b></div>
+    <div id="where"></div>
+    <div id="note" hidden></div>
+  </main>
+  <aside id="printer" hidden></aside>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

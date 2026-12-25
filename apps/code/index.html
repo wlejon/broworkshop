@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Code</title>
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <div id="work">
+    <aside id="side">
+      <nav id="sides" role="tablist">
+        <button data-side="files" role="tab" title="Files (Ctrl+Shift+E)">Files</button>
+        <button data-side="search" role="tab" title="Search in files (Ctrl+Shift+F)">Search</button>
+        <button data-side="git" role="tab" title="What is changed, and the commits (Ctrl+Shift+G)">Git</button>
+        <button data-side="debug" role="tab" title="Debugger (Ctrl+Shift+D)">Debug</button>
+        <button data-side="references" role="tab" title="Where a name is used (Shift+F12)">Uses</button>
+        <button data-side="refactor" role="tab" title="Refactor (Ctrl+Shift+R)">Refactor</button>
+        <button data-side="scratch" role="tab" title="Run a piece and see its values (Alt+Enter)">Scratch</button>
+        <button data-side="outline" role="tab" title="Names in this file (Ctrl+Shift+O)">Outline</button>
+        <button data-side="problems" role="tab" title="Problems (Ctrl+Shift+M)">Problems</button>
+      </nav>
+      <section id="files" class="panel" role="tree" aria-label="Files" tabindex="0"></section>
+      <section id="search" class="panel"></section>
+      <section id="git" class="panel" aria-label="Git"></section>
+      <section id="debug" class="panel" aria-label="Debugger"></section>
+      <section id="references" class="panel" aria-label="Where a name is used"></section>
+      <section id="refactor" class="panel" aria-label="Refactor"></section>
+      <section id="scratch" class="panel" aria-label="Scratch"></section>
+      <section id="outline" class="panel"></section>
+      <section id="problems" class="panel"></section>
+    </aside>
+    <div id="side-grip" class="grip"></div>
+    <main id="center">
+      <div id="tabs" role="tablist"></div>
+      <div id="asks" aria-live="polite" hidden></div>
+      <div id="notice" hidden></div>
+      <div id="stage">
+        <div id="editor"></div>
+        <div id="compare" hidden></div>
+        <aside id="review" aria-label="Review" hidden></aside>
+        <div id="welcome">
+          <h1>Code</h1>
+          <button id="open-folder">Open a folder</button>
+          <button id="open-file">Open a file</button>
+          <div id="recent"></div>
+        </div>
+      </div>
+      <div id="term-grip" class="grip flat" hidden></div>
+      <div id="terminals" hidden></div>
+    </main>
+  </div>
+  <footer id="status">
+    <span id="st-branch" class="press" title="Git"></span><span id="st-problems" class="press" title="Problems"></span><span id="st-note"></span><span class="gap"></span>
+    <span id="st-server" class="press"></span><span id="st-pos" class="press" title="Go to line (Ctrl+G)"></span><span id="st-indent" class="press"></span><span id="st-eol" class="press" title="Line ends"></span><span id="st-lang" class="press" title="Language"></span>
+  </footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

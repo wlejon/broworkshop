@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Notebook</title>
+  <link rel="stylesheet" href="/lib/kit/float.css">
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <header id="bar">
+    <button id="file" title="Open, save, examples"><span id="file-name">Untitled</span><span id="file-dot" title="Not saved" hidden></span></button>
+    <span class="room"></span>
+    <button id="run-all" title="Everything once more, files read again (F5)">Run all</button>
+    <button id="make" title="A web page, a PDF, a Word document">Export</button>
+  </header>
+  <div id="held" role="alert" hidden><span>The code in this notebook has not run: it came from elsewhere, and code can read and change your files.</span><button id="allow" class="main">Run its code</button></div>
+  <main id="desk"><div id="page" class="notebook"></div></main>
+  <footer id="status"><span id="st-run"></span><span id="st-note" role="status"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

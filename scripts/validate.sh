@@ -226,7 +226,7 @@ args_for() {   # args_for <tags> -> words, one per line
 
 # --- discovery --------------------------------------------------------------
 APPS=()
-for d in launcher lib-tests games/* demos/* tools/* ai/* templates/*; do
+for d in launcher lib-tests apps/* games/* demos/* tools/* ai/* templates/*; do
     [ -f "$d/index.html" ] && APPS+=("$d")
 done
 

@@ -282,7 +282,7 @@ test('rumble', () => {
     check(p && typeof p.then === 'function', 'playEffect returned a promise');
     let result = null;
     p.then((r) => { result = r; });
-    advanceTime(32);
+    waitUntil(() => result);
     eq(result, 'complete', 'playEffect resolved');
     eq(rumbleLog.length, before + 1, 'the panel logged the effect');
     rumbleStop();

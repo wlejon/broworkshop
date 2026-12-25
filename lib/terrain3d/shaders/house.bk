@@ -1,0 +1,94 @@
+// Houses (buildings.js): walls with windows, some of them lit at night, and roofs.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import year;
+
+struct Params {
+    curve: vec2<f32>,
+    reach: f32,
+    snow: f32,
+    night: f32,     // 0 by day, 1 when lamps are lit
+    glow: f32,      // how bright a lit window is
+    nearest: f32,   // for those far off: nearer than this others stand in their place, 0 for near ones
+    pad: f32,
+}
+@binding(4, 0) var params: uniform<Params>;
+
+// color: x 0 a wall, 1 a pitched roof, 2 a flat one; y how high over its ground; z its own
+// number; w what it is: 0 a home, 1 a large house, 2 a hall or works, 3 a church.
+// uv: metres along the wall and up it.
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // It sinks into the ground where houses end.
+    var up = year::there(v_in.cam_dist, params.reach, v_in.color.z);
+    if (params.nearest > 0.0) { up = up * (1.0 - year::there(v_in.cam_dist, params.nearest, v_in.color.z)); }
+    // (A little deeper than its foot, so that nothing of a roof is left on the ground.)
+    v.pos.y = v_in.pos.y - (v_in.color.y + 1.0) * (1.0 - up);
+    v.v0 = v_in.color;
+    return v;
+}
+
+// How much of a pixel `w` wide at x lies within a band of half width `half` about 0.
+fn band(x: f32, half: f32, w: f32) -> f32 {
+    return clamp((half - abs(x)) / max(w, 0.001) + 0.5, 0.0, 1.0);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let own = v.v0.z;
+    let kind = floor(v.v0.w + 0.5);
+    let p = year::place(v.world_pos);
+    let high = year::metres(p, params.curve);
+    let one = max(length(dpdx(v.world_pos)), length(dpdy(v.world_pos)));
+    let other = fract(own * 17.31);
+    let third = fract(own * 53.7);
+    out.metallic = 0.0;
+    out.alpha = 1.0;
+    if (v.v0.x > 0.5) {
+        let flat_one = step(1.5, v.v0.x);
+        let tiles = mix(mix(vec3<f32>(0.24, 0.075, 0.04), vec3<f32>(0.16, 0.06, 0.04), other), mix(vec3<f32>(0.07, 0.072, 0.08), vec3<f32>(0.1, 0.085, 0.07), other), step(0.58, third));
+        let felt = mix(vec3<f32>(0.13, 0.128, 0.122), vec3<f32>(0.25, 0.24, 0.225), other);
+        // Rows of tiles, where they are wide enough to be seen.
+        let course = abs(fract(v.uv.y * 2.6) - 0.5) * 2.0;
+        let rows = mix(1.0, 0.75 + 0.35 * course, (1.0 - smoothstep(0.1, 0.3, one)) * (1.0 - flat_one));
+        var color = mix(tiles, felt, flat_one) * rows * (0.8 + 0.4 * year::grain(p.xz, 1.3, one));
+        color = mix(color, year::SNOW, year::snow(high, params.snow, 0.35 + 0.65 * s.normal.y, 0.35 + 0.3 * own));
+        out.base_color = color;
+        out.roughness = 0.85;
+        out.specular = 0.5;
+        return out;
+    }
+    let plaster = mix(vec3<f32>(0.62, 0.56, 0.46), vec3<f32>(0.5, 0.47, 0.44), other);
+    let brick = mix(vec3<f32>(0.26, 0.115, 0.075), vec3<f32>(0.36, 0.2, 0.13), other);
+    let paint = mix(vec3<f32>(0.42, 0.13, 0.08), vec3<f32>(0.55, 0.42, 0.2), step(0.5, other));
+    var wall = mix(mix(plaster, brick, step(0.52, third)), paint, step(0.84, third));
+    wall = mix(wall, mix(vec3<f32>(0.42, 0.42, 0.42), vec3<f32>(0.3, 0.34, 0.38), other), step(1.5, kind) * step(kind, 2.5));
+    wall = mix(wall, vec3<f32>(0.36, 0.34, 0.3), step(2.5, kind));
+    wall *= 0.86 + 0.2 * year::grain(vec2<f32>(v.uv.x + own * 90.0, v.uv.y), 1.7, one);
+    // Windows by storeys, a room apart; a church's are tall and far apart.
+    let church = step(2.5, kind);
+    let hall = step(1.5, kind) * (1.0 - church);
+    let apart = mix(mix(2.7, 2.3, step(0.5, kind)), 5.0, max(church, hall));
+    let storey = mix(mix(2.9, 5.5, church), 4.2, hall);
+    let cell = vec2<f32>(floor(v.uv.x / apart), floor(v.uv.y / storey));
+    let q = vec2<f32>(v.uv.x - (cell.x + 0.5) * apart, v.uv.y - (cell.y + 0.52) * storey);
+    let half = mix(mix(vec2<f32>(0.55, 0.68), vec2<f32>(0.6, 1.9), church), vec2<f32>(1.7, 0.6), hall);
+    let below = step(0.4, v.v0.y);
+    let glass = band(q.x, half.x, one) * band(q.y, half.y, one) * below;
+    let frame = max(0.0, band(q.x, half.x + 0.12, one) * band(q.y, half.y + 0.12, one) * below - glass) * (1.0 - smoothstep(0.05, 0.2, one));
+    let bars = max(1.0 - band(q.x, 0.04, one), 0.0);
+    let room = year::hash(cell + vec2<f32>(own * 311.0, own * 97.0));
+    var color = mix(wall, vec3<f32>(0.6, 0.58, 0.54), frame * (1.0 - hall));
+    color = mix(color, vec3<f32>(0.02, 0.024, 0.03), glass);
+    out.base_color = color;
+    out.roughness = mix(0.88, 0.12, glass);
+    out.specular = mix(0.4, 1.0, glass);
+    // In the evening about half of them are lit, each in its own warm white.
+    let lit = step(room, 0.48) * params.night * (1.0 - 0.8 * max(hall, church));
+    out.emissive = mix(vec3<f32>(1.0, 0.62, 0.3), vec3<f32>(1.0, 0.8, 0.55), fract(room * 13.0)) * glass * mix(0.6, 1.0, bars) * lit * params.glow * (0.5 + fract(room * 29.0));
+    out.sky_visibility = mix(0.6, 1.0, smoothstep(0.0, 4.0, v.v0.y));
+    return out;
+}

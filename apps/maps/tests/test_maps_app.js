@@ -1,0 +1,299 @@
+// The app: its made-up country, files of several kinds, looks, measuring, routes, 3D and print.
+import { check, done, eq, frames, near, shot, test, text, waitFor } from '/lib/kit/test.js';
+import { SHEET } from '/app/country/country.js';
+import { app, started } from '/app/main.js';
+
+const fs = require('fs'), path = require('path');
+const root = path.join(require('os').tmpdir(), 'bro-maps-test-' + Date.now());
+fs.mkdirSync(root, { recursive: true });
+const settle = (promise, what) => {
+    let state = 0, error = null, value;
+    promise.then((v) => { value = v; state = 1; }, (e) => { error = e; state = 2; });
+    waitFor(() => state, what, 120000);
+    if (error) throw error;
+    return value;
+};
+const item = (key) => app.items.find((i) => i.key === key);
+const point = (place) => { const p = app.view.project(place); return [place, p]; };
+const saved = app.prefs.snapshot();
+
+settle(started, 'the country');
+frames(3);
+
+try {
+    test('a country to look at', () => {
+        for (const k of ['heights', 'forest', 'rivers', 'coast', 'roads', 'rail', 'shires', 'places']) check(item(k), k);
+        const towns = item('places').layer;
+        check(towns.length > 60, `${towns.length} places`);
+        eq(new Set(towns.column('name')).size, towns.length, 'names are told apart');
+        check(item('shires').layer.length >= 6, 'shires');
+        const heights = item('heights').raster, s = heights.range(0);
+        check(s.max > 1500 && s.min < -20, `from ${s.min} to ${s.max} m`);
+        for (let i = 0; i < towns.length; i++) check(heights.at(towns.labelPoint(i)) > -2, `${towns.get(i, 'name')} is on land`);
+        check(app.view.labels.length > 10, `${app.view.labels.length} names are seen`);
+        shot('country');
+    });
+
+    test('its rivers run down', () => {
+        const heights = item('heights').raster, { xy, parts } = item('rivers').layer.arrays();
+        let down = 0, all = 0;
+        for (let p = 0; p + 1 < parts.length; p++) {
+            const a = heights.at([xy[parts[p] * 2], xy[parts[p] * 2 + 1]]), e = parts[p + 1] - 1, b = heights.at([xy[e * 2], xy[e * 2 + 1]]);
+            all++;
+            if (a > b - 6) down++;
+        }
+        check(down / all > 0.95, `${down} of ${all} pieces run down`);
+    });
+
+    test('its cities are joined by road', () => {
+        app.use('route');
+        const net = settle(app.route.network(), 'the network'), towns = item('places').layer, cities = towns.indices({ rank: 1 }).map((i) => towns.labelPoint(i));
+        check(cities.length >= 4, 'cities');
+        const from = net.matrix([cities[0]], cities, { reach: 5000 });
+        check(Array.from(from.seconds).filter((t) => t < 6 * 3600).length >= cities.length - 1, `seconds: ${Array.from(from.seconds)}`);
+    });
+
+    test('a route, and how far one comes', () => {
+        const towns = item('places').layer, [a, b] = towns.indices({ rank: 1 }).map((i) => towns.labelPoint(i));
+        settle(app.route.click(a), 'the start');
+        settle(app.route.click(b), 'the way');
+        check(app.route.way && app.route.way.metres >= bro.geo.distance(a, b) * 0.95, 'a way');
+        check(document.querySelectorAll('#route .step').length > 1, 'steps');
+        eq(document.querySelectorAll('.mark').length, 2);
+        app.route.times = 60;
+        settle(app.route.solve(), 'the areas');
+        eq(app.route.reached.length, 4);
+        frames(3);
+        shot('route');
+        app.use('look');
+        eq(document.querySelectorAll('.mark').length, 0, 'the marks are gone');
+        check(document.getElementById('route').hidden, 'so is the card');
+    });
+
+    test('the timetable of the country', () => {
+        app.use('journey');
+        const tt = settle(app.journey.timetable(), 'the timetable'), towns = item('places').layer, served = new Set(tt.stops.filter((_, i) => tt.calls[i].length).map((s) => s.id.split('-')[0]));
+        const kinds = new Set(tt.patterns.map((p) => tt.routes[p.route].kind));
+        check(kinds.has('train') && kinds.has('bus') && kinds.has('tram'), [...kinds].join());
+        check(served.size > towns.length * 0.85, `${served.size} of ${towns.length} places are served`);
+        eq(tt.assumed, [], 'nothing had to be filled in');
+        check(tt.tripsOn(`${new Date().getFullYear()}-06-15`) > 100, 'trips');
+    });
+
+    test('by timetable, and how far that goes', () => {
+        const towns = item('places').layer, [a, b] = towns.indices({ rank: 1 }).map((i) => towns.labelPoint(i)), { journey } = app;
+        settle(journey.click(a), 'the start');
+        settle(journey.click(b), 'journeys');
+        check(journey.answer && journey.answer.journeys.length, journey.trouble || 'journeys');
+        for (const j of journey.answer.journeys) check(j.arrive > j.depart && j.legs.some((l) => l.kind === 'ride'), 'a ride');
+        check(document.querySelectorAll('#journey .choice').length === journey.answer.journeys.length && document.querySelectorAll('#journey .leg').length, 'they are listed');
+        journey.minutes = 60;
+        settle(journey.solve(), 'the areas');
+        eq(journey.answer.reached.layer.length, 4);
+        frames(3);
+        shot('timetable');
+        document.querySelector('#journey .why').click();
+        check(document.querySelectorAll('#journey .assumed li').length > 3, 'what it assumes');
+        document.querySelector('#journey .why').click();
+        journey.minutes = 0;
+    });
+
+    test('stops in the best order, and vans', () => {
+        const towns = item('places').layer, at = towns.indices((p) => p.rank < 3).slice(0, 8).map((i) => towns.labelPoint(i)), { journey } = app;
+        settle(journey.turnTo('stops'), 'the stops');
+        for (const p of at) settle(journey.click(p), 'an order');
+        const { best } = journey.answer;
+        check(best.exact, 'counted');
+        eq(best.order.length + best.left.length, 8);
+        eq(document.querySelectorAll('#journey .stop').length, 8);
+        near(journey.answer.way.seconds / best.travel, 1, 0.01, 'the way drawn is the one reckoned');
+        frames(3);
+        shot('stops');
+        journey.vans = 2;
+        journey.most = 4;
+        settle(journey.solve(), 'two vans');
+        eq(journey.answer.plan.faults, []);
+        check(journey.answer.plan.rounds.every((r) => r.load <= 4), 'loads');
+        journey.vans = 1;
+    });
+
+    test('a walk with its heights', () => {
+        const towns = item('places').layer, all = Array.from({ length: towns.length }, (_, i) => towns.labelPoint(i)), { journey } = app, from = all[0];
+        const [to] = all.slice(1).sort((p, q) => bro.geo.distance(from, p) - bro.geo.distance(from, q));
+        settle(journey.turnTo('walk'), 'the walk');
+        settle(journey.click(from), 'the start');
+        settle(journey.click(to), 'the way');
+        check(journey.answer && journey.answer.profile, journey.trouble || 'a profile');
+        const p = journey.answer.profile;
+        check(p.seconds > p.metres / 2 && p.seconds < p.metres * 3, `${p.metres} m in ${p.seconds} s`);
+        app.view.fitBounds(journey.answer.way.layer.bounds, { padding: 60 });
+        frames(3);
+        shot('walk');
+        app.use('look');
+        eq(document.querySelectorAll('.mark').length, 0, 'the marks are gone');
+    });
+
+    test('measuring', () => {
+        app.use('measure');
+        const [w, s, e, n] = SHEET, x = (w + e) / 2, y = (s + n) / 2;
+        for (const p of [[x, y], [x + 0.3, y], [x + 0.3, y + 0.2]]) app.measure.click(...point(p));
+        app.measure.end();
+        near(app.measure.length, bro.geo.distance([x, y], [x + 0.3, y]) + bro.geo.distance([x + 0.3, y], [x + 0.3, y + 0.2]), 1, 'length');
+        const across = bro.geo.distance([x, y], [x + 0.3, y]), up = bro.geo.distance([x, y], [x, y + 0.2]);
+        near(app.measure.area / (across * up / 2), 1, 0.02, 'area');
+        app.use('look');
+        eq(app.measure.points.length, 0);
+    });
+
+    test('what is there, and finding it', () => {
+        const towns = item('places').layer, i = towns.indices({ rank: 1 })[0], name = towns.get(i, 'name');
+        app.view.setView({ center: towns.labelPoint(i), zoom: 11 });
+        frames(2);
+        app.look.click(...point(towns.labelPoint(i)));
+        eq(text('#card header b'), name);
+        const [f] = app.search(name.toLowerCase());
+        eq([f.item.key, f.name], ['places', name]);
+        frames(2);
+        shot('town');
+        app.look.escape();
+        check(document.getElementById('card').hidden, 'the card is gone');
+    });
+
+    test('a layer changed beside it', () => {
+        const forest = item('forest');
+        app.list.open = forest;
+        app.list.render();
+        const box = document.querySelector(`.layer[data-id="${forest.id}"]`), color = box.querySelector('input[type=color]');
+        color.value = '#ff0000';
+        color.dispatchEvent(new Event('input'));
+        eq(forest.entry.rules[0].fill, '#ff0000');
+        app.restyle(item('places'), { by: 'people' });
+        check(item('places').classes.key.length >= 3, 'classes');
+        app.restyle(item('places'), { by: '' });
+        app.restyle(forest, { color: null });
+        app.list.open = null;
+        app.list.render();
+    });
+
+    test('houses along the streets', () => {
+        const towns = item('places').layer, at = towns.labelPoint(towns.indices({ rank: 1 })[0]), r = 0.004;
+        const some = app.houses([at[0] - r, at[1] - r, at[0] + r, at[1] + r]);
+        check(some && some.length > 60, `${some && some.length} houses`);
+        const kinds = new Set(some.column('building'));
+        check(kinds.has('church') && kinds.has('public') && kinds.has('apartments'), [...kinds].join());
+        // Any box gives the same ones.
+        const half = app.houses([at[0], at[1], at[0] + r, at[1] + r]), all = new Set(Array.from({ length: some.length }, (_, i) => String(some.labelPoint(i).map((v) => v.toFixed(7)))));
+        for (let i = 0; i < half.length; i++) {
+            const p = half.labelPoint(i);
+            if (p[0] > at[0] && p[1] > at[1] && p[0] < at[0] + r && p[1] < at[1] + r) check(all.has(String(p.map((v) => v.toFixed(7)))), `one at ${p}`);
+        }
+        app.view.setView({ center: at, zoom: 15.4 });
+        frames(3);
+        check((app.extra.get('houses') || []).length === 1, 'they are on the map');
+        shot('houses');
+    });
+
+    test('over the land in 3D', () => {
+        const ready = () => waitFor(() => !app.fly.land.pending, 'the land', 180000);
+        const towns = item('places').layer, at = towns.labelPoint(towns.indices({ rank: 1 })[0]), { fly } = app;
+        app.view.fitBounds(SHEET, { padding: 0 });
+        frames(2);
+        fly.day = '2026-06-21';
+        fly.toggle();
+        check(fly.on && fly.land, `it is there: ${text('#note')}`);
+        ready();
+        frames(20);
+        check(fly.land.labels.shown.length > 3, `names: ${fly.land.labels.shown.join()}`);
+        shot('fly-country');
+        fly.toggle();
+        check(!fly.on && document.getElementById('land').hidden, 'and away');
+
+        app.view.setView({ center: at, zoom: 15.5 });
+        frames(2);
+        fly.toggle();
+        ready();
+        frames(20);
+        check([...fly.land.buildings.plots].length > 3, 'houses');
+        shot('fly-town');
+        fly.click(0, -0.3);
+        check(fly.spot && bro.geo.distance(fly.spot.place, at) < 20000, 'a place under the pointer');
+        settle(fly.look(), 'what is seen');
+        check(fly.land.seen.share > 0 && fly.land.seen.share < 1, `${fly.land.seen.share} is seen`);
+        frames(3);
+        shot('fly-seen');
+        fly.land.hideSeen();
+        fly.setWhen('2026-10-20', 21);
+        frames(20);
+        shot('fly-evening');
+        fly.setWhen('2026-06-21', 10.5);
+
+        const before = fly.camera.position.slice();
+        fly.play();
+        check(fly.flight && document.getElementById('fly-play').textContent === 'Stop', 'a flight');
+        frames(30);
+        check(Math.hypot(...fly.camera.position.map((v, k) => v - before[k])) > 1, 'it moves');
+        fly.stopFlight();
+        const file = path.join(root, 'land.pdf');
+        app.prefs.set({ paper: 'A5' });
+        fly.picture(file);
+        eq(fs.readFileSync(file).subarray(0, 5).toString(), '%PDF-');
+        fly.repaint('map');
+        ready();
+        frames(3);
+        shot('fly-map');
+        fly.repaint('painted');
+        fly.toggle();
+    });
+
+    test('printed at a scale', () => {
+        settle(app.printer.toggle(), 'the sheet');
+        app.printer.scale = 1000000;
+        settle(app.printer.preview(), 'the sheet again');
+        near(app.printer.map.metresPerPixel, 1000000 * 0.0254 / 96, 1, 'metres to a pixel');
+        check(document.querySelector('#printer canvas'), 'it is seen');
+        frames(2);
+        shot('print');
+        const file = path.join(root, 'sheet.pdf');
+        app.printer.lay().save(file);
+        eq(fs.readFileSync(file).subarray(0, 5).toString(), '%PDF-');
+        app.printer.close();
+    });
+
+    test('files of one\'s own take its place', () => {
+        const roads = item('roads').layer, towns = item('places').layer, heights = item('heights').raster;
+        bro.geo.save(roads, path.join(root, 'roads.fgb'));
+        bro.geo.save(towns, path.join(root, 'towns.geojson'));
+        bro.geo.saveRaster(heights, path.join(root, 'heights.tif'));
+        const opened = settle(app.openFiles(['roads.fgb', 'towns.geojson', 'heights.tif'].map((n) => path.join(root, n))), 'the files');
+        eq(opened.map((i) => i.as), ['road', 'city', 'raster']);
+        check(app.items.some((i) => i.made), 'the country stays under what lies on it');
+        fs.writeFileSync(path.join(root, 'mixed.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [
+            { type: 'Feature', properties: { name: 'a' }, geometry: { type: 'Point', coordinates: [10, 50] } },
+            { type: 'Feature', properties: { name: 'b' }, geometry: { type: 'Polygon', coordinates: [[[10, 50], [11, 50], [11, 51], [10, 50]]] } },
+        ] }));
+        eq(settle(app.openFiles([path.join(root, 'mixed.geojson')]), 'a mixed file').map((i) => i.as), ['area', 'place'], 'each kind of shape is a layer');
+        check(!app.items.some((i) => i.made), 'the country is gone');
+        fs.writeFileSync(path.join(root, 'sites.csv'), 'name,lat,lon\nx,50.2,10.1\ny,50.3,10.2\n');
+        eq(settle(app.openFiles([path.join(root, 'sites.csv')]), 'a table')[0].layer.length, 2);
+        fs.writeFileSync(path.join(root, 'gtfs.zip'), bro.zip.pack({
+            'agency.txt': 'agency_name,agency_timezone\nTown Bus,Europe/Paris\n', 'stops.txt': 'stop_id,stop_name,stop_lat,stop_lon\na,A,50.2,10.1\nb,B,50.3,10.2\n',
+            'routes.txt': 'route_id,route_short_name,route_type\n1,1,3\n', 'trips.txt': 'route_id,service_id,trip_id\n1,d,t\n',
+            'calendar.txt': 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nd,1,1,1,1,1,1,1,20200101,20991231\n',
+            'stop_times.txt': 'trip_id,arrival_time,departure_time,stop_id,stop_sequence\nt,8:30:00,8:30:00,a,1\nt,8:50:00,8:50:00,b,2\n',
+        }));
+        const [stops] = settle(app.openFiles([path.join(root, 'gtfs.zip')]), 'a timetable');
+        eq([stops.name, stops.layer.length, stops.timetable.tripsOn('2026-03-01')], ['Town Bus, stops', 2, 1]);
+        app.use('journey');
+        settle(app.journey.turnTo('transit'), 'the timetable');
+        settle(app.journey.click([10.1, 50.2]), 'the start');
+        settle(app.journey.click([10.2, 50.3]), 'the journey');
+        eq(app.journey.answer.journeys.map((j) => [j.depart, j.arrive]), [[30600, 31800]]);
+        app.use('look');
+        eq(settle(app.openFiles([path.join(root, 'nothing.geojson')]), 'no file'), []);
+        check(document.getElementById('note').className === 'bad', 'says what is wrong');
+    });
+} finally {
+    app.prefs.restore(saved);
+    fs.rmSync(root, { recursive: true, force: true });
+}
+done('apps/maps');

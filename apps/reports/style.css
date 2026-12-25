@@ -1,0 +1,10 @@
+/* apps/reports: the report on its sheet, its claims and what the review says of them. */
+.stage { min-width: 0; }
+.sheet { flex: 1; min-height: 0; overflow: auto; padding: 24px; background: var(--k-surface); }
+.sheet .report { margin: 0 auto; padding: 48px 56px; }
+
+.side { flex: none; width: 420px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--k-border); }
+.head { flex: none; padding: 10px 14px 6px; font: 600 11px var(--k-font-ui); color: var(--k-muted); }
+#claims { flex: none; height: 230px; margin: 0 14px 8px; padding: 8px; resize: none; font: 13px/1.5 var(--k-font-ui); }
+.said { flex: 1; min-height: 0; margin: 0; padding: 0 14px 14px; overflow-y: auto; white-space: pre-wrap; font: 12px/1.5 var(--k-font-ui); color: var(--k-text); }
+.said.bad { color: var(--k-err); }

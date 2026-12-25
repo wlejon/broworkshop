@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reports</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Reports</h1>
+    <span class="k-sub">lib/report; the data here is made up</span>
+  </header>
+  <div class="k-body">
+    <main class="k-main stage">
+      <div class="k-toolbar">
+        <label class="k-field">report <select id="which"></select></label>
+        <div class="k-spacer"></div>
+        <button id="pdf">PDF</button>
+        <button id="pptx">Slides</button>
+        <button id="html">HTML</button>
+      </div>
+      <div class="sheet" id="sheet"></div>
+    </main>
+    <aside class="side">
+      <label class="head" for="claims">Claims, one to a line</label>
+      <textarea id="claims" spellcheck="false"></textarea>
+      <div class="head">Review</div>
+      <pre class="said" id="review"></pre>
+    </aside>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting</span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

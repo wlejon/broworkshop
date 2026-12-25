@@ -1,0 +1,13 @@
+{
+  "title": "Codemap",
+  "id": "codemap",
+  "name": "Codemap",
+  "description": "A folder of code as pictures one walks into: modules, classes, calls, targets, tables, states, and what a change would touch",
+  "width": 1440,
+  "height": 900,
+  "minWidth": 820,
+  "minHeight": 520,
+  "lib": "../../lib",
+  "watch": false,
+  "permissions": ["files", "spawn"]
+}

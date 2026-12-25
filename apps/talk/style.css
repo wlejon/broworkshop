@@ -1,0 +1,173 @@
+:root {
+    color-scheme: light dark;
+    --back: #f5f3ef;
+    --card: #ffffff;
+    --line: #dedad2;
+    --text: #26241f;
+    --soft: #69655c;
+    --button: #ebe7df;
+    --button-over: #e0dbd1;
+    --main: #2f6d62;
+    --main-over: #285e54;
+    --on-main: #ffffff;
+    --live: #b3261e;
+    --live-back: #fbe9e6;
+    --voice: #3d9a86;
+    --warn: #8a5a00;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --back: #1c1d1f;
+        --card: #27292c;
+        --line: #3a3d41;
+        --text: #ecebe7;
+        --soft: #a8a69f;
+        --button: #34373b;
+        --button-over: #3f4347;
+        --main: #4f9c8d;
+        --main-over: #5dab9c;
+        --on-main: #0f1a18;
+        --live: #ff8a7d;
+        --live-back: #42302e;
+        --voice: #63c2ae;
+        --warn: #e6b968;
+    }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+    display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+    background: var(--back); color: var(--text);
+    font-family: system-ui, "Segoe UI", sans-serif; font-size: 15px; line-height: 1.4;
+}
+h1, h2, p { margin: 0; }
+h1 { font-size: 30px; font-weight: 600; }
+h2 { font-size: 17px; font-weight: 600; }
+.soft { color: var(--soft); font-size: 13px; }
+
+button {
+    font: inherit; color: var(--text); background: var(--button);
+    border: 1px solid transparent; border-radius: 9px; padding: 8px 14px; cursor: pointer;
+}
+button:hover { background: var(--button-over); }
+button:focus { outline: 2px solid var(--voice); outline-offset: 1px; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.main { background: var(--main); color: var(--on-main); }
+button.main:hover { background: var(--main-over); }
+button.on { background: var(--live-back); color: var(--live); border-color: var(--live); }
+button.plain { background: none; padding: 2px 6px; color: var(--main); }
+input[type=text], select {
+    font: inherit; color: var(--text); background: var(--card);
+    border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; min-width: 0;
+}
+input[type=text]:focus, select:focus { outline: none; border-color: var(--voice); }
+
+/* ---- before joining ---- */
+#hello {
+    flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 360px; margin: 0 auto; padding: 24px;
+    display: flex; flex-direction: column; justify-content: center; gap: 18px;
+}
+#there { min-height: 21px; }
+#come { display: flex; flex-direction: column; gap: 8px; }
+#come label { font-size: 13px; color: var(--soft); }
+#join { margin-top: 6px; padding: 12px; font-size: 17px; }
+
+/* ---- the people and what is written ---- */
+#home { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#people { flex: 1 1 auto; min-height: 110px; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+#nobody { margin: auto; padding: 20px; text-align: center; color: var(--soft); }
+
+.person {
+    flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 13px; padding: 10px 12px;
+}
+.person.chosen { border-color: var(--voice); }
+.person.over { border-color: var(--voice); background: var(--button); }
+.person.away { opacity: 0.6; }
+.person .row { display: flex; align-items: center; gap: 12px; }
+.person .who { flex: 1; min-width: 0; }
+.person .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person .what { font-size: 13px; color: var(--soft); }
+.person .what.voice { color: var(--voice); }
+.person .talk { flex: none; min-width: 76px; }
+.face { position: relative; flex: none; width: 42px; height: 42px; }
+.face i {
+    position: absolute; left: 0; top: 0; width: 42px; height: 42px; border-radius: 50%;
+    background: var(--voice); opacity: 0; transform: scale(1);
+}
+.face b {
+    position: absolute; left: 2px; top: 2px; width: 38px; height: 38px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--button); color: var(--text); font-size: 17px; font-weight: 600;
+}
+.person .volume { display: flex; align-items: center; gap: 10px; margin: 8px 0 0 54px; font-size: 13px; color: var(--soft); }
+.person .volume input { flex: 1; min-width: 60px; accent-color: var(--voice); }
+.person video { display: block; width: 100%; max-height: 300px; margin-top: 10px; border-radius: 9px; background: #000; object-fit: contain; }
+
+#chat { flex: 1 1 auto; min-height: 130px; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+#log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.item { flex: none; max-width: 86%; align-self: flex-start; }
+.item.mine { align-self: flex-end; }
+.item .head { font-size: 12px; color: var(--soft); margin: 0 4px 2px; }
+.item.mine .head { text-align: right; }
+.item .body {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 7px 11px;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.item.mine .body { background: var(--button); }
+.item .file { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; white-space: normal; }
+.item .file span { flex: 1 1 140px; min-width: 0; }
+.item .file small { display: block; color: var(--soft); }
+.item .file button { padding: 5px 11px; }
+.item .bar { height: 5px; margin-top: 7px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.item .bar i { display: block; height: 100%; width: 0; background: var(--voice); }
+#write { flex: none; display: flex; gap: 8px; padding: 0 12px 12px; }
+#words { flex: 1; }
+
+@media (min-width: 760px) {
+    #home { flex-direction: row; }
+    #people { flex: 1 1 50%; }
+    #chat { flex: 1 1 50%; border-top: none; border-left: 1px solid var(--line); }
+}
+
+/* ---- this machine: the microphone is never in doubt ---- */
+footer { flex: none; background: var(--card); border-top: 1px solid var(--line); padding: 10px 12px; }
+#sign { display: flex; align-items: center; gap: 10px; min-height: 42px; border-radius: 10px; padding: 6px 12px; background: var(--back); }
+#sign > i { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--soft); }
+#sign > div:first-of-type { flex: 1; min-width: 0; }
+#sign b { font-weight: 600; margin-right: 8px; }
+#sign span { font-size: 13px; color: var(--soft); }
+#sign.live { background: var(--live-back); }
+#sign.live > i { background: var(--live); border-color: var(--live); }
+#sign.live b { color: var(--live); }
+#sign.muted > i { border-color: var(--live); }
+.meter { flex: none; width: 74px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.meter i { display: block; width: 100%; height: 100%; background: var(--voice); transform: scaleX(0); transform-origin: left center; }
+#tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#tools button { flex: 1 1 auto; padding: 7px 10px; }
+#notice { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--warn); font-size: 14px; }
+#notice span { flex: 1; }
+#notice button { padding: 4px 10px; }
+canvas.mine { display: block; width: 116px; height: auto; margin-top: 8px; border-radius: 8px; background: #000; }
+
+/* ---- settings ---- */
+#setup { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#setup header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+#setup-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 20px; }
+.group { display: flex; flex-direction: column; gap: 8px; }
+.group h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--soft); }
+.pick {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    background: var(--card); border: 1px solid var(--line); padding: 10px 12px;
+}
+.pick > i { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--soft); }
+.pick.chosen { border-color: var(--voice); }
+.pick.chosen > i { border-color: var(--voice); background: var(--voice); }
+.pick > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pick small { display: block; color: var(--soft); }
+.warn { color: var(--warn); font-size: 14px; }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.line > span { flex: 1; min-width: 0; }
+.line small { display: block; color: var(--soft); }
+.line input[type=checkbox] { flex: none; width: 19px; height: 19px; accent-color: var(--voice); }

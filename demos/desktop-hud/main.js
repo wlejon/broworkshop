@@ -314,7 +314,7 @@ function playBeep(freq) {
     state.podPulseEnergy = 1.0;
     el.beepStatus.textContent = 'Chime ' + hz + ' Hz (#' + state.beepsPlayed + ')';
     try {
-        const AC = window.AudioContext || window.webkitAudioContext;
+        const AC = window.AudioContext;
         if (!AC) return false;
         if (!state.audioCtx) state.audioCtx = new AC();
         const ctx = state.audioCtx;

@@ -1,0 +1,12 @@
+{
+  "title": "CAD",
+  "id": "cad",
+  "name": "CAD",
+  "description": "Parts as short programs: drag a dimension and its number follows",
+  "width": 1280,
+  "height": 820,
+  "minWidth": 720,
+  "minHeight": 420,
+  "lib": "../../lib",
+  "permissions": ["files"]
+}

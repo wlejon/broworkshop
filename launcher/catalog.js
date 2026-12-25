@@ -7,6 +7,7 @@ const path = require('path');
 
 // Category = the dir's first segment, in launcher order.
 export const CATEGORIES = [
+    ['apps', 'Apps'],
     ['games', 'Games'],
     ['tools', 'Tools'],
     ['demos', 'Demos'],

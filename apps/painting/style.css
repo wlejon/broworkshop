@@ -1,0 +1,47 @@
+/* The page is judged by eye: what is round it is a plain middle grey. */
+:root {
+    --k-bg: #2b2b2b;
+    --k-surface: #333333;
+    --k-input: #272727;
+    --k-border: #3f3f3f;
+    --k-border-hi: #5a5a5a;
+    --k-btn: #3c3c3c;
+    --k-btn-hover: #4a4a4a;
+    --k-value: #e6e2da;
+    --k-text: #e6e2da;
+    --k-muted: #b5b0a6;
+    --k-dim: #928d84;
+    --k-font: var(--k-font-ui);
+    --k-side-w: 250px;
+}
+#easel { background: #6e6e6e; touch-action: none; }
+#easel > canvas { width: auto; height: auto; box-shadow: 0 3px 16px rgba(0, 0, 0, 0.45); }
+#page { cursor: crosshair; }
+
+.media { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+.media button { padding: 6px 2px; font-size: 11px; }
+
+.colour { display: flex; gap: 10px; }
+.colour .k-col { flex: 1; min-width: 0; }
+#swatch { width: 74px; height: 74px; border-radius: 6px; border: 1px solid var(--k-border-hi); flex: none; }
+#want { width: 100%; height: 26px; padding: 2px; }
+#recipe { font-size: 11px; line-height: 1.35; min-height: 45px; }
+
+.pigment { display: flex; align-items: center; gap: 7px; height: 25px; }
+.pigment i { width: 18px; height: 18px; border-radius: 9px; border: 1px solid var(--k-border-hi); flex: none; }
+.pigment span { width: 78px; font-size: 11px; color: var(--k-muted); }
+.pigment input { flex: 1; min-width: 0; width: auto; }
+
+#used { display: flex; flex-wrap: wrap; gap: 4px; }
+#used button { width: 24px; height: 24px; padding: 0; border-radius: 4px; }
+
+.replay { display: flex; align-items: center; gap: 12px; flex: none; padding: 8px 14px; border-top: 1px solid var(--k-border); }
+.replay input { flex: 1; width: auto; }
+#where { min-width: 90px; }
+
+.item { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 4px; cursor: pointer; }
+.item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item b { font-weight: normal; color: var(--k-dim); font-size: 11px; }
+.item:hover, .item.on { background: var(--k-btn); }
+.item button { padding: 1px 6px; font-size: 10px; }
+#passages { max-height: 420px; overflow-y: auto; }

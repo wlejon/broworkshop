@@ -1,0 +1,162 @@
+:root {
+    color-scheme: light dark;
+    --back: #f4f3f0;
+    --card: #ffffff;
+    --line: #dddad3;
+    --text: #25241f;
+    --soft: #66635a;
+    --button: #eae7e0;
+    --button-over: #dfdbd2;
+    --main: #2b5f93;
+    --main-over: #244f7b;
+    --on-main: #ffffff;
+    --chosen: #dfe9f3;
+    --warn: #8a4b00;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --back: #1b1c1f;
+        --card: #26282b;
+        --line: #393c41;
+        --text: #ebeae6;
+        --soft: #a7a59e;
+        --button: #33363a;
+        --button-over: #3e4247;
+        --main: #7db0e0;
+        --main-over: #94bfe8;
+        --on-main: #10202f;
+        --chosen: #2c3d4e;
+        --warn: #e8b56a;
+    }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+    display: flex; height: 100vh; overflow: hidden; background: var(--back); color: var(--text);
+    font-family: system-ui, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.45;
+}
+h2, h3, p { margin: 0; }
+h2 { font-size: 19px; font-weight: 600; }
+h3 { font-size: 14px; font-weight: 600; }
+.soft { color: var(--soft); font-size: 13px; }
+
+button {
+    font: inherit; color: var(--text); background: var(--button); border: 1px solid transparent; border-radius: 7px;
+    padding: 6px 12px; cursor: pointer;
+}
+button:hover { background: var(--button-over); }
+button:focus { outline: 2px solid var(--main); outline-offset: 1px; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.main { background: var(--main); color: var(--on-main); }
+button.main:hover { background: var(--main-over); }
+button.plain { background: none; padding: 2px 6px; color: var(--main); }
+input, select, textarea {
+    font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; min-width: 0;
+}
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--main); }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+
+/* ---- accounts and folders ---- */
+#side { flex: none; width: 190px; display: flex; flex-direction: column; gap: 10px; padding: 12px 10px; }
+#boxes { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+#boxes h3 { margin: 10px 8px 2px; color: var(--soft); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#boxes button { flex: none; text-align: left; background: none; padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#boxes button:hover { background: var(--button); }
+#boxes button.chosen { background: var(--chosen); font-weight: 600; }
+
+/* ---- the conversations of a folder ---- */
+#list { flex: none; width: 310px; display: flex; flex-direction: column; border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: var(--card); }
+#find { flex: none; padding: 10px; border-bottom: 1px solid var(--line); }
+#words { width: 100%; }
+#threads { flex: 1; min-height: 0; overflow-y: auto; }
+#older { display: block; margin: 10px auto; }
+#threads > p { padding: 20px; text-align: center; }
+.talk { display: block; width: 100%; text-align: left; background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 9px 12px; }
+.talk:hover { background: var(--back); }
+.talk.chosen { background: var(--chosen); }
+.talk .top { display: flex; gap: 8px; }
+.talk .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk time { flex: none; color: var(--soft); font-size: 12px; }
+.talk .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+.talk.new .who, .talk.new .what { font-weight: 600; color: var(--text); }
+
+/* ---- a conversation, and what is being written ---- */
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#notice { flex: none; display: flex; align-items: center; gap: 10px; margin: 10px 14px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--warn); }
+#notice span { flex: 1; }
+#thread { flex: 1 1 50%; min-height: 0; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+#thread > * { flex: none; }
+.letter { background: var(--card); border: 1px solid var(--line); border-radius: 9px; }
+.letter > header { display: flex; gap: 10px; padding: 9px 13px; cursor: pointer; }
+.letter > header b { font-weight: 600; }
+.letter > header time { color: var(--soft); font-size: 12px; }
+.letter .to { padding: 0 13px; }
+.letter .text { padding: 8px 13px 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.letter .quoted { color: var(--soft); border-left: 3px solid var(--line); margin: 0 13px 12px; padding-left: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.letter .files, .letter .invite { padding: 0 13px 12px; }
+.invite > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+
+#compose { flex: 1 1 50%; min-height: 260px; display: flex; flex-direction: column; gap: 7px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--card); }
+#compose label { flex: none; width: 58px; color: var(--soft); }
+#compose .field { display: flex; align-items: center; gap: 8px; }
+#compose .field input, #compose .field select { flex: 1; padding: 5px 9px; }
+#compose textarea { flex: 1; min-height: 80px; resize: none; }
+.wrong { color: var(--warn); }
+
+/* ---- the mail that waits, rules, and an attachment looked at ---- */
+#panel { flex: 1 1 50%; min-height: 0; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+#panel > * { flex: none; }
+.wait > header { cursor: default; }
+.wait .files { padding-top: 8px; }
+.rule { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; }
+.newrule { display: flex; flex-direction: column; gap: 8px; max-width: 460px; margin-top: 8px; }
+.newrule .field { display: flex; align-items: center; gap: 8px; }
+.newrule .field label { flex: none; width: 90px; color: var(--soft); }
+.newrule .field input { flex: 1; }
+.tick { display: flex; align-items: center; gap: 6px; }
+#preview { flex: 3 1 60%; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--line); background: var(--card); }
+#preview > .row { flex: none; }
+#preview .at { flex: 1; min-height: 0; overflow: auto; }
+#preview pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; user-select: text; }
+#preview img { max-width: 100%; }
+#preview table { border-collapse: collapse; font-size: 13px; }
+#preview td, #preview th { border: 1px solid var(--line); padding: 3px 7px; text-align: left; white-space: nowrap; user-select: text; }
+#preview th { color: var(--soft); font-weight: 400; }
+#preview td.number { text-align: right; }
+#preview .tabs { margin-bottom: 8px; }
+#preview .tabs button.chosen { background: var(--chosen); }
+.slide { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.slide p { white-space: pre-wrap; }
+#filling { padding-top: 6px; font-size: 12px; }
+
+#account { flex: 1; overflow-y: auto; padding: 24px; }
+#account form { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 380px; margin: 0 auto; }
+#account label { margin-top: 6px; color: var(--soft); font-size: 13px; }
+#account .row { margin-top: 14px; }
+
+/* ---- the calendar ---- */
+#week { flex: none; width: 250px; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--card); }
+#week > header { flex: none; display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+#days { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px; }
+#days h3 { margin: 10px 0 3px; color: var(--soft); font-size: 12px; }
+#days h3.today { color: var(--main); }
+.event { display: flex; gap: 8px; padding: 3px 0 3px 8px; border-left: 3px solid var(--main); margin-bottom: 4px; }
+.event time { flex: none; width: 44px; color: var(--soft); font-size: 12px; line-height: 20px; }
+.event div { min-width: 0; overflow-wrap: anywhere; }
+.event small { display: block; color: var(--soft); }
+#plan { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
+#plan input { padding: 5px 8px; }
+#plan .row { flex-wrap: nowrap; }
+#plan .row input { flex: 1; }
+
+@media (max-width: 1150px) {
+    #list { width: 250px; }
+    #side { width: 150px; }
+    #week { width: 210px; }
+}
+@media (max-width: 950px) {
+    #week { display: none; }
+}

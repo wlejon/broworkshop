@@ -1,0 +1,12 @@
+{
+  "title": "Score",
+  "id": "score",
+  "name": "Score",
+  "description": "Write music: quick entry, parts, playback, a mixer, printing",
+  "width": 1280,
+  "height": 860,
+  "minWidth": 720,
+  "minHeight": 420,
+  "lib": "../../lib",
+  "permissions": ["files", "midi"]
+}

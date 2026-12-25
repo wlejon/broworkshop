@@ -1,0 +1,12 @@
+{
+  "title": "Figures",
+  "id": "figures",
+  "name": "Figures",
+  "description": "A gallery of lib/figure: each figure beside the code that makes it, to be changed",
+  "singleInstance": true,
+  "width": 1480,
+  "height": 900,
+  "minWidth": 900,
+  "minHeight": 560,
+  "lib": "../../lib"
+}

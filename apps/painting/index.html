@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Painting</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <div class="k-toolbar">
+    <select id="gallery" title="Watch a painting being made"><option value="">Paintings</option></select>
+    <select id="surface" title="What a new page is"><option value="canvas">canvas</option><option value="paper">paper</option><option value="board">board</option></select>
+    <button id="new">New</button>
+    <button id="open">Open</button>
+    <button id="save">Save</button>
+    <button id="picture">Picture</button>
+    <span class="k-sep"></span>
+    <button id="undo" title="Ctrl+Z">Undo</button>
+    <button id="redo" title="Ctrl+Y">Redo</button>
+    <button id="dry" title="Let everything dry: what comes next does not stir it">Dry</button>
+    <span class="k-spacer"></span>
+    <div id="views" class="k-row"></div>
+  </div>
+  <div class="k-body">
+    <aside class="k-side">
+      <div class="k-panel"><div id="media" class="media"></div></div>
+      <div class="k-panel">
+        <label class="k-field"><span>brush</span><select id="brush"></select></label>
+        <label class="k-field"><span>size</span><input type="range" id="size" min="1" max="140" step="1"><span class="k-val" id="sizeVal"></span></label>
+        <label class="k-field"><span>load</span><input type="range" id="load" min="0.05" max="1.4" step="0.05" value="1"><span class="k-val" id="loadVal"></span></label>
+        <label class="k-field"><span>steady</span><input type="range" id="steady" min="0" max="1" step="0.05" value="0.35"><span class="k-val" id="steadyVal"></span></label>
+      </div>
+      <div class="k-panel">
+        <div class="colour"><div id="swatch"></div><div class="k-col"><input type="color" id="want" value="#8a5a34" title="Mix the nearest to a colour"><span id="recipe" class="dim"></span></div></div>
+        <div id="pigments"></div>
+        <div id="used"></div>
+      </div>
+    </aside>
+    <main class="k-main">
+      <div class="k-viewport" id="easel"><canvas id="page"></canvas><canvas id="seen" hidden></canvas></div>
+      <div class="replay">
+        <button id="play">Watch</button>
+        <input type="range" id="time" min="0" max="0" value="0" step="1">
+        <span id="where" class="k-val"></span>
+      </div>
+    </main>
+    <aside class="k-side right">
+      <div class="k-panel"><h2>Layers</h2><div id="layers"></div><button id="layer" class="small">New layer</button></div>
+      <div class="k-panel"><h2>Made of</h2><div id="passages"></div></div>
+    </aside>
+  </div>
+  <footer class="k-statusbar"><span id="status"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

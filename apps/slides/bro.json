@@ -1,0 +1,12 @@
+{
+  "title": "Slides",
+  "id": "slides",
+  "name": "Slides",
+  "description": "Presentations: charts, diagrams and code on slides, checks for who sits at the back, a speaker view, PowerPoint files and PDF",
+  "width": 1320,
+  "height": 860,
+  "minWidth": 760,
+  "minHeight": 480,
+  "lib": "../../lib",
+  "permissions": ["files"]
+}

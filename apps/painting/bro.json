@@ -1,0 +1,12 @@
+{
+  "title": "Painting",
+  "id": "painting",
+  "name": "Painting",
+  "description": "Oil, watercolour, charcoal and pencil on a page that behaves like one",
+  "width": 1500,
+  "height": 940,
+  "minWidth": 900,
+  "minHeight": 600,
+  "lib": "../../lib",
+  "permissions": []
+}

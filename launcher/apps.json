@@ -1,5 +1,23 @@
 {
     "apps": [
+        { "dir": "apps/talk" },
+        { "dir": "apps/mail" },
+        { "dir": "apps/painting" },
+        { "dir": "apps/code" },
+        { "dir": "apps/cad" },
+        { "dir": "apps/write" },
+        { "dir": "apps/slides" },
+        { "dir": "apps/pdf" },
+        { "dir": "apps/score" },
+        { "dir": "apps/film" },
+        { "dir": "apps/figures" },
+        { "dir": "apps/reports" },
+        { "dir": "apps/sheet" },
+        { "dir": "apps/data" },
+        { "dir": "apps/maps" },
+        { "dir": "apps/codemap" },
+        { "dir": "apps/notebook" },
+
         { "dir": "games/blockfall" },
         { "dir": "games/gemswap" },
         { "dir": "games/pegbounce" },

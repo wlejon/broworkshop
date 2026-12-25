@@ -1,0 +1,13 @@
+{
+  "title": "Mail",
+  "id": "mail",
+  "name": "Mail",
+  "description": "Your mail, with your calendar beside it",
+  "singleInstance": true,
+  "width": 1360,
+  "height": 840,
+  "minWidth": 760,
+  "minHeight": 480,
+  "lib": "../../lib",
+  "permissions": ["net"]
+}

@@ -1,0 +1,40 @@
+/* apps/sheet: the sheet is paper, what is round it the kit's. */
+.stage { min-width: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+#grid { flex: 1; min-height: 0; background: #ffffff; }
+.name { margin-left: 10px; color: var(--k-muted); font: 13px var(--k-font-ui); }
+
+.bar { flex: none; display: flex; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--k-border); }
+.bar input { height: 26px; box-sizing: border-box; padding: 0 8px; font: 13px var(--k-font); }
+#place { flex: none; width: 110px; }
+#formula { flex: 1; min-width: 0; }
+.hint { flex: none; height: 20px; padding: 0 10px; font: 12px/20px var(--k-font-ui); color: var(--k-dim); overflow: hidden; white-space: nowrap; }
+.hint b { color: var(--k-value); font-weight: 600; }
+.hint .so { margin-right: 14px; }
+.hint .bad { color: var(--k-err); }
+
+.tabs { flex: none; display: flex; gap: 2px; height: 30px; padding: 0 6px; align-items: center; border-top: 1px solid var(--k-border); overflow-x: auto; }
+.tabs button { flex: none; height: 24px; padding: 0 12px; background: transparent; border: 1px solid transparent; }
+.tabs button.on { background: var(--k-btn); border-color: var(--k-border-hi); }
+.tabs input { width: 120px; height: 24px; box-sizing: border-box; }
+
+.charts { position: absolute; overflow: hidden; pointer-events: none; }
+.chart { position: absolute; left: 0; top: 0; pointer-events: auto; background: #ffffff; border: 1px solid #cfd4dc; color: #69707d; font: 12px var(--k-font-ui); overflow: hidden; cursor: move; outline: none; }
+.chart:focus { border-color: #1a6ee6; }
+.chart .corner { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; }
+.chart:hover .corner, .chart:focus .corner { background: #1a6ee6; }
+
+.panel { flex: none; width: 330px; box-sizing: border-box; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; min-height: 0; border-left: 1px solid var(--k-border); overflow-y: auto; font: 13px/1.45 var(--k-font-ui); }
+.panel[hidden] { display: none; }
+.panel h2 { margin: 0; font: 600 13px var(--k-font-ui); }
+.panel .row { display: flex; gap: 6px; align-items: center; }
+.panel .row > input, .panel .row > select { flex: 1; min-width: 0; height: 26px; box-sizing: border-box; }
+.panel .row > label { flex: none; width: 74px; color: var(--k-muted); }
+.panel .tick { display: flex; gap: 6px; align-items: center; color: var(--k-muted); }
+.panel small { color: var(--k-dim); }
+.panel .bad { color: var(--k-err); }
+.go { flex: none; padding: 5px 7px; border-radius: 4px; cursor: pointer; }
+.go:hover, .go.on { background: var(--k-btn); }
+.go b { font-weight: 600; }
+.go small { display: block; }
+.step { padding-left: 13px; border-left: 1px solid var(--k-border); }
+.step code { font: 12px var(--k-font); }

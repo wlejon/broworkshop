@@ -1,0 +1,49 @@
+/* Colours come from the editor's theme: main.js sets the variables on :root. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px system-ui, "Segoe UI", sans-serif; user-select: none; }
+button { font: inherit; color: inherit; background: none; border: 0; border-radius: 4px; height: 26px; padding: 0 9px; cursor: pointer; }
+button:hover { background: var(--hover); }
+button.on { background: var(--selected); }
+select { font: inherit; height: 26px; color: var(--text); background: var(--input); border: 1px solid var(--border); border-radius: 4px; }
+
+#bar { flex: none; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.gap { flex: 1; }
+.group { display: flex; align-items: center; margin: 0 4px; }
+.group span, #file { color: var(--muted); padding: 0 6px; }
+#file { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+#work { flex: 1; min-height: 0; display: flex; }
+#left { flex: none; width: 42%; min-width: 0; display: flex; flex-direction: column; }
+#editor { flex: 1; min-height: 0; position: relative; }
+#problem { flex: none; max-height: 96px; overflow: auto; padding: 8px 14px; color: var(--error); background: var(--panel); border-top: 1px solid var(--border); user-select: text; }
+#grip { flex: none; width: 4px; cursor: ew-resize; background: var(--border); }
+#right { flex: 1; min-width: 0; position: relative; overflow: hidden; background: var(--bg); }
+
+#view, #paper { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+#view canvas, #view .labels { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#view .over, #view .labels { pointer-events: none; }
+#view .labels { overflow: hidden; }
+.dim { position: absolute; visibility: hidden; pointer-events: auto; padding: 1px 5px; border-radius: 4px; background: var(--bg); color: var(--accent); font-size: 12px; line-height: 16px; white-space: nowrap; cursor: move; }
+.dim:hover { background: var(--selected); }
+.dim.still { color: var(--muted); cursor: default; }
+.dim input { width: 64px; height: 18px; font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--accent); border-radius: 3px; padding: 0 3px; outline: none; }
+
+#chip { position: absolute; max-width: 320px; padding: 5px 9px; border-radius: 6px; background: var(--popup); border: 1px solid var(--border); font-size: 12px; pointer-events: none; }
+#chip .tags { color: var(--muted); }
+#chip .value { font-size: 15px; }
+#cut { position: absolute; left: 50%; bottom: 14px; width: 320px; margin-left: -160px; display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 6px; background: var(--popup); border: 1px solid var(--border); }
+#cut input { flex: 1; min-width: 0; }
+#motion { position: absolute; left: 50%; bottom: 14px; width: 420px; margin-left: -210px; display: flex; align-items: center; gap: 10px; padding: 5px 12px; border-radius: 6px; background: var(--popup); border: 1px solid var(--border); }
+#motion input { flex: 1; min-width: 0; }
+#play { width: 58px; }
+#motion-says { width: 118px; text-align: right; color: var(--muted); white-space: pre; }
+#said { position: absolute; left: 14px; top: 12px; max-width: 340px; padding: 6px 10px; border-radius: 6px; background: var(--popup); border: 1px solid var(--border); font-size: 12px; line-height: 17px; white-space: pre-line; user-select: text; }
+#cut-mm { width: 84px; text-align: right; color: var(--muted); }
+#paper { background: #fff; padding: 10px; }
+#paper svg { width: 100%; height: 100%; }
+
+#status { flex: none; display: flex; align-items: center; gap: 16px; height: 24px; padding: 0 12px; background: var(--panel); border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.warning { color: var(--warning); }
+.error { color: var(--error); }

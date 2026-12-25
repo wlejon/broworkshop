@@ -1,0 +1,13 @@
+{
+  "title": "Talk",
+  "id": "talk",
+  "name": "Talk",
+  "description": "Talk with the people on your home network",
+  "singleInstance": true,
+  "width": 460,
+  "height": 720,
+  "minWidth": 320,
+  "minHeight": 420,
+  "lib": "../../lib",
+  "permissions": ["net", "mic", "camera"]
+}

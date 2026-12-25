@@ -1,0 +1,99 @@
+// git.js — what git knows of a folder: its commits with the files of each, and the
+// files as they were in one. Nothing here changes a repository.
+
+import { isSkipped, LARGEST, Sources } from '/lib/diagram/from-code/sources.js';
+
+const fs = require('fs'), path = require('path');
+
+/** Run a program to its end: { code, text, error }. The code is -1 when it could not be started. */
+export function run(command, args, cwd, { input = '', env = {} } = {}) {
+    return new Promise((resolve) => {
+        let text = '', error = '';
+        // spawn's own `env` would stand in place of all variables there are: these are there while it starts.
+        const had = Object.keys(env).map((k) => [k, process.env[k]]);
+        try {
+            Object.assign(process.env, env);
+            const child = require('child_process').spawn(command, args, { cwd, shell: false, stdio: 'pipe', encoding: 'utf8' });
+            child.stdout.on('data', (d) => { text += d; });
+            child.stderr.on('data', (d) => { error += d; });
+            child.on('error', (e) => resolve({ code: -1, text, error: e.message }));
+            child.on('close', (code) => resolve({ code, text, error }));
+            if (input) child.stdin.write(input);
+            child.stdin.end();
+        } catch (e) { resolve({ code: -1, text, error: e.message }); } finally { for (const [k, v] of had) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    });
+}
+
+/** The top folder of the repository a folder is in, or ''. */
+export function repoOf(dir) {
+    for (let at = path.resolve(dir); ;) {
+        if (fs.existsSync(path.join(at, '.git'))) return at;
+        const up = path.dirname(at);
+        if (up === at) return '';
+        at = up;
+    }
+}
+
+const ALWAYS = ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.quotepath=false', '-c', 'color.ui=false', '-c', 'log.showSignature=false'];
+const FIELD = '\x1f', RECORD = '\x1e', LOG = '--format=%x1e%H%x1f%an%x1f%at%x1f%s';
+
+/** `git log -z --name-status` in the form of LOG: [{ hash, author, time, subject, files: [{ status, path, from }] }], the newest first. */
+export function parseLog(text) {
+    const out = [];
+    for (const r of text.split(RECORD)) {
+        const [hash, author, time, ...rest] = r.split(FIELD);
+        if (!rest.length) continue;
+        const [subject, ...parts] = rest.join(FIELD).split('\0'), list = parts.map((p) => p.replace(/^\n+/, '')).filter(Boolean), files = [];
+        for (let i = 0; i < list.length; i++) {
+            const status = list[i][0], from = status === 'R' || status === 'C' ? list[++i] : '';
+            if (list[i + 1] !== undefined) files.push({ status, path: list[++i], from });
+        }
+        out.push({ hash, author, time: Number(time) * 1000, subject: subject.replace(/\n+$/, ''), files });
+    }
+    return out;
+}
+
+/** What is read of a version's files; the others are known by name alone. */
+const READ = /\.(?:[mc]?[jt]sx?|pyw?|rs|c|cc|cpp|cxx|h|hh|hpp|hxx|inl|mm?|java|cs|go|kt|swift|sql|ddl|cmake)$|(?:^|\/)(?:CMakeLists\.txt|Cargo\.toml|package\.json|[jt]sconfig(?:\.base)?\.json)$/i;
+const BETWEEN = 'codemap-between-two-files';
+
+/** A folder in a repository. Paths are from that folder, which need not be the repository's top. */
+export class Git {
+    constructor(dir) { this.dir = path.resolve(dir); }
+
+    async git(args, options) {
+        const r = await run('git', [...ALWAYS, ...args], this.dir, { ...options, env: { GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat' } });
+        if (r.code !== 0) throw new Error((r.error || r.text).trim().split('\n').slice(0, 3).join(' ') || `git ${args[0]} ended with ${r.code}`);
+        return r.text;
+    }
+
+    async log({ most = 3000 } = {}) { return parseLog(await this.git(['log', `-n${most}`, '--relative', '--name-status', '-z', '-M', LOG, '--', '.'])); }
+
+    /** Branches and tags, those with the newest commits first. */
+    async refs() { return (await this.git(['for-each-ref', '--sort=-committerdate', '--count=60', '--format=%(refname:short)', 'refs/heads', 'refs/tags', 'refs/remotes'])).split('\n').filter((r) => r && !/\/HEAD$|^origin$/.test(r)); }
+
+    /** The commit a name means; throws when it is none. */
+    async commit(name) {
+        if (!name || /^-|[\0\n]/.test(name)) throw new Error(`"${name}" is no version`);
+        try { return (await this.git(['rev-parse', '--verify', '--quiet', `${name}^{commit}`])).trim(); } catch { throw new Error(`git knows no version "${name}"`); }
+    }
+
+    /** The folder as it was in a version, as Sources. */
+    async sourcesAt(name) {
+        const hash = await this.commit(name), wanted = [], texts = {};
+        for (const line of (await this.git(['ls-tree', '-r', '-z', '-l', hash])).split('\0')) {
+            const m = /^\d+ blob ([0-9a-f]+) +(\d+)\t([\s\S]+)$/.exec(line);
+            if (!m || isSkipped(m[3])) continue;
+            texts[m[3]] = '';
+            if (READ.test(m[3]) && Number(m[2]) <= LARGEST) wanted.push([m[1], m[3]]);
+        }
+        if (!Object.keys(texts).length) throw new Error(`This folder has no files in ${name}`);
+        // A name git does not know after each file: what it says of that stands between the texts,
+        // whose lengths it gives in bytes and not in letters.
+        const all = wanted.length ? await this.git(['cat-file', '--batch'], { input: wanted.map(([h]) => `${h}\n${BETWEEN}\n`).join('') }) : '', list = all.split(`\n${BETWEEN} missing\n`);
+        wanted.forEach(([, p], i) => { const t = list[i] || ''; texts[p] = t.slice(t.indexOf('\n') + 1); });
+        const src = Sources.of(texts);
+        src.name = `${path.basename(this.dir)} at ${/^[0-9a-f]{12,}$/i.test(name) ? name.slice(0, 8) : name}`;
+        return src;
+    }
+}

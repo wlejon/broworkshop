@@ -1,0 +1,12 @@
+{
+    "title": "Notebook",
+    "id": "notebook",
+    "name": "Notebook",
+    "description": "Text, mathematics, code, data and sliders on one page that recomputes what depends on what you change",
+    "width": 1000,
+    "height": 880,
+    "minWidth": 620,
+    "minHeight": 420,
+    "lib": "../../lib",
+    "permissions": ["files"]
+}

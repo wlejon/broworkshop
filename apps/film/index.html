@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Film</title>
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <main id="viewer">
+    <canvas id="picture"></canvas>
+    <canvas id="handles"></canvas>
+    <div id="welcome">
+      <h1>Film</h1>
+      <button id="open-media">Add videos, pictures or sound</button>
+      <button id="open-film">Open a film</button>
+    </div>
+  </main>
+  <div id="transport">
+    <button id="tr-start" title="To the start (Home)">⏮</button>
+    <button id="tr-play" title="Play (Space)">▶</button>
+    <span id="tr-time" title="Go to a time (Ctrl+G)"></span>
+    <span id="tr-length"></span>
+    <canvas id="tr-level" width="120" height="8" title="Loudness now, and the target"></canvas>
+    <span class="gap"></span>
+    <span id="tr-note"></span>
+    <button id="tr-check" title="Look for mistakes (Ctrl+Shift+C)">Check</button>
+    <button id="tr-render" title="Write the film to a file (Ctrl+E)">Render</button>
+    <button id="tr-more" title="All commands (Ctrl+P)">⋯</button>
+    <div id="tr-bar" hidden><div></div></div>
+  </div>
+  <div id="grip"></div>
+  <section id="timeline" tabindex="0" aria-label="Timeline"><canvas id="lanes"></canvas></section>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

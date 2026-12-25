@@ -6,6 +6,7 @@ Guidance for agents working in **broworkshop**: the showcase apps, games, demos,
 
 | Path | Contents |
 |---|---|
+| `apps/` | Apps for everyday use |
 | `games/` | Games on `lib/arcade/` (`games/arcade-template/` is the starter) |
 | `demos/` | Engine, graphics, physics, audio, and ML demos and labs |
 | `tools/` | Editors and utilities |

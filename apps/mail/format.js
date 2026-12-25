@@ -1,0 +1,38 @@
+// How people, times and errors are shown.
+
+const same = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+export const clockOf = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** Short, for a list: the time today, the day this year, else the date. */
+export function when(date, now = new Date()) {
+    if (!date) return '';
+    if (same(date, now)) return clockOf(date);
+    const form = { day: 'numeric', month: 'short' };
+    if (date.getFullYear() !== now.getFullYear()) form.year = 'numeric';
+    return date.toLocaleDateString([], form);
+}
+
+export const whenFully = (date) => (date ? `${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}, ${clockOf(date)}` : '');
+
+export const nameOf = (who) => (who ? who.name || who.address : 'Nobody named');
+
+/** 'Ann <ann@example.com>, bob@example.com', as a field of addresses has it. */
+export function addressLine(list) {
+    return (list || []).flatMap((a) => a.group || [a]).map((a) => {
+        if (!a.name) return a.address;
+        const name = /^[\w .'-]+$/.test(a.name) ? a.name : `"${a.name.replace(/["\\]/g, '\\$&')}"`;
+        return `${name} <${a.address}>`;
+    }).join(', ');
+}
+
+/** Whether mail may have gone though sending it failed: the server can have taken it before the connection broke off. */
+export const maybeGone = (e) => e.code === 'ECONNRESET' || e.code === 'ETIMEDOUT';
+
+/** What went wrong, for the person at the screen. */
+export function reason(e) {
+    if (e.serverCode === 'AUTHENTICATIONFAILED' || e.status === 401 || e.responseCode === 535) return 'The server does not accept this name and password. Many providers want an app password here.';
+    if (e.code === 'ETIMEDOUT') return 'The server does not answer.';
+    if (e.code === 'ERR_ACCESS_DENIED') return 'Mail is not allowed to use the network.';
+    return e.message || String(e);
+}

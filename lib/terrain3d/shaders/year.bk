@@ -1,0 +1,52 @@
+// What the ground, the trees and the houses share: noise, heights above the
+// sea, and the snow that lies from some height on.
+module year;
+
+import scene;
+
+pub fn hash(p: vec2<f32>) -> f32 {
+    var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
+    q = q + vec3<f32>(dot(q, vec3<f32>(q.y + 33.33, q.z + 33.33, q.x + 33.33)));
+    return fract((q.x + q.y) * q.z);
+}
+
+pub fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let s = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), s.x), mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), s.x), s.y);
+}
+
+// Noise with grains `size` m wide, gone to its mean where a grain is less than a
+// pixel; `one` is how wide a pixel is there (m).
+pub fn grain(at: vec2<f32>, size: f32, one: f32) -> f32 {
+    let there = 1.0 - smoothstep(0.35, 0.9, one / size);
+    if (there <= 0.0) { return 0.5; }
+    return mix(0.5, noise(at / size), there);
+}
+
+// A point's place in the scene (m), from where it is about the eye.
+pub fn place(about: vec3<f32>) -> vec3<f32> {
+    return about + scene::camera.eye_world.xyz;
+}
+
+// Metres above the sea: `curve` is how the ground bends away (x) and how many
+// times as high the heights are drawn (y), as frame.js has them.
+pub fn metres(p: vec3<f32>, curve: vec2<f32>) -> f32 {
+    return p.y / curve.y + curve.x * dot(p.xz, p.xz);
+}
+
+// How much snow lies: from `line` m on, on what is not too steep (`level` 1 is
+// flat), ragged by `rough` (0 to 1).
+pub fn snow(high: f32, line: f32, level: f32, rough: f32) -> f32 {
+    let deep = smoothstep(-90.0, 140.0, high - line + (rough - 0.5) * 220.0);
+    return deep * smoothstep(0.55, 0.8, level + (rough - 0.5) * 0.15);
+}
+
+pub const SNOW: vec3<f32> = vec3<f32>(0.8, 0.83, 0.87);
+
+// How far something `far` m away has gone, whose kind is not drawn past `reach`:
+// each by its own number a little sooner or later.
+pub fn there(far: f32, reach: f32, own: f32) -> f32 {
+    return 1.0 - smoothstep(0.78, 0.95, far / reach + 0.05 * own);
+}

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mail</title>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <aside id="side">
+    <button id="write" class="main" disabled>Write</button>
+    <nav id="boxes"></nav>
+    <button id="add">Add account</button>
+  </aside>
+  <section id="list">
+    <form id="find"><input id="words" type="text" placeholder="Search all mail" aria-label="Search all mail" title="Words, &quot;a phrase&quot;, from: to: subject: file: and -without" autocomplete="off"><div id="filling" class="soft" hidden></div></form>
+    <div id="threads"></div>
+  </section>
+  <main>
+    <div id="notice" hidden><span id="notice-text"></span><button id="notice-close">OK</button></div>
+    <div id="account" hidden></div>
+    <div id="panel" hidden></div>
+    <div id="thread"></div>
+    <div id="preview" hidden></div>
+    <div id="compose" hidden></div>
+  </main>
+  <section id="week" hidden></section>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

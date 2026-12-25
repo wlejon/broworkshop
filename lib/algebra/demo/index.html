@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Algebra</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<style>
+body { margin: 0; background: var(--k-bg); color: var(--k-text); font-family: var(--k-font-ui); }
+main { max-width: 900px; margin: 0 auto; padding: 24px; }
+textarea, input { width: 100%; box-sizing: border-box; background: var(--k-input); color: var(--k-text); border: 1px solid var(--k-border); border-radius: 6px; padding: 10px; font: 15px var(--k-font); }
+section { margin-bottom: 28px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+#acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+button.on { border-color: var(--k-accent); color: var(--k-accent); }
+.sheet { min-height: 70px; padding: 18px; margin-top: 10px; background: var(--k-surface); border: 1px solid var(--k-border); border-radius: 6px; font-size: 21px; overflow: auto; }
+.note { font-size: 13px; margin-top: 6px; color: var(--k-muted); }
+.note.proved, .note.sampled { color: var(--k-ok); }
+.note.unchecked { color: var(--k-warn); }
+.note.refuted, .note.error { color: var(--k-err); }
+</style>
+</head>
+<body>
+<main>
+    <section>
+        <h2>Expression in x</h2>
+        <input id="expression" spellcheck="false" value="1/(x^4 + 1)">
+        <div id="acts"></div>
+        <div class="sheet" id="answer"></div>
+        <div class="note" id="check"></div>
+    </section>
+    <section>
+        <h2>TeX</h2>
+        <textarea id="tex" rows="5" spellcheck="false"></textarea>
+        <div class="sheet" id="set"></div>
+        <div class="note" id="errors"></div>
+    </section>
+</main>
+<script type="module" src="/app/main.js"></script>
+</body>
+</html>

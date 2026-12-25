@@ -1,0 +1,11 @@
+{
+  "title": "Data",
+  "id": "data",
+  "name": "Data",
+  "description": "Opens tables of any common kind, says what is odd in each column, and works on them in steps of readable code with their effect shown",
+  "width": 1480,
+  "height": 920,
+  "minWidth": 1100,
+  "minHeight": 620,
+  "lib": "../../lib"
+}

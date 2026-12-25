@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Diagrams</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<style>
+  .k-side { width: 380px; }
+  #source { flex: 1; min-height: 160px; width: 100%; resize: none; font: 12px/1.45 ui-monospace, Consolas, Menlo, monospace; white-space: pre; }
+  #left { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  #faults { flex: none; max-height: 170px; overflow-y: auto; font-size: 12px; line-height: 1.4; }
+  #faults div { padding: 4px 0; border-top: 1px solid var(--k-border); cursor: pointer; }
+  #faults .error { color: var(--k-err); }
+  #faults .warning { color: var(--k-warn); }
+</style>
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Diagrams</h1>
+    <span class="k-sub">what is joined to what, laid out by itself</span>
+  </header>
+  <div class="k-toolbar">
+    <label class="k-field">example <select id="example"></select></label>
+    <label class="k-field">edges <select id="routing"><option value="">as it is</option><option>ortho</option><option>spline</option><option>straight</option></select></label>
+    <label class="k-field">runs <select id="direction"><option value="">as it is</option><option>down</option><option>right</option><option>up</option><option>left</option></select></label>
+    <label class="k-field">theme <select id="theme"><option>light</option><option>dark</option></select></label>
+    <div class="k-spacer"></div>
+    <button id="grow">Add a node</button>
+    <button id="relayout">Lay out again</button>
+    <button id="fit">Show all</button>
+  </div>
+  <div class="k-body">
+    <aside class="k-side"><div id="left"><textarea id="source" spellcheck="false"></textarea><div id="faults"></div></div></aside>
+    <main class="k-main"><div class="k-viewport" id="view"></div></main>
+  </div>
+  <footer class="k-statusbar"><span id="status"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

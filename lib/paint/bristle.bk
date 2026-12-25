@@ -1,0 +1,221 @@
+// A brush as a bundle of hairs, drawn along a line: what it lays, what it takes up,
+// and how it runs dry. body.js cuts a stroke into short pieces and runs k_take and
+// then k_body (or k_wet, for a brush of water) for each, in order.
+//
+// Body paint lies on the page as eight pigments (oa, ob) and a film:
+//   x how thick it is, y how far it can still be moved (oil 1, a dry ink 0),
+//   z how it shines, w how thick what has set beneath it is.
+// Each hair carries its own eight pigments (la, lb), so a brush that has been
+// through wet blue goes on with some blue in it, hair by hair.
+
+import std::math::*;
+
+// A piece of a stroke: where it begins and ends [x, y, the bundle's half width, how it is turned].
+struct Piece {
+    a: vec4<f32>,
+    b: vec4<f32>,
+    press: vec4<f32>,    // how hard at the beginning, at the end; which way it leans (px x, y)
+    more: vec4<f32>,     // how freely the paint runs at the beginning, at the end; 1 the stroke's first piece; 1 its last
+}
+
+struct Kind {
+    shape: vec4<f32>,    // hairs; depth of the bundle over its width; a hair's radius (px); softness of its edge (px)
+    touch: vec4<f32>,    // how much only the grain's peaks are touched; and the more so as the brush runs dry; seed; a hair's share of the stroke, over the half width (1/px)
+    give: vec4<f32>,     // how much it lays; how much it takes up; how far what it lays can be moved; shine
+    hold: vec4<f32>,     // the thickest film it leaves (0 no end); how ridged; how far a load goes (px); thickness of a unit of paint
+    more: vec4<f32>,     // how soon it is dirtied (px); 1 it never keeps what it takes; depth of water; how well it covers paint still open
+}
+
+struct Touch {
+    c: f32,
+    groove: f32,
+    a: vec4<f32>,
+    b: vec4<f32>,
+}
+
+// Where a hair [across, along, how reluctant, how thick] stands on the page.
+fn tip(h: vec4<f32>, e: vec4<f32>, squash: f32, lean: vec2<f32>) -> vec2<f32> {
+    let c = cos(e.w);
+    let s = sin(e.w);
+    let u = h.x * e.z;
+    let v = h.y * e.z * squash;
+    return vec2<f32>(e.x + u * c - v * s, e.y + u * s + v * c) + lean * h.z;
+}
+
+// How firmly a hair is on the page: the outer ones come down only as the brush is pressed.
+fn bears(h: vec4<f32>, press: f32) -> f32 {
+    return smoothstep(0.0, 0.3, press * 1.25 - h.z * 0.7);
+}
+
+// What the whole bundle does at a place in one piece of its stroke.
+fn touched(here: vec2<f32>, p: Piece, kind: Kind, hairs: read_store<vec4<f32>, 1>, la: read_store<vec4<f32>, 1>, lb: read_store<vec4<f32>, 1>,
+           left: read_store<f32, 1>, peak: f32) -> Touch {
+    var out: Touch;
+    out.c = 0.0;
+    out.groove = 0.5;
+    out.a = vec4<f32>(0.0);
+    out.b = vec4<f32>(0.0);
+    // (Nowhere near: most of the box.)
+    let way = p.b.xy - p.a.xy;
+    let near = clamp(dot(here - p.a.xy, way) / max(dot(way, way), 1.0e-6), 0.0, 1.0);
+    let lean = p.press.zw;
+    if (length(here - p.a.xy - way * near) > max(p.a.z, p.b.z) * 1.45 + length(lean) + kind.shape.z * 2.0 + 2.0) { return out; }
+    let n = kind.shape.x as i32;
+    let soft = max(kind.shape.w, 0.3);
+    var sum = 0.0;
+    for (var k: i32 = 0; k < n; k += 1) {
+        let h = hairs[k];
+        let start = tip(h, p.a, kind.shape.y, lean);
+        let d = tip(h, p.b, kind.shape.y, lean) - start;
+        let t = dot(here - start, d) / max(dot(d, d), 1.0e-6);
+        // Pieces meet end to end: only the first and the last have round ends.
+        if ((t < 0.0 && p.more.z < 0.5) || (t >= 1.0 && p.more.w < 0.5)) { continue; }
+        let u = clamp(t, 0.0, 1.0);
+        let dist = length(here - start - d * u);
+        let r = kind.shape.z * h.w;
+        if (dist > r + 0.5) { continue; }
+        let press = mix(p.press.x, p.press.y, u);
+        let force = bears(h, press);
+        if (force <= 0.0) { continue; }
+        let runs = left[k] * mix(p.more.x, p.more.y, u);
+        let thirst = clamp(kind.touch.x + (1.0 - runs) * kind.touch.y, 0.0, 1.0);
+        let gate = smoothstep(-0.16, 0.16, peak - (1.02 - 0.75 * press * force - 0.2 * min(runs, 1.0)));
+        // (A dry stick gives by how hard it is pressed; a wet brush by touching at all.)
+        let c = (1.0 - smoothstep(max(r - soft, 0.0), r + 0.5, dist)) * force * mix(1.0, gate, thirst) * mix(1.0, min(press * 1.4, 1.2), kind.touch.x);
+        if (c <= 0.0) { continue; }
+        out.a += la[k] * c;
+        out.b += lb[k] * c;
+        let e = dist / max(r, 0.3);
+        out.groove += c * e * e;
+        sum += c;
+    }
+    if (sum <= 0.0) { return out; }
+    // Hairs follow one another over a place, some in this piece and some in the next: each gives its
+    // share, so that a stroke leaves the same however finely it is cut.
+    out.c = min(sum * kind.touch.w * mix(p.a.z, p.b.z, near), 1.0);
+    out.a = out.a / sum;
+    out.b = out.b / sum;
+    out.groove = clamp((out.groove - 0.5) / sum, 0.0, 1.0);
+    return out;
+}
+
+// What each hair takes from the wet paint it goes through, and what it has left after.
+@kernel @grid(1)
+fn k_take(g: grid<1>, pieces: read_store<Piece, 1>, kinds: read_store<Kind, 1>, hairs: read_store<vec4<f32>, 1>, la: rw_store<vec4<f32>, 1>, lb: rw_store<vec4<f32>, 1>,
+          left: rw_store<f32, 1>, oa: read_store<vec4<f32>, 1>, ob: read_store<vec4<f32>, 1>, film: read_store<vec4<f32>, 1>, paper: read_store<vec4<f32>, 1>,
+          which: i32, size: vec2<i32>) {
+    let k = g.x();
+    let kind = kinds[0];
+    let p = pieces[which];
+    let h = hairs[k];
+    let start = tip(h, p.a, kind.shape.y, p.press.zw);
+    let d = tip(h, p.b, kind.shape.y, p.press.zw) - start;
+    let gone = length(d);
+    let force = bears(h, 0.5 * (p.press.x + p.press.y));
+    if (gone < 0.01 || force <= 0.0) { return; }
+    var a = la[k];
+    var b = lb[k];
+    var has = left[k];
+    if (kind.give.y > 0.0) {
+        var ca = vec4<f32>(0.0);
+        var cb = vec4<f32>(0.0);
+        for (var j: i32 = 0; j < 3; j += 1) {
+            let q = start + d * ((j as f32 + 0.5) / 3.0);
+            let x = floor(q.x) as i32;
+            let y = floor(q.y) as i32;
+            if (x < 0 || y < 0 || x >= size.x || y >= size.y) { continue; }
+            let i = y * size.x + x;
+            if (paper[i].w > 0.5) { continue; }
+            ca += oa[i] * (film[i].y / 3.0);
+            cb += ob[i] * (film[i].y / 3.0);
+        }
+        let there = dot(ca + cb, vec4<f32>(1.0));
+        if (there > 0.002) {
+            // Its colour goes over to the paint's by how far it has come; how much there is of it, only up.
+            let held = dot(a + b, vec4<f32>(1.0));
+            let grown = max(held, there) / there;
+            let s = (1.0 - exp(-kind.give.y * force * gone / max(kind.more.x, 1.0))) * min(there * 4.0, 1.0);
+            a = mix(a, ca * grown, s);
+            b = mix(b, cb * grown, s);
+            has = max(has, min(there, 1.0) * s);
+        }
+    }
+    let spent = exp(-force * gone / max(kind.hold.z, 1.0));
+    la[k] = a * spent;
+    lb[k] = b * spent;
+    left[k] = has * spent;
+}
+
+@kernel @grid(2)
+fn k_body(g: grid<2>, pieces: read_store<Piece, 1>, kinds: read_store<Kind, 1>, hairs: read_store<vec4<f32>, 1>, la: read_store<vec4<f32>, 1>, lb: read_store<vec4<f32>, 1>,
+          left: read_store<f32, 1>, oa: rw_store<vec4<f32>, 1>, ob: rw_store<vec4<f32>, 1>, film: rw_store<vec4<f32>, 1>, paper: read_store<vec4<f32>, 1>,
+          which: i32, box: vec2<i32>, size: vec2<i32>) {
+    let x = g.x() + box.x;
+    let y = g.y() + box.y;
+    let i = y * size.x + x;
+    let kind = kinds[0];
+    let sheet = paper[i];
+    let f = film[i];
+    // Paint fills the grain: over a thick film there is little of it to catch on.
+    let peak = mix(sheet.x, 0.75, 0.6 * clamp(f.x + f.w, 0.0, 1.0));
+    let t = touched(vec2<f32>(x as f32 + 0.5, y as f32 + 0.5), pieces[which], kind, hairs, la, lb, left, peak);
+    let c = t.c * (1.0 - sheet.w);
+    if (c <= 0.001) { return; }
+    let room = select(kind.hold.x > 0.0, clamp(1.0 - f.x / max(kind.hold.x, 1.0e-4), 0.0, 1.0), 1.0);
+    let up = clamp(c * kind.give.y * f.y, 0.0, 1.0);
+    // It puts back at least as much as it takes, of what is on its hairs.
+    let lay = min(c * max(kind.give.x * room, kind.give.y * f.y), 1.5);
+    let keep = 1.0 - up;
+    var a = oa[i] * keep;
+    var b = ob[i] * keep;
+    // What is laid over paint still open covers it: the brush drives most of that aside, so that
+    // the film there goes over to the brush's colour and does not stay half the old one.
+    let brings = dot(t.a + t.b, vec4<f32>(1.0));
+    let over = 1.0 - exp(-kind.more.w * c * min(brings * 2.0, 1.0));
+    if (over > 0.0) {
+        let as_much = dot(a + b, vec4<f32>(1.0)) / max(brings, 1.0e-5);
+        a = mix(a, t.a * as_much, over);
+        b = mix(b, t.b * as_much, over);
+    }
+    oa[i] = a + t.a * lay;
+    ob[i] = b + t.b * lay;
+    let old = f.x * keep;
+    let fresh = dot(t.a + t.b, vec4<f32>(1.0)) * lay * kind.hold.w * mix(1.0, 0.4 + 1.2 * t.groove, kind.hold.y);
+    let whole = old + fresh;
+    let share = max(fresh / max(whole, 1.0e-6), over);
+    film[i] = vec4<f32>(whole, mix(f.y, kind.give.z, share), mix(f.z, kind.give.w, share), f.w);
+}
+
+// A brush full of water and colour: laid into the wash (water.bk), which then does the rest.
+@kernel @grid(2)
+fn k_wet(g: grid<2>, pieces: read_store<Piece, 1>, kinds: read_store<Kind, 1>, hairs: read_store<vec4<f32>, 1>, la: read_store<vec4<f32>, 1>, lb: read_store<vec4<f32>, 1>,
+         left: read_store<f32, 1>, water: rw_store<f32, 1>, a: rw_store<vec4<f32>, 1>, b: rw_store<vec4<f32>, 1>, paper: read_store<vec4<f32>, 1>,
+         which: i32, box: vec2<i32>, size: vec2<i32>) {
+    let x = g.x() + box.x;
+    let y = g.y() + box.y;
+    let i = y * size.x + x;
+    let kind = kinds[0];
+    let sheet = paper[i];
+    let t = touched(vec2<f32>(x as f32 + 0.5, y as f32 + 0.5), pieces[which], kind, hairs, la, lb, left, sheet.x);
+    let c = t.c * (1.0 - sheet.w);
+    if (c <= 0.001) { return; }
+    water[i] = water[i] + c * kind.more.z;
+    a[i] = a[i] + t.a * (c * kind.give.x);
+    b[i] = b[i] + t.b * (c * kind.give.x);
+}
+
+// Set paint is part of the page's surface: what is laid next lies on it.
+@kernel @grid(2)
+fn k_firm(g: grid<2>, film: rw_store<vec4<f32>, 1>, width: i32) {
+    let i = g.y() * width + g.x();
+    let f = film[i];
+    film[i] = vec4<f32>(0.0, 0.0, f.z, f.w + f.x);
+}
+
+// Paint left to stand: it can be moved less.
+@kernel @grid(2)
+fn k_tack(g: grid<2>, film: rw_store<vec4<f32>, 1>, width: i32, much: f32) {
+    let i = g.y() * width + g.x();
+    let f = film[i];
+    film[i] = vec4<f32>(f.x, f.y * (1.0 - much), f.z, f.w);
+}

@@ -1,0 +1,142 @@
+:root {
+    --desk: #e9e9ec; --bar: #f7f7f8; --ink: #1d1d1f; --dim: #6e6e73; --line: #d5d5da; --hover: #e6e6ea; --on: #d6e4f4; --accent: #0a66c2;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; background: var(--desk); color: var(--ink); font: 13px/1.4 'Segoe UI', system-ui, sans-serif; overflow: hidden; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { border: none; background: none; border-radius: 5px; padding: 4px 9px; cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--hover); }
+button.on { background: var(--on); }
+button:disabled { opacity: 0.4; cursor: default; }
+input, textarea { border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; background: #fff; outline: none; }
+input:focus, textarea:focus { border-color: var(--accent); }
+
+#bar { display: flex; align-items: center; gap: 2px; height: 40px; flex: none; padding: 0 10px; background: var(--bar); border-bottom: 1px solid var(--line); }
+#bar .line { width: 1px; height: 18px; margin: 0 7px; background: var(--line); }
+#bar .room { flex: 1; }
+#file { display: flex; align-items: center; gap: 7px; font-weight: 600; max-width: 280px; }
+#file-name { overflow: hidden; text-overflow: ellipsis; }
+#file-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }
+#style-name { min-width: 96px; text-align: left; }
+#bar [data-mark] { width: 30px; padding: 4px 0; text-align: center; font-family: Georgia, serif; font-size: 15px; line-height: 20px; }
+
+#work { flex: 1; display: flex; min-height: 0; }
+#desk { flex: 1; overflow: auto; min-width: 0; }
+#paper { position: relative; margin: 24px auto 60px; }
+.sheet { position: absolute; left: 0; background: #fff; box-shadow: var(--shadow); }
+.sheet.rest { background: linear-gradient(#fff, #fff 60%, transparent); box-shadow: none; }
+.sheet .head, .sheet .foot { position: absolute; display: flex; justify-content: space-between; color: var(--dim); font: 9pt/1.3 'Segoe UI', system-ui, sans-serif; min-height: 16px; white-space: pre; }
+.sheet .head > :only-child, .sheet .foot > :only-child { margin: 0 auto; }
+.sheet .notes { position: absolute; border-top: 1px solid var(--line); padding-top: 6px; font: 9pt/1.35 Georgia, 'Times New Roman', serif; }
+.sheet .notes p { margin: 0 0 3px; padding-left: 1.6em; text-indent: -1.6em; white-space: pre-wrap; }
+.sheet .notes sup { display: inline-block; width: 2.1em; text-indent: 0; font-size: 0.75em; color: var(--accent); }
+#text { position: absolute; }
+#text .prose { display: flow-root; }
+.prose img { max-height: var(--room); object-fit: contain; }
+#text [data-page-break] { border-top: none; margin: 0; }
+#margin { position: absolute; top: 0; width: 236px; }
+
+/* Panels at the sides */
+#outline { position: relative; width: 210px; flex: none; overflow: auto; padding: 16px 8px; }
+#outline .row { padding: 3px 8px; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+#outline .row:hover { background: var(--hover); }
+#outline .row.on { color: var(--ink); font-weight: 600; }
+#styles { width: 236px; flex: none; overflow: auto; background: var(--bar); border-left: 1px solid var(--line); padding: 10px; }
+#styles .style { padding: 5px 9px; border-radius: 5px; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#styles .style:hover { background: var(--hover); }
+#styles .style.on { background: var(--on); }
+#styles .looks { margin: 2px 0 10px; padding: 8px 9px 10px; border-left: 2px solid var(--on); display: grid; grid-template-columns: 58px 1fr; gap: 6px 8px; align-items: center; }
+#styles .looks label { color: var(--dim); }
+#styles .looks input { width: 100%; min-width: 0; }
+#styles .looks input[type="color"] { padding: 1px; height: 26px; }
+#styles .looks .row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Cards beside the page */
+.card { position: absolute; left: 0; width: 224px; background: #fff; border: 1px solid var(--line); border-left: 3px solid #e0b400; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+.card.on { box-shadow: var(--shadow); }
+.card.insert { border-left-color: #11734b; }
+.card.delete { border-left-color: #b3261e; }
+.card .who { display: flex; justify-content: space-between; color: var(--dim); font-size: 11.5px; }
+.card .says { white-space: pre-wrap; overflow-wrap: break-word; }
+.card .says.cut { max-height: 3.9em; overflow: hidden; }
+.card .reply { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 5px; }
+.card .acts { display: flex; gap: 2px; margin: 5px 0 0 -7px; }
+.card textarea { width: 100%; resize: none; margin-top: 6px; }
+
+/* Things that come up near what they are for (lib/kit/float.css has the rest) */
+.float input { min-width: 220px; }
+.float textarea { min-width: 320px; font: 13px/1.4 Consolas, monospace; resize: vertical; }
+.float .says { color: var(--dim); padding: 0 6px; }
+.float.tall { flex-direction: column; align-items: stretch; }
+.float .work { display: flex; align-items: center; gap: 4px; }
+.float .work .name { flex: 1; min-width: 120px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.float input.short { width: 76px; min-width: 0; }
+.float .wrong, #source .wrong { color: #b3261e; }
+#source { position: fixed; z-index: 21; width: 430px; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); padding: 10px; display: flex; flex-direction: column; gap: 7px; }
+#source .fields { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 8px; align-items: center; }
+#source .fields label { color: var(--dim); }
+#source .fields .wide { grid-column: 2 / -1; }
+#source .fields input, #source .fields select { min-width: 0; width: 100%; }
+#source textarea { width: 100%; height: 170px; font: 12.5px/1.45 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace; resize: vertical; }
+#source .wrong:empty { display: none; }
+#dialog form.choose { display: flex; flex-direction: column; align-items: stretch; width: 520px; }
+#dialog .choose .list { position: relative; height: 300px; overflow: auto; margin: 0 -8px; }
+#dialog .choose .item { padding: 5px 8px; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dialog .choose .item:hover { background: var(--hover); }
+#dialog .choose .item.on { background: var(--on); }
+#dialog .choose .sub { color: var(--dim); margin-left: 10px; }
+#dialog .choose .none { color: var(--dim); padding: 5px 8px; }
+#dialog .choose .room { flex: 1; }
+#menu .grid { padding: 6px 10px 3px; }
+#menu .grid .cells { display: grid; grid-template-columns: repeat(8, 18px); gap: 3px; }
+#menu .grid .cells i { width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 2px; }
+#menu .grid .cells i.on { background: var(--on); border-color: var(--accent); }
+#menu .grid span { color: var(--dim); }
+
+#find { position: fixed; z-index: 15; top: 48px; right: 26px; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); padding: 7px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; width: 372px; }
+#find-text { width: 178px; }
+#find-count { flex: 1; color: var(--dim); font-size: 12px; text-align: right; padding-right: 3px; white-space: nowrap; }
+#find button { padding: 4px 6px; }
+#find-by { display: flex; gap: 3px; width: 100%; }
+#find-by input { width: 178px; margin-right: auto; }
+
+#status { display: flex; gap: 18px; height: 24px; flex: none; align-items: center; padding: 0 14px; background: var(--bar); border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+#st-note { margin-left: auto; }
+#st-note.error { color: #b3261e; }
+
+/* What book.js writes: contents, index, works cited */
+.prose .prose-listing [data-top] { font-weight: 600; }
+.prose .prose-listing .none { color: var(--dim); }
+.prose .prose-listing .letter { font-weight: 600; line-height: 2; }
+.prose .cols { display: flex; gap: 2.5em; }
+.prose .cols > div { flex: 1 1 0; min-width: 0; }
+.prose .cols p { padding-left: 1.4em; text-indent: -1.4em; }
+.prose .cols .sub { padding-left: 2.8em; }
+.prose .prose-listing .source { margin-bottom: 0.4em; line-height: 1.45; }
+.prose .hang { padding-left: 1.8em; text-indent: -1.8em; }
+.prose .labelled { padding-left: 2.6em; text-indent: -2.6em; }
+.prose .labelled .label { display: inline-block; width: 2.6em; text-indent: 0; }
+#text .prose-listing a { cursor: pointer; }
+
+/* On paper (print.js): what is one thing is on one page, and what leads to another stays with it */
+#print { display: none; }
+@media print {
+    html, body { display: block; height: auto; overflow: visible; background: #fff; }
+    #print { display: block; background: #fff; }
+    #print [data-page-break] { border: none; margin: 0; }
+    #print .nothing { height: 1px; font-size: 1px; line-height: 1px; }
+    #print [data-comment] { background: none; }
+    #print figure, #print pre, #print hr, #print .prose-formula, #print .prose-listing p, #print .cols { break-inside: avoid; }
+    #print caption, #print [data-keep] { break-after: avoid; }
+    #print .code { box-sizing: border-box; overflow: hidden; padding: 0.35em 0.4em; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+    #print .prose-listing .line { display: block; }
+    #print .to::after { content: leader('.') ' ' target-counter(attr(href), page); }
+    #print .pg::after { content: attr(data-word) target-counter(attr(href), page); }
+    #print .prose-entry::before { content: none; }
+    #print .fn { float: footnote; font: 9pt/1.35 Georgia, 'Times New Roman', serif; font-style: normal; color: #1d1d1f; text-align: start; margin: 0 0 3px; padding-left: 1.6em; text-indent: -1.6em; }
+    #print .fn::footnote-call { content: counter(footnote); color: var(--accent); font-size: 0.72em; line-height: 0; vertical-align: super; }
+    #print .fn::footnote-marker { content: counter(footnote); display: inline-block; width: 2.1em; text-indent: 0; font-size: 0.75em; color: var(--accent); vertical-align: super; line-height: 0; }
+}

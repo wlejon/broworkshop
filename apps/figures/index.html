@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Figures</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Figures</h1>
+    <span class="k-sub">lib/figure; the data here is made up</span>
+  </header>
+  <div class="k-body">
+    <nav class="list" id="list" aria-label="Examples"></nav>
+    <main class="k-main stage">
+      <div class="k-toolbar">
+        <label class="k-field">theme
+          <select id="theme"><option value="light">light</option><option value="dark">dark</option></select>
+        </label>
+        <label class="k-field">size
+          <select id="size"><option value="screen">screen</option><option value="page">page</option><option value="column">column</option><option value="slide">slide</option></select>
+        </label>
+        <div class="k-spacer"></div>
+        <button id="png">PNG</button>
+        <button id="svg">SVG</button>
+        <button id="pdf">PDF</button>
+      </div>
+      <div class="sheet" id="sheet"></div>
+    </main>
+    <aside class="side">
+      <div class="editor" id="code"></div>
+      <div class="k-tabs" id="tabs">
+        <button data-tab="check" class="active">Check</button>
+        <button data-tab="describe">Describe</button>
+      </div>
+      <pre class="said" id="check" data-pane="check"></pre>
+      <pre class="said" id="describe" data-pane="describe"></pre>
+    </aside>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting</span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

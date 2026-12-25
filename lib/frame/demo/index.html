@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Frame: tables and statistics</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<style>
+  .k-side { width: 560px; overflow: auto; }
+  .k-side pre { margin: 0; font: 12px/1.45 monospace; white-space: pre-wrap; }
+  #figures { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+</style>
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Frame</h1>
+    <span class="k-sub">a CSV with faults in it, looked over, put right, asked and modelled</span>
+  </header>
+  <div class="k-toolbar">
+    <label class="k-field">rows
+      <select id="rows"><option value="20000">20,000</option><option value="200000">200,000</option><option value="1000000">1,000,000</option></select>
+    </label>
+  </div>
+  <div class="k-body">
+    <aside class="k-side">
+      <div class="k-panel"><h2>What profile() finds</h2><pre id="profile"></pre></div>
+      <div class="k-panel"><h2>The query</h2><pre id="query"></pre></div>
+      <div class="k-panel"><h2>The model</h2><pre id="model"></pre></div>
+    </aside>
+    <main class="k-main" id="figures"></main>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting…</span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>
