@@ -23,6 +23,7 @@ export class Player {
             const gain = this.ac.createGain(), meter = this.ac.createAnalyser(); meter.fftSize = 1024; meter.smoothingTimeConstant = 0; gain.connect(meter).connect(this.out);
             this.strips.set(t.id, { gain, meter, data: new Float32Array(1024), level: 0, sources: new Map() });
         }
+        for (const [id, s] of this.strips) if (!film.tracks.some((t) => t.id === id)) { for (const n of s.sources.values()) n.stop(); s.gain.disconnect(); s.meter.disconnect(); this.strips.delete(id); }
         this.balance();
         if (this.playing) for (const t of film.tracks) if (t.kind === 'a') {
             const was = before?.tracks.find((o) => o.id === t.id);

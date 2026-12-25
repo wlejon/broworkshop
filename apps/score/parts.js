@@ -2,7 +2,7 @@
 // on the page. What is seldom wanted shows for the part that is chosen only.
 
 import { clear, h } from '/lib/kit/dom.js';
-import { menu } from './tools.js';
+import { focusKept, menu } from './tools.js';
 
 const title = (n) => n[0].toUpperCase() + n.slice(1);
 /** The instruments by family, for a menu. */
@@ -22,12 +22,13 @@ export class Parts {
     draw() {
         const { host, app } = this, { score } = app.edit;
         this.current = Math.min(this.current, score.parts.length - 1);
-        const top = host.scrollTop;
+        const top = host.scrollTop, refocus = focusKept(host);
         clear(host);
         score.parts.forEach((part, i) => host.append(this.row(part, i, i === this.current)));
         const add = h('button', { onclick: () => { const r = add.getBoundingClientRect(); this.families(r.left, r.bottom, true, (name) => this.add(name)); } }, '+ Add an instrument');
         host.append(h('div.foot', null, add, h('button', { title: 'Play with the sounds of a SoundFont', onclick: () => app.run('sounds') }, app.player.soundfont ? `Sounds: ${app.player.soundfont.name}` : 'Sounds: built in')));
         host.scrollTop = top;
+        refocus();
     }
 
     row(part, i, on) {

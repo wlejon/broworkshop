@@ -281,6 +281,31 @@ try {
         clickOn('#mix');
     });
 
+    test('with Tab: a control keeps its own keys, and the focus when its panel is drawn anew', () => {
+        const named = (e) => e.getAttribute('aria-label') || e.textContent, at = () => document.activeElement;
+        const to = (name) => { for (let i = 0; i < 80; i++) { if (named(at()).startsWith(name)) return; press('Tab'); frames(1); } throw new Error('Tab does not come to ' + name); };
+        const part = app.edit.score.parts[0], { muted } = app.player, was = muted.has(part.name);
+        to('Mute: ');
+        press('Space');
+        check(muted.has(part.name) !== was && !app.playing, 'Space presses the button and plays nothing');
+        check(named(at()).startsWith('Mute: '), `the focus stays, not on ${named(at())}`);
+        press('Enter');
+        eq(muted.has(part.name), was, 'and Enter');
+        const { volume } = app.edit.score.parts[0];
+        to('Loudness of ');
+        press(volume > 0.5 ? 'ArrowLeft' : 'ArrowRight');
+        frames(1);
+        check(app.edit.score.parts[0].volume !== volume, 'an arrow moves the slider');
+        check(named(at()).startsWith('Loudness of '), 'which keeps the focus');
+        press('z', CTRL);
+        eq(app.edit.score.parts[0].volume, volume, 'one step to undo');
+        app.setEntry(app.startPlace());
+        to('The score');
+        check(getComputedStyle(document.getElementById('caret')).boxShadow !== 'none', 'the caret shows that the page has the focus');
+        shot('focus');
+        app.setEntry(null);
+    });
+
     test('the list of keys', () => {
         app.run('help');
         const field = document.querySelector('#help input');

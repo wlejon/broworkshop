@@ -81,6 +81,7 @@ button.main:hover { background: var(--accent); filter: brightness(1.1); }
 #paper svg { display: block; }
 .entering #paper .sheet { cursor: crosshair; }
 #caret { position: absolute; width: 2px; background: var(--accent); pointer-events: none; }
+#desk:focus-visible #caret { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 #ghost { position: absolute; pointer-events: none; opacity: 0.35; fill: var(--accent); }
 #frame { position: absolute; border: 1px solid var(--accent); background: rgba(36, 100, 200, 0.08); pointer-events: none; }
 .picked { position: absolute; background: rgba(36, 100, 200, 0.07); border-radius: 3px; pointer-events: none; }

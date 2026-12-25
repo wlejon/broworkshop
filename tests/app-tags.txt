@@ -22,6 +22,8 @@
 #              for a test that itself reaches outside the app, e.g. writes
 #              tests/out under the repo root. Not a stand-in for declaring
 #              what the app needs at run time.
+#   asks       nothing is granted, not even what is declared: for a test of what
+#              the app does before it is allowed anything.
 #   args=ARGS  the app's own arguments (comma-separated), passed after the
 #              script: what the app boots as (a test of one of its modes
 #              boots that mode).
@@ -104,6 +106,7 @@ tools/csg-sculptor/tests/test_main.js       grant=files
 tools/media-inspector/tests/test_main.js    grant=files
 tools/mesh-viewer/tests/test_main.js        grant=files
 apps/talk/tests/test_silent.js              grant=spawn
+apps/talk/tests/test_asking.js              asks
 tools/procwatch/tests/test_smoke.js         grant=files
 tools/synth/tests/test_synth_ui.js          grant=files
 # reads back the <a download> file bro saved in ~/Downloads

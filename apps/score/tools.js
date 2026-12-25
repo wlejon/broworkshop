@@ -22,6 +22,15 @@ export function signIcon(name) {
     return `<svg width="${w}" height="${height}" viewBox="${l - 1 / k} ${t - 1 / k} ${w / k} ${height / k}"><path d="${g.path}"/></svg>`;
 }
 
+/** Called before a panel is drawn anew; what it gives, called after, puts the focus back on the control that had it. */
+export function focusKept(host) {
+    const all = () => [...host.querySelectorAll('button, select, input[type="range"]')], named = (e) => e.getAttribute('aria-label') || e.textContent;
+    const at = document.activeElement, i = all().indexOf(at);
+    if (i < 0) return () => {};
+    const name = named(at);
+    return () => { const now = all(), one = now.find((e) => named(e) === name) || now[Math.min(i, now.length - 1)]; if (one) one.focus(); };
+}
+
 /** A menu at a point of the window: [name, fn, key] entries, null for a line. */
 export function menu(x, y, entries) {
     const old = document.getElementById('menu');
@@ -62,7 +71,7 @@ export class Tools {
 
     /** Draws the strip for what is chosen now; with nothing chosen, what a note would be written with. */
     draw() {
-        const { app, box } = this, { chosen, entry, bars } = app;
+        const { app, box } = this, { chosen, entry, bars } = app, refocus = focusKept(box);
         clear(box);
         box.classList.toggle('away', app.playing);
         const write = this.button('<svg class="line" viewBox="0 0 20 20"><path d="M3 17l1-4L14 3l3 3L7 16z"/></svg>', entry ? 'Leave note entry (Esc)' : 'Write notes: A to G, or a click on the staff (N)', () => app.setEntry(entry ? null : app.startPlace()), !!entry);
@@ -70,6 +79,7 @@ export class Tools {
         write.append('Write');
         box.append(write, h('i'));
         if (bars) this.forBars(bars); else if (entry || chosen.length) this.forNotes(entry ? [] : chosen); else this.forPiece();
+        refocus();
     }
 
     /** With nothing chosen: what goes for the whole piece. */

@@ -228,9 +228,11 @@ timeout_for() {   # timeout_for <tags> <kind>
 # each prompt would, so a test exercises the app as it runs and anything the
 # app did not declare stays refused, as it would for the user. A test that
 # itself writes outside the app (tests/out under the repo root) adds that
-# with a `grant=` tag instead of the app declaring it.
-grants_for() {   # grants_for <tags> -> declared[,cap...]
+# with a `grant=` tag instead of the app declaring it. One about the asking
+# itself is tagged `asks`, and runs with nothing decided.
+grants_for() {   # grants_for <tags> -> declared[,cap...], or nothing
     local g=declared w
+    has_tag "$1" asks && return
     for w in $1; do case "$w" in grant=*) g="$g,${w#grant=}" ;; esac; done
     echo "$g"
 }
@@ -426,8 +428,10 @@ for t in "${TARGETS[@]}"; do
         while read -r a; do [ -n "$a" ] && extra+=("$a"); done < <(args_for "$tags")
         # (The engine gives a script's top-level await 30 s unless told: a test has
         # the whole of its own timeout, less what it takes to say that it ran out.)
-        BRO_SCRIPT_SETTLE_MS="${BRO_SCRIPT_SETTLE_MS:-$(( to > 10 ? (to - 5) * 1000 : 5000 ))}" \
-            run_timeout KILL "$to" "$HEADLESS" --grant "$grant" "$app" "$script" ${extra[@]+"${extra[@]}"} > "$log" 2>&1
+        home="$BRO_APP_HOME"
+        [ -z "$grant" ] && home="$(mktemp -d "$BRO_APP_HOME/asks-XXXXXX")"   # (what is allowed is kept in it)
+        BRO_APP_HOME="$home" BRO_SCRIPT_SETTLE_MS="${BRO_SCRIPT_SETTLE_MS:-$(( to > 10 ? (to - 5) * 1000 : 5000 ))}" \
+            run_timeout KILL "$to" "$HEADLESS" ${grant:+--grant "$grant"} "$app" "$script" ${extra[@]+"${extra[@]}"} > "$log" 2>&1
     fi
     rc=$?
     secs=$(( $(date +%s) - start ))

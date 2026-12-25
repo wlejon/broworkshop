@@ -56,7 +56,7 @@ test('what is shown', () => {
   player.seek(20); settle(); player.play(); let least = 999;
   for (let i = 0; i < 90; i++) { runFrames(1, { stepMs: 1000 / 60 }); const at = player.now(); if (at > 22 && at < 60) least = Math.min(least, see()); }
   check(least > 50, 'no black frame over the cut: ' + least); check(near(player.now(), 20 + 45, 4), 'goes with the clock: ' + player.now());
-  check([...player.levels(new Map()).values()][0] >= 0.2, 'and the tone is heard'); player.pause();
+  const levels = player.levels(new Map()); eq([...levels.keys()].join(), 'a1', 'a level for each sound track there is, none for a film before'); check(levels.get('a1') >= 0.2, 'and the tone is heard'); player.pause();
 });
 
 await test('what is written', async () => {
