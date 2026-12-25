@@ -179,7 +179,7 @@ class App {
         closeFloat(true);
         this.view?.close();
         this.doc?.close();
-        Object.assign(this, { doc, file, clean: true, undos: [], redos: [], hit: null, query: '' });
+        Object.assign(this, { doc, file, clean: true, whole: true, undos: [], redos: [], hit: null, query: '' });
         this.side.chosen.clear();
         this.layers.shown.clear();
         this.layers.forget();
@@ -210,7 +210,16 @@ class App {
         document.activeElement?.blur();   // a field that is being written in
         closeFloat();
         let { file } = this;
-        if (as || !file) file = await showSaveFileDialogAsync('PDF|pdf', `${this.name}.pdf`);
+        // Saved over the file it came from, what is blacked out would be nowhere any more.
+        const lost = this.whole && this.undos.some((s) => s.lost);
+        if (!as && file && lost) {
+            openFloat($('#save').getBoundingClientRect(), [
+                h('div.wide', null, `What is blacked out will be gone from ${path.basename(file)} for good.`),
+                h('button.main', { onclick: () => this.save(true) }, 'Save a copy...'), h('button', { onclick: () => { closeFloat(); this.saveTo(file); } }, 'Save anyway'),
+            ], { label: 'Blacked out' });
+            return false;
+        }
+        if (as || !file) file = await showSaveFileDialogAsync('PDF|pdf', `${this.name}${lost ? ' blacked out' : ''}.pdf`);
         if (!file) return false;
         return this.saveTo(/\.pdf$/i.test(file) ? file : `${file}.pdf`);
     }
@@ -224,6 +233,7 @@ class App {
         }
         this.file = file;
         this.clean = true;
+        if (this.undos.some((s) => s.lost)) this.whole = false;
         this.around();
         this.note('Saved');
         return true;
@@ -235,8 +245,8 @@ class App {
 
     // ── Changes ──
 
-    /** Let `f` change the document, as one step to undo. What fails leaves it as it was. */
-    change(f) {
+    /** Let `f` change the document, as one step to undo, `lost` when it takes away what cannot be had back from the file. What fails leaves it as it was. */
+    change(f, { lost = false } = {}) {
         const before = this.doc.mark();
         try {
             f(this.doc);
@@ -246,7 +256,7 @@ class App {
             this.changed();
             return false;
         }
-        this.undos.push(before);
+        this.undos.push({ mark: before, lost });
         this.redos = [];
         this.clean = false;
         this.changed();
@@ -268,8 +278,9 @@ class App {
     back(from, to) {
         if (!from.length) return;
         closeFloat(true);
-        to.push(this.doc.mark());
-        this.doc.rewind(from.pop());
+        const { mark, lost } = from.pop();
+        to.push({ mark: this.doc.mark(), lost });
+        this.doc.rewind(mark);
         this.clean = false;
         this.changed();
     }
@@ -278,7 +289,7 @@ class App {
 
     around() {
         $('#file-name').textContent = this.file ? path.basename(this.file) : 'Untitled';
-        $('#file-dot').hidden = this.clean;
+        $('#file-dot').classList.toggle('none', this.clean);
         $('#save').disabled = false;
         $('#undo').disabled = !this.undos.length;
         $('#redo').disabled = !this.redos.length;

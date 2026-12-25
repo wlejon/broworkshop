@@ -169,6 +169,33 @@ try {
         check(app.clean, 'saved');
     });
 
+    test('blacked out pages are not saved over their file unasked', () => {
+        fs.copyFileSync(at('three.pdf'), at('own.pdf'));
+        app.clean = true;
+        check(app.openFile(at('own.pdf')), text('#st-note'));
+        const has = () => { const d = bro.pdf.open(at('own.pdf')), t = d.text(); d.close(); return t.includes('secret'); };
+        app.view.goTo(2);
+        frames(2);
+        const black = () => { const [b] = app.doc.search('secret')[0].boxes; app.setTool('redact'); drag(2, [b.x - 1, b.y - 1], [b.x + b.width + 1, b.y + b.height + 1]); };
+        black();
+        app.undo();
+        clickOn('#save');
+        eq([$$('.float').length, app.clean, has()], [0, true, true], 'undone, there is nothing to ask');
+        app.redo();
+        frames(2);
+        clickOn('#save');
+        check(/gone from own\.pdf for good/.test(text('.float')) && !app.clean && has(), 'it is asked');
+        shot('gone');
+        press('Escape');
+        eq([$$('.float').length, has()], [0, true]);
+        clickOn('#save');
+        button('Save anyway');
+        check(app.clean && !has(), 'as was wanted');
+        app.change((doc) => doc.page(1).annotate({ type: 'rectangle', x: 10, y: 10, width: 30, height: 30 }));
+        clickOn('#save');
+        check(app.clean && !$('.float'), 'and not asked again');
+    });
+
     test('pages moved, turned, taken out, added and saved apart', () => {
         fresh();
         app.side.move([3], 0);

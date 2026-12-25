@@ -22,6 +22,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 #file { display: flex; align-items: center; gap: 7px; font-weight: 600; max-width: 260px; }
 #file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #file-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }
+#file-dot.none { visibility: hidden; }   /* its place is kept: nothing beside it moves */
 .sign { font-size: 17px; line-height: 20px; }
 #signed { color: #11734b; }
 #signed.bad { color: #b3261e; }

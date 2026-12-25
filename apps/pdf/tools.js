@@ -55,7 +55,7 @@ export class Tools {
                 characters += gone.characters;
                 pictures += gone.pictures;
             }
-        });
+        }, { lost: true });
         if (!done) return;
         const what = [characters && `${characters} ${characters === 1 ? 'character' : 'characters'}`, pictures && `part of ${pictures} ${pictures === 1 ? 'picture' : 'pictures'}`].filter(Boolean);
         this.app.note(what.length ? `${what.join(' and ')} will not be in the file that is saved` : 'Nothing was under it');

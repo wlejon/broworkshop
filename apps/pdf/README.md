@@ -8,7 +8,8 @@ Reads PDFs and changes them, made of `bro.pdf` (bro's `docs/pdf-read-api.js`). R
 - **On the page**: a note, text, a drawing or a box is put where the pointer says; text is typed on the page itself, as large as the words beside it. A click on one opens it, to say something,
   give it another colour or delete it; those that are not of the text are dragged.
 - **Forms**: fields are tinted and filled in where they are; Tab goes to the next.
-- **Black out** takes text, pictures and shapes out of the file that is saved, and not only from sight.
+- **Black out** takes text, pictures and shapes out of the file that is saved, and not only from sight. Before that
+  goes over the file it came from, Save asks, and offers a copy.
 - **Pages** at the side are dragged to another place (several, with Ctrl or Shift); a right-click turns, saves or deletes them. Add puts in another
   file's pages, as does dropping it there; Save as makes a file of those that are chosen.
 - **Signatures** are named in the bar, with whether the file is still what was signed and what was changed since. A signed
