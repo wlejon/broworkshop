@@ -235,6 +235,18 @@ export class Repo {
 
     async about(hash) { return (await this.git(['show', '-s', '--format=%B', hash])).trim(); }
 
+    /** One commit as log() has them. */
+    async one(hash) { return parseLog(await this.git(['log', `--format=${LOG}`, '--max-count=1', hash]))[0]; }
+
+    /** The commits that `bad` has and `good` has not: [{ hash, parents: [hash] }]. */
+    async since(good, bad) { return (await this.git(['rev-list', '--parents', bad, `^${good}`])).split('\n').filter(Boolean).map((l) => { const [hash, ...parents] = l.trim().split(' '); return { hash, parents }; }); }
+
+    /** The last commit that two have in common, or ''. */
+    async common(a, b) { return (await this.git(['merge-base', a, b]).catch(() => '')).trim(); }
+
+    /** The commits that changed lines of a file as the last commit has it, also those that took lines out: the newest first. */
+    async touched(name, from, to, count = 10) { return parseLog(await this.git(['log', '-s', `--format=${LOG}`, `--max-count=${count}`, `-L${from},${to}:${name}`])); }
+
     // ── Branches ────────────────────────────────────────────────────────────
 
     /** The branches, here and as the remotes were last seen, the newest first. */

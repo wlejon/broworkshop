@@ -25,7 +25,8 @@ An editor for a folder of code, made of [`lib/code`](../../lib/code/README.md). 
   replace by form. What would change is shown
   first, with the places to look at yourself, unless it is all in the shown file and nothing is open; what might change what the program does is
   refused, with the reason. Files that are open are changed in their tabs and not saved.
-- **An agent** can do all this through `bro-ctl`: [lib/code/AGENT.md](../../lib/code/AGENT.md). What would lose work or
+- **An agent** can do all this through `bro-ctl`: [lib/code/AGENT.md](../../lib/code/AGENT.md). It also has calls to find faults, which have no
+  place in the window: why something failed, which commit did it, the smallest input that fails, a call line by line, and what no test notices. What would lose work or
   send something is asked in a bar at the top, and waits for your answer.
 - **Terminals** (Ctrl+`): shells in the folder. The ▾ button offers the others that are here, Ctrl+F finds in
   what was printed, Ctrl+click on a path opens it at its line, and Ctrl+K Ctrl+Enter runs what is selected
@@ -99,7 +100,8 @@ adapter's exception filters. `bro` is what a bro app is run with and `bronze` wh
 | `scratch.js` | running a piece and showing its values |
 | `refactor.js` | refactorings: asking, showing, doing and taking back |
 | `reach.js` | which tests a change can reach |
-| `agent.js`, `agentrefactor.js`, `asks.js` | the calls for an agent, and its questions to the user |
+| `agent.js`, `agentrefactor.js`, `agentfaults.js`, `asks.js` | the calls for an agent, and its questions to the user |
+| `apart.js` | a copy or a commit of the folder in a temporary place, to try things in |
 | `results.js` | places in files as a list, and changing them |
 | `tree.js`, `panels.js`, `palette.js`, `settings.js` | the parts of the page |
 

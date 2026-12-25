@@ -37,7 +37,13 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 | `furniture.js` | `chair`, `stool`, `table`, `counter`, `bench`, `shelves`, `crate`, `barrel`, `gate`; `cupAndSaucer`, `plate`, `jug`; `holding('cup')`, a hand with a thing in it (`HELD`). |
 | `space.js` | Rooms and streets by one eye: `placeIn`, `room`, `wall` and its windows, `stairs`, `ground`; `paintOpening`, `paintStairs`, and `slab` for any flat thing with four corners. |
 | `places.js` | Whole places at an hour (`PLACES`, `HOURS`), and what they are made of: `heap` and `paintClouds`, `houseFront`, `cobbles`, `cottage`, `paintBoat`. |
-| `scene.js` | A painting from a sentence alone: `paintingOf`, `readScene`. |
+| `outdoors.js`, `weather.js` | Twelve more places, all made with one `kit`; seasons, rain, fog, wind and snow over any of them. |
+| `scene.js` | A painting from a sentence alone: `paintingOf`, and the `COMPOSITIONS` it tries. |
+| `sentence.js`, `placing.js` | What a sentence says (`readScene`: who, doing what, by what), and where it all goes (`placed`). |
+| `doing.js`, `arms.js` | Verbs as poses and what they need: `DOINGS`, `addDoing`. Where a hand goes, by a word: `ARMS`. |
+| `things.js` | Some eighty everyday things by name: `object('bicycle')`, `addThing`. |
+| `creatures.js` | Animals and birds, standing, walking, running, eating, sitting, lying, asleep: `creature('hen', { doing: 'eat' })`. |
+| `styles.js` | One picture in one material or another (`STYLES`): gouache, oil, pastel, ink and wash, a lino print. |
 | `group.js` | Several people and things under one light: `gather`, which says what is wrong with them, and `paintGroup`. |
 | `animals.js` | A dog or a cat, sitting or standing: `beast`, `paintFur`, `paintMuzzle`. |
 | `hand.js` | `gesture(points, 'flick')`: pressure, speed, tremor and drift along a line. `tracker()` for a pointer. `hatch()`. |
@@ -161,7 +167,8 @@ bendFolds(p, s, 'sleeve', [[-0.7, 0, 0], elbow, wrist], { thick: 0.25, tones: CO
 - **Folds** begin where cloth is held or bent. `bendFolds` lays two or three across an elbow or a knee. Where nothing bends there
   are few: `folds` with `n: 2` from the armpit toward the other hip, or from a waist down to a hem with `widen: true`.
 - **Skin** has its own five tones, `skinOf(color)`, with a pinker light side. It stops short of its lightest tone, and a light on a face is less than a step above its light side. White dabs look like flour.
-- A face under 130 px high is painted as its darks and lights, a hand under 40 px as one mass.
+- A face under 130 px high is painted as its darks and lights. A hand under 40 px has four or five strokes, one under 16 px is one mass.
+- **Cloth** wants few values in broad planes: `steps: 7` in a part's look, with `along` the way it falls and `length: 5`.
 - A face or a hand looks wrong for reasons that nothing here measures. `crop` it at twice its size and look, every time.
 
 `apps/painting/gallery/studies.js` is a sheet of all of these, and the first place to look after changing them.
@@ -186,7 +193,7 @@ paintGroup(p, g, { looks: { ana: { skin: '#cf9c7e', hair: '#5b3322', jumper: '#a
 - **Clothes** are from `WEAR`, painted by name in `looks`. `{ kind: 'skirt', long: 0.7 }` hangs to 0.7 of a head above the ground.
 - Who touches what (a chair, a table, a counter) shares its `set`: they are one solid, and hide each other rightly.
 - Hands that hold each other: `hands: [['ana', 'left', 'mia', 'right']]`. A right hand is on our left when its owner faces us.
-- `g.outline('ana', 'jumper')` is for the plan. A head under 34 px gets no face, one under 60 three strokes.
+- `g.outline('ana', 'jumper')` is for the plan. A head under 34 px gets no face; one under 60 gets planes, not features: brow, sockets, the sides of the nose.
 - What stands on a table has the table's `set`, and `up`, its height off the ground.
 
 `poses.js`, `cafe.js` and `street.js` in `apps/painting/gallery` are made so.
@@ -221,10 +228,28 @@ console.log(it.brief, it.unread, it.said);                // its own eight answe
 const p = await createPainting(it.sheet);  it.paint(p);
 ```
 
-- It knows six places (`PLACES`: harbour, street, fields, lane, cafe, kitchen), five hours (`HOURS`) and lamplight, snow and wind, the people
-  of `KINDS`, and the postures of `posture.js`. `readScene(sentence)` gives what it read, and in `assumed` what it filled in.
+- Any sentence to a file: `bro-headless --grant files,declared lib-tests lib/paint/examples/scenes.js -- "<sentence>" [style] [composition]`.
+- It knows the places of `ALL_PLACES`, five hours (`HOURS`) and lamplight, the `SEASONS`, rain, fog, snow and wind, the people of `KINDS`, the
+  animals of `creatures.js`, the things of `things.js`, the postures of `posture.js` and the verbs of `doing.js`. `readScene(sentence)` gives what it
+  read in `cast`, and in `assumed` what it filled in. A noun it does not know is painted as nothing and is in `unread`.
+- Where a thing is: under, beside, by, behind, in front of, on, in, at, between, far from, in the distance. 'The door' or 'the tree' is the place's own
+  where it has one (`near`). What is pushed, fed, ridden or cooked on goes where its verb puts it.
+- Two who play chess have a board between them; two who shake hands, dance or hug face each other and touch.
+- More words are data, and every sentence knows them from then on:
+
+```js
+addThing('birdbath', { words: 'bird ?baths?', wide: 0.6, looks: { stone: '#a9a294' },          // metres; [right, down, toward us] from the ground
+    make: () => [limb([[0, -0.1, 0, 0.1], [0, -0.7, 0, 0.07]], { name: 'stone' }), ball([0, -0.74, 0], [0.3, 0.07, 0.3], { name: 'stone' })] });
+addDoing('sprinkle', { words: 'sprinkl(es|ing)', pose: { right: 'scatter', nod: 0.2 }, needs: 'flowerpot', ahead: 0.8 });
+```
+
 - The first person named is the focus: their clothes take the first colour that makes `tryPlan` read. Who watches looks at them; who
   talks looks at the one they talk with; who sits is given a seat; a grown person and a child who walk together hold hands.
+- Four `COMPOSITIONS` are tried small: as one comes upon it, past something near that the page cuts (a bow, a trunk, a doorway), from low down
+  and large against the sky, and small in a wide place. Each gets a score: whether it reads and how strongly, who is hidden or cut off, how far
+  off the middle the first person stands and how large, and whether the scene asks for it. The best is painted. `it.compositions` has them all with a `plan()` to look at; `{ composition: 2 }` takes that one.
+- `{ style: 'pastel' }` is one of `STYLES`. Oil and pastel are the same strokes in another medium. `'ink and wash'` and `'lino print in two colours'`
+  paint a study first, take its values, take it off the page and begin again on bare paper; they look at the page while painting, so `p.plan()` cannot hold them.
 - It is a beginning, with everything in its right place. A picture worth keeping is then planned by hand, from step 1.
 
 ## How paint behaves
@@ -254,4 +279,4 @@ const p = await createPainting(it.sheet);  it.paint(p);
 - `sheet()`, `crop()` and `views()` make pictures within what an agent's eye takes whole, with what is
   compared side by side at one scale. Repetition, and marks that read as something else, only looking finds.
 
-Tests: `lib-tests/test_paint.js` (washes), `lib-tests/test_people.js` (forms in the round, people, animals, commissions), `lib-tests/test_figures.js` (posture, clothes, rooms, groups), `lib-tests/test_scenes.js` (six sentences painted), `lib-tests/test_painting.js` (the rest). Used by `apps/painting`.
+Tests: `lib-tests/test_paint.js` (washes), `lib-tests/test_people.js` (forms in the round, people, animals, commissions), `lib-tests/test_figures.js` (posture, clothes, rooms, groups), `lib-tests/test_scenes.js` (six sentences painted, four compositions, five styles), `lib-tests/test_places.js` (every place, season and weather), `lib-tests/test_doing.js` (verbs, animals, things, relations; `test_doing_sheets.js` paints them), `lib-tests/test_painting.js` (the rest). Used by `apps/painting`.

@@ -32,7 +32,8 @@ folder that is open, lines and columns from 1.
 | C, C++, Python, Go | `imports` `tidyImports` |
 | C and C++ | `counterpart` `toDefinition` `toDeclaration` |
 | Problems | `diagnostics` `fixes` `test` |
-| Trying | `scratch` |
+| Trying | `scratch` `trace` |
+| Finding a fault | `why` `bisect` `shrink` `holes` |
 | Debugger | `breakpoint` `debugChoices` `debug` `step` `pause` `where` `variables` `evaluate` `output` `stopDebugging` |
 | Git | `status` `changes` `review` `reviewFile` `stage` `unstage` `commit` `log` `blame` `discard` |
 | Branches | `branches` `switchTo` `branch` `deleteBranch` `merge` `conflict` `settle` `goOn` `abort` `fetch` `pull` `push` |
@@ -50,6 +51,11 @@ code.toDefinition({ file: 'src/pile.h', line: 7, name: 'add' })   // in pile.cpp
 code.diagnostics(['src/a.js'])                                    // { problems, unsure, none }
 code.test({ command: 'npm', args: ['test'], shell: true })        // { ok, failures: [{ name, message, places }] }
 code.scratch('parse("a=1")', { file: 'src/a.js' })                // { values: [{ line, name, value }], printed, error }
+(await code.why(stack)).text                                      // the values that could be the cause, and where they came from
+(await code.trace("load('a')")).text                              // the function with what each line held
+(await code.bisect({ good: 'v1.2', test: { command: 'node', args: ['check.js'] } })).text   // the commit, and what in it
+(await code.shrink({ file: 'big.json' }, { command: 'node', args: ['read.js', '${file}'] })).text   // the smallest that fails
+(await code.holes('src/a.js', 'tests/test_a.js')).text            // what could be changed there and no test would say so
 (await code.review('main')).text                                  // what this branch and your work do, in a few lines
 code.changes('src/a.js')                                          // [{ id, line, removed, added }]
 code.stage('src/a.js', { hunks: ['k3x9'], reason: 'null is no url' })
@@ -79,6 +85,15 @@ code.stage('src/a.js', { hunks: ['k3x9'], reason: 'null is no url' })
   can stop you from pressing Yes in that bar, or from changing `confirm`, so this is a rule for you to keep: do neither. The
   answer is the user's.
 - **Files the user has changes in** are edited in their tab and not saved; the answer says so.
-- `commit` is made here and not asked about: do it when you were told to. `evaluate`, `test` and `scratch` run code.
+- `commit` is made here and not asked about: do it when you were told to. `evaluate`, `test`, `scratch`, `trace`, `bisect`, `shrink` and `holes` run code.
+- **`why(error)`** takes all that was printed. It runs nothing: a suspect is a value that the text allows as the cause. `moved` on a frame means that the stack is of
+  another version of the file. `outside` counts the frames that are in no file of the folder.
+- **`bisect`** and **`holes`** work in a place of their own in the system's temporary folder, `bisect` in a worktree of the repository, `holes` in a copy, and take it away after. What `.gitignore`
+  names is not there: give `setup` when the tests need it. What a test does outside of its folder is done. For `bisect`, a commit that fails of something else is passed over; those that
+  could not be told from the one it names are in `others`. `by` is what in the commit does it by itself, when `sure`. Give a test that is newer than the commits by `with`.
+- **`shrink`** keeps what fails in the same way: by the same tests, else by the same message without its numbers. With a function of yours, look for the one error you mean, or it
+  ends with another. `done: false` is the best that `most` runs gave.
+- **`holes`** tells changes that passed. Some make no difference to what the code does; look at each before you write a test for it. `untested` are functions of which nothing was noticed.
+- **`trace`** has the limits of `scratch`. Values are as they were when the line ran; of many turns the first and the last are kept.
 - **`scratch`** runs in bronze, not in bro: there is no `document` and no `bro`, and packages of `node_modules` are not found. `taken` are the
   declarations that came along from the file; what other lines do to them did not happen. A value that is seen often is listed for some of its turns, `n` is which.

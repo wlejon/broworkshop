@@ -24,13 +24,14 @@ export async function bronzeOf(app) {
 
 /**
  * Run a piece of a text that is, or could be, in `file`: { events, error, taken, missing, plain, ended } (readRun), or { lost } when it uses names
- * that only exist inside a function and `given` does not say what they are. `ended` says why it was ended, if it was.
+ * that only exist inside a function and `given` does not say what they are. `ended` says why it was ended, if it was; `into` is a function to look into too, and
+ * `places` are all that was looked at.
  */
-export async function runPiece(app, { file, text, from = 0, to = text.length, given = {}, timeout = PATIENCE, signal = null }) {
+export async function runPiece(app, { file, text, from = 0, to = text.length, given = {}, into = null, timeout = PATIENCE, signal = null }) {
     looks ||= fetch('/lib/code/js/look.js').then((r) => { if (!r.ok) throw new Error('look.js is not there'); return r.text(); });
     const id = `bro-scratch-${Date.now().toString(36)}-${++runs}`, mark = `@${id}@`, folder = path.join(os.tmpdir(), id), dir = folderOf(slashes(file));
     const plain = languageOf(file).name !== 'javascript' || /\.jsx$/i.test(file), piece = { from, to };
-    const p = plain ? plainly(text, piece) : prepare(text, { ...piece, given, mark, look: `./${id}.mjs` });
+    const p = plain ? plainly(text, piece) : prepare(text, { ...piece, given, into, mark, look: `./${id}.mjs` });
     if (p.lost.length) return { lost: p.lost, events: [], error: null };
     const look = `${dir}/${id}.mjs`, entry = `${dir}/${nameOf(file).replace(/(\.\w+)?$/, (end) => `.${id}${end || '.js'}`)}`, looked = await looks;
     const project = await projectFor(app, file), all = await gather(entry, p.code, { key: keyOf, resolve: (a, source) => (keyOf(a) === keyOf(entry) ? project.resolve(file, source) : project.resolve(a, source)), read: (f) => (keyOf(f) === keyOf(look) ? looked : app.project.read(f)) });
@@ -48,7 +49,7 @@ export async function runPiece(app, { file, text, from = 0, to = text.length, gi
         if (signal) signal.removeEventListener('abort', stop);
         if (r.code === -1 && !ended) throw new Error(`bronze could not be started: ${r.error}. The setting "bronze" says where it is`);
         const { events, error } = readRun(r.text, r.error, { mark, places: p.places, folder: id, entry: placeOf(entry), file: nameOf(file), code: ended ? 0 : r.code });
-        return { events, error, taken: p.taken, missing: all.missing, plain, ended };
+        return { events, error, places: p.places, taken: p.taken, missing: all.missing, plain, ended };
     } finally { await remove(folder, { recursive: true }).catch(() => {}); }
 }
 

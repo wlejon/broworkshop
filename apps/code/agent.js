@@ -17,6 +17,7 @@ import * as motion from '/lib/code/motion.js';
 import { parseCall } from '/lib/code/skim.js';
 import { kindOf, outlineOf } from '/lib/code/source.js';
 import { readReport } from '/lib/code/testreport.js';
+import { faultCalls } from './agentfaults.js';
 import { refactorCalls } from './agentrefactor.js';
 import { fs, isInside, keyOf, nameOf, path, readText, relative, remove, run } from './disk.js';
 import { touching } from './git.js';
@@ -34,6 +35,8 @@ export function agentOf(app) {
     const agent = new Agent({ ask: (question, options) => app.asks.ask(question, options) });
     const at = (file) => { if (!file) throw new Error('Which file?'); return path.resolve(app.root || '.', file); };
     const short = (file) => relative(app.root, file);
+    // Paths as an agent has them, wherever they are in an answer.
+    const shorter = (x) => (Array.isArray(x) ? x.map(shorter) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'file' && typeof v === 'string' ? short(v) : shorter(v)])) : x);
     const need = () => { if (!app.root) throw new Error('No folder is open: openFolder(path)'); };
     // The names in the folder as its files are now. Without the index "nothing found" would be no answer.
     const indexed = async () => { need(); if (!app.project.on) throw new Error('The index is turned off in the settings ("index")'); await app.project.whole(); return app.project.names; };
@@ -381,6 +384,7 @@ export function agentOf(app) {
     // ── Git ─────────────────────────────────────────────────────────────────
 
     const repo = async () => { await app.git.found; if (!app.git.repo) throw new Error(app.root ? 'This folder is not in a git repository' : 'No folder is open'); await app.git.refresh(); if (!app.git.state) throw new Error(app.git.why); return app.git.repo; };
+    faultCalls({ app, agent, define, at, short, shorter, need, place, textOf, repo, testing });
     const { sync } = app.gitPanel;
     const known = (r, file) => { const name = r.name(at(file)), f = app.git.state.files.find((x) => x.path === name); if (!f) throw new Error(`Nothing is changed in ${name}`); return f; };
     const act = async (fn) => { if (!await app.git.act(fn)) throw new Error(app.lastNote); };
@@ -404,8 +408,6 @@ export function agentOf(app) {
         return { ...rest, staged: files.filter((f) => !f.conflict && f.index !== '.').map((f) => ({ file: f.path, how: f.index, ...(f.from ? { from: f.from } : {}), reasons: app.git.reasons.get(f.path) || [] })), changed: files.filter((f) => !f.conflict && f.work !== '.').map((f) => ({ file: f.path, how: f.work })), conflicts: files.filter((f) => f.conflict).map((f) => f.path) };
     });
     define('changes(file, { staged })', 'The changes in a file by hunk: [{ id, line, removed, added }]; staged: those against the last commit that are staged.', async (file, { staged = false } = {}) => { const r = await repo(); return (await parts(r, known(r, file), staged)).map(({ at: where, ...x }) => x); });
-    // Paths as an agent has them, wherever they are in an answer.
-    const shorter = (x) => (Array.isArray(x) ? x.map(shorter) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'file' && typeof v === 'string' ? short(v) : shorter(v)])) : x);
     define('review(base, head)', "What a change does, by structure: text is short and to be read first; then moved, renamed, signatures, behaviour, added, removed, exports, stale (who still uses what is no longer so), risks and tests. base is a commit or a branch, 'HEAD' when left out; head another, 'staged', or 'work', the files as they are. Who uses what is told by the files as they are now. reviewFile(file) tells more of one file.", (base = 'HEAD', head = 'work') => agent.job('review', async () => {
         await repo();
         if (typeof base !== 'string' || typeof head !== 'string') throw new Error("review(base, head) takes commits: review('main', 'work')");

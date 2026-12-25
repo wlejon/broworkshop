@@ -252,6 +252,35 @@ try {
         check(!fs.readdirSync(require('os').tmpdir()).some((n) => n.startsWith('bro-scratch-')), 'nothing is left behind');
     });
 
+    test('a call line by line, and what no test notices', () => {
+        const bronze = settle(bronzeOf(app), 'where bronze is');
+        if (settle(run(bronze, ['version'], root), 'bronze').code) { console.log('  bronze is not here: nothing is run'); return; }
+        const big = 'export function big(n) {\n    return n >= 10;\n}\n';
+        begin('faults', { more: { 'sum.js': 'export function sum(list) {\n    let all = 0;\n    for (const x of list) {\n        all += x;\n    }\n    return all;\n}\n', 'big.js': big, 'test_big.js': "import { big } from './big.js';\nif (big(9) || !big(20)) throw new Error('wrong');\n" } });
+        const r = settle(code.trace('sum([1, 2, 3])', { wait: 50000 }), 'the trace', 60000);
+        eq([r.ok, r.file, r.result, r.lines[3].values.map((v) => [v.name, v.value])], [true, 'sum.js', '6', [['all', '1, 3, 6']]]);
+        const wrong = settle(code.trace('sum(null)', { wait: 50000 }), 'one that fails', 60000);
+        check(!wrong.ok && /^sum\(null\) fails: /.test(wrong.text), wrong.text);
+        fails(code.trace('nothing(1)'), /There is no nothing in the folder/);
+
+        const h = settle(code.holes('big.js', 'test_big.js', { wait: 110000 }), 'the holes', 120000);
+        eq([h.tried, h.noticed, h.holes.map((x) => [x.line, x.kind])], [3, 1, [[2, 'edge'], [2, 'value']]]);
+        check(/`n >= 10` has > for >=/.test(h.text), h.text);
+        check(settle(code.holes('big.js', null, { most: 1, wait: 110000 }), 'with the tests that reach it', 120000).ran.some((c) => c.endsWith('test_big.js')), 'found by itself');
+        eq(read('big.js'), big, 'the file is as it was');
+        check(!fs.readdirSync(require('os').tmpdir()).some((n) => n.startsWith('bro-apart-')), 'nothing is left behind');
+    });
+
+    test('the smallest input that fails', () => {
+        begin('shrink', { more: { 'in.txt': `${'nothing\n'.repeat(20)}it is BAD\n` } });
+        eq(settle(code.shrink('[1, [2, 3], { "a": null }]', (t) => /null/.test(t)), 'by a function').text, 'null');
+        fails(code.shrink('[1]', () => false), /does not fail as it is/);
+        if (settle(run('node', ['--version']), 'node').code) return;
+        const look = "if (require('fs').readFileSync(process.argv[1], 'utf8').includes('BAD')) throw new Error('it is bad')";
+        const r = settle(code.shrink({ file: 'in.txt' }, { command: 'node', args: ['-e', look, '${file}'] }, { wait: 110000 }), 'by a command', 120000);
+        eq([r.text, r.done, read('in.txt').length], ['BAD', true, 170]);
+    });
+
     test('by way of bro-ctl', () => {
         begin('ctl');
         const ask = (js) => { const id = controlCommand('eval', js); let r = null; waitRealtime(() => { r = controlResult(id); return r; }, js, 30000); return r; };
@@ -322,6 +351,36 @@ try {
             eq(settle(code.review(), 'a file with another name').files.map((x) => [x.file, x.from, x.how]), [['start.js', 'use.js', 'moved']]);
             fails(code.review('--output=x'), /not a commit/);
             fails(code.review('nowhere'), /There is no commit nowhere/);
+        });
+
+        test('why it failed, with who changed it', () => {
+            const size = 'export function size(list) {\n    return list.length;\n}\n';
+            begin('why', { repo: true, more: { 'size.js': size, 'call.js': "import { size } from './size.js';\nexport function show(o) {\n    return size(o.find((x) => x));\n}\n", 'test_size.js': "import { size } from './size.js';\nsize([1]);\n" } });
+            commit('size.js', size.replace('{\n', '{\n    // How many.\n'), 'Says what it is');
+            settle(app.buffers.checkAll(), 'the files');
+            app.changedOnDisk(new Set([at('size.js')]));
+            const r = settle(code.why(`TypeError: Cannot read properties of undefined (reading 'length')\n    at size (${at('size.js')}:3:17)\n    at show (${at('call.js')}:3:12)\n`), 'why'), [f] = r.frames, [s] = f.suspects;
+            eq([r.frames.map((x) => [x.file, x.line, x.name]), s.expr, s.trail.map((p) => [p.file, p.line, p.how])], [[['size.js', 3, 'size'], ['call.js', 3, 'show']], 'list', [['size.js', 1, 'given'], ['call.js', 3, 'gives']]]);
+            eq([f.history.line.subject, f.history.commits.map((c) => c.subject).sort(), r.tests.map((t) => t.file)], ['First', ['First', 'Says what it is'], ['test_size.js']]);
+            check(/find\(\) answers undefined when nothing fits/.test(r.text), r.text);
+        });
+
+        test('which commit did it, and what in it', () => {
+            if (settle(run('node', ['--version']), 'node').code) return;
+            const shape = "export function area(a) {\n    return a * a;\n}\n\nexport function name() {\n    return 'square';\n}\n";
+            begin('bisect', { repo: true, more: { 'shape.mjs': shape, 'check.mjs': "import { area } from './shape.mjs';\nif (area(2) !== 4) throw new Error('the area is wrong');\n" } });
+            commit('b.txt', 'b\n', 'Third');
+            commit('shape.mjs', shape.replace('a * a', 'a * a * a').replace('square', 'cube'), 'Fourth');
+            commit('b.txt', 'c\n', 'Fifth');
+            write('a.txt', 'typed\n');
+            const head = git('rev-parse', 'HEAD'), t = { command: 'node', args: ['check.mjs'] };
+            const r = settle(code.bisect({ good: 'HEAD~4', test: t, wait: 110000 }), 'the commit', 120000);
+            eq([r.commit.subject, r.others, r.by.map((p) => [p.file, p.name, p.line]), r.sure], ['Fourth', [], [['shape.mjs', 'area', 1]], true]);
+            check(/What does it: area in shape\.mjs:1/.test(r.text) && /the area is wrong/.test(r.fault), r.text);
+            fails(code.bisect({ good: 'HEAD~1', test: t }), /fails already/);
+            fails(code.bisect({ good: 'HEAD', test: t }), /is not after/);
+            eq([git('rev-parse', 'HEAD'), git('symbolic-ref', 'HEAD'), read('a.txt'), git('worktree', 'list').split('\n').length], [head, 'refs/heads/main', 'typed\n', 1], 'the folder is as it was');
+            check(!fs.readdirSync(require('os').tmpdir()).some((n) => n.startsWith('bro-apart-')), 'nothing is left behind');
         });
 
         test('nothing is sent without asking', () => {

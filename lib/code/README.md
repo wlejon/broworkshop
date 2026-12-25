@@ -224,6 +224,26 @@ Of one file, `await review({ file, before, after, names })` says which functions
 `await` that is gone, calls that no longer fit, tests turned off. `risksIn(before, after, { file })` is the part that needs no index. It goes by names
 and by how lines look: a risk is a question, and none is no proof.
 
+## Finding faults
+
+```js
+import { why, firstBad, guilty, shrink, holes, sayHoles } from '/lib/code/index.js';
+(await why(stack, { open })).text;                              // open(file) answers { file, text }, or null
+await firstBad(commits, bad, async (hash) => 'good');           // or 'bad', 'skip'; commits are [{ hash, parents }]
+await guilty(files, async (texts) => fails(texts));             // which declarations of a change make it fail
+await shrink(text, async (t) => fails(t), { file: 'a.js' });    // { text, runs, done, from, to }
+sayHoles(await holes(text, 'a.js', async (t) => 'noticed'), 'a.js');   // or 'passed', 'broken'
+```
+
+None of these runs anything: what is to be tried is asked of the function they are given, and apps/code does it apart from the user's files.
+
+- `why` reads stacks of JavaScript, Python, Go, Rust, and of C++ from gdb, lldb, cdb and sanitizers. It follows each value of the line that failed to its last assignment
+  or to the caller that gave it, frame by frame, by the text: what an object was given elsewhere it does not know. `history` and `tests` are asked when they are given.
+- `shrink` takes JavaScript and JSON apart by their tree, languages with braces by those, Python by indentation, the rest by lines. What it answers can be read again as
+  JavaScript or JSON; in the other languages only `fails` knows.
+- `holes` changes JavaScript by its tree, and C, C++, Python and Go by their words. `changesTo(text, file)` lists the changes.
+- `traceOf(text, "load('a')")` makes what `prepare` takes to run a call and look into the function, `readTrace` reads what came of it, and `sayTrace` writes the function with its values beside it.
+
 ## For an agent
 
 [AGENT.md](AGENT.md) is what `apps/code` offers an agent through `bro-ctl`. `agent.js` has the parts for another app: a table of
@@ -260,6 +280,9 @@ runners and compilers print.
 | `review.js` | the change of one file read as a reviewer |
 | `changes/facts.js`, `compare.js`, `stale.js`, `index.js` | a whole change: what files declare, which became which, who was left behind, and it all in words |
 | `js/scratch.js`, `js/look.js` | a piece of a file as a program of its own, and what tells its values |
+| `why/stack.js`, `why/cause.js`, `why/index.js` | stacks read, values followed back, and both in words |
+| `why/bisect.js`, `why/shrink.js`, `why/fewer.js`, `why/fault.js` | the first bad commit and what in it, small inputs, the fewest things that still fail, whether two runs failed of the same |
+| `why/trace.js`, `why/holes.js`, `why/words.js` | a call line by line, changes that no test notices, the words of a text that these go by |
 | `agent.js`, `testreport.js` | calls for an agent, and what tests print |
 
 The text is drawn on a canvas and not as elements: a canvas is a layer of its own in bro, so
