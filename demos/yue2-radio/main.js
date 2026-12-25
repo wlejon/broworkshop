@@ -75,15 +75,22 @@ const replayPlayer = stemPlayer();
 // Model folders: the ones last loaded or picked, else the ones found on disk.
 const modelPrefs = prefStore('yue2-radio.models', { model: '', vae: '', sep: '', arWeights: 'int8', showPanel: false });
 const dirOk = (d) => { try { return !!d && require('node:fs').existsSync(d); } catch { return false; } };
-const modelFound = dirOk(modelPrefs.data.model) ? modelPrefs.data.model
-    : (findWeights(['YuE2-3B'], 'qwen.tiktoken') || findInstalled('model'));
-const vaeFound = dirOk(modelPrefs.data.vae) ? modelPrefs.data.vae
-    : (findWeights(['brosoundml/weights/yue2-vae', 'yue2-vae'], 'model.safetensors') || findInstalled('vae'));
-const sepFound = dirOk(modelPrefs.data.sep) ? modelPrefs.data.sep
-    : (findWeights(['brosoundml/weights/htdemucs_ft', 'htdemucs_ft'], 'config.json') || findInstalled('sep'));
-if (modelFound) $('#model-dir').value = modelFound;
-if (vaeFound) $('#vae-dir').value = vaeFound;
-if (sepFound) $('#sep-dir').value = sepFound;
+// They lie outside the app: until it may read files they are looked for when asked for.
+const mayLook = () => !bro.app.permissions.undecided.includes('files');
+let modelFound = '', vaeFound = '', sepFound = '', looked = false;
+function findModels() {
+    looked = true;
+    modelFound = dirOk(modelPrefs.data.model) ? modelPrefs.data.model
+        : (findWeights(['YuE2-3B'], 'qwen.tiktoken') || findInstalled('model'));
+    vaeFound = dirOk(modelPrefs.data.vae) ? modelPrefs.data.vae
+        : (findWeights(['brosoundml/weights/yue2-vae', 'yue2-vae'], 'model.safetensors') || findInstalled('vae'));
+    sepFound = dirOk(modelPrefs.data.sep) ? modelPrefs.data.sep
+        : (findWeights(['brosoundml/weights/htdemucs_ft', 'htdemucs_ft'], 'config.json') || findInstalled('sep'));
+    if (modelFound) $('#model-dir').value = modelFound;
+    if (vaeFound) $('#vae-dir').value = vaeFound;
+    if (sepFound) $('#sep-dir').value = sepFound;
+}
+if (mayLook()) findModels();
 $('#ar-weights').value = modelPrefs.data.arWeights || 'int8';
 
 function setModelsPanel(show) {
@@ -463,6 +470,7 @@ const modelDownload = createModelDownload({
 // The pill's "Load models": fetch what is missing (the download loads them
 // when it is done), else load the folders that are set.
 function startModels() {
+    if (!looked) { findModels(); library.refreshList(); modelDownload.refresh(); }
     if (modelDownload.download && ['#model-dir', '#vae-dir'].some((id) => !dirOk($(id).value.trim()))) {
         setEnginePill('Downloading…', 'warn');
         modelDownload.download();
@@ -622,6 +630,7 @@ const nowPlaying = createNowPlaying({
     songRadio, endlessRadio,
     workspace: () => workspace,
     loaded: () => !!(yue && vae),
+    loading: () => coreLoading,
     separatorReady: () => !!(sep && sep.loaded),
     play: playMode,
     stop: (mode) => ENGINES[mode].stop(),
@@ -796,5 +805,5 @@ if (!bro.music || bro.music.available === false) {
     }
 } else {
     showLoadModels();
-    status.warn('YuE2 is not on this machine: click Load models to download it');
+    if (looked) status.warn('YuE2 is not on this machine: click Load models to download it');
 }

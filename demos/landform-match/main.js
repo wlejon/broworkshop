@@ -15,11 +15,10 @@ const $ = (id) => document.getElementById(id);
 const status = (t) => { $('status').textContent = t; };
 
 const terrain = compileTerrain(await loadTerrain());
-const REGIONS = hasData() ? regions() : [];
+let REGIONS = [];
 export const app = { target: null, gen: null, run: null, fitted: null, written: null };
 const plot = historyPlot($('plot'), { size: 300, min: 0, max: 1, fmt: (v) => v.toFixed(2) });
 $('grid-note').textContent = `fitted on ${N} × ${N} cells of a 1° tile (Copernicus GLO-30)`;
-$('region').innerHTML = REGIONS.map((r) => `<option value="${r.label}">${r.title}${r.split === 'val' ? ' ·' : ''}</option>`).join('');
 
 const stage = $('stage');
 const box = stage.getBoundingClientRect();
@@ -164,13 +163,24 @@ frameLoop((dt) => {
     else if (fly.on) flyStep(dt);
 });
 
+function begin() {
+    $('calibrate').textContent = 'Calibrate';
+    REGIONS = hasData() ? regions() : [];
+    $('region').innerHTML = REGIONS.map((r) => `<option value="${r.label}">${r.title}${r.split === 'val' ? ' ·' : ''}</option>`).join('');
+    if (REGIONS.length) {
+        $('region').value = 'grand_canyon';
+        load('grand_canyon');
+    } else {
+        status(`no heights to fit: bro-data is not checked out beside broworkshop (looked in ${dataDir()})`);
+    }
+}
+
 $('region').addEventListener('change', () => { if (REGIONS.length) load($('region').value); });
 $('explore').addEventListener('click', () => { if (app.target) explore(!fly.on); });
-$('calibrate').addEventListener('click', () => { if (app.target) startCalibration(); });
+$('calibrate').addEventListener('click', () => { if (app.target) startCalibration(); else begin(); });
 $('reset').addEventListener('click', () => { if (app.target) load(app.target.region.label); });
-if (REGIONS.length) {
-    $('region').value = 'grand_canyon';
-    load('grand_canyon');
-} else {
-    status(`no heights to fit: bro-data is not checked out beside broworkshop (looked in ${dataDir()})`);
-}
+// The heights lie outside the app: until it may read them, they are read when asked for.
+if (bro.app.permissions.undecided.includes('files')) {
+    $('calibrate').textContent = 'Load heights';
+    status('');
+} else begin();

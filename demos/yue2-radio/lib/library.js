@@ -557,7 +557,8 @@ export function createLibrary(deps) {
             bSel.value = String(exportPrefs().bits || 24);
             bSel.addEventListener('change', () => setExportPrefs({ bits: parseInt(bSel.value, 10) || 24 }));
         }
-        refreshList();
+        // The songs lie outside the app: until it may read files, the Library tab is what asks.
+        if (!bro.app.permissions.undecided.includes('files')) refreshList();
         renderDetail();
     }
 

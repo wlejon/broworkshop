@@ -88,8 +88,17 @@ export function stepCalibration(n) {
 
 frameLoop(() => { if (app.run) stepCalibration(5); });
 
-$('body').addEventListener('change', () => load($('body').value));
-$('calibrate').addEventListener('click', () => startCalibration());
-$('reset').addEventListener('click', () => load(app.body.id));
-if (hasData()) load($('body').value);
-else status(`no heights to fit: bro-data is not checked out beside broworkshop (looked in ${dataDir()})`);
+function begin() {
+    $('calibrate').textContent = 'Calibrate';
+    if (hasData()) load($('body').value);
+    else status(`no heights to fit: bro-data is not checked out beside broworkshop (looked in ${dataDir()})`);
+}
+
+$('body').addEventListener('change', () => { if (app.body) load($('body').value); else begin(); });
+$('calibrate').addEventListener('click', () => { if (app.body) startCalibration(); else begin(); });
+$('reset').addEventListener('click', () => { if (app.body) load(app.body.id); });
+// The heights lie outside the app: until it may read them, they are read when asked for.
+if (bro.app.permissions.undecided.includes('files')) {
+    $('calibrate').textContent = 'Load heights';
+    status('');
+} else begin();

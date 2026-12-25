@@ -30,7 +30,7 @@ function setWidth(el, pct) {
 }
 
 /**
- * deps: { songRadio, endlessRadio, workspace(), loaded(), separatorReady(),
+ * deps: { songRadio, endlessRadio, workspace(), loaded(), loading(), separatorReady(),
  *         play(mode), stop(mode), togglePause(), replayPrevious(), skip(), save(), pin() }
  * save() and pin() act on the stream on air (source()).
  */
@@ -41,6 +41,7 @@ export function createNowPlaying(deps) {
         el[id] = $('#np-' + id);
     }
     let lastHome = 'flow';
+    const waiting = () => (deps.loading() ? 'Loading YuE2…' : 'Load models to play');
 
     function home() {
         const ws = deps.workspace();
@@ -90,7 +91,7 @@ export function createNowPlaying(deps) {
         const morphing = !!(snap.plannedEta || snap.steeringPending);
         setText(el.state, !snap.running ? (loaded ? 'STANDBY' : 'OFF') : (snap.paused ? 'PAUSED' : 'LIVE'));
         setClass(el.state, 'state-chip ' + (!snap.running ? '' : (snap.paused ? 'paused' : 'live')));
-        setText(el.title, snap.running ? (snap.currentTag || 'Live Flow') : (loaded ? 'Click the map to play' : 'Loading YuE2…'));
+        setText(el.title, snap.running ? (snap.currentTag || 'Live Flow') : (loaded ? 'Click the map to play' : waiting()));
         setText(el.sub, snap.running
             ? (snap.plannedEta
                 ? 'Morphing → ' + snap.plannedEta.tag + ' in ' + snap.etaRemaining.toFixed(1) + 's'
@@ -140,7 +141,7 @@ export function createNowPlaying(deps) {
         if (!snap.running) {
             setText(el.state, loaded ? 'STANDBY' : 'OFF AIR');
             setClass(el.state, 'state-chip');
-            setText(el.title, loaded ? 'Ready to tune in' : 'Loading YuE2…');
+            setText(el.title, loaded ? 'Ready to tune in' : waiting());
             setText(el.sub, 'Whole tracks, each built from your map point');
             setText(el.time, '0:00');
             setText(el.len, '');

@@ -21,7 +21,8 @@
 #start button:not(.main) { border: 1px solid var(--k-border); }
 #start .recent button { border-color: transparent; }
 body:not(.empty) #start, .empty .bar, .empty .side { display: none; }
-.empty #undo, .empty #redo, .empty #report, .empty #new { visibility: hidden; }
+.empty #undo, .empty #redo { visibility: hidden; }
+.empty #report, .empty #new { display: none; }
 .space.drop { outline: 3px dashed var(--accent); outline-offset: -10px; }
 .under { border-top: 1px solid var(--k-border); }
 .under input[type=range] { width: 130px; }

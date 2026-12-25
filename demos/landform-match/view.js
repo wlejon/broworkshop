@@ -10,11 +10,10 @@ import { NH, NS, NC, NR, SCALES, anisotropy } from "/lib/match/terrain_fit.js";
 export function landColor(h, slope, water) {
     if (water) return [0.09, 0.2, 0.32];
     const t = Math.min(1, Math.max(0, h / 3.5));
-    let c = [0.3 + 0.25 * t, 0.33 + 0.12 * t, 0.2 + 0.12 * t];
     const rock = Math.min(1, Math.max(0, (slope - 0.35) / 0.4));
-    c = c.map((v, i) => v + ([0.42, 0.4, 0.38][i] - v) * rock);
     const snow = Math.min(1, Math.max(0, (h - 4.6) / 0.6)) * (1 - Math.min(1, Math.max(0, (slope - 0.7) / 0.4)));
-    return c.map((v) => v + (0.93 - v) * snow);
+    const over = (low, stone) => { const v = low + (stone - low) * rock; return v + (0.93 - v) * snow; };
+    return [over(0.3 + 0.25 * t, 0.42), over(0.33 + 0.12 * t, 0.4), over(0.2 + 0.12 * t, 0.38)];
 }
 
 export function slopeAt(H, n, cell, x, y) {
