@@ -4,7 +4,7 @@
 
 import { History } from "/lib/kit/history.js";
 import { boot } from "/lib/kit/app.js";
-import { $, h } from "/lib/kit/dom.js";
+import { $ } from "/lib/kit/dom.js";
 import { readout, segmented } from "/lib/kit/ui.js";
 import { params } from "/lib/kit/params.js";
 import { pickSaveFile } from "/lib/kit/ml.js";
@@ -37,25 +37,12 @@ scene.createMesh({ mesh: Mesh.torus(12.0, 0.06, 64, 16), color: '#1e293b', emiss
 // --- document --------------------------------------------------------------------
 
 const history = new History({ limit: 30 });
-const meshStats = readout('#mesh-stats', { verts: 'vertices', tris: 'triangles', size: 'size (m)' });
+const meshStats = readout('#mesh-stats', { size: 'size' });
 const workpiece = createWorkpiece(scene, { history, onChange: () => refresh() });
 const cutter = createCutter(scene);
 
 function refresh() {
-    const s = workpiece.stats();
-    meshStats.set({
-        verts: s.verts.toLocaleString(), tris: s.tris.toLocaleString(),
-        size: s.size.map((v) => v.toFixed(2)).join(' x '),
-    });
-    renderHistory();
-}
-
-history.on('change', () => renderHistory());
-function renderHistory() {
-    const el = $('#history');
-    const n = history.size();
-    el.textContent = n ? n + ' step' + (n === 1 ? '' : 's') + ' · last: ' + history.entries()[n - 1].label
-                       : 'nothing to undo';
+    meshStats.set({ size: workpiece.stats().size.map((v) => v.toFixed(2)).join(' × ') + ' m' });
 }
 
 // --- commands ----------------------------------------------------------------------
@@ -64,30 +51,17 @@ const doc = documentCommands({
     history,
     canRun: () => !(globalThis.bro && bro.gizmo && bro.gizmo.dragging),
     undoButton: '#undo', redoButton: '#redo',
-    after: (cmd, ok) => { if (ok) app.status.set(cmd === 'undo' ? 'undone' : 'redone'); refresh(); },
+    after: () => { app.status.set(''); refresh(); },
 });
 
-const exportMenu = [
-    { id: 'file.exportObj', label: 'Export OBJ...' },
-    { id: 'file.exportStl', label: 'Export STL...' },
-    { id: 'file.exportPly', label: 'Export PLY...' },
-];
 const app = boot({
-    menu: {
-        file: exportMenu,
-        handlers: {
-            'file.exportObj': () => exportDialog('obj'),
-            'file.exportStl': () => exportDialog('stl'),
-            'file.exportPly': () => exportDialog('ply'),
-        },
-    },
+    menu: { file: [{ id: 'file.save', label: 'Save...', accel: 'Ctrl+S' }], handlers: { 'file.save': () => save() } },
 });
 
 /** Apply the cutter with its current operation; returns whether it changed the workpiece. */
 function applyCut() {
     const ok = !!workpiece.apply(cutter.transformedMesh(), cutter.op);
-    if (ok) app.status.ok(OPS[cutter.op].label + ' applied');
-    else app.status.warn(OPS[cutter.op].label + ' left nothing (or failed); workpiece unchanged');
+    if (ok) app.status.set(''); else app.status.warn('Nothing would be left of the block');
     return ok;
 }
 
@@ -96,25 +70,29 @@ const SAVERS = { obj: 'saveOBJ', stl: 'saveSTL', ply: 'savePLY' };
 /** Write the workpiece to `path` as `format` (obj / stl / ply). */
 function exportTo(path, format) {
     const ok = workpiece.mesh[SAVERS[format]](path);
-    if (ok) app.status.ok('exported ' + path);
-    else app.status.error('export failed: ' + path);
+    if (ok) app.status.ok('Saved as ' + path);
+    else app.status.error('Could not be saved as ' + path);
     return ok;
 }
 
-function exportDialog(format) {
-    const path = pickSaveFile(format.toUpperCase() + '|' + format, 'sculpture.' + format);
-    if (path) exportTo(path.replace(/\\/g, '/'), format);
+/** Ask where, and write what the name's ending says (STL for any other). */
+function save() {
+    const path = pickSaveFile('3D shape (STL, OBJ, PLY)|stl;obj;ply', 'sculpture.stl');
+    if (!path) return;
+    const ending = path.split('.').pop().toLowerCase();
+    if (SAVERS[ending]) exportTo(path.replace(/\\/g, '/'), ending); else exportTo(path.replace(/\\/g, '/') + '.stl', 'stl');
 }
 
 // --- panels --------------------------------------------------------------------------
 
 const ops = segmented('#ops', Object.keys(OPS).map((k) => [k, OPS[k].label]), {
-    value: cutter.op, small: false,
-    onChange: (v) => { cutter.setOp(v); app.status.set('operation: ' + OPS[v].label); },
+    value: cutter.op,
+    title: (v) => ({ carve: 'Take the shape out of the block', union: 'Join the shape to the block', intersect: 'Keep only what is inside the shape' })[v],
+    onChange: (v) => cutter.setOp(v),
 });
-const shapes = segmented('#shapes', SHAPES, {
+const shapes = segmented('#shapes', SHAPES.map((s) => [s, s === 'torus' ? 'ring' : s]), {
     value: cutter.shape,
-    onChange: (v) => { cutter.setShape(v); app.status.set('cutter: ' + v); },
+    onChange: (v) => { cutter.setShape(v); showDims(); },
 });
 const gizmoModes = segmented('#gizmo-modes', Object.keys(GIZMO_MODES).map((k) => [k, GIZMO_MODES[k]]), {
     value: cutter.mode, title: (v) => GIZMO_MODES[v] + " (" + GIZMO_KEYS[v] + ")",
@@ -122,35 +100,40 @@ const gizmoModes = segmented('#gizmo-modes', Object.keys(GIZMO_MODES).map((k) =>
 });
 const setGizmoMode = (m) => { cutter.setGizmoMode(m); gizmoModes.value = m; };
 
-// Width drives the box width and the round shapes' radius (0.6 x width).
+// Width is the box's width and the round shapes' width across.
 const dims = { width: cutter.size.width, height: cutter.size.height, depth: cutter.size.depth };
-params('#dims', dims, {
-    width:  { min: 0.2, max: 3.0, step: 0.05, label: 'width / radius', fmt: (v) => v.toFixed(2) + ' m' },
+const dimRows = params('#dims', dims, {
+    width:  { min: 0.2, max: 3.0, step: 0.05, fmt: (v) => v.toFixed(2) + ' m' },
     height: { min: 0.2, max: 4.0, step: 0.05, fmt: (v) => v.toFixed(2) + ' m' },
     depth:  { min: 0.2, max: 3.0, step: 0.05, fmt: (v) => v.toFixed(2) + ' m' },
 }, {
     onChange: (key, v) => {
         cutter.setSize(key, v);
-        if (key === 'width') cutter.setSize('radius', v * 0.6);
+        if (key === 'width') cutter.setSize('radius', v / 2);
     },
-});
+}).rows;
+/** Only the sizes the shape has. */
+function showDims() {
+    dimRows.height.hidden = cutter.shape === 'sphere' || cutter.shape === 'torus';
+    dimRows.depth.hidden = cutter.shape !== 'box';
+}
+showDims();
 
 $('#snap').addEventListener('change', (e) => { cutter.snap = e.target.checked; });
 $('#reset-cutter').addEventListener('click', () => cutter.reset());
 $('#apply').addEventListener('click', applyCut);
-$('#export-obj').addEventListener('click', () => exportDialog('obj'));
-$('#export-stl').addEventListener('click', () => exportDialog('stl'));
+$('#save').addEventListener('click', save);
 $('#preset').addEventListener('change', (e) => {
     workpiece.load(e.target.value);
     cutter.reset();
-    app.status.set('loaded ' + e.target.value + ' blank');
 });
 $('#material').addEventListener('change', (e) => workpiece.setMaterial(e.target.value));
 
 const isTyping = (t) => !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
 document.addEventListener('keydown', (e) => {
-    if (isTyping(e.target) || e.ctrlKey || e.metaKey) return;
     const k = (e.key || '').toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); save(); return; }
+    if (isTyping(e.target) || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Enter') { applyCut(); e.preventDefault(); }
     else if (k === 'w') setGizmoMode('translate');
     else if (k === 'e') setGizmoMode('rotate');
@@ -159,7 +142,6 @@ document.addEventListener('keydown', (e) => {
 
 workpiece.load('box');
 refresh();
-app.status.set('ready: position the cutter with the gizmo, then Apply (Enter)');
 
 /** Handles for tests. */
 export const sculptor = {

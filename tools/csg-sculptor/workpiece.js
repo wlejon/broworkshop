@@ -32,9 +32,9 @@ export const MATERIALS = {
 
 /** Boolean operations by name: the Mesh method and a label. */
 export const OPS = {
-    carve:     { method: 'booleanDifference',   label: 'Subtract' },
-    union:     { method: 'booleanUnion',        label: 'Union' },
-    intersect: { method: 'booleanIntersection', label: 'Intersect' },
+    carve:     { method: 'booleanDifference',   label: 'Cut' },
+    union:     { method: 'booleanUnion',        label: 'Add' },
+    intersect: { method: 'booleanIntersection', label: 'Keep' },
 };
 
 /**

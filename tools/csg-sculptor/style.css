@@ -1,2 +1,4 @@
 /* CSG Sculptor: only what the kit does not cover. */
-#shapes, #gizmo-modes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+#shapes, #gizmo-modes, #ops { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+#dims { margin-top: 10px; }
+.hint { position: absolute; right: 12px; bottom: 10px; font-size: 12px; color: var(--k-dim); pointer-events: none; }

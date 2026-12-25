@@ -8,7 +8,8 @@ export const GIZMO_KEYS = { translate: 'W', rotate: 'E', scale: 'R' };
 export const SNAP = 0.25;
 
 const OP_COLORS = { carve: '#ff4757', union: '#2ed573', intersect: '#1e90ff' };
-const HOME = [0.8, 0.8, 0.8];
+/** Over a corner of the block and out of it, so that it is seen. */
+export const HOME = [1.1, 1.1, 1.1];
 
 // --- quaternion / matrix helpers ([x, y, z, w]) ----------------------------------
 
@@ -50,7 +51,7 @@ const snapped = (v) => Math.round(v / SNAP) * SNAP;
  */
 export function createCutter(scene) {
     let shape = 'box', op = 'carve', mode = 'translate', preview = null;
-    const size = { width: 1.2, height: 1.2, depth: 1.2, radius: 0.72 };
+    const size = { width: 1.2, height: 1.2, depth: 1.2, radius: 0.6 };
     let position = HOME.slice(), quaternion = [0, 0, 0, 1], scale = [1, 1, 1];
     // The un-snapped position a drag accumulates into: snapping each small
     // gizmo delta would round it away and the cutter would never move.

@@ -2,7 +2,7 @@
 // the gizmo-driven transform reaches the boolean, and export writes a file.
 import { check, eq, near, test, done, frames, q, text, clickOn, setValue, press, shot } from "/lib/kit/test.js";
 import { sculptor } from "/app/app.js";
-import { trsMatrix } from "/app/cutter.js";
+import { HOME, trsMatrix } from "/app/cutter.js";
 
 const fs = require('fs');
 const path = require('path');
@@ -13,9 +13,9 @@ frames(10);
 test('boots with the cube blank and a cutter', () => {
     eq(workpiece.preset, 'box');
     eq(workpiece.mesh.triangleCount, 12, 'cube has 12 triangles');
-    eq(q('#mesh-stats').querySelectorAll('div').length, 3, 'three stat rows');
-    check(/12/.test(text('#mesh-stats')), 'stats show the triangle count');
-    check(cutter.node, 'cutter preview exists');
+    check(/2\.80 × 2\.80 × 2\.80 m/.test(text('#mesh-stats')), 'its size is told: ' + text('#mesh-stats'));
+    const box = cutter.transformedMesh().computeBBox(), block = workpiece.mesh.computeBBox();
+    check(box.max[0] > block.max[0] + 0.1 && box.min[0] < block.max[0] - 0.1, 'the cutter is seen: partly in the block, partly out');
     check(q('#undo').disabled && q('#redo').disabled, 'nothing to undo yet');
 });
 
@@ -32,8 +32,7 @@ test('carve through the toolbar changes the mesh and enables undo', () => {
     clickOn('#apply');
     check(workpiece.mesh.triangleCount > before, 'carving a corner adds triangles');
     check(!q('#undo').disabled, 'undo enabled');
-    check(/Subtract applied/.test(text('#status')), 'status reports the cut: ' + text('#status'));
-    check(/1 step/.test(text('#history')), 'history panel counts the step');
+    eq(history.size(), 1, 'one step');
 });
 
 test('undo / redo swap the whole mesh', () => {
@@ -64,7 +63,7 @@ test('a cutter that misses leaves the workpiece alone', () => {
     check(!sculptor.applyCut(), 'intersect with nothing fails');
     eq(workpiece.mesh.triangleCount, n);
     eq(history.size(), steps, 'no history entry');
-    check(/workpiece unchanged/.test(text('#status')), 'status says so');
+    check(/Nothing would be left/.test(text('#status')), 'status says so');
     cutter.reset();
 });
 
@@ -74,7 +73,7 @@ test('rotation and scale reach the boolean', () => {
     eq(workpiece.mesh.triangleCount, 12, 'fresh cube');
     const m = cutter.transformedMesh();
     const bb = m.computeBBox();
-    near(bb.max[0], 0.8 + 0.6, 1e-4, 'cutter box sits at its home position');
+    near(bb.max[0], HOME[0] + 0.6, 1e-4, 'cutter box sits at its home position');
     // Double the X scale by hand (what a scale drag does).
     cutter.setSize('width', 2.4);
     const bb2 = cutter.transformedMesh().computeBBox();
@@ -93,11 +92,10 @@ test('shape buttons and dimension sliders rebuild the cutter', () => {
     clickOn('#shapes button[data-value="sphere"]');
     eq(cutter.shape, 'sphere');
     const rows = q('#dims').querySelectorAll('input[type=range]');
-    eq(rows.length, 3, 'width, height, depth sliders');
+    eq([...rows].filter((r) => r.getBoundingClientRect().width > 0).length, 1, 'a sphere has one size');
     setValue(rows[0], 2.0);
-    near(cutter.size.radius, 1.2, 1e-9, 'width drives the radius');
     const bb = cutter.mesh().computeBBox();
-    near(bb.max[0], 1.2, 0.01, 'sphere radius follows');
+    near(bb.max[0], 1, 0.01, 'a sphere 2 m across');
 });
 
 test('W / E / R switch the gizmo mode', () => {
