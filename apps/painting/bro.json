@@ -8,5 +8,5 @@
   "minWidth": 900,
   "minHeight": 600,
   "lib": "../../lib",
-  "permissions": []
+  "permissions": ["files"]
 }

@@ -7,7 +7,7 @@ size, over pages of A4, Letter or A3 with frames, signs where they meet and a sq
 pattern as SVG or DXF, in true size as well.
 
 **At the left** is what can be chosen: the garment's shape, sleeves, neckline, darts, lengths, pockets and how it sits, only those that mean something for it; the cloth, its
-print and colour; and whom it is made for, by a size or by measures. Measures in grey are worked out from the others; the tip of each says how it is taken. One that is
+print, colour and width, from which follows how much to buy; and whom it is made for, by a size or by measures. Measures in grey are worked out from the others; the tip of each says how it is taken. One that is
 emptied is worked out again.
 
 **The figure** wears it. It is hung off the page's thread: some seconds for another garment or body, much less for a change of the cut, which is made where it hangs, also while

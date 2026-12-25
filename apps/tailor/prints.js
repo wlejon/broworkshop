@@ -39,12 +39,12 @@ export const COLOURS = { white: '#ece8df', cream: '#e2d6bd', sand: '#c4ae88', ye
 /** What cloths there are to choose from; lining and interfacing are not for the outside. */
 export const CLOTHS = Object.keys(FABRICS).filter((n) => !['lining', 'interfacing'].includes(n));
 const OWN = { 'striped cotton': 'stripes', 'cotton gingham': 'gingham' };
-/** A cloth for lib/tailor by name, colour and print. `chosen`: the colour is one that was asked for, and stays when the cloth changes. */
-export function clothOf(name, { color = null, print = null, chosen = !!color } = {}) {
+/** A cloth for lib/tailor by name, colour, print and width in cm. `chosen`: the colour is one that was asked for, and stays when the cloth changes. */
+export function clothOf(name, { color = null, print = null, width = null, chosen = !!color } = {}) {
     if (!FABRICS[name]) throw new RangeError(`There is no cloth "${name}"; there are ${CLOTHS.join(', ')}`);
     const p = print || OWN[name] || 'plain';
     if (!PRINTS[p]) throw new RangeError(`There is no print "${p}"; there are ${Object.keys(PRINTS).join(', ')}`);
-    return { name, color: color || FABRICS[name].color, print: p, repeat: p === OWN[name] ? FABRICS[name].repeat : PRINTS[p].repeat, chosen };
+    return { name, ...(width ? { width } : {}), color: color || FABRICS[name].color, print: p, repeat: p === OWN[name] ? FABRICS[name].repeat : PRINTS[p].repeat, chosen };
 }
 /** The same for any cloth a plan has. */
 export const lookOf = (fabric) => { const f = typeof fabric === 'string' ? { name: fabric } : fabric || { name: 'cotton poplin' }; return f.print ? f : { ...clothOf(f.name in FABRICS ? f.name : 'cotton poplin'), ...f, print: OWN[f.name] || 'plain' }; };

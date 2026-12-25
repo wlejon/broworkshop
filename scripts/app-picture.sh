@@ -17,5 +17,10 @@ size=${PICTURE_SIZE:-1200x700}
 out="$PWD/launcher/thumbnails/$(basename "$app").png"
 command -v cygpath > /dev/null && out=$(cygpath -m "$out")
 clicks=$(IFS='|'; echo "$*")
+# A profile of its own: the picture has none of the user's last files in it, and leaves none there.
+home=$(mktemp -d "${TMPDIR:-/tmp}/app-picture.XXXXXX")
+trap 'rm -rf "${home:?}"' EXIT
+export BRO_APP_HOME=$home
+command -v cygpath > /dev/null && BRO_APP_HOME=$(cygpath -m "$home")
 BROAUDIO_BACKEND=null "$bin" --width "${size%x*}" --height "${size#*x}" --grant declared,files "$app" scripts/app-picture.js \
     -- ${PICTURE_FILE:+"$PICTURE_FILE"} "--picture=$out" "--clicks=$clicks" "--wait=${PICTURE_WAIT:-1500}" < /dev/null 2>&1 | grep -aE "picture:|rror:" || true

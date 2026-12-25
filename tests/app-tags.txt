@@ -107,3 +107,5 @@ tools/procwatch/tests/test_smoke.js         grant=files
 tools/synth/tests/test_synth_ui.js          grant=files
 # reads back the <a download> file bro saved in ~/Downloads
 demos/dom-lab/tests/test_observer_parser.js grant=files
+lib/site/tests/test_site.js                 grant=net
+lib/site/tests/test_club.js                 grant=net

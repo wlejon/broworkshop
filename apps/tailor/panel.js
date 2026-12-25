@@ -6,7 +6,7 @@ import { cm } from '/lib/tailor/curve.js';
 import { MEASURES } from '/lib/tailor/index.js';
 
 /** Measures in the words of a tape rather than of a table. */
-export const NAMES = { upperArm: 'upper arm', hipDepth: 'waist to hip', scye: 'nape to armpit', back: 'nape to waist', across: 'across the back', outseam: 'waist to floor', inseam: 'inside leg', kneeHeight: 'floor to knee' };
+export const NAMES = { arm: 'arm length', upperArm: 'upper arm', hipDepth: 'waist to hip', scye: 'nape to armpit', back: 'nape to waist', across: 'across the back', outseam: 'waist to floor', inseam: 'inside leg', kneeHeight: 'floor to knee' };
 export const nameOf = (n) => NAMES[n] || n;
 const SIZES = { woman: [34, 36, 38, 40, 42, 44, 46, 48, 50], man: [44, 46, 48, 50, 52, 54, 56, 58, 60], child: [68, 80, 92, 104, 116, 128, 140, 152] };
 const LONG = [['none', 'None'], ['short', 'Short'], ['elbow', 'To the elbow'], ['long', 'Long']];
@@ -68,7 +68,7 @@ export class Panel {
         const b = g.body, box = clear(this.measures);
         this.measures.hidden = !b;
         if (!b) return;
-        const main = ['height', 'chest', 'waist', 'hip'], shown = Object.keys(MEASURES).filter((n) => this.all || main.includes(n) || b.from[n] === 'given' || g.pattern.girths.some((k) => k.what === n));
+        const main = ['height', 'chest', 'waist', 'hip'], shown = Object.keys(MEASURES).filter((n) => this.all || main.includes(n) || b.from[n] === 'given' || (n === 'arm' && g.plan.options.sleeves === 'long') || g.pattern.girths.some((k) => k.what === n));
         const kind = h('select', { 'aria-label': 'For whom', onchange: () => this.to.wear(kind.value) }, ...[['woman', 'Woman'], ['man', 'Man'], ['child', 'Child']].map(([v, t]) => h('option', { value: v }, t)));
         const size = h('select', { 'aria-label': 'A size', onchange: () => { if (size.value) this.to.size(size.value); } }, h('option', { value: '' }, 'Measured'), ...SIZES[b.kind].map((n) => h('option', { value: String(n) }, `Size ${n}`)));
         kind.value = b.kind;

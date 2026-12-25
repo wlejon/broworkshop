@@ -1,7 +1,7 @@
 // Painting: a stroke from a pointer, colours mixed, layers, undo, a painting saved, and every painting
 // of the gallery made whole. Run: scripts/validate.sh apps/painting
 import { check, eq, near, test, done, frames, q, text, clickOn, setValue, press, shot, skip, waitFor, QUICK } from '/lib/kit/test.js';
-import { state, openText, onPage } from '/app/main.js';
+import { state, openText, onPage, photo } from '/app/main.js';
 import { GALLERY } from '/app/gallery/index.js';
 import { createPainting } from '/lib/paint/painting.js';
 import { looker } from '/lib/paint/look.js';
@@ -118,6 +118,25 @@ test('views do not change the painting', () => {
     shot('flipped');
     clickOn('#views [data-value=painting]'); frames(1);
     check(q('#seen').hidden && state.painting.ops.length === n, 'and back');
+});
+
+test('a photo beside the page gives its colours, and comes back with the painting', () => {
+    const fs = require('fs'), dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'bro-painting-')), picture = `${dir}/two.png`, file = `${dir}/after.json`;
+    const px = new Uint8Array(400 * 300 * 4).map((_, i) => (i % 4 === 3 ? 255 : (Math.floor(i / 4) % 400 < 200 ? [200, 150, 60] : [60, 80, 160])[i % 4]));
+    bro.image.encodePngFile(picture, px, 400, 300, 4);
+    const before = q('#page').getBoundingClientRect().width;
+    setPickedFiles(picture); clickOn('#from-photo'); frames(3);
+    const canvas = q('#photo canvas').getBoundingClientRect(), n = state.painting.ops.length, at = (u) => { click(canvas.left + u * canvas.width, canvas.top + canvas.height / 2); frames(2); return q('#want').value.match(/\w\w/g).map((s) => parseInt(s, 16)); };
+    near(canvas.width / canvas.height, 4 / 3, 0.02); check(q('#page').getBoundingClientRect().width < before && canvas.right < q('#page').getBoundingClientRect().left, 'beside it');
+    const [gold, blue] = [at(0.25), at(0.75)];
+    check(gold[0] > gold[2] + 60 && blue[2] > blue[0] + 40, `${gold} and ${blue}`); eq(state.painting.ops.length, n, 'nothing is painted');
+    clickOn('#views [data-value=flipped]'); frames(2); check(at(0.25)[2] > 100, 'mirrored as the page is'); clickOn('#views [data-value=painting]'); shot('photo');
+    setPickedFiles(file); press('s', 0x40); waitFor(() => fs.existsSync(file), 'saved'); frames(2);
+    clickOn('#from-photo'); frames(2); check(q('#photo').hidden && !photo.path, 'put away');
+    openText(String(fs.readFileSync(file, 'utf8')), file); waitFor(() => !state.busy && photo.path, 'both again');
+    eq([photo.path, state.painting.ops.length], [picture, n]);
+    clickOn('#photo header button'); frames(2);
+    fs.rmSync(dir, { recursive: true, force: true });
 });
 
 {

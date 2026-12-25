@@ -9,6 +9,8 @@ can be watched being made.
   page a ring as large as it.
 - **Colour** is mixed from eight pigments by their sliders, by choosing any colour, or from a place on the page
   (**From page**, or Alt held), which gives the nearest mixture and its recipe. The colours painted with are kept.
+- **Photo** puts a picture beside the page to paint from (one can also be dropped there). A click on it puts its colour
+  on the brush, the views show it as they show the page, and a saved painting opens with it again.
 - **Pressure and tilt** are taken from the pointer where it gives them, as a finger on a touch screen gives
   pressure. A mouse presses by how fast it goes: slow is heavy.
 - **Undo** takes back a stroke at a time (Ctrl+Z, Ctrl+Y). Layers can be hidden, and the page is then as
