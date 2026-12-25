@@ -42,7 +42,8 @@ export class SearchPanel {
         this.withLine.hidden = !on;
         this.swap.classList.toggle('on', on);
         this.preview();
-        if (on) this.with.focus();
+        // What to look for comes first, and what to put there after it.
+        if (on) (this.query.value ? this.with : this.query).focus();
     }
 
     // What each place would become: with a regular expression $1 and \n stand for what they do.
@@ -61,18 +62,19 @@ export class SearchPanel {
         this.busy = true;
         try {
             this.preview();
-            const { count, files, skipped, failed, undo } = await replacePlaces(this.app, places);
+            const { count, files, tabs, skipped, failed, undo } = await replacePlaces(this.app, places);
             const said = [`Replaced ${count} in ${files} files`, skipped ? `${skipped} left: changed since, or not found again` : '', ...failed].filter(Boolean).join('. ');
             clear(this.did);
             this.did.hidden = false;
             this.did.append(h('span', null, said + ' '));
             this.takeBack = async () => {
                 this.did.hidden = true;
-                this.takeBack = null;
+                this.takeBack = this.app.wide = null;
                 const left = await undo();
                 this.app.note(left ? `${left} files were changed since and are left as they are` : 'Taken back', left ? 'warning' : '');
                 await this.search();
             };
+            this.app.changedWide(files, tabs, () => this.takeBack && this.takeBack());
             if (count) this.did.append(h('button.link', { onclick: () => this.takeBack && this.takeBack() }, 'Undo'));
             await this.search();
         } finally { this.busy = false; }
