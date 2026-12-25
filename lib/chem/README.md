@@ -31,7 +31,7 @@ A charge after `^` or a space is certain. Without it `Fe3+` is Fe³⁺, `NO3-` i
 
 | | |
 |---|---|
-| `balance(text, { medium })` | `{ value, check, steps(), ways }`. `medium` `'acid'` or `'base'` lets water and H⁺ or OH⁻ come in. Where several reactions run side by side `value` is null and `ways` holds the simplest of them |
+| `balance(text, { medium })` | `{ value, check, steps(), ways }`. `medium` `'acid'` or `'base'` lets water and H⁺ or OH⁻ come in. Where several sets of numbers balance it, `ways` holds the simplest reactions it is made of; `value` is the smallest set with everything in it if that is simpler than each of them, else null |
 | `Reaction` | `left`, `right`, `coefficient(f)`, `redox` (which atoms change their state), `toText()`, `toString()`, `toTex()` |
 | `react(equation, { Al: '10 g', ... }, { T, p })` | `{ reaction, limiting, extent, rows, yield, check, steps() }`. Amounts are masses, moles, `25 mL of 0.1 mol/L`, or volumes of a gas with `T` and `p`. A product given beside reactants is what was got |
 | `molesOf(f, amount, { T, p })` | one amount in moles |
@@ -81,7 +81,7 @@ molecule('caffeine'); molecule('CCO');                      // a name or a SMILE
 moleculeSVG(scheme('salicylic acid + acetic anhydride ->[H2SO4][85 °C, 15 min] aspirin as aspirin (82%) + acetic acid', { width: 800 }));
 ```
 
-Substances stand between ` + ` and arrows (`->`, `<=>`, `<->`, `=>`), each a name, a SMILES or a `"text"` written as it is; a number before one, ` as caption` and `(82%)` behind it. The first brackets at an arrow go over it, the second under it, `;` begins a new line there. `scheme` gives a drawing like `drawMolecule`'s, in as many rows as `width` asks for; `readScheme` gives the parts. Schemes are drawn as written: whether they balance is for `balance`.
+Substances stand between ` + ` and arrows (`->`, `<=>`, `<->`, `=>`), each a name, a SMILES, a formula or a `"text"` written as it is; a number before one, ` as caption` and `(82%)` behind it. The first brackets at an arrow go over it, the second under it, `;` begins a new line there. `scheme` gives a drawing like `drawMolecule`'s, in as many rows as `width` asks for; `readScheme` gives the parts. Schemes are drawn as written: whether they balance is for `balance`.
 
 ## Spectra
 
@@ -94,7 +94,7 @@ whichOf({ '1H': '3.71 (s, 8H)' }, ['ethyl acetate', '1,4-dioxane']).best.candida
 
 | | |
 |---|---|
-| `protonNMR(m, { mhz })` | signals with shift, protons, couplings and lines (400 MHz unless said) |
+| `protonNMR(m, { mhz })` | signals with shift, protons, couplings and lines (400 MHz unless said). An ion is refused, here and by `carbonNMR`: the tables have no charged groups |
 | `carbonNMR(m)` | signals with shift, number of carbons and `C`, `CH`, `CH2` or `CH3` |
 | `infrared(m)` | the bands of its groups: `from`, `to`, `at`, `strength`, `name` |
 | `massSpectrum(m)` | electron impact: the molecule's own peak, main fragments, their isotopes; `base` is the highest |
@@ -108,11 +108,43 @@ Every peak has a `letter` and its `atoms`; a drawing has the letter at both.
 
 What rests on what:
 
-- **Shifts** are sums of increments for CDCl3. `accuracy()` holds them against 31 simple compounds in `spectra/known.js` (solvents, and benzenes with one substituent), whose measured values were written down from memory of the usual tables. `tests/test_spectra.js` prints the mean and the worst distance and keeps the mean under 0.12 ppm for protons and 2 ppm for carbon. The increments were chosen with such compounds in view, so molecules with several groups close together, strained or stacked rings and rings outside of the table are farther off; `spread` at a peak says how far is common, and is itself an estimate. Protons on O and N come anywhere in a wide range.
+- **Shifts** are sums of increments for CDCl3. `accuracy()` holds them against 31 simple compounds in `spectra/known.js` (solvents, and benzenes with one substituent), whose measured values were written down from memory of the usual tables. For protons (55 shifts) the mean distance is 0.035 ppm, nine in ten lie within 0.08, and the worst is 0.11 off; for carbon (72 shifts) it is 0.55 ppm, nine in ten within 1.7, and the worst 4.8 off (1,2-dichloroethane). `tests/test_spectra.js` prints this. The increments were chosen with such compounds in view, so molecules with several groups close together, strained or stacked rings and rings outside of the table are farther off; `spread` at a peak says how far is common, and is itself an estimate. Protons on O and N come anywhere in a wide range.
 - **Couplings** are typical values, and multiplets are of the first order. A `tight` signal is so near its partner that measured lines lean and shift. The two protons of a CH2 beside a centre with a hand are not told apart, nor are the two methyls of an amide.
 - **Isotope patterns** are worked out in full from the isotopes' masses and shares. **Fragments** follow the common rules, and their heights are guesses.
 - **Infrared bands** are the ranges in which groups are looked for, not a calculation of the molecule's vibrations.
 - **`whichOf`** gives the best of the candidates it is given and cannot say that the right one is missing. `clear` is false where the second fits nearly as well; `ranking[k].parts` shows which peak was laid on which.
+
+## Drawn by hand
+
+```js
+let s = new Sketch().ring(6, { x: 0, y: 0 }, true).grow(0).grow(6, 'O');    // each change gives another Sketch
+s.molecule.formula.hill;  s.faults;                                          // C7H8O, []
+moleculeSVG(s.draw());  toMolfile(s);  fromMolfile(text).molecule;
+```
+
+| | |
+|---|---|
+| `new Sketch()` `Sketch.of(m)` `Sketch.from(data)` | atoms with places and bonds with wedges; `toJSON()` gives the data |
+| `.molecule` `.faults` `.draw(options)` | what it says, `[{ atom, says, mild }]`, and the drawing where it stands |
+| `.add` `.grow` `.join` `.ring` `.attach` `.setAtom` `.setBond` `.move` `.remove` `.clean` `.mirror` | changes |
+| `toMolfile(sketch, { title })` `fromMolfile(text)` | MDL molfiles, V2000, with charges, isotopes and wedges |
+| `inSpace(m)` `modelMolfile(model, m)` | all atoms in angstroms: `{ atoms, bonds, fair, why }` |
+| `about(m)` | mass, unsaturation, donors and acceptors, centres, double bonds, groups, usual ranges of pKa |
+| `commonWith(f)` | molecules with a common name here that have a formula |
+
+Hydrogens are counted from the bonds. Hands are read from wedges, E and Z from where atoms stand. A molfile with places in space gives only what is joined to what; its hands are left open.
+
+`inSpace` gives one shape by the usual lengths and angles, with rings, hands and sides kept and atoms off each other. It is not the one of least energy, and `fair` is false where it could not be made well.
+
+## Preparations
+
+`prepare(text, given, { at, T, p })` takes a reaction by names, SMILES or formulas, balances it and works its amounts out:
+
+```js
+prepare('salicylic acid + acetic anhydride -> aspirin + acetic acid', { 'salicylic acid': '5 g', 'acetic anhydride': '8 mL' }).limiting;   // ['salicylic acid']
+```
+
+`parts` holds each substance with `mol`, `grams`, `mL` and what is left; `at` is the yield counted on. Where the atoms do not come out, one of a few small molecules is added and `notes` says so. Volumes of about thirty liquids are turned into grams by rounded densities (`densityOf`). It counts, and knows nothing of whether or how a reaction goes.
 
 ## Files
 
@@ -127,6 +159,7 @@ What rests on what:
 | `layout.js` `cages.js` `skeletal.js` | where atoms stand, cages in perspective, and the drawing |
 | `write.js` `same.js` `embed.js` `cip.js` | SMILES written, molecules compared, one graph laid on another, R/S and E/Z |
 | `names.js` `naming.js` `nomen.js` | names read, names given, and the words for both |
-| `scheme.js` | reactions drawn |
+| `scheme.js` `prepare.js` | reactions drawn, and their amounts |
+| `sketch.js` `molfile.js` `space.js` `about.js` | molecules drawn by hand, their files, their shape in space, what is read off them |
 | `spectra/` | `kinds.js` groups as the tables see them, `shifts.js` the tables, `nmr.js`, `ir.js`, `mass.js`, `draw.js`, `which.js`, `known.js` measured shifts |
-| `tests/` | `test_formulas.js`, `test_acids.js`, `test_molecules.js`, `test_names.js`, `test_spectra.js` |
+| `tests/` | `test_formulas.js`, `test_acids.js`, `test_molecules.js`, `test_names.js`, `test_spectra.js`, `test_sketch.js` |

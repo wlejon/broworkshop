@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chem</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Chem</h1>
+    <button id="open">Open molfile</button>
+    <button id="undo" disabled>Undo</button>
+    <button id="redo" disabled>Redo</button>
+    <button id="fresh">New drawing</button>
+    <div class="k-spacer"></div>
+    <button id="save">Save molecule as</button>
+  </header>
+  <div class="k-body">
+    <section class="talk">
+      <form class="say" id="say">
+        <textarea id="words" rows="3" spellcheck="false" placeholder="A name, a SMILES, a reaction or a question" aria-label="A name, a SMILES, a reaction or a question"></textarea>
+        <button id="doit">Do it</button>
+      </form>
+      <div class="log" id="log" aria-live="polite"></div>
+    </section>
+    <main class="k-main">
+      <div class="upper">
+        <div class="drawing">
+          <div class="tools" id="tools" role="toolbar" aria-label="What the mouse draws"></div>
+          <div class="sheet" id="sheetbox"><canvas id="sheet" tabindex="0" aria-label="The molecule: press on an atom, a bond or the empty sheet to draw with the chosen tool"></canvas></div>
+        </div>
+        <div class="model" id="modelbox">
+          <canvas id="model" aria-label="The model in space: drag to turn it"></canvas>
+          <div class="modelbar"><label><input type="checkbox" id="turning" checked> Turning</label><button id="savemodel">Save model as</button></div>
+          <p class="modelsays" id="modelsays"></p>
+        </div>
+      </div>
+      <div class="lower">
+        <div class="tabs" role="tablist">
+          <button role="tab" id="tab-1H" data-kind="1H">Proton NMR</button>
+          <button role="tab" id="tab-13C" data-kind="13C">Carbon NMR</button>
+          <button role="tab" id="tab-IR" data-kind="IR">Infrared</button>
+          <button role="tab" id="tab-MS" data-kind="MS">Mass</button>
+          <button role="tab" id="tab-react" data-kind="react">Reaction</button>
+          <div class="k-spacer"></div>
+          <button id="savelower">Save picture as</button>
+        </div>
+        <div class="spectrum" id="spectrum">
+          <div class="plot" id="plot"><canvas id="lines" aria-label="The spectrum: a peak lights the atoms it comes from"></canvas></div>
+          <div class="peaks" id="peaks"></div>
+          <p class="unsure" id="unsure"></p>
+        </div>
+        <div class="reaction" id="reaction" hidden>
+          <form class="equation" id="equation">
+            <input type="text" id="reacts" spellcheck="false" placeholder="salicylic acid + acetic anhydride -> aspirin + acetic acid" aria-label="The reaction, by names, SMILES or formulas">
+            <button id="work">Balance</button>
+          </form>
+          <div class="outcome" id="outcome"></div>
+        </div>
+      </div>
+    </main>
+    <section class="side" id="side" aria-label="What it is"></section>
+  </div>
+  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="point"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>
