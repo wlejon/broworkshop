@@ -49,12 +49,14 @@ class App {
         if (data.soundfont) { try { this.player.soundfont = S.soundFont(data.soundfont); } catch (_) { this.prefs.set({ soundfont: '' }); } }
         if (file) { try { this.open(file); } catch (e) { if (given) this.say(e.message, true); } }
         this.draw();
+        // An empty score is there to be written.
+        if (!this.path && !this.edit.score.parts.some((_, i) => [...this.edit.score.events(i)].some((x) => x.event.notes.length))) this.setEntry(this.startPlace());
     }
 
     wire() {
         // A button does not take the keys from the page.
         document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
-        for (const id of ['new', 'open', 'save', 'print', 'perform', 'mix']) $(`#${id}`).addEventListener('click', () => this.run(id));
+        for (const id of ['new', 'open', 'save', 'print', 'undo', 'redo', 'perform', 'mix']) $(`#${id}`).addEventListener('click', () => this.run(id));
         $('#rewind').addEventListener('click', () => this.toStart());
         $('#play').addEventListener('click', () => this.run('play'));
         $('#keyboard').addEventListener('click', () => this.listen());
@@ -132,6 +134,8 @@ class App {
     status() {
         const { score } = this.edit, set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
         set('#name', this.name + (this.dirty ? ' \u2022' : ''));
+        $('#undo').disabled = !this.edit.history.canUndo();
+        $('#redo').disabled = !this.edit.history.canRedo();
         set('#zoom', `${Math.round(this.zoom * 100)}%`);
         const at = this.entry || this.chosen[0] || (this.bars && { bar: this.bars.from, at: 0, part: this.bars.parts[0] });
         let where = `${score.bars.length} bars`;
@@ -290,9 +294,9 @@ class App {
     }
     hear(notes, part) { const p = this.edit.score.parts[part]; if (p && notes.length) this.attempt(() => this.player.say(notes.filter(Boolean).map((n) => ({ step: n.step, alter: n.alter, octave: n.octave })), p)); }
 
-    setValue(base) { this.value = { base, dots: 0, alter: this.value.alter }; if (this.entry) this.refresh(); else if (this.chosen.length) this.act((e) => e.setValue(this.chosen, { base })); }
+    setValue(base) { this.value = { base, dots: 0, alter: this.value.alter }; if (!this.entry && this.chosen.length) this.act((e) => e.setValue(this.chosen, { base })); else this.refresh(); }
     toggleDot() {
-        if (this.entry) { this.value.dots = this.value.dots ? 0 : 1; this.refresh(); return; }
+        if (this.entry || !this.chosen.length) { this.value.dots = this.value.dots ? 0 : 1; this.refresh(); return; }
         const { event } = this.edit.find(this.need()[0]);
         if (event && !event.wholeBar) this.act((e) => e.setValue(this.chosen, { base: event.base, dots: event.dots ? 0 : 1 }));
     }
@@ -372,7 +376,7 @@ class App {
     // ---- files --------------------------------------------------------------------------------------------------
 
     mayLeave() { return !this.dirty || confirm(`Leave ${this.name} without saving it?`); }
-    newScore() { if (!this.mayLeave()) return; this.path = ''; this.use(S.create({ title: 'Untitled', parts: ['Piano'], bars: 16, tempo: 100 })); }
+    newScore() { if (!this.mayLeave()) return; this.path = ''; this.use(S.create({ title: 'Untitled', parts: ['Piano'], bars: 16, tempo: 100 })); this.setEntry(this.startPlace()); $('#desk').focus(); }
     /** A score in the place of this one. Says what had to be mended in it. */
     use(score) {
         this.player.stop();

@@ -25,7 +25,7 @@ export class Parts {
         const top = host.scrollTop;
         clear(host);
         score.parts.forEach((part, i) => host.append(this.row(part, i, i === this.current)));
-        const add = h('button', { onclick: () => { const r = add.getBoundingClientRect(); this.families(r.left, r.bottom, true, (name) => this.add(name)); } }, 'Add a part');
+        const add = h('button', { onclick: () => { const r = add.getBoundingClientRect(); this.families(r.left, r.bottom, true, (name) => this.add(name)); } }, '+ Add an instrument');
         host.append(h('div.foot', null, add, h('button', { title: 'Play with the sounds of a SoundFont', onclick: () => app.run('sounds') }, app.player.soundfont ? `Sounds: ${app.player.soundfont.name}` : 'Sounds: built in')));
         host.scrollTop = top;
     }
@@ -39,16 +39,16 @@ export class Parts {
         const was = part.volume, live = () => app.edit.score.parts[i];
         volume.addEventListener('input', () => { live().volume = Number(volume.value); player.mix(); });
         volume.addEventListener('change', () => { const v = Number(volume.value); live().volume = was; app.act((e) => e.setPart(i, { volume: v }), { quiet: true }); });
-        row.append(h('div.line', null, name, small('M', 'Mute', player.muted.has(part.name), () => { player.toggle(player.muted, part); this.draw(); }), small('S', 'Alone', player.alone.has(part.name), () => { player.toggle(player.alone, part); this.draw(); })), h('div.line', null, volume));
+        row.append(h('div.line', null, name, small('Mute', 'Mute', player.muted.has(part.name), () => { player.toggle(player.muted, part); this.draw(); }), small('Solo', 'Heard alone', player.alone.has(part.name), () => { player.toggle(player.alone, part); this.draw(); })), h('div.line', null, volume));
         if (on) {
             const pan = h('input', { type: 'range', min: '-1', max: '1', step: '0.05', value: String(part.pan === null || part.pan === undefined ? 0 : part.pan), title: 'Left or right', 'aria-label': `Place of ${part.name}` });
             pan.addEventListener('change', () => app.act((e) => e.setPart(i, { pan: Number(pan.value) }), { quiet: true }));
-            const which = h('button', { title: 'Change the instrument', disabled: part.percussion, onclick: () => { const r = which.getBoundingClientRect(); this.families(r.left, r.bottom, false, (n) => app.act((e) => e.setPart(i, { instrument: n }))); } }, title(part.instrument));
+            const which = h('button', { title: 'Change the instrument', disabled: part.percussion, onclick: () => { const r = which.getBoundingClientRect(); this.families(r.left, r.bottom, false, (n) => app.act((e) => e.setPart(i, { instrument: n }))); } }, `Sound: ${title(part.instrument)}`);
             const more = h('button.small', { title: 'Order, remove', onclick: () => { const r = more.getBoundingClientRect(); menu(r.left, r.bottom, [
                 i > 0 && ['Up', () => { this.current = i - 1; app.act((e) => e.movePart(i, i - 1)); }], i + 1 < app.edit.score.parts.length && ['Down', () => { this.current = i + 1; app.act((e) => e.movePart(i, i + 1)); }],
-                ['Print this part', () => app.printDialog(i)], app.edit.score.parts.length > 1 && ['Remove', () => { app.shown = null; app.choose([]); app.act((e) => e.removePart(i)); }],
+                [app.shown === i ? 'Show all the parts' : 'Show only this part', () => app.show(app.shown === i ? null : i)], ['Rename', () => this.rename(row, part, i)], ['Print this part',() => app.printDialog(i)], app.edit.score.parts.length > 1 && ['Remove', () => { app.shown = null; app.choose([]); app.act((e) => e.removePart(i)); }],
             ].filter(Boolean)); } }, '\u22ef');
-            row.append(h('div.more', null, h('div.line', null, which, h('span', { style: { flex: '1' } }), small('\u25a4', 'Only this part on the page', app.shown === i, () => app.show(app.shown === i ? null : i)), more), h('label', null, h('span', null, 'Place'), pan)));
+            row.append(h('div.more', null, h('div.line', null, which, h('span', { style: { flex: '1' } }), more), h('label', { title: 'Where it is heard, from left to right' }, h('span', null, 'Left'), pan, h('span.right', null, 'Right'))));
         }
         return row;
     }

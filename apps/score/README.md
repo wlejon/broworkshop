@@ -3,16 +3,18 @@
 A notation editor over `bro.score` (bro's `docs/score-api.js`). Run it with `bro apps/score`, or
 `bro apps/score <file>`.
 
-- **Writing**: N shows the caret. 3 to 7 set the value from sixteenth to whole, `.` a dot, A to G write,
+- **The strip** over the page has Write, and what can be done with what is chosen: note values, signs, loudness and more
+  for notes; time, key, tempo, clef and repeats for bars.
+- **Writing**: a new score is ready for it; the pen or N shows the caret and puts it away. 3 to 7 set the value from sixteenth to whole, `.` a dot, A to G write,
   Shift with a letter adds to the chord, 0 is a rest, `+` `-` `=` sharpen, flatten and make natural.
   Ctrl+3 begins a triplet. A click on the staff writes there. Bars are added at the end.
 - **A MIDI keyboard**: the MIDI button listens; while writing, keys held together are a chord.
 - **Choosing**: click a note, Shift for a stretch, Ctrl for one more, a drag for a box, a click beside the notes
-  for a bar. The strip over what is chosen has what can be done with it. Arrows move notes along the key, with Alt by
+  for a bar. Arrows move notes along the key, with Alt by
   semitones, with Ctrl by octaves; so does dragging them.
 - **Text**: Ctrl+L types lyrics (space for the next note, a hyphen within a word), Ctrl+K a chord symbol,
   Ctrl+T words. A click above the music types the title, at the right the composer.
-- **Parts**, at the side: instruments, loudness, M and S, place from left to right, one part alone on the page.
+- **Parts**, at the side: instruments, loudness, Mute and Solo, place from left to right; the menu "⋯" shows one part alone on the page.
   They sound with bro's own instruments, or those of a SoundFont.
 - **Playing**: Space plays from what is chosen, and the page follows.
 - **Perform** (Ctrl+E): the piece is played by `lib/perform`, in the style that suits the instruments or the one chosen

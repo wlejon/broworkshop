@@ -6,27 +6,47 @@
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body>
-  <main id="viewer">
-    <canvas id="picture"></canvas>
-    <canvas id="handles"></canvas>
-    <div id="welcome">
-      <h1>Film</h1>
-      <button id="open-media">Add videos, pictures or sound</button>
-      <button id="open-film">Open a film</button>
-    </div>
-  </main>
+  <header id="head">
+    <button id="file" aria-haspopup="menu" title="New, open, save"><b id="title">Untitled</b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg viewBox="0 0 20 20"><path d="M7 3 3 7l4 4M3 7h8a5 5 0 0 1 0 10H7"/></svg></button>
+    <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg viewBox="0 0 20 20"><path d="m13 3 4 4-4 4M17 7H9a5 5 0 0 0 0 10h4"/></svg></button>
+    <span id="tr-note" role="status"></span>
+    <button id="tr-show" hidden>Show the file</button>
+    <span class="gap"></span>
+    <button id="tr-check" title="Look for black frames, gaps, clipped sound and other mistakes">Check</button>
+    <button id="tr-render" class="main" title="Write the film to a video file (Ctrl+E)">Export</button>
+    <div id="tr-bar" hidden><div></div></div>
+  </header>
+  <div id="upper">
+    <main id="viewer">
+      <canvas id="picture"></canvas>
+      <canvas id="handles"></canvas>
+      <div id="welcome">
+        <button id="open-media" class="main">Add videos, pictures or sound</button>
+        <span>or drop files anywhere here</span>
+        <button id="open-film">Open a film…</button>
+      </div>
+    </main>
+    <aside id="inspector" aria-label="Properties"></aside>
+  </div>
   <div id="transport">
-    <button id="tr-start" title="To the start (Home)">⏮</button>
-    <button id="tr-play" title="Play (Space)">▶</button>
-    <button id="tr-time" title="Go to a time (Ctrl+G)"></button>
+    <button id="tr-start" title="To the start (Home)" aria-label="To the start">⏮</button>
+    <button id="tr-play" title="Play (Space)" aria-label="Play">▶</button>
+    <button id="tr-time" title="Minutes, seconds, frames. Click to go to a time (Ctrl+G)"></button>
     <span id="tr-length"></span>
     <canvas id="tr-level" width="120" height="8" title="Loudness now, and the target"></canvas>
     <span class="gap"></span>
-    <span id="tr-note"></span>
-    <button id="tr-check" title="Look for mistakes (Ctrl+Shift+C)">Check</button>
-    <button id="tr-render" title="Write the film to a file (Ctrl+E)">Render</button>
-    <button id="tr-more" title="All commands (Ctrl+P)">⋯</button>
-    <div id="tr-bar" hidden><div></div></div>
+    <button data-do="import" title="Add files (Ctrl+I)">+ Add</button>
+    <button data-do="split" title="Cut in two at the white line (S)">Split</button>
+    <button data-do="extract" title="Take out what is chosen and close up (Shift+Delete)">Delete</button>
+    <button data-do="title" title="Add a title at the white line (T)">Title</button>
+    <button id="tr-join" aria-haspopup="menu" title="How the nearest cut goes from one clip to the next (Shift+D)">Transition</button>
+    <button id="tr-more" title="Every command (Ctrl+P)" aria-label="Every command">⋯</button>
+    <span class="gap"></span>
+    <button data-do="snap" id="tr-snap" title="Edges hold on to one another (N)">Snap</button>
+    <button data-do="zoomOut" title="Smaller (-)" aria-label="Smaller">−</button>
+    <button data-do="zoomFit" title="See the whole film (\)">Fit</button>
+    <button data-do="zoomIn" title="Larger (=)" aria-label="Larger">+</button>
   </div>
   <div id="grip"></div>
   <section id="timeline" tabindex="0" aria-label="Timeline"><canvas id="lanes"></canvas></section>

@@ -65,7 +65,8 @@ try {
         click(...point(heads[1]));
         frames(1);
         eq(app.chosen.map((p) => [p.bar, p.at]), [[0, '1/4']]);
-        check(!document.getElementById('tools').hidden, 'the strip is there');
+        const tool = (name) => document.querySelector(`#tools [aria-label^="${name}"]`);
+        check(tool('Tie') && tool('Staccato'), 'the strip has what can be done with a note');
         shot('chosen');
         press('ArrowUp');
         eq(notes()[1], 'E5');
@@ -74,7 +75,12 @@ try {
         press('s');
         eq(app.edit.score.parts[0].bars[0].voices[0][1].slurStart.length, 1);
         press('Escape');
-        check(document.getElementById('tools').hidden, 'and gone');
+        check(!tool('Tie') && tool('Write'), 'and without one, how to write');
+        app.newScore();
+        eq([app.entry.bar, app.entry.at], [0, '0'], 'a new score is ready to be written');
+        clickOn('#tools .write');
+        check(!app.entry, 'or not');
+        app.use(S.parse('@title Test\n@part Violin\nC5:4 E5 E5 F5 | G5 A5 B5 C6 |]'));
         app.chooseBars(0, 0);
         press('r');
         eq(app.edit.score.bars.length, 2, 'over the bar after it');
@@ -198,7 +204,7 @@ try {
         app.mixer.save(file);
         check(fs.statSync(file).size > m.samples.length, 'a WAV');
         app.act((e) => e.setPart(1, { volume: 0.5 }), { quiet: true });
-        check(!app.mixer.result && text('#mixer .go') === 'Mix', 'another balance asks for another mix');
+        check(!app.mixer.result && text('#mixer .go') === 'Make the recording', 'another balance asks for another mix');
         clickOn('#mix');
     });
 

@@ -90,7 +90,7 @@ export const actionFor = (e) => byKey.get(keyName(e)) || null;
 const SHOWN = { arrowup: '\u2191', arrowdown: '\u2193', arrowleft: '\u2190', arrowright: '\u2192', ' ': 'Space', escape: 'Esc', delete: 'Del', home: 'Home', f1: 'F1' };
 function shown(key) {
     const m = /^((?:(?:mod|alt|shift)\+)*)(.*)$/.exec(key), last = m[2];
-    return m[1].replace('mod', 'Ctrl').replace('alt', 'Alt').replace('shift', 'Shift') + (SHOWN[last] || (last && last[0].toUpperCase() + last.slice(1)));
+    return m[1].replace('mod', /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl').replace('alt', 'Alt').replace('shift', 'Shift') + (SHOWN[last] || (last && last[0].toUpperCase() + last.slice(1)));
 }
 
 /** All of it in a list that a few letters narrow; a click does it. */

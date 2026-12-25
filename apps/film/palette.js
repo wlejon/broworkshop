@@ -54,8 +54,8 @@ export async function ask(hint, value = '') {
     return r ? r.text.trim() : null;
 }
 
-/** A menu at a point: [name, fn, key] entries, null for a line between. */
-export function menu(x, y, entries) {
+/** A menu at a point, or with its foot there: [name, fn, key] entries, null for a line between. */
+export function menu(x, y, entries, above = false) {
     const old = document.getElementById('menu');
     if (old) old.remove();
     const box = h('div#menu.popup', { role: 'menu' }), back = document.activeElement;
@@ -75,7 +75,7 @@ export function menu(x, y, entries) {
     document.body.append(box);
     box.querySelector('.row')?.focus();
     box.style.left = Math.max(0, Math.min(x, innerWidth - box.offsetWidth - 4)) + 'px';
-    box.style.top = Math.max(0, Math.min(y, innerHeight - box.offsetHeight - 4)) + 'px';
+    box.style.top = Math.max(0, Math.min(above ? y - box.offsetHeight - 4 : y, innerHeight - box.offsetHeight - 4)) + 'px';
     document.addEventListener('mousedown', away, true);
     document.addEventListener('keydown', away, true);
 }
