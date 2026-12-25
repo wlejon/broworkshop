@@ -37,6 +37,12 @@ test('together, and each because of the others', () => {
     const t = of('tb')[0].notes; check(t[1].at - t[0].end > 0.15 && t[0].fade >= INSTRUMENTS.trombone.bell, 'brass let go before the next'); for (const p of r.players) for (let i = 1; i < p.notes.length; i++) check(p.notes[i].at >= p.notes[i - 1].at, 'in order');
     eq(JSON.stringify(rehearse(parse(SMALL), SEATS, { seed: 3 }).players), JSON.stringify(r.players), 'the same evening again'); check(JSON.stringify(rehearse(parse(SMALL), SEATS, { seed: 4 }).players) !== JSON.stringify(r.players), 'and another');
 });
+test('somewhere at a time, for a picture', () => {
+    const s = parse(SMALL), n = s.bars.length, free = rehearse(s, SEATS, { seed: 3 }), bar = 960 * 4 * s.bars[0].time[0] / s.bars[0].time[1], r = rehearse(s, SEATS, { seed: 3, to: [[1, 0.5], [2, 3.25], [2.5, 5]] });
+    check(Math.abs(r.time(0) - 0.5) < 1e-6 && Math.abs(r.time(bar) - 3.25) < 1e-6 && Math.abs(r.time(1.5 * bar) - 5) < 1e-6, 'they are there when they are to be'); const pace = (t) => r.time(t + 20) - r.time(t); check(Math.abs(pace(bar - 20) / pace(bar) - 1) < 0.08, `and no step in the pace: ${pace(bar - 20)}, ${pace(bar)}`);
+    let was = -Infinity; for (let t = 0; t < bar * n; t += 60) { const v = r.time(t); check(v > was, 'time goes forward'); was = v; } eq(r.players.reduce((a, p) => a + p.notes.length, 0), free.players.reduce((a, p) => a + p.notes.length, 0), 'the same notes');
+    throws(() => rehearse(s, SEATS, { to: [[1, 3], [2, 2]] }), /marks go forward/); throws(() => rehearse(s, SEATS, { to: [[n + 5, 3]] }), /no bar/);
+});
 test('the tune is heard, in a hall', () => {
     const { ears, report } = play(parse(SMALL), { seed: 1 }); check(ears.every((x) => x.every(Number.isFinite)), 'numbers'); check(report.balance.after[0] >= report.balance.before[0], 'those under it give way'); check(level(ears[0], 1, 4) > 1e-3, 'there is sound');
     const x = new Float32Array(RATE); x[100] = 1; const h = hall({}); h.play(x, { x: -6, z: 5 }); const [L, R] = h.sound(); check(level(L, 0, 0.1) > level(R, 0, 0.1), 'from the left'); check(level(L, 0.5, 0.7) > level(L, 1.5, 1.7) * 3 && level(L, 1.5, 1.7) > 0, 'and dies away');
