@@ -169,28 +169,40 @@ export class Sheet {
         c.restore();
         if (!s.signs.length) { c.fillStyle = '#5b6670'; c.font = '15px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('Drag parts here, then draw wires from pin to pin.', w / 2, h / 2); c.textAlign = 'start'; }
     }
-    /** Where a probe sits: on the longest level piece of the wire, else at a pin that has the net's name beside it. */
-    seat(s, net) {
-        const runs = [...s.wires.lines].filter(([l]) => netOf(l) === net).flatMap(([, r]) => r), long = ([a, b]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]), best = runs.reduce((a, b) => (!a || long(b) > long(a) ? b : a), null);
-        if (best) return [(best[0][0] + best[1][0]) / 2, (best[0][1] + best[1][1]) / 2];
-        for (const g of s.signs) for (const p of g.sign.pins) if (g.nets.get(p.n) === net) return [g.x + p.x, g.y + p.y];
-        return null;
+    /**
+     * Where a probe sits and its label hangs, { x, y, box }: on a piece of its wire, or at a pin that has the net's name
+     * beside it, at whichever side the label covers least of the parts, of the wires and of the labels before it (`had`).
+     */
+    seat(s, net, wide, had) {
+        const runs = [...s.wires.lines].flatMap(([l, r]) => r.map(([a, b]) => ({ a, b, mine: netOf(l) === net, long: Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) }))), mine = runs.filter((r) => r.mine), most = Math.max(...mine.map((r) => r.long));
+        // The middle of the longest piece, unless something is in the way there.
+        const seats = mine.flatMap((r) => [0.5, 0.25, 0.75].map((u) => ({ x: (r.a[0] + (r.b[0] - r.a[0]) * u) * G, y: (r.a[1] + (r.b[1] - r.a[1]) * u) * G, dislike: 20 * (1 - r.long / most) + (u === 0.5 ? 0 : 3) })));
+        if (!seats.length) for (const g of s.signs) for (const p of g.sign.pins) if (g.nets.get(p.n) === net) seats.push({ x: (g.x + p.x) * G, y: (g.y + p.y) * G, dislike: 0 });
+        const covers = ([a, b, d, e], [p, q, r, t]) => Math.max(0, Math.min(d, r) - Math.max(a, p)) * Math.max(0, Math.min(e, t) - Math.max(b, q));
+        const signs = s.signs.map((g) => [(g.x + g.box[0]) * G, (g.y + g.box[1]) * G, (g.x + g.box[2]) * G, (g.y + g.box[3]) * G]), lines = runs.map(({ a, b }) => [Math.min(a[0], b[0]) * G - 1, Math.min(a[1], b[1]) * G - 1, Math.max(a[0], b[0]) * G + 1, Math.max(a[1], b[1]) * G + 1]);
+        let best = null;
+        for (const { x, y, dislike } of seats) [-26, 12, -42, 28, -58, 44].flatMap((dy) => [[9, dy], [-9 - wide, dy], [-wide / 2, dy]]).forEach(([dx, dy], i) => {
+            const box = [x + dx, y + dy, x + dx + wide, y + dy + 14], over = (list) => list.reduce((n, r) => n + covers(box, r), 0), cost = dislike + i + over(signs) + 3 * over(had) + 0.5 * over(lines);
+            if (!best || cost < best.cost) best = { x, y, box, cost };
+        });
+        return best;
     }
     flags(c, s, probes) {
-        const { run } = this.desk;
+        const { run } = this.desk, had = [];
+        c.font = '600 9px system-ui, sans-serif'; c.textAlign = 'start';
         probes.forEach((net, k) => {
-            const at = this.seat(s, net);
+            // As wide as its voltage may become, so that it stays where it is while that changes.
+            const at = this.seat(s, net, c.measureText(run ? `${net} -00.0 mV` : net).width + 10, had);
             if (!at) return;
+            had.push(at.box);
             let text = net;
             try { if (run) text = `${net} ${volts(run.v(net))}`; } catch { /* a net that nothing is calculated on */ }
-            const x = at[0] * G, y = at[1] * G;
-            c.font = '600 9px system-ui, sans-serif'; c.textAlign = 'start';
-            const wide = c.measureText(text).width + 10;
+            const { x, y, box: [x0, y0, x1] } = at, wide = c.measureText(text).width + 10, left = x0 > x ? x0 : x1 < x ? x1 - wide : x - wide / 2;
             c.strokeStyle = c.fillStyle = INKS[k]; c.lineWidth = 1.4;
             c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill();
-            c.beginPath(); c.moveTo(x, y); c.lineTo(x + 9, y - 13); c.stroke();
-            c.beginPath(); c.roundRect(x + 9, y - 26, wide, 14, 3); c.fill();
-            c.fillStyle = '#ffffff'; c.fillText(text, x + 14, y - 16);
+            c.beginPath(); c.moveTo(x, y); c.lineTo(x0 > x ? x0 : x1 < x ? x1 : x, y0 > y ? y0 + 1 : y0 + 13); c.stroke();
+            c.beginPath(); c.roundRect(left, y0, wide, 14, 3); c.fill();
+            c.fillStyle = '#ffffff'; c.fillText(text, left + 5, y0 + 10);
         });
     }
 }
