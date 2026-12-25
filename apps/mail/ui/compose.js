@@ -21,6 +21,7 @@ export class Compose {
         this.root = root;
         this.hooks = hooks;
         this.busy = false;
+        this.bare = false;      // it was said that it has no subject
         root.addEventListener('input', () => this.hooks.typed(() => this.unfinished()));
     }
 
@@ -40,6 +41,7 @@ export class Compose {
         this.event = event;
         this.waiting = waiting;
         this.prepared = prepared;
+        this.bare = false;
         this.rest = { inReplyTo: options.inReplyTo, references: options.references, calendar: options.calendar };
         this.files = (options.attachments || []).slice();
         const list = (v) => (typeof v === 'string' ? v : addressLine(v));
@@ -200,6 +202,11 @@ export class Compose {
         const { to } = message.envelope, odd = to.find((a) => !/^[^@\s]+@[^@\s]+$/.test(a));
         if (!to.length) throw new Error('Nobody to send it to yet.');
         if (odd) throw new Error(`Not a mail address: ${odd}`);
+        if (!this.subject.value.trim() && !this.bare) {
+            this.bare = true;
+            this.subject.focus();
+            throw new Error('It has no subject. Write one, or press again to send it without.');
+        }
         return message;
     }
 
