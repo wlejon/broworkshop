@@ -22,7 +22,7 @@ export function getSharedNavGrid() {
         maxX: ARENA_BOUNDS.maxX,
         maxZ: ARENA_BOUNDS.maxZ,
         cellSize: 0.5,
-        obstacles: ARENA_PILLARS,
+        obstacles: ARENA_PILLARS.map(({ x, z, hw, hd }) => ({ x, z, hw, hd })),
         padding: 0.45,
     });
     return _sharedNav;
