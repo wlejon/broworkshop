@@ -4,7 +4,8 @@
 import { DAY, MONTHS, dateOf, idOf, listed, many, minuteOf, nameOf } from '/lib/plan/common.js';
 import { Calendar, lengthOf, weekdays } from '/lib/plan/calendar.js';
 
-const LONG = String.raw`\d+(?:\.\d+)?\s*(?:min|hours?|h|days?|d|weeks?|w)\b`, DATE = String.raw`\d{4}-\d{2}-\d{2}|\d{1,2}\.? [a-z]{3,9}`;
+const LONG = String.raw`\d+(?:\.\d+)?\s*(?:min|hours?|h|days?|d|weeks?|w)\b`;
+export const DATE = String.raw`\d{4}-\d{2}-\d{2}|\d{1,2}\.? [a-z]{3,9}`;
 /** A form; %L is a length of time, %D a date. */
 const form = (text) => new RegExp(`^${text.replaceAll('%L', `(${LONG})`).replaceAll('%D', `(${DATE})`)}$`, 'i');
 
@@ -17,7 +18,7 @@ export const EXAMPLES = {
 
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** The item somebody means: by its id or name, or by a part of the name that only one has. */
-function meant(list, words, what) {
+export function meant(list, words, what) {
     const l = many(list), w = words.trim().toLowerCase(), exact = l.filter((x) => same(idOf(x), w) || same(nameOf(x), w)), part = exact.length ? exact : l.filter((x) => nameOf(x).toLowerCase().includes(w));
     if (part.length === 1) return part[0];
     throw new Error(part.length ? `"${words}" may be ${listed(part.map(nameOf))}` : `There is no ${what} "${words}"${l.length ? `; there are ${listed(l.map(nameOf), 12)}` : ''}`);
@@ -25,7 +26,7 @@ function meant(list, words, what) {
 const maybe = (list, words) => { try { return meant(list, words, ''); } catch (_) { return null; } };
 
 /** '2026-03-05' of '5 March', the first such day from half a year before the plan's start on. */
-function dayOf(text, start) {
+export function dayOf(text, start) {
     if (/^\d{4}/.test(text)) { if (Number.isNaN(minuteOf(text))) throw new Error(`"${text}" is no date`); return text; }
     const [, d, name] = /^(\d+)\.? ([a-z]+)$/i.exec(text), m = MONTHS.findIndex((x) => same(x, name.slice(0, 3))), from = minuteOf(start) - 183 * DAY;
     for (let y = +dateOf(from).slice(0, 4), k = 0; m >= 0 && k < 2; k++) { const day = `${y + k}-${String(m + 1).padStart(2, '0')}-${d.padStart(2, '0')}`; if (minuteOf(day) >= from) return day; }

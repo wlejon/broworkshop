@@ -39,6 +39,17 @@ test('a sentence that is not understood changes nothing', () => {
     const at = desk.at; typeInto('#words', 'make it nicer'); press('Enter'); frames(5); eq(desk.at, at); check(/Not understood/.test(text('#status')) && text('#status').length < 120, text('#status'));
     typeInto('#words', 'redo'); press('Enter'); frames(5); eq(desk.at, at + 1); typeInto('#words', 'undo'); press('Enter'); frames(5); eq(desk.at, at);
 });
+/** Asks in the field, and gives what the status line says; nothing of the plan may change. */
+const ask = (q) => { const before = now(); typeInto('#words', q); press('Enter'); frames(3); eq(now(), before, `${q} changed the plan`); return text('#status'); };
+test('questions of a project are answered, and what they are about is picked out', () => {
+    const { tasks, finish } = now().answer, most = Math.max(...tasks.map((t) => t.days)), top = tasks.find((t) => t.days === most);
+    check(ask('what is the longest task?').includes(top.name), text('#status')); eq(desk.select, { task: top.id }); shot('asked');
+    check(ask('When is it finished?').includes(String(+finish.slice(8, 10))), text('#status'));
+    check(/^Paint takes 2 working days/.test(ask('how long does Paint take')), text('#status'));
+    for (const q of ['what holds up the end?', 'who is busiest?', 'what does it cost?', 'who does Paint?', 'when does Paint start?', 'when is Paint?', 'can Paint slip?', 'what waits for Floor?', 'what does Paint wait for?', 'is anything late?', 'how long does it take?']) { const said = ask(q); console.log(`  ${q}  ${said}`); check(!/Not understood|undefined|NaN|There is no/.test(said), `${q}: ${said}`); }
+    check(/Not understood.*longest/.test(ask('what is the colour of the sky?')), text('#status'));
+    clickOn('#paper');
+});
 test('a task is changed at the right', () => {
     clickOn('.spot[data-key="paint"]'); frames(2); eq(document.querySelector('#t-name').value, 'Paint'); shot('task');
     let before = now(); setValue('#t-long', '4'); wait(before, 'four days'); eq(now().problem.tasks.find((t) => t.id === 'paint').duration, '4d');
@@ -62,6 +73,11 @@ test('a shift is dragged to somebody else, and the needs are still met', () => {
     const a = now().answer, day = a.dates.findIndex((_, d) => a.people[8].days[d] && !a.people[9].days[d]), shift = a.people[8].days[day]; check(day >= 0, 'a day to change'); drag(`8:${day}`, 0, globalThis.__plan.picture.grid.high);
     eq([now().answer.people[8].days[day], now().answer.people[9].days[day]], [null, shift]); eq(now().problem.people[9].fixed[a.dates[day]], shift); check(/Last change/.test(text('#side')), text('#side')); shot('roster');
     plan.seconds = 1; const first = now(); clickOn(`.spot[data-key="9:${day}"]`); frames(2); check(/Set by hand/.test(text('#side')), text('#side')); clickOn(all('.choices button').find((b) => b.textContent === 'Free')); wait(first, 'free'); eq(now().answer.people[9].days[day], null);
+});
+test('questions of a roster', () => {
+    const { people, dates } = now().answer, date = `${+dates[3].slice(8)} ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+dates[3].slice(5, 7) - 1]}`, on = people.filter((p) => p.days[3]);
+    const said = ask(`who works on ${date}?`); check(on.length && on.every((p) => said.includes(p.name)), `${said} for ${on.map((p) => p.name)}`);
+    for (const q of ['who has the most hours?', 'what is not filled?', `when does ${people[0].name} work?`, `how many hours does ${people[0].name} have?`, `when is ${people[0].name} off?`]) { const s = ask(q); console.log(`  ${q}  ${s}`); check(!/Not understood|undefined|NaN|There is no/.test(s), `${q}: ${s}`); }
 });
 test('a project and a roster are begun by their forms', () => {
     pick('#file', 'New project'); clickOn('#dialog button.main'); frames(1); check(/name/.test(text('#dialog .says')), text('#dialog .says')); typeInto('#f-name', 'Shed'); setValue('#f-start', '2026-03-02'); typeInto('#f-people', 'Ann, Tom'); take('an empty project'); eq([now().answer, now().problem.resources.length], [null, 2]); check(document.querySelector('#export').disabled, 'nothing to export yet'); shot('empty');

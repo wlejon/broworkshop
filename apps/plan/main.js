@@ -12,6 +12,7 @@ import { wordsBox } from '/lib/kit/words.js';
 import { recentFiles, startScreen } from '/lib/kit/start.js';
 import { idOf, many, nameOf } from '/lib/plan/common.js';
 import { linkOf } from '/lib/plan/project/network.js';
+import { asked, ASKS } from './asks.js';
 import { EXAMPLES, understand } from './words.js';
 import { about, costOf, moveShift, moveTask } from './moves.js';
 import { drawSide } from './panels.js';
@@ -98,7 +99,9 @@ function show() {
     editor.setMarks('problems', []);
     $('undo').disabled = desk.at <= 0; $('redo').disabled = desk.at >= desk.states.length - 1;
     $('title').textContent = `${problem.name || 'Plan'}${text === desk.saved ? '' : ' •'}`; $('file').title = desk.path || 'Not saved yet';
-    words.suggest = EXAMPLES[problem.kind] || EXAMPLES.none;
+    // A few changes and a few questions before one types; the rest as one does.
+    const says = answer ? EXAMPLES[problem.kind] || EXAMPLES.none : EXAMPLES.none, asks = (answer && ASKS[problem.kind]) || [];
+    words.suggest = [...says.slice(0, 4), ...asks.slice(0, 3), ...says.slice(4), ...asks.slice(3)];
     const has = problem.kind === 'project' ? problem.tasks.some((t) => idOf(t) === desk.select?.task) || many(problem.resources).some((r) => idOf(r) === desk.select?.person) : problem.kind === 'roster' && (problem.people.some((p) => idOf(p) === desk.select?.person) || desk.select?.row < problem.people.length);
     if (!has) desk.select = null;
     $('add').hidden = $('words').hidden = !['project', 'roster'].includes(problem.kind);
@@ -222,6 +225,8 @@ const act = {
 function tell(sentence) {
     const back = /^(undo|redo)[.!]?$/i.exec(sentence.trim());
     if (back) { step(/^u/i.test(back[1]) ? -1 : 1); return Promise.resolve(); }
+    const answer = asked(sentence, now().problem, now().answer);
+    if (answer) { if (answer.select) choose(answer.select); app.status.ok(answer.say); return Promise.resolve(answer.say); }
     typed();
     const u = understand(sentence, latest());
     if (u.fresh) { desk.path = null; desk.select = null; }
@@ -283,7 +288,7 @@ new ResizeObserver(() => { const w = $('desk').clientWidth; if (Math.abs(w - wid
 /** The page for whoever drives it from outside: every change goes the way a person's does; answers are text or plain data. */
 globalThis.plan = {
     examples: EXAMPLES, get problem() { return now().problem; }, get answer() { return now().answer; }, get cost() { return now().cost; }, get wrong() { return desk.wrong; }, get busy() { return desk.busy; }, get seconds() { return desk.time; }, set seconds(s) { desk.time = Math.max(0.1, +s || 1); },
-    say: async (sentence) => { await tell(sentence); return plan.describe(); }, set: async (problem) => { await change(problem, { keep: now().answer, said: 'the problem was set' }); return plan.describe(); },
+    say: async (sentence) => (await tell(sentence)) || plan.describe(), set: async (problem) => { await change(problem, { keep: now().answer, said: 'the problem was set' }); return plan.describe(); },
     describe: () => [...desk.wrong, ...(now().cost ? now().cost.say : []), now().answer ? say(now().answer) : 'There is no plan yet.'].join('\n'), undo: () => step(-1), redo: () => step(1), save: store, solve, repair,
 };
 $('paper').addEventListener('click', (e) => { if (!e.target.closest('.spot')) choose(null); });
