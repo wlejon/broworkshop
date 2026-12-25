@@ -42,6 +42,9 @@ class Maker {
         }
         const A = to(a), B = to(b);
         this.keys.add(key);
+        // Four holes on one `x` have one dimension for it: the others would say the same and change the same number, or none.
+        const way = unit(sub(B, A));
+        if (this.out.some((d) => d.call === rec.call && d.kind === kind && d.value === v && d.lever?.from === from?.from && d.lever?.k === from?.k && dot(way, sub(d.b, d.a)) > (1 - 1e-9) * len(sub(d.b, d.a)))) return;
         this.out.push({ key, call: rec.call, kind, value: v, a: A, b: B, side: side && to(add(a, side)), per: per * len(sub(B, A)) / l, lever: from });
     }
 

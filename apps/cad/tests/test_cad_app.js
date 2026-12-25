@@ -37,6 +37,11 @@ test('the number that an argument comes from', () => {
     eq([written(12.3456, 0.05), written(0.30000000000000004, 0.1), written(7, 5)], ['12.35', '0.3', '5']);
 });
 
+test('four holes on one x and one y have each of them once', () => {
+    const mount = dimsOf(new Run(EXAMPLES.find((e) => e.id === 'bracket').code)).filter((d) => /\.at\./.test(d.key)).map((d) => d.value);
+    eq(mount, [-32, -17, 32, 17]);
+});
+
 for (const ex of EXAMPLES) test(`${ex.id}: sound, with dimensions that can be dragged, each face with its line`, () => {
     const run = new Run(ex.code);
     check(!run.error, run.error);

@@ -394,7 +394,8 @@ class App {
     drawing() { return this.run.value instanceof Machine ? explodedView(this.run.value) : this.machine.sheet ? this.machine.sheet.drawing() : sheetOf(this.run.parts, { name: this.name || 'Part' }); }
 
     /** The drawing in place of the part, or the part again. */
-    sheet(on) { el.paper.hidden = !on; if (on) this.paper(); this.mode(); }
+    sheet(on) { el.paper.hidden = !on; if (on) this.paper(); this.mode(); this.panel?.pick(); }
+    get onPaper() { return !el.paper.hidden; }
 
     /** What the part can be written as: [[ending, title]]. */
     get kinds() {
