@@ -9,7 +9,7 @@ const path = require('path');
 const RASTER = /\.(tiff?|gtiff)$/i, TILES = /\.(pmtiles|mbtiles)$/i, OSM = /\.osm(\.(pbf|gz))?$|\.pbf$/i, NET = /\.net$/i, NMEA = /\.(nmea|nma)$/i, TABLE = /\.(csv|tsv)$/i;
 const FINE = 4096;  // pixels along a side of a raster that is held
 
-export const FILTER = 'Maps|geojson;geojsonl;json;topojson;shp;zip;kml;kmz;gpx;fgb;wkt;wkb;csv;tsv;nmea;tif;tiff;pbf;osm;gz;pmtiles;mbtiles;net|All files|*';
+export const FILTER = 'Maps|map;geojson;geojsonl;json;topojson;shp;zip;kml;kmz;gpx;fgb;wkt;wkb;csv;tsv;nmea;tif;tiff;pbf;osm;gz;pmtiles;mbtiles;net|All files|*';
 export const SAVES = 'GeoJSON|geojson|TopoJSON|topojson|FlatGeobuf|fgb|Shapefile|shp|KML|kml|KMZ|kmz|GPX|gpx|WKT|wkt';
 
 // One layer for each kind of shape, as each is drawn in its own way.

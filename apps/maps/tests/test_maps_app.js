@@ -15,7 +15,7 @@ const settle = (promise, what) => {
 };
 const item = (key) => app.items.find((i) => i.key === key);
 const point = (place) => { const p = app.view.project(place); return [place, p]; };
-const saved = app.prefs.snapshot();
+const saved = app.prefs.snapshot(), recent = app.recent.prefs.snapshot();
 
 settle(started, 'the country');
 frames(3);
@@ -65,9 +65,41 @@ try {
         eq(app.route.reached.length, 4);
         frames(3);
         shot('route');
+        app.route.times = 0;
+        settle(app.route.turnRound(), 'the way back');
+        check(bro.geo.distance(app.route.places[0], b) < 1 && app.route.way, 'the other way round');
         app.use('look');
         eq(document.querySelectorAll('.mark').length, 0, 'the marks are gone');
         check(document.getElementById('route').hidden, 'so is the card');
+    });
+
+    test('a route by names, and from far off the road', () => {
+        const towns = item('places').layer, [i, j] = towns.indices({ rank: 1 }), { route } = app;
+        app.use('route');
+        check(!route.roads.some((r) => ['rivers', 'coast', 'rail', 'borders'].includes(r.key)), `only what is travelled on: ${route.roads.map((r) => r.name)}`);
+        for (const [k, t] of [[0, i], [1, j]]) {
+            const field = document.querySelectorAll('#route .end input')[k];
+            field.focus();
+            field.value = towns.get(t, 'name');
+            field.dispatchEvent(new Event('input'));
+            field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+            waitFor(() => route.places[k], 'the place', 20000);
+        }
+        waitFor(() => route.way, 'the way', 60000);
+        eq(route.names, [towns.get(i, 'name'), towns.get(j, 'name')]);
+        // The highest place of all: a walk goes to the road.
+        const peaks = item('peaks').layer, high = Array.from({ length: peaks.length }, (_, k) => k).sort((a, b) => peaks.get(b, 'metres') - peaks.get(a, 'metres'))[0];
+        settle(route.put(1, peaks.labelPoint(high)), 'to a peak');
+        check(route.way, route.trouble);
+        eq(route.walks.map((w) => w.k), [1], 'on foot at that end');
+        check(route.walks[0].metres > 150, `${route.walks[0].metres} m`);
+        frames(3);
+        shot('route-peak');
+        const before = app.items.length;
+        route.keep();
+        eq([app.items.length, app.items[before].as], [before + 1, 'line'], 'it is a layer');
+        app.remove(app.items[before]);
+        app.use('look');
     });
 
     test('the timetable of the country', () => {
@@ -256,7 +288,48 @@ try {
         const file = path.join(root, 'sheet.pdf');
         app.printer.lay().save(file);
         eq(fs.readFileSync(file).subarray(0, 5).toString(), '%PDF-');
+        const picture = path.join(root, 'sheet.png');
+        app.printer.picture(picture);
+        eq(fs.readFileSync(picture).subarray(1, 4).toString(), 'PNG');
         app.printer.close();
+        // A route is on the sheet, with its ends by name.
+        const towns = item('places').layer, [i, j] = towns.indices({ rank: 1 });
+        app.use('route');
+        settle(app.route.put(0, towns.labelPoint(i)), 'from');
+        settle(app.route.put(1, towns.labelPoint(j)), 'to');
+        app.view.fitBounds(app.route.way.layer.bounds, { padding: 60 });
+        settle(app.printer.toggle(), 'the sheet with it');
+        const plain = app.printer.map.svg(), name = towns.get(i, 'name');
+        eq(app.printer.title, `${name} to ${towns.get(j, 'name')}`);
+        check(plain.toLowerCase().includes('#2a62c9'), 'the way is drawn');
+        frames(2);
+        shot('print-route');
+        app.printer.close();
+        app.use('look');
+    });
+
+    test('kept as a file, and opened again', () => {
+        const file = path.join(root, 'mine.map'), [w, s, e, n] = SHEET, x = (w + e) / 2, y = (s + n) / 2;
+        app.use('measure');
+        for (const p of [[x, y], [x + 0.3, y], [x + 0.3, y + 0.2]]) app.measure.click(...point(p));
+        app.measure.keep(true);
+        const kept = app.items[app.items.length - 1];
+        eq([kept.as, kept.kept], ['area', true]);
+        app.restyle(item('forest'), { visible: false });
+        app.view.setView({ center: [x, y], zoom: 9 });
+        eq(settle(app.save(file), 'saved'), file);
+        check(app.recent.files.includes(file), 'it is among the recent ones');
+        const names = app.items.map((i) => i.name);
+        app.empty();
+        settle(app.openFiles([file]), 'opened');
+        eq(app.items.map((i) => i.name), names);
+        eq(item('forest').look.visible, false, 'as it looked');
+        near(app.view.zoom, 9, 1e-6);
+        near(app.items[app.items.length - 1].layer.area(0) / kept.layer.area(0), 1, 1e-6, 'the area');
+        eq(app.title, 'mine');
+        app.restyle(item('forest'), { visible: true });
+        app.remove(app.items[app.items.length - 1]);
+        app.use('look');
     });
 
     test('files of one\'s own take its place', () => {
@@ -294,6 +367,7 @@ try {
     });
 } finally {
     app.prefs.restore(saved);
+    app.recent.prefs.restore(recent);
     fs.rmSync(root, { recursive: true, force: true });
 }
 done('apps/maps');

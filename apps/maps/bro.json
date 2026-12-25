@@ -2,7 +2,7 @@
   "title": "Maps",
   "id": "maps",
   "name": "Maps",
-  "description": "Geographic files on a map: layers, measuring, routes, flights over the land in 3D and print",
+  "description": "Maps of your own files: routes, measuring, 3D and print",
   "width": 1320,
   "height": 860,
   "minWidth": 720,
