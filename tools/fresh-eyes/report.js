@@ -32,6 +32,7 @@ function drawMoment(file, m, out) {
             const t = m.t + (i - 4) * 0.1, x = (i % 3) * w, y = Math.floor(i / 3) * hgt;
             if (t < 0 || t >= video.duration) continue;
             video.currentTime = t;
+            waitUntil(() => !video.seeking);
             g.drawImage(video, x, y, w, hgt);
             g.fillStyle = '#fff'; g.font = '18px sans-serif';
             g.fillText(t.toFixed(2) + ' s', x + 10, y + 24);

@@ -124,6 +124,7 @@ export class Player {
                 if (v.paused && v.readyState >= 1) { if (Math.abs(v.currentTime - want) > 0.1) this.put(s, want); v.play().catch(() => {}); }
                 else if (Math.abs(v.currentTime - want) > 0.15 && !v.seeking) { this.late++; this.put(s, want); }
             } else if (!this.playing) this.put(s, want);
+            if (v.seeking) waiting = true;   // it shows the picture before until then
             if (v.readyState < 2) { waiting = true; continue; }
             paint(g, v, c, f, W, H);
         }
