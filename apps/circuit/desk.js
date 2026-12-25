@@ -62,7 +62,7 @@ export class Desk {
     /** What lib/circuit finds, each with what can be done about it: [{ level, says, remedy, refs, nets, mend }]. */
     get faults() {
         const s = this.now;
-        if (!s.faults) { s.found = look(s.d); s.faults = s.found.faults.map((f) => ({ ...f, mend: mendOf(s.d, f) })); }
+        if (!s.faults) { s.found = look(s.d); s.faults = s.found.faults.map((f) => ({ ...f, ...(f.kind === 'ground' && this.groundWaits ? { kind: 'unwired', says: 'The ground has no wire yet', remedy: 'Draw a wire from it to a pin' } : {}), mend: mendOf(s.d, f) })); }
         return s.faults;
     }
     mend(k) { const f = this.faults[k]; if (!f) throw error(this.faults.length ? `There are ${this.faults.length} things to mend` : 'There is nothing to mend'); if (!f.mend) throw error(`${f.says}. That has to be decided: ${f.remedy}`); this.change((d) => f.mend.do(d), f.mend.says); return `${f.mend.says}: done.`; }
@@ -187,6 +187,8 @@ export class Desk {
 
     // ---- Signs of a supply and of the ground, put on the sheet by hand ----
 
+    /** Whether the sign of the ground lies on the sheet and no wire comes to it. */
+    get groundWaits() { return (this.drawing.flags || []).some((s) => s.free && s.bare && isGround(s.net)); }
     /** Whether nothing is joined to the sign with that link. */
     isBare(link) { return !Object.values(this.drawing.places.signs).some((s) => Object.values(s.links).includes(link)); }
     /** Puts the sign of a net at [x, y] of the sheet, where it waits for a wire: its link. */

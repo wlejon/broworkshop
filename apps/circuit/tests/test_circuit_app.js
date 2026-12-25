@@ -62,6 +62,7 @@ await test('drawn by hand: signs stay where they are dropped, and pins that touc
     drag(button('Plus'), at(0.2, 0.2)); drag(button('Ground'), at(0.8, 0.7)); eq([free('VCC').bare, free('GND').bare], [true, true]); eq(desk.now.d.parts.size, 0);
     // The second part is let go with its pin on the first one's: one step, and one to undo.
     desk.add('R', { at: [10, 10] }); const before = desk.at; sheet.on.attempt(() => desk.touching(() => desk.add('LED-red', { at: [16, 10] }), (s) => s.part.ref === 'D1')); eq(desk.at, before + 1);
+    check(/Ground has no wire/.test(text('#wrong')) && !/No ground/.test(text('#wrong')), text('#wrong'));
     const n = desk.now.d.part('R1').net('2'); check(n && n === desk.now.d.part('D1').net('A'), 'they are joined'); eq(sheet.drawing.named, []);
     sheet.fit(); drag(tip('VCC'), pinAt('R1', '1')); drag(pinAt('D1', 'K'), tip('GND', 0.8)); eq([desk.now.d.part('R1').net('1'), desk.now.d.part('D1').net('K')], ['VCC', 'GND']); eq([free('VCC').bare, free('GND').bare], [false, false]);
     shot('signs'); eq(desk.faults.filter((f) => f.level === 'wrong').map((f) => f.says), []);

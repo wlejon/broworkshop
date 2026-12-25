@@ -4,7 +4,7 @@
 import { clear, h } from '/lib/kit/dom.js';
 
 const WORDS = {
-    ground: 'No ground', floating: 'Loose end', unfed: 'No power', open: 'Pin not used', names: 'Two names alike', bypassed: 'Does nothing', short: 'Short circuit', rating: 'Beyond its limits', driven: 'Outputs against each other',
+    ground: 'No ground', unwired: 'Ground has no wire', floating: 'Loose end', unfed: 'No power', open: 'Pin not used', names: 'Two names alike', bypassed: 'Does nothing', short: 'Short circuit', rating: 'Beyond its limits', driven: 'Outputs against each other',
     pull: 'Nothing holds it up', decoupling: 'Capacitor missing', crystal: 'Capacitor missing', led: 'LED current', value: 'Not sold like that', polarity: 'Wrong way round', plug: 'No plug',
 };
 
