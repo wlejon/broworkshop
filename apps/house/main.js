@@ -1,25 +1,30 @@
-// apps/house: a house said in words, changed in words or by hand on its plan, seen from outside and within.
-// The house and its history are the Desk's (desk.js); this file shows them and hands on what is done.
+// apps/house: a house chosen from plans, changed by its controls, by hand on its plan or in words, seen from outside and
+// within. The house and its history are the Desk's (desk.js); this file shows them and hands on what is done.
 
 import { boot } from '/lib/kit/app.js';
 import { clear, h, ids } from '/lib/kit/dom.js';
+import { menu } from '/lib/kit/float.js';
+import { recentFiles, startScreen } from '/lib/kit/start.js';
+import { wordsBox } from '/lib/kit/words.js';
 import { Building, drawPlan, flowering, gardenSheet, Grounds, MONTHS, planSheet, quantities, Sheet, shopping, sunHours, toIFC, View, writeDrawings } from '/lib/building/index.js';
 import { bungalow, cabin } from '/lib/building/examples/houses.js';
 import { boxOf } from '/lib/building/plane.js';
 import { Desk } from './desk.js';
 import { GardenView } from './garden.js';
+import { askHouse, findingRow, gardenControls, houseControls, roomControls } from './panel.js';
 import { PlanView, plainRemedy } from './plan.js';
 import { Space } from './space.js';
 import { EXAMPLES, roomOf } from './words.js';
 import { ofGarden } from '/lib/building/garden/words.js';
 
 const app = boot({ title: 'House' }), fs = require('fs');
-const el = ids('open', 'samples', 'undo', 'redo', 'sheets', 'save', 'log', 'cards', 'say', 'words', 'floors', 'dims', 'furniture', 'whole', 'plan', 'garden', 'seasonbar', 'year', 'month', 'modes', 'rooms', 'hour', 'space', 'walkbar', 'play', 'along', 'where', 'facts', 'total', 'table', 'point');
+const el = ids('start', 'body', 'new', 'file', 'name', 'undo', 'redo', 'words', 'sheets', 'plans', 'house', 'sizes', 'planting', 'floors', 'dims', 'furniture', 'found', 'plan', 'garden', 'seasonbar', 'year', 'month', 'modes', 'rooms', 'hour', 'clock', 'space', 'walkbar', 'play', 'along', 'where', 'facts', 'total', 'table', 'point');
 const SAMPLES = { 'A house for four': EXAMPLES.none[0], 'A bungalow in an L': bungalow, 'A cabin': cabin, 'A bungalow for two': EXAMPLES.none[1], 'A flat': EXAMPLES.none[2] };
 const euros = (v) => Math.round(v).toLocaleString('en-US');
-let facts = 'cost';
+const recent = recentFiles('house');
+let facts = 'cost', reply = '', path = null, saved = null;
 
-const desk = new Desk((what) => { if (what === 'state') show(); else if (what === 'plans') cards(); else busy(); });
+const desk = new Desk((what) => { if (what === 'state') show(); else plans(); });
 const plan = new PlanView(el.plan, {
     commit: (building, said) => attempt(() => told(desk.change(() => ({ building, said })))),
     change: (act, said) => attempt(() => told(desk.change((b) => { act(b); }, said))),
@@ -34,42 +39,65 @@ const space = new Space(el.space, (what) => { if (what === 'mode') modes(); walk
 
 // ---- What is said, and what comes back ----
 
-/** A place for a sentence and its reply, the newest at the top, next to where one writes. */
-function talk() { const box = h('div'); el.log.insertBefore(box, el.log.firstChild); el.log.scrollTop = 0; return box; }
-function line(kind, text, box = talk()) { const p = h(`p.${kind}`, null, text); box.append(p); return p; }
+/** What went wrong, in a line; what else could be said is in the list under the words. The controls go back to what is so. */
+function failed(e) {
+    app.status.error(e.message.replace(/^building: (.)/, (_, c) => c.toUpperCase()).replace(/^Not understood\..*$/s, 'That is not understood'));
+    if (garden.root.hidden) plan.draw(); else garden.draw();
+    controls();
+}
 /** Runs something; what goes wrong is said, not thrown. */
-async function attempt(fn, box) { try { return await fn(); } catch (e) { const text = e.message.replace(/^building: (.)/, (_, c) => c.toUpperCase()); line('bad', text, box); app.status.error(text); if (garden.root.hidden) plan.draw(); else garden.draw(); return undefined; } }
-function told({ said, more }) { const text = [`${said[0].toUpperCase()}${said.slice(1)}.`, ...more].join('\n'); line('reply', text); app.status.ok(text.split('\n')[0]); return text; }
-/** Does what a sentence says and gives the reply; throws what was not understood or cannot be. */
-async function tell(sentence, box = talk()) {
-    line('me', sentence, box);
-    const before = desk.building, reply = await desk.say(sentence);
-    line('reply', reply, box);
-    app.status.ok(reply.split('\n')[0]);
+async function attempt(fn) { try { return await fn(); } catch (e) { failed(e); return undefined; } }
+const oneLine = (text) => text.split('\n').map((s) => (/[.!?]$/.test(s) ? s : `${s}.`)).join(' ');
+function told({ said, more }) { const text = [`${said[0].toUpperCase()}${said.slice(1)}.`, ...more].join('\n'); app.status.ok(oneLine(text)); return text; }
+/** Does what a sentence says and gives the reply; throws what was not understood or cannot be. An answer stays under the plan till something changes. */
+async function tell(sentence) {
+    const before = desk.building, text = await desk.say(sentence);
+    reply = desk.building === before ? text : '';
+    app.status.ok(reply ? '' : oneLine(text));
+    findings();
     // What was changed is shown: the garden when it was about that.
     if (desk.building !== before && desk.building && desk.building.grounds && ofGarden(sentence)) openGarden(true);
-    return reply;
+    return text;
 }
-const say = (sentence) => { const box = talk(); return attempt(() => tell(sentence, box), box); };
-el.say.onsubmit = (e) => { e.preventDefault(); const sentence = el.words.value.trim(); if (!sentence) return; el.words.value = ''; say(sentence); };
-el.words.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); el.say.onsubmit(e); } });
-el.words.placeholder = 'Say what you want: "a house for four", "make the kitchen bigger", "what does it cost?"';
-function hints(list, box) { line('hint', 'For example:', box); for (const t of list) box.append(h('button.try', { type: 'button', onclick: () => say(t) }, t)); }
+const say = (sentence) => attempt(() => tell(sentence));
+wordsBox(el.words, {
+    suggest: [...EXAMPLES.change.map((s) => ['', s]), ...EXAMPLES.ask.map((s) => ['', s[0].toUpperCase() + s.slice(1)]), ...EXAMPLES.garden.map((s) => ['Garden', s]), ...EXAMPLES.none.map((s) => ['Another house', s])],
+    run: async (s) => { try { await tell(s); } catch (e) { failed(e); throw e; } },
+});
 
 // ---- Showing ----
 
 function show() {
     const { building, checked } = desk.now;
+    el.body.hidden = !building;
+    el.start.hidden = !!building;
+    el.sheets.disabled = !building;
+    if (!building) {
+        startScreen(el.start, {
+            begin: [['New house', begin], ['Open…', open]], recent: recent.files, open: (f) => attempt(() => load(f)),
+            examples: Object.keys(SAMPLES).map((n) => [n, () => attempt(() => sample(n))]),
+        });
+        return;
+    }
     plan.show(building, checked.faults);
     garden.show(building, checked.faults);
     space.show(building);
     el.seasonbar.hidden = !(building && building.grounds);
     el.undo.disabled = !desk.canUndo;
     el.redo.disabled = !desk.canRedo;
-    if (el.undo.disabled) el.undo.title = ''; else el.undo.title = `Undo: ${desk.now.said}`;
-    floors(); whole(); rooms(); amounts();
+    el.undo.title = desk.canUndo ? `Undo: ${desk.now.said}` : 'Undo (Ctrl+Z)';
+    el.name.textContent = (path ? path.split(/[\\/]/).pop().replace(/\.json$/, '') : building ? building.name : 'House') + (saved && saved !== building ? ' •' : '');
+    if (show.of !== building) { reply = ''; if (document.activeElement !== el.words) el.words.value = ''; }
+    show.of = building;
+    floors(); findings(); rooms(); amounts(); controls();
 }
-function busy() { el.say.classList.toggle('busy', desk.busy); if (desk.busy) app.status.busy('Looking for plans...'); else app.status.ok('Ready'); }
+function controls() {
+    const { building } = desk;
+    if (!building) return;
+    houseControls(el.house, building, desk.options, say);
+    roomControls(el.sizes, building, say, (r) => { if (plan.floor !== r.storey) turn(r.storey); plan.picked = { kind: 'room', id: r.id }; plan.open = null; plan.mark(); plan.drawTop(); });
+    gardenControls(el.planting, building, say);
+}
 function floors() {
     const { building, checked } = desk.now;
     clear(el.floors);
@@ -83,33 +111,44 @@ function openGarden(on) {
     el.garden.hidden = !on;
     el.plan.hidden = on;
     for (const l of document.querySelectorAll('.indoors')) l.hidden = on;
+    el.planting.hidden = !on;
     floors();
     if (on) { garden.draw(); if (space.mode.kind !== 'outside') space.look({ kind: 'outside' }); } else plan.draw();
 }
 function turn(n) { if (!el.garden.hidden) openGarden(false); plan.turnTo(n); floors(); if (space.mode.kind === 'open') space.look({ kind: 'open', floor: n }); }
-/** Findings that are of the whole house and so have no place on the plan. */
-function whole() {
-    const list = desk.now.building ? desk.now.checked.faults.filter((f) => !f.garden && !plan.whereOf(f).at) : [];
-    clear(el.whole);
-    el.whole.hidden = !list.length;
-    for (const f of list) el.whole.append(h('div', null, h('span', null, `${f.says} ${plainRemedy(f.remedy)}`), h('button', { type: 'button', onclick: () => plan.hooks.mend(f) }, 'Mend it')));
+/** Under the plan: an answer, and what is wrong, each a row that leads to its place. */
+function findings() {
+    const { building, checked } = desk.now, box = clear(el.found);
+    if (reply) box.append(h('p.reply', null, reply));
+    if (!building) return;
+    for (const f of checked.faults) {
+        const w = plan.whereOf(f), item = w.what && building.need(w.what.id).item, place = f.garden ? 'Garden' : f.room || (item && item.name) || (w.what && building.storeys[w.floor].name) || 'The house';
+        const row = findingRow({ ...f, remedy: plainRemedy(f.remedy) }, place, () => { if (f.garden) openGarden(true); else if (w.at) { if (plan.floor !== w.floor || !el.garden.hidden) turn(w.floor); plan.tellFault(f); } else { reply = `${f.says} ${plainRemedy(f.remedy)}`; findings(); el.found.scrollTop = 0; } });
+        box.append(h('div.finding', null, row, f.garden ? null : h('button', { type: 'button', onclick: () => plan.hooks.mend(f) }, 'Mend')));
+    }
 }
-/** The plans that were found for a brief, small, to choose from. */
-function cards() {
-    clear(el.cards);
+/** The plans that were found for a brief, small, to choose from; or that they are looked for. */
+function plans() {
+    el.plans.hidden = !desk.busy && !desk.plans;
+    clear(el.plans);
+    // The first house is waited for where it will stand.
+    if (desk.busy) { app.status.busy('Looking for plans…'); if (!desk.building) { clear(el.start).append(h('p', null, 'Looking for plans…'), h('div.waiting'), h('button', { type: 'button', onclick: () => { desk.giveUp(); show(); app.status.ok('Stopped'); } }, 'Stop')); return; } el.plans.append(h('h2', null, 'Looking for plans…', h('button.link', { type: 'button', onclick: () => { desk.giveUp(); app.status.ok('Stopped'); } }, 'Stop')), h('div.waiting')); return; }
+    if (!desk.building) { show(); return; }
     if (!desk.plans) return;
+    const cards = h('div.cards');
+    el.plans.append(h('h2', null, 'Plans', h('button.link', { type: 'button', onclick: () => say('another plan') }, 'Find others')), cards);
     desk.plans.options.forEach((o, i) => {
         const c = h('canvas', { width: 180, height: 132 }), paper = [60, 44], sheet = new Sheet({ paper }), { size, middle } = boxOf(o.building.plan(0).outline), scale = 1000 * Math.max(size[0] / 54, size[1] / 39), k = 1000 / scale;
         drawPlan(new View(sheet, [paper[0] / 2 - middle[0] * k, paper[1] / 2 + middle[1] * k], scale), o.building, 0, { dims: false, furniture: false, names: false, floors: false });
         sheet.paint(c.getContext('2d'), 3);
-        el.cards.append(h('button', { type: 'button', class: i === desk.plans.chosen ? 'active' : '', title: [...o.reasons, ...o.faults].join('\n'), onclick: () => attempt(() => { desk.pick(i); app.status.ok(`Plan ${'ABCDEFGH'[i]}`); }) }, c, h('b', null, `Plan ${'ABCDEFGH'[i]}, ${o.building.area.toFixed(0)} m²`), o.faults.length ? `${o.faults.length} against it` : 'nothing against it'));
+        cards.append(h('button', { type: 'button', class: i === desk.plans.chosen ? 'active' : '', title: [...o.reasons, ...o.faults].join('\n'), onclick: () => attempt(() => { desk.pick(i); app.status.ok(`Plan ${'ABCDEFGH'[i]}`); }) }, c, h('b', null, 'ABCDEFGH'[i]), ` ${o.building.area.toFixed(0)} m²`, o.faults.length ? h('i', { title: 'Findings' }, String(o.faults.length)) : null));
     });
 }
 
 // ---- In space ----
 
 function rooms() {
-    clear(el.rooms).append(h('option', { value: '' }, 'Stand in...'));
+    clear(el.rooms).append(h('option', { value: '' }, 'Stand in a room'));
     if (desk.building) for (const r of desk.building.rooms) if (r.id) el.rooms.append(h('option', { value: r.id }, r.name));
     modes();
 }
@@ -133,8 +172,8 @@ function walk() {
 }
 el.modes.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) space.look(b.dataset.mode === 'open' ? { kind: 'open', floor: plan.floor } : { kind: b.dataset.mode }); });
 el.rooms.onchange = () => { if (el.rooms.value) space.look({ kind: 'room', id: el.rooms.value }); };
-el.hour.oninput = () => space.setTime({ hour: Number(el.hour.value) });
-MONTHS.forEach((m, i) => el.month.append(h('option', { value: String(i + 1) }, `in ${m}`)));
+el.hour.oninput = () => { const v = Number(el.hour.value); el.clock.textContent = `${Math.floor(v)}:${v % 1 ? '30' : '00'}`; space.setTime({ hour: v }); };
+MONTHS.forEach((m, i) => el.month.append(h('option', { value: String(i + 1) }, `In ${m}`)));
 el.month.value = '6';
 function setSeason(season) { garden.setSeason(season); space.setSeason(season); el.year.value = String(garden.season.year); el.month.value = String(garden.season.month); }
 el.year.onchange = () => setSeason({ year: Number(el.year.value) });
@@ -146,7 +185,7 @@ el.along.oninput = () => { space.playing = false; space.seek(Number(el.along.val
 
 function amounts() {
     const { building, checked, cost } = desk.now, box = clear(el.table);
-    el.total.textContent = building ? `about ${euros(Math.round(cost.total / 1000) * 1000)} EUR` : '';
+    el.total.textContent = building ? `${euros(Math.round(cost.total / 1000) * 1000)} EUR` : '';
     for (const b of el.facts.querySelectorAll('button')) b.classList.toggle('active', b.dataset.facts === facts);
     if (!building) return;
     const rows = (head, list, kind = () => '') => h('table', null, h('tr', null, ...head.map((t) => h('th', null, t))), ...list.map((r) => h('tr', { class: kind(r) }, ...r.map((t, i) => h('td', { class: facts === 'cost' && i === 1 ? 'what' : '' }, t)))));
@@ -156,7 +195,7 @@ function amounts() {
     } else if (facts === 'amounts') for (const t of quantitiesOf(building)) box.append(rows([t.title, ...t.head.slice(1)], t.rows));
     else if (facts === 'garden') {
         const g = Grounds.of(building);
-        if (!g) { box.append(h('p', null, 'There is no garden yet. Say: a garden.')); return; }
+        if (!g) { box.append(h('p', null, 'There is no garden yet.')); return; }
         const { rows: list, total } = shopping(g), { list: plants, bare } = flowering(g);
         box.append(h('div.year', null, h('b', null, 'In flower'), ...MONTHS.map((m) => h('b', { title: m }, m[0])), ...plants.flatMap((p) => [h('span', null, p.plant[0].toUpperCase() + p.plant.slice(1)), ...MONTHS.map((_, i) => h('i', { style: p.months.includes(i + 1) ? { background: p.colour } : {} }))])));
         if (bare.length) box.append(h('p', null, `Nothing flowers in ${bare.map((m) => MONTHS[m - 1]).join(', ')}.`));
@@ -177,9 +216,12 @@ function step(by) { if (plan.pulling || garden.pulling) return false; const said
 el.undo.onclick = () => step(-1);
 el.redo.onclick = () => step(1);
 document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase(), act = { s: () => save(e.shiftKey), o: open, n: begin }[key];
+    if (act) { e.preventDefault(); act(); return; }
     // Fields have an undo of their own.
-    if (!(e.ctrlKey || e.metaKey) || /^(?:INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return;
-    const key = e.key.toLowerCase(), by = key === 'z' && !e.shiftKey ? -1 : key === 'y' || (key === 'z' && e.shiftKey) ? 1 : 0;
+    if (/^(?:INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return;
+    const by = key === 'z' && !e.shiftKey ? -1 : key === 'y' || (key === 'z' && e.shiftKey) ? 1 : 0;
     if (by) { e.preventDefault(); step(by); }
 });
 for (const [box, name] of [[el.dims, 'dims'], [el.furniture, 'furniture']]) box.onchange = () => { plan.options[name] = box.checked; plan.draw(); };
@@ -187,25 +229,30 @@ for (const [box, name] of [[el.dims, 'dims'], [el.furniture, 'furniture']]) box.
 /** Shows an example: one laid out by hand at once, one from a sentence when its plans are found. */
 function sample(name) {
     const given = SAMPLES[name];
+    path = saved = null;
     if (typeof given === 'string') return tell(given);
     desk.giveUp();
     desk.plans = null;
-    cards();
+    plans();
     desk.take(given(), name.toLowerCase());
     return Promise.resolve(name);
 }
-for (const name of Object.keys(SAMPLES)) el.samples.append(h('option', { value: name }, name));
-el.samples.onchange = () => { const name = el.samples.value; el.samples.value = ''; if (name) attempt(() => sample(name)); };
+const begin = () => attempt(async () => { const sentence = await askHouse(); if (sentence) { path = saved = null; await tell(sentence); } });
+el.new.onclick = () => menu(el.new, [{ title: 'House…', key: 'Ctrl+N', run: begin }, null, ...Object.keys(SAMPLES).map((n) => ({ title: n, key: 'example', run: () => attempt(() => sample(n)) }))]);
 
 const need = () => { if (!desk.building) throw new Error('There is no house yet'); return desk.building; };
-function load(path) {
-    const json = JSON.parse(fs.readFileSync(path, 'utf8')), building = Building.from(json);
-    if (!building.storeys.length) throw new Error(`${path} holds no house`);
+function load(from) {
+    let json;
+    try { json = JSON.parse(fs.readFileSync(from, 'utf8')); } catch (e) { throw new Error(`${from} cannot be read: ${e.message}`); }
+    const building = Building.from(json);
+    if (!building.storeys.length) throw new Error(`${from} holds no house`);
     desk.giveUp();
     desk.plans = null;
-    cards();
-    desk.take(building, `opened ${path.split(/[\\/]/).pop()}`, { people: json.people || 4, wheelchair: !!json.wheelchair });
-    app.status.ok(`Opened ${path}`);
+    plans();
+    path = from; saved = building;
+    recent.add(from);
+    desk.take(building, `opened ${from.split(/[\\/]/).pop()}`, { people: json.people || 4, wheelchair: !!json.wheelchair });
+    app.status.ok(`Opened ${from}`);
 }
 /** Writes the house (.json), its sheets (.pdf, .dxf, .svg, .png) or its model (.ifc). Gives the paths. */
 function store(path) {
@@ -215,10 +262,17 @@ function store(path) {
     app.status.ok(paths.length > 1 ? `Saved ${paths.length} files beside ${path}` : `Saved ${path}`);
     return paths;
 }
-el.open.onclick = () => attempt(async () => { const [path] = [].concat((await showOpenFileDialogAsync('House|json')) || []); if (path) load(path); });
+const open = () => attempt(async () => { const [from] = [].concat((await showOpenFileDialogAsync('House|json')) || []); if (from) load(from); });
 const fileName = () => (desk.building ? desk.building.name : 'house').replace(/[^\p{L}\p{N} -]+/gu, '').trim().replace(/ +/g, '-').toLowerCase() || 'house';
-el.save.onclick = () => attempt(async () => { need(); const [path] = [].concat((await showSaveFileDialogAsync('House, drawings or model|json;pdf;dxf;svg;png;ifc', `${fileName()}.json`)) || []); if (path) store(path); });
-el.sheets.onclick = () => attempt(async () => { need(); const [path] = [].concat((await showSaveFileDialogAsync('Drawings|pdf', `${fileName()}.pdf`)) || []); if (path) store(/\.pdf$/i.test(path) ? path : `${path}.pdf`); });
+const ask = async (what, ending) => { need(); const [to] = [].concat((await showSaveFileDialogAsync(`${what}|${ending}`, `${fileName()}.${ending}`)) || []); return to && (/\.\w+$/.test(to) ? to : `${to}.${ending}`); };
+const save = (as = false) => attempt(async () => { const to = (!as && path) || await ask('House', 'json'); if (!to) return; store(to); path = to; saved = desk.building; recent.add(to); show(); app.status.ok(`Saved ${to}`); });
+const give = (what, ending) => attempt(async () => { const to = await ask(what, ending); if (to) store(to); });
+el.file.onclick = () => menu(el.file, [{ title: 'Open…', key: 'Ctrl+O', run: open }, { title: 'Save', key: 'Ctrl+S', run: () => save() }, { title: 'Save as…', run: () => save(true) }]);
+el.sheets.onclick = () => menu(el.sheets, [
+    { title: 'All drawings', key: 'PDF', run: () => give('Drawings', 'pdf') }, null,
+    { title: 'For CAD', key: 'DXF', run: () => give('Drawings', 'dxf') }, { title: 'Building model', key: 'IFC', run: () => give('Building model', 'ifc') }, null,
+    { title: 'Pictures', key: 'PNG', run: () => give('Pictures', 'png') }, { title: 'Pictures', key: 'SVG', run: () => give('Pictures', 'svg') },
+]);
 
 // ---- For agents ----
 
@@ -268,6 +322,5 @@ globalThis.house = {
 /** For the tests, which drive the page as a person does. */
 globalThis.__house = { desk, plan, garden, space, sample, load, store };
 
-attempt(async () => { await sample('A bungalow in an L'); app.status.ok('Ready'); });
-const first = line('reply', 'This is an example. Say what your house is to be, and three plans are looked for; or change this one, in words or by dragging its walls, doors and furniture.').parentNode;
-hints([EXAMPLES.none[0], EXAMPLES.change[0], 'a terrace of 20 m2 to the south, a hedge along the street', EXAMPLES.ask[1]], first);
+show();
+app.status.ok('');

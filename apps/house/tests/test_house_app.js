@@ -8,8 +8,8 @@ import { understand } from '/app/words.js';
 
 const { desk, plan, space, sample } = globalThis.__house, { house } = globalThis;
 const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-house-'));
-const tell = (s) => { const before = desk.now; typeInto('#words', s); clickOn('#say button'); waitFor(() => desk.now !== before && !desk.busy, `${s} (${text('#status')})`, 90000); frames(3); };
-const refused = (s, how) => { const before = desk.now; typeInto('#words', s); clickOn('#say button'); frames(5); check(desk.now === before, `${s} changed something`); check(how.test(text('#log > div:first-child')), text('#log > div:first-child')); };
+const tell = (s) => { const before = desk.now; typeInto('#words', s); press('Enter'); waitFor(() => desk.now !== before && !desk.busy, `${s} (${text('#status')})`, 90000); frames(3); };
+const refused = (s, how) => { const before = desk.now; typeInto('#words', s); press('Enter'); frames(5); check(desk.now === before, `${s} changed something`); check(how.test(text('#status')), text('#status')); };
 /** A place of the plan in the page. */
 const page = (p) => { const r = document.querySelector('.plan').getBoundingClientRect(), [x, y] = plan.pixels(p); return [r.left + x, r.top + y]; };
 function drag(from, to, { release = true } = {}) {
@@ -21,8 +21,19 @@ const inner = () => desk.building.plan(0).net.edges.filter((e) => !e.exterior &&
 /** A place on an edge that no opening is near. */
 function bare(e) { for (let s = e.s0 + 0.25; s < e.s1 - 0.2; s += 0.05) if (!e.wall.openings.some((o) => Math.abs(o.at - s) < o.width / 2 + 0.12)) return e.wall.a.map((v, i) => v + e.dir[i] * s); return null; }
 
-waitFor(() => desk.building && plan.view, 'the first house', 30000);
-frames(20);
+await test('nothing is open at first; an example is one click away', () => {
+    check(!desk.building && document.querySelector('#body').hidden, 'nothing yet'); eq(document.querySelector('#start button.main').textContent, 'New house'); shot('start');
+    [...document.querySelectorAll('#start .examples button')].find((b) => b.textContent === 'A bungalow in an L').click();
+    waitFor(() => desk.building && plan.view, 'the first house', 30000); frames(20);
+});
+await test('what can be said can be chosen as well', () => {
+    const first = desk.building, choose = (label, value) => { setValue(`#panel [aria-label="${label}"]`, value); frames(3); };
+    choose('Roof', 'flat'); eq(desk.building.roof.kind, 'flat'); check(!document.querySelector('#panel [aria-label="Roof pitch"]'), 'a flat roof has no pitch');
+    choose('Walls', 'brick cavity'); check(desk.building.plan(0).net.edges.filter((e) => e.exterior).every((e) => e.wall.type === 'brick cavity'), 'brick'); choose('Garden side', 'west'); near(desk.building.site.north, 90, 1e-6);
+    choose('Room height', '2.8'); near(desk.building.plan(0).clear, 2.8, 0.01); choose('People', '3'); eq(desk.options.people, 3); clickOn('#panel [aria-label="Wheelchair"]'); frames(3); eq(desk.options.wheelchair, true);
+    const room = desk.building.rooms.find((r) => r.use === 'living'); choose(`${room.name}, size`, String(room.area + 2)); check(desk.building.rooms.find((r) => r.id === room.id).area > room.area + 1, text('#status'));
+    while (desk.canUndo) desk.step(-1); check(desk.building === first, 'all undone'); eq(desk.options.wheelchair, false); frames(3);
+});
 
 await test('an example stands there, on paper, in space and with its cost', () => {
     check(document.querySelectorAll('#floors button').length === desk.building.storeys.length + 1, 'a tab for each floor and the garden');
@@ -39,10 +50,10 @@ await test('sentences are taken apart, or refused', () => {
 await test('a sentence makes a room larger; undo and redo go through it', () => {
     const room = desk.building.rooms.filter((r) => r.use === 'bedroom' || r.use === 'main bedroom')[0], area = room.area, now = () => desk.building.rooms.find((r) => r.id === room.id).area;
     tell(`make the ${room.name} bigger`);
-    check(now() > area + 0.3, `${area} to ${now()}`); check(/instead of/.test(text('#log')), text('#log'));
+    check(now() > area + 0.3, `${area} to ${now()}`); check(/instead of/.test(text('#status')), text('#status'));
     clickOn('#undo'); near(now(), area, 1e-6); clickOn('#redo'); check(now() > area, 'done again'); clickOn('#undo');
 });
-await test('what is not understood changes nothing and says what can be said', () => refused('paint it with stars', /Not understood[^]*kitchen/));
+await test('what is not understood changes nothing', () => refused('paint it with stars', /not understood/));
 await test('a wall is dragged, its rooms follow, and it stops at a rule', () => {
     const before = desk.building, base = wrongs(before), e = inner().find((k) => bare(k) && pullWall(before, k.wall.id).to(0.3).by > 0.2), from = bare(e);
     drag(from, from.map((v, i) => v + e.normal[i] * 0.3));
@@ -82,8 +93,8 @@ await test('one stands in a room and walks through all', () => {
 });
 await test('three plans come from a sentence, and one is chosen', () => {
     tell('a bungalow for a couple, 80 m2, garden to the west');
-    check(document.querySelectorAll('#cards button').length >= 2, 'plans to choose from'); const first = desk.building; frames(30); shot('plans');
-    clickOn('#cards button:nth-child(2)'); frames(3); check(desk.building !== first, 'the second one'); eq(desk.options.people, 2);
+    check(document.querySelectorAll('.cards button').length >= 2, 'plans to choose from'); const first = desk.building; frames(30); shot('plans');
+    clickOn('.cards button:nth-child(2)'); frames(3); check(desk.building !== first, 'the second one'); eq(desk.options.people, 2);
 });
 await test('questions are answered', () => {
     check(/EUR/.test(house.ask('what does it cost?')), 'cost'); check(/m²/.test(house.ask('how big is the kitchen?')), 'size'); check(/kWh/.test(house.ask('how much does it take to heat?')), 'heat'); check(/21 March/.test(house.ask('where does the sun shine in?')), 'sun');
@@ -98,8 +109,8 @@ await test('an agent says, changes, drags, looks and prints', async () => {
 await test('a garden is said, shown by season, dragged and undone', async () => {
     const { garden } = globalThis.__house; await sample('A bungalow in an L'); frames(20); const before = desk.building;
     tell('a terrace of 20 m2 to the south, a hedge along the street'); frames(20);
-    check(!document.querySelector('#garden').hidden && garden.g.of('terrace').length === 1 && garden.g.of('hedge').length === 1, text('#log > div:first-child')); shot('terrace');
-    clickOn('#undo'); check(desk.building === before && !garden.g, 'undone'); frames(2); shot('nogarden'); clickOn('#garden .begin button'); waitFor(() => garden.g, 'a garden'); frames(80); shot('garden-june');
+    check(!document.querySelector('#garden').hidden && garden.g.of('terrace').length === 1 && garden.g.of('hedge').length === 1, text('#status')); shot('terrace');
+    clickOn('#undo'); check(desk.building === before && !garden.g, 'undone'); frames(2); shot('nogarden'); clickOn('#garden .nothing button'); waitFor(() => garden.g, 'a garden'); frames(80); shot('garden-june');
     const t = garden.g.of('tree')[0], by = [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].find((d) => !garden.moved(t.id, d).word); check(by, 'a tree that can move'); const [x, y] = garden.pixels(t.at), r = document.querySelector('#garden').getBoundingClientRect(), k = garden.pixels([1, 0])[0] - garden.pixels([0, 0])[0];
     mouseMove(r.left + x, r.top + y); mouseDown(r.left + x, r.top + y); frames(1); mouseMove(r.left + x + by[0] * k, r.top + y - by[1] * k); frames(1); mouseUp(r.left + x + by[0] * k, r.top + y - by[1] * k); frames(3);
     const now = garden.g.need(t.id).at; near(Math.hypot(now[0] - t.at[0], now[1] - t.at[1]), 0.5, 0.12, 'the tree');

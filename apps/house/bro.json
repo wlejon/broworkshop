@@ -2,10 +2,10 @@
   "title": "House",
   "id": "house",
   "name": "House",
-  "description": "Houses from a sentence: change them in words or by dragging walls and doors, walk through them, see what is wrong and what they cost, and print the drawings",
+  "description": "Plan a house and its garden, walk through it, print the plans",
   "width": 1640,
   "height": 980,
-  "minWidth": 1180,
+  "minWidth": 1100,
   "minHeight": 680,
   "lib": "../../lib",
   "permissions": ["files"]
