@@ -133,8 +133,10 @@ export function openSource(app) {
     document.addEventListener('mousedown', outside, true);
     document.body.append(panel);
     open = close;
-    const el = view.elementAt(first.pos);
-    if (el) placeNear(panel, el.getBoundingClientRect(), { below: true, beside: true });
+    const place = () => { const el = view.elementAt(first.pos); if (el && panel.isConnected) placeNear(panel, el.getBoundingClientRect(), { below: true, beside: true }); };
+    place();
     area.focus();
     take();
+    // One just put in gets its height when it is drawn.
+    requestAnimationFrame(() => requestAnimationFrame(place));
 }
