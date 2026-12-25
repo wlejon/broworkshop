@@ -59,7 +59,10 @@ try {
         const { from, to } = app.desk.hear('The way from Upper Row to the doctor in a wheelchair').options;
         check(from && bro.geo.distance(to, by(232, -30)) < 5, 'to the doctor');
         fails(place.say('Who sees the lighthouse?'), /lighthouse" is not found.*Main Road|lighthouse" is not found/);
-        fails(place.say('What is the meaning of life?'), /not understood.*wheelchair/);
+        fails(place.say('What is the meaning of life?'), /^Not understood\. Try .*wheelchair/);
+        eq(['What happens when it rains hard?', 'Where does it flood in a rainstorm?'].map(kindOf), ['water', 'water']);
+        const stop = app.desk.hear('Where is the nearest bus stop?'), far = app.desk.hear('Show me the nearest pharmacy to the school'); eq([stop.act, stop.place.name, far.place.name], ['go', 'West End', 'East Pharmacy']);
+        fails(place.say('How many people live here?'), new RegExp(`${place.state().homes} homes here; the map does not say`));
         fails(place.say('What is near here?'), /not set yet/);
     });
 

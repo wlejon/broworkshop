@@ -161,7 +161,7 @@ export function building({ at, high, name, wide = 18, deep = 18 }, here) {
 
 // ---- questions -----------------------------------------------------------------------------------------
 
-const NOISE = /\b(nois[ey]|noisiest|loud(er|est)?|quiet(er|est)?|traffic|decibels?|db|sleep)\b/, WATER = /\b(rain(fall|water)?|flood(s|ed|ing)?|puddles?|cloudburst|downpour|water (go|goes|run|runs|stand|stands|collects?))\b/;
+const NOISE = /\b(nois[ey]|noisiest|loud(er|est)?|quiet(er|est)?|traffic|decibels?|db|sleep)\b/, WATER = /\b(rain(s|ed|ing|fall|water|storms?)?|flood(s|ed|ing)?|puddles?|cloudburst|downpour|water (go|goes|run|runs|stand|stands|collects?))\b/;
 const SITE = /\b(?:place|spot|site|location)s? (?:for|to (?:put|build|place|plant))\b|\bwhere (?:should|could|can|shall|to) (?:(?:we|one|i|they|you) )?(?:put|build|place)\b|\bwhere (?:should|could|would|can) .+ (?:go|stand|be (?:put|built|placed))\b/;
 const MISSING = /\b(missing|missed|lack(s|ing)?|needed|used (the )?most|most used|help most)\b/, SHADE = /\b(shad(e|y|ed|ier|iest)|shadows?|sun(ny|nier|niest|light|shine)?)\b/, COOL = /\b(cool(er|est)?|shad(y|ier|iest)|least sun|out of the sun)\b/;
 const SIGHT = /\b(see|sees|seen|sight|visible|view|views|hidden|hides?)\b/, WAY = /\b(way|route|walk|get|go|path|how (far|long))\b/;
@@ -202,6 +202,10 @@ export function understand(sentence, ctx) {
     const ask = (kind, options) => asking(kind, options, { day, hour, notes });
     const minutes = /(\d+)[ -]?min/.exec(t), n = minutes ? Number(minutes[1]) : 15, wheels = WHEELS.test(t), site = SITE.test(t) && !(wheels && /\bwhere (can|could)\b/.test(t));
 
+    // The nearest of something: there it is.
+    const closest = /^(?:where(?: is|'s)?|which is|show(?: me)?|find) (?:the |my |our )?(?:nearest|closest) (.+?)(?: (?:to|from) (.+))?$/.exec(t);
+    if (closest) return { act: 'go', place: placeIn(closest[1], { ...ctx, near: closest[2] ? place(closest[2]).at : undefined }) };
+    if (/^how many (?:people|homes?|houses|inhabitants|residents)(?: (?:live|are|is|stand))?(?: there)?(?: (?:here|in (?:this|the) (?:town|place|city|village)|in total))?$/.test(t)) throw new RangeError(`There are ${here.homeCount} homes here${/people|inhab|resid/.test(t) ? '; the map does not say how many live in them' : ''}`);
     // Missing: a bench, a stop, a crossing; or where one would be used.
     const what = [['bench', /\bbench(es)?\b/], ['stop', /\b(bus |tram )?stops?\b/], ['crossing', /\b(crossings?|zebras?)\b/]].filter(([, r]) => r.test(t)).map(([k]) => k);
     if (MISSING.test(t) && (what.length || !kindNamed(t)) || what.length && !/\bhow far\b/.test(t) && (/\bwhere (would|is|are)\b.*\b(used|need|help|no)\b/.test(t) || /\b(far|farthest|furthest|without|no|not)\b/.test(t) && /\b(homes?|houses|streets?|walks?|people)\b/.test(t))) return ask('missing', { what: what.length ? what : undefined });
@@ -236,7 +240,7 @@ export function understand(sentence, ctx) {
     let named = null;
     try { named = placeIn(t0, ctx); } catch { /* it is none */ }
     if (named) return { act: 'go', place: named };
-    throw new RangeError(`That is not understood. One can ask, for example: "${EXAMPLES.slice(0, 5).join('", "')}"; or change the place: "${CHANGES.slice(0, 3).join('", "')}"`);
+    throw new RangeError(`Not understood. Try "${EXAMPLES[0]}" or "${CHANGES[0]}"`);
 }
 
 const streetIn = (t, here) => { const e = here.byStreet(here.ways.pieces).filter((s) => t.includes(s.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0]; return e ? e.name : ''; };
