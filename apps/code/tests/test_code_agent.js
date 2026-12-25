@@ -198,11 +198,28 @@ try {
             eq(settle(code.takeBack(r.takeBack), 'taking it back').left, 0);
             const made = settle(code.toDefinition({ file: 'pile.h', line: 7, name: 'add' }), 'a definition');
             check(made.done && read('pile.cpp').endsWith('}\n\nvoid Pile::add(int n) {\n}\n'), JSON.stringify(made));
-            eq(settle(code.includes('main.cpp'), 'the includes').map((i) => [i.source, i.uses]), [['pile.h', ['Pile']], ['string', []]]);
-            const tidy = settle(code.tidyIncludes('main.cpp'), 'tidying');
+            eq(settle(code.imports('main.cpp'), 'the includes').map((i) => [i.source, i.uses]), [['pile.h', ['Pile']], ['string', []]]);
+            const tidy = settle(code.tidyImports('main.cpp'), 'tidying');
             eq([tidy.removed, read('main.cpp').split('\n').slice(0, 3)], [['string'], ['#include "pile.h"', '', 'int main() {']]);
-            fails(code.tidyIncludes('use.js'), /not C or C\+\+/);
+            fails(code.tidyImports('use.js'), /tidied in C, C\+\+, Python and Go/);
         } finally { if (cpp === undefined) delete app.settings.data.servers.cpp; else app.settings.data.servers.cpp = cpp; }
+    });
+
+    test('Python and Go', () => {
+        begin('others', { more: { 'pack/__init__.py': '', 'pack/store.py': 'import json\n\nclass Store:\n    def fetch(self, key): return key\n', 'run.py': 'from pack.store import Store\n\ns = Store()\nprint(s.fetch(1) == None, os.sep)\n', 'go.mod': 'module example.com/a\n', 'main.go': 'package main\n\nfunc main() {\n\tfmt.Println(1)\n}\n' } });
+        const { python, go } = app.settings.data.servers;
+        Object.assign(app.settings.data.servers, { python: false, go: false });
+        try {
+            const r = settle(code.rename({ file: 'run.py', line: 4, name: 'fetch' }, 'load'), 'renaming');
+            check(r.by === 'scopes' && r.done && read('pack/store.py').includes('def load(self, key)') && read('run.py').includes('s.load(1)'), JSON.stringify(r));
+            check(settle(code.tidyImports('pack/store.py'), 'tidying').done && read('pack/store.py').startsWith('class Store'), read('pack/store.py'));
+            settle(code.tidyImports('run.py'), 'tidying');
+            check(read('run.py').startsWith('import os\n\nfrom pack.store import Store\n'), read('run.py'));
+            settle(code.tidyImports('main.go'), 'tidying');
+            check(read('main.go').startsWith('package main\n\nimport "fmt"\n\nfunc main'), read('main.go'));
+            eq(settle(code.findCode('$a == None', { language: 'python' }), 'finding').places.map((p) => [p.file, p.names.a]), [['run.py', 's.load(1)']]);
+            check(settle(code.replaceCode('$a == None', '$a is None', { files: 'run.py' }), 'replacing').done && read('run.py').includes('print(s.load(1) is None, os.sep)'), read('run.py'));
+        } finally { for (const [name, was] of [['python', python], ['go', go]]) if (was === undefined) delete app.settings.data.servers[name]; else app.settings.data.servers[name] = was; }
     });
 
     test('a scratch run, by a call and beside the lines', () => {
@@ -281,10 +298,14 @@ try {
             write('lib.js', LIB.replace('(url, how)', '(url, how, more)').replace('return url;', 'try { return url; } catch {}'));
             settle(app.buffers.checkAll(), 'the files');
             app.changedOnDisk(new Set([at('lib.js')]));
-            const { files } = settle(code.review(), 'the review'), [f] = files;
-            eq([files.length, f.file, f.functions.map((x) => [x.name, x.how, x.callers.count, x.tests.length])], [1, 'lib.js', [['load', 'changed', 2, 0]]]);
+            const f = settle(code.reviewFile('lib.js'), 'the review of a file');
+            eq([f.file, f.functions.map((x) => [x.name, x.how, x.callers.count, x.tests.length])], ['lib.js', [['load', 'changed', 2, 0]]]);
             eq(f.risks.map((x) => x.kind).sort(), ['callers', 'error']);
+            const whole = settle(code.review(), 'the whole review');
+            eq([whole.files.map((x) => x.file), whole.signatures.map((s) => [s.before, s.after, s.calls.count, s.calls.wrong.map((p) => p.line)]), whole.behaviour.map((b) => b.name)], [['lib.js'], [['load(url, how)', 'load(url, how, more)', 2, [3, 4]]], ['load']]);
+            check(/^1 file, \+/.test(whole.text) && /To settle first\n {2}load is called with what it does not take in use\.js:3, use\.js:4/.test(whole.text), whole.text);
             settle(app.reviewing.all('work'), 'the panel');
+            check(/What it does/.test(text('#review')) && /Called in another way/.test(text('#review')), text('#review'));
             settle(app.reviewing.reading, 'the first file');
             check(!app.reviewing.el.hidden && /2 callers/.test(text('#review')) && /not said to anybody/.test(text('#review')), text('#review'));
             frames(3);
@@ -292,6 +313,15 @@ try {
             app.endCompare();
             check(app.reviewing.el.hidden, 'gone with the comparison');
             app.reviewing.toggle();
+            git('add', 'lib.js');
+            git('commit', '-q', '-m', 'Third');
+            git('mv', 'use.js', 'start.js');
+            state();
+            const range = settle(code.review('HEAD~1', 'HEAD'), 'between two commits');
+            eq([range.signatures.length, range.files.map((x) => [x.file, x.how])], [1, [['lib.js', 'changed']]]);
+            eq(settle(code.review(), 'a file with another name').files.map((x) => [x.file, x.from, x.how]), [['start.js', 'use.js', 'moved']]);
+            fails(code.review('--output=x'), /not a commit/);
+            fails(code.review('nowhere'), /There is no commit nowhere/);
         });
 
         test('nothing is sent without asking', () => {
@@ -381,12 +411,31 @@ try {
             eq([app.git.state.doing, git('log', '-1', '--format=%p').split(' ').length], [null, 2]);
         });
 
+        test('code in conflict, merged by what is in it', () => {
+            const code2 = (...lines) => `import { a } from './a.js';\n${lines.join('\n')}\n`;
+            begin('structure', { repo: true, more: { 'm.js': code2('export const one = () => a;') } });
+            git('switch', '-q', '-c', 'theirs');
+            commit('m.js', code2("import { c } from './c.js';", 'export const one = () => a;', 'export const three = () => c;'), 'Theirs');
+            git('switch', '-q', 'main');
+            commit('m.js', code2("import { b } from './b.js';", 'export const one = () => a;', 'export const two = () => b;'), 'Ours');
+            state();
+            check(!settle(sync.join('theirs'), 'the merge'), 'git by itself stops');
+            const { merged } = settle(code.conflict('m.js'), 'the texts');
+            eq([merged.how, merged.conflicts, merged.broken], ['structure', 0, []]);
+            settle(sync.settle(app.git.state.files.find((x) => x.conflict)), 'the three texts');
+            eq([app.comparing.view.conflicts.count, app.comparing.view.value], [0, merged.text]);
+            check(settle(app.useMerge(), 'the result'), app.lastNote);
+            eq(read('m.js'), code2("import { b } from './b.js';", "import { c } from './c.js';", 'export const one = () => a;', 'export const two = () => b;', 'export const three = () => c;'));
+            check(settle(sync.goOn(), 'the end of it'), app.lastNote);
+        });
+
         test('conflicts by calls, and giving up', () => {
             parted('conflicts');
             const r = settle(code.merge('theirs'), 'the merge');
             eq([r.done, r.conflicts], [false, ['a.txt']]);
             const c = settle(code.conflict('a.txt'), 'the texts');
             check(c.ours.includes('OURS') && c.theirs.includes('THEIRS') && c.marks.length === 1, JSON.stringify(c.marks));
+            eq([c.merged.how, c.merged.conflicts], ['lines', 1]);
             fails(code.settle('a.txt', { text: c.text }), /still has conflict marks/);
             fails(code.commit('Too early'), /conflicts to settle/);
             const waits = settle(code.abort(), 'the question');

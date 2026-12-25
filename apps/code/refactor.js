@@ -1,17 +1,14 @@
-// refactor.js — changes to JavaScript (lib/code/js/) and C++ (lib/code/cpp/) that keep what it does: asked
-// for here, shown before they are made with what could not be told, and taken back.
+// refactor.js — changes to JavaScript, C++, Python and Go (lib/code/) that keep what it does: asked for here,
+// shown before they are made with what could not be told, and taken back.
 
 import { clear, h } from '/lib/kit/dom.js';
 import { counterpart, toDeclaration, toDefinition } from '/lib/code/cpp/declare.js';
-import { tidyIncludes } from '/lib/code/cpp/includes.js';
-import { isCpp } from '/lib/code/cpp/project.js';
-import { renameCpp } from '/lib/code/cpp/rename.js';
 import { toAsync } from '/lib/code/js/awaited.js';
-import { replace } from '/lib/code/js/pattern.js';
 import { groupsOf, splitFile } from '/lib/code/js/split.js';
 import { extractFunction, extractVariable, inline } from '/lib/code/js/refactor.js';
-import { changeSignature, moveSymbol, paramsIn, rename, signatureOf } from '/lib/code/js/modules.js';
+import { changeSignature, moveSymbol, paramsIn, signatureOf } from '/lib/code/js/modules.js';
 import { projectOf, projectOfOne } from '/lib/code/js/project.js';
+import { changeForm, renameIn, tidyImports } from '/lib/code/source.js';
 import { fs, isInside, keyOf, nameOf, path, readText, relative, remove } from './disk.js';
 import { Results } from './results.js';
 
@@ -99,10 +96,12 @@ export async function projectFor(app, file) {
     return projectOf(app.project.names, { root: app.root, pages });
 }
 
-const SCRIPT = /^(?:javascript|typescript)$/, NATIVE = /^(?:c|cpp)$/, EITHER = /^(?:javascript|typescript|c|cpp)$/;
-const RENAME = ['Rename in every file', 'rename'];
-const FOR_SCRIPT = [RENAME, ['Extract a function', 'extractFunction'], ['Extract a variable', 'extractVariable'], ['Inline', 'inline'], ['Change the parameters', 'signature'], ['Move to another file', 'move'], ['Callbacks to async and await', 'toAsync'], ['Split this file by what belongs together', 'split'], ['Replace by form in the folder', 'replaceCode']];
-const FOR_NATIVE = [RENAME, ['Go to the declaration or the definition', 'counterpart'], ['Make the definition, or make it agree', 'toDefinition'], ['Make the declaration, or make it agree', 'toDeclaration'], ['Tidy the #includes', 'tidyIncludes']];
+const SCRIPT = /^(?:javascript|typescript)$/, NATIVE = /^(?:c|cpp)$/, OTHER = /^(?:python|go)$/, TIDY = /^(?:c|cpp|python|go)$/, ANY = /^(?:javascript|typescript|c|cpp|python|go)$/;
+const WHAT = new Map([[SCRIPT, 'JavaScript'], [NATIVE, 'C and C++'], [TIDY, 'C, C++, Python and Go'], [ANY, 'JavaScript, C, C++, Python and Go']]);
+const RENAME = ['Rename in every file', 'rename'], REPLACE = ['Replace by form in the folder', 'replaceCode'];
+const FOR_SCRIPT = [RENAME, ['Extract a function', 'extractFunction'], ['Extract a variable', 'extractVariable'], ['Inline', 'inline'], ['Change the parameters', 'signature'], ['Move to another file', 'move'], ['Callbacks to async and await', 'toAsync'], ['Split this file by what belongs together', 'split'], REPLACE];
+const FOR_NATIVE = [RENAME, ['Go to the declaration or the definition', 'counterpart'], ['Make the definition, or make it agree', 'toDefinition'], ['Make the declaration, or make it agree', 'toDeclaration'], ['Tidy the #includes', 'tidyImports'], REPLACE];
+const FOR_OTHER = [RENAME, ['Tidy the imports', 'tidyImports'], REPLACE];
 
 export class Refactorings {
     constructor(el, app) {
@@ -122,7 +121,7 @@ export class Refactorings {
         const { active, editor } = this.app, { anchor, head } = editor.main;
         if (!active) return null;
         if (!active.path) { this.app.note('Save it first: it has no name yet', 'warning'); return null; }
-        if (!only.test(editor.language)) { this.app.note(`This is only for ${only === SCRIPT ? 'JavaScript' : only === NATIVE ? 'C and C++' : 'JavaScript, C and C++'}, not ${editor.language}`, 'warning'); return null; }
+        if (!only.test(editor.language)) { this.app.note(`This is only for ${WHAT.get(only)}, not ${editor.language}`, 'warning'); return null; }
         return { file: active.path, at: head, from: Math.min(anchor, head), to: Math.max(anchor, head), word: this.app.project.wordAt(head) };
     }
 
@@ -190,7 +189,7 @@ export class Refactorings {
     // ── What can be asked for ───────────────────────────────────────────────
 
     async choose() {
-        const list = NATIVE.test(this.app.editor.language) ? FOR_NATIVE : FOR_SCRIPT;
+        const { language } = this.app.editor, list = NATIVE.test(language) ? FOR_NATIVE : OTHER.test(language) ? FOR_OTHER : FOR_SCRIPT;
         const chosen = await this.app.palette.pick('Refactor', (text) => list.filter(([name]) => name.toLowerCase().includes(text.toLowerCase())).map(([label, id]) => ({ label, id })));
         if (chosen) await this[chosen.id]();
     }
@@ -198,8 +197,8 @@ export class Refactorings {
     rename() {
         return this.run(async ({ file, at, word }, project) => {
             const to = word && await this.app.palette.ask(`Rename ${word} to`, word);
-            return to && to !== word ? (isCpp(file) ? renameCpp : rename)(project, file, { at, to }) : null;
-        }, EITHER);
+            return to && to !== word ? renameIn(project, file, { at, to }) : null;
+        }, ANY);
     }
 
     toAsync() { return this.run(({ file, at }, project) => toAsync(project, file, { at })); }
@@ -216,14 +215,14 @@ export class Refactorings {
 
     replaceCode() {
         return this.run(async (place, project) => {
-            const { palette } = this.app, pattern = await palette.ask('What to replace: foo($a, $b), where $a is any one thing and $...rest a list');
+            const { palette, editor } = this.app, language = SCRIPT.test(editor.language) ? 'javascript' : editor.language, pattern = await palette.ask('What to replace: foo($a, $b), where $a is any one thing and $...rest a list');
             if (!pattern) return null;
-            const to = await palette.ask('With what: bar({ $a, $b })');
-            return to === null ? null : replace(project, pattern, to);
-        });
+            const to = await palette.ask('With what: bar($b, $a)');
+            return to === null ? null : changeForm(project, pattern, to, { language });
+        }, ANY);
     }
 
-    tidyIncludes() { return this.run(({ file }, project) => tidyIncludes(project, file), NATIVE); }
+    tidyImports() { return this.run(({ file }, project) => tidyImports(project, file), TIDY); }
     toDefinition() { return this.run(({ file, at }, project) => toDefinition(project, file, { at }), NATIVE); }
     toDeclaration() { return this.run(({ file, at }, project) => toDeclaration(project, file, { at }), NATIVE); }
     counterpart() {

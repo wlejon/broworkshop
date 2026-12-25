@@ -113,6 +113,7 @@ textarea:focus { border-color: var(--accent); }
 #review { position: absolute; right: 0; top: 0; bottom: 0; width: 320px; overflow: auto; padding: 0 8px 12px; background: var(--panel); border-left: 1px solid var(--border); }
 #review .risk { padding: 5px 6px; border-left: 2px solid var(--warning); margin-bottom: 4px; cursor: pointer; white-space: pre-wrap; user-select: text; }
 #review .risk:hover { background: var(--hover); } #review b { color: var(--accent); }
+#review .whole { margin: 0 6px 8px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 #review .fn { padding: 6px; } #review .fn .quiet { padding: 2px 0; } #review .line { display: flex; gap: 14px; }
 #welcome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 #welcome h1 { font-weight: 300; font-size: 34px; margin: 0 0 8px; color: var(--muted); }

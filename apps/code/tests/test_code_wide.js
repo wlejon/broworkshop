@@ -4,7 +4,7 @@ import { Doc } from '/lib/code/document.js';
 import { edited, format } from '/lib/code/format/index.js';
 import { tokensOf } from '/lib/code/format/tokens.js';
 import { detectIndent } from '/lib/code/structure.js';
-import { parse, walk } from '/lib/code/js/parse.js';
+import { parse, ParseError, walk } from '/lib/code/js/parse.js';
 import { analyse } from '/lib/code/js/scope.js';
 
 const fs = require('fs'), path = require('path');
@@ -13,6 +13,8 @@ const files = [];
 const look = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) { if (!/^(?:\.|node_modules$|out$|dist$|build)/.test(e.name)) look(p); } else if (/\.m?js$/.test(e.name) && fs.statSync(p).size < 1024 * 1024) files.push(p); } };
 look(root);
 const some = files.filter((f, i) => i % tier(10, 1) === 0);
+// The files of docs/ that end in -api.js tell of calls in the form of a script, and some write what is none: `f(a, b?)`, `[...]`.
+const isTold = (name) => /(?:^|[\\/])docs[\\/][^\\/]+-api\.js$/.test(name);
 
 test('all are read, and every node and token is where it says', () => {
     const wrong = [];
@@ -28,7 +30,10 @@ test('all are read, and every node and token is where it says', () => {
             for (const x of [...m.ast.tokens, ...m.ast.comments].sort((a, b) => a.start - b.start)) { rest += text.slice(from, x.start); from = x.end; }
             if ((rest + text.slice(from)).trim()) bad ||= `text that is in no token: ${(rest + text.slice(from)).trim().slice(0, 40)}`;
             if (bad) wrong.push(`${path.relative(root, f)}: ${bad}`);
-        } catch (e) { wrong.push(`${path.relative(root, f)}: ${e.message}`); }
+        } catch (e) {
+            if (isTold(f) && e instanceof ParseError) console.log(`  ${path.relative(root, f)} is not a script: ${e.message}`);
+            else wrong.push(`${path.relative(root, f)}: ${e.message}`);
+        }
     }
     console.log(`  ${some.length} files`);
     check(files.length > 100 && !wrong.length, `${wrong.length} of ${some.length}: ${wrong.slice(0, 40).join('; ')}`);
@@ -70,7 +75,7 @@ test('formatted, all have the tokens they had, and twice is as once', () => {
     console.log(`  ${JSON.stringify(count)}, ${changed} of ${lines} lines would change; not read: ${unread.length}`);
     for (const u of unread.slice(0, 20)) console.log(`    ${u}`);
     check(!wrong.length, `${wrong.length} wrong: ${wrong.slice(0, 40).join('; ')}`);
-    const scripts = unread.filter((u) => /\.m?js:/.test(u));
+    const scripts = unread.filter((u) => /\.m?js:/.test(u) && !isTold(u.slice(0, u.search(/js: /) + 2)));
     check(!scripts.length, `scripts not read: ${scripts.join('; ')}`);
 });
 

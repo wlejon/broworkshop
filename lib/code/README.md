@@ -173,6 +173,21 @@ They answer plans too, and read the text alone: the preprocessor is not run, and
 place whose meaning takes a compiler, a method called on what a function returns say, is in `unsure` and not changed. An `#include` is unused
 when no name it declares is written in the file; headers with operators or specialisations are only told of. Where clangd runs, its rename knows more.
 
+## Python and Go
+
+| Call | What |
+|------|------|
+| `renamePython`, `renameGo` (`project, file, { at, to }`) | another name in every file: locals by scope, members by the class or type that a place is told to have |
+| `importsOfPython`, `importsOfGo` (`project, file`) | what a file imports, and what of it is used |
+| `tidyPython`, `tidyGo` (`project, file`) | take out what is not used, put in what is missing: as other files import it, else from the standard library, else from the one file that declares it |
+| `searchForm(project, pattern, { language })`, `replaceForm(project, pattern, to, { language })` | code by its form, in `python`, `go`, `c` and `cpp`, with `where`, `inside` and `outside` as in JavaScript |
+
+These too read the text alone and answer plans. What an object is, is told by what it is made from, by the types that are written and by what functions are
+said to return; where that is not known the place is in `unsure`. A Go method goes together with the interfaces it makes its type fit. `readPython(text)` and
+`readGo(text)` give the tokens, scopes and declarations.
+
+`source.js` asks the same of any of the languages, by the name of the file: `outlineOf(text, file)`, `renameIn`, `tidyImports`, `importsOf`, `findForm`, `changeForm`.
+
 ## Formatting
 
 `format(text, { language, file, indent })` of `format/index.js` answers the edits that make JavaScript, TypeScript, JSON, CSS, HTML or Markdown tidy, null
@@ -193,7 +208,18 @@ imports, `readRun` reads what the program printed. How it is run is the app's: a
 
 ## Reading a change
 
-`await review({ file, before, after, names })` says which functions a change touches, who calls them, which tests use them, and
+```js
+import { reviewChange } from '/lib/code/index.js';
+const r = await reviewChange({ files: [{ file, before, after, from }], names, root });   // names: the index of the files after it
+console.log(r.text);     // a few lines, to be read before the change itself
+```
+
+`reviewChange` compares what the files declare and not their lines, in JavaScript, Python, Go, C and C++, and in the other languages of the index by names and lines. It says what
+moved, what has another name, what asks its callers for something else and which calls do not fit, what acts differently and in what way, what is new, gone or
+no longer exported, and `stale`: who still uses what is no longer so. There `sure` is what the text shows; the rest goes by a name alone. Functions that only follow another name,
+or only give what is asked for now, are counted and not listed. That something acts differently means that its code differs, not that it is wrong.
+
+Of one file, `await review({ file, before, after, names })` says which functions a change touches, who calls them, which tests use them, and
 `risks`: checks that are gone or ask less, defaults and values that became others, operators turned round, errors that nobody hears of, an
 `await` that is gone, calls that no longer fit, tests turned off. `risksIn(before, after, { file })` is the part that needs no index. It goes by names
 and by how lines look: a risk is a question, and none is no proof.
@@ -226,9 +252,13 @@ runners and compilers print.
 | `js/pattern.js`, `js/awaited.js`, `js/split.js` | finding and replacing by form, callbacks to `await`, a file taken apart |
 | `cpp/read.js`, `cpp/project.js` | C++ read for its scopes and declarations, and which file an `#include` means |
 | `cpp/rename.js`, `cpp/includes.js`, `cpp/declare.js` | the changes to C++ |
+| `reader/base.js`, `reader/form.js` | what reading Python and Go has in common; finding by form in them and in C++ |
+| `python/`, `go/` | `read.js` scopes and declarations, `project.js` files, packages and types, `rename.js`, `imports.js` |
+| `source.js` | the same questions to every language |
 | `patch.js` | texts and plans as patches |
 | `format/index.js`, `tokens.js`, `layout.js`, `markup.js` | formatting: the languages, their tokens, the rules for braces, those for HTML and Markdown |
-| `review.js` | a change read as a reviewer |
+| `review.js` | the change of one file read as a reviewer |
+| `changes/facts.js`, `compare.js`, `stale.js`, `index.js` | a whole change: what files declare, which became which, who was left behind, and it all in words |
 | `js/scratch.js`, `js/look.js` | a piece of a file as a program of its own, and what tells its values |
 | `agent.js`, `testreport.js` | calls for an agent, and what tests print |
 

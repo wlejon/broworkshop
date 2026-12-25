@@ -2,6 +2,7 @@
 // functions that change, who calls them and which tests use them. And the files of a whole change.
 
 import { clear, h } from '/lib/kit/dom.js';
+import { reviewChange } from '/lib/code/changes/index.js';
 import { review } from '/lib/code/review.js';
 import { keyOf, nameOf, path, readText, relative } from './disk.js';
 
@@ -9,24 +10,43 @@ const LONGEST = 1024 * 1024, FILES = 300;
 const plain = (text) => text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
 
 /**
- * The files of a change with both their texts: { files: [{ file, name, before, after }], left }. `of` is 'work' (the last commit
- * and now), 'staged' (the last commit and what is staged) or a commit. `left` are those that are no text, or too long or many.
+ * The files of a change with both their texts, null where there is none: { files: [{ file, name, from, before, after }], left }. `base` is a commit,
+ * `head` another, 'staged' (what is staged) or 'work' (the files as they are, those that git does not know too). `left` are those that
+ * are no text, in conflict, or too long or many; a file that only has another name is there with its text twice.
  */
-export async function changedTexts(app, of = 'work') {
+export async function changedTexts(app, base = 'HEAD', head = 'work') {
     const { repo, state } = app.git, left = [], files = [];
     if (!repo || !state) throw new Error(app.git.why || 'This folder is not in a git repository');
-    const work = of === 'work', staged = of === 'staged';
-    const list = work || staged ? state.files.filter((f) => !f.conflict && (work || f.index !== '.')).map((f) => ({ name: f.path, from: f.from || f.path })) : (await repo.changed(of)).map((f) => ({ name: f.path, from: f.from || f.path }));
+    const work = head === 'work', staged = head === 'staged', fresh = work ? state.files.filter((f) => f.work === '?').map((f) => ({ name: f.path, from: f.path })) : [];
+    let list;
+    if ((work || staged) && base === 'HEAD') list = state.files.filter((f) => !f.conflict && (work || f.index !== '.')).map((f) => ({ name: f.path, from: f.from || f.path }));
+    else {
+        const to = work || staged ? head : await repo.commitOf(head);
+        // The first commit has nothing before it.
+        const from = await repo.commitOf(base).catch((e) => { if (base === `${head}^`) return ''; throw e; });
+        const known = (from ? await repo.between(from, to) : await repo.changed(to)).map((f) => ({ name: f.path, from: f.from || f.path })), had = new Set(known.map((f) => f.name));
+        list = [...known, ...fresh.filter((f) => !had.has(f.name))].filter((f) => !(work || staged) || !state.files.some((x) => x.conflict && x.path === f.name));
+        base = from;
+        if (!work && !staged) head = to;
+    }
     for (const f of state.files) if (f.conflict && (work || staged)) left.push(f.path);
     for (const { name, from } of list) {
         if (files.length >= FILES) { left.push(name); continue; }
         const file = repo.file(name), b = work && app.buffers.find(file);
-        const [before, after] = await Promise.all([repo.text(work || staged ? 'HEAD' : `${of}^`, from), work ? (b ? b.doc.toString() : readText(file).catch(() => null)) : repo.text(staged ? '' : of, name)]);
+        const [before, after] = await Promise.all([base ? repo.text(base, from) : null, work ? (b ? b.doc.toString() : readText(file).catch(() => null)) : repo.text(staged ? '' : head, name)]);
         const both = (before || '') + (after || '');
         if (both.includes('\0') || both.length > LONGEST) { left.push(name); continue; }
-        if ((before ?? '') !== (after ?? '')) files.push({ file, name, before: plain(before || ''), after: plain(after || '') });
+        if (before !== after || from !== name) files.push({ file, name, ...(from !== name ? { from: repo.file(from) } : {}), before: before === null ? null : plain(before), after: after === null ? null : plain(after) });
     }
     return { files, left };
+}
+
+/** What a whole change does (lib/code/changes/), with the tests that it can reach. The index has the files as they are now, whatever `head` was. */
+export async function wholeReview(app, files) {
+    const names = app.project.on ? await app.project.whole() : null;
+    // Followed back from the functions as they are now: that is what the links are made of.
+    const reach = (list) => app.reach.of({ changes: list.filter((f) => f.after !== null).map((f) => ({ file: f.file, before: f.after, after: f.before || '' })) });
+    return reviewChange({ files, names, root: app.root, ...(names ? { reach } : {}) });
 }
 
 /** Review a file: with the index where there is one. */
@@ -100,14 +120,18 @@ export class Reviewing {
         const { app } = this;
         try {
             await app.git.found;
-            const { files, left } = await changedTexts(app, of);
+            const { files, left } = await (of === 'work' || of === 'staged' ? changedTexts(app, 'HEAD', of) : changedTexts(app, `${of}^`, of));
             if (!files.length) { app.note('Nothing is changed'); return; }
             this.on = true;
             this.of = of;
             this.left = left;
-            this.files = files.map((f) => ({ ...f, risks: -1 }));
+            this.whole = '';
+            this.files = files.map((f) => ({ ...f, before: f.before || '', after: f.after || '', risks: -1 }));
             this.look(this.files[0]);
-            const { files: mine } = this;
+            const { files: mine } = this, whole = await wholeReview(app, files);
+            if (mine !== this.files) return;
+            this.whole = whole.text;
+            this.drawFiles();
             for (const f of mine) { const r = await reviewOf(app, f); if (mine !== this.files) return; f.risks = r.risks.length; this.drawFiles(); }
         } catch (e) { app.note(e.message, 'error'); }
     }
@@ -121,6 +145,7 @@ export class Reviewing {
         clear(this.head);
         if (!this.files.length) return;
         const { comparing } = this.app, at = comparing && comparing.path ? keyOf(comparing.path) : '';
+        if (this.whole) this.head.append(h('div.head', null, 'What it does'), h('pre.whole', null, this.whole.trimEnd()));
         this.head.append(h('div.head', null, `${this.files.length} files`), ...this.files.map((f) => h(`div.row${keyOf(f.file) === at ? '.on' : ''}`, { title: f.name, onclick: () => this.look(f) }, h('span.name', null, nameOf(f.file)), h('span.more', null, path.dirname(f.name) === '.' ? '' : path.dirname(f.name)), f.risks > 0 ? h('span.warning', null, String(f.risks)) : null)));
         if (this.left && this.left.length) this.head.append(h('div.quiet', { title: this.left.join('\n') }, `${this.left.length} more are not text, in conflict or too long`));
     }

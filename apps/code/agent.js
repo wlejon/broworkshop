@@ -12,14 +12,16 @@ import { expand } from '/lib/code/find.js';
 import { languageOf } from '/lib/code/lexer.js';
 import { fromUri, uriKey } from '/lib/code/lsp/client.js';
 import { symbols, toPosition, toRange, workspaceEdits } from '/lib/code/lsp/features.js';
+import { mergeCode } from '/lib/code/merge/index.js';
 import * as motion from '/lib/code/motion.js';
 import { parseCall } from '/lib/code/skim.js';
+import { kindOf, outlineOf } from '/lib/code/source.js';
 import { readReport } from '/lib/code/testreport.js';
 import { refactorCalls } from './agentrefactor.js';
 import { fs, isInside, keyOf, nameOf, path, readText, relative, remove, run } from './disk.js';
 import { touching } from './git.js';
 import { replacePlaces } from './results.js';
-import { changedTexts, reviewOf } from './review.js';
+import { changedTexts, reviewOf, wholeReview } from './review.js';
 import { runPiece } from './scratch.js';
 import { searchFolder } from './search.js';
 
@@ -174,8 +176,9 @@ export function agentOf(app) {
         return { count, files, skipped, failed, unsaved, takeBack: taken.push(undo) };
     };
     define('symbols(letters, { limit, kind })', 'Definitions in the folder whose names fit some letters, the best first.', async (text = '', options = {}) => { const names = await indexed(); return names.find(text, options).map((d) => ({ ...d, file: short(d.file) })); });
-    define('outline(file)', 'What a file defines, with lines from and to.', async (file) => {
+    define('outline(file)', 'What a file defines, with lines from and to; for Python and Go also fields, variables, and what functions take.', async (file) => {
         file = at(file);
+        if (/^(?:python|go)$/.test(kindOf(file))) return outlineOf(plain(await textOf(file)), file).map(({ takes, ...d }) => (takes === null ? d : { ...d, takes }));
         if (app.project.on && isInside(app.root, file)) { await app.project.whole(); const own = app.project.names.outline(file); if (own.length) return own.map(({ name, kind, line, end, within }) => ({ name, kind, line, end, within })); }
         return await app.servers.served(file, async ({ client, uri }) => ((client && await symbols(client, uri)) || []).map(({ name, kind, line }) => ({ name, kind, line: line + 1 })));
     });
@@ -246,7 +249,7 @@ export function agentOf(app) {
             });
         });
     });
-    define('rename(what, to, { byName, dry })', 'Give something another name in every file, by its language server; without one, in JavaScript, C and C++, by what each name is bound to. byName: true changes every word of that name that is code and not in a comment or a string; dry only says where.', (what, to, { byName = false, dry = false } = {}) => agent.job('rename', async ({ agree }) => {
+    define('rename(what, to, { byName, dry })', 'Give something another name in every file, by its language server; without one, in JavaScript, C, C++, Python and Go, by what each name is bound to. byName: true changes every word of that name that is code and not in a comment or a string; dry only says where.', (what, to, { byName = false, dry = false } = {}) => agent.job('rename', async ({ agree }) => {
         if (!/^[^\s()]+$/.test(to || '')) throw new Error('To what?');
         const p = await place(what), edit = byName ? null : await byServer(p, 'renameProvider', 'textDocument/rename', { newName: to });
         if (edit) {
@@ -401,17 +404,21 @@ export function agentOf(app) {
         return { ...rest, staged: files.filter((f) => !f.conflict && f.index !== '.').map((f) => ({ file: f.path, how: f.index, ...(f.from ? { from: f.from } : {}), reasons: app.git.reasons.get(f.path) || [] })), changed: files.filter((f) => !f.conflict && f.work !== '.').map((f) => ({ file: f.path, how: f.work })), conflicts: files.filter((f) => f.conflict).map((f) => f.path) };
     });
     define('changes(file, { staged })', 'The changes in a file by hunk: [{ id, line, removed, added }]; staged: those against the last commit that are staged.', async (file, { staged = false } = {}) => { const r = await repo(); return (await parts(r, known(r, file), staged)).map(({ at: where, ...x }) => x); });
-    define('review({ of, files })', "Read a change as a reviewer: per file the functions that differ, with callers and tests that use them, and what is worth a second look (risks: a check that is gone, another default, an error nobody hears of). of is 'work' (since the last commit), 'staged' or a commit's hash.", ({ of = 'work', files = [] } = {}) => agent.job('review', async ({ signal }) => {
+    // Paths as an agent has them, wherever they are in an answer.
+    const shorter = (x) => (Array.isArray(x) ? x.map(shorter) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'file' && typeof v === 'string' ? short(v) : shorter(v)])) : x);
+    define('review(base, head)', "What a change does, by structure: text is short and to be read first; then moved, renamed, signatures, behaviour, added, removed, exports, stale (who still uses what is no longer so), risks and tests. base is a commit or a branch, 'HEAD' when left out; head another, 'staged', or 'work', the files as they are. Who uses what is told by the files as they are now. reviewFile(file) tells more of one file.", (base = 'HEAD', head = 'work') => agent.job('review', async () => {
         await repo();
-        const only = new Set([].concat(files).map((f) => keyOf(at(f)))), all = await changedTexts(app, of), out = [];
-        for (const f of all.files) {
-            if (signal.aborted) break;
-            if (only.size && !only.has(keyOf(f.file))) continue;
-            const r = await reviewOf(app, f);
-            out.push({ file: short(f.file), risks: r.risks, functions: r.functions.map(({ callers, tests, ...x }) => ({ ...x, callers: { count: callers.count, more: callers.more, places: callers.places.slice(0, 20).map(brief) }, tests: tests.map((t) => ({ file: short(t.file), lines: t.places.map((p) => p.line) })) })) });
-        }
-        return { files: out, left: all.left, by: app.project.on ? 'name' : 'lines alone: there is no index' };
+        if (typeof base !== 'string' || typeof head !== 'string') throw new Error("review(base, head) takes commits: review('main', 'work')");
+        const { files, left } = await changedTexts(app, base, head), r = shorter(await wholeReview(app, files));
+        return { ...r, behaviour: r.behaviour.map((b) => ({ ...b, tests: b.tests.map(short) })), files: r.files.map((f) => ({ ...f, ...(f.from ? { from: short(f.from) } : {}) })), left };
     }));
+    define('reviewFile(file, { base, head })', 'The functions of one file that a change touches, with callers and the tests that use them, and what is worth a second look (risks: a check that is gone, another default, an error nobody hears of). base and head as in review().', async (file, { base = 'HEAD', head = 'work' } = {}) => {
+        await repo();
+        const f = (await changedTexts(app, base, head)).files.find((x) => keyOf(x.file) === keyOf(at(file)));
+        if (!f) throw new Error(`${short(at(file))} is not changed between ${base} and ${head}`);
+        const r = await reviewOf(app, f);
+        return { file: short(f.file), risks: r.risks, functions: r.functions.map(({ callers, tests, ...x }) => ({ ...x, callers: { count: callers.count, more: callers.more, places: callers.places.slice(0, 20).map(brief) }, tests: tests.map((t) => ({ file: short(t.file), lines: t.places.map((p) => p.line) })) })), by: app.project.on ? 'name' : 'lines alone: there is no index' };
+    });
     define('stage(file, { hunks, lines, reason })', 'Stage some hunks of a file by their ids, or lines [from, to], or all of it. The reason is shown to the user beside it until it is committed.', async (file, { hunks = null, lines = null, reason = '' } = {}) => {
         const r = await repo(), f = known(r, file);
         if (f.conflict) throw new Error(`${f.path} is in conflict: settle(file, { text })`);
@@ -459,7 +466,11 @@ export function agentOf(app) {
     define('branch(name, { from })', 'Make a branch and go to it.', async (name, { from = '' } = {}) => { await repo(); return did(await sync.create(name, from)); });
     define('deleteBranch(name)', 'Delete a branch that is here. Asks the user.', (name) => agent.job('delete a branch', async ({ agree }) => { await repo(); return did(await sync.remove(name, { agree })); }));
     define('merge(name, { how })', "Bring a branch into this one, how 'merge' or 'rebase'. Conflicts, when there are any, are in status().", (name, { how = 'merge' } = {}) => agent.job('merge', async () => { await repo(); const ok = await sync.join(name, how); return { ...did(ok), conflicts: app.git.state.files.filter((f) => f.conflict).map((f) => f.path) }; }));
-    define('conflict(file)', 'A file in conflict: its texts base, ours and theirs, and its text with the marks, whose lines are in marks.', async (file) => { const r = await repo(), f = known(r, file), text = f.work === 'D' ? '' : await textOf(r.file(f.path)).catch(() => ''); return { file: f.path, ...await r.sides(f.path), text, marks: findConflicts(text).map((c) => ({ from: c.start + 1, middle: c.middle + 1, to: c.end + 1 })) }; });
+    define('conflict(file)', "A file in conflict: its texts base, ours and theirs, and its text with the marks, whose lines are in marks. merged is the three merged by what is in them and not by lines: { text, conflicts, places: [{ line, name }], renamed, broken }, often with less to settle; settle(file, { text }) takes it when it is right.", async (file) => {
+        const r = await repo(), f = known(r, file), text = f.work === 'D' ? '' : await textOf(r.file(f.path)).catch(() => ''), sides = await r.sides(f.path);
+        const merged = sides.ours === null || sides.theirs === null ? null : mergeCode(...[sides.base || '', sides.ours, sides.theirs].map(plain), { file: f.path });
+        return { file: f.path, ...sides, text, marks: findConflicts(text).map((c) => ({ from: c.start + 1, middle: c.middle + 1, to: c.end + 1 })), merged };
+    });
     define("settle(file, { text, take })", "Settle a conflict: with the file's whole text as it is to be, or with one side whole, take: 'ours' or 'theirs', which asks the user.", (file, { text = null, take = '' } = {}) => agent.job('settle', async ({ agree }) => {
         const r = await repo(), f = known(r, file);
         if (!f.conflict) throw new Error(`${f.path} is not in conflict`);

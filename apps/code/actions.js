@@ -75,7 +75,7 @@ export const actions = [
     { id: 'goToCounterpart', title: 'C++: go to the declaration or the definition', key: '', run: (app) => { app.refactorings.counterpart(); } },
     { id: 'makeDefinition', title: 'C++: make the definition, or make it agree', key: '', run: (app) => { app.refactorings.toDefinition(); } },
     { id: 'makeDeclaration', title: 'C++: make the declaration, or make it agree', key: '', run: (app) => { app.refactorings.toDeclaration(); } },
-    { id: 'tidyIncludes', title: 'C++: tidy the #includes', key: '', run: (app) => { app.refactorings.tidyIncludes(); } },
+    { id: 'tidyImports', title: 'Refactor: tidy the imports or #includes', key: '', run: (app) => { app.refactorings.tidyImports(); } },
     { id: 'newFile', title: 'New file', key: 'mod+n', run: (app) => { app.show(app.buffers.create()); app.editor.focus(); } },
     { id: 'openFile', title: 'Open a file', key: 'mod+o', run: async (app) => { for (const f of await showOpenFileDialogAsync('', true) || []) await app.openFile(f, { keep: true }); } },
     { id: 'openFolder', title: 'Open a folder', key: 'mod+k mod+o', run: async (app) => { const [dir] = await showOpenFolderDialogAsync(app.root || '') || []; if (dir) await app.openRoot(dir); } },

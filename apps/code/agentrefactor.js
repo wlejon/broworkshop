@@ -3,16 +3,15 @@
 
 import { hunksOf, offsetOf } from '/lib/code/agent.js';
 import { counterpart, toDeclaration, toDefinition } from '/lib/code/cpp/declare.js';
-import { includesOf, tidyIncludes } from '/lib/code/cpp/includes.js';
 import { isCpp } from '/lib/code/cpp/project.js';
-import { renameCpp } from '/lib/code/cpp/rename.js';
 import { Doc } from '/lib/code/document.js';
 import { toAsync } from '/lib/code/js/awaited.js';
-import { changeSignature, moveSymbol, rename } from '/lib/code/js/modules.js';
-import { replace, search } from '/lib/code/js/pattern.js';
+import { changeSignature, moveSymbol } from '/lib/code/js/modules.js';
 import { extractFunction, extractVariable, inline } from '/lib/code/js/refactor.js';
 import { groupsOf, splitFile } from '/lib/code/js/split.js';
 import { patchText } from '/lib/code/patch.js';
+import { formOf } from '/lib/code/reader/form.js';
+import { changeForm, findForm, importsOf, kindOf, renameIn, tidyImports } from '/lib/code/source.js';
 import { isInside, path } from './disk.js';
 import { applyPlan, projectFor } from './refactor.js';
 
@@ -52,17 +51,24 @@ export function refactorCalls({ app, define, at, short, place, textOf, saveClean
         if (!app.project.on) throw new Error('The index is turned off in the settings ("index")');
         const project = await projectFor(app, path.join(app.root, '.')), real = (map) => Object.fromEntries(Object.entries(map).map(([name, f]) => [name, project.has(at(f)) ? at(f) : f]));
         if (files) {
-            const wanted = [].concat(files).map(at), list = project.files().filter((f) => wanted.some((w) => isInside(w, f)));
-            if (!list.length) throw new Error(`There is no JavaScript in ${wanted.map(short).join(', ')}`);
-            options.files = list;
+            const wanted = [].concat(files).map(at), all = project.all().filter((f) => wanted.some((w) => isInside(w, f))), scripts = new Set(project.files()), js = all.filter((f) => scripts.has(f)), other = all.find(formOf);
+            // What is said, else JavaScript where there is any, else what the files are in.
+            options.language ||= js.length || !other ? 'javascript' : formOf(other);
+            options.files = options.language === 'javascript' ? js : all.filter((f) => formOf(f) === options.language || (options.language === 'c' && isCpp(f)));
+            if (!options.files.length) throw new Error(`There is no ${options.language === 'javascript' ? 'JavaScript' : options.language} in ${wanted.map(short).join(', ')}`);
         }
         return { project, options: { ...options, ...(from ? { from: real(from) } : {}), ...(imports ? { imports: real(imports) } : {}) } };
     };
-    define('findCode(pattern, { files, where, inside, outside, from, limit })', "Find JavaScript by its form: findCode('foo($a, $b)'). $a is one thing, the same wherever it is written again, $_ anything, $...rest a list; spaces, comments and quotes do not matter. where: { a: 'string', b: '!function', c: /^on/, rest: 2 }; inside and outside are patterns; from: { foo: 'lib/foo.js' } is whose foo; files are files or folders. unread are those that could not be read.", async (pattern, given = {}) => {
-        const { project, options } = await whole({ limit: 200, ...given }), r = await search(project, pattern, options);
+    define('findCode(pattern, { language, files, where, inside, outside, from, limit })', "Find code by its form, in JavaScript or, by language, 'python', 'go', 'cpp': findCode('foo($a, $b)'). $a is one thing, the same wherever it is written again, $_ anything, $...rest a list; spaces, comments and quotes do not matter. where: { a: 'string', b: '!function', c: /^on/, rest: 2 }; inside and outside are patterns; from: { foo: 'lib/foo.js' } is whose foo, in JavaScript; files are files or folders. unread are those that could not be read.", async (pattern, given = {}) => {
+        const { project, options } = await whole({ limit: 200, ...given }), r = await findForm(project, pattern, options);
         return { places: r.places.map(({ file, line, column, text, names }) => ({ file: short(file), line, column, text: text.slice(0, 500), names })), more: r.more, unread: r.unread.map((u) => ({ file: short(u.file), why: u.why })) };
     });
-    define('replaceCode(pattern, to, { files, where, inside, outside, from, imports, dry })', "Replace what findCode finds: replaceCode('foo($a, $b)', 'bar({ $a, $b })', { imports: { bar: 'lib/bar.js' } }). Comments and layout of what stands for $a stay; '' takes whole statements out. dry only shows the patch.", async (pattern, to, { dry = false, ...given } = {}) => { const { project, options } = await whole(given); return answer(await replace(project, pattern, to, options), dry); });
+    define('replaceCode(pattern, to, { language, files, where, inside, outside, from, imports, dry })', "Replace what findCode finds: replaceCode('foo($a, $b)', 'bar({ $a, $b })', { imports: { bar: 'lib/bar.js' } }). Comments and layout of what stands for $a stay; '' takes whole statements out. dry only shows the patch.", async (pattern, to, { dry = false, ...given } = {}) => { const { project, options } = await whole(given); return answer(await changeForm(project, pattern, to, options), dry); });
+
+    // ── Imports ─────────────────────────────────────────────────────────────
+
+    define('imports(file)', 'What a C, C++, Python or Go file imports, with the line, the file or folder it is, and what of it is used: names in C++ and Go, how often in Python; null where that is not known.', async (file) => { file = at(file); return (await importsOf(await projectFor(app, file), file)).map((i) => ({ ...i, file: i.file ? short(i.file) : '' })); });
+    define('tidyImports(file, { all, dry })', 'Take out the imports or #includes that nothing in a C, C++, Python or Go file needs and put in those it lacks. all, in C++, asks for a header for each thing that is used, also what comes by way of others.', async (file, { all = false, dry = false } = {}) => { file = at(file); return answer(await tidyImports(await projectFor(app, file), file, { all }), dry); });
 
     // ── JavaScript ──────────────────────────────────────────────────────────
 
@@ -97,8 +103,6 @@ export function refactorCalls({ app, define, at, short, place, textOf, saveClean
 
     const cpp = (file) => { if (!isCpp(file)) throw new Error(`${short(file)} is not C or C++`); return file; };
     const doesCpp = (what, make, dry) => does(what, (project, p) => { cpp(p.file); return make(project, p); }, dry);
-    define('includes(file)', 'The #includes of a C or C++ file: [{ source, line, file, uses }], uses the names of it that the file has, null when what it declares is not known.', async (file) => { file = cpp(at(file)); return (await includesOf(await projectFor(app, file), file)).map((i) => ({ source: i.source, line: i.line, file: i.file ? short(i.file) : '', uses: i.uses })); });
-    define('tidyIncludes(file, { all, dry })', 'Take out the #includes that nothing in a C or C++ file needs and put in those it lacks; all asks for a header for each thing that is used, also what comes by way of others.', async (file, { all = false, dry = false } = {}) => { file = cpp(at(file)); return answer(await tidyIncludes(await projectFor(app, file), file, { all }), dry); });
     define('counterpart(what)', 'The definition of a C or C++ function that is declared somewhere, or its declaration: { name, defined, here, other, differs }; other is null when there is none.', async (what) => {
         const p = await found(what), r = await counterpart(await projectFor(app, cpp(p.file)), p.file, { at: p.pos }), told = (x) => x && { ...x, file: short(x.file) };
         return r.refused ? r : { ...r, here: told(r.here), other: told(r.other) };
@@ -106,5 +110,5 @@ export function refactorCalls({ app, define, at, short, place, textOf, saveClean
     define('toDefinition(what, { to, dry })', 'Make the definition of a C or C++ function that is only declared, move out a body that stands in the class, or make a definition agree with its declaration. to is the file, when the others of its class do not tell.', (what, { to = '', dry = false } = {}) => doesCpp(what, (project, p) => toDefinition(project, p.file, { at: p.pos, to: to && at(to) }), dry));
     define('toDeclaration(what, { to, dry })', 'Declare a C or C++ function that is only defined, in its class or the header, or make its declaration agree with the definition.', (what, { to = '', dry = false } = {}) => doesCpp(what, (project, p) => toDeclaration(project, p.file, { at: p.pos, to: to && at(to) }), dry));
 
-    return { can: (file) => /\.m?js$/.test(file) || isCpp(file), rename: async (p, to, dry) => answer(await (isCpp(p.file) ? renameCpp : rename)(await projectFor(app, p.file), p.file, { at: p.pos, to }), dry) };
+    return { can: (file) => kindOf(file) !== '', rename: async (p, to, dry) => answer(await renameIn(await projectFor(app, p.file), p.file, { at: p.pos, to }), dry) };
 }

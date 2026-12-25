@@ -21,7 +21,8 @@ An editor for a folder of code, made of [`lib/code`](../../lib/code/README.md). 
 - **Refactor** (Ctrl+Shift+R). JavaScript: rename in every file (also F2 where no language server does it), extract a function or a
   variable, inline, change the parameters of a function and its callers, move something to another file, turn callbacks into `await`, split a
   file by what belongs together, and replace code by its form in the whole folder (`foo($a, $b)`). C and C++: rename, go from a declaration to the
-  definition and back, make the one from the other, and tidy the `#include`s. What would change is shown
+  definition and back, make the one from the other, tidy the `#include`s, and replace by form. Python and Go: rename, tidy the imports, and
+  replace by form. What would change is shown
   first, with the places to look at yourself, unless it is all in the shown file and nothing is open; what might change what the program does is
   refused, with the reason. Files that are open are changed in their tabs and not saved.
 - **An agent** can do all this through `bro-ctl`: [lib/code/AGENT.md](../../lib/code/AGENT.md). What would lose work or
@@ -41,10 +42,11 @@ An editor for a folder of code, made of [`lib/code`](../../lib/code/README.md). 
   git cannot ask here.
 - **Conflicts** are listed first. The right button settles a file with both sides above and the result below, or takes one side
   whole. Ctrl+S saves and stages the result once no conflict is left in it; closed before that, it is kept until the
-  app ends. Continue and Give up are beside the branch.
+  app ends. Continue and Give up are beside the branch. Code is merged by its functions, imports and keys and not by lines, so that
+  less is left to settle than git says; the bar names what is, with all three versions in the text.
 - **Review** (Ctrl+K R, or the button over a comparison): beside the changes stands what is worth a second look, a check that is gone, another
-  default, an error nobody hears of, and each function that changed with its callers and the tests that use it. Ctrl+K R lists all files that are
-  changed; what is staged and the last commit are commands of their own.
+  default, an error nobody hears of, and each function that changed with its callers and the tests that use it. Ctrl+K R says in a few lines what the whole
+  change does (moved, renamed, called in another way, acting differently, still used though gone) and lists its files; what is staged and the last commit are commands of their own.
 - **Scratch** (Alt+Enter, JavaScript): runs what is selected, or the whole file, with bronze and shows beside each line what it held, until the text is
   changed. A piece brings along the declarations of the file that it uses, and asks what the names are that only exist inside a function. The line in
   the panel tries something at the end of the file. It runs outside bro, so without `document` and `bro`, does not find packages of

@@ -224,6 +224,15 @@ export class Repo {
     /** What a commit changed, against its first parent. */
     async changed(hash) { return parseNames(await this.git(['show', '-m', '--first-parent', '--format=', '--name-status', '-z', '-M', hash])); }
 
+    /** What differs between a commit and another, or 'staged', or 'work', the files as they are; there without those git does not know. */
+    async between(base, head) { return parseNames(await this.git(['diff', '--name-status', '-z', '-M', ...(head === 'staged' ? ['--cached'] : []), base, ...(head === 'staged' || head === 'work' ? [] : [head]), '--'])); }
+
+    /** The hash of what a user names, a branch say; throws where there is no such commit. */
+    async commitOf(name) {
+        if (!name || /^-|[\s\0]/.test(name)) throw new Error(`${JSON.stringify(name)} is not a commit`);
+        return (await this.git(['rev-parse', '--verify', '-q', `${name}^{commit}`]).catch(() => { throw new Error(`There is no commit ${name}`); })).trim();
+    }
+
     async about(hash) { return (await this.git(['show', '-s', '--format=%B', hash])).trim(); }
 
     // ── Branches ────────────────────────────────────────────────────────────

@@ -204,12 +204,16 @@ class App extends Emitter {
 
     /** Every file of the folder that its .gitignore lets through, as paths from the root. */
     async allFiles() {
-        if (!this.root) return [];
-        if (!this.files) {
-            const list = await bro.search.files(this.root, { ignore: true, requireGit: false, maxResults: 200000 });
-            this.files = list.map((f) => relative(this.root, path.isAbsolute(f) ? f : path.join(this.root, f)));
+        for (;;) {
+            const { root } = this;
+            if (!root) return [];
+            // `files` is the promise of a list, dropped when something changes: one that was begun before that is of what was.
+            const own = this.files ||= bro.search.files(root, { ignore: true, requireGit: false, maxResults: 200000 })
+                .then((list) => list.map((f) => relative(root, path.isAbsolute(f) ? f : path.join(root, f))));
+            let list = null;
+            try { list = await own; } catch (e) { if (this.files !== own) continue; this.files = null; throw e; }
+            if (this.files === own) return list;
         }
-        return this.files;
     }
 
     // ── Tabs ────────────────────────────────────────────────────────────────
@@ -413,7 +417,10 @@ class App extends Emitter {
         const of = JSON.stringify([base, ours, theirs]), draft = this.drafts.get(keyOf(file));
         // Begun before, on the same three texts.
         if (draft && draft.of === of) view.result.value = draft.text;
-        this.comparing = { view, title: `${name}: ours, theirs, and below what it becomes`, git: null, merge: { file, name, of, first: view.value } };
+        // Where to look first: what clashes, by its name, and what fits no longer though no line does.
+        const { places, broken } = view.merged, some = (list) => `${list.slice(0, 3).join('; ')}${list.length > 3 ? ` and ${list.length - 3} more` : ''}`;
+        const about = [places.some((p) => p.name) ? `in conflict: ${some(places.filter((p) => p.name).map((p) => p.name))}` : '', broken.length ? some(broken.map((p) => `line ${p.line}: ${p.why}`)) : ''].filter(Boolean).join('. ');
+        this.comparing = { view, title: `${name}: ours, theirs, and below what it becomes${about ? `. ${about[0].toUpperCase()}${about.slice(1)}` : ''}`, git: null, merge: { file, name, of, first: view.value } };
         this.welcome();
         this.notice();
         view.result.focus();

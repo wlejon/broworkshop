@@ -27,12 +27,14 @@ folder that is open, lines and columns from 1.
 |-----|-------|
 | Where things are | `state` `openFolder` `files` `symbols` `outline` `definition` `uses` `callers` `hover` `search` |
 | Text | `read` `edit` `create` `move` `remove` `replace` `rename` `takeBack` `undo` `save` `format` `show` |
-| JavaScript | `findCode` `replaceCode` `rename` `extract` `inline` `moveSymbol` `signature` `toAsync` `groups` `split` |
-| C and C++ | `rename` `counterpart` `toDefinition` `toDeclaration` `includes` `tidyIncludes` |
+| JavaScript, C, C++, Python, Go | `rename` `findCode` `replaceCode` |
+| JavaScript | `extract` `inline` `moveSymbol` `signature` `toAsync` `groups` `split` |
+| C, C++, Python, Go | `imports` `tidyImports` |
+| C and C++ | `counterpart` `toDefinition` `toDeclaration` |
 | Problems | `diagnostics` `fixes` `test` |
 | Trying | `scratch` |
 | Debugger | `breakpoint` `debugChoices` `debug` `step` `pause` `where` `variables` `evaluate` `output` `stopDebugging` |
-| Git | `status` `changes` `review` `stage` `unstage` `commit` `log` `blame` `discard` |
+| Git | `status` `changes` `review` `reviewFile` `stage` `unstage` `commit` `log` `blame` `discard` |
 | Branches | `branches` `switchTo` `branch` `deleteBranch` `merge` `conflict` `settle` `goOn` `abort` `fetch` `pull` `push` |
 
 ```js
@@ -42,11 +44,13 @@ code.signature('load', 'how, url, size', { given: { size: '10' } })   // and eve
 code.moveSymbol('load', 'src/load.js', { dry: true })             // only shows what would change
 code.findCode('load($url, $...rest)', { where: { url: '!string' } })   // by form, not by text
 code.replaceCode('load($a, $b)', 'load({ url: $a, how: $b })', { files: 'src', dry: true })
+code.replaceCode('$a == None', '$a is None', { language: 'python' })
 code.split('src/a.js', (await code.groups('src/a.js')).groups.slice(1))   // the first group stays
 code.toDefinition({ file: 'src/pile.h', line: 7, name: 'add' })   // in pile.cpp, after its neighbour
 code.diagnostics(['src/a.js'])                                    // { problems, unsure, none }
 code.test({ command: 'npm', args: ['test'], shell: true })        // { ok, failures: [{ name, message, places }] }
 code.scratch('parse("a=1")', { file: 'src/a.js' })                // { values: [{ line, name, value }], printed, error }
+(await code.review('main')).text                                  // what this branch and your work do, in a few lines
 code.changes('src/a.js')                                          // [{ id, line, removed, added }]
 code.stage('src/a.js', { hunks: ['k3x9'], reason: 'null is no url' })
 ```
@@ -63,7 +67,8 @@ code.stage('src/a.js', { hunks: ['k3x9'], reason: 'null is no url' })
   `'imports'` only who imports its file, `'name'` (in folders of more than 4000 files) who has its name. None is no proof that nothing tests it: `testsWhy` says when it is not known.
 - **`conflict(file).merged`** is the file merged by its functions, imports and keys. With `conflicts: 0` and nothing in `broken` read it and give its `text` to
   `settle`; else settle what `places` names, where the marks have ours, base and theirs.
-- **`review()`** before a commit shows what you changed as somebody else would read it. Its risks are questions, and none of them is no
+- **`review()`** before a commit, or `review('main')` for a branch, shows what you changed as somebody else would read it. Read its `text` first, and settle what is in
+  `stale` with `sure: true`; the others there go by a name alone. Who uses what is told by the files as they are now, also between two commits. `reviewFile(file)` lists callers. Its risks are questions, and none of them is no
   proof: it knows how lines look, and names. A `line` with `side: 'old'` is one of the text before.
 - **`given: 'maybe'`** in `callers`: one side of a choice, a variable that is given the value above, or an argument left out; `why` says which.
 - **`unsure`** in `diagnostics`: the server had not answered in time, so no problems there means nothing. `none`: no server for the file.
