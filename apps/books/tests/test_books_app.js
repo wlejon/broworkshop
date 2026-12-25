@@ -70,6 +70,7 @@ test('sentences: the rest', () => {
     eq(does('spent 45.20 at Hammer House on tools from cash yesterday').b.entries.filter((e) => e.payee === 'Hammer House').map((e) => [e.date, e.postings.map((x) => [x.account, x.amount])]), [['2026-01-31', [['Expenses:Tools', 4520], ['Assets:Cash', -4520]]]]);
     eq(does('received 50 from Aunt Mary for work').b.balance('Income:Work'), -12000 - 5000);
     eq(asks('spent 5 at Corner').options[0].sentence, 'spent 5 at Corner for Expenses:Tools');
+    eq(does('spent 30 on tools from cash').b.balance('Assets:Cash'), -3000); const stamps = asks('paid 24.50 for stamps yesterday'); eq(stamps.options[0].sentence, 'paid 24.50 at Stamps for Expenses:Tools on yesterday'); eq(does(stamps.options[0].sentence.replace(' on yes', ' from cash on yes')).b.entries.filter((e) => e.payee === 'Stamps').map((e) => e.date), ['2026-01-31']);
     eq(does('credit 2026-001').d.meta.for, '2026-001'); eq(does('party Mill Bakery, address 3 Mill Lane, postcode 1011 AB').b.party('Mill Bakery').meta, { city: 'Merrowan', address: '3 Mill Lane', postcode: '1011 AB' });
     check(/^account Income:Garden  USD$/m.test(does('account Income:Garden in USD').b.text())); check(/^rule Expenses:Tools  hammer house$/m.test(does('Hammer House goes to Expenses:Tools').b.text()));
     check(/the book agrees/.test(does('Cash holds 0 on 31 January').said)); check(/the book has 0\.00 EUR/.test(does('Cash holds 5').said)); eq(does('close to 2026-01-31').b.closedTo, '2026-01-31');

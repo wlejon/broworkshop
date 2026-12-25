@@ -172,6 +172,8 @@ function endsIn(t) {
     const s = clean(t);
     let m = /\bbetween (.+?) and (.+)$/.exec(s) || /\bfrom (.+?) to (.+)$/.exec(s);
     if (m) return [m[1], m[2]];
+    m = /^how far (?:away )?is (?!it\b)(.+?)(?: away)?(?: from (.+))?$/.exec(s);
+    if (m) return [m[2] || '', m[1]];
     m = /\bto (?:get to |go to |reach )?((?:(?! to ).)+?) from (.+)$/.exec(s);
     if (m) return [m[2], m[1]];
     m = /^.*\bto (.+)$/.exec(s);
@@ -202,7 +204,7 @@ export function understand(sentence, ctx) {
 
     // Missing: a bench, a stop, a crossing; or where one would be used.
     const what = [['bench', /\bbench(es)?\b/], ['stop', /\b(bus |tram )?stops?\b/], ['crossing', /\b(crossings?|zebras?)\b/]].filter(([, r]) => r.test(t)).map(([k]) => k);
-    if (MISSING.test(t) && (what.length || !kindNamed(t)) || what.length && /\bwhere (would|is|are)\b.*\b(used|need|help|no)\b/.test(t)) return ask('missing', { what: what.length ? what : undefined });
+    if (MISSING.test(t) && (what.length || !kindNamed(t)) || what.length && !/\bhow far\b/.test(t) && (/\bwhere (would|is|are)\b.*\b(used|need|help|no)\b/.test(t) || /\b(far|farthest|furthest|without|no|not)\b/.test(t) && /\b(homes?|houses|streets?|walks?|people)\b/.test(t))) return ask('missing', { what: what.length ? what : undefined });
 
     if (site || /^(?:an? |the )?[a-zé ]+: ./.test(t) && kindNamed(t.split(':')[0])) {
         const words = t.replace(/^.*?\b(?:place|spot|site|location)s? (?:for|to (?:put|build|place|plant))\s+/, '').replace(/^.*?\bwhere (?:should|could|would|can|shall|to) (?:(?:we|one|i|they|you) )?(?:put |build |place )?/, '').replace(/\s+(?:go|stand|be (?:put|built|placed))\b/, ' ');

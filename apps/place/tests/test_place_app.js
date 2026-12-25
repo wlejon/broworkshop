@@ -52,6 +52,8 @@ try {
         eq(['Where can a wheelchair not go?', 'The coolest way to the school at 3 pm in July', 'Where would a bench be used most?', 'Who sees the church?', 'How loud is it at night?', 'Which streets are in shade at 5 pm?',
             'Where does the water go after 50 mm of rain?', 'What is within 15 minutes of the market?', 'What do all homes have within 10 minutes?', 'The best place for a playground: quiet, near a school', 'Where can one walk?', 'What is seen from the church?'].map(kindOf),
         ['wheels', 'coolWay', 'missing', 'sight', 'noise', 'shade', 'water', 'within', 'within', 'site', 'walkable', 'sight']);
+        eq(['Which homes are far from a bus stop?', 'Which streets have no bench?', 'How far is the bus stop?', 'How far is the school from the church?'].map(kindOf), ['missing', 'missing', 'coolWay', 'coolWay']);
+        eq(app.desk.hear('Which homes are far from a bus stop?').options.what, ['stop']);
         eq(app.desk.hear('How loud is it at night?').options.night, true);
         eq(app.desk.hear('Where does the water go after 30 mm of rain?').options.rain, 30);
         const { from, to } = app.desk.hear('The way from Upper Row to the doctor in a wheelchair').options;
