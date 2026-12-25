@@ -13,13 +13,14 @@ import { curPsi, curCutoff } from "/app/lib/model.js";
 import { runOne, runSeq, buildImg, setBadge } from "/app/lib/engine.js";
 import { drawBitmap } from "/app/lib/helpers.js";
 import { showSeam } from "/app/lib/seams.js";
+import { canvasFromFile } from "/lib/kit/ml.js";
 
 // invTargetData, invW and invCurve live on the shared state object (state.js)
 // so model.js can reset them when a new checkpoint loads.
 
 const INV_CHUNK = 25;       // steps per async op — small enough to refine visibly
 
-// Adopt a source ImageBitmap as the target: stretch it onto a model-resolution
+// Adopt a source ImageBitmap or canvas as the target: stretch it onto a model-resolution
 // canvas (the binding requires an exact resolution match) and grab the pixels.
 export function setInvTarget(bmp) {
   if (!bmp) return;
@@ -45,21 +46,13 @@ export function invFromSeed() {
   });
 }
 
-// Source B: decode an image file (Image.src decodes synchronously via broimage),
-// then adopt it as the target. Any size — setInvTarget resizes to the model res.
+// Source B: an image file as the target. Any size — setInvTarget resizes to the model res.
 export function invFromFile() {
   if (typeof showOpenFileDialog !== 'function') { setBadge('file dialog unavailable', true); return; }
   const files = showOpenFileDialog('Image|png;jpg;jpeg;bmp');
   if (!files || !files.length) return;
   try {
-    const img = new Image();
-    img.src = files[0];
-    const w = img.naturalWidth, h = img.naturalHeight;
-    if (!w || !h) throw new Error('could not decode ' + files[0]);
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    c.getContext('2d').drawImage(img, 0, 0);
-    createImageBitmap(c.getImageData(0, 0, w, h)).then(setInvTarget);
+    setInvTarget(canvasFromFile(files[0]));
   } catch (e) { setBadge('load failed: ' + e.message, true); }
 }
 

@@ -5,7 +5,7 @@
 // it, so the pixels the model sees are exactly the pixels on screen and a
 // box in the model's 0..1000 frame maps straight onto the overlay.
 
-import { appPath } from "/lib/kit/ml.js";
+import { canvasFromFile } from "/lib/kit/ml.js";
 
 export const STAGE_W = 640, STAGE_H = 480;
 const BOX_COLORS = ['#38bdf8', '#f59e0b', '#34d399', '#f472b6', '#a78bfa', '#fb7185', '#facc15', '#60a5fa'];
@@ -90,10 +90,8 @@ export function imageStage(imageCanvas, overlayCanvas, opts) {
     };
 
     api.openPath = (path) => {
-        const img = new Image();
-        img.src = appPath(path);
-        if (!img.naturalWidth) throw new Error('could not decode image: ' + path);
-        drawFit(img, img.naturalWidth, img.naturalHeight, path.replace(/^.*[\\/]/, ''));
+        const img = canvasFromFile(path);
+        drawFit(img, img.width, img.height, path.replace(/^.*[\\/]/, ''));
     };
 
     api.openFile = async (file) => {

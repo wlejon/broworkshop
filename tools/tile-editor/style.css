@@ -7,9 +7,15 @@ button.swatch > span { font-size: 10px; }
 button.swatch.active { border-color: var(--k-accent); background: var(--k-btn-hover); color: var(--k-text); }
 .thumb { display: block; }
 
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 8px 0 0; font-size: 12px; color: var(--k-dim); }
+.keys dd { margin: 0; }
+.keys [hidden] { display: none; }
+#path-info:empty { display: none; }
+.hint { position: absolute; right: 12px; bottom: 10px; font-size: 12px; color: var(--k-dim); pointer-events: none; }
+
 .minimap {
     position: absolute; left: 10px; bottom: 10px; z-index: 5;
-    padding: 6px; text-align: center; font-size: 10px;
+    padding: 6px;
     background: rgba(12, 14, 18, 0.86); border: 1px solid var(--k-border); border-radius: 6px;
 }
 #minimap { display: block; width: 160px; height: 160px; cursor: pointer; }

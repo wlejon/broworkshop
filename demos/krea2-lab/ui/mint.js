@@ -4,8 +4,8 @@
 // the axis bank via ctx.addMintedAxis (ui/axes.js owns the list).
 
 import { $, f32ToB64 } from '/app/ui/util.js';
-import { fileToImageData, capLongSide, toChwFp32, tensorFromCanvas,
-         paintMintThumb } from '/app/ui/images.js';
+import { imageDataFromFile } from '/lib/kit/ml.js';
+import { capLongSide, toChwFp32, tensorFromCanvas, paintMintThumb } from '/app/ui/images.js';
 
 export function initMint(ctx) {
   let mintImgA = null, mintImgB = null;   // {tensor:{pixels,H,W}, path}
@@ -300,7 +300,7 @@ export function initMint(ctx) {
     if (!files || !files.length) return;
     const path = files[0];
     let id, tensor;
-    try { id = capLongSide(fileToImageData(path), 1024); tensor = toChwFp32(id); }
+    try { id = capLongSide(imageDataFromFile(path), 1024); tensor = toChwFp32(id); }
     catch (e) { mintImgStatus('image load failed: ' + e.message, 'err'); return; }
     paintMintThumb(which, id, id.width, id.height);
     if (which === 'a') mintImgA = { tensor: tensor, path: path };

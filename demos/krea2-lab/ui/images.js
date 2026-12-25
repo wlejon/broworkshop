@@ -1,29 +1,7 @@
-// Image file/canvas -> pixel-tensor helpers (synchronous decode, matches
-// vision-lab/triposplat), plus the Image Axis pair-slot thumbnail painter.
+// Pixels -> tensor helpers, plus the Image Axis pair-slot thumbnail painter.
 
 import { $ } from '/app/ui/util.js';
 
-const APP_BASE = (function () {
-  try { return require('fs').realpathSync('.'); } catch (e) { return ''; }
-})();
-function isAbsolutePath(p) {
-  return /^[a-zA-Z]:[\\/]/.test(p) || p.charAt(0) === '/' || p.charAt(0) === '\\';
-}
-function appPath(p) {
-  if (!p || isAbsolutePath(p) || !APP_BASE) return p;
-  return APP_BASE + '/' + p;
-}
-export function fileToImageData(path) {
-  const img = new Image();
-  img.src = appPath(path);                          // sync decode + onload
-  const w = img.naturalWidth, h = img.naturalHeight;
-  if (!w || !h) throw new Error('could not decode image: ' + path);
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const cx = c.getContext('2d');
-  cx.drawImage(img, 0, 0);
-  return cx.getImageData(0, 0, w, h);
-}
 // Cap the long side at maxSide (Krea 2's vision tower resizes internally —
 // this just keeps the upload/JS-side conversion small).
 export function capLongSide(imageData, maxSide) {

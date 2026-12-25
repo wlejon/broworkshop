@@ -2,7 +2,7 @@
 // edits the map, strokes undo as one step, and a project round-trips.
 import { check, eq, near, test, done, frames, q, text, clickOn, setValue, press, shot } from "/lib/kit/test.js";
 import { editor } from "/app/app.js";
-import { GROUND_IDS, OVERLAY_IDS } from "/app/atlas.js";
+import { GROUND_IDS, OVERLAY_IDS, cellRect } from "/app/atlas.js";
 import { BLOCK_BIT, LAYER } from "/app/map.js";
 
 const { map, tools, brush, vp } = editor;
@@ -157,9 +157,9 @@ test('props place, undo and clear', () => {
 test('pathfind finds a route and marks it', () => {
     clickOn('[data-tool=pathfind]');
     clickCell(24, 40);          // south of the river: the route has to take the bridge
-    check(/start set/.test(text('#path-info')), 'start set');
+    check(/where it ends/.test(text('#path-info')), 'start set');
     clickCell(40, 20);
-    check(/waypoints/.test(text('#path-info')), 'path found: ' + text('#path-info'));
+    eq(text('#path-info'), '', 'a way was found');
     check(map.markerCount > 1, 'markers drawn');
     clickOn('#clear-path');
     eq(map.markerCount, 0);
@@ -178,7 +178,24 @@ test('project data round-trips grid, tints and props', () => {
     eq(map.props.length, 1, 'props survived');
 });
 
+test('the ground has its pictures: no swatch is black, no two alike', () => {
+    const { pixels, width } = map.atlas, seen = new Set();
+    for (const [name, id] of Object.entries(GROUND_IDS)) {
+        const [x, y, s] = cellRect(id), sum = [0, 0, 0];
+        let dark = 0;
+        for (let v = y; v < y + s; v++) for (let u = x; u < x + s; u++) {
+            const i = (v * width + u) * 4;
+            for (let k = 0; k < 3; k++) sum[k] += pixels[i + k];
+            if (pixels[i] + pixels[i + 1] + pixels[i + 2] <= 3 * 0x11) dark++;
+        }
+        check(dark < s * s / 10, name + ' is not black (' + dark + ' dark pixels)');
+        seen.add(sum.join());
+    }
+    eq(seen.size, Object.keys(GROUND_IDS).length);
+});
+
 test('New map uses the form: hex topology', () => {
+    clickOn('#new');
     const inputs = q('#map-params').querySelectorAll('input');
     setValue(inputs[0], 24);
     setValue(inputs[1], 16);

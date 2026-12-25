@@ -121,29 +121,6 @@ export function toChwFp32(imageData) {
   return { pixels: out, width: W, height: H, channels: 3 };
 }
 
-// Decode an image file synchronously (bro's Image decodes on assignment) and
-// return its ImageData.
-const APP_BASE = (function () {
-  try { return require('fs').realpathSync('.'); } catch (e) { return ''; }
-})();
-function isAbsolutePath(p) {
-  return /^[a-zA-Z]:[\\/]/.test(p) || p.charAt(0) === '/' || p.charAt(0) === '\\';
-}
-export function appPath(p) {
-  if (!p || isAbsolutePath(p) || !APP_BASE) return p;
-  return APP_BASE + '/' + p;
-}
-export function fileToImageData(path) {
-  const img = new Image();
-  img.src = appPath(path);
-  const w = img.naturalWidth, h = img.naturalHeight;
-  if (!w || !h) throw new Error('could not decode image: ' + path);
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  c.getContext('2d').drawImage(img, 0, 0);
-  return c.getContext('2d').getImageData(0, 0, w, h);
-}
-
 // Paint any image source into a preview box, letterboxed into a small backing
 // store (a CSS background-image from a file: URL does not render in bro).
 export function paintThumbInto(thumb, src, sw, sh) {

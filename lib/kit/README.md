@@ -74,7 +74,7 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `audio.js` | PCM plumbing (no DOM): shared `AudioContext`, decode/resample/concat/gain/peak/dB, `clipPlayer`, `saveWav`, `micRecorder`, `signal` test-audio generators |
 | `audio-ui.js` | audio widgets: `peakScope`, `oscilloscope`, `waveView` (trim), `pitchColor`, `sourcePicker` (bro.listen sources), `transport`, `mixerStrips` |
 | `speech.js` + `speech.css` | the speech labs' shared view: `clipInput`, `liveInput`, `transcriptView`, `timelineView`, `tokenTable`, `speakerView`, `diarFrames` |
-| `ml.js` | ML lab pieces: `deviceBadge` (device / load state chip), `modelRow` (weights field prefilled from weights.js + Load), `pickFolder` / `pickFile` / `pickSaveFile`, `appPath`, `imageDataFromFile`, `baseName` |
+| `ml.js` | ML lab pieces: `deviceBadge` (device / load state chip), `modelRow` (weights field prefilled from weights.js + Load), `pickFolder` / `pickFile` / `pickSaveFile`, `appPath`, `imageDataFromFile`, `canvasFromFile`, `baseName` |
 | `kokoro.js` | find and load Kokoro-82M (`bro.tts`) with its G2P assets |
 | `imagegen.js` | `bro.diffusion` lab pieces: model picker, prompt + settings panel, run bar, step-wise `runGeneration` with cancel, `imageView`, gallery `imageStrip`, `wordAxes` |
 | `imagegen-worker.js` | worker half of imagegen: `loadFamily`, `stepHandlers` (prime / step / reset / search / remove), `wordAxis` |

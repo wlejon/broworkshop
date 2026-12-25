@@ -13,7 +13,7 @@
 import { Project } from "/lib/kit/project.js";
 import { boot } from "/lib/kit/app.js";
 import { $, $$, h } from "/lib/kit/dom.js";
-import { segmented, stats } from "/lib/kit/ui.js";
+import { segmented } from "/lib/kit/ui.js";
 import { params, bindControl } from "/lib/kit/params.js";
 import { toolbox, documentCommands } from "/lib/kit/editor.js";
 import { sceneViewport, orbitRotation } from "/lib/kit/viewport3d.js";
@@ -30,7 +30,7 @@ const vp = sceneViewport('#stage', {
 });
 const scene = vp.scene;
 scene.setToneMap({ mode: 'aces', gamma: 2.2 });
-scene.setExposure({ compensation: -0.15 });
+scene.setExposure({ compensation: -1.1 });
 scene.setAmbient([0.08, 0.09, 0.11]);
 scene.createLight({ type: 'directional', direction: [-0.4, -1.0, -0.3], color: [1.0, 0.96, 0.9],
     intensity: 2.0, castsShadow: true });
@@ -51,15 +51,11 @@ frameMap();
 const brush = brushState();
 const tools = toolbox({
     tools: createTools(map, brush, {
-        onPick: (layer, id) => { swatchRows[layer].select(id); app.status.set('picked ' + layer + ' ' + id); },
-        onRect: (a, b) => {
-            if (a && b) app.status.set('rect ' + (Math.abs(b.x - a.x) + 1) + ' x ' + (Math.abs(b.y - a.y) + 1));
-        },
-        onPath: (state, path) => {
-            const msg = state === 'start' ? 'start set: click a goal'
-                : state === 'found' ? 'path: ' + path.length + ' waypoints' : 'no path';
-            $('#path-info').textContent = msg;
-            app.status.set(msg, state === 'none' ? 'warn' : undefined);
+        onPick: (layer, id) => swatchRows[layer].select(id),
+        onRect: (a, b) => app.status.set(a && b ? (Math.abs(b.x - a.x) + 1) + ' × ' + (Math.abs(b.y - a.y) + 1) : ''),
+        onPath: (state) => {
+            $('#path-info').textContent = state === 'start' ? 'Now click where it ends'
+                : state === 'found' ? '' : 'There is no way there';
         },
     }),
     initial: 'ground',
@@ -70,6 +66,7 @@ const tools = toolbox({
 function showSections(name) {
     for (const s of $$('[data-section]')) s.hidden = s.dataset.section !== name;
     $('#sec-brush').hidden = !tools.tool.paints;
+    for (const e of $$('[data-layers]')) e.hidden = name !== 'ground' && name !== 'overlay';
 }
 
 // --- project + commands ---------------------------------------------------------------
@@ -105,11 +102,11 @@ project.on('change', () => {
     $('#project-title').textContent = project.name + (project.isDirty() ? ' *' : '');
 });
 $('#save').addEventListener('click', () => doc.save());
-$('#save-as').addEventListener('click', () => doc.saveAs());
 $('#open').addEventListener('click', () => doc.open());
-$('#new-map').addEventListener('click', () => {
-    if (doc.new()) app.status.ok('new ' + newMapForm.topology + ' map ' + newMapForm.width + ' x ' + newMapForm.height);
-});
+const showNewMap = (on) => { $('#sec-new').hidden = !on; $('#new').classList.toggle('active', on); };
+$('#new').addEventListener('click', () => showNewMap($('#sec-new').hidden));
+$('#new-map').addEventListener('click', () => { if (doc.new()) showNewMap(false); });
+showNewMap(false);
 
 // --- panels --------------------------------------------------------------------------
 
@@ -139,9 +136,9 @@ brush.ground = GROUND_SWATCHES[0].id;
 brush.overlay = OVERLAY_SWATCHES[0].id;
 
 segmented('#elev-dir', [[1, 'Raise'], [-1, 'Lower']], { value: 1, small: false, onChange: (v) => { brush.elevDir = v; } });
-segmented('#flag-value', [[1, 'Block'], [0, 'Unblock']], { value: 1, small: false, onChange: (v) => { brush.flag = v === 1; } });
+segmented('#flag-value', [[1, 'Shut'], [0, 'Open']], { value: 1, small: false, onChange: (v) => { brush.flag = v === 1; } });
 segmented('#prop-kinds', PROP_NAMES, { value: brush.prop, small: false, onChange: (v) => { brush.prop = v; } });
-bindControl('#brush-radius', { out: '#brush-radius-val', onChange: (v) => { brush.radius = v; } });
+bindControl('#brush-radius', { out: '#brush-radius-val', fmt: (v) => String(2 * v + 1), onChange: (v) => { brush.radius = v; } });
 
 const tintState = { colour: '#ff6644', alpha: 1 };
 const hexToRgb = (hex) => {
@@ -151,7 +148,7 @@ const hexToRgb = (hex) => {
 const syncTint = () => { brush.tint = hexToRgb(tintState.colour).concat([tintState.alpha]); };
 params('#tint-params', tintState, {
     colour: { type: 'color' },
-    alpha: { min: 0, max: 1, step: 0.05, fmt: (v) => v.toFixed(2) },
+    alpha: { min: 0, max: 1, step: 0.05, label: 'strength', fmt: (v) => Math.round(v * 100) + '%' },
 }, { onChange: syncTint });
 syncTint();
 
@@ -187,8 +184,6 @@ const minimap = createMinimap($('#minimap'), map, {
 });
 map.history.on('change', () => minimap.redraw());
 
-const readouts = stats('#stats', { tool: 'tool', chunks: 'chunks', verts: 'verts', tris: 'tris' });
-
 // --- input -----------------------------------------------------------------------------
 
 const canvas = vp.canvas;
@@ -218,7 +213,7 @@ document.addEventListener('mouseup', (e) => {
     if (t.up) t.up();
 });
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && tools.cancelAll()) app.status.set('cancelled');
+    if (e.key === 'Escape') tools.cancelAll();
 });
 
 // --- frame loop ------------------------------------------------------------------------
@@ -226,15 +221,10 @@ document.addEventListener('keydown', (e) => {
 vp.onFrame((dt) => {
     map.world.advance(dt * 1000);
     map.rebuildIfDirty();
-    readouts.set({
-        tool: tools.name, chunks: map.world.chunkCount,
-        verts: map.world.vertexCount, tris: map.world.triangleCount,
-    });
 });
 
 showSections(tools.name);
 $('#project-title').textContent = project.name;
-app.status.set('paint with the left button; Shift / Ctrl / Alt modify the brush');
 
 /** Handles for tests. */
 export const editor = {

@@ -7,20 +7,21 @@
 </head>
 <body class="k-app">
     <header class="k-header">
-        <h1>Tile Editor</h1>
-        <span class="k-sub" id="project-title">Untitled</span>
+        <h1 id="project-title">Untitled</h1>
         <span class="k-spacer"></span>
-        <span class="k-sub"><b>right-drag</b> orbit · <b>middle-drag</b> pan · <b>wheel</b> zoom · <b>Esc</b> cancel</span>
+        <button id="new">New</button>
+        <button id="open" title="Ctrl+O">Open</button>
+        <button id="save" class="primary" title="Ctrl+S">Save</button>
     </header>
 
     <div class="k-toolbar" id="toolbar">
         <button data-tool="ground">Ground</button>
-        <button data-tool="elevation">Elevation</button>
-        <button data-tool="overlay">Overlay</button>
-        <button data-tool="tint">Tint</button>
-        <button data-tool="flags">Flags</button>
-        <button data-tool="object">Props</button>
-        <button data-tool="pathfind">Pathfind</button>
+        <button data-tool="elevation">Height</button>
+        <button data-tool="overlay">Roads, crops</button>
+        <button data-tool="object">Objects</button>
+        <button data-tool="tint">Colour</button>
+        <button data-tool="flags">Shut off</button>
+        <button data-tool="pathfind">Find a way</button>
         <span class="k-spacer"></span>
         <button id="undo" title="Undo (Ctrl+Z)">&#x21B6; Undo</button>
         <button id="redo" title="Redo (Ctrl+Shift+Z)">&#x21B7; Redo</button>
@@ -30,75 +31,66 @@
         <main class="k-main">
             <div class="k-viewport">
                 <canvas id="stage"></canvas>
-                <div class="minimap">
-                    <canvas id="minimap" width="160" height="160"></canvas>
-                    <div class="dim">click to jump</div>
-                </div>
+                <div class="minimap" title="Click to go there"><canvas id="minimap" width="160" height="160"></canvas></div>
+                <div class="hint">Right button turns, middle button moves, wheel zooms</div>
             </div>
         </main>
 
         <aside class="k-side right">
-            <div class="k-panel" id="sec-brush">
-                <h2>Brush</h2>
-                <label class="k-field"><span>size</span>
-                    <input type="range" id="brush-radius" min="0" max="5" step="1" value="0">
-                    <span class="k-val" id="brush-radius-val"></span></label>
-                <p class="k-note">Shift-drag: rectangle · Ctrl-click: flood fill · Alt-click: eyedropper</p>
+            <div class="k-panel" id="sec-new">
+                <h2>New map</h2>
+                <div id="map-params"></div>
+                <div class="k-row"><span class="k-grow" id="topology"></span>
+                    <button id="new-map" class="primary small">Make it</button></div>
             </div>
 
             <div class="k-panel" data-section="ground">
                 <h2>Ground</h2>
                 <div class="swatches" id="ground-swatches"></div>
-                <p class="k-note">Stone and water block pathfinding.</p>
             </div>
             <div class="k-panel" data-section="elevation">
-                <h2>Elevation</h2>
+                <h2>Height</h2>
                 <div class="k-row" id="elev-dir"></div>
             </div>
             <div class="k-panel" data-section="overlay">
-                <h2>Overlay <span class="dim">autotiled road</span></h2>
+                <h2>Roads and crops</h2>
                 <div class="swatches" id="overlay-swatches"></div>
             </div>
             <div class="k-panel" data-section="tint">
-                <h2>Tint</h2>
+                <h2>Colour</h2>
                 <div id="tint-params"></div>
             </div>
             <div class="k-panel" data-section="flags">
-                <h2>Flags</h2>
+                <h2>Where nobody can walk</h2>
                 <div class="k-row" id="flag-value"></div>
-                <p class="k-note">Blocks or clears pathfinding regardless of the ground.</p>
             </div>
             <div class="k-panel" data-section="object">
-                <h2>Props</h2>
+                <h2>Objects</h2>
                 <div class="k-row" id="prop-kinds"></div>
-                <button id="clear-props" class="small">Clear all props</button>
+                <button id="clear-props" class="small">Remove all</button>
             </div>
             <div class="k-panel" data-section="pathfind">
-                <h2>Pathfind</h2>
-                <p class="k-note">Click a start cell, then a goal cell.</p>
-                <div id="path-info" class="dim"></div>
-                <button id="clear-path" class="small">Clear path</button>
+                <h2>Find a way</h2>
+                <p class="k-note">Click where it starts, then where it ends.</p>
+                <div id="path-info"></div>
+                <button id="clear-path" class="small">Clear</button>
             </div>
 
-            <div class="k-panel">
-                <h2>New map</h2>
-                <div id="map-params"></div>
-                <div class="k-row"><span class="k-grow" id="topology"></span>
-                    <button id="new-map" class="primary small">New map</button></div>
-            </div>
-            <div class="k-panel">
-                <h2>File</h2>
-                <div class="k-row">
-                    <button id="save" class="small">Save</button>
-                    <button id="save-as" class="small">Save as</button>
-                    <button id="open" class="small">Open</button>
-                </div>
-                <p class="k-note"><b>Ctrl+S</b> save · <b>Ctrl+O</b> open · <b>Ctrl+N</b> new</p>
+            <div class="k-panel" id="sec-brush">
+                <h2>Brush</h2>
+                <label class="k-field"><span>size</span>
+                    <input type="range" id="brush-radius" min="0" max="5" step="1" value="0">
+                    <span class="k-val" id="brush-radius-val"></span></label>
+                <dl class="keys">
+                    <dt>Shift</dt><dd>a rectangle</dd>
+                    <dt data-layers>Ctrl</dt><dd data-layers>fill an area</dd>
+                    <dt data-layers>Alt</dt><dd data-layers>take from the map</dd>
+                </dl>
             </div>
         </aside>
     </div>
 
-    <footer class="k-statusbar"><span id="status"></span><span class="k-spacer"></span><span class="k-stats" id="stats"></span></footer>
+    <footer class="k-statusbar"><span id="status"></span></footer>
     <script type="module" src="/app/main.js"></script>
 </body>
 </html>

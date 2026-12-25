@@ -8,7 +8,7 @@
 
 import { boot } from "/lib/kit/app.js";
 import { h, ids, clear } from "/lib/kit/dom.js";
-import { deviceBadge, pickFile, pickSaveFile, baseName, appPath } from "/lib/kit/ml.js";
+import { deviceBadge, pickFile, pickSaveFile, baseName, canvasFromFile } from "/lib/kit/ml.js";
 import { findWeights, missingWeights } from "/lib/kit/weights.js";
 import { params as paramPanel } from "/lib/kit/params.js";
 import { prefStore } from "/lib/kit/prefs.js";
@@ -126,23 +126,20 @@ export function start() {
     }
 
     function openPath(path) {
-        const img = new Image();
-        img.src = appPath(path);
-        if (!img.naturalWidth) { status.error('could not decode image: ' + path); return false; }
-        useDrawable(img, img.naturalWidth, img.naturalHeight, baseName(path));
+        let img;
+        try { img = canvasFromFile(path); } catch (e) { status.error(e.message); return false; }
+        useDrawable(img, img.width, img.height, baseName(path));
         prefs.set({ image: path });
         return true;
     }
 
     function buildSamples() {
         for (const s of SAMPLES) {
-            const img = new Image();
-            img.src = appPath(s.path);
-            if (!img.naturalWidth) continue;
+            let img;
+            try { img = canvasFromFile(s.path); } catch (e) { continue; }
             const c = h('canvas'); c.width = 64; c.height = 64;
-            const k = Math.min(64 / img.naturalWidth, 64 / img.naturalHeight);
-            c.getContext('2d').drawImage(img, (64 - img.naturalWidth * k) / 2, (64 - img.naturalHeight * k) / 2,
-                                         img.naturalWidth * k, img.naturalHeight * k);
+            const k = Math.min(64 / img.width, 64 / img.height), w = img.width * k, hh = img.height * k;
+            c.getContext('2d').drawImage(img, (64 - w) / 2, (64 - hh) / 2, w, hh);
             el.samples.appendChild(h('div.k-thumb', { title: s.name, dataset: { label: baseName(s.path), path: s.path },
                                                       onclick: () => { if (!lab.running) openPath(s.path); } },
                                      c, h('span', null, s.name)));

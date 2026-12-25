@@ -23,8 +23,8 @@
 // render-sourced one is session-only.
 
 import { $ } from '/app/ui/util.js';
-import { fileToImageData, capLongSide, toChwFp32, tensorFromCanvas,
-         paintThumbInto } from '/app/ui/images.js';
+import { imageDataFromFile } from '/lib/kit/ml.js';
+import { capLongSide, toChwFp32, tensorFromCanvas, paintThumbInto } from '/app/ui/images.js';
 
 export function initReference(ctx) {
   const prefs = ctx.prefs;
@@ -121,7 +121,7 @@ export function initReference(ctx) {
     if (!files || !files.length) return;
     const path = files[0];
     let id, tensor;
-    try { id = capLongSide(fileToImageData(path), 1024); tensor = toChwFp32(id); }
+    try { id = capLongSide(imageDataFromFile(path), 1024); tensor = toChwFp32(id); }
     catch (e) { ctx.status('image load failed: ' + (e.message || e), 'err'); return; }
     setRef(tensor, id, id.width, id.height, path);
   }
@@ -181,7 +181,7 @@ export function initReference(ctx) {
     if (ref) { encodeRef({ silent: true }); return; }
     if (!prefs.refPath) return;
     let id, tensor;
-    try { id = capLongSide(fileToImageData(prefs.refPath), 1024); tensor = toChwFp32(id); }
+    try { id = capLongSide(imageDataFromFile(prefs.refPath), 1024); tensor = toChwFp32(id); }
     catch (e) {
       ctx.status('saved reference unreadable: ' + prefs.refPath, 'err');
       return;

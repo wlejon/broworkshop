@@ -9,7 +9,7 @@
 // The art is Kenney's CC0 "Retro Textures Fantasy" (assets/tiles/, see
 // LICENSE.txt there), composited at startup into one atlas canvas.
 
-import { appPath } from "/lib/kit/ml.js";
+import { canvasFromFile } from "/lib/kit/ml.js";
 
 export const GROUND_IDS = {
     grass: 1, dirt: 2, stone: 3, sand: 4, water: 5,
@@ -64,13 +64,7 @@ export function cellRect(cell) {
     return [(cell % ATLAS_COLS) * CELL_PX, Math.floor(cell / ATLAS_COLS) * CELL_PX, CELL_PX];
 }
 
-// `new Image().src` decodes synchronously; appPath anchors the file to the
-// app directory rather than a process-wide base.
-function tileImage(name) {
-    const img = new Image();
-    img.src = appPath('assets/tiles/' + name + '.png');
-    return img;
-}
+const tileImage = (name) => canvasFromFile('assets/tiles/' + name + '.png');
 
 /** Composite the atlas: { pixels, width, height }. */
 export function buildAtlas() {
@@ -90,7 +84,11 @@ export function buildAtlas() {
         stone: tileImage('floor_stone'), wood: tileImage('floor_wood_planks'),
         plaza: tileImage('floor_tiles_tan_small'),
     };
-    for (const k of ['grass', 'dirt', 'stone', 'sand', 'wood', 'plaza', 'lush']) draw(GROUND_IDS[k], tex[k]);
+    for (const k of ['grass', 'dirt', 'stone', 'sand', 'wood', 'plaza']) draw(GROUND_IDS[k], tex[k]);
+    // Lush: darker grass under the tufts, whose picture is clear between them.
+    draw(GROUND_IDS.lush, tex.grass);
+    wash(GROUND_IDS.lush, 'rgba(16,84,10,0.45)');
+    draw(GROUND_IDS.lush, tex.lush);
 
     // Water: 4 frames from the 2 sources, every other one lightened (shimmer).
     const waterSrc = [tex.water, tex.water, tex.waterGreen, tex.waterGreen];

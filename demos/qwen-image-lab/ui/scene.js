@@ -9,7 +9,8 @@
 // condition rows both modulate from t = 0, so the WHOLE prefix caches exactly
 // as a text-only one does.
 
-import { $, toChwFp32, fileToImageData, paintThumbInto } from '/app/ui/util.js';
+import { imageDataFromFile } from '/lib/kit/ml.js';
+import { $, toChwFp32, paintThumbInto } from '/app/ui/util.js';
 
 export function initScene(ctx) {
   const prefs = ctx.prefs;
@@ -106,7 +107,7 @@ export function initScene(ctx) {
   function addPath(path) {
     if (!path) return;
     let img;
-    try { img = fileToImageData(path); }
+    try { img = imageDataFromFile(path); }
     catch (e) { ctx.status(String(e.message || e), 'err'); return; }
     conds.push({ id: ++seq, path: path, width: img.width, height: img.height,
                  label: path.replace(/[\\/]+$/, '').split(/[\\/]/).pop(), thumb: img });
@@ -201,7 +202,7 @@ export function initScene(ctx) {
   // they were a canvas, and the canvas is gone)
   (Array.isArray(prefs.condPaths) ? prefs.condPaths : []).forEach((p) => {
     try {
-      const img = fileToImageData(p);
+      const img = imageDataFromFile(p);
       conds.push({ id: ++seq, path: p, width: img.width, height: img.height,
                    label: p.replace(/[\\/]+$/, '').split(/[\\/]/).pop(), thumb: img });
     } catch (e) { /* the file moved — drop it silently */ }
