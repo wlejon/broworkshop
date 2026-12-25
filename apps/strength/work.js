@@ -113,6 +113,9 @@ export class Bench {
         return p;
     }
     study({ part, f }, how, options = {}) { return strength(part, howOf(how, f), { ...HERE, ...this.sized(f), ...options }); }
+    /** Keeps the last study, and gives it again for the same part held and loaded the same: { s, took }, or null. */
+    keep(key, how, s, took) { this.last = { key, s, took, how: JSON.stringify([how, this.quick]) }; }
+    kept(key, how) { const l = this.last; return l && l.key === key && l.how === JSON.stringify([how, this.quick]) ? l : null; }
     sized(f) { return sizedFor(f, this.quick); }
 
     /** The part as the page shows it. */
@@ -133,12 +136,12 @@ export class Bench {
 
     /** The study, first without buckling through `tell`, then whole. */
     look({ part, how, size }, tell) {
-        const begun = performance.now(), p = this.take(part), s = this.study(p, how, size ? { size } : {}), took = performance.now() - begun;
+        const begun = performance.now(), p = this.take(part), was = size ? null : this.kept(part.key, how), s = this.study(p, how, size ? { size } : was ? { known: was.s } : {}), took = Math.max(performance.now() - begun, was ? was.took : 0);
         tell({ study: plainStudy(s, true) });
         const study = plainStudy(s), { shape } = s.bent;
         /** How long the stress took, and buckling with it, in ms. */
         study.took = [took, performance.now() - begun].map(Math.round);
-        this.last = { key: part.key, s, took, how: JSON.stringify([how, this.quick]) };
+        this.keep(part.key, how, s, took);
         if (shape && Number.isFinite(s.buckling) && s.buckling < 100) study.buckle = sampled((q) => shape.at(...q), s.surface, s.size).move;
         return { study };
     }
@@ -158,7 +161,7 @@ export class Bench {
      * next: { rows: [{ size, elements, safety, stress, move, change }], settled, why }. A row goes to `tell` when it is known.
      */
     settle({ part, how, within = 0.03, most = 5 }, tell) {
-        const p = this.take(part), { size: base, error } = this.sized(p.f), known = this.last && this.last.key === part.key && this.last.how === JSON.stringify([how, this.quick]) ? this.last.s : null, rows = [], ratio = 1.26;
+        const p = this.take(part), { size: base, error } = this.sized(p.f), was = this.kept(part.key, how), known = was && was.s, rows = [], ratio = 1.26;
         let last = null, why = null, took = 0;
         // From larger elements than those of the study to smaller ones; walls thinner than an element set the size themselves, so there it starts with the study.
         for (let k = base > 1.2 * p.f.thin ? 2 : 0; k < most && !why; k++) {
@@ -167,7 +170,7 @@ export class Bench {
             // Twice as many elements take some three times as long: nobody is kept waiting for more than a step can tell.
             if (last && k > 2 && (2 * last.elements > MANY || 3 * took > PATIENCE)) { why = rows.length > 1 ? null : `${three(last.elements)} elements are as many as are taken here, so how much their size matters was not found out.`; break; }
             try { s = k === 2 && known ? known : this.study(p, how, { check: false, buckling: false, solver: 'tetrahedra', size, error: (error * size) / base }); } catch (e) { if (!last) { tell({ note: `Elements of ${three(size)} mm do not do for it: ${e.message}` }); continue; } why = `It could not be refined further: ${e.message}`; break; }
-            took = s === known ? Math.max(took, this.last.took) : performance.now() - begun;
+            took = s === known ? Math.max(took, was.took) : performance.now() - begun;
             // The same elements again say nothing new.
             if (last && s.elements < 1.1 * last.elements) continue;
             const row = { size: s.size, elements: s.elements, safety: s.safety, stress: s.spots.length ? s.spots[0].stress : s.stress.max, move: s.displacement.max, change: null };
@@ -206,7 +209,7 @@ export class Bench {
      * Gives { now, ways: [{ name, say, ... figures, ok, tried }], best, ... the new part }.
      */
     hold({ part, how, as }, tell) {
-        const p = this.take(part), { source } = part, now = this.study(p, how, { check: false }), ways = [], small = (s) => ({ ...figures(s), first: s.first && s.first.where });
+        const p = this.take(part), { source } = part, was = this.kept(part.key, how), now = was ? was.s : this.study(p, how, { check: false }), ways = [], small = (s) => ({ ...figures(s), first: s.first && s.first.where });
         tell({ line: `as it is: ${now.ok ? 'it holds' : 'it does not hold'}, ${now.safety === null ? 'of unknown safety' : `${three(now.safety)} times over`}` });
         const out = { now: small(now), ways: [], best: -1 };
         if (now.ok) return out;
@@ -218,9 +221,9 @@ export class Bench {
             const values = g.values(source.params), reach = (v, times) => { const i = times > 0 ? values.findIndex((q) => q >= 0.98 * v * (how.target / times) ** (1 / g.by)) : 0; return i < 0 ? values.length - 1 : i; }, within = (i) => Math.max(lo, Math.min(hi, i)), least = (s) => (s.safety >= how.target && s.buckling !== null ? Math.min(s.safety, s.buckling) : s.safety);
             let lo = 0, hi = values.length - 1, best = null, furthest = null, count = 0, k = within(reach(source.params[g.of], out.now.buckling === null ? now.safety : Math.min(now.safety ?? Infinity, out.now.buckling)));
             while (lo <= hi) {
-                const v = values[k], next = { ...source, params: g.change(source.params, v) }, r = attempt(() => { const { part: solid } = made(next), q = { part: solid, f: features(solid, HERE) }; return { s: this.study(q, how, { check: false }), q }; });
+                const v = values[k], next = { ...source, params: g.change(source.params, v) }, r = attempt(() => { const { part: solid } = made(next), q = { part: solid, f: features(solid, HERE) }, begun = performance.now(), s = this.study(q, how, { check: false }); return { s, q, took: performance.now() - begun }; });
                 count++;
-                if (r) { tried(g.name, g.say(v), r.s); const w = { name: g.name, say: g.say(v), source: next, solid: r.q.part, study: r.s }; if (r.s.ok) best = w; else furthest = w; }
+                if (r) { tried(g.name, g.say(v), r.s); const w = { name: g.name, say: g.say(v), source: next, solid: r.q.part, study: r.s, took: r.took }; if (r.s.ok) best = w; else furthest = w; }
                 if (r && r.s.ok) hi = k - 1; else lo = k + 1;
                 k = within(r ? reach(v, least(r.s)) : k + 1);
             }
@@ -228,18 +231,21 @@ export class Bench {
             if (w) ways.push({ ...w, ...small(w.study), tried: count });
         } else if (typeof p.part.offsetFaces === 'function' && p.part.exact) {
             const w = attempt(() => this.thicker(p, how, now, tell, tried));
-            if (w) ways.push({ ...w, ...small(w.study), study: undefined });
+            if (w) ways.push({ ...w, ...small(w.study) });
         }
         const other = typeof how.material === 'string' ? STRONGER[how.material] || [] : [];
         for (const material of other) { const s = attempt(() => madeOf(now, out.now, material) || small(this.study(p, { ...how, material }, { check: false }))); if (!s) continue; tried('stronger', material, s); ways.push({ name: 'a stronger material', say: material, material, tried: 1, ...s }); if (s.ok) break; }
         // The lightest that holds; another material only where no measure does it.
         const good = ways.filter((w) => w.ok), pool = good.filter((w) => !w.material).length ? good.filter((w) => !w.material) : good, best = pool.length ? ways.indexOf(pool.reduce((a, w) => (w.mass < a.mass ? w : a))) : -1;
-        out.ways = ways.map(({ solid, source: s, study, ...w }) => ({ ...w, ...(s && s.kind === 'shape' ? { params: s.params } : {}) })); out.best = best;
+        out.ways = ways.map(({ solid, source: s, study, took, ...w }) => ({ ...w, ...(s && s.kind === 'shape' ? { params: s.params } : {}) })); out.best = best;
         if (best < 0) return out;
         const w = ways[best];
         if (w.material) return { ...out, material: w.material };
         const q = this.put(as, w.solid), like = (e) => (e.faces ? { ...e, faces: [...new Set(e.faces.map((g) => again(g, q.f)))].map((id) => faceOf(q.f.list.find((k) => k.id === id))) } : e);
-        return { ...out, source: w.source || sourceOf(w.solid), view: this.view(q), holds: how.holds.map(like), loads: how.loads.map(like) };
+        const holds = how.holds.map(like), loads = how.loads.map(like);
+        // The page asks for its study next.
+        this.keep(as, { ...how, holds, loads }, w.study, w.took || 0);
+        return { ...out, source: w.source || sourceOf(w.solid), view: this.view(q), holds, loads };
     }
 
     /** The wall where it gives first made thicker, on the side that nothing touches, until it holds. */
