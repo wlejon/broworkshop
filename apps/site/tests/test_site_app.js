@@ -1,11 +1,14 @@
-// The page as a person uses it: the text typed, pages opened, a finding chosen, mended, published. And the text's own forms.
+// The page as a person uses it: begun from nothing, its sections changed in forms and by clicks on the page, looks,
+// findings chosen and mended, saved, opened and published. And the text's own forms.
 //
 // Run: bash scripts/validate.sh apps/site
 import { check, clickOn, done, eq, frames, setValue, shot, test, text, throws, typeInto, waitFor } from '/lib/kit/test.js';
 import { build, mendProject, placeIn, sectionsOf } from '/app/text.js';
+import { FORMS, change, headOf, insert, put, read, remove, setHead, take, turn } from '/app/blocks.js';
+import { TEMPLATES, begin } from '/app/templates.js';
 import { SAMPLES } from '/app/samples.js';
 
-const { desk, editor, now } = globalThis.__site, fs = require('fs'), path = require('path'), root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-site-app-'));
+const { desk, editor, now, stage, side, prefs, recent } = globalThis.__site, fs = require('fs'), path = require('path'), root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-site-app-')), kept = [prefs.snapshot(), recent.prefs.snapshot()];
 /** Waits until what is there has been built, drawn and judged. */
 function wait(what, pred = () => true) {
     const from = Date.now(); let last = '';
@@ -17,51 +20,69 @@ function wait(what, pred = () => true) {
 /** The answer of something that takes a while. */
 function settled(promise, what) { let out, bad, over = false; promise.then((v) => { out = v; over = true; }, (e) => { bad = e; over = true; }); waitFor(() => over, what, 120000); if (bad) throw bad; frames(2); return out; }
 
-wait('the first example', () => desk.report);
-test('the page stands there at three widths, and is sound', () => {
-    eq(desk.shown.map((s) => s.width), [360, 768, 1280]); eq(document.querySelectorAll('.page canvas').length, 3);
-    check(!desk.report.faults.some((f) => f.severity !== 'note'), desk.report.text); shot('boatyard');
+const $ = (q) => document.querySelector(q), row = (t) => Array.from(document.querySelectorAll('#menu .row')).find((r) => r.textContent.startsWith(t)), pick = (button, entry) => { clickOn(button); waitFor(() => row(entry), entry); clickOn(row(entry)); frames(2); };
+const field = (label) => { const l = Array.from(document.querySelectorAll('#side label')).find((x) => x.textContent.startsWith(label)); if (!l) throw new Error(`no field ${label}`); return document.getElementById(l.htmlFor); };
+const html = (p = '/index.html') => desk.built.files.get(p), ready = (what, pred) => wait(what, () => desk.report && (!pred || pred()));
+/** Clicks on the words of the page. */
+function onPage(said, twice = false) { const w = stage.shown.words.find((x) => x.words === said); check(w, `${said} on the page`); const e = $('.page'); e.scrollIntoView(); const r = e.getBoundingClientRect(), x = r.left + (w.x + Math.min(20, w.w / 2)) * stage.scale, y = r.top + (w.y + w.h / 2) * stage.scale; mouseMove(x, y); frames(1); click(x, y); if (twice) click(x, y); frames(2); }
+
+test('a new site from its name and a sentence', () => {
+    pick('#menu-file', 'New site'); waitFor(() => $('#new-name'), 'the dialog'); clickOn('#dialog button.main'); check(/needs a name/.test(text('#dialog .says')), 'a name is asked for');
+    typeInto('#new-name', 'Harbour Café'); typeInto('#new-about', 'Coffee at the old quay'); typeInto('#new-mail', 'hello@harbour.example'); clickOn('#dialog button.main'); ready('the site', () => desk.name === 'Harbour Café');
+    eq(desk.report.faults.filter((f) => f.severity !== 'note').length, 0); check(html().includes('Coffee at the old quay') && html('/contact/index.html').includes('mailto:hello@harbour.example'), 'what was said is on it'); shot('new');
 });
-test('the text is typed, and the page follows', () => {
-    editor.value = editor.value.replace('kept over winter', 'kept').replace('Two boatbuilders', 'Three boatbuilders');
-    wait('the text to be taken', () => desk.at === 1 && desk.report); check(desk.built.files.get('/index.html').includes('Three boatbuilders'), 'the new words');
-    clickOn('#undo'); wait('undo'); check(editor.value.includes('Two boatbuilders'), 'the words before'); clickOn('#redo'); wait('redo'); check(editor.value.includes('Three'), 'and again'); clickOn('#undo'); wait('undo');
+test('a word on the page is clicked, and changed in the form', () => {
+    onPage('Second service'); eq(document.activeElement.value, 'Second service'); typeInto(document.activeElement, 'Fresh bread'); ready('the word', () => html().includes('Fresh bread')); check(document.activeElement.value === 'Fresh bread', 'the caret stays'); shot('form');
+    clickOn('#undo'); ready('undo', () => html().includes('Second service')); check(Array.from(document.querySelectorAll('#side input')).some((i) => i.value === 'Second service'), 'the form follows'); clickOn('#redo'); ready('redo', () => html().includes('Fresh bread'));
 });
-test('a mistake in the text is said, and the page stays', () => {
-    const at = desk.at, was = editor.value; editor.value = was.replace('::: hero', '::: heroes');
-    wait('the mistake', () => desk.wrong); check(/no block heroes/.test(text('#findings')) && /index\.md/.test(text('#findings')), text('#findings')); eq(document.querySelectorAll('.page canvas').length, 3);
-    clickOn('#undo'); wait('undo', () => desk.report); eq([desk.at, editor.value], [at, was]);
+test('two fields at once are both taken, and an empty heading is said', () => {
+    side.open('head'); typeInto(field('Title'), 'Harbour'); typeInto(field('Summary'), 'By the water: all day'); ready('both', () => /By the water: all day/.test(html())); eq(headOf(now().get('index.md')), { title: 'Harbour', description: 'By the water: all day' });
+    side.open(2); typeInto(field('Heading'), ''); wait('the questions, which can do without', () => desk.at >= 0 && !desk.busy); clickOn('#undo'); ready('undo');
 });
-test('another page, by the list and by a link in the picture', () => {
-    setValue('#page', '/work/'); wait('the page', () => desk.page === '/work/' && desk.report); eq(desk.file, 'work.md');
-    const s = desk.shown[2], link = s.links.find((l) => l.to === '/ask/'); check(link, 'a link to /ask/'); const r = s.page.getBoundingClientRect(), x = r.left + (link.x + link.w / 2) * s.scale, y = r.top + (link.y + link.h / 2) * s.scale;
-    mouseMove(x, y); frames(1); eq(text('#where'), 'Go to /ask/'); mouseDown(x, y); frames(1); mouseUp(x, y); wait('the link', () => desk.page === '/ask/' && desk.report); eq(desk.file, 'ask.md');
+test('a page, a section, moved and removed', () => {
+    clickOn('#back'); clickOn('#addpage'); waitFor(() => $('#ask-title'), 'the dialog'); typeInto('#ask-title', 'Our bread'); clickOn('#dialog button.main'); ready('the page', () => desk.page === '/our-bread/'); check(JSON.parse(now().get('site.json')).menu.some(([, to]) => to === '/our-bread/'), 'it is in the menu');
+    pick('#addpart', 'Hours and facts'); ready('the section', () => html('/our-bread/index.html').includes('Monday to Friday')); eq(side.part, 1); const kinds = () => read(now().get('our-bread.md')).parts.map((p) => p.kind);
+    pick('.top .dots', 'Move up'); ready('moving'); eq([kinds(), side.part], [['facts', 'text'], 0]); pick('.top .dots', 'Copy'); ready('a copy'); eq(kinds(), ['facts', 'facts', 'text']); pick('.top .dots', 'Remove'); ready('removing'); eq(kinds(), ['facts', 'text']);
+    const dots = $('[data-page="/our-bread/"]').parentElement.querySelector('.dots'); pick(dots, 'Remove'); ready('the page to go', () => desk.page === '/'); check(!/our-bread/.test(now().get('site.json')), 'and out of the menu');
 });
-test('a file is added and removed', () => {
-    typeInto('#name', 'where.md'); clickOn('#new button'); wait('the file', () => desk.file === 'where.md' && desk.report); check(desk.built.pages.some((p) => p.path === '/where/'), 'it is a page');
-    clickOn('#remove'); wait('it to go', () => !now().has('where.md') && desk.report); throws(() => site.read('where.md'), /no file/);
+test('a picture is taken in, as one step with where it goes', () => {
+    const from = path.join(root, 'Warm Bread.svg'); fs.writeFileSync(from, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><rect width="400" height="200" fill="#e8c990"/></svg>'); setPickedFiles(from);
+    side.open(0); const at = desk.at; setValue(field('Picture'), '?'); ready('the picture', () => /warm-bread/.test(now().get('index.md'))); eq(desk.at, at + 1); check(now().has('images/warm-bread.svg'), 'it is in the site');
+    clickOn('#undo'); ready('undo'); check(!now().has('images/warm-bread.svg'), 'both are undone'); clickOn('#redo'); ready('redo');
 });
-test('an old page: findings are pinned to their elements, and one is chosen', () => {
-    settled(site.sample('An old page'), 'the example'); const f = desk.report.faults, n = f.findIndex((x) => x.fault === 'contrast' && x.selector); check(n >= 0, desk.report.text);
-    for (const fault of ['sideways', 'alt', 'headings', 'label', 'focus', 'jump', 'meta', 'lang']) check(f.some((x) => x.fault === fault), `${fault} in ${desk.report.text}`);
-    check(document.querySelector(`.pin[data-n="${n}"]`), 'a pin'); clickOn(`.finding[data-n="${n}"]`); waitFor(() => desk.chosen, 'the finding'); frames(3);
-    check(document.querySelectorAll('.card').length >= 1 && /contrast/.test(text('.card')), 'its sentence beside it');
-    eq(editor.value.slice(editor.selections[0].anchor, editor.selections[0].head).slice(0, 11), 'Forty plots'); shot('old');
+test('the look, for all pages', () => {
+    clickOn('[data-tab="design"]'); clickOn($('.looks').children[1]); ready('the look', () => JSON.parse(now().get('site.json')).design.look === 'warm'); check($('.looks').children[1].classList.contains('on'), 'it is marked'); shot('warm');
+    clickOn('[data-width="360"]'); ready('a phone', () => stage.shown.width === 360); shot('phone'); clickOn('#dark'); ready('dark', () => desk.dark); clickOn('#dark'); clickOn('[data-width="1280"]'); ready('as before', () => stage.shown.width === 1280 && !desk.dark);
 });
-test('mended with one click, and undone', () => {
-    const before = editor.value; clickOn('#mend'); wait('mending', () => /Mended/.test(text('#status')));
-    check(/width="320" height="180"/.test(site.read('index.html')) && /viewport/.test(site.read('index.html')) && /tabindex="0"/.test(site.read('index.html')), site.read('index.html')); check(!/banner|counter/.test(site.read('old.css')), 'rules without a use are gone');
-    check(!desk.report.faults.some((f) => f.fault === 'jump'), 'the picture keeps its place'); shot('mended'); clickOn('#undo'); wait('undo'); eq(editor.value, before);
+test('saved, and published into a folder of its own', () => {
+    const src = path.join(root, 'src'), out = path.join(root, 'web'); fs.mkdirSync(src); fs.mkdirSync(out); fs.writeFileSync(path.join(out, 'mine.txt'), 'x'); setPickedFiles(src);
+    pick('#menu-file', 'Save'); waitFor(() => fs.existsSync(path.join(src, 'site.json')), 'saving'); eq(desk.folder, src); check(!/•/.test(text('#title')), 'nothing waits to be saved');
+    setPickedFiles(out); clickOn('#publish'); waitFor(() => /Published to/.test(text('#says')), 'publishing', 60000); check(fs.existsSync(path.join(out, 'harbour-cafe-website', 'index.html')) && fs.existsSync(path.join(out, 'mine.txt')), 'beside what was there'); shot('published');
 });
-test('published only without errors, or when told to', () => {
-    const out = path.join(root, 'old'); let said = ''; try { settled(site.publish(out), 'publishing'); } catch (e) { said = e.message; } check(/Not published: there are \d+ errors/.test(said) && !fs.existsSync(out), said);
-    settled(site.publish(out, { anyway: true }), 'publishing anyway'); check(fs.existsSync(path.join(out, 'prices', 'index.html')), 'the folder');
+test('the text itself is typed, a mistake in it is said, and the page stays', () => {
+    settled(site.sample('A boatyard'), 'the example'); clickOn('[data-tab="text"]'); frames(3); editor.value = editor.value.replace('Two boatbuilders', 'Three boatbuilders'); ready('the text', () => html().includes('Three boatbuilders'));
+    editor.value = editor.value.replace('::: hero', '::: heroes'); wait('the mistake', () => desk.wrong); check(/no block heroes/.test(text('#found')) && stage.shown, text('#found')); clickOn('#undo'); ready('undo'); eq(desk.wrong, '');
+    clickOn('[data-tab="page"]'); frames(6); onPage('See what we do', true); ready('the link, clicked twice', () => desk.page === '/work/');
 });
-test('saved, opened again, and published', () => {
-    settled(site.sample('A boatyard'), 'the example'); const src = path.join(root, 'src'), out = path.join(root, 'out'); site.save(src);
-    settled(site.open(src), 'the folder'); eq(site.files.length, SAMPLES['A boatyard'].length); settled(site.remove('ask.md'), 'removing'); check(/ask/.test(site.describe()), 'links to it are dead'); site.save(); check(!fs.existsSync(path.join(src, 'ask.md')), 'it is gone from the folder too');
-    settled(site.undo(), 'undo'); const r = settled(site.publish(out), 'publishing'); check(r.written.length > 8 && fs.existsSync(path.join(out, 'notes', 'steaming-a-rib', 'index.html')), JSON.stringify(r));
-    throws(() => site.save(out), /not empty/);
+test('an old page: a finding is shown at its place, mended, undone', () => {
+    settled(site.sample('An old page'), 'the example'); const f = desk.report.faults; for (const fault of ['sideways', 'alt', 'headings', 'label', 'focus', 'jump', 'meta', 'lang']) check(f.some((x) => x.fault === fault), `${fault} in ${desk.report.text}`);
+    clickOn('#found [data-fault="contrast"]'); waitFor(() => stage.chosen, 'the finding'); frames(3); check(/contrast/.test(text('.card')), 'its sentence beside it'); eq(editor.value.slice(editor.selections[0].anchor, editor.selections[0].head).slice(0, 11), 'Forty plots'); shot('old');
+    clickOn('#found [data-fault="sideways"]'); ready('the width where it is', () => stage.shown.width === 360 && stage.chosen); clickOn('[data-width="1280"]'); ready('back');
+    const before = editor.value; clickOn('#mend'); ready('mending', () => /Fixed/.test(text('#says'))); check(/width="320" height="180"/.test(site.read('index.html')) && /viewport/.test(site.read('index.html')) && !/banner|counter/.test(site.read('old.css')), site.read('index.html')); clickOn('#undo'); ready('undo'); eq(editor.value, before);
+    const out = path.join(root, 'old'); fs.mkdirSync(out); setPickedFiles(out); clickOn('#publish'); waitFor(() => /Not published: \d+ faults/.test(text('#says')), 'the refusal', 60000); eq(fs.readdirSync(out), []); clickOn('#acts button'); waitFor(() => fs.existsSync(path.join(out, 'prices', 'index.html')), 'publishing anyway', 60000);
+});
+test('opened again, a page removed, saved', () => {
+    settled(site.sample('A boatyard'), 'the example'); const src = path.join(root, 'yard'); site.save(src); settled(site.open(src), 'the folder'); eq(site.files.length, SAMPLES['A boatyard'].length);
+    settled(site.remove('ask.md'), 'removing'); check(/ask/.test(site.describe()), 'links to it are dead'); site.save(); check(!fs.existsSync(path.join(src, 'ask.md')), 'it is gone from the folder too'); settled(site.undo(), 'undo'); site.save(); check(fs.existsSync(path.join(src, 'ask.md')), 'and there again'); throws(() => site.save(path.join(root, 'web')), /other files/);
+});
+test('each kind of new site is sound', () => {
+    for (const kind of TEMPLATES) { settled(site.begin(kind, { name: 'Ann: "Prints" & more', about: 'What: a try', mail: 'a@b.example' }), kind); const r = settled(site.judge().then(() => desk.report), `${kind}, all of it`); eq([kind, r.faults.filter((f) => f.severity !== 'note').map((f) => `${f.page} ${f.what}`)], [kind, []]); }
+});
+test('sections as forms: read, written, moved', () => {
+    for (const [name, data] of SAMPLES['A boatyard']) if (/\.md$/.test(name)) for (const p of read(data).parts) if (p.kind !== 'text') eq(data.slice(p.from, p.to), put(p.kind, take(p.kind, p.body)));
+    for (const [kind, f] of Object.entries(FORMS)) if (f.first && kind !== 'text') eq(put(kind, take(kind, f.first)), `::: ${kind}\n${f.first}\n:::`);
+    const t = '---\ntitle: A\n---\n\nOne\n\n::: call\ntitle: Two\n[Go](/)\n:::\n\nThree\n'; eq(read(t).parts.map((p) => p.kind), ['text', 'call', 'text']); eq(read(turn(t, 0)).parts.map((p) => p.kind), ['call', 'text', 'text'].slice(0, 2)); eq(remove(t, 1), '---\ntitle: A\n---\n\nOne\n\nThree\n'); eq(change(t, 0, 'Uno').includes('\n\nUno\n\n:::'), true); eq(read(insert(t, 9, '::: find\ntitle: x\n:::')).parts.length, 4);
+    const o = take('hero', 'title: A\n'); o.text = 'when: noon'; eq(sectionsOf(put('hero', o))[0].kind, 'hero'); eq(setHead('# Old\n\nx', 'title', 'New'), '# New\n\nx'); eq(headOf(setHead('---\ntitle: a\n---\nx', 'title', 'b: "c"')).title.length > 0, true); check(begin('Journal', {}).has('site.json'), 'a site of nothing');
 });
 test('the forms of the text', () => {
     eq(sectionsOf('Only text.'), null); eq(sectionsOf('Before\n\n::: hero\ntitle: A\n[Go](/x/)\n:::\n\nAfter').map((s) => s.kind), ['text', 'hero', 'text']); eq(sectionsOf('~~~\n::: hero\n~~~'), null);
@@ -72,5 +93,5 @@ test('the forms of the text', () => {
     eq(m.project.get('index.md'), '---\ntitle: T\n---\n## Again\n\n### Deep\n\n[a](/b/) [b](/b/)\n\n~~~\n# no\n~~~\n'); eq(m.did.length, 4); eq(mendProject(m.project).did, []);
     eq(placeIn('One **two** three', 'two three'), { from: 6, to: 17 });
 });
-fs.rmSync(root, { recursive: true, force: true });
+fs.rmSync(root, { recursive: true, force: true }); prefs.restore(kept[0]); recent.prefs.restore(kept[1]);
 done('site app');

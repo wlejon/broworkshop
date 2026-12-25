@@ -4,43 +4,45 @@
 <meta charset="utf-8">
 <title>Site</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Site</h1>
-    <button id="open">Open folder</button>
-    <select id="samples" aria-label="Examples"><option value="">Examples</option></select>
-    <button id="save">Save text</button>
-    <button id="undo" disabled>Undo</button>
-    <button id="redo" disabled>Redo</button>
+    <button id="menu-file" aria-haspopup="menu"><b id="title">Site</b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+    <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
+    <div class="tabs" id="tabs">
+      <button data-tab="page" class="active">Page</button>
+      <button data-tab="design">Design</button>
+      <button data-tab="text">Text</button>
+    </div>
     <div class="k-spacer"></div>
-    <button id="judge">Judge all pages</button>
-    <button id="mend">Mend</button>
-    <button id="publish">Publish</button>
+    <div class="tabs" id="sizes">
+      <button data-width="360" title="As on a phone">Phone</button>
+      <button data-width="768" title="As on a tablet">Tablet</button>
+      <button data-width="1280" title="As on a computer" class="active">Computer</button>
+    </div>
+    <button id="dark" title="As at night">Dark</button>
+    <button id="publish" class="main">Publish…</button>
   </header>
-  <div class="k-body">
-    <section class="text" aria-label="The site's text">
-      <form class="files" id="new">
-        <select id="file" aria-label="File"></select>
-        <input id="name" type="text" autocomplete="off" spellcheck="false" placeholder="about.md" aria-label="Name of a new file">
-        <button>Add</button>
-        <button type="button" id="remove">Remove</button>
-      </form>
+  <section id="start" hidden></section>
+  <div class="k-body" id="body">
+    <aside class="side" id="side" aria-label="What is on the site"></aside>
+    <section class="text" id="text" aria-label="The site's text" hidden>
+      <div class="files"><select id="file" aria-label="File"></select><button id="addfile">+ File</button><button id="removefile">Remove</button></div>
       <div class="editor" id="code"></div>
     </section>
     <main class="k-main stage">
-      <div class="bar">
-        <select id="page" aria-label="Page"></select>
-        <select id="width" aria-label="Widths"><option value="">360, 768 and 1280 px</option><option value="360">360 px</option><option value="768">768 px</option><option value="1280">1280 px</option></select>
-        <select id="side" aria-label="Light or dark"><option value="light">Light</option><option value="dark">Dark</option></select>
-        <span class="k-sub" id="where"></span>
-      </div>
+      <div class="view">
       <div class="desk" id="desk"></div>
-      <section class="findings" id="findings" aria-label="Findings"></section>
+      <div class="working" id="working" role="status" hidden></div>
+      <div class="note" id="note" role="status" hidden><div><p id="says"></p><div class="tries" id="acts"></div></div><button aria-label="Close">×</button></div>
+      </div>
+      <section class="found" id="found" aria-label="What would trouble a visitor" hidden></section>
     </main>
   </div>
-  <footer class="k-statusbar"><span id="status">starting</span></footer>
+  <footer class="k-statusbar"><span id="status"></span><span class="k-spacer"></span><span id="where"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

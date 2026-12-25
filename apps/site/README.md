@@ -1,10 +1,23 @@
 # Site
 
-Websites written as text, with `lib/site`. Run it with `bro apps/site`.
+Makes websites, with `lib/site`. Run it with `bro apps/site`.
 
-At the left is the site's text, file by file. At the right is the page it makes at 360, 768 and 1280 px, light or dark, and
-under it what the judge finds. Each finding has a pin at the element it is about; choosing one shows its sentence there and
-selects its words in the text. The page and the findings follow what is typed.
+**New site** asks for a name, a sentence and an address, and makes pages to begin with (`templates.js`). The page stands
+large at the right, as on a phone, a tablet or a computer, by day or dark. At the left:
+
+- **Page**: the pages, and the sections of the one that is open. A section is changed in a form; a click on the words of the
+  page opens the form at those words, a double click follows a link. Sections are moved, copied and removed in their ⋯ menu.
+- **Design**: look, colour, corners, room, the site's name and address, the menu.
+- **Text**: the files themselves.
+
+What would trouble a visitor stands under the page as short rows, with a mark at its place; choosing one shows it there, at
+a width where it happens, and opens what it is about. **Fix … for me** puts right what has one right answer. **Publish**
+checks all pages and writes the finished site into a folder; with faults that would stop visitors it asks first.
+
+`main.js` is the page around it, `stage.js` the picture of the page, `side.js` the lists and forms, `blocks.js` a text as
+sections and back, `text.js` a folder of texts as a site.
+
+## The folder
 
 A site is a folder:
 
@@ -28,16 +41,9 @@ Out of the water in October, back by Easter.
 
 A folder without `site.json` that has HTML is taken as it stands: shown, judged, mended and published.
 
-- **Mend** changes the text where there is one right answer. In HTML that is what `lib/site`'s `mend` does: sizes of pictures,
-  language, viewport, unused rules and the like. In Markdown it leads links past redirects and closes gaps between headings.
-- **Judge all pages** looks at every page, and at 1920 px too.
-- **Publish** judges the whole site and writes it into an empty folder, or one it wrote before. It refuses while there are
-  errors; with Shift held it does not ask the judge.
-
-An agent drives the page through `site`: `await site.write('about.md', text)` answers with what is found on the page,
-`site.read(file)`, `site.files`, `site.pages`, `await site.show('/work/')`, `await site.judge()`, `await site.mend()`,
-`await site.open(folder)`, `site.save(folder)`, `await site.publish(folder)`, `await site.undo()`.
-
-The right side shows pictures of the page: a click on a link goes to its page, and nothing else in them can be pressed.
+An agent drives the page through `site`: `await site.begin('Journal', { name, about, mail })`, `await site.write('about.md', text)`
+answers with what is found on the page, `site.read(file)`, `site.files`, `site.pages`, `await site.show('/work/')`,
+`await site.judge()`, `await site.mend()`, `await site.open(folder)`, `site.save(folder)`, `await site.publish(folder)`,
+`await site.undo()`.
 
 `bash scripts/validate.sh apps/site` runs the tests.
