@@ -15,6 +15,8 @@ Without a file it shows Hallemark, a country made in code each time. It goes whe
 - **Layers**: a click on one opens its look: colour, a column to colour by with its key, size, names, opacity,
   order. "Save as…" writes it in another format.
 - **Look**: click something for its properties; the arrows go to what lies beneath.
+- **Place** (P): a click puts a place of your own on the map, with a name and a note. A click on one takes it up again, to rename, drag or remove
+  it. They are one layer, *My places*.
 - **Measure** (M): distances, and the area from three places on. Enter ends it, Backspace takes a place back, Keep makes a layer of it.
 - **Route** (R): click from and to, or type their names, and drag the marks. A place away from the roads is walked to from the
   nearest, dotted. The numbers show how far one comes from A in so many minutes. Keep makes a layer of the way. It works on any layer of lines that share a vertex where they meet; OpenStreetMap files go by car, bike or foot.
@@ -41,6 +43,7 @@ Without a file it shows Hallemark, a country made in code each time. It goes whe
 | `layers.js` | the list, and the look beside each layer |
 | `mapfile.js` | a map as a `.map` file |
 | `tools.js` | look, measure |
+| `pins.js` | the Place tool |
 | `route.js` | the Route tool |
 | `places.js` | a place typed by name, or called by the town near it, and its way to the road |
 | `journey.js` | the Journey tool |

@@ -1,5 +1,5 @@
 // The app: its made-up country, files of several kinds, looks, measuring, routes, 3D and print.
-import { check, done, eq, frames, near, shot, test, text, waitFor } from '/lib/kit/test.js';
+import { check, clickOn, done, eq, frames, near, press, shot, test, text, waitFor } from '/lib/kit/test.js';
 import { SHEET } from '/app/country/country.js';
 import { app, started } from '/app/main.js';
 import { entryOf, printed } from '/app/styles.js';
@@ -315,6 +315,23 @@ try {
         shot('print-route');
         app.printer.close();
         app.use('look');
+    });
+
+    test('places of one\'s own: named, noted, moved, taken away, and in the file', () => {
+        const file = path.join(root, 'places.map'), [w, s, e, n] = SHEET, spot = (u, v) => [w + (e - w) * u, s + (n - s) * v], at = [spot(0.4, 0.5), spot(0.6, 0.4)];
+        app.view.fitBounds(SHEET, { padding: 0 }); frames(2);
+        const r = app.el.map.getBoundingClientRect(), page = (p) => { const [x, y] = app.view.project(p); return [r.left + x, r.top + y]; }, put = (p, name) => { mouseMove(...page(p)); click(...page(p)); frames(2); textInput(name); frames(1); };
+        clickOn('[data-tool="pins"]'); eq(app.pins.item, undefined);
+        put(at[0], 'Camp'); clickOn('#pins input[aria-label="Note"]'); textInput('by the lake'); press('Enter'); frames(1); eq(app.pins.on, -1, 'done');
+        put(at[1], 'Bridge'); shot('places');
+        eq(app.pins.list.map((p) => [p.name, p.note]), [['Camp', 'by the lake'], ['Bridge', '']]); eq(app.search('camp')[0].name, 'Camp', 'it is found');
+        // A click on one takes it up again; its mark is dragged.
+        mouseMove(...page(at[0])); click(...page(at[0])); frames(2); eq([app.pins.on, app.pins.list.length], [0, 2]);
+        const [x, y] = page(at[0]); mouseMove(x, y); mouseDown(x, y, 0); mouseMove(x + 20, y + 10); frames(1); mouseMove(x + 40, y + 20); frames(1); mouseUp(x + 40, y + 20, 0); frames(1);
+        const [mx, my] = page(app.pins.list[0].at); near(mx, x + 40, 1); near(my, y + 20, 1);
+        app.use('look'); eq(settle(app.save(file), 'saved'), file); app.empty(); settle(app.openFiles([file]), 'opened');
+        eq(app.pins.list.map((p) => [p.name, p.note]), [['Camp', 'by the lake'], ['Bridge', '']], 'after it is opened again');
+        app.use('pins'); app.pins.pick(1); clickOn('#pins .line button'); eq(app.pins.list.map((p) => p.name), ['Camp']); app.pins.pick(0); clickOn('#pins .line button'); eq(app.pins.item, undefined, 'without places there is no layer'); app.use('look');
     });
 
     test('kept as a file, and opened again', () => {

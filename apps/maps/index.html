@@ -26,7 +26,8 @@
     <canvas id="land" hidden aria-label="The land in 3D"></canvas>
     <nav id="tools">
       <button data-tool="look" class="on" title="Click something to see what it is">Look</button>
-      <button data-tool="measure" title="Distances and areas (M)">Measure</button>
+      <button data-tool="pins" title="Put a place of your own on the map (P)">Place</button>
+      <button data-tool="measure"title="Distances and areas (M)">Measure</button>
       <button data-tool="route" title="Routes, and how far one comes (R)">Route</button>
       <button data-tool="journey" title="Timetables, stops in the best order, walks (J)">Journey</button>
       <i></i>
@@ -34,6 +35,7 @@
       <button id="print" title="Print to PDF at a scale (Ctrl+P)">Print</button>
     </nav>
     <div id="find-box"><input id="find" placeholder="Find a place" aria-label="Find a place" spellcheck="false" title="Ctrl+F"></div>
+    <section id="pins" class="card" hidden></section>
     <section id="measure" class="card" hidden></section>
     <section id="route" class="card" hidden></section>
     <section id="journey" class="card" hidden></section>
