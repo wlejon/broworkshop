@@ -7,6 +7,8 @@ const SNAP = 12;            // metres from which a new path joins a street
 const SAME = 0.5;           // metres within which two points are one
 const TREE = 8;             // metres from one new tree to the next
 const RAD = Math.PI / 180, DEGREE = 111195;
+/** Decimals of a degree with which nothing moves: a house that is a hair to the side can be over a limit, and look like the work of a change. */
+export const EXACT = 15;
 
 /** The tags of things that can be put somewhere. */
 export const TAGS = {
@@ -63,7 +65,7 @@ const known = new WeakMap();
 /** The streets of a layer as [{ tags, line }]. Kept. */
 export function linesOf(layer) {
     if (!known.has(layer)) {
-        known.set(layer, layer.toGeoJSON({ digits: 9 }).features.flatMap(({ geometry: g, properties }) => {
+        known.set(layer, layer.toGeoJSON({ digits: EXACT }).features.flatMap(({ geometry: g, properties }) => {
             if (!g || !properties || !properties.highway) return [];
             const tags = Object.fromEntries(Object.entries(properties).filter(([, v]) => v !== null));
             return (g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []).filter((l) => l.length > 1).map((l) => ({ tags, line: l.map(([a, b]) => [a, b]) }));
@@ -240,4 +242,4 @@ export function applied(parts, changes) {
     out.notes = [...new Set(out.notes)];
     return out;
 }
-const added = (layer, features) => layerOf([...(layer ? layer.toGeoJSON({ digits: 9 }).features : []), ...features]);
+const added = (layer, features) => layerOf([...(layer ? layer.toGeoJSON({ digits: EXACT }).features : []),...features]);

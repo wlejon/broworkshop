@@ -338,7 +338,7 @@ export class Timeline {
         ctx.fill();
         ctx.clip();
         const sound = hasSound(film, track, c), wave = sound ? (kind === 'sound' ? h - 16 : 14) : 0;
-        if (kind === 'video') this.strip(c, m, x, y + 1, w, h - 2 - wave);
+        if (kind === 'video' || kind === 'image') this.strip(c, m, x, y + 1, w, h - 2 - wave);
         if (kind === 'colour') { ctx.fillStyle = typeof c.colour === 'string' ? c.colour : '#888'; ctx.fillRect(x, y + 18, w, h - 20); }
         if (sound) this.wave(c, m, x, y + h - 1 - wave, w, wave);
         if (w > 26) {

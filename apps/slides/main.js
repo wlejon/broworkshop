@@ -282,12 +282,12 @@ class App {
 
     // ── Items ──
 
-    /** Put a new item on the slide: in the layout's empty place for one, or in the middle. */
+    /** Put a new item on the slide: in the layout's empty place for one, where there is room, or in the middle. */
     insert(kind, fields = {}, w = 560, high = 340) {
         this.stage.endEdit();
         const { slide, deck } = this, id = freshId(kind, slide.items);
         const place = !this.layout && ['image', 'figure', 'diagram', 'code'].includes(kind) && deck.layouts[slide.layout]?.items.find((i) => i.kind === 'object' && !slide.items.some((o) => o.role === i.role));
-        const middle = kind === 'line' ? {} : { x: Math.round((1280 - w) / 2), y: Math.round((720 - high) / 2), w: Math.round(w), h: Math.round(high) };
+        const middle = kind === 'line' ? {} : (!place && fields.x === undefined && this.stage.room(w, high)) || { x: Math.round((1280 - w) / 2), y: Math.round((720 - high) / 2), w: Math.round(w), h: Math.round(high) };
         const item = { id, kind, ...(place ? { role: place.role } : middle), ...fields };
         // Two of a kind do not lie on one another.
         while (!place && slide.items.some((i) => i.x === item.x && i.y === item.y)) Object.assign(item, { x: item.x + 24, y: item.y + 24, ...(kind === 'line' ? { x2: item.x2 + 24, y2: item.y2 + 24 } : {}) });

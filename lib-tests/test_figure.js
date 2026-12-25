@@ -57,6 +57,12 @@ test('quantiles, densities and fits', () => {
 
 // --- scales ---
 const lin = (lo, hi, o = {}) => positionScale([{ kind: 'number', values: [lo, hi] }], o, {}).setRange(0, 100);
+test('several columns on one axis are series', () => {
+    const wide = [{ d: 'a', p: 2, q: 3 }, { d: 'b', p: 4, q: 1 }], P = figure(wide, { x: 'd', y: ['p', 'q'], mark: 'bar' }).prepared;
+    eq([P.several, P.table.n, P.source.n, P.spec.color.value, P.table.row(1)], ['y', 4, 2, 'series', { d: 'a', series: 'q', value: 3 }]);
+    eq(figure([1, 2, 3], { y: ['x', 'y', 'z'], x: [1, 2, 3], mark: 'dot' }).prepared.several, undefined, 'a list of values is one');
+    eq(figure([{ value: 1, a: 2, b: 3, t: 5 }], { x: 't', y: ['a', 'b'], mark: 'dot' }).prepared.table.row(0).value, 1, 'a column of that name stays');
+});
 test('scales go there and back, and their ticks are round', () => {
     for (const type of ['linear', 'log', 'symlog', 'power', 'sqrt']) { const q = lin(1, 900, { type }); near(q.invert(q.map(37)), 37, 1e-6, type); }
     eq(lin(0, 97).ticks(5).labels, ['0', '20', '40', '60', '80', '100']);

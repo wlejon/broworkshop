@@ -45,7 +45,7 @@ function part(desk, { asked, difference }, figure) {
     const { said, hearing, answer, was, numbers } = asked, unsure = [...hearing.notes, ...answer.assumed], compared = was && numbers.some((e) => e.was !== undefined);
     const maps = was ? [['Before', true], ['With the change', false]] : [['', false]], wide = was ? (WIDE - 4) / 2 : WIDE;
     return h('section', null,
-        h('h2', null, capital(said)), answer.sentences.map((s) => h('p', null, s)), difference && h('p', null, h('b', null, difference)),
+        h('h2', null, capital(said || answer.drawing(hearing.draw).title)), answer.sentences.map((s) => h('p', null, s)), difference && h('p', null, h('b', null, difference)),
         h('div.maps', null, maps.map(([words, before]) => h('figure', null, words && h('figcaption', null, words), figure(mapOf(desk, asked, { before }), wide)))),
         compared && h('table', null, h('tr', null, ['', 'Before', 'With the change'].map((w) => h('th', null, w))), numbers.map((e) => h('tr', null, h('td', null, e.title), h('td', null, e.was === undefined ? '' : e.say(e.was)), h('td', null, e.say(e.value))))),
         unsure.length > 0 && [h('h3', null, 'What is unsure'), h('ul', null, unsure.map((s) => h('li', null, s)))]);

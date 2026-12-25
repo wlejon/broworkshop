@@ -6,7 +6,10 @@ open it. `bro apps/film -- mine.film` opens a film; the last one is there again 
 saved or not.
 
 Drop videos, pictures, sound, `.html` pages and `.srt` or `.vtt` captions on it. The first video
-sets the size and the frame rate.
+sets the size and the frame rate, unless they were chosen before. Without a film the last ones are listed, as they are in the
+film's menu.
+
+Export writes `.mp4`, `.webm` or `.mov` at the film's size, or a `.gif` of 480 pixels and about 12 frames a second.
 
 Over the picture are the film's name, whose menu has the files, undo and redo, Check and Export. Over the tracks are
 the tools: Add, Split, Delete, Title, Transition, and "⋯" for every command. Beside the picture is what is chosen:

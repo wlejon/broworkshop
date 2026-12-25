@@ -104,6 +104,16 @@ export class Call {
         if (t === null || !/^(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|-?[\d.]+(?:e-?\d+)?|true|false)$/i.test(t)) return undefined;
         return /^['"]/.test(t) ? new Function(`return ${t}`)() : JSON.parse(t);
     }
+    /** The columns an option names, one or a list of them: [] when it is none, undefined when it is something else. */
+    names(key) {
+        const t = this.get([key, 'value']);
+        if (t === null) return [];
+        const one = this.plain([key, 'value']);
+        if (typeof one === 'string') return [one];
+        if (t[0] !== '[' || past(t, 0) !== t.length) return undefined;
+        const list = parts(t, 1, t.length - 1).map(([a, b]) => t.slice(a, b));
+        return list.every((s) => /^(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")$/.test(s)) ? list.map((s) => new Function(`return ${s}`)()) : undefined;
+    }
     /** The marks as `{ name, opts }`, their options as text; what is no plain call of a mark has no name. */
     get marks() {
         const t = this.get('marks');
@@ -120,4 +130,4 @@ export class Call {
 }
 
 /** A value as it is written in code, in the quotes the gallery has. */
-export const written = (v) => (typeof v === 'string' ? `'${JSON.stringify(v).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'` : String(v));
+export const written = (v) => (Array.isArray(v) ? `[${v.map(written).join(', ')}]` : typeof v === 'string' ? `'${JSON.stringify(v).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'` : String(v));

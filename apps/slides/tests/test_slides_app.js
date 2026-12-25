@@ -171,6 +171,39 @@ try {
         check(!stage.editing && !app.picked.length);
     });
 
+    test('a second click in a text that is written in stays in it, also beside its words', () => {
+        app.newDeck();
+        frames(3);
+        const [x, y] = at(640, 260);
+        mouseMove(x, y);
+        for (let i = 0; i < 2; i++) { mouseDown(x, y); mouseUp(x, y); }
+        frames(2);
+        textInput('Bakery');
+        flush();
+        const left = at(90, 260);
+        mouseDown(...left);
+        mouseUp(...left);
+        flush();
+        textInput('Our ');
+        flush();
+        eq(textOf(app.slide.items[0]), 'Our Bakery');
+        stage.endEdit();
+    });
+
+    test('what is put on a slide goes beside its words, and over them it is said', () => {
+        fresh('Title and text');
+        const text = app.slide.items.find((i) => i.role !== 'title').id;
+        app.set({ doc: words('One\nTwo\nThree') }, null, false, [text]);
+        const id = app.insert('figure', { data: 'a,b\n1,2\n2,5\n3,4', spec: { x: 'a', y: 'b', mark: 'line' } }, 640, 400);
+        check(app.item.x > 300 && app.item.w >= 560, 'at the right of the short lines, large: ' + JSON.stringify([app.item.x, app.item.y, app.item.w, app.item.h]));
+        known();
+        const over = () => app.faults.get(app.slide).filter((f) => f.id === id && f.fault === 'over').length;
+        eq(over(), 0);
+        app.set({ x: 60, y: 60 }, null, false, [id]);
+        known();
+        eq(over(), 1);
+    });
+
     test('several at once: in line, copied, behind', () => {
         fresh();
         const a = box(100, 100), b = box(300, 300), c = box(700, 350, 100, 100);

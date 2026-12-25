@@ -5,6 +5,7 @@
 
 import { asButton, h, ids, trackDrag } from '/lib/kit/dom.js';
 import { prefStore } from '/lib/kit/prefs.js';
+import { recentFiles } from '/lib/kit/start.js';
 import {
     Mixer, Player, Pool, Stage, addCaptions, addMedia, addTrack, endOf, filmLength, findClip, fromText, mapPaths, newFilm, parseCaptions, place, probeMedia, rateOf, renderFilm, soundKey, timecode, toFrames, toText,
 } from '/lib/film/index.js';
@@ -15,7 +16,7 @@ import { Timeline } from './timeline.js';
 import { Viewer } from './viewer.js';
 
 const path = require('path'), fs = require('fs');
-const el = ids('file', 'title', 'undo', 'redo', 'viewer', 'picture', 'handles', 'inspector', 'welcome', 'open-media', 'open-film', 'transport', 'tr-start', 'tr-play', 'tr-time', 'tr-length', 'tr-level', 'tr-note', 'tr-show', 'tr-check', 'tr-render', 'tr-join', 'tr-more', 'tr-snap', 'tr-bar', 'grip', 'timeline', 'lanes');
+const el = ids('file', 'title', 'undo', 'redo', 'viewer', 'picture', 'handles', 'inspector', 'welcome', 'open-media', 'open-film', 'last', 'transport', 'tr-start', 'tr-play', 'tr-time', 'tr-length', 'tr-level', 'tr-note', 'tr-show', 'tr-check', 'tr-render', 'tr-join', 'tr-more', 'tr-snap', 'tr-bar', 'grip', 'timeline', 'lanes');
 const FILES = 'Media|webm;mp4;mov;mkv;png;jpg;jpeg;webp;avif;wav;flac;mp3;ogg;opus;m4a;html;srt;vtt';
 
 // What a file says is 29.97 a second is 30000/1001 of them.
@@ -27,6 +28,7 @@ function rateFor(fps) {
 class App {
     constructor() {
         this.prefs = prefStore('film.v1', { snap: true, inspector: true, height: 300, draft: null, unsaved: false, file: '' });
+        this.recent = recentFiles('film', 5);
         this.film = newFilm();
         this.file = '';
         this.past = [];
@@ -79,7 +81,7 @@ class App {
         el.trMore.onclick = () => this.run('palette');
         el.undo.onclick = () => this.undo();
         el.redo.onclick = () => this.redo();
-        el.file.onclick = () => this.menuUnder(el.file, ['new', 'open', null, 'save', 'saveAs', 'render', null, 'import', 'sheet', 'captions', null, 'palette']);
+        el.file.onclick = () => this.menuUnder(el.file, ['new', 'open', ...this.others().map((f) => [path.basename(f), () => (this.mayGo() ? this.told(this.openFile(f)) : null), '']), null, 'save', 'saveAs', 'render', null, 'import', 'sheet', 'captions', null, 'palette']);
         el.trJoin.onclick = () => { const r = el.trJoin.getBoundingClientRect(); menu(r.left, r.top, joinWith(this), true); };
         for (const b of el.transport.querySelectorAll('[data-do]')) b.onclick = () => this.run(b.dataset.do);
         el.grip.addEventListener('mousedown', (e) => {
@@ -170,7 +172,9 @@ class App {
         this.film = film;
         for (const id of [...this.selection]) if (!findClip(film, id)) this.selection.delete(id);
         this.player.setFilm(film);
-        el.welcome.hidden = !!Object.keys(film.media).length || filmLength(film) > 0;
+        const begun = !!Object.keys(film.media).length || filmLength(film) > 0;
+        if (!begun) el.last.replaceChildren(...this.others().map((f) => h('button', { title: f, onclick: () => this.told(this.openFile(f)) }, path.basename(f))));
+        el.welcome.hidden = begun;
         el.trLength.textContent = timecode(film, filmLength(film));
         const same = this.checked === film;
         const wrong = same ? this.findings.filter((f) => f.severity !== 'note').length : 0;
@@ -277,6 +281,11 @@ class App {
         this.selection.clear();
         this.file = file || '';
         this.saved = film;
+        this.mix = null;
+        this.mixKey = undefined;
+        this.note('');
+        const found = document.getElementById('findings');
+        if (found) found.remove();
         this.pool.retry();
         this.stage.forgetCubes();
         this.pool.trim(film);
@@ -284,6 +293,9 @@ class App {
         this.player.seek(0);
         this.timeline.fit();
     }
+
+    /** The films opened or saved last, but for the one on the table. */
+    others() { return this.recent.files.filter((f) => f !== this.file); }
 
     newFilm() { return this.load(this.empty(), ''); }
 
@@ -297,6 +309,7 @@ class App {
     async openFile(file) {
         const dir = path.dirname(file);
         await this.load(mapPaths(fromText(fs.readFileSync(file, 'utf8')), (p) => (path.isAbsolute(p) ? p : path.join(dir, p))), file);
+        this.recent.add(file);
         this.note('');
     }
 
@@ -314,6 +327,7 @@ class App {
         fs.writeFileSync(file, toText(mapPaths(this.film, beside)));
         this.file = file;
         this.saved = this.film;
+        this.recent.add(file);
         this.take(this.film);
         this.note('Saved');
         return true;
@@ -334,8 +348,9 @@ class App {
             let media = null;
             try { media = probeMedia(file); } catch (e) { console.error(e); }
             if (!media) { lost.push(path.basename(file)); continue; }
-            // The first video says what the film is like.
-            if (first && media.kind === 'video' && !filmLength(film)) film = { ...film, width: media.width & ~1, height: media.height & ~1, fps: media.fps ? rateFor(media.fps) : film.fps };
+            // The first video says what the film is like, but for what was chosen before.
+            const plain = newFilm(), size = film.width === plain.width && film.height === plain.height ? { width: media.width & ~1, height: media.height & ~1 } : {};
+            if (first && media.kind === 'video' && !filmLength(film)) film = { ...film, ...size, fps: media.fps && film.fps === plain.fps ? rateFor(media.fps) : film.fps };
             let m, id;
             [film, m] = addMedia(film, media);
             const kind = media.kind === 'sound' ? 'sound' : 'picture', under = spot && film.tracks.find((t) => t.id === spot.track && t.kind === kind && !t.locked);
@@ -358,7 +373,9 @@ class App {
         if (!file) return null;
         const { film } = this, began = Date.now();
         this.player.pause();
-        const r = await this.work('Exporting', async (o) => renderFilm(film, file, { pool: this.pool, mix: await this.sound(), ...o }));
+        // A .gif is for a page or a message: whole, it would be a hundred times the video.
+        const small = /\.gif$/i.test(file) ? { scale: Math.min(1, 480 / Math.max(film.width, film.height)), every: Math.max(1, Math.round(rateOf(film) / 12)) } : {};
+        const r = await this.work('Exporting', async (o) => renderFilm(film, file, { pool: this.pool, mix: await this.sound(), ...small, ...o }));
         this.player.draw();
         if (r) {
             this.note(`${path.basename(file)} is done, in ${toFrames({ fps: 1 }, (Date.now() - began) / 1000)} s`);
@@ -434,12 +451,12 @@ class App {
                 this.timeline.draw();
             };
         }
-        this.worker.postMessage({ path: media.path, kind, duration: media.duration || 1 });
+        this.worker.postMessage({ path: media.path, kind, still: media.kind === 'image', duration: media.duration || 1 });
         return null;
     }
 
     menu(x, y, list) {
-        menu(x, y, list.map((id) => { if (!id) return null; const a = actions.find((q) => q.id === id); return [a.title, () => this.run(id), keyText(a.key)]; }));
+        menu(x, y, list.map((id) => { if (!id || Array.isArray(id)) return id; const a = actions.find((q) => q.id === id); return [a.title, () => this.run(id), keyText(a.key)]; }));
     }
 
     menuUnder(button, list) { const r = button.getBoundingClientRect(); this.menu(r.left, r.bottom + 4, list); }

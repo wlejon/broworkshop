@@ -1,97 +1,260 @@
-// main.js: a place that is asked in words. lib/place answers, bro.geo.view draws the
-// answer, lib/terrain3d shows it in 3D; without a file there is a town made in code.
+// main.js: a place and what can be known of it. lib/place answers, bro.geo.view draws the
+// answer, lib/terrain3d shows it in 3D. The panel's buttons (panel.js), the box for words
+// (ask.js) and `globalThis.place` all put their questions through the desk (desk.js).
 
 import { clear, h, ids } from '/lib/kit/dom.js';
+import { ask as dialog, menu } from '/lib/kit/float.js';
+import { recentFiles, startScreen } from '/lib/kit/start.js';
+import { wordsBox } from '/lib/kit/words.js';
 import { capital } from '/lib/place/words.js';
 import { CHANGES, EXAMPLES } from './ask.js';
 import { Board } from './board.js';
 import { changeOf, titleOf } from './changes.js';
 import { Desk, plain } from './desk.js';
-import { changeLayers, keyOf } from './looks.js';
-import { addressFor, boxAbout, endsOf, example, fetched, FILTER, placeFrom, readFiles } from './open.js';
+import { askWhere } from './get.js';
+import { changeLayers } from './looks.js';
+import { boxAbout, endsOf, example, fetched, FILTER, readFiles } from './open.js';
+import { Panel } from './panel.js';
+import { isPlace, readPlaceFile, writePlace } from './placefile.js';
 import { saveMap, saveReport } from './report.js';
 import { Space } from './space.js';
+import { FIRST, questionOf, settingsOf } from './views.js';
 
-const path = require('path');
+const fs = require('fs'), path = require('path');
 const settled = () => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r())); });
 const clockOf = (t) => `${Math.floor(t)}:${String(Math.round(t % 1 * 60)).padStart(2, '0')}`;
-const GRADES = { good: 'good to walk', shared: 'walked on the road', poor: 'poor to walk', no: 'closed to those on foot' }, WHEELED = { easy: 'easy in a wheelchair', hard: 'hard in a wheelchair', no: 'closed to wheelchairs' };
+const fileOf = (name) => name.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'place';
+const GRADES = { good: ['Good', 'good'], shared: ['On the road', 'so'], poor: ['Poor', 'so'], no: ['Closed', 'bad'] }, WHEELED = { easy: ['Easy', 'good'], hard: ['Hard', 'so'], no: ['Closed', 'bad'] };
 
 class App {
     constructor() {
-        this.el = ids('side', 'name', 'open', 'fetch', 'fetch-form', 'fetch-at', 'fetch-wide', 'fetch-note', 'ask-form', 'ask', 'part', 'changes', 'answer', 'stage', 'map', 'was-box', 'was', 'split', 'over', 'marks', 'land', 'tools', 'compare', 'terrain', 'hint', 'space', 'card', 'when', 'scale', 'credit', 'note');
+        this.el = ids('start', 'side', 'name', 'open', 'save', 'export', 'part', 'ask', 'views', 'answer', 'changes', 'stage', 'map', 'was-box', 'was', 'split', 'over', 'marks', 'land', 'tools', 'undo', 'redo', 'compare', 'terrain', 'hint', 'space', 'card', 'when', 'scale', 'key', 'credit', 'note');
         this.desk = new Desk();
+        this.recent = recentFiles('place');
+        this.file = null;
+        // Where changes that no file has are kept until the next time.
+        this.draft = path.join(bro.app.configDir || require('os').tmpdir(), 'unsaved.place');
+        this.view = null;             // which of VIEWS is open, and what each is set to
+        this.kept = {};
         this.comparing = false;
+        this.drawing = null;
+        this.more = [];
         this.board = new Board(this);
         this.space = new Space(this);
+        this.panel = new Panel(this);
+        this.words = wordsBox(this.el.ask, { suggest: [], run: async (text) => { if (!await this.ask(text)) throw new Error('not done'); } });
         this.wire();
     }
 
     async start() {
         const given = (bro.app.argv || []).filter((a) => a && !a.startsWith('-')).map((a) => path.resolve(bro.app.cwd || '.', a));
         if (given.length) await this.openFiles(given);
-        if (!this.desk.parts) this.take(example());
+        if (!this.desk.parts) this.renderStart();
     }
 
     // ---- places ------------------------------------------------------------------------------------
 
-    /** Opens what a Place is made of. */
-    take(parts) {
+    /** Before anything is open. */
+    renderStart() {
+        const { el } = this, draft = fs.existsSync(this.draft);
+        startScreen(el.start, {
+            begin: [...(draft ? [['Go on where you left off', () => this.goOn()]] : []), ['Get a town…', () => this.pickPlace()], ['Open a file…', () => this.pick()]],
+            recent: this.recent.files, open: (f) => this.openFiles([f]), examples: [['Middleham, a town made up', () => this.openExample()]],
+        });
+        el.start.prepend(h('h1', null, 'Place'), h('p', null, 'Shade, noise, ways on foot and in a wheelchair, and what a change would do'));
+    }
+
+    /** Opens what a Place is made of; `state` is what a file has besides. */
+    take(parts, { file = null, state = null } = {}) {
         this.space.close();
-        const here = this.desk.open(parts);
-        this.comparing = false;
+        const { el, desk } = this, here = desk.open(parts);
+        Object.assign(this, { comparing: false, file, view: null, kept: {} });
+        this.board.lit = null;
         // A track's ends are where one starts and where one goes.
-        if (parts.track) [this.desk.marks.a, this.desk.marks.b] = endsOf(parts.track).map((p) => (here.surface.within(...here.surface.xy(p)) ? p : null));
+        if (parts.track) [desk.marks.a, desk.marks.b] = endsOf(parts.track).map((p) => (here.surface.within(...here.surface.xy(p)) ? p : null));
+        if (state) desk.restore(state);
+        el.start.hidden = true;
+        el.side.hidden = el.stage.hidden = false;
+        this.board.resized();
         this.board.use('look');
         this.board.fit(here.box);
+        if (state && state.at) this.board.view.setView(state.at);
+        const { key, settings, said } = state && state.view || {};
+        try {
+            if (said) desk.question(said);
+            else if (key) this.put(key, settings);
+        } catch { /* it is shown without its question */ }
+        // Those that this place can answer: what they name is there.
+        const known = (s) => { try { return desk.hear(s).act !== 'go'; } catch { return false; } };
+        this.words.suggest = [...EXAMPLES.filter(known).map((s) => ['', s]), ...CHANGES.filter(known).map((s) => ['Change', s])];
         this.refresh();
         return here;
     }
-    openFiles(files) {
+    /** Opens the town made in code. */
+    openExample() { return this.busy('Building it…', async () => { if (await this.mayGo()) this.take(example()); }); }
+    async openFiles(files) {
+        const { desk } = this, over = desk.parts ? { box: desk.before.box, parts: desk.parts } : null;
         return this.busy('Reading…', async () => {
-            const parts = await readFiles(files, this.desk.parts ? { box: this.desk.before.box, parts: this.desk.parts } : null);
-            this.take(parts);
-            this.note(parts.over ? 'It is laid over the place that was open.' : '');
-            return this.desk.here;
+            const file = files.find(isPlace), parts = file ? null : await readFiles(files, over);
+            // What is laid over the open place takes nothing away.
+            if (parts && parts.over) return this.layOver(parts);
+            if (!await this.mayGo()) return true;
+            if (file) this.openPlace(file);
+            else {
+                this.take(parts);
+                files.forEach((f) => this.recent.add(f));
+            }
+            return desk.here;
         }, 'It could not be opened');
     }
-    get(at, metres) {
-        return this.busy('Asking OpenStreetMap; that may take a minute…', async () => {
-            const parts = await fetched(at, metres);
-            this.el.fetchForm.hidden = true;
-            return this.take(parts);
-        }, 'It could not be fetched');
+    layOver(parts) {
+        const { desk, file } = this, { changes, day, hour } = desk;
+        this.take(parts, { file, state: { ...this.state, changes, day, hour, marks: parts.track === desk.parts.track ? desk.marks : undefined } });
+        desk.kept = null;
+        this.renderName();
+        this.keepDraft();
+        this.note('Laid over the place that was open');
+        return desk.here;
+    }
+    openPlace(file) {
+        const { parts, ...state } = readPlaceFile(file);
+        this.take(parts, { file, state });
+        this.recent.add(file);
+    }
+    /** What was not saved the last time; it still is not. */
+    goOn() {
+        return this.busy('Reading…', () => {
+            const { parts, ...state } = readPlaceFile(this.draft);
+            this.take(parts, { state });
+            this.desk.kept = null;
+            this.renderName();
+        }, 'It could not be opened');
+    }
+    async pickPlace() {
+        const where = await askWhere();
+        if (where && await this.mayGo()) await this.get(where.at, where.metres, where.name);
+    }
+    get(at, metres, name) {
+        return this.busy('Asking OpenStreetMap; that may take a minute…', async () => this.take(await fetched(at, metres, { name })), 'It could not be fetched');
     }
     /** Works on the part of a large map that is in view. */
-    workHere() { return this.busy('Putting it in order…', () => this.take({ ...this.desk.parts, bounds: boxAbout(this.board.view.center), cut: true })); }
+    async workHere() {
+        if (await this.mayGo()) this.busy('Putting it in order…', () => this.take({ ...this.desk.parts, bounds: boxAbout(this.board.view.center), cut: true }));
+    }
+    /** Whether what is open can be left: asks when it has changes that no file has. Files that are laid over it do not take it away. */
+    async mayGo() {
+        const { desk } = this;
+        if (!desk.parts || !desk.unsaved) return true;
+        if (!await dialog(`${this.title} has changes that are not saved`, [], 'Discard them')) return false;
+        this.forgetDraft();
+        return true;
+    }
+
+    // ---- the place as a file ---------------------------------------------------------------------------
+
+    get title() { return this.file ? path.basename(this.file, path.extname(this.file)) : this.desk.here.name || 'A place'; }
+    get state() {
+        const { asked } = this.desk, { center, zoom } = this.board.view;
+        return { view: this.view ? { key: this.view, settings: this.settings, said: asked ? asked.said : '' } : null, at: { center, zoom } };
+    }
+    async save(file = this.file) {
+        if (!file) [file] = [].concat(await showSaveFileDialogAsync('Place|place', `${fileOf(this.title)}.place`) || []);
+        if (!file) return null;
+        return this.busy('Writing…', () => {
+            writePlace(file, this.desk, this.state);
+            this.file = file;
+            this.desk.kept = this.desk.changes;
+            this.forgetDraft();
+            this.recent.add(file);
+            this.renderName();
+            this.note(`Saved ${path.basename(file)}`);
+            return file;
+        }, 'It could not be saved');
+    }
+    // Changes that no file has are kept aside a moment after they are made.
+    keepDraft() {
+        clearTimeout(this.drafting);
+        if (!this.desk.unsaved) return void this.forgetDraft();
+        this.drafting = setTimeout(() => {
+            try {
+                fs.mkdirSync(path.dirname(this.draft), { recursive: true });
+                writePlace(this.draft,this.desk, this.state);
+            } catch (e) { this.note(`Your changes are not kept aside: ${e.message}`, 'bad'); }
+        }, 1500);
+    }
+    forgetDraft() {
+        clearTimeout(this.drafting);
+        fs.rmSync(this.draft,{ force: true });
+    }
 
     // ---- asking and changing --------------------------------------------------------------------------
 
-    /** Does what a sentence says: answers a question, or changes the place. Throws when it is not understood. */
+    /** What the open view is set to. */
+    get settings() { return this.kept[this.view] || FIRST[this.view]; }
+    /** Puts a view's question; without all it needs there is no answer yet. */
+    put(key, settings) {
+        const { desk } = this;
+        this.view = key;
+        this.kept[key] = settings;
+        const question = questionOf(key, settings, desk);
+        if (question) desk.put(...question);
+        else desk.asked = null;
+    }
+    /** Opens a view, as it was set last or as `settings` say. */
+    look(key, settings = this.kept[key] || FIRST[key]) {
+        return this.busy('Reckoning…', () => {
+            this.put(key, settings);
+            this.board.lit = null;
+            this.refresh();
+            this.showWay();
+        });
+    }
+    // Brings the ends of a way into view.
+    showWay() {
+        const { desk: { asked, here }, board } = this, a = asked && asked.answer, way = a && (a.cool || a.way || a.feet);
+        if (way) board.include(here.layer(1, [way.xy], [{}]).bounds);
+    }
+    /** Sets a pin, and asks again when the open view goes by it. */
+    pin(which, at) {
+        this.desk.marks[which] = at;
+        return this.look(this.view);
+    }
+    turnRound() {
+        const { marks } = this.desk;
+        [marks.a, marks.b] = [marks.b, marks.a];
+        return this.look('way');
+    }
+
+    /** Does what a sentence says: answers a question, changes the place, or goes to what it names. Throws when it is not understood. */
     say(sentence) {
-        const { desk } = this, heard = desk.hear(sentence);
+        const { desk } = this;
+        if (!desk.parts) throw new RangeError('Open a place first');
+        const heard = desk.hear(sentence);
         if (heard.act === 'undo' || heard.act === 'redo') this.step(heard.act === 'undo' ? -1 : 1);
         else if (heard.act === 'before') this.compare(true);
         else if (heard.act === '3d') this.space.open();
-        else if (heard.act === 'change') this.put(heard.change);
+        else if (heard.act === 'change') this.add(heard.change);
+        else if (heard.act === 'go') this.goTo(heard.place);
         else {
             desk.question(sentence, heard);
+            this.board.lit = null;
             this.refresh();
-            const { answer, hearing } = desk.asked, way = hearing.kind === 'coolWay' ? answer.cool : hearing.kind === 'wheels' ? answer.way || answer.feet : null;
-            if (way) this.board.include(desk.here.layer(1, [way.xy], [{}]).bounds);
+            this.showWay();
         }
         return heard;
     }
     /** The same from the page, with what goes wrong said there. */
-    ask(sentence) {
-        this.el.ask.value = sentence;
-        return this.busy('Reckoning…', () => this.say(sentence));
+    ask(sentence) { return this.busy('Reckoning…', () => this.say(sentence)); }
+    goTo({ at, street }) {
+        const { here } = this.desk;
+        this.space.close();
+        this.board.spot(street ? { lines: here.ways.pieces.filter((s) => s.name === street).map((s) => s.xy.map(([x, y]) => here.surface.place(x, y))) } : { at });
     }
-    put(change) {
+    add(change) {
         this.desk.add(change);
         this.changed();
     }
-    change(change) { return this.busy('Reckoning…', () => this.put(change)); }
+    change(change) { return this.busy('Reckoning…', () => this.add(change)); }
     step(by) { if (this.desk.step(by)) this.changed(); }
     changed() {
         const { desk } = this;
@@ -99,7 +262,9 @@ class App {
             this.comparing = false;
             this.space.side = 'now';
         }
+        this.board.lit = null;
         this.refresh();
+        this.keepDraft();
         if (desk.trouble) this.note(`The question has no answer now: ${desk.trouble}.`, 'bad');
         desk.trouble = '';
     }
@@ -137,63 +302,37 @@ class App {
         note.textContent = text;
         note.hidden = !text;
         note.className = kind === 'bad' ? 'bad' : '';
-        if (text && kind !== 'stay') this.hush = setTimeout(() => { note.hidden = true; }, kind === 'bad' ? 12000 : 6000);
+        if (text && kind !== 'stay') this.hush = setTimeout(() => { note.hidden = true; }, kind === 'bad' ? 12000 : 4000);
     }
 
     refresh() {
         const { desk, el } = this, { asked, here, before } = desk;
         this.stale = false;
+        if (asked) {
+            // Words set the same views as the buttons do.
+            const [key, settings] = settingsOf(asked.hearing);
+            this.view = key;
+            this.kept[key] = settings;
+        }
         this.drawing = asked ? asked.answer.drawing(asked.hearing.draw) : null;
         this.more = changeLayers(desk.changes);
         const { track } = desk.parts, way = track ? [{ data: track, as: 'route', stroke: '#6b4fa0', width: 3, title: 'Track' }] : [];
         this.board.show({ here, drawing: this.drawing, more: [...way, ...this.more] }, this.comparing ? { here: before, drawing: asked && asked.was ? asked.was.drawing(asked.hearing.draw) : null, more: way } : null);
         el.compare.disabled = !desk.changes.length;
         el.compare.classList.toggle('on', this.comparing);
-        el.name.textContent = here.name || 'A place';
         el.credit.textContent = here.source;
         clear(el.part).hidden = !desk.parts.cut;
-        if (desk.parts.cut) el.part.append('Only a part of this map is reckoned.', h('button', { onclick: () => this.workHere() }, 'Take what is in view'));
-        this.renderChanges();
-        this.renderAnswer();
+        if (desk.parts.cut) el.part.append(h('span', null, 'Part of a larger map'), h('button', { title: 'Work on what the map shows now', onclick: () => this.workHere() }, 'Use this view'));
+        this.renderName();
+        this.panel.render();
         this.renderWhen();
         this.space.refresh();
     }
-
-    renderChanges() {
-        const { desk } = this, box = clear(this.el.changes), any = desk.changes.length || desk.past.length || desk.future.length;
-        box.hidden = !any;
-        if (!any) return;
-        for (const c of desk.changes) box.append(h('div.line', { dataset: { change: String(c.id) } }, h('span', null, titleOf(c)), h('button', { title: 'Take it out', onclick: () => this.busy('Reckoning…', () => { desk.remove(c.id); this.changed(); }) }, '×')));
-        box.append(h('div.line', null, h('span.quiet', null, desk.changes.length ? '' : 'Nothing is changed.'),
-            h('button', { id: 'undo', title: 'Ctrl+Z', disabled: !desk.past.length, onclick: () => this.busy('Reckoning…', () => this.step(-1)) }, 'Undo'), h('button', { id: 'redo', title: 'Ctrl+Y', disabled: !desk.future.length, onclick: () => this.busy('Reckoning…', () => this.step(1)) }, 'Redo')));
-    }
-
-    renderAnswer() {
-        const { desk } = this, { asked } = desk, box = clear(this.el.answer), examples = (title, list) => [h('h3', null, title), list.map((s) => h('button.example', { onclick: () => this.ask(s) }, s))];
-        box.scrollTop = 0;
-        if (!asked) {
-            // Those that this place can answer: what they name is there.
-            const known = (s) => { try { desk.hear(s); return true; } catch { return false; } };
-            box.append(...examples('Ask', EXAMPLES.filter(known)).flat(), ...examples('Change', CHANGES.filter(known)).flat());
-            return;
-        }
-        const { answer, hearing, was, numbers } = asked, { drawing } = this, unsure = [...hearing.notes, ...answer.assumed], { difference } = desk;
-        box.append(h('h2', null, capital(drawing.title)), ...answer.sentences.map((s) => h('p', null, s)));
-        if (hearing.kind === 'shade' && drawing.subtitle) box.append(h('p', { id: 'at-hour' }, drawing.subtitle));
-        if (difference) box.append(h('p.change', null, difference));
-        if (was) {
-            const mood = (e) => { const d = e.value === null || e.was === null || e.was === undefined || e.say(e.value) === e.say(e.was) ? 0 : (e.value - e.was) * e.good; return d > 0 ? 'better' : d < 0 ? 'worse' : ''; };
-            box.append(h('table', null, h('tr', null, h('th'), h('th', null, 'Before'), h('th', null, 'With it')), numbers.map((e) => h('tr', null, h('td', null, e.title), h('td', null, e.was === undefined ? '' : e.say(e.was)), h('td', { class: mood(e) }, e.say(e.value))))));
-        }
-        const key = keyOf({ under: drawing.under, layers: [...drawing.layers, ...this.more] });
-        if (key.length) {
-            const sign = (kind, color, k = {}) => h(`i.${k.dash ? 'dash' : kind}`, { style: k.dash ? `border-color:${color}` : `background:${color}${k.rim && kind === 'dot' ? `;box-shadow:0 0 0 1.5px ${k.rim}` : ''}` });
-            box.append(h('h3', null, 'On the map'), ...key.map((k) => (k.steps ? h('div', null, h('div', null, k.title), h('div.steps', null, k.steps.map(([c, words]) => h('span.key', null, sign(k.kind, c), words)))) : h('div.key', null, sign(k.kind, k.color, k), k.title))));
-        }
-        if (unsure.length) box.append(h('h3', null, 'What is unsure'), h('ul#unsure', null, unsure.map((s) => h('li', null, s))));
-        box.append(h('div.saves', null,
-            h('button', { id: 'save-map', onclick: () => this.choose('Maps|pdf;svg;png', 'map.pdf', (f) => saveMap(desk, desk.asked, f)) }, 'Save map…'), h('button', { id: 'save-report', onclick: () => this.choose('Reports|pdf;html', 'report.pdf', (f) => this.report(f)) }, 'Save report…'),
-            h('button', { id: 'more', onclick: () => { desk.asked = null; this.el.ask.value = ''; this.refresh(); } }, 'Other questions')));
+    renderName() {
+        const { el, desk } = this, unsaved = desk.unsaved ? ' •' : '';
+        el.name.textContent = `${this.title}${unsaved}`;
+        el.name.title = unsaved ? 'Has changes that are not saved' : this.file || '';
+        document.title = `${unsaved ? '• ' : ''}${this.title} – Place`;
     }
 
     /** The day and hour, where something goes by them. */
@@ -224,30 +363,44 @@ class App {
         if (!waits) requestAnimationFrame(() => { const f = this.next; this.next = null; f(); });
     }
     setWhen(when) {
-        const { desk, space } = this, kind = desk.asked && desk.asked.hearing.kind;
+        const { desk, space, el } = this, kind = desk.asked && desk.asked.hearing.kind;
         desk.setWhen(when);
         space.setWhen();
         // In 3D the sun makes the shade; the map is drawn again when one is back on it.
         if (kind === 'shade' && space.on) this.stale = true;
         else if (kind === 'shade' || kind === 'coolWay') this.refresh();
-        const time = this.el.when.querySelector('b');
+        if (kind === 'shade') this.panel.renderHour();
+        const time = el.when.querySelector('b'), hour = el.when.querySelector('input[type=range]');
         if (time) time.textContent = clockOf(desk.hour);
+        if (hour && document.activeElement !== hour) hour.value = String(desk.hour);
     }
 
     // ---- what is at a place ------------------------------------------------------------------------------------
 
+    /** A click on the map: the next pin of an unfinished way, or what is there. */
+    clicked(place, pixel) {
+        const { marks, here } = this.desk;
+        if (this.view === 'way' && !(marks.a && marks.b) && here.surface.within(...here.surface.xy(place))) return this.pin(marks.a ? 'b' : 'a', place);
+        return this.lookAt(place, pixel);
+    }
     lookAt(place, [px, py]) {
         const { desk, board, el } = this, { here } = desk, { surface } = here, [x, y] = surface.xy(place), card = clear(el.card);
         if (!surface.within(x, y)) { card.hidden = true; return; }
         const b = here.buildings[surface.building[surface.at(x, y)]], one = 40075016.7 * Math.cos(place[1] * Math.PI / 180) / (256 * 2 ** board.view.zoom), thing = here.things.filter((t) => t.name && !t.area).map((t) => [Math.hypot(t.x - x, t.y - y), t]).filter(([d]) => d < 12 * one).sort((p, q) => p[0] - q[0])[0];
         const near = here.ways.near(x, y, { within: Math.max(6, 12 * one) }), s = !b && near ? near.piece : null, act = (words, f) => h('button', { onclick: () => { card.hidden = true; f(); } }, words), facts = [];
-        if (b) facts.push(`${Math.round(b.high)} m high${b.homes ? `, ${b.homes === 1 ? 'one home' : `${b.homes} homes`}` : ''}`);
-        if (s) facts.push(`${capital(GRADES[s.walk.grade])}: ${s.walk.why}.`, `${capital(WHEELED[s.wheels.grade])}: ${s.wheels.why}.`, ...(s.cars && s.traffic ? [`About ${s.traffic.toLocaleString('en-US')} vehicles a day, at ${Math.round(s.speed)} km/h${s.counted ? '' : ' (by its class)'}.`] : []));
-        const title = thing ? thing[1].name : b ? b.name || 'A building' : s ? s.name || (s.steps ? 'Steps' : s.cars ? 'A road' : 'A path') : here.spot(x, y), { a, b: end } = desk.marks;
-        card.append(h('b', null, capital(title)), ...facts.map((f) => h('p', null, f)), h('div.acts', null,
-            act('From here', () => { this.mark('a', place); if (end) this.ask('The coolest way from here to there'); }), act('To here', () => { this.mark('b', place); if (a) this.ask('The coolest way from here to there'); }),
-            act('What is near', () => { this.mark('a', place); this.ask('What is within 15 minutes of here?'); }), act('What is seen', () => { this.mark('a', place); this.ask('What is seen from here?'); }),
-            b && act('Who sees it', () => this.ask(`Who sees ${b.name || `${place[1].toFixed(6)}, ${place[0].toFixed(6)}`}?`))));
+        const fact = (what, value, [badge, tone] = [], why = '') => facts.push(h('div.fact', { title: why }, h('span', null, what), value && h('b', null, value), badge && h(`em.badge.${tone}`, null, badge)));
+        if (b) fact('Height', `${Math.round(b.high)} m`);
+        if (b && b.homes) fact('Homes', String(b.homes));
+        if (s) {
+            fact('Walking', '', GRADES[s.walk.grade], capital(s.walk.why));
+            fact('Wheelchair', '', WHEELED[s.wheels.grade], capital(s.wheels.why));
+            if (s.cars && s.traffic) fact('Traffic', `${s.counted ? '' : 'about '}${s.traffic.toLocaleString('en-US')} a day, ${Math.round(s.speed)} km/h`, [], s.counted ? '' : 'A usual number for a street of its class');
+        }
+        const title = thing ? thing[1].name : b ? b.name || 'A building' : s ? s.name || (s.steps ? 'Steps' : s.cars ? 'A road' : 'A path') : here.spot(x, y), from = (key, settings) => { this.desk.marks.a = place; this.look(key, settings); };
+        card.append(h('b.title', null, capital(title)), ...facts, h('div.acts', null,
+            act('Way from here', () => from('way')), act('Way to here', () => { this.desk.marks.b = place; this.look('way'); }),
+            act('In reach', () => from('reach', { ...(this.kept.reach || FIRST.reach), homes: false })), act('View from here', () => from('sight', { mode: 'from', to: null })),
+            b && act('Who sees it', () => this.look('sight', { mode: 'to', to: b.at }))));
         card.hidden = false;
         card.style.left = `${Math.max(8, Math.min(px + 14, el.stage.clientWidth - 282))}px`;
         card.style.top = `${Math.max(56, Math.min(py + 14, el.stage.clientHeight - card.offsetHeight - 10))}px`;
@@ -265,7 +418,7 @@ class App {
     }
     /** A report of what was asked last, or of several questions. */
     report(file, questions) {
-        const { desk } = this, kept = { asked: desk.asked, day: desk.day, hour: desk.hour, moved: desk.moved }, list = [];
+        const { desk } = this, kept = { asked: desk.asked, day: desk.day, hour: desk.hour, moved: desk.moved, marks: { ...desk.marks } }, list = [];
         try {
             if (!questions) { if (desk.asked) list.push({ asked: desk.asked, difference: desk.difference }); }
             for (const q of questions || []) {
@@ -283,42 +436,35 @@ class App {
         const files = await showOpenFileDialogAsync(FILTER, true);
         if (files && files.length) await this.openFiles([].concat(files));
     }
-
-    // Says where a request would go before there is one.
-    renderFetch() {
-        const { el } = this;
-        let words = 'Nothing is asked before you press Get it.';
-        try {
-            const at = placeFrom(el.fetchAt.value), metres = Number(el.fetchWide.value);
-            words = `Get it asks ${new URL(addressFor(at, metres)).host} for the map of these ${metres / 1000} km, and tells it only that place.`;
-        } catch { /* it is not written yet */ }
-        el.fetchNote.textContent = words;
+    menuOpen() {
+        const files = this.recent.files.filter((f) => f !== this.file);
+        menu(this.el.open, [
+            { title: 'Open a file…', key: 'Ctrl+O', run: () => this.pick() }, { title: 'Get a town from OpenStreetMap…', run: () => this.pickPlace() }, { title: 'Middleham, the example', run: () => this.openExample() },
+            ...(files.length ? [null, ...files.map((f) => ({ title: path.basename(f), run: () => this.openFiles([f]) }))] : []),
+        ]);
+    }
+    menuExport() {
+        const { desk, space } = this, name = fileOf(this.title);
+        menu(this.el.export, [
+            { title: 'Map…', key: 'PDF, SVG, PNG', run: () => this.choose('Maps|pdf;svg;png', `${name}.pdf`, (f) => saveMap(desk, desk.asked, f)) },
+            ...(desk.asked ? [{ title: 'Report…', key: 'PDF, HTML', run: () => this.choose('Reports|pdf;html', `${name} report.pdf`, (f) => this.report(f)) }] : []),
+            ...(space.on ? [{ title: '3D picture…', key: 'PDF, PNG, JPG', run: () => this.choose('Pictures|pdf;png;jpg', `${name} 3D.pdf`, (f) => space.picture(f)) }] : []),
+            null, { title: 'Save a copy as…', run: () => this.save(null) },
+        ]);
     }
 
     wire() {
         const { el } = this;
-        el.open.addEventListener('click', () => this.pick());
-        el.fetch.addEventListener('click', () => {
-            el.fetchForm.hidden = !el.fetchForm.hidden;
-            this.renderFetch();
-            if (!el.fetchForm.hidden) el.fetchAt.focus();
-        });
-        for (const e of [el.fetchAt, el.fetchWide]) e.addEventListener('input', () => this.renderFetch());
-        el.fetchForm.addEventListener('submit', (e) => {
-            e.preventDefault();
-            let at = null;
-            try { at = placeFrom(el.fetchAt.value); } catch (x) { this.note(`${x.message}.`, 'bad'); }
-            if (at) this.get(at, Number(el.fetchWide.value));
-        });
-        el.askForm.addEventListener('submit', (e) => {
-            e.preventDefault();
-            if (el.ask.value.trim()) this.ask(el.ask.value.trim());
-        });
+        el.open.addEventListener('click', () => this.menuOpen());
+        el.save.addEventListener('click', () => this.save());
+        el.export.addEventListener('click', () => this.menuExport());
+        el.undo.addEventListener('click', () => this.busy('Reckoning…', () => this.step(-1)));
+        el.redo.addEventListener('click', () => this.busy('Reckoning…', () => this.step(1)));
         el.compare.addEventListener('click', () => this.compare());
         el.terrain.addEventListener('click', () => (this.space.on ? this.space.close() : this.busy('Building it…', () => this.space.open())));
         document.addEventListener('keydown', (e) => this.key(e));
-        el.stage.addEventListener('dragover', (e) => { if ([...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) e.preventDefault(); });
-        el.stage.addEventListener('drop', (e) => {
+        document.addEventListener('dragover', (e) => { if ([...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) e.preventDefault(); });
+        document.addEventListener('drop', (e) => {
             const files = e.dataTransfer ? [...e.dataTransfer.files].map((f) => f.path).filter(Boolean) : [];
             if (!files.length) return;
             e.preventDefault();
@@ -328,8 +474,11 @@ class App {
     }
     key(e) {
         const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || ''), key = e.key.toLowerCase(), does = (f) => { e.preventDefault(); f(); };
+        if (document.getElementById('dialog')) return;
+        if ((e.ctrlKey || e.metaKey) && key === 'o') return does(() => this.pick());
+        if (!this.desk.parts) return;
         if (e.ctrlKey || e.metaKey) {
-            if (key === 'o') does(() => this.pick());
+            if (key === 's') does(() => this.save(e.shiftKey ? null : this.file));
             else if (typing) return;
             else if (key === 'z') does(() => this.busy('Reckoning…', () => this.step(e.shiftKey ? 1 : -1)));
             else if (key === 'y') does(() => this.busy('Reckoning…', () => this.step(1)));
@@ -365,14 +514,21 @@ globalThis.place = {
     /** Files, or nothing for the town made in code. */
     async open(files) {
         await started;
-        if (files && files.length) app.take(await readFiles([].concat(files), app.desk.parts ? { box: app.desk.before.box, parts: app.desk.parts } : null));
-        else app.take(example());
+        const list = [].concat(files || []), over = app.desk.parts ? { box: app.desk.before.box, parts: app.desk.parts } : null;
+        if (list.some(isPlace)) app.openPlace(list.find(isPlace));
+        else {
+            const parts = list.length ? await readFiles(list, over) : example();
+            if (parts.over) app.layOver(parts);
+            else app.take(parts);
+        }
         return globalThis.place.state();
     },
+    /** Keeps the place and its changes as a .place file. */
+    async save(file) { await started; writePlace(file, app.desk, app.state); return file; },
     /** A question or a change in words. */
     async say(sentence) { await started; app.say(sentence); return told() || globalThis.place.state(); },
     /** A change as data: { kind: 'path' | 'trees', line }, { kind: 'close', at, name, to }, { kind: 'building', at, high, wide, deep, turn, name }, { kind: 'thing', what, at }. */
-    async change(change) { await started; app.put(changeOf(change, app.desk.now.streets)); return told() || globalThis.place.state(); },
+    async change(change) { await started; app.add(changeOf(change, app.desk.now.streets)); return told() || globalThis.place.state(); },
     async undo() { await started; app.step(-1); return globalThis.place.state(); },
     async redo() { await started; app.step(1); return globalThis.place.state(); },
     /** The places that "here" and "there" mean, [lon, lat]. */

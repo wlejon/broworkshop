@@ -28,7 +28,8 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `gauges.js` | live values: `levelMeter` (`.k-meter` bar), `historyPlot` (scrolling line plot), `fitCanvas` (HiDPI canvas sizing every canvas widget uses) |
 | `evidence.js` | an engine's answer beside what the page checked itself (solver-lab, superopt-lab): `verdict` (`.k-verdict`), `checks` (`.k-checks` ✓/✗/• list, `set` returns the pass tally), `legend`, `presetPicker` (chips), `kitColors()` (the tokens for canvas drawing), `alpha(hex, a)` |
 | `params.js` | controls bound to values / objects (`bindControl`, `params`, `logMap`) |
-| `float.js`, `float.css` | what comes up over a page: `menu(anchor, entries)`, `ask(title, fields)` dialogs, `form(title, action, rows, make)` for a dialog of an app's own controls, `swatches`, `placeNear(el, rect)`, `pointAt(x, y)` |
+| `float.js`, `float.css` | what comes up over a page: `menu(anchor, entries)` (an entry with `more` opens to others), `ask(title, fields)` dialogs, `form(title, action, rows, make)` for a dialog of an app's own controls, `swatches`, `placeNear(el, rect)`, `pointAt(x, y)` |
+| `names.js`, `float.css` | a field to choose in by name with what is found under it: `nameField({ title, find, take, none })`, `offerNames(input, …)` for an input that is there already |
 | `words.js` | `wordsBox(input, { suggest, run })`: a box that takes a sentence and shows what can be said while it has the focus; styles in `float.css` |
 | `prefs.js` | `prefStore(key, defaults)`: one localStorage JSON record with `set` / `snapshot` / `restore` |
 | `weights.js` | model weight resolution (`BRO_WEIGHTS`, sibling repos, model cache) alongside `bro.models`; no DOM, works in workers |

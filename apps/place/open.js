@@ -1,14 +1,15 @@
 // open.js: what a place is made of, from files: OpenStreetMap, GeoJSON and its like, GPX, and
-// GeoTIFFs of heights; or from the town made in code. Only `fetched` goes to the network.
+// GeoTIFFs of heights; or from the town made in code. Only `fetched` and `found` go to the network.
 
 import { readParts } from '/lib/place/index.js';
 import { town } from '/lib/place/examples/town.js';
+import { EXACT } from './changes.js';
 
 const path = require('path');
 
 const OSM = /\.osm(\.(pbf|gz))?$|\.pbf$/i, RASTER = /\.(tiff?|gtiff)$/i, GPX = /\.gpx$/i;
 const WIDE = 2600;          // metres across the part of a large map that is worked on
-export const FILTER = 'Places|osm;pbf;gz;geojson;json;gpx;shp;zip;kml;kmz;fgb;topojson;tif;tiff|All files|*';
+export const FILTER = 'Places|place;osm;pbf;gz;geojson;json;gpx;shp;zip;kml;kmz;fgb;topojson;tif;tiff|All files|*';
 
 export const example = () => ({ ...town(), made: true });
 
@@ -60,7 +61,7 @@ function sorted(layers) {
     }
     return out;
 }
-const one = (layers) => (layers.length < 2 ? layers[0] || null : bro.geo.from({ type: 'FeatureCollection', features: layers.flatMap((l) => l.toGeoJSON({ digits: 9 }).features) }));
+const one = (layers) => (layers.length < 2 ? layers[0] || null : bro.geo.from({ type: 'FeatureCollection', features: layers.flatMap((l) => l.toGeoJSON({ digits: EXACT }).features) }));
 
 async function readHeights(file) {
     const f = await bro.geo.openRaster(file);
@@ -121,20 +122,28 @@ export function addressFor(at, metres) {
     const [w, s, e, n] = boxAbout(at, metres).map((v) => v.toFixed(5)), box = `(${s},${w},${n},${e})`, want = ['highway', 'building', 'amenity', 'shop', 'leisure', 'natural', 'healthcare', 'public_transport', 'railway'];
     return `${SERVER}?data=${encodeURIComponent(`[out:xml][timeout:60];(${want.map((k) => `nwr["${k}"]${box};`).join('')}way["landuse"="forest"]${box};);(._;>;);out;`)}`;
 }
-/** Two numbers, latitude first, as maps give them. */
+/** Two numbers, latitude first, as maps give them, or the address of a map in a browser. */
 export function placeFrom(text) {
-    const m = /^\s*(-?\d+(?:\.\d+)?)\s*°?\s*([NS])?[\s,;]+(-?\d+(?:\.\d+)?)\s*°?\s*([EW])?\s*$/i.exec(text);
-    if (!m) throw new Error('Give latitude and longitude, as in 59.913, 10.739');
+    const link = /#map=[\d.]+\/(-?[\d.]+)\/(-?[\d.]+)|@(-?\d+\.\d+),(-?\d+\.\d+)|[?&]mlat=(-?[\d.]+)&mlon=(-?[\d.]+)|^geo:(-?[\d.]+),(-?[\d.]+)/.exec(text);
+    if (link) return placeFrom(link.slice(1).filter((v) => v !== undefined).join(', '));
+    const m =/^\s*(-?\d+(?:\.\d+)?)\s*°?\s*([NS])?[\s,;]+(-?\d+(?:\.\d+)?)\s*°?\s*([EW])?\s*$/i.exec(text);
+    if (!m) throw new Error('Give a latitude and longitude, as in 59.913, 10.739');
     const lat = Number(m[1]) * (/s/i.test(m[2] || '') ? -1 : 1), lon = Number(m[3]) * (/w/i.test(m[4] || '') ? -1 : 1);
     if (Math.abs(lat) > 85 || Math.abs(lon) > 180) throw new Error('Latitude goes to 85 and longitude to 180');
     return [lon, lat];
 }
+/** Asks where something is, by its name: [{ at, name, rest, all }]. */
+export async function found(text) {
+    const answer = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=${encodeURIComponent(text)}`, { headers: { 'User-Agent': 'bro-place/1.0' } });
+    if (!answer.ok) throw new Error(answer.status === 429 ? 'The server is busy; try again in a minute' : `The server says ${answer.status}`);
+    return (await answer.json()).map((f) => { const [name, ...rest] = f.display_name.split(', '); return { at: [Number(f.lon), Number(f.lat)], name: f.name || name, rest: rest.join(', '), all: f.display_name }; });
+}
 /** Asks the server for the streets, houses and things about a place. */
-export async function fetched(at, metres, { signal } = {}) {
-    const answer = await fetch(addressFor(at, metres), { signal });
-    if (!answer.ok) throw new Error(answer.status === 429 || answer.status === 504 ? 'the server is busy; try again in a minute' : `the server says ${answer.status}`);
+export async function fetched(at, metres, { signal, name = '' } = {}) {
+    const answer = await fetch(addressFor(at, metres), { signal, headers: { 'User-Agent': 'bro-place/1.0' } });
+    if (!answer.ok) throw new Error([429, 502, 503, 504].includes(answer.status) ? 'the server is busy; try again in a minute' : `the server says ${answer.status}`);
     const parts = readParts(new Uint8Array(await answer.arrayBuffer()));
     if (!parts.streets.length) throw new Error('there are no streets there');
     const bounds = boxAbout(at, metres);
-    return { ...parts, name: `${Math.abs(at[1]).toFixed(3)}° ${at[1] < 0 ? 'S' : 'N'}, ${Math.abs(at[0]).toFixed(3)}° ${at[0] < 0 ? 'W' : 'E'}`, bounds, zone: zoneFor(bounds) };
+    return { ...parts, name: name || `${Math.abs(at[1]).toFixed(3)}° ${at[1] < 0 ? 'S' : 'N'}, ${Math.abs(at[0]).toFixed(3)}° ${at[0] < 0 ? 'W' : 'E'}`, bounds, zone: zoneFor(bounds) };
 }

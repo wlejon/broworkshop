@@ -23,6 +23,7 @@ own: `dot(otherRows, { ... })`; there, plain columns go through `transform.deriv
 | Option | What |
 |--------|------|
 | `x`, `y`, `color`, `r`, `symbol` | an encoding: a column's name, `(row, i) => value`, a list or a constant. A `color` that is no column is a CSS colour. As an object it has the scale's options too: `{ value: 'mass', label: 'Mass (g)', type: 'log' }` |
+| `y: ['Bakery', 'Café']`, or `x` | several columns on one axis, as a table of a spreadsheet has them: each a series in its own colour (`transform.fold` into the columns `series` and `value`) |
 | `mark` or `marks` | a name, or a list of marks, drawn in order. Left out, one is chosen: a line over time, bars for one value a category, dots, boxes, a histogram |
 | `title`, `subtitle`, `caption`, `alt` | text round it; `alt` for screen readers in place of the description. `notes: true` adds what the marks say of themselves (what error bars are, a fit's equation) |
 | `size` | `'screen'` 760 x 470, `'page'` 672 x 400, `'column'` 322 x 230, `'slide'` 1280 x 720, or `{ width, height, text }`; `width`, `height`, `text` (px) override it |
