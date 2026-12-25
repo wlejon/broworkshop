@@ -5,7 +5,7 @@
 
 import { $, asButton, clear, h, trackDrag } from '/lib/kit/dom.js';
 import { codeEditor } from '/lib/code/index.js';
-import { H, W, boundsOf, boxOf, color, drawItem, drawSlide, dropItems, isDark, isEmpty, placed, stepsOf, textOf, words } from '/lib/deck/index.js';
+import { H, W, boundsOf, boxOf, color, drawItem, drawSlide, dropItems, isDark, isEmpty, placed, stepsOf, textOf, words, wordsOn } from '/lib/deck/index.js';
 import { proseEditor } from '/lib/prose/index.js';
 import { faultMenu } from './faults.js';
 
@@ -59,6 +59,35 @@ export class Stage {
         this.drawOver();
     }
 
+    /**
+     * Where on the slide there is room for something `w` by `high`: the box for it,
+     * made smaller (to a half at most) where that keeps it off all else; null when the slide is too full.
+     */
+    room(w, high) {
+        const { app, k } = this, from = this.el.getBoundingClientRect(), gap = 28;
+        const taken = app.slide.items.map((i) => this.placedOf(i.id)).filter((i) => !isEmpty(i)).flatMap((i) => {
+            const words = i.kind === 'text' && !i.look?.fill ? wordsOn(this.itemEl(i.id)) : null;
+            if (!words) return [boxOf(i)];
+            if (!words.length) return [];
+            const x = Math.min(...words.map((r) => r.left)), y = Math.min(...words.map((r) => r.top));
+            return [{ x: (x - from.left) / k, y: (y - from.top) / k, w: (Math.max(...words.map((r) => r.right)) - x) / k, h: (Math.max(...words.map((r) => r.bottom)) - y) / k }];
+        });
+        const edge = { l: 80, t: 60, r: W - 80, b: H - 60 }, inside = (v, a, b) => v >= a && v < b;
+        const starts = (axis, size, a, b) => [a, ...taken.map((o) => o[axis] + o[size] + gap).filter((v) => inside(v, a, b))];
+        const ends = (axis, a, b) => [b, ...taken.map((o) => o[axis] - gap).filter((v) => inside(v, a, b))];
+        let best = null;
+        for (const l of starts('x', 'w', edge.l, edge.r)) for (const r of ends('x', edge.l, edge.r)) {
+            if (r <= l) continue;
+            for (const t of starts('y', 'h', edge.t, edge.b)) for (const b of ends('y', edge.t, edge.b)) {
+                const size = Math.min(1, (r - l) / w, (b - t) / high);
+                if (size < 0.5 || taken.some((o) => o.x < r && o.x + o.w > l && o.y < b && o.y + o.h > t)) continue;
+                const off = Math.hypot((l + r - W) / 2, (t + b - H) / 2), score = size - off / 5000;
+                if (!best || score > best.score) best = { score, x: (l + r - w * size) / 2, y: (t + b - high * size) / 2, w: w * size, h: high * size };
+            }
+        }
+        return best && { x: Math.round(best.x), y: Math.round(best.y), w: Math.round(best.w), h: Math.round(best.h) };
+    }
+
     itemEl(id) { return [...this.el.children].find((c) => c.dataset.id === id) || null; }
     placedOf(id) { const { deck, slide } = this.app, i = slide.items.find((x) => x.id === id); return i ? placed(deck, slide, i) : null; }
 
@@ -96,8 +125,18 @@ export class Stage {
 
     inEditor(el) { return !!this.editing && (this.editing.el.contains(el) || !!this.editing.box?.contains(el)); }
 
+    /** In the box of the text that is written in, but beside its words: the caret goes to the nearest of them. */
+    beside(e) {
+        const { ed } = this.editing;
+        if (!ed || ed.host.contains(e.target)) return;
+        e.preventDefault();
+        const r = ed.host.getBoundingClientRect(), into = (v, a, b) => Math.min(Math.max(v, a + 1), b - 1);
+        ed.caretAt(into(e.clientX, r.left, r.right), into(e.clientY, r.top, r.bottom));
+    }
+
     down(e) {
-        if (e.button !== 0 || this.inEditor(e.target) || e.target.closest('.chip')) return;
+        if (e.button !== 0 || e.target.closest('.chip')) return;
+        if (this.inEditor(e.target)) return void this.beside(e);
         const { app } = this;
         // The editor of a text lets go of the focus by itself.
         e.preventDefault();
