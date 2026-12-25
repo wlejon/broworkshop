@@ -50,6 +50,17 @@ test('a picture is taken in, as one step with where it goes', () => {
     side.open(0); const at = desk.at; setValue(field('Picture'), '?'); ready('the picture', () => /warm-bread/.test(now().get('index.md'))); eq(desk.at, at + 1); check(now().has('images/warm-bread.svg'), 'it is in the site');
     clickOn('#undo'); ready('undo'); check(!now().has('images/warm-bread.svg'), 'both are undone'); clickOn('#redo'); ready('redo');
 });
+test('dates and pictures are added by hand, and a date is changed', () => {
+    clickOn('[data-tab="page"]'); side.part = null; side.show(); const at = desk.at;
+    pick('#addpart', 'Next dates…'); waitFor(() => $('#dialog input[type=date]'), 'the dialog'); clickOn('#dialog button.main'); check(/what it is/.test(text('#dialog')), 'it asks what');
+    typeInto('#dialog input', 'Harbour night'); setValue('#dialog input[type=date]', '2031-05-03'); clickOn('#dialog button.main');
+    ready('the date', () => now().has('dates/2031-05-03-harbour-night.md')); eq(desk.at, at + 1, 'one step'); const o = JSON.parse(now().get('site.json')); eq(o.collections.dates.layout, 'event'); check(o.menu.some(([, to]) => to === '/dates/'), 'in the menu');
+    settled(site.show('/dates/harbour-night/'), 'its page'); side.open('head'); const [from] = document.querySelectorAll('#side input[type=time]'); setValue(from, '22:30');
+    ready('later', () => /start: 2031-05-03T22:30/.test(now().get('dates/2031-05-03-harbour-night.md'))); check(/end: 2031-05-04T21:00/.test(now().get('dates/2031-05-03-harbour-night.md')), 'past midnight');
+    clickOn('#back'); pick('#addpage', 'Date…'); waitFor(() => $('#dialog input[type=date]'), 'the dialog'); typeInto('#dialog input', 'Harbour night'); setValue('#dialog input[type=date]', '2031-06-07'); clickOn('#dialog button.main'); ready('again', () => desk.page === '/dates/harbour-night-2031-06-07/');
+    clickOn('#undo'); ready('undo'); clickOn('#undo'); ready('undo'); clickOn('#undo'); ready('undo'); check(!now().has('dates/2031-05-03-harbour-night.md') && !JSON.parse(now().get('site.json')).collections?.dates, 'all of it undone');
+    settled(site.show('/'), 'the first page');
+});
 test('the look, for all pages', () => {
     clickOn('[data-tab="design"]'); clickOn($('.looks').children[1]); ready('the look', () => JSON.parse(now().get('site.json')).design.look === 'warm'); check($('.looks').children[1].classList.contains('on'), 'it is marked'); shot('warm');
     clickOn('[data-width="360"]'); ready('a phone', () => stage.shown.width === 360); shot('phone'); clickOn('#dark'); ready('dark', () => desk.dark); clickOn('#dark'); clickOn('[data-width="1280"]'); ready('as before', () => stage.shown.width === 1280 && !desk.dark);

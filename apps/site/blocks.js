@@ -55,10 +55,12 @@ export function insert(text, i, by) { const p = read(text).parts[i]; return p ? 
 /** Part `i` and the next one change places. */
 export function turn(text, i) { const { parts } = read(text), [a, b] = [parts[i], parts[i + 1]]; return text.slice(0, a.from) + text.slice(b.from, b.to) + text.slice(a.to, b.from) + text.slice(a.from, a.to) + text.slice(b.to); }
 
+/** A field of a page's head, or ''. */
+export const fieldOf = (text, k) => read(text).front.match(new RegExp(`^${k}:[ \\t]*(.*)$`, 'm'))?.[1].trim().replace(/^(["'])(.*)\1$/, '$2') ?? '';
 /** A page's title and description. */
 export function headOf(text) {
-    const { front } = read(text), get = (k) => front.match(new RegExp(`^${k}:[ \\t]*(.*)$`, 'm'))?.[1].trim().replace(/^(["'])(.*)\1$/, '$2') ?? '';
-    return { title: get('title') || text.slice(front.length).match(/^\s*#\s+(.+?)\s*$/m)?.[1] || '', description: get('description') };
+    const { front } = read(text);
+    return { title: fieldOf(text, 'title') || text.slice(front.length).match(/^\s*#\s+(.+?)\s*$/m)?.[1] || '', description: fieldOf(text, 'description') };
 }
 export function setHead(text, key, v) {
     const { front } = read(text), words = flat(v), said = /^[\w(\u00c0-\uffff]/.test(words) && !/:\s|\s#|^(?:true|false|null|\d+)$/.test(words) ? words : JSON.stringify(words), line = `${key}: ${said}`, there = new RegExp(`^${key}:.*$`, 'm');
