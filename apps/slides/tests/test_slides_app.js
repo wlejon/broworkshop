@@ -1,6 +1,6 @@
 // The app: the mouse and keys on a slide, writing, faults and their remedies,
 // presenting in two windows, files there and back, the PDF, the examples.
-import { check, eq, near, test, done, frames, waitFor, press, shot, text } from '/lib/kit/test.js';
+import { check, eq, near, test, done, frames, waitFor, press, shot, text, typeInto } from '/lib/kit/test.js';
 import { boundsOf, checkDeck, placed, stepsOf, textOf, words } from '/lib/deck/index.js';
 import { app, started } from '/app/main.js';
 import { docOf, fromOffice, toOffice } from '/app/office.js';
@@ -219,10 +219,18 @@ try {
         const { id } = app.item;
         eq([itemOf(id).role, app.item.x], ['object', 570], 'it goes in the layout\'s place');
         app.context.source(app.item);
-        const area = $('#source > textarea');
-        area.value = 'a,b\n1,2\n2,50';
-        area.dispatchEvent(new Event('input', { bubbles: true }));
-        waitFor(() => itemOf(id).data.endsWith('50'), 'it is drawn as it is written');
+        const cell = (r, c) => $(`#source .k-cells tr:nth-child(${r + 1}) td:nth-child(${c + 1}) input`);
+        typeInto(cell(2, 1), '50');
+        waitFor(() => itemOf(id).data === 'a,b\n1,2\n2,50\n3,4', 'it is drawn as it is written');
+        press('Enter');
+        eq(document.activeElement, cell(3, 0), 'Enter begins the next row');
+        cell(0, 1).focus();
+        press('Backspace');
+        eq(cell(0, 1).value, '');
+        frames(30);
+        textInput('sold');
+        waitFor(() => itemOf(id).data.startsWith('a,sold'), 'the column has another name');
+        eq(itemOf(id).spec.y, 'sold', 'and is still what goes up');
         check(stage.itemEl(id).querySelector('svg'));
         app.leave();
         check(!$('#source'));

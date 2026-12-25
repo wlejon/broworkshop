@@ -55,6 +55,7 @@ class App {
     wire() {
         const bar = { file: '#file', insert: '#insert', design: '#design', slide: '#slide-menu', newSlide: '#new-slide' };
         for (const name in bar) $(bar[name]).addEventListener('click', (e) => openMenu(this, e.currentTarget, name));
+        for (const what of ['undo', 'redo']) $(`#${what}`).addEventListener('click', () => this[what]());
         $('#present').addEventListener('click', () => this.speaker.start(this.index));
         $('#bar').addEventListener('mousedown', (e) => e.preventDefault());
         $('#notes').addEventListener('input', (e) => this.change((d) => setSlide(d, this.at, { notes: e.target.value }), `notes:${this.at}`, true));
@@ -208,6 +209,8 @@ class App {
         $('#st-slide').textContent = this.layout ? `Layout "${this.layout}": all slides of it follow` : `Slide ${this.index + 1} of ${n}`;
         const spoken = this.deck.slides.reduce((sum, s) => sum + (s.hidden ? 0 : (s.notes || '').split(/\s+/).filter(Boolean).length), 0), min = Math.round(spoken / 130);
         $('#st-time').textContent = min ? `The notes take about ${min} min` : '';
+        $('#undo').disabled = !this.past.length;
+        $('#redo').disabled = !this.future.length;
         this.context.update();
         this.checkSoon();
     }

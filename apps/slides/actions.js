@@ -3,7 +3,7 @@
 
 import { h } from '/lib/kit/dom.js';
 import { ask, menu, swatches } from '/lib/kit/float.js';
-import { LAYOUTS, MASTERS, SHAPES, TRANSITIONS, relayout, remaster } from '/lib/deck/index.js';
+import { LAYOUTS, MASTERS, SHAPES, TRANSITIONS, drawSlide, newSlide, relayout, remaster } from '/lib/deck/index.js';
 import sky from './examples/sky.js';
 import tuning from './examples/tuning.js';
 
@@ -81,11 +81,11 @@ export const MENUS = {
         ];
     },
     insert: (app) => insertEntries(app),
-    newSlide: (app) => layoutEntries(app, (name) => app.addSlide(name)),
+    newSlide: (app) => [layoutsOf(app, (name) => app.addSlide(name))],
     design(app) {
         const { master } = app.deck, layout = app.layout || app.slide.layout;
         return [
-            ...MASTERS.map(({ name }) => ({ title: name, on: master.name === name, run: () => { app.prefs.set({ master: name }); app.change((d) => remaster(d, name)); } })), null,
+            pictures(MASTERS.map(({ name }) => [name, remaster(app.deck, name), app.slide]), (name) => { app.prefs.set({ master: name }); app.change((d) => remaster(d, name)); }, master.name), null,
             { title: 'Colours and type...', run: () => colorsDialog(app) }, { title: 'Footer, numbers, talk...', run: () => deckDialog(app) }, null,
             app.layout ? { title: 'Back to the slides', key: 'Escape', run: () => app.editLayout(null) } : { title: `Change the layout "${layout}"`, run: () => app.editLayout(layout) },
             { title: `The layout "${layout}" as it was`, off: !LAYOUTS[layout] || JSON.stringify(LAYOUTS[layout]) === JSON.stringify(app.deck.layouts[layout]), run: () => app.change((d) => ({ ...d, layouts: { ...d.layouts, [layout]: structuredClone(LAYOUTS[layout]) } })) },
@@ -96,7 +96,7 @@ export const MENUS = {
         if (app.layout) return [{ title: 'Back to the slides', key: 'Escape', run: () => app.editLayout(null) }];
         const set = (patch, all = false) => app.change((d) => ({ ...d, slides: d.slides.map((s) => (all || s.id === app.at ? { ...s, ...patch } : s)) }));
         return [
-            ...layoutEntries(app, (name) => app.changeSlide((s) => relayout(deck, s, name)), slide.layout), null,
+            layoutsOf(app, (name) => app.changeSlide((s) => relayout(deck, s, name)), slide.layout), null,
             ...Object.entries(TRANSITIONS).map(([name, title]) => ({ title: name === 'none' ? 'Comes at once' : title, on: (slide.transition || 'none') === name, run: () => set({ transition: name === 'none' ? undefined : name }) })),
             { title: 'All slides come so', run: () => set({ transition: slide.transition }, true) }, null,
             swatches([null, ...['soft', 'accent', 'ink'].map((k) => [k, colors[k], `Background: ${k}`])], (c) => set({ background: c || undefined })),
@@ -106,7 +106,10 @@ export const MENUS = {
     },
 };
 
-const layoutEntries = (app, pick, now = null) => Object.keys(app.deck.layouts).map((name) => ({ title: name, on: name === now, run: () => pick(name) }));
+/** Slides to choose from as they look: `[name, deck, slide]` each. */
+const pictures = (list, pick, now = null) => h('div.looks', null, list.map(([name, deck, slide]) => h('button', { 'data-pick': '', class: name === now ? 'on' : '', onclick: () => pick(name) }, h('div.mini', null, drawSlide(deck, slide, { hints: true })), name)));
+
+const layoutsOf = (app, pick, now) => pictures(Object.keys(app.deck.layouts).map((name) => [name, app.deck, newSlide(app.deck, name)]), pick, now);
 
 export function openMenu(app, button, name) { return menu(button, MENUS[name](app)); }
 

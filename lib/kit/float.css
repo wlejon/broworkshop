@@ -20,6 +20,17 @@
 #dialog .says { margin-right: auto; color: #b3261e; max-width: 340px; }
 button.main { background: var(--accent, #0a66c2); color: #fff; }
 
+/* cells.js: a small table to type in. */
+.k-cells { max-height: 220px; overflow: auto; border: 1px solid var(--line, #d5d5da); border-radius: 5px; }
+.k-cells table { border-collapse: collapse; width: 100%; }
+.k-cells td { padding: 0; border: 1px solid var(--line, #d5d5da); border-width: 0 1px 1px 0; }
+.k-cells td input { width: 100%; min-width: 64px; box-sizing: border-box; padding: 4px 7px; border: none; border-radius: 0; background: transparent; outline: none; }
+.k-cells td input.num { text-align: right; }
+.k-cells tr:first-child input { font-weight: 600; background: rgba(127, 127, 127, 0.1); }
+.k-cells td input:focus { box-shadow: inset 0 0 0 2px var(--accent, #0a66c2); }
+.k-cells .more { padding: 4px 7px; color: var(--dim, #6e6e73); }
+.k-cells .more:empty { display: none; }
+
 /* words.js: what can be said, under the box it is said in. */
 .k-words { position: fixed; z-index: 30; max-height: 60vh; overflow: auto; background: var(--panel, #fff); border: 1px solid var(--line, #d5d5da); border-radius: 8px; box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.12)); padding: 5px; }
 .k-words .row { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; padding: 6px 10px; border-radius: 5px; cursor: pointer; }

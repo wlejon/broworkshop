@@ -1,6 +1,7 @@
 // source.js — the text a chart or a diagram is made of, beside it (figures.js).
 // The figure is drawn anew as it is written.
 
+import { cells, columnsIn } from '/lib/kit/cells.js';
 import { h } from '/lib/kit/dom.js';
 import { placeNear } from '/lib/kit/float.js';
 import { drawing, rowsOf } from './figures.js';
@@ -28,7 +29,7 @@ export function openSource(app) {
     let { file } = source, timer = 0;
 
     const wrong = h('div.wrong', { role: 'alert' }), read = {}, names = [], fields = h('div.fields');
-    const area = h('textarea', { value: chart ? source.data : source.text, spellcheck: false, 'aria-label': chart ? 'Data' : 'The diagram as text', placeholder: chart ? 'Year,Sales\n2024,12\n2025,17' : 'title: What leads where\nask -> look: first\nlook -> tell' });
+    const area = chart ? cells({ value: source.data, label: 'Data' }) : h('textarea', { value: source.text, spellcheck: false, 'aria-label': 'The diagram as text', placeholder: 'title: What leads where\nask -> look: first\nlook -> tell' });
     const row = (name, label, el, get, wide) => {
         read[name] = get;
         if (wide) el.className = 'wide';
@@ -84,13 +85,8 @@ export function openSource(app) {
     };
     // A column that came or went is to be chosen.
     const others = () => {
-        const list = ['', ...columns()];
-        for (const el of names) {
-            if ([...el.options].map((o) => o.value).join('\n') === list.join('\n')) continue;
-            const { value } = el;
-            el.replaceChildren(...list.map((c) => h('option', { value: c, text: c || '-' })));
-            el.value = list.includes(value) ? value : '';
-        }
+        const list = names.length ? columns() : [];
+        for (const el of names) columnsIn(el, list);
     };
     area.addEventListener('input', () => {
         // What is written here is no longer what the file has.
@@ -138,7 +134,7 @@ export function openSource(app) {
     document.body.append(panel);
     open = close;
     const el = view.elementAt(first.pos);
-    if (el) placeNear(panel, el.getBoundingClientRect(), { below: true });
+    if (el) placeNear(panel, el.getBoundingClientRect(), { below: true, beside: true });
     area.focus();
     take();
 }

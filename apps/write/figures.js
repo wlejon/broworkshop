@@ -30,7 +30,8 @@ export function drawing({ attrs: { source, width, height } }, wide) {
     let out = kept.get(key);
     if (out) return out;
     try { out = source.kind === 'diagram' ? ofDiagram(source, wide, width) : ofChart(source, Math.min(wide, width || wide), height); } catch (e) {
-        out = { wrong: String(e.message || e).replace(/^\w+: /, '') };
+        const says = String(e.message || e);
+        out = { wrong: /needs "x" or "y"$/.test(says) ? 'Choose what goes across and up' : says.replace(/^\w+: /, '') };
     }
     // One source is at a few sizes at most: a copy of the figure, and what it was before.
     if (kept.size > 7) kept.delete(kept.keys().next().value);
