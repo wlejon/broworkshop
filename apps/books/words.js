@@ -151,6 +151,13 @@ const FORMS = [
         const account = was ? was.account : accountOf(book, what, roots, (a) => said(a, through)), cash = cashOf(book, through, (a) => said(what || account, a));
         return (b) => { const e = b.add({ date: on ? dayOf(on, today) : today, payee, postings: [[account, out ? sum : `-${sum}`, currency ? currency.toUpperCase() : undefined], [cash]] }); return { said: `${b.money(Math.abs(e.postings[0].amount), e.postings[0].currency)} ${out ? 'from' : 'into'} ${cash}, for ${account}${was ? ' as the last time' : ''}, on ${e.date}.` }; };
     }],
+    // Without a payee: 'spent 24.50 on stamps'. What it was for is an account, or something bought before, or is asked.
+    [String.raw`(spent|paid|received|got) %S(?: ([A-Z]{3}))? (?:for|on) (?!\d|today|yesterday)(.+?)(?: (?:from|into) (.+?))?%W`, (book, today, [, verb, amount, currency, what, through, on]) => {
+        const out = /spent|paid/i.test(verb), payee = capital(what), side = out ? 'at' : 'from', of = `${verb} ${amount}${currency ? ` ${currency}` : ''} ${side} ${payee}`, rest = `${through ? ` ${out ? 'from' : 'into'} ${through}` : ''}${on ? ` on ${on}` : ''}`;
+        let account = null;
+        try { account = accountOf(book, what, [out ? 'Expenses' : 'Income'], () => ''); } catch (e) { if (!(e instanceof Unsure)) throw e; }
+        return understand(`${of}${account ? ` for ${account}` : ''}${rest}`, book, today);
+    }],
     [String.raw`party ([^,]+?)(?:,\s*(.+))?`, (book, today, [, name, more = '']) => {
         const meta = {};
         for (const s of more.split(/,\s+/).filter(Boolean)) { const m = /^(address|postcode|city|country|email|phone|tax-id|reg-id|iban):?\s+(.+)$/i.exec(s) || fail(`'${s}' is not read; of a party there are address, postcode, city, country, email, phone, tax-id, reg-id and iban.`); meta[m[1].toLowerCase()] = m[2]; }
@@ -168,5 +175,5 @@ export function understand(sentence, book, today) {
     const s = sentence.trim().replace(/\s+/g, ' ').replace(/[.!]$/, ''), i = /^(?:make |write )?(?:an )?invoice(?: for| to)?\s+(.+)$/i.exec(s);
     if (i) return invoice(`invoice ${i[1]}`, i[1], book, today);
     for (const [re, make] of FORMS) { const m = re.exec(s); if (m) return make(book, today, m); }
-    return fail(`Not understood: '${sentence}'. What can be said is like "${EXAMPLES.slice(0, 3).join('", "')}".`);
+    return fail('Not understood. Try "spent 24.50 on stamps" or "invoice Mill Bakery 12 hours at 60".');
 }

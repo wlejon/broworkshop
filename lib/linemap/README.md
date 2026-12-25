@@ -32,7 +32,7 @@ The result: `lines` (`corners` with their radii), `stations` by id (`x`, `y`, `s
 round all but the water, `crossings` of lines side by side. `touching` lists the names it could not clear and `faults` counts ways that
 lie on each other: both are to be empty and 0, so ask before showing a map nobody has looked at.
 
-Time: sixty stations on seven lines take about 9 s, a line added to them about 3 s, on one core. Lay it in a worker where somebody waits.
+Time: sixty stations on seven lines take about 10 s, a line added to them about 3 s, on one core. Lay it in a worker where somebody waits.
 
 ## How it is done
 
