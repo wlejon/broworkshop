@@ -126,6 +126,20 @@ try {
         eq(wrong(), []);
     });
 
+    test('a table is opened from its file, and drawn without writing code', () => {
+        open('# Visits'); const file = path.join(root, 'site visits.csv');
+        fs.writeFileSync(file, 'Site,Visitors\nNorth pier,120\nOld mill,45\nNorth pier,98\n');
+        const ask = globalThis.showOpenFileDialogAsync; globalThis.showOpenFileDialogAsync = async () => [file];
+        try { page.add('data'); clickOn('.cell.editing .open'); waitFor(() => $('.cell .more:not([hidden])'), 'the table', 8000); } finally { globalThis.showOpenFileDialogAsync = ask; }
+        eq(app.nb.cells[1].name, 'site_visits'); check($$('.cell .more:not([hidden]) button')[1].hidden, 'there is nothing to tidy'); clickOn('.cell .more:not([hidden]) button'); still();
+        eq([app.nb.cells.length, app.nb.cells[2].source], [3, "figure(site_visits, { x: 'Visitors', y: 'Site', mark: 'box' })"]); eq(wrong(), []);
+    });
+
+    test('a table with one name in two spellings is tidied in a step of its own', () => {
+        open('```data {#v}\nSite,Visitors\nPier,120\npier,98\nMill,45\n```'); clickOn($$('.cell .more:not([hidden]) button')[1]); still();
+        eq([app.nb.cells[1].name, app.nb.cells[1].source], ['v_tidy', 'from v\ntidy']); check(!/pier/.test(cell(1).result.textContent), cell(1).result.textContent); eq(wrong(), []);
+    });
+
     test('saved and opened', () => {
         open(SMALL);
         const file = path.join(root, 'small.nb.md');

@@ -28,7 +28,10 @@ class CellView {
         this.page = page; this.cell = cell; this.editor = null; this.shown = null; this.seen = '';
         this.source = h('div.code'); this.result = h('div.result'); this.why = h('div.why', { role: 'status', hidden: true });
         this.handle = h('button.handle', { type: 'button', 'aria-label': 'This cell', onclick: () => this.menu() }, '\u22ee');
-        this.body = h('div.body', null, this.source, this.result, this.why);
+        this.chart = h('button', { type: 'button', onclick: () => this.follow('js', this.piece.chart) }, '+ Chart');
+        this.tidy = h('button', { type: 'button', title: 'One spelling for each name, and dates that are written another way read', onclick: () => this.follow('data', `from ${cell.name}\ntidy`, { name: page.freeName(`${cell.name}_tidy`) }) }, '+ Tidy up');
+        this.more = h('div.more', { hidden: true }, this.chart, this.tidy);
+        this.body = h('div.body', null, this.source, this.result, this.more, this.why);
         this.element = h('section.cell', { tabindex: '-1', dataset: { id: cell.id } }, this.handle, this.body, page.between(() => page.nb.cells.indexOf(this.cell) + 1));
         this.source.addEventListener('mousedown', (e) => { if (!this.editor && e.button === 0) this.pressed = [e.clientX, e.clientY]; });
         this.source.addEventListener('click', (e) => { if (!this.editor && this.pressed && Math.hypot(e.clientX - this.pressed[0], e.clientY - this.pressed[1]) < 4) this.edit(this.placeOf(e)); });
@@ -62,6 +65,8 @@ class CellView {
                 try { this.result.append(draw(p)); } catch (error) { this.result.append(draw({ type: 'text', text: `this could not be shown: ${error.message}`, error: true })); }
             }
         }
+        this.piece = s.state === 'done' && cell.kind === 'data' ? s.outputs[0] : null;
+        this.chart.hidden = !this.piece?.chart; this.tidy.hidden = !this.piece?.untidy; this.more.hidden = this.chart.hidden && this.tidy.hidden;
         const line = s.error && s.error.line ? s.error.line : s.problem ? s.line : 0;
         this.why.hidden = !(s.state === 'error' || s.state === 'waiting') || empty;
         this.why.textContent = `${line && cell.source.includes('\n') ? `line ${line}: ` : ''}${s.why}`;
@@ -101,6 +106,14 @@ class CellView {
             this.page.nb.edit(this.cell, { source: withNumbers(this.cell.source, g, this.figure.places) });
         } });
         this.result.append(this.figure.element);
+    }
+
+    /** What goes on from this table, in a cell of its own, to be changed there. */
+    follow(kind, source, options) {
+        const { page, cell } = this, { nb } = page, made = makeCell(kind, source, options);
+        page.finish(); page.remember();
+        nb.insert(nb.cells.indexOf(cell) + 1, made);
+        page.select(page.views.get(made));
     }
 
     // ---- Sliders ----
@@ -156,7 +169,9 @@ class CellView {
         if (cell.kind === 'data') {
             const name = h('input.name', { type: 'text', value: cell.name, placeholder: 'name', 'aria-label': 'The name of this table' });
             name.addEventListener('change', () => page.nb.edit(cell, { name: name.value.trim() }));
-            this.source.append(name);
+            const open = h('button.open', { type: 'button', hidden: !!cell.source.trim(), onclick: () => page.onTable(this) }, 'Open a file…');
+            this.source.append(h('div.row', null, name, open));
+            this.opener = open;
         }
         const host = h('div.editor');
         this.source.append(host);
@@ -169,7 +184,7 @@ class CellView {
         const size = () => { const px = `${Math.ceil(Math.max(1, ed.view.layout.totalRows) * ed.view.lineHeight) + 8}px`; if (host.style.height !== px) host.style.height = px; };
         size();
         requestAnimationFrame(() => { if (host.isConnected && this.editor === ed) size(); });
-        ed.on('change', () => { size(); hint.hidden = !!ed.value; page.onSteps(); clearTimeout(this.typing); this.typing = setTimeout(() => this.take(), WAIT); });
+        ed.on('change', () => { size(); hint.hidden = !!ed.value; if (this.opener) this.opener.hidden = !!ed.value; page.onSteps(); clearTimeout(this.typing); this.typing = setTimeout(() => this.take(), WAIT); });
         ed.on('blur', () => setTimeout(() => { if (this.editor === ed && !this.element.contains(document.activeElement) && document.hasFocus()) this.finish(); }, 0));
         if (place && place[0] <= ed.doc.lines) ed.goTo(place[0], Math.min(place[1], ed.doc.line(place[0] - 1).length + 1)); else ed.select(ed.doc.length);
         ed.focus();
@@ -218,9 +233,9 @@ class CellView {
 }
 
 export class Page {
-    /** `onChange` hears of every change to what would be saved; `onSteps` when there is more or less to undo. */
-    constructor(host, { onChange, onSteps = () => {} }) {
-        this.host = host; this.onChange = onChange; this.onSteps = onSteps; this.views = new Map(); this.on = null; this.nb = null; this.past = []; this.future = [];
+    /** `onChange` hears of every change to what would be saved; `onSteps` when there is more or less to undo; `onTable` when a cell is to have a file. */
+    constructor(host, { onChange, onSteps = () => {}, onTable = () => {} }) {
+        this.host = host; this.onChange = onChange; this.onSteps = onSteps; this.onTable = onTable; this.views = new Map(); this.on = null; this.nb = null; this.past = []; this.future = [];
         this.top = this.between(() => 0);
         this.top.classList.add('top');
         this.end = h('div.end', null, h('span.dim', null, 'Add'), this.kinds(() => this.nb.cells.length));
