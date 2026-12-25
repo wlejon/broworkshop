@@ -84,3 +84,5 @@ body.red button.main:hover { background: #98200f; }
 #calendar > #yearsave { margin-bottom: 12px; }
 #plan { width: 100%; border-radius: 4px; }
 #dialtext { white-space: pre-line; font-size: 13px; }
+/* A comet's line goes by its columns. */
+#dialog #ask-line { font-family: 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace; }

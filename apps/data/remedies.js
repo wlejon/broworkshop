@@ -84,10 +84,11 @@ export function freeTitle(title, taken) { if (!taken.includes(title)) return tit
 
 // --- the common verbs ----------------------------------------------------------------------------------------------
 
-/** Columns to begin with: of categories the ones with few values, of numbers those that are no key. */
+/** Columns to begin with: of categories the ones with few values, of numbers those that are no key (by name, or counting 1, 2, 3). */
 export function columnsFor(table) {
     const p = profileOf(table).columns, names = table.names, few = names.filter((k) => ['string', 'bool'].includes(p[k].type) && p[k].distinct >= 2 && p[k].distinct <= 40).sort((a, b) => p[a].distinct - p[b].distinct);
-    const isKey = (k) => p[k].id || p[k].unique || /(^|_)(id|no|nr|code|lat|lon|year)$/i.test(k);
+    const counts = (k) => p[k].unique && p[k].distinct > 2 && p[k].type === 'i32' && p[k].max - p[k].min === p[k].distinct - 1;
+    const isKey = (k) => p[k].id || counts(k) || /(^|_)(id|no|nr|code|lat|lon|year)$/i.test(k);
     return { few, numbers: names.filter((k) => isNumber(table.columns.get(k)) && !isKey(k)), dates: names.filter((k) => p[k].type === 'date'), all: names, profile: p };
 }
 
@@ -145,6 +146,9 @@ export function figureOf(item, columns) {
     const few = words.find((k) => p[k].distinct <= 8), more = table.rowCount > 5000 && nums.length < 2;
     if (dates.length && nums.length) return more ? { title: `${nums[0]} by month`, prepare: `.resample({ time: ${quote(dates[0])}, every: '1mo'${few ? `, by: ${quote(few)}` : ''}, agg: { ${keyText(nums[0])}: ${ex(`sum(${name(nums[0])})`)} } })`, spec: `{ x: ${quote(dates[0])}, y: ${quote(nums[0])}${few ? `, color: ${quote(few)}` : ''}, mark: 'line' }` } : { title: `${nums[0]} over time`, prepare: '', spec: `{ x: ${quote(dates[0])}, y: ${quote(nums[0])}${few ? `, color: ${quote(few)}` : ''} }` };
     if (nums.length >= 2) return { title: `${nums[1]} against ${nums[0]}`, prepare: '', spec: `{ x: ${quote(nums[0])}, y: ${quote(nums[1])}${few ? `, color: ${quote(few)}` : ''}, mark: 'dot' }` };
+    // One row for each name (a summary): its figure as bars, not a count of ones.
+    const each = words.length && nums.length < 2 && p[words[0]].unique ? words[0] : null, figures = each && !nums.length ? columnsFor(table).numbers : [], figure = nums[0] || figures.find((k) => p[k].distinct > 1) || figures[0];
+    if (each && figure) return { title: `${figure} by ${each}`, prepare: table.rowCount > 20 ? `.sort(${quote(`${name(figure)} desc`)}).head(20)` : '', spec: `{ x: ${quote(figure)}, y: ${quote(each)}, mark: 'bar' }` };
     if (nums.length && words.length) return { title: `${nums[0]} by ${words[0]}`, prepare: p[words[0]].distinct > 20 ? `.filter(${ex(`${name(words[0])} in (${p[words[0]].top.map((t) => inside(t.value)).join(', ')})`)})` : '', spec: `{ x: ${quote(nums[0])}, y: ${quote(words[0])}, mark: 'box' }` };
     if (nums.length || dates.length) return { title: `How ${nums[0] || dates[0]} is spread`, prepare: '', spec: `{ x: ${quote(nums[0] || dates[0])}, mark: 'histogram' }` };
     if (words.length) return { title: `Rows of each ${words[0]}`, prepare: `.countBy(${quote(words[0])}).head(20)`, spec: `{ x: 'n', y: ${quote(words[0])}, mark: 'bar' }` };

@@ -1,7 +1,7 @@
 // apps/house/desk.js: the house as it is, all it was before, and what each change made of it. Every change,
 // said, dragged or by an agent, comes through here: it is made on a copy, kept to the rules and can be undone.
 
-import { check, checkGarden, costOf, designAsync, Grounds, mend, pullWall, refit } from '/lib/building/index.js';
+import { check, checkGarden, costOf, designAsync, Grounds, mend, mendAll, pullWall, refit } from '/lib/building/index.js';
 import { answer, understand } from './words.js';
 
 /** A house at one time; what is wrong with it and what it costs is worked out when it is asked for. */
@@ -107,18 +107,8 @@ export class Desk {
         // What is wrong in the garden is told, not mended.
         const known = before.checked.faults.filter((f) => !f.garden);
         if (!before.building || !known.length) return { said: `there is nothing to mend${before.checked.ok ? '' : ' in the house; the garden is yours to change'}`, more: [] };
-        let building = before.building, faults = fault ? [fault] : known;
-        const said = [], options = { people: this.options.people, wheelchair: this.options.wheelchair };
-        for (let i = 0; i < faults.length && said.length < 12;) {
-            const done = mend(building, faults[i], options);
-            if (!done) { i++; continue; }
-            building = done.building;
-            said.push(done.said);
-            if (fault) break;
-            // Those tried before may go now; but once through the list is enough.
-            faults = check(building, options).faults.filter((f) => !faults.slice(0, i).some((g) => sameFault(f, g)));
-            i = 0;
-        }
+        const options = { people: this.options.people, wheelchair: this.options.wheelchair }, one = fault && mend(before.building, fault, options);
+        const { building, said } = !fault ? mendAll(before.building, options) : { building: one && one.building, said: one ? [one.said] : [] };
         if (!said.length) throw new Error(fault ? `Nothing I tried mends it. ${fault.remedy}` : 'Nothing I tried mends what is left');
         const words = [...new Set(said)].join('; '), more = this.take(building, words);
         return { said: words, more };
@@ -137,7 +127,7 @@ export class Desk {
                 const again = u.kind === 'more', brief = again ? this.plans && this.plans.given : u.brief;
                 if (!brief) throw new Error('Other plans are for a house that was asked for in words; say what it is to be');
                 const found = await this.design(brief, { seed: again ? this.seed + 1 : 1 });
-                return found ? [`${found.options.length} plans; this is ${found.options[0].building.name.split(', ').pop()}.`, ...found.notes].join('\n') : 'Given up.';
+                return found ? [`${found.options.length} plans; this is ${found.options[0].building.name.split(', ').pop()}.`, ...found.notes].join('\n').replace(/\bm2\b/g, 'm²') : 'Given up.';
             }
             default: return told(this.change(u.act));
         }

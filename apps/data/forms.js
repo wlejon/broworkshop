@@ -12,6 +12,8 @@ import { inExpr, keyText, quote } from './scan.js';
 
 const wrong = (s, el) => { el?.focus(); throw new Error(s); };
 const choice = (id, list, value, props = {}) => { const s = h('select', { id, 'aria-label': id, ...props }, list.map((o) => (Array.isArray(o) ? h('option', { value: o[0] }, o[1]) : h('option', { value: o }, o)))); if (value !== undefined && value !== null) s.value = value; return s; };
+// How to sum up a value: nothing to choose while the rows themselves are counted.
+const howOf = (value, list) => { const how = choice('f-how', list), set = () => { how.disabled = !value.value; }; value.addEventListener('change', set); set(); return how; };
 const field = (id, props = {}) => h('input', { id, type: 'text', spellcheck: false, ...props });
 const HOW = [['sum', 'Sum'], ['mean', 'Average'], ['median', 'Median'], ['min', 'Lowest'], ['max', 'Highest'], ['nunique', 'How many different']];
 const EVERY = [['1d', 'Day'], ['1w', 'Week'], ['1mo', 'Month'], ['1q', 'Quarter'], ['1y', 'Year']];
@@ -78,7 +80,7 @@ const FORMS = {
         }];
     },
     'Summarise'(item) {
-        const c = columnsFor(item.table), by = choice('f-by', c.all, c.few[0]), by2 = choice('f-by2', [['', 'Nothing more'], ...c.all]), value = choice('f-value', [['', 'Count of rows'], ...c.all], c.numbers[0]), how = choice('f-how', HOW);
+        const c = columnsFor(item.table), by = choice('f-by', c.all, c.few[0]), by2 = choice('f-by2', [['', 'Nothing more'], ...c.all]), value = choice('f-value', [['', 'Count of rows'], ...c.all], c.numbers[0]), how = howOf(value, HOW);
         return ['Summarise', [['One row for each', by], ['and', by2], ['Value', value], ['As', how]], () => {
             const v = value.value; if (v && how.value !== 'nunique' && typeOf(item.table, v) !== 'number' && !['min', 'max'].includes(how.value)) wrong(`${v} does not hold numbers`, value);
             const by_ = [...new Set([by.value, by2.value].filter(Boolean))];
@@ -88,7 +90,7 @@ const FORMS = {
     'Summarise by time'(item) {
         const c = columnsFor(item.table);
         if (!c.dates.length) throw new Error('This table has no dates');
-        const time = choice('f-time', c.dates), every = choice('f-every', EVERY, '1mo'), value = choice('f-value', [['', 'Count of rows'], ...c.numbers], c.numbers[0]), how = choice('f-how', HOW.slice(0, 5));
+        const time = choice('f-time', c.dates), every = choice('f-every', EVERY, '1mo'), value = choice('f-value', [['', 'Count of rows'], ...c.numbers], c.numbers[0]), how = howOf(value, HOW.slice(0, 5));
         return ['Summarise by time', [['Dates', time], ['One row for each', every], ['Value', value], ['As', how]], () => ({ title: `${value.value || 'Rows'} by ${EVERY.find(([v]) => v === every.value)[1].toLowerCase()}`, body: `t.resample({ time: ${quote(time.value)}, every: '${every.value}', agg: ${aggOf(value.value, how.value)}, fill: 0 })` })];
     },
     'Cross table'(item) {

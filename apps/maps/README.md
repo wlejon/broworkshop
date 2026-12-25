@@ -31,7 +31,7 @@ Without a file it shows Hallemark, a country made in code each time. It goes whe
   - *Fly* goes along the way that Route or Journey found, else around the place that was clicked. *Film…* writes the same flight as a video,
     *Picture…* what is seen now, as a sheet (PDF) or an image.
   - Hallemark's houses are made for wherever one looks; they are on the map too, from near by.
-- **Print** (Ctrl+P): the middle of the view at a true scale, on paper from A5 to A2, with the route or journey that is shown, as PDF, SVG or PNG. Tiles are not printed.
+- **Print** (Ctrl+P): the middle of the view at a true scale, on paper from A5 to A2, with the route or journey that is shown and a key of what is coloured by a column, as PDF, SVG or PNG. Tiles are not printed.
 
 | File | What |
 |------|------|

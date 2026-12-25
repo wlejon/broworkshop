@@ -17,8 +17,8 @@ constellations, the names, the Milky Way and the path of the Sun. *Back* (↶) r
 **In words**, in the box at the top, which shows suggestions when it has the focus: `What can I see tonight?`, `When is the next eclipse in Madrid?`, `My birthday is 3 May`, `Where does the
 sun set on my birthday?`, `Show Saturn`, `look south`, `go to Tromsø on 21 June at 23:30`, `go to 61.2, 10.4`, `faster`, `an hour a
 second`, `stop`, `back`. An answer turns the sky to its place and moment and stands over it until it is closed. These are fixed forms (`words.js`), and
-what fits none goes to `when` of `lib/sky`, which says what it can be asked. A place given by numbers has the mean time of its longitude,
-without summer time. The last place and the birthday are kept in the app's local storage.
+what fits none goes to `when` of `lib/sky`, which says what it can be asked. A place given by numbers has the clocks of
+the nearest town known, or others that are chosen in its dialog; over 1000 km from any, whole hours by its longitude. Places named there stay in the list. They, the last place and the birthday are kept in the app's local storage.
 
 **At the right.** *Tonight*: what is worth looking at, the best first, each a row (`night.js`) with the time it is best and a bar for when it
 can be seen between sunset and sunrise; a press goes there, pointing at it tells the whole. *Year*: phases, seasons, eclipses, planets, close

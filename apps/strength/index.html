@@ -7,14 +7,14 @@
 <link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app k-people">
+<body class="k-app k-people empty">
   <header class="k-header">
     <button id="file" aria-haspopup="menu" title="Open, save and examples"><b id="title">Strength</b> <span aria-hidden="true">▾</span></button>
     <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
     <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
     <select id="parts" aria-label="Which part of the file" hidden></select>
     <div class="k-spacer"></div>
-    <input id="words" type="text" spellcheck="false" placeholder="Say a change or a question" aria-label="Say a part, a change or a question">
+    <input id="words" type="text" spellcheck="false" placeholder="Say a part: a beam 1 m long" aria-label="Say a part, a change or a question">
     <button id="report" title="Save what was found as a PDF">Report</button>
     <button id="new" aria-haspopup="menu">+ New part</button>
   </header>
@@ -37,6 +37,7 @@
         </div>
       </div>
       <div class="space" id="space">
+        <div id="start"></div>
         <div class="note" id="note" role="status" hidden><p id="answer"></p><button type="button" aria-label="Close">×</button></div>
         <form class="ask" id="ask" hidden>
           <b id="which"></b>

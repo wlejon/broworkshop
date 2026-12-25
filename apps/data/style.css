@@ -9,7 +9,7 @@
 .none .k-body { display: none; }
 #start { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 #start[hidden] { display: none; }
-#start p { margin: 0 0 26px; }
+#start p { margin: 0 0 22px; } #start h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--k-muted); }
 #begin { padding: 11px 26px; font-size: 16px; }
 #samples { display: flex; gap: 8px; }
 /* The program is under the table when it is asked for. */

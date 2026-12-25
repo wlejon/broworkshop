@@ -5,7 +5,7 @@ Houses of `lib/building` that one asks for, changes by hand or in words, and wal
 It opens on *New house*, *Open…*, the files opened last and five examples. *New house* asks for people, floors, size,
 garden side and extra rooms, and looks for three plans. They stand at the left as pictures to choose from; *Find others* looks for more.
 
-**At the left** are the roof, walls, garden side, insulation, room height, who lives there and the size of every room.
+**At the left** are the roof, walls, garden side, insulation, heat recovery, room height, who lives there and the size of every room.
 With the garden open, it is the plot and what can be put in it.
 
 **In words**, in the box at the top, which shows suggestions when it has the focus.

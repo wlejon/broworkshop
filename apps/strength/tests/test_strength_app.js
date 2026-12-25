@@ -15,8 +15,10 @@ const { desk, view, look } = globalThis.__strength, { strength } = globalThis, L
 const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-strength-'));
 // Run in parts (BRO_TESTS=7-), the first tests do not set this.
 if (/^[5-9]|^\d\d/.test(require('process').env.BRO_TESTS || '')) desk.quick = { elements: 1500, tries: 6 };
-// And the part that the page opens with is not waited for there.
-if (/^[7-9]|^\d\d/.test(require('process').env.BRO_TESTS || '')) { waitFor(() => desk.now, 'the first part', LONG); desk.giveUp(); }
+// The page opens on what to begin; the tests go on from its first example, which the later ones do not wait for.
+check(!desk.now && !desk.busy, 'nothing is made unasked'); clickOn([...document.querySelectorAll('#start .examples button')].find((b) => /^Shelf bracket/.test(b.textContent)));
+waitFor(() => desk.now, 'the first part', LONG);
+if (/^[7-9]|^\d\d/.test(require('process').env.BRO_TESTS || '')) desk.giveUp();
 const reply = () => text('#answer'), title = (sel) => document.querySelector(sel)?.title || '';
 /** The row of what was found that begins so, and the menu's row. */
 const row = (what) => [...document.querySelectorAll('.k-found')].find((e) => e.textContent.startsWith(what)), entry = (what) => [...document.querySelectorAll('#menu .row')].find((e) => e.textContent.startsWith(what));

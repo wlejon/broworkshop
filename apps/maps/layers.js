@@ -73,7 +73,7 @@ export class LayerList {
             if (columns.length) el.append(this.choice('Colour by', [['', 'One colour'], ...columns], look.by || '', (v) => again({ by: v })));
             if (item.classes) el.append(h('div.key', null, item.classes.key.map(([c, words]) => h('div', null, h('span.swatch', { style: { background: c } }), words))));
             el.append(this.slider('Size', look.width, 0.25, 4, 0.25, (v) => app.restyle(item, { width: v })));
-            if (columns.length) el.append(this.choice('Names', [['*', 'As usual'], ['', 'None'], ...columns], look.label === undefined ? '*' : look.label, (v) => app.restyle(item, { label: v === '*' ? undefined : v })));
+            if (columns.length) el.append(this.choice('Names', [['*', 'Automatic'],['', 'None'], ...columns], look.label === undefined ? '*' : look.label, (v) => app.restyle(item, { label: v === '*' ? undefined : v })));
         } else if (item.raster) {
             if (!look.bands) el.append(this.choice('Colours', [...Object.keys(RAMPS).map((k) => [k, k]), ['', 'none']], look.ramp || '', (v) => app.restyle(item, { ramp: v })));
             if (!look.bands) {

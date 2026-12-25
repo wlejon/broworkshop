@@ -63,8 +63,8 @@ async function tell(sentence) {
     tellNote(''); reply = '';
     const { last, now } = desk, text = await desk.say(sentence);
     reply = text;
-    // A motion says how it went under itself, and a change is seen.
-    if (desk.last !== last ? !desk.take : desk.now === now) tellNote(text, desk.last !== last && !desk.last.ok);
+    // A motion says how it went under itself, and a change is seen; a task that gave none is told, also while the one before still plays.
+    if (desk.last !== last ? !desk.last.moves :desk.now === now) tellNote(text, desk.last !== last && !desk.last.ok);
     return text;
 }
 const words = wordsBox(el.words, { suggest: [], run: (sentence) => attempt(() => tell(sentence)).then((text) => { if (text === undefined) throw new Error('not done'); }) });

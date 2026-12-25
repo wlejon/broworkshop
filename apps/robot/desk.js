@@ -89,7 +89,7 @@ export class Desk {
             this.waits = { id, resolve, reject };
             this.worker.postMessage({ id, task, ...(s.arms ? { arms: s.arms.map(plainArm), things: s.things } : s.arm ? { arm: plainArm(s.arm), things: s.things, q: s.q } : { cart: s.cart, world: plainMap(s.floor.world), rooms: s.floor.rooms, map: s.map, at: s.at, thought: s.thought, start: s.start }) });
         });
-        this.last = { text: data.text, ok: data.ok, stops: data.stops, margin: data.margin, most: data.most ?? null, nearest: data.nearest || null };
+        this.last = { text: data.text, ok: data.ok, stops: data.stops, margin: data.margin, most: data.most ?? null, nearest: data.nearest || null, moves: !!data.count };
         if (!data.count) { if (this.take && (this.take.ended || this.take.asked)) this.take = null; this.tell('take'); return { ...data }; }
         const take = new Take(data, { arm: s.arm || null, arms: s.arms || null, before: s.things || [], asked: !!task.ask });
         take.playing = true;

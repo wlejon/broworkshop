@@ -13,6 +13,9 @@ export const el = (tag, cls, text) => { const e = document.createElement(tag); i
 export const button = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
 const row = (...parts) => { const e = el('div', 'row'); e.append(...parts); return e; };
 
+/** Why a column was read as it is, where that is not plain from its type. */
+const reading = (why) => (/^(?:every cell is (?:empty|a (?:whole )?number)$|text, |only )/.test(why) ? null : why.replace(/^text: /, '').replace(/; types: .*$/, ''));
+
 export class Panels {
     /**
      * `desk` (main.js) has the session `data`, the chosen `item` and `column`, `found` (null
@@ -31,10 +34,11 @@ export class Panels {
         const { table } = item, c = table.columns.get(column);
         box.append(el('h2', '', column));
         if (!hasProfile(table)) { box.append(el('p', '', 'Counting...')); return; }
+        const found = (desk.found || []).filter((f) => f.column === column && f.where === item.name && isOpen(f));
         const p = profileOf(table), o = p.columns[column], read = item.kind === 'source' && table.notes.types && table.notes.types[column], facts = el('div', 'facts');
         const fact = (k, v) => { if (v !== undefined && v !== null && v !== '') facts.append(el('span', '', k), el('span', '', String(v))); };
         fact('type', likely(p, column, c));
-        if (read) fact('read as', `${TYPES[c.type] || c.type}: ${read.why}`);
+        if (read && !found.length) fact('read as', reading(read.why));
         fact('empty', o.missing ? `${say(o.missing)} (${percent(o.missing, p.rows)})` : 'none');
         fact('different', `${say(o.distinct)}${o.unique ? ', each once' : ''}`);
         if (o.min !== undefined && !Number.isNaN(o.min)) { fact('from', show(o.min)); fact('to', show(o.max)); fact('median', show(o.median)); }
@@ -50,7 +54,6 @@ export class Panels {
             e.append(el('span', '', out ? `Matches ${k.to.name}.${k.to.column} in ${percent(k.share, 1)} of rows` : `${k.from.name}.${k.from.column} points here`), button(out ? `Join ${other.name}` : `Show ${other.name}`, () => (out ? desk.join(k) : desk.choose(other.name, other.column))));
             box.append(e);
         }
-        const found = (desk.found || []).filter((f) => f.column === column && f.where === item.name && isOpen(f));
         if (found.length) box.append(el('h3', '', 'Problems'), ...found.map((f) => this.finding(f, false)));
         box.append(row(button('Chart', () => desk.drawColumn(column)), button('What goes with it?', () => desk.ask('related', [column]))));
     }

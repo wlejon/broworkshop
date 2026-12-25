@@ -37,10 +37,18 @@ export function momentIn(q, place, t) {
     const [y, m, d] = (day || iso(now.year, now.month, now.day)).split('-').map(Number);
     return wallTo(place, y, m, d, hour ?? now.hour + now.minute / 60);
 }
-/** A place that is named: a town, or 'latitude, longitude'; `strict` throws when there is none. */
+/** The town whose clocks a place most likely goes by: the nearest one known, or null where that is over 1000 km off. */
+export function clocksAt({ lat, lon }) {
+    const D = Math.PI / 180, far = (t) => 6371 * Math.acos(Math.min(1, Math.sin(lat * D) * Math.sin(t.lat * D) + Math.cos(lat * D) * Math.cos(t.lat * D) * Math.cos((lon - t.lon) * D)));
+    const [near] = TOWNS.map((town) => ({ town, d: far(town) })).sort((a, b) => a.d - b.d);
+    return near.d < 1000 ? near.town : null;
+}
+/** A place with the clocks of the nearest town, if it says none itself. */
+export const withClocks = (p) => (p.zone === undefined && clocksAt(p) ? { ...p, zone: clocksAt(p).zone } : p);
+/** A place that is named: a town, or 'latitude, longitude' with the clocks of the nearest town; null when there is none. */
 export function placeIn(text) {
     const q = plain(text).trim(), m = /(-?\d{1,2}(?:\.\d+)?) ?°? ?([ns])?[, ]+(-?\d{1,3}(?:\.\d+)?) ?°? ?([ew])?$/.exec(q);
-    if (m) { const lat = Number(m[1]) * (m[2] === 's' ? -1 : 1), lon = Number(m[3]) * (m[4] === 'w' ? -1 : 1); if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { name: `${Math.abs(lat)}° ${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon)}° ${lon < 0 ? 'W' : 'E'}`, lat, lon }; }
+    if (m) { const lat = Number(m[1]) * (m[2] === 's' ? -1 : 1), lon = Number(m[3]) * (m[4] === 'w' ? -1 : 1); if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return withClocks({ name: `${Math.abs(lat)}° ${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon)}° ${lon < 0 ? 'W' : 'E'}`, lat, lon }); }
     return townNamed(q) || TOWNS.filter((t) => new RegExp(`\\b${plain(t.name)}\\b`).test(q)).sort((a, b) => b.name.length - a.name.length)[0] || null;
 }
 /** What is meant to be looked at: { body }, { star }, { constellation }, { comet }, { az, alt } or null. */
@@ -69,9 +77,14 @@ function spanIn(q, place, t) {
     return m ? { from: wallTo(place, Number(m[1]), 1, 1), to: wallTo(place, Number(m[1]) + 1, 1, 1) } : { from: t, to: t + 240 * DAY };
 }
 
+/** Whether nothing but a day and an hour is said, so that no other word is passed over. */
+function onlyTime(q) {
+    const d = dayIn(q);
+    return !/[a-z]/.test((d ? q.replace(d.text, ' ') : q).replace(/\b\d{1,2}(?::\d\d)? ?(?:am|pm)?\b/g, ' ').replace(/\b(?:at|on|the|to|in|of|and|around|about|o'clock|today|tonight|tomorrow|now|noon|midday|midnight|morning|evening|night|sharp)\b/g, ' '));
+}
 /** What a sentence wants: { do, ... }. `now` { place, t, birthday, comets }. */
 export function understand(sentence, { place, t, birthday, comets = [] }) {
-    const q = plain(String(sentence)).replace(/[?!]+/g, '').replace(/[.]+$/, '').replace(/\s+/g, ' ').trim(), is = (re) => re.test(q);
+    const q = plain(String(sentence)).replace(/[?!]+/g, '').replace(/[.]+$/, '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:when|what time) is )?(?:the )?(?:next )?moon ?(rise|set)\b/, 'when does the moon $1'), is = (re) => re.test(q);
     if (!q) throw new Error('Nothing was said');
     let m;
     if ((m = /\bmy birthday is (?:on )?(.+)$/.exec(q))) { const d = dayIn(m[1]); if (!d) throw new Error('Which day is it? Say: my birthday is 3 May'); return { do: 'birthday', month: d.month, day: d.day }; }
@@ -113,7 +126,7 @@ export function understand(sentence, { place, t, birthday, comets = [] }) {
     if (alone) return { do: 'look', thing: alone, t: null, follow: false, near: false };
     if ((m = /^(?:i am|i'm|we are|go|move|travel|fly|the sky|from|in|at|over)(?: (?:in|to|over|at|from))* (.+)$/.exec(q)) || (m = /^(.+)$/.exec(q))) {
         const p = placeIn(m[1].replace(/ (?:on|at) .*\d.*$/, '')), plainly = !/\b(?:when|where|what|how|next|does|is|rises?|sets?|sunset|sunrise|full|new|eclipse)\b/.test(q.replace('new york', '')), when = plainly ? momentIn(q.replace(/-?\d+\.\d+/g, ' '), p || place, t) : null;
-        if (plainly && (p || when !== null)) return { do: 'go', place: p, t: when };
+        if (plainly && (p || (when !== null && onlyTime(m[1])))) return { do: 'go', place: p, t: when };
     }
     // What is left is a question of time; days in words are given as numbers.
     let asked = q;
