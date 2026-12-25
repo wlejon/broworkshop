@@ -1,7 +1,7 @@
 // apps/robot/cell.js: what stands round an arm. A thing is plain data, { name, size, at, angle, mass, loose, color }:
 // a box whose foot has its middle `at` [x, y, z], turned by `angle` about the upright; an arm takes only `loose` ones.
 
-import { distance, pose } from '/lib/robot/index.js';
+import { distance, pose, Room } from '/lib/robot/index.js';
 import { about } from '/lib/robot/common.js';
 
 /** The pose of a thing's middle. */
@@ -45,6 +45,18 @@ export function spotOn(things, on, t, { near = on.at, free = () => true } = {}) 
 /** A name that no thing has yet: 'box 4'. */
 export function named(things, word) { for (let k = 1; ; k++) { const n = `${word} ${k}`; if (!things.some((t) => t.name === n)) return n; } }
 export const COLORS = ['#d6a45c', '#5f9ea0', '#c9705a', '#8fae6b', '#a68bbf', '#d9bf77'];
+/** What people call each of COLORS. */
+export const CALLED = [['orange', 'yellow', 'beige'], ['blue', 'green', 'teal', 'turquoise'], ['red', 'pink'], ['green'], ['purple', 'violet'], ['yellow', 'beige']];
+
+/** Whether a thing would stand in the arm or the arms of a state. */
+export const touching = ({ arm, arms, q }, t) => new Room(arms || arm, [solidOf(t)], { own: !arms }).clearance(q, { upTo: 0.05 }).left <= 0;
+/** A free place on the table for `t`, near the middle and clear of the arm: { at, angle }; throws where there is none. */
+export function spare(state, t) {
+    const { things } = state, on = things.find((o) => o.name === 'table');
+    const spot = on && spotOn(things, on, t, { near: [0.4, 0, 0], free: (at) => !touching(state, { ...t, at }) && !inWay(things, { ...t, at }, { gap: 0.03, skip: ['table'] }) });
+    if (!spot) throw new Error('There is no room on the table');
+    return spot;
+}
 
 /** A table with a pallet and three boxes, `k` times as far out as an arm of about a metre wants them. */
 export function table(k = 1) {

@@ -69,7 +69,15 @@ await test('a place to go to; and what stops it, in a sentence', () => {
     tell('up 5 cm'); near(desk.now.arm.fk(desk.now.q)[11], 0.35, 1e-6);
     const q = desk.now.q, far = tell('go to 2, 0, 0.3'); check(/reach/.test(far) && (/reach/.test(noted()) || document.querySelector('#verdict.bad')), far); eq(desk.now.q, q); eq(desk.last.stops, 'the reach');
     const heavy = tell('go to 0.4, -0.2, 0.4 with 80 kg'); check(/80 kg/.test(heavy), heavy); const quick = tell('go to 0.1, -0.5, 0.4 in 0.1 s'); eq(desk.last.stops, 'the time'); check(/allowed/.test(quick) && /Stopped by the time/.test(text('#verdict')), text('#verdict')); eq(desk.now.q, q);
-    check(/allowed/.test(robot.ask('what stops it?')), 'asked why'); check(/kg in its hand/.test(robot.ask('how much can it carry?')), robot.ask('how much can it carry?')); check(/The hand is at/.test(robot.ask('where is the hand?')), 'where');
+    check(/allowed/.test(robot.ask('what stops it?')), 'asked why'); check(/kg in its hand/.test(robot.ask('how much can it carry?')), robot.ask('how much can it carry?')); check(/^The hand is .*up\.$/.test(robot.ask('where is the hand?')), robot.ask('where is the hand?'));
+});
+await test('ordinary questions are answered in a line, and things are meant by their colour', () => {
+    robot.choose('six-axis arm'); const s = desk.now, of = (t) => understand(t, s, robot.robots), ask = (q, re) => check(re.test(robot.ask(q)), `${q} ${robot.ask(q)}`);
+    ask('how heavy is box 1?', /^Box 1 weighs 1\.2 kg\.$/); ask('where is box 2?', /^Box 2 stands on the table, 46 cm forward and 24 cm to the right\.$/); ask('where is the red box?', /^Box 3 stands/); ask('what is on the pallet?', /^Nothing/); ask('what is on the table?', /box 1, box 2.* box 3/i);
+    ask('can it lift 10 kg?', /^Yes: \d/); ask('can it lift 500 kg?', /^No: \d/); ask('can it lift box 1?', /^Yes/); ask('how far can it reach?', /^1\.46 m/); ask('how many boxes are there?', /^Box 1, box 2 and box 3\.$/); ask('what is it?', /6 joints, reaches/); throws(() => robot.ask('is it happy?'), /Try "how much can it carry\?" or/);
+    eq(of('put the red box on the green one'), { do: 'carry', way: 'put', things: [4], on: 3 }); eq(of('pick up box 1 and put it on box 2'), { do: 'carry', way: 'put', things: [2], on: 3 }); throws(() => of('pick up box 1'), /where to put it: "put box 1 on the pallet"/);
+    eq(of('move left a bit'), { do: 'go', by: [0, 0.05, 0] }); eq(of('can it lift 10 kg?').do, 'ask'); throws(() => of('dance'), /Try "put box 2 on box 1" or/);
+    tell('add a box'); check(thing('box 4') && thing('box 4').at[2] === 0, 'a box on the table'); throws(() => understand('take the yellow box away', desk.now).act(desk.now), /may be box 1 and box 4/); tell('a wall'); check(thing('wall 1').size[1] === 0.3, 'a wall'); clickOn('#undo'); clickOn('#undo'); check(!thing('box 4'), 'gone');
 });
 await test('asked whether it can, it shows it and changes nothing', () => { const { states } = desk, n = states.length, said = tell('can it reach 0.3, 0.4, 0.3?'); check(/Yes/.test(said), said); eq(text('#verdict b'), 'It can'); eq(desk.states.length, n); check(desk.take && desk.take.asked, 'it is shown'); });
 await test('things in words: heavier boxes, a wall, one taken away', () => {

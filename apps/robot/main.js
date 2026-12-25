@@ -20,6 +20,7 @@ import { Strips } from './strips.js';
 import { EXAMPLES } from './words.js';
 import { mapFrom } from './work.js';
 import { agentOf } from './agent.js';
+import { about } from './asks.js';
 
 const app = boot({ title: 'Robot' }), fs = require('fs');
 const el = ids('file', 'title', 'robots', 'undo', 'redo', 'words', 'export', 'tasks', 'sides', 'box', 'space', 'note', 'answer', 'working', 'doing', 'giveup', 'under', 'graphs', 'play', 'along', 'clock', 'rate', 'verdict', 'strips', 'armside', 'onearm', 'turning', 'twoarms', 'both', 'joints', 'hand', 'facts', 'add', 'things', 'cartside', 'width', 'unmapped', 'rooms', 'point');
@@ -219,7 +220,7 @@ const saveAs = () => saveTo('Robot scene', 'robot', `${desk.now.robot.replace(/\
 const choosing = () => attempt(async () => { const [path] = [].concat((await showOpenFileDialogAsync('Scene, robot or house|robot;urdf;xml;json')) || []); if (path) load(path); });
 el.file.onclick = () => {
     const before = recent.files.filter((f) => f !== filed().file).slice(0, 5);
-    menu(el.file, [{ title: 'New scene', run: () => attempt(() => pick(ROBOTS[desk.now.robot] ? desk.now.robot : 'six-axis arm')) }, { title: 'Open…', key: 'Ctrl+O', run: choosing }, { title: 'Save', key: 'Ctrl+S', run: save }, { title: 'Save as…', run: saveAs }, { title: 'About this robot', run: () => tellNote(upper(desk.describe())) },
+    menu(el.file, [{ title: 'New scene', run: () => attempt(() => pick(ROBOTS[desk.now.robot] ? desk.now.robot : 'six-axis arm')) }, { title: 'Open…', key: 'Ctrl+O', run: choosing }, { title: 'Save', key: 'Ctrl+S', run: save }, { title: 'Save as…', run: saveAs }, { title: 'About this robot', run: () => tellNote(about(desk.now)) },
         ...(before.length ? [null] : []), ...before.map((f) => ({ title: f.split(/[\\/]/).pop(), run: () => attempt(() => load(f)) }))]);
 };
 el.export.onclick = () => {

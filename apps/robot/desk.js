@@ -9,7 +9,8 @@ import { Building } from '/lib/building/index.js';
 import { bungalow, cabin } from '/lib/building/examples/houses.js';
 import { floorOf } from '/lib/robot/examples/mapper.js';
 import { facing } from '/lib/robot/examples/pair.js';
-import { dropped, inWay, onto, solidOf } from './cell.js';
+import { answer } from './asks.js';
+import { dropped, inWay, onto, solidOf, touching } from './cell.js';
 import { pairThings } from './pair.js';
 import { armOf, choose, plainArm, ROBOTS } from './robots.js';
 import { readScene } from './scene.js';
@@ -92,7 +93,7 @@ export class Desk {
             this.waits = { id, resolve, reject };
             this.worker.postMessage({ id, task, ...(s.arms ? { arms: s.arms.map(plainArm), things: s.things } : s.arm ? { arm: plainArm(s.arm), things: s.things, q: s.q } : { cart: s.cart, world: plainMap(s.floor.world), rooms: s.floor.rooms, map: s.map, at: s.at, thought: s.thought, start: s.start }) });
         });
-        this.last = { text: data.text, ok: data.ok, stops: data.stops, margin: data.margin, most: data.most ?? null, nearest: data.nearest || null, moves: !!data.count };
+        this.last = { text: data.text, ok: data.ok, stops: data.stops, margin: data.margin, most: data.most ?? null, nearest: data.nearest || null, took: data.duration || 0, moves: !!data.count };
         if (!data.count) { if (this.take && (this.take.ended || this.take.asked)) this.take = null; this.tell('take'); return { ...data }; }
         const take = new Take(data, { arm: s.arm || null, arms: s.arms || null, before: s.things || [], asked: !!task.ask });
         take.playing = true;
@@ -136,7 +137,7 @@ export class Desk {
     /** The hand towards a pose; says what holds it, or null. */
     hand(want) { const r = handTo(this.now.arm, this.now.q, want); return this.toward(r.q) || r.stops; }
     /** Whether a thing would stand in the arm or the arms. */
-    touches(t) { const { arm, arms, q } = this.now; return new Room(arms || arm, [solidOf(t)], { own: !arms }).clearance(q, { upTo: 0.05 }).left <= 0; }
+    touches(t) { return touching(this.now, t); }
     /** A thing set down elsewhere; says why it stays, or null. */
     shift(i, xy) {
         const { things } = this.now, t = things[i], above = onto(things, i)[0];
@@ -177,25 +178,5 @@ export class Desk {
         return { most, joint };
     }
     nearest(s = this.seen) { const n = this.now, c = (s.arm === n.arm && s.things === n.things ? this.room : new Room(s.arm, s.things.map(solidOf))).clearance(s.q, { upTo: 1 }); return c.between ? `${c.between.join(' and ')} are nearest, ${say(1000 * c.left)} mm apart` : 'Nothing is within a metre'; }
-    answer(question) {
-        const s = this.now, q = question.toLowerCase().replace(/[?.!]+$/, ''), { last } = this;
-        if (/stop|why|fail|wrong|cannot|can't|hold.* back|limit(?:s|ing)? it/.test(q)) return last ? (last.ok ? `Nothing stops it. ${last.margin ? `It would first be stopped by ${last.margin.what}, of which ${say(100 * last.margin.left)} % is left.` : last.text}` : last.text) : 'Nothing was asked of it yet.';
-        if (s.arms) {
-            if (/near|close|touch|clear|apart|who|which arm|carr|share|wait|long|take/.test(q)) return last ? last.text : `Nothing was asked of them yet; at home they are ${say(100 * new Room(s.arms, [], { own: false }).clearance(s.q, { upTo: 2 }).left)} cm apart.`;
-            if (/hand|where|stand/.test(q)) return this.describe();
-        } else if (s.arm) {
-            if (/carry|lift|hold|heavy|load|kg/.test(q)) { const c = this.carries(); return `${c.most === Infinity ? 'What its joints bear is not known.' : `Holding still as it stands it could bear ${say(c.most)} kg in its hand; ${c.joint} gives in first.`}${last && last.most !== null ? ` On its last motion, ${say(last.most)} kg.` : ''}`; }
-            if (/far|reach|long|joint/.test(q)) return s.arm.describe();
-            if (/near|close|touch|clear/.test(q)) return `${this.nearest()}.`;
-            if (/freely|singular|stuck/.test(q)) return s.arm.singular(this.seen.q).text;
-            if (/hand|tool|where|stand/.test(q)) { const { q: at } = this.seen, T = s.arm.fk(at); return `The hand is at ${sayPlace(placeOf(T))}, pointing along ${sayPlace([T[2], T[5], T[8]])}. ${s.arm.joints.map((j, i) => `${j.name} ${j.type === 'revolute' ? `${say((at[i] * 180) / Math.PI)} degrees` : `${say(100 * at[i])} cm`}`).join(', ')}.`; }
-        } else {
-            if (/where|stand/.test(q)) return `It stands at ${sayPlace(s.at.slice(0, 2))} and thinks ${sayPlace(s.thought.slice(0, 2))}.`;
-            if (/near|close|touch|clear/.test(q)) return `The nearest thing is ${say(100 * (s.floor.world.offAt(s.at[0], s.at[1])[0] - s.cart.radius))} cm from it.`;
-            if (/map|seen|know|floor|big|large/.test(q)) return last && s.map ? last.text : this.describe();
-        }
-        if (/what|how|describe|is there/.test(q)) return this.describe();
-        if (s.arms) throw new Error('No answer to that. What can be asked: "what stops it?", "how near do they come?", "how long does it take?", "where do they stand?"');
-        throw new Error('No answer to that. What can be asked: "what stops it?", "how much can it carry?", "how far does it reach?", "where is the hand?", "what is nearest?"');
-    }
+    answer(question) { return answer(this, question); }
 }

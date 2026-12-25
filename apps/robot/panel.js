@@ -5,7 +5,7 @@ import { clear, h } from '/lib/kit/dom.js';
 import { menu, pointAt } from '/lib/kit/float.js';
 import { found } from '/lib/kit/ui.js';
 import { placeOf, say as number } from '/lib/robot/common.js';
-import { COLORS, inWay, named, onto, spotOn, underOf } from './cell.js';
+import { COLORS, named, onto, spare, underOf } from './cell.js';
 import { colorOf } from './strips.js';
 import { sayJoint } from './work.js';
 
@@ -74,10 +74,8 @@ export class Panel {
     adding() {
         const { desk, act, el } = this;
         const put = (word, size, loose) => () => act.attempt(() => {
-            const { things } = desk.now, table = things.find((t) => t.name === 'table'), color = loose ? COLORS[things.length % COLORS.length] : '#7d8894', t = { name: named(things, word), size, at: [0, 0, 0], angle: 0, mass: loose ? 1.2 : 0, loose, color };
-            const spot = table && spotOn(things, table, t, { near: [0.4, 0, 0], free: (at) => !desk.touches({ ...t, at }) && !inWay(things, { ...t, at }, { gap: 0.03, skip: ['table'] }) });
-            if (!spot) throw new Error('There is no room on the table');
-            act.change([...things, { ...t, at: spot.at, angle: spot.angle }], `${t.name} was added`);
+            const { things } = desk.now, color = loose ? COLORS[things.length % COLORS.length] : '#7d8894', t = { name: named(things, word), size, at: [0, 0, 0], angle: 0, mass: loose ? 1.2 : 0, loose, color };
+            act.change([...things, { ...t, ...spare(desk.now, t) }], `${t.name} was added`);
         });
         menu(el.add, [{ title: 'Box', run: put('box', [0.1, 0.1, 0.08], true) }, { title: 'Large box', run: put('box', [0.16, 0.12, 0.1], true) }, { title: 'Wall', run: put('wall', [0.02, 0.3, 0.2], false) }, { title: 'Post', run: put('post', [0.06, 0.06, 0.4], false) }]);
     }

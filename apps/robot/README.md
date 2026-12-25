@@ -13,8 +13,9 @@ centimetres from the arm's foot, with a load and within a time if wanted. A mapp
 **In words**, in the box at the top, the same and a little more: `stack the three boxes on the pallet`, `put box 1 at 30, 0 cm`,
 `go to 40, 20, 30 cm with 3 kg in 1 s`, `down 5 cm`, `turn joint 1 to 40 degrees`, `a box of 2 kg at 30, 0 cm`, `the boxes weigh 4 kg`;
 a cart: `map this floor`, `go to the bunk room`, `drive to 1.2, 4`, `the cart is 60 cm wide`. `can it reach 90, 30, 40 cm?`
-shows it and changes nothing. Questions: `what stops it?`, `how much can it carry?`. These are fixed forms (`words.js`); what fits none
-is refused, with examples. Places are counted from the arm's foot: x forward, y to the left, z up; without a unit they are metres, or centimetres where
+shows it and changes nothing. A thing is meant by its name or its colour (`put the red box on the green one`), `add a box` finds a free place on the
+table, and `move left a bit` is 5 cm. Questions (`asks.js`): `where is box 2?`, `can it lift 10 kg?`, `how far can it reach?`, `how long does it take?`,
+`what stops it?`. These are fixed forms (`words.js`); what fits none is refused, with two examples. Places are counted from the arm's foot: x forward, y to the left, z up; without a unit they are metres, or centimetres where
 metres would be off any table.
 
 **Two arms** face each other over a pallet and six boxes, share out the boxes and work at the same time: `stack the boxes in two piles` (one to

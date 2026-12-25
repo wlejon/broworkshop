@@ -1,7 +1,7 @@
 // apps/robot/words.js: a sentence turned into a task, a change of what stands there, or a question. Plain forms,
 // matched one after another; what fits none is refused with examples, never guessed at.
 
-import { COLORS, dropped, inWay, named, onto } from './cell.js';
+import { CALLED, COLORS, dropped, inWay, named, onto, spare } from './cell.js';
 
 export const EXAMPLES = {
     arm: ['stack the three boxes on the pallet', 'put box 2 on box 1','put box 1 at 30, 0 cm', 'go to 40, 20, 30 cm', 'go to 40, 20, 30 cm with 3 kg in 1 s', 'go to box 2', 'down 5 cm', 'turn joint 1 to 40 degrees', 'go home', 'can it reach 90, 30, 40 cm?'],
@@ -16,13 +16,16 @@ const metres = (n, unit = 'm') => Number(n) * (/^mm/.test(unit) ? 0.001 : /^cm/.
 // A place about an arm: no table is 5 m long, so what is that large without a unit is centimetres, as in the fields.
 const place = (list, unit) => list.map((n) => metres(n, unit || (list.some((v) => Math.abs(v) >= 5) ? 'cm' : 'm')));
 const listed = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] || '');
-const plain = (t) => t.trim().toLowerCase().replace(/^(?:the|a|an|my) /, ''), error = (text) => new Error(text), quote = (l) => l.map((e) => `"${e}"`).join(', ');
+const plain = (t) => t.trim().toLowerCase().replace(/^(?:the|a|an|my) /, ''), error = (text) => new Error(text);
 
 /** The number of the thing somebody means: by its name, or a part of it that only one has. */
 export function thingOf(things, words) {
     const w = plain(words), exact = things.findIndex((t) => t.name.toLowerCase() === w), part = things.flatMap((t, i) => (t.name.toLowerCase().includes(w) ? [i] : []));
     if (exact >= 0) return exact;
     if (part.length === 1) return part[0];
+    const m = /^([a-z]+)(?: (?:box|one|crate|part))?$/.exec(w), colored = m ? things.flatMap((t, i) => (t.loose && (CALLED[COLORS.indexOf(t.color)] || []).includes(m[1]) ? [i] : [])) : [];
+    if (colored.length === 1) return colored[0];
+    if (colored.length) throw error(`"${words}" may be ${listed(colored.map((i) => things[i].name))}`);
     throw error(part.length ? `"${words}" may be ${listed(part.map((i) => things[i].name))}` : `There is no "${words}"; there are ${listed(things.map((t) => t.name))}`);
 }
 /** Those that are meant by "the three boxes", "boxes 1 and 3", "everything", "box 2": numbers of loose things. */
@@ -49,11 +52,13 @@ const ARM = [
     [`(?:go |move |drive |back )*home`, () => ({ do: 'joints', home: true })],
     [`(?:stack|pile)(?: up)? (.+?) (?:on|onto|upon) (?:top of )?(.+)`, ([, what, on], s) => ({ do: 'carry', way: 'stack', things: thingsOf(s.things, what), on: thingOf(s.things, on) })],
     [`(?:stack|pile)(?: up)? (.+)`, ([, what], s) => ({ do: 'carry', way: 'stack', things: thingsOf(s.things, what), on: thingOf(s.things, 'pallet') })],
-    [`(?:put|place|set|lay|move|bring|take) (.+?) (?:to|at|on) ${XY}`, ([, what, x, y, u], s) => { const things = thingsOf(s.things, what); if (things.length > 1) throw error('Only one thing can stand at one place; say which'); return { do: 'carry', way: 'at', things, at: place([x, y], u) }; }],
-    [`(?:put|place|set|lay|move|bring|take) (.+?) (?:to|on|onto|upon) (?:top of )?((?!-?\\d).+)`, ([, what, on], s) => ({ do: 'carry', way: 'put', things: thingsOf(s.things, what), on: thingOf(s.things, on) })],
+    [`(?:put|place|set|lay|move|bring|take|carry) (.+?) (?:to|at|on) ${XY}`, ([, what, x, y, u], s) => { const things = thingsOf(s.things, what); if (things.length > 1) throw error('Only one thing can stand at one place; say which'); return { do: 'carry', way: 'at', things, at: place([x, y], u) }; }],
+    [`(?:put|place|set|lay|move|bring|take|carry) (.+?) (?:to|on|onto|upon) (?:top of )?((?!-?\\d).+)`, ([, what, on], s) => ({ do: 'carry', way: 'put', things: thingsOf(s.things, what), on: thingOf(s.things, on) })],
     [`(?:go|move|reach|come|get)(?: the hand)?(?: to| over)? ${XYZ}`, ([, x, y, z, u]) => ({ do: 'go', to: place([x, y, z], u) })],
     [`(?:go|move|come)(?: the hand)? ${N}${UNIT} ${WAYS}`, ([, n, u, way]) => by(n, u, way)],
     [`(?:go |move |come )?(?:the hand )?${WAYS}(?: by)? ${N}${UNIT}`, ([, way, n, u]) => by(n, u, way)],
+    // No number: 5 cm. "Go back" alone may mean two things, and is not taken.
+    [`(?!(?:go |move |come )?back$)(?:go |move |come )?(?:the hand )?${WAYS}(?: a (?:little )?bit| a little| slightly| some)?`, ([, way]) => by(5, 'cm', way)],
     [`(?:go|move|reach|come|get)(?: the hand)? (?:to|over|above) (.+)`, ([, what], s) => ({ do: 'go', over: thingOf(s.things, what) })],
     [`(?:turn|move|set) (?:the )?(joint .+?|\\S+) (to|by) ${N} ?(?:degrees|°|deg)`, ([, name, how, n], s) => ({ do: 'joints', joint: jointOf(s.arm, name.replace(/^joint /i, '')), [how.toLowerCase()]: Number(n) * RAD })],
 ];
@@ -79,11 +84,13 @@ const change = (act) => ({ do: 'change', act });
 const SIZE = `${N} by ${N} by ${N}${UNIT}`;
 // What is changed at once, without the robot: `act(state)` gives what is new of the state and words for it.
 const THINGS = [
-    [`(?:add |put |there is )?(?:a|an|another) (?:new )?(box|crate|part|wall|post|shelf|block|obstacle)(?: called (.+?))?(?: of ${N} ?kg)?(?: of ${SIZE})?(?: of ${N} ?kg)? (?:at|on) ${XY}`, ([, word, name, kg, a, b, c, u, more, x, y, v], s) => change(() => {
-        const loose = /box|crate|part/i.test(word), size = a ? [a, b, c].map((n) => metres(n, u)) : loose ? [0.1, 0.1, 0.08] : [0.06, 0.06, 0.4], k = s.things.length, called = name && name.replace(/^["“]|["”]$/g, '');
+    [`(?:add |put |there is )?(?:a|an|another) (?:new )?(box|crate|part|wall|post|shelf|block|obstacle)(?: called (.+?))?(?: of ${N} ?kg)?(?: of ${SIZE})?(?: of ${N} ?kg)?(?: (?:at|on) ${XY}| (?:on|onto) the table)?`, ([, word, name, kg, a, b, c, u, more, x, y, v], s) => change(() => {
+        const loose = /box|crate|part/i.test(word), size = a ? [a, b, c].map((n) => metres(n, u)) : loose ? [0.1, 0.1, 0.08] : /wall/i.test(word) && x === undefined ? [0.02, 0.3, 0.2] : [0.06, 0.06, 0.4], k = s.things.length, called = name && name.replace(/^["“]|["”]$/g, '');
         if (!size.every((d) => d > 0.004)) throw error('A thing has three sizes above 4 mm');
         if (called && s.things.some((t) => t.name === called)) throw error(`There is a ${called} already`);
-        const t = { name: called || named(s.things, word.toLowerCase()), size, at: [0, 0, 0], angle: 0, mass: loose ? Number(kg || more || 1.2) : 0, loose, color: loose ? COLORS[k % COLORS.length] : '#7d8894' }, down = dropped(s.things, t, place([x, y], v));
+        const t = { name: called || named(s.things, word.toLowerCase()), size, at: [0, 0, 0], angle: 0, mass: loose ? Number(kg || more || 1.2) : 0, loose, color: loose ? COLORS[k % COLORS.length] : '#7d8894' };
+        if (x === undefined) return { things: [...s.things, { ...t, ...spare(s, t) }], said: `${t.name} was added` };
+        const down = dropped(s.things, t, place([x, y], v));
         if (!down) throw error('There is no table at that place');
         t.at = down.at;
         const hit = inWay(s.things, t, { skip: [down.on.name] });
@@ -117,7 +124,9 @@ export function understand(sentence, state, robots = []) {
     const pick = /^(?:use|choose|show|take|give me) (?:the |a )?(.+)$/i.exec(bare), name = pick && robots.find((r) => r.toLowerCase() === pick[1].toLowerCase() || r.toLowerCase().replace(/ arm$/, '') === pick[1].toLowerCase().replace(/ arm$/, ''));
     if (name) return { do: 'robot', name };
     const can = /^(?:can|could) (?:it|you|they|the (?:arms?|robot|cart|hand)) (.+)$/i.exec(bare);
-    if (can) bare = can[1]; else if (asked || /^(?:how|what|which|where|is|does|why|describe)\b/i.test(bare)) return { do: 'ask' };
+    if (can) bare = can[1]; else if (asked || /^(?:how|what|which|where|is|does|why|describe|help)\b/i.test(bare)) return { do: 'ask' };
+    // Taking and setting down is one task.
+    bare = bare.replace(/^(?:pick up|grab|take|lift|fetch|get) (.+?),? and (?:then )?(?:put|place|set|lay|move|stack) (?:it|them) /i, 'put $1 ');
 
     // What may stand at the end of any task.
     const more = {}, tail = (form, put) => { const m = form.exec(bare); if (m) { bare = bare.slice(0, m.index).trim().replace(/,$/, ''); put(m); } return !!m; };
@@ -131,8 +140,10 @@ export function understand(sentence, state, robots = []) {
         try { const task = act(m, state); return { ...task, ...(text === bare && task.do !== 'change' ? more : {}), ...(can ? { ask: true } : {}) }; } catch (e) { tried.push(e); }
     }
     if (tried.length) throw tried[0];
-    if (can && /\b(?:carry|lift|hold|reach)\b/i.test(bare)) return { do: 'ask' };
+    if (can && /\b(?:carry|lift|hold|reach|pick)\b/i.test(bare)) return { do: 'ask' };
+    const pickUp = kind === 'arm' && /^(?:pick up|grab|take|lift|hold|fetch|pick) (.+?)(?: up)?$/i.exec(bare);
+    if (pickUp) { const t = state.things[thingsOf(state.things, pickUp[1])[0]].name; throw error(`Say where to put it: "put ${t} on the pallet"`); }
     if (other[kind].some(([form]) => form.test(bare)) && (kind === 'pair' || !/^(?:go|move|get|come)\b/i.test(bare))) throw error(NOT[kind]);
-    throw error(`Not understood. What can be said: ${quote(kind === 'pair' ? [...EXAMPLES.pair, ...EXAMPLES.things.slice(2)] : state.arm ? [...EXAMPLES.arm.slice(0, 5), ...EXAMPLES.things.slice(0, 2)] : EXAMPLES.cart)}`);
+    throw error(`Not understood. Try "${EXAMPLES[kind][kind === 'arm' ? 1 : 0]}" or "${EXAMPLES[kind][kind === 'arm' ? 3 : 1]}"`);
 }
 export { listed };
