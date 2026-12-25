@@ -11,6 +11,7 @@ import { menu } from '/lib/kit/float.js';
 import { boot, clear, h, ids, prefStore, segmented, tabs } from '/lib/kit/index.js';
 import { recentFiles, startScreen } from '/lib/kit/start.js';
 import { agentOf } from './agent.js';
+import { repoOf } from './git.js';
 import { COLOURS } from './history.js';
 import { ENDINGS, saveTo } from './out.js';
 import { Pane, row } from './pane.js';
@@ -78,7 +79,7 @@ class App {
         if (this.d) this.d.destroy();
         if (this.names) this.names.dispose();
         if (this.desk) this.desk.end();
-        Object.assign(this, { d: null, desk: null, folder: null, history: null, picture: null, asked: null, opened: null, turned: null, word: null, names: null, versions: new Map(), hits: [], at: 0, finding: null, last: null, went: -1e9 });
+        Object.assign(this, { d: null, desk: null, folder: null, history: null, learning: null, picture: null, asked: null, opened: null, turned: null, word: null, names: null, versions: new Map(), hits: [], at: 0, finding: null, last: null, went: -1e9 });
         this.walk.clear();
     }
     /** The folders a command line names; one with a question is for ask.js. */
@@ -88,7 +89,7 @@ class App {
 
     async askFolder() { const [dir] = await showOpenFolderDialogAsync(this.dir || '') || []; if (dir) await this.openFolder(dir); }
 
-    /** Reads a folder and shows it; null when another was opened meanwhile. What git knows comes a little later: `this.learned` is a promise of it. */
+    /** Reads a folder and shows it; null when another was opened meanwhile. What git knows comes a little later, see `learned`. */
     async openFolder(dir, view = null) {
         dir = path.resolve(dir);
         if (this.coming) this.coming.end();
@@ -116,12 +117,16 @@ class App {
         this.recent.add(dir);
         this.pane.empty(); this.pane.show(false);
         if (got.others.length) { this.names = new Names({ read: (f) => this.read(f) }); this.names.setFiles(got.others); }
-        this.learned = this.learn(desk);
+        // To open a folder raises no question whether git may start: that comes with the first thing that needs it.
+        clear(this.el.git); this.el.git.title = '';
+        if (this.prefs.data.colour !== 'kind' || !bro.app.permissions.undecided.includes('spawn')) void this.learned;
+        else if (repoOf(dir)) this.el.git.append(h('button.k-link', { onclick: () => this.learned }, 'Show git history'));
         if (view && view.kind !== 'compare' && view.kind !== 'impact') await this.go(view);
         if (this.desk === desk && !this.walk.step) await this.go({ kind: got.kinds[0].kind });
         return got;
     }
-    /** The folder's commits and branches: { refs, commits, recent }, or null. */
+    /** A promise of the folder's commits and branches, { refs, commits, recent } or null; git is asked for them the first time. */
+    get learned() { return this.learning ||= this.desk ? this.learn(this.desk) : null; }
     async learn(desk) {
         this.el.git.textContent = this.el.git.title = '';
         let got;

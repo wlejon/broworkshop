@@ -51,6 +51,9 @@ See [What a change touches](#what-a-change-touches).
 **View** has the colours, which go by git: how long ago a file was changed, how often, or how often together with the chosen one.
 Commits of more than 40 files do not count for that. The newest 3000 commits are read. It also makes boxes with more lines larger, and takes in tests.
 
+Git is started once it is allowed: until then a folder opens without it, and *Compare*, a colour that goes by git or
+*Show git history* at the bottom asks.
+
 **Save picture** writes the picture as it is, on white, as SVG, PNG or PDF; boxes moved by hand are back in their places. *As text* is the same in words.
 
 Nothing in the folder or its repository is ever changed. Built, hidden, generated and brought-in folders (`build`, `dist`,

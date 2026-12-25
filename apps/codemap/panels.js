@@ -130,6 +130,7 @@ export class Panels {
     versions() {
         const { app } = this, { history, comparison: c } = app;
         if (!app.desk) { this.put('versions', []); return null; }
+        if (!history) void app.learned;
         const refs = history ? history.refs : [], recent = history ? history.recent : [];
         const pick = h('select#version', { 'aria-label': 'A version' }, h('option', { value: '' }, history ? 'Compare with…' : 'No versions in git'), refs.map((r) => h('option', { value: r }, r)), recent.map((k) => h('option', { value: k.hash }, `${k.hash.slice(0, 7)} ${ago(k.time)}: ${k.subject.slice(0, 60)}`)));
         pick.value = c && (refs.includes(c.with) || recent.some((k) => k.hash === c.with)) ? c.with : '';
