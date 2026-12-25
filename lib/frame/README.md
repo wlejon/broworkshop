@@ -45,6 +45,10 @@ Digits with zeros in front stay text. Blank lines are no rows.
 `scan(path)` is a query whose file is read when it is asked: of Parquet only the columns used, of CSV only those parsed.
 Nested Parquet and Arrow columns are left out and named in `notes.problems`.
 
+`openSource(path)` of `/lib/frame/open.js` reads all of these and spreadsheets and maps as well (`KINDS` are the endings, for a file
+dialog); `*` in the file's name takes several files as one table. `notes.files` says which.
+
+
 ## Queries
 
 Verbs give a `Query`, which is not carried out until something of it is read, and then once. `explain()` shows its plan:
@@ -113,7 +117,7 @@ What is random takes a `seed` and is the same each time.
 
 `column.js` columns; `dates.js`; `expr.js` expressions, `compile.js` their loops, `interpret.js` those without `new Function`; `table.js` verbs, `execute.js` the plan and
 its carrying out, `parallel.js` and `worker.js`; `keys.js group.js window.js join.js reshape.js` the work; `io.js` with `csv.js
-arrow.js parquet.js bytes.js`; `profile.js`; `summary.js distributions.js hypothesis.js bootstrap.js linalg.js regression.js smooth.js
+arrow.js parquet.js bytes.js`; `open.js` and `geoparquet.js`; `profile.js`; `summary.js distributions.js hypothesis.js bootstrap.js linalg.js regression.js smooth.js
 cluster.js random.js` statistics.
 
 Tests: `bro-headless lib-tests lib/frame/tests/test_query.js`, and `test_io test_workers test_profile test_stats` beside it.

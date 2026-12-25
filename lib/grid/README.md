@@ -27,7 +27,7 @@ takes (a list of objects, `{ name: [...] }`, a table of lib/frame), or a source.
 | `headDetail` | in place of `distributions`, more under each name: `{ height, paint(view, column, { x, y, w, h }), say(column) }`; `view.ctx` draws, `view.spark(column, x, y, w, h)` is the distribution, `say` is it in words for screen readers |
 | `rowNumbers`, `header`, `lines` | `false` leaves them out; `header: 'letters'` is a spreadsheet's, where a click chooses the column |
 | `frozenRows`, `merges` | rows that stay at the top; cells joined, `[{ r0, c0, r1, c1 }]` |
-| `look(row, column, value)` | how a cell looks: `{ fill, color, bold, italic, underline, strike, size, align, valign, wrap, indent, border, bar, icon, corner, text }` |
+| `look(row, column, value)` | how a cell looks: `{ fill, color, bold, italic, underline, strike, size, align, valign, wrap, indent, border, bar, icon, corner, text, loose }`; a `loose` number is rounded to fit its column |
 | `overflow` | long texts go on over empty cells beside them |
 | `theme`, `fontSize`, `fontFamily`, `rowHeight`, `columnWidth`, `label` | `'dark'`, `'light'` or `{ base, ... }`; `label` is the grid's name for screen readers |
 | `history` | a `History` of lib/kit, to share undo with the rest of an app |

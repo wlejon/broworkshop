@@ -10,24 +10,12 @@ import { addDays, daysBetween, isDay, simple } from '/lib/ledger/money.js';
 import { rootOf } from '/lib/ledger/book.js';
 import { isCredit, isSale } from '/lib/ledger/documents.js';
 import { h } from '/lib/kit/dom.js';
+import { form as dialog } from '/lib/kit/float.js';
 
 /** 'Van loan' of 'Liabilities:Van loan': the heading an account stands under says the rest. */
 export const short = (account) => ({ 'Assets:Receivable': 'Owed to you', 'Liabilities:Payable': 'Owed by you' })[account] || account.split(':').slice(1).join(' › ') || account;
 const amount = (s) => String(s).trim().replace(/\s/g, '').replace(/^(\d+),(\d{1,2})$/, '$1.$2').replace(/,(?=\d{3}(\D|$))/g, '');
 
-/** A dialog with `rows` of [label, control]; `make()` gives what the button does, or throws what is wrong. */
-function dialog(title, action, rows, make, { wide = false } = {}) {
-    return new Promise((resolve) => {
-        const back = document.activeElement, says = h('span.says', { role: 'alert' }), go = h('button.main', { type: 'submit' }, action);
-        const form = h('form', { autocomplete: 'off' }, h('h2', null, title), rows.map(([label, el]) => (label ? [h('label', { for: el.id }, label), el] : el)), h('div.acts', null, says, h('button', { type: 'button', onclick: () => end(null) }, 'Cancel'), go));
-        const box = h('div#dialog', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, class: wide ? 'wide' : '' }, form);
-        function end(v) { box.remove(); back?.focus?.(); resolve(v); }
-        form.addEventListener('submit', (e) => { e.preventDefault(); try { end(make()); } catch (err) { says.textContent = err.message; } });
-        box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); } });
-        document.body.append(box);
-        const first = form.querySelector('input:not([type=date]), select'); if (first) first.focus();
-    });
-}
 const field = (id, props = {}) => h('input', { id, type: 'text', ...props });
 const day = (id, value) => h('input', { id, type: 'date', value });
 function choice(id, list, value) { const s = h('select', { id }, list.map(([v, t]) => h('option', { value: v }, t))); if (value !== undefined && value !== null) s.value = value; return s; }

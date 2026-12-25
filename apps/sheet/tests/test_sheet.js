@@ -2,7 +2,7 @@
 // explained, searched, saved and opened again as a person would do it.
 //
 // Run: bash scripts/validate.sh apps/sheet
-import { check, clickOn, done, eq, frames, near, setValue, shot, test, text } from "/lib/kit/test.js";
+import { check, clickOn, done, eq, frames, near, shot, test, text } from "/lib/kit/test.js";
 import { EXAMPLES } from "/app/examples.js";
 import { callAt, completions, readRange, refsIn, shift, turnFixed, wantsPlace } from "/app/refs.js";
 import { dressed } from "/app/rules.js";
@@ -14,6 +14,8 @@ const key = (k, mods = {}) => { keyDown(k, mods); keyUp(k, mods); frames(1); };
 const type = (s) => { textInput(s); frames(1); };
 const at = (ref) => { const r = readRange(ref); grid.select({ row: r.r0, col: r.c0 }, { row: r.r1, col: r.c1 }); grid.focus(); frames(1); };
 const enter = (ref, s) => { at(ref); type(s); key('Enter'); };
+/** Chooses from one of the menus of the bar, by how the entry begins. */
+const pick = (button, title) => { clickOn(button); const all = [...document.querySelectorAll('#menu [role=menuitem]')], one = all.find((e) => e.textContent.startsWith(title)); check(one, `${title} in ${all.map((e) => e.textContent)}`); clickOn(one); frames(1); };
 const value = (ref) => doc.sheet.get(ref);
 const blank = (rows) => { const b = bro.sheet.create(); if (!b.sheets.length) b.add('Sheet1'); if (rows) b.sheet(0).setRows('A1', rows); take(b); grid.focus(); frames(2); };
 
@@ -72,12 +74,12 @@ test('filling and copying take formulas along', () => {
 // --- all else ---
 test('styles, merges and sheets are undone', () => {
     blank([['a', 'b'], [1, 2]]); at('A1:B1'); clickOn('[data-style=bold]'); check(doc.sheet.cell('A1').style.bold, 'bold');
-    at('A1:B1'); clickOn('#merge'); eq(doc.sheet.merges, ['A1:B1']); eq(grid.merges.length, 1); clickOn('#undo'); eq(doc.sheet.merges.length, 0); clickOn('#undo'); check(!doc.sheet.cell('A1').style.bold, 'no longer bold'); clickOn('#redo'); check(doc.sheet.cell('A1').style.bold, 'bold again');
+    at('A1:B1'); pick('#align', 'Merge'); eq(doc.sheet.merges, ['A1:B1']); eq(grid.merges.length, 1); clickOn('#undo'); eq(doc.sheet.merges.length, 0); clickOn('#undo'); check(!doc.sheet.cell('A1').style.bold, 'no longer bold'); clickOn('#redo'); check(doc.sheet.cell('A1').style.bold, 'bold again');
     const n = doc.book.sheets.length; clickOn('#add-sheet'); eq(doc.book.sheets.length, n + 1); enter('A1', '7'); grid.undo(); grid.undo(); eq(doc.book.sheets.length, n);
 });
 test('undo goes to the sheet the change was on', () => { blank([[1]]); clickOn('#add-sheet'); enter('A1', '5'); globalThis.__sheet.go(0, readRange('A1')); eq(doc.index, 0); grid.undo(); eq(doc.index, 1); eq(value('A1'), null); });
 test('sorting keeps rows whole and formulas with them', () => {
-    blank([['name', 'n', 'twice'], ['c', 3, '=B2*2'], ['a', 1, '=B3*2'], ['b', 2, '=B4*2']]); at('B2'); clickOn('#down'); eq(doc.sheet.rows('A1:C4'), [['name', 'n', 'twice'], ['c', 3, 6], ['b', 2, 4], ['a', 1, 2]]); eq(doc.sheet.cell('C3').formula, '=B3*2');
+    blank([['name', 'n', 'twice'], ['c', 3, '=B2*2'], ['a', 1, '=B3*2'], ['b', 2, '=B4*2']]); at('B2'); pick('#data', 'Sort Z'); eq(doc.sheet.rows('A1:C4'), [['name', 'n', 'twice'], ['c', 3, 6], ['b', 2, 4], ['a', 1, 2]]); eq(doc.sheet.cell('C3').formula, '=B3*2');
 });
 test('conditional formats hold where they should', () => {
     blank([[1, 'x'], [5, 'y'], [9, 'x'], [5, null]]); const s = doc.sheet;
@@ -91,10 +93,10 @@ test('a validation may be a formula, and leaves nothing behind', () => {
     key('Escape'); enter('A3', '4'); eq(value('A3'), 4); doc.sheet.validate('B1:B3', { type: 'decimal', max: '=A1*10' }); enter('B2', '21'); check(grid.editor.on, 'over twice ten'); key('Escape'); enter('B3', '39'); eq(value('B3'), 39);
 });
 test('rows, columns and cells go in and out, and all that names them follows', () => {
-    blank([[1, '=A1*2'], [2, '=A2*2'], [3, '=SUM(A1:A3)']]); at('A2:B2'); setValue('#lines', 'rows'); eq([value('A2'), value('A3'), doc.sheet.cell('B4').formula], [null, 2, '=SUM(A1:A4)']);
+    blank([[1, '=A1*2'], [2, '=A2*2'], [3, '=SUM(A1:A3)']]); at('A2:B2'); pick('#insert', 'Row'); eq([value('A2'), value('A3'), doc.sheet.cell('B4').formula], [null, 2, '=SUM(A1:A4)']);
     clickOn('#undo'); eq([value('A2'), doc.sheet.cell('B3').formula], [2, '=SUM(A1:A3)']); clickOn('#redo'); eq(value('A2'), null); clickOn('#undo');
     at('A1'); key(' ', { ctrlKey: true }); key('+', { ctrlKey: true }); eq([value('A1'), doc.sheet.cell('C1').formula], [null, '=B1*2']); key('-', { ctrlKey: true }); eq(doc.sheet.cell('B1').formula, '=A1*2');
-    at('A1'); setValue('#lines', 'cells out'); eq([value('A1'), value('A2')], [2, 3]); enter('D1', '8'); grid.undo(); grid.undo(); eq([value('A1'), value('D1')], [1, null], 'typed and changed by turns');
+    at('A1'); pick('#data', 'Delete cells'); eq([value('A1'), value('A2')], [2, 3]); enter('D1', '8'); grid.undo(); grid.undo(); eq([value('A1'), value('D1')], [1, null], 'typed and changed by turns');
 });
 test('a formula says what it comes to while it is written', () => { blank([[3], [4]]); at('B1'); type('=SUM(A1:A2)'); eq(text('#hint .so'), '= 7'); type('*'); check(!document.querySelector('#hint .so'), 'not while it is none'); key('Escape'); });
 test('a chart is moved, sized and taken away', () => {
@@ -105,14 +107,25 @@ test('a chart is moved, sized and taken away', () => {
     key('Delete'); eq(doc.sheet.charts.length, 0); grid.undo(); eq(doc.sheet.charts.length, 1); grid.undo(); grid.undo(); eq([doc.sheet.charts[0].at, doc.sheet.charts[0].width], ['D2', 300]);
 });
 test('explain, check and find', () => {
-    blank([[2, '=A1*3', '=B1+1']]); at('B1'); clickOn('[data-panel=explain]'); check(/B1 is 6/.test(text('#panel')) && /Used by 1 formula/.test(text('#panel')), text('#panel')); eq(doc.trace(0, 1).to, [{ row: 0, col: 2 }]); frames(2); panels.close();
-    blank([[1, '=A1*2'], [2, '=A2*2'], [3, '=A3*5'], [4, '=A4*2'], [5, '=A5*2']]); clickOn('[data-panel=check]'); check(document.querySelector('#panel .go'), text('#panel')); panels.close();
+    blank([[2, '=A1*3', '=B1+1']]); at('B1'); pick('#data', 'Explain'); check(/B1 is 6/.test(text('#panel')) && /Used by 1 formula/.test(text('#panel')), text('#panel')); eq(doc.trace(0, 1).to, [{ row: 0, col: 2 }]); frames(2); panels.close();
+    blank([[1, '=A1*2'], [2, '=A2*2'], [3, '=A3*5'], [4, '=A4*2'], [5, '=A5*2']]); pick('#data', 'Check'); check(document.querySelector('#panel .go'), text('#panel')); panels.close();
     blank([['tea', 'green tea'], ['=UPPER(A1)', 'coffee']]); eq(doc.find('tea').length, 3); eq(doc.find('upper', { formulas: true }).length, 1); eq(doc.replace(doc.find('tea'), 'tea', 'soup'), 2); eq([value('A1'), value('B1'), value('A2')], ['soup', 'green soup', 'SOUP']);
 });
 test('a pivot and a chart are made from the block round a cell', () => {
-    blank([['kind', 'n'], ['a', 1], ['b', 2], ['a', 3]]); at('A2'); clickOn('[data-panel=pivot]'); clickOn('#panel button'); eq(doc.sheet.name, 'Pivot'); check(doc.sheet.rows().flat().includes(4), JSON.stringify(doc.sheet.rows()));
-    globalThis.__sheet.go(0, readRange('A2')); panels.close(); clickOn('[data-panel=chart]'); clickOn('#panel button'); eq(doc.sheet.charts.length, 1); frames(3); check(document.querySelector('.chart canvas'), 'it is drawn'); panels.close();
+    blank([['kind', 'n'], ['a', 1], ['b', 2], ['a', 3]]); at('A2'); pick('#insert', 'Pivot'); clickOn('#panel button.main'); eq(doc.sheet.name, 'Pivot'); check(doc.sheet.rows().flat().includes(4), JSON.stringify(doc.sheet.rows()));
+    globalThis.__sheet.go(0, readRange('A2')); panels.close(); pick('#insert', 'Chart'); clickOn('#panel button.main'); eq(doc.sheet.charts.length, 1); frames(3); check(document.querySelector('.chart canvas'), 'it is drawn'); panels.close();
 });
+test('a row is as high as its text, and a text goes on over the empty cells beside it', () => {
+    blank([['A long title that wants room', null, null], ['x']]); at('A1'); const plain = grid.Y.get(0); doc.change('Size', (book, s) => s.style('A1', { size: 24 })); check(grid.Y.get(0) > plain * 1.5, String(grid.Y.get(0))); eq(grid.Y.get(1), plain);
+    clickOn('#undo'); eq(grid.Y.get(0), plain); at('A1'); pick('#align', 'Wrap'); check(grid.Y.get(0) > plain * 2, 'wrapped');
+});
+test('a table is sorted, charted and counted without its total', () => {
+    blank([['Trip'], [], ['What', 'Cost'], ['Train', 124], ['Hotel', 310], ['Food', 96], ['Total', null]]); at('B7'); clickOn('#total'); eq(grid.editor.text, '=SUM(B4:B6)'); key('Enter'); eq(value('B7'), 530);
+    at('B4'); pick('#data', 'Sort Z'); eq(doc.sheet.rows('A4:A7').flat(), ['Hotel', 'Train', 'Food', 'Total']);
+    at('B4:B6'); pick('#insert', 'Chart'); clickOn('#panel button.main'); const [c] = doc.sheet.charts; eq([c.title, c.series[0].categories.replace(/^.*!|\$/g, '')], ['Cost', 'A4:A6']); check(!panels.kind, 'closed');
+    at('B4'); pick('#insert', 'Pivot'); clickOn('#panel button.main'); check(!doc.sheet.rows().flat().includes('Total'), JSON.stringify(doc.sheet.rows()));
+});
+test('Shift and an arrow stretch the place in a formula', () => { blank([[1], [2], [3], [null]]); at('A4'); type('=SUM('); key('ArrowUp'); key('ArrowUp', { shiftKey: true }); key('ArrowUp', { shiftKey: true }); eq(grid.editor.text, '=SUM(A1:A3'); key('Escape'); });
 test('saved and opened again it is the same', () => {
     example('stock'); const was = doc.book.sheets.map((s) => s.rows()), marks = doc.sheet.highlights.length;
     for (const format of ['xlsx', 'ods']) { const b = bro.sheet.open(doc.book.toBytes({ format })); eq(b.sheets.map((s) => s.name), ['Stock', 'Sales', 'By kind']); near(b.sheet('Stock').get('J18'), was[0][17][9], 1e-6); if (format === 'xlsx') { take(b); eq(doc.sheet.highlights.length, marks); eq(doc.freezeAt(), { rows: 4, cols: 1 }); } }

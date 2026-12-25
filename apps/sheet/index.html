@@ -3,58 +3,43 @@
 <head>
 <meta charset="utf-8">
 <title>Sheet</title>
-<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
-  <div class="k-toolbar" id="files">
-    <button id="open">Open</button>
-    <button id="save">Save</button>
-    <button id="save-as">Save as</button>
-    <button id="print">PDF</button>
-    <select id="examples" aria-label="Examples"><option value="">Examples</option></select>
-    <span class="name" id="name"></span>
-    <span class="k-spacer"></span>
-    <button id="undo" title="Ctrl+Z">Undo</button>
-    <button id="redo" title="Ctrl+Y">Redo</button>
-    <button data-panel="find" title="Ctrl+F">Find</button>
-    <button data-panel="explain">Explain</button>
-    <button data-panel="check">Check</button>
-    <button data-panel="rules">Highlight</button>
-    <button data-panel="chart">Chart</button>
-    <button data-panel="pivot">Pivot</button>
-  </div>
-  <div class="k-toolbar" id="styles">
-    <button data-style="bold" title="Ctrl+B" aria-label="Bold"><b>B</b></button>
-    <button data-style="italic" title="Ctrl+I" aria-label="Italic"><i>I</i></button>
-    <button data-style="underline" title="Ctrl+U" aria-label="Underline"><u>U</u></button>
-    <label class="k-field">text <input type="color" id="color" value="#1a1d23"></label>
-    <label class="k-field">fill <input type="color" id="fill" value="#fff3c4"></label>
-    <button id="no-fill">No fill</button>
-    <button data-align="left">Left</button>
-    <button data-align="center">Centre</button>
-    <button data-align="right">Right</button>
-    <button data-style="wrap">Wrap</button>
-    <select id="format" aria-label="Number format">
-      <option value="">Format</option><option value="general">general</option><option value="0">0</option><option value="0.00">0.00</option><option value="#,##0">1,000</option><option value="#,##0.00">1,000.00</option><option value="0%">0%</option><option value="0.0%">0.0%</option><option value="currency">currency</option><option value="yyyy-mm-dd">2025-03-31</option><option value="d mmm yyyy">31 Mar 2025</option><option value="h:mm">14:30</option><option value="@">text</option>
-    </select>
-    <select id="border" aria-label="Borders"><option value="">Borders</option><option value="all">all</option><option value="top">above</option><option value="bottom">below</option><option value="none">none</option></select>
-    <select id="lines" aria-label="Insert or delete" title="Ctrl and + or -"><option value="">Rows, columns</option><option value="rows">insert rows</option><option value="columns">insert columns</option><option value="cells">insert cells, others go down</option><option value="rows out">delete rows</option><option value="columns out">delete columns</option><option value="cells out">delete cells, others come up</option></select>
-    <button id="merge">Merge</button>
-    <button id="freeze">Freeze</button>
-    <button id="up" title="Sort by this column">A to Z</button>
-    <button id="down" title="Sort by this column, falling">Z to A</button>
-  </div>
+<body>
+  <header id="bar">
+    <button id="file" title="Open, save, print, examples" aria-haspopup="menu"><span id="name">Untitled</span><span id="dot" title="Not saved" hidden></span></button>
+    <span class="line"></span>
+    <button id="undo" class="sign" title="Undo (Ctrl+Z)" aria-label="Undo">&#8630;</button>
+    <button id="redo" class="sign" title="Redo (Ctrl+Y)" aria-label="Redo">&#8631;</button>
+    <span class="line"></span>
+    <button id="format" title="How numbers are shown" aria-haspopup="menu">General</button>
+    <span class="line"></span>
+    <button data-style="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
+    <button data-style="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
+    <button data-style="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+    <button id="size" title="Text size" aria-haspopup="menu">11</button>
+    <button id="color" title="Text colour" aria-haspopup="menu" class="ink">A<span></span></button>
+    <button id="fill" title="Cell colour" aria-haspopup="menu" class="ink">Fill<span></span></button>
+    <button id="border" title="Lines round cells" aria-haspopup="menu">Borders</button>
+    <button id="align" title="Alignment, wrapping, merging" aria-haspopup="menu">Align</button>
+    <span class="line"></span>
+    <button id="total" class="sign" title="Sum (Alt+=)" aria-label="Sum">&#931;</button>
+    <button id="insert" title="Rows, columns, a chart, a pivot table" aria-haspopup="menu">Insert</button>
+    <button id="data" title="Sort, highlight, check" aria-haspopup="menu">Data</button>
+    <span class="room"></span>
+    <button id="find" title="Find and replace (Ctrl+F)">Find</button>
+  </header>
   <div class="bar">
-    <input id="place" aria-label="Cell" spellcheck="false">
-    <input id="formula" aria-label="Formula" spellcheck="false" autocomplete="off">
+    <input id="place" type="text" aria-label="Cell" spellcheck="false">
+    <input id="formula" type="text" aria-label="Formula" spellcheck="false" autocomplete="off">
+    <div class="hint" id="hint"></div>
   </div>
-  <div class="hint" id="hint"></div>
-  <div class="k-body">
-    <main class="k-main stage"><div id="grid"></div><div class="tabs" id="tabs" role="tablist"></div></main>
+  <div id="work">
+    <main class="stage"><div id="grid"></div><div class="tabs" id="tabs" role="tablist"></div></main>
     <aside class="panel" id="panel" hidden></aside>
   </div>
-  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="sum"></span></footer>
+  <footer id="foot"><span id="status" role="status"></span><span class="room"></span><span id="sum"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

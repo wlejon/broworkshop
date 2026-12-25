@@ -1,17 +1,25 @@
-// apps/plan: a problem as text, the plan it makes, and changes to it by a sentence, by dragging or in
-// the text. Each change is solved in a Worker, keeps what it can of the plan before, and says what it cost.
+// apps/plan: a problem and the plan it makes, changed by dragging, by the controls beside it
+// (panels.js), by a sentence or in its text. Each change is solved in a Worker, keeps what it can of
+// the plan before, and shows what it moved.
 
 import { boot } from '/lib/kit/app.js';
 import { codeEditor } from '/lib/code/index.js';
 import { PlanError, check, draw, repair, save, say, solve, solveAsync } from '/lib/plan/index.js';
 import { PROBLEMS } from '/lib/plan/examples/run.js';
+import { h } from '/lib/kit/dom.js';
+import { menu } from '/lib/kit/float.js';
+import { wordsBox } from '/lib/kit/words.js';
+import { idOf, many, nameOf } from '/lib/plan/common.js';
+import { linkOf } from '/lib/plan/project/network.js';
 import { EXAMPLES, understand } from './words.js';
 import { about, costOf, moveShift, moveTask } from './moves.js';
+import { drawSide } from './panels.js';
+import { personForm, projectForm, rosterForm, shiftForm, taskForm } from './forms.js';
 
 const app = boot({ title: 'Plan' }), $ = (id) => document.getElementById(id);
 const editor = codeEditor('#code', { value: '', language: 'json', theme: 'dark', minimap: false, wrap: true });
 /** `states` are { problem, answer, said, cost }; the one at `at` is shown. An answer is null while there is too little to plan. */
-const desk = { states: [], at: -1, busy: false, wrong: [], path: null };
+const desk = { states: [], at: -1, busy: false, wrong: [], path: null, saved: '', time: 1, select: null, pending: null };
 const now = () => desk.states[desk.at] || { problem: null, answer: null, said: '', cost: null };
 let stop = null, quiet = 0, timer = 0, held = null;
 
@@ -28,39 +36,50 @@ function textOf(problem) {
 
 // ---- solving -------------------------------------------------------------------------------------
 /** Makes a problem the one that is planned. With `keep` the plan before it is kept as far as that goes. */
-async function change(problem, { keep = null, said = '', anew = false } = {}) {
+async function change(problem, { keep = null, said = '', anew = false, time = desk.time } = {}) {
     // What was typed a moment ago does not come after this and undo it.
     clearTimeout(timer); timer = 0;
     if (stop) stop.abort();
+    desk.pending = null;
     const mine = stop = new AbortController(), before = now().answer, found = check(problem);
     desk.wrong = found.ok ? [] : found.problems;
     // Too little to plan yet is no mistake: a new project has no task.
     if (!found.ok) {
         desk.busy = false;
         const empty = problem.kind === 'project' ? !(problem.tasks || []).length : problem.kind === 'roster' && !((problem.people || []).length && (problem.needs || []).length && (problem.shifts || []).length);
-        if (empty) { desk.wrong = []; push({ problem, answer: null, said, cost: null }); app.status.ok('Go on: there is not enough to plan yet'); return; }
+        if (empty) { desk.wrong = []; push({ problem, answer: null, said, cost: null }); app.status.ok(said); return; }
         app.status.error(found.problems[0]); side();
         return;
     }
-    desk.busy = true;
-    app.status.ok('Looking for a plan...');
+    desk.busy = true; desk.pending = problem; $('desk').classList.add('busy');
+    app.status.busy('Planning…');
     try {
-        const options = { time: +$('time').value, seed: 1, signal: mine.signal, onProgress: (s) => { if (stop === mine) app.status.ok(`Looking for a plan: ${s.stage || ''} ${Math.round(100 * (s.share || 0))} %`); } };
+        const options = { time, seed: 1, signal: mine.signal, onProgress: (s) => { if (stop === mine) app.status.busy(`Planning… ${Math.round(100 * (s.share || 0))} %`); } };
         const answer = await solveAsync(problem, keep && keep.kind === problem.kind ? { ...options, keep } : options);
         if (stop !== mine) return;
         push({ problem, answer, said, cost: before && !anew ? costOf(before, answer) : null });
-        app.status.ok(`${said ? `${said[0].toUpperCase()}${said.slice(1)}. ` : ''}Planned in ${answer.seconds.toFixed(1)} s`);
+        app.status.ok(said ? `${said[0].toUpperCase()}${said.slice(1)}` : 'Planned');
     } catch (e) {
         if (mine.signal.aborted) return;
         if (e instanceof PlanError) { desk.wrong = e.problems; side(); }
         app.status.error(e);
-    } finally { if (stop === mine) { stop = null; desk.busy = false; } }
+    } finally { if (stop === mine) { stop = null; desk.busy = false; desk.pending = null; $('desk').classList.remove('busy'); } }
 }
+/** The problem changes are made on: the one that is being planned, or the one that is shown. */
+const latest = () => desk.pending || now().problem;
+/** Changes the problem by fn(problem), which says what it did. */
+function edit(fn) {
+    typed();
+    const problem = structuredClone(latest()), said = fn(problem);
+    return change(problem, { keep: now().answer, said });
+}
+/** What was typed a moment ago counts before the next change is made. */
+function typed() { if (!timer) return; clearTimeout(timer); timer = 0; try { desk.pending = JSON.parse(editor.value); } catch (_) { /* not whole: what was planned stands */ } }
 function push(state) { desk.states.splice(desk.at + 1); desk.states.push(state); desk.at = desk.states.length - 1; show(); }
 /** Goes back or on; a plan that is still looked for is given up. */
 function step(by) {
     const to = desk.at + by;
-    if (stop) { stop.abort(); stop = null; desk.busy = false; }
+    if (stop) { stop.abort(); stop = null; desk.busy = false; desk.pending = null; $('desk').classList.remove('busy'); }
     if (to < 0 || to >= desk.states.length) return;
     clearTimeout(timer); timer = 0; desk.at = to; desk.wrong = []; show();
     app.status.ok(by < 0 ? 'Undone' : 'Done again');
@@ -72,31 +91,36 @@ function show() {
     if (editor.value !== text && !sameText(problem)) { quiet++; editor.value = text; quiet--; }
     editor.setMarks('problems', []);
     $('undo').disabled = desk.at <= 0; $('redo').disabled = desk.at >= desk.states.length - 1;
-    $('words').placeholder = (EXAMPLES[problem.kind] || EXAMPLES.none).slice(0, 3).map((e) => `"${e}"`).join('   ');
+    $('title').textContent = `${problem.name || 'Plan'}${text === desk.saved ? '' : ' •'}`; $('file').title = desk.path || 'Not saved yet';
+    words.suggest = EXAMPLES[problem.kind] || EXAMPLES.none;
+    const has = problem.kind === 'project' ? problem.tasks.some((t) => idOf(t) === desk.select?.task) || many(problem.resources).some((r) => idOf(r) === desk.select?.person) : problem.kind === 'roster' && (problem.people.some((p) => idOf(p) === desk.select?.person) || desk.select?.row < problem.people.length);
+    if (!has) desk.select = null;
+    $('add').hidden = $('words').hidden = !['project', 'roster'].includes(problem.kind);
     paper(); side();
 }
 /** Whether the text says this problem already, in its own layout. */
 function sameText(problem) { try { return JSON.stringify(JSON.parse(editor.value)) === JSON.stringify(problem); } catch (_) { return false; } }
 
 /** Whether something of a plan can be dragged. */
-const spotsOf = (picture, answer) => (answer.kind === 'project' ? picture.spots : answer.kind === 'roster' ? picture.spots.filter((s) => s.row < answer.people.length && answer.people[s.row].days[s.column]) : []);
+const spotsOf = (picture, answer) => (answer.kind === 'project' ? picture.spots : answer.kind === 'roster' ? answer.people.flatMap((p, row) => p.days.map((s, column) => { const g = picture.grid; return { row, column, x: g.x + column * g.cell, y: g.y + row * g.high, w: g.cell, h: g.high, empty: !s }; })) : []);
 let picture = null;
 function paper() {
     const box = $('paper'), { problem, answer } = now(), focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
-    held = null; box.textContent = ''; picture = null;
-    if (!answer) return;
+    held = null; $('point').textContent = ''; box.textContent = ''; picture = null; box.hidden = !answer; $('start').hidden = !!answer; $('desk').classList.toggle('none', !answer);
+    if (!answer) { begin(problem); return; }
     const wide = Math.max(760, $('desk').clientWidth - 16), sized = answer.kind === 'project' || answer.kind === 'routes' || answer.kind === 'tour' || answer.kind === 'packing' || answer.kind === 'meetings';
     picture = draw(problem, answer, sized ? { width: wide } : {});
     box.innerHTML = picture.svg(); box.style.width = `${picture.width}px`; box.style.height = `${picture.height}px`;
     for (const s of spotsOf(picture, answer)) {
-        const b = el('button', 'spot'), words = about(answer, s);
-        b.type = 'button'; b.dataset.key = s.task ?? `${s.row}:${s.column}`; b.setAttribute('aria-label', `${words}. Arrow keys move it.`);
+        const b = el('button', `spot${s.empty ? ' empty' : ''}${chosen(s) ? ' on' : ''}`), words = about(answer, s);
+        b.type = 'button'; b.dataset.key = s.task ?? `${s.row}:${s.column}`; b.setAttribute('aria-label', words);
         Object.assign(b.style, { left: `${s.x}px`, top: `${s.y}px`, width: `${Math.max(8, s.w)}px`, height: `${s.h}px` });
         b.onmousedown = (e) => { if (e.button === 0) { e.preventDefault(); b.focus(); take(b, s, e); } };
         b.onmouseenter = b.onfocus = () => { $('point').textContent = words; };
+        b.onmouseleave = b.onblur = () => { $('point').textContent = ''; };
         b.onkeydown = (e) => {
             const x = { ArrowLeft: -1, ArrowRight: 1 }[e.key] || 0, y = { ArrowUp: -1, ArrowDown: 1 }[e.key] || 0;
-            if (x || (y && s.row !== undefined)) { e.preventDefault(); drop(s, s.row === undefined ? { days: x } : { row: s.row + y, column: s.column + x }); }
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(s); } else if (s.empty) return; else if (x || (y && s.row !== undefined)) { e.preventDefault(); drop(s, s.row === undefined ? { days: x } : { row: s.row + y, column: s.column + x }); }
         };
         box.append(b);
         if (b.dataset.key === focus) b.focus();
@@ -104,6 +128,20 @@ function paper() {
 }
 
 // ---- dragging ------------------------------------------------------------------------------------
+const chosen = (s) => desk.select && (s.task !== undefined ? desk.select.task === s.task : desk.select.row === s.row && desk.select.column === s.column);
+/** Shows a thing of the plan at the right, with all that can be changed of it. */
+function choose(select) {
+    desk.select = select && (select.task !== undefined ? { task: select.task } : select.person !== undefined ? { person: select.person } : { row: select.row, column: select.column });
+    for (const b of document.querySelectorAll('.spot')) b.classList.toggle('on', !!desk.select && b.dataset.key === String(desk.select.task ?? `${desk.select.row}:${desk.select.column}`));
+    side();
+}
+/** What stands in place of a plan while there is nothing to plan. */
+function begin(problem) {
+    const add = problem && problem.kind === 'project' ? ['Add the first task', 'task'] : problem && problem.kind === 'roster' ? (problem.shifts.length ? ['Add people', 'person'] : ['Add a shift', 'shift']) : null;
+    $('start').textContent = '';
+    $('start').append(h('h2', null, add ? problem.name : 'What do you want to plan?'), ...(add ? [h('button.main', { type: 'button', onclick: () => make(add[1]) }, add[0])] : [h('button.main', { type: 'button', onclick: () => fresh(projectForm) }, 'Project'), h('button', { type: 'button', onclick: () => fresh(rosterForm) }, 'Roster')]));
+}
+
 /** Where a thing would come down: whole days along for a task, a cell for a shift; null where it cannot. */
 function placeOf(s, dx, dy) {
     if (s.task !== undefined) return { days: Math.round(dx / picture.axis.day) };
@@ -112,30 +150,32 @@ function placeOf(s, dx, dy) {
 }
 function take(b, s, e) {
     const x = e.clientX, y = e.clientY, mark = el('div', 'target');
-    held = { b, s, mark }; b.classList.add('held');
+    held = { b, s, mark };
+    let far = false;
     const move = (m) => {
+        if (s.empty || !(far = far || Math.hypot(m.clientX - x, m.clientY - y) > 3)) return;
+        b.classList.add('held');
         const dx = m.clientX - x, dy = s.task === undefined ? m.clientY - y : 0, p = placeOf(s, dx, dy);
         b.style.transform = `translate(${dx}px, ${dy}px)`;
         if (!p) { mark.remove(); return; }
         const left = s.task === undefined ? picture.grid.x + p.column * picture.grid.cell : s.x + p.days * picture.axis.day, top = s.task === undefined ? picture.grid.y + p.row * picture.grid.high : s.y;
         Object.assign(mark.style, { left: `${left}px`, top: `${top}px`, width: `${s.w}px`, height: `${s.h}px` });
         if (!mark.parentNode) $('paper').append(mark);
-        $('point').textContent = s.task !== undefined ? `${p.days > 0 ? '+' : ''}${p.days} days` : about(now().answer, p);
+        $('point').textContent = s.task !== undefined ? `${p.days > 0 ? '+' : ''}${p.days} ${Math.abs(p.days) === 1 ? 'day' : 'days'}` : about(now().answer, p);
     };
     const end = (m) => {
         document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', end); document.removeEventListener('keydown', leave, true);
         b.classList.remove('held'); b.style.transform = ''; mark.remove(); held = null;
         const p = m && placeOf(s, m.clientX - x, m.clientY - y);
-        if (p) drop(s, p);
+        if (m && !far) choose(s); else if (p) drop(s, p);
     }, leave = (k) => { if (k.key === 'Escape') { k.preventDefault(); end(null); } };
     document.addEventListener('mousemove', move); document.addEventListener('mouseup', end); document.addEventListener('keydown', leave, true);
 }
-/** Whether a change is still on its way: another one built on the plan that is shown would lose it. */
-const waiting = () => desk.busy || !!timer, WAIT = 'The change before this one is still being planned: wait for it, or undo';
-/** Something let go at a place:the problem is changed, and the rest follows. */
+/** Something let go at a place: the problem is changed, and the rest follows. */
 function drop(s, p) {
-    const { problem, answer } = now();
-    if (waiting()) { app.status.error(WAIT); return undefined; }
+    typed();
+    const { answer } = now(), problem = latest();
+    if (s.task !== undefined && !problem.tasks.some((t) => idOf(t) === s.task)) return undefined;
     if (s.task !== undefined) { if (!p.days) return undefined; const m = moveTask(problem, answer, s.task, p.days); return attempt(() => change(m.problem, m)); }
     if ((p.row === s.row && p.column === s.column) || !answer.people[p.row] || p.column < 0 || p.column >= answer.dates.length) return undefined;
     const m = moveShift(problem, answer, { person: s.row, day: s.column }, { person: p.row, day: p.column });
@@ -143,62 +183,77 @@ function drop(s, p) {
 }
 
 // ---- what is known of it -------------------------------------------------------------------------
-function side() {
-    const box = $('side'), { problem, answer, said, cost } = now(), put = (title, list, name = '') => { if (!list.length) return; box.append(el('h2', '', title)); for (const t of list) box.append(el('p', name, t)); };
-    box.textContent = '';
-    put('This cannot be planned', desk.wrong, 'bad');
-    if (!answer) { put('What can be said', EXAMPLES[problem ? problem.kind : 'none'] || []); return; }
-    put('How good it is', [answer.quality.sentence], 'good');
-    if (cost && cost.say.length) put(said ? `What it cost: ${said}` : 'What the change cost', cost.say, cost.worse ? 'cost worse' : 'cost');
-    put('This plan breaks rules', answer.faults, 'bad');
-    put('Why it is so', answer.why);
-    put('To know', [...answer.notes, ...(answer.assumed || [])]);
-    put('What can be said', EXAMPLES[problem.kind] || []);
-}
+const side = () => drawSide($('side'), { ...now(), wrong: desk.wrong, select: desk.select }, act);
+const act = {
+    edit: (fn) => attempt(() => edit(fn)), select: choose, text: showText,
+    /** Lets a change go that could not be planned. */
+    forget: () => { desk.wrong = []; show(); app.status.ok('Undone'); },
+    /** Takes a task out; those that waited for it wait for what it waited for. */
+    remove: (id) => attempt(() => edit((p) => {
+        const ids = new Set(p.tasks.map(idOf)), t = p.tasks.find((x) => idOf(x) === id), before = many(t.after), waits = (a) => linkOf(a, ids).task === id;
+        p.tasks = p.tasks.filter((x) => x !== t);
+        for (const x of p.tasks) if (many(x.after).some(waits)) x.after = [...new Set(many(x.after).flatMap((a) => (waits(a) ? before : [a])))];
+        for (const r of many(p.risks)) if (r.adds) delete r.adds[id];
+        return `${nameOf(t)} deleted`;
+    })),
+};
 
 // ---- controls ------------------------------------------------------------------------------------
 /** Does what a sentence says. */
 function tell(sentence) {
-    if (waiting()) throw new Error(WAIT);
-    const u = understand(sentence, now().problem);
-    $('words').value = '';
+    typed();
+    const u = understand(sentence, latest());
+    if (u.fresh) { desk.path = null; desk.select = null; }
     return change(u.problem, { keep: u.fresh ? null : now().answer, said: u.said, anew: u.fresh });
 }
-$('say').onsubmit = (e) => { e.preventDefault(); attempt(() => tell($('words').value)); };
+const words = wordsBox('#words', { suggest: EXAMPLES.none, run: (s) => { try { const done = tell(s); done.catch((e) => app.status.error(e)); } catch (e) { app.status.error(e); throw e; } } });
+/** Something new by its form: 'task', 'person' or 'shift'. */
+const make = (what) => attempt(async () => { const does = await { task: taskForm, person: personForm, shift: shiftForm }[what](latest()); if (does) await edit(does); });
+/** Another problem altogether, by its form. */
+const fresh = (form) => attempt(async () => { const problem = await form(); if (problem) { desk.path = null; desk.select = null; await change(problem, { anew: true, said: `${problem.name} created` }); } });
+function showText(on = $('code').hidden) { $('code').hidden = !on; if (on) { const { problem } = now(); if (problem && !sameText(problem)) { quiet++; editor.value = textOf(problem); quiet--; } editor.focus?.(); } }
 editor.on('change', () => {
     if (quiet) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
         timer = 0;
         let problem;
-        try { problem = JSON.parse(editor.value); } catch (e) { app.status.error(`The text is not whole yet: ${e.message}`); return; }
-        if (!now().problem || JSON.stringify(problem) !== JSON.stringify(now().problem)) attempt(() => change(problem, { keep: now().answer, said: 'the text was changed' }));
+        try { problem = JSON.parse(editor.value); } catch (e) { app.status.set(e.message, 'warn'); return; }
+        if (!now().problem || JSON.stringify(problem) !== JSON.stringify(now().problem)) attempt(() => change(problem, { keep: now().answer, said: 'Text changed' }));
     }, 700);
 });
 $('undo').onclick = () => step(-1); $('redo').onclick = () => step(1);
-$('anew').onclick = () => { if (waiting()) app.status.error(WAIT); else if (now().problem) attempt(() => change(now().problem, { said: 'planned anew, nothing kept' })); };
+const again = (time) => attempt(() => { typed(); return change(latest(), { said: 'Planned again', time }); });
 document.addEventListener('keydown', (e) => {
-    // The text and the field have an undo of their own.
-    if (!(e.ctrlKey || e.metaKey) || editor.focused || document.activeElement === $('words')) return;
-    const key = e.key.toLowerCase(), by = key === 'z' && !e.shiftKey ? -1 : key === 'y' || (key === 'z' && e.shiftKey) ? 1 : 0;
+    if (e.key === 'Escape' && desk.select && !held && !document.querySelector('#dialog, #menu') && !editor.focused) { choose(null); return; }
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === 's' || key === 'o') { e.preventDefault(); if (key === 's') keep(); else open(); return; }
+    // The text and the fields have an undo of their own.
+    if (editor.focused || (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'date')) return;
+    const by = key === 'z' && !e.shiftKey ? -1 : key === 'y' || (key === 'z' && e.shiftKey) ? 1 : 0;
     if (by) { e.preventDefault(); step(by); }
 });
-function sample(name) { return change(structuredClone(PROBLEMS[name]), { anew: true, said: `the example ${name}` }); }
-for (const name of Object.keys(PROBLEMS)) { const o = el('option', '', PROBLEMS[name].name); o.value = name; $('samples').append(o); }
-$('samples').onchange = () => { const name = $('samples').value; $('samples').value = ''; if (name) attempt(() => sample(name)); };
-
-$('open').onclick = () => attempt(async () => { const [path] = [].concat((await showOpenFileDialogAsync('Problems|json')) || []); if (path) await load(path); });
-function load(path) { const p = JSON.parse(require('fs').readFileSync(path, 'utf8')); return change(p, { anew: true, said: `opened ${path.split(/[\\/]/).pop()}` }); }
-$('save').onclick = () => attempt(async () => {
-    const { problem } = now();
-    if (!problem) return;
-    const [path] = [].concat((await showSaveFileDialogAsync('Problem, report, workbook, calendar or picture|json;pdf;html;xlsx;ics;png;svg', `${problem.name || 'plan'}.json`)) || []);
-    if (path) store(path);
-});
+function sample(name) { desk.path = null; desk.select = null; desk.saved = textOf(PROBLEMS[name]); return change(structuredClone(PROBLEMS[name]), { anew: true, said: PROBLEMS[name].name }); }
+const open = () => attempt(async () => { const [path] = [].concat((await showOpenFileDialogAsync('Plans|json')) || []); if (path) await load(path); });
+function load(path) { const p = JSON.parse(require('fs').readFileSync(path, 'utf8')); desk.path = path; desk.select = null; desk.saved = textOf(p); return change(p, { anew: true, said: `Opened ${path.split(/[\\/]/).pop()}` }); }
+const where = async (filter, name) => { const [to] = [].concat((await showSaveFileDialogAsync(filter, name.replace(/[^\p{L}\p{N} ._-]+/gu, '-'))) || []); return to; };
+const called = () => now().problem?.name || 'Plan';
+const keepAs = () => attempt(async () => { const to = await where('Plan|json', `${called()}.json`); if (to) store(to); });
+const keep = () => (desk.path ? attempt(() => store(desk.path)) : keepAs());
+const saveAs = (name, kind) => attempt(async () => { const to = await where(`${name}|${kind}`, `${called()}.${kind}`); if (to) store(to); });
+$('file').onclick = () => menu($('file'), [
+    { title: 'New project…', run: () => fresh(projectForm) }, { title: 'New roster…', run: () => fresh(rosterForm) }, { title: 'Open…', key: 'Ctrl+O', run: open }, null,
+    { title: 'Save', key: 'Ctrl+S', run: keep }, { title: 'Save as…', run: keepAs }, null,
+    { title: 'Look 10 s for a better plan', run: () => attempt(() => { typed(); return change(latest(), { keep: now().answer, said: 'Planned again', time: 10 }); }) }, { title: 'Plan again from nothing', run: () => again(3) }, { title: $('code').hidden ? 'Show as text' : 'Hide the text', run: () => showText() }, null,
+    ...Object.keys(PROBLEMS).map((name) => ({ title: `Example: ${PROBLEMS[name].name}`, run: () => attempt(() => sample(name)) })),
+]);
+$('export').onclick = () => { const { answer } = now(); menu($('export'), [['PDF', 'pdf'], ['Excel', 'xlsx'], ...(answer && ['project', 'roster', 'meetings'].includes(answer.kind) ? [['Calendar', 'ics']] : []), ['Picture', 'png'], ['Web page', 'html']].map(([title, kind]) => ({ title, run: () => saveAs(title, kind) }))); };
+$('add').onclick = () => menu($('add'), (now().problem.kind === 'project' ? [['Task', 'task'], ['Person', 'person']] : [['Person', 'person'], ['Shift', 'shift']]).map(([title, what]) => ({ title, run: () => make(what) })));
 /** Writes the problem as .json, and the plan as anything else. */
 function store(path) {
     const { problem, answer } = now();
-    if (/\.json$/i.test(path)) require('fs').writeFileSync(path, textOf(problem)); else { if (!answer) throw new Error('There is no plan yet'); save(path, problem, answer); }
+    if (/\.json$/i.test(path)) { const text = textOf(problem); require('fs').writeFileSync(path, text); desk.path = path; desk.saved = text; show(); } else { if (!answer) throw new Error('There is no plan yet'); save(path, problem, answer); }
     app.status.ok(`Saved ${path}`);
 }
 let width = 0;
@@ -206,10 +261,11 @@ new ResizeObserver(() => { const w = $('desk').clientWidth; if (Math.abs(w - wid
 
 /** The page for whoever drives it from outside: every change goes the way a person's does; answers are text or plain data. */
 globalThis.plan = {
-    examples: EXAMPLES, get problem() { return now().problem; }, get answer() { return now().answer; }, get cost() { return now().cost; }, get wrong() { return desk.wrong; }, get busy() { return desk.busy; },
+    examples: EXAMPLES, get problem() { return now().problem; }, get answer() { return now().answer; }, get cost() { return now().cost; }, get wrong() { return desk.wrong; }, get busy() { return desk.busy; }, get seconds() { return desk.time; }, set seconds(s) { desk.time = Math.max(0.1, +s || 1); },
     say: async (sentence) => { await tell(sentence); return plan.describe(); }, set: async (problem) => { await change(problem, { keep: now().answer, said: 'the problem was set' }); return plan.describe(); },
     describe: () => [...desk.wrong, ...(now().cost ? now().cost.say : []), now().answer ? say(now().answer) : 'There is no plan yet.'].join('\n'), undo: () => step(-1), redo: () => step(1), save: store, solve, repair,
 };
+$('paper').addEventListener('click', (e) => { if (!e.target.closest('.spot')) choose(null); });
 /** For the tests, which drive the page as a person does. */
 globalThis.__plan = { desk, editor, now, sample, load, store, get picture() { return picture; } };
 attempt(() => sample('kitchen'));

@@ -4,37 +4,40 @@
 <meta charset="utf-8">
 <title>Data</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people none">
   <header class="k-header">
-    <h1>Data</h1>
-    <button id="open">Open tables</button>
-    <select id="samples" aria-label="Examples"><option value="">Examples</option></select>
+    <button id="file" aria-haspopup="menu" title="Open, save, examples"><b id="file-name">Untitled</b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+    <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
     <div class="k-spacer"></div>
-    <button id="load">Open program</button>
-    <button id="save">Save program</button>
-    <button id="export">Export table</button>
+    <button id="verb" aria-haspopup="menu" disabled>Add step ▾</button>
+    <button id="draw" title="Chart of the selected columns" disabled>Chart</button>
+    <button id="ask" aria-haspopup="menu" disabled>Ask ▾</button>
+    <button id="program" aria-pressed="false" title="The program that makes these tables">Code</button>
+    <button id="open" class="main" title="Ctrl+O">+ Add table</button>
   </header>
+  <section id="start">
+    <button id="begin" class="main">Open a table</button>
+    <p class="dim">or drop files here</p>
+    <div id="samples"></div>
+  </section>
   <div class="k-body">
     <nav class="flow" id="flow" aria-label="Tables and steps"></nav>
     <main class="k-main stage">
-      <div class="k-toolbar">
+      <div class="k-toolbar" id="over">
         <b id="name"></b>
         <span class="k-sub" id="shape"></span>
         <div class="k-spacer"></div>
         <button id="keep" hidden>Keep this view as a step</button>
-        <button id="draw">Figure of the chosen columns</button>
-        <select id="ask" aria-label="Ask something of the table"><option value="">Ask</option><option value="compare">Compare the chosen columns</option><option value="related">What goes with this column</option><option value="together">What goes together</option></select>
-        <select id="verb" aria-label="Add a step"><option value="">Add a step</option></select>
       </div>
       <div id="grid"></div>
       <div class="k-toolbar divide" id="divide">
-        <b>Program</b>
-        <span class="k-sub">Every table above comes from this text</span>
         <div class="k-spacer"></div>
-        <label class="auto"><input type="checkbox" id="auto" checked> run while typing</label>
-        <button id="run">Run</button>
+        <label class="auto"><input type="checkbox" id="auto" checked> Run while typing</label>
+        <button id="run" title="Ctrl+Enter">Run</button>
       </div>
       <div class="editor" id="code"></div>
     </main>
@@ -42,7 +45,7 @@
       <div class="k-tabs" id="tabs">
         <button data-tab="column" class="active">Column</button>
         <button data-tab="step">Table</button>
-        <button data-tab="checks" id="checks-tab">Checks</button>
+        <button data-tab="checks" id="checks-tab">Problems</button>
         <button data-tab="figures" id="figures-tab">Results</button>
       </div>
       <section class="pane" id="column" data-pane="column"></section>
@@ -51,7 +54,7 @@
       <section class="pane" id="figures" data-pane="figures"></section>
     </aside>
   </div>
-  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="chosen"></span></footer>
+  <footer class="k-statusbar"><span id="status"></span><span class="k-spacer"></span><span id="chosen"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

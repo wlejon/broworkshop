@@ -21,17 +21,17 @@ export class Panels {
     open(kind) {
         if (this.kind === kind) { this.close(); return; }
         this.kind = kind; this.host.hidden = false; this.host.textContent = '';
-        for (const b of document.querySelectorAll('[data-panel]')) b.classList.toggle('on', b.dataset.panel === kind);
-        this[kind]();
+                this.draw();
         this.app.grid.view.invalidate();
     }
-    close() { this.kind = null; this.host.hidden = true; for (const b of document.querySelectorAll('[data-panel]')) b.classList.remove('on'); this.app.grid.view.invalidate(); this.app.grid.focus(); }
+    close() { this.kind = null; this.host.hidden = true; this.app.grid.view.invalidate(); this.app.grid.focus(); }
     /** What a panel says of the chosen cell or of values is said anew. */
-    renew(what) { if (this.kind === 'explain' || (this.kind === 'check' && what === 'values')) { this.host.textContent = ''; this[this.kind](); } }
+    renew(what) { if (this.kind === 'explain' || (this.kind === 'check' && what === 'values')) this.draw(); }
+    draw() { this.host.textContent = ''; this[this.kind](); const x = button('×', () => this.close()); x.className = 'shut'; x.setAttribute('aria-label', 'Close'); this.host.append(x); }
 
     // --- find ---
     find() {
-        const { doc } = this.app, what = input('Find'), by = input('Replace with'), formulas = tick('in formulas'), whole = tick('whole cells'), exact = tick('case counts'), out = el('div'), count = el('small');
+        const { doc } = this.app, what = input('Find'), by = input('Replace with'), formulas = tick('In formulas'), whole = tick('Whole cells'), exact = tick('Match case'), out = el('div'), count = el('small');
         const { app } = this; let found = [], at = -1;
         const options = () => ({ formulas: formulas.box.checked, whole: whole.box.checked, exact: exact.box.checked });
         const mark = () => [...out.children].forEach((d, i) => d.classList.toggle('on', i === at));
@@ -53,9 +53,9 @@ export class Panels {
     explain() {
         const { doc, grid } = this.app, { row: r, col: c } = grid.selection, ref = cellName(r, c), cell = doc.sheet.cell(r + 1, c + 1), t = doc.trace(r, c);
         this.host.append(el('h2', '', `${ref} is ${cell.text || 'empty'}`));
-        if (cell.formula) this.host.append(this.step(doc.sheet.explain(ref), 0)); else this.host.append(el('small', '', cell.value === null ? 'Nothing is in this cell.' : 'It was typed in; no formula made it.'));
+        if (cell.formula) this.host.append(this.step(doc.sheet.explain(ref), 0)); else if (cell.value !== null) this.host.append(el('small', '', 'Typed in'));
         if (t.to.length) {
-            this.host.append(el('h2', '', `Used by ${t.to.length} ${t.to.length === 1 ? 'formula' : 'formulas'} on this sheet`));
+            this.host.append(el('h2', '', `Used by ${t.to.length} ${t.to.length === 1 ? 'formula' : 'formulas'}`));
             for (const q of t.to.slice(0, 30)) { const d = el('div', 'go'), name = cellName(q.row, q.col); d.append(el('b', '', name + ' '), doc.sheet.cell(q.row + 1, q.col + 1).formula); d.onclick = () => this.app.go(doc.index, { r0: q.row, c0: q.col, r1: q.row, c1: q.col }); this.host.append(d); }
         }
     }
@@ -67,14 +67,14 @@ export class Panels {
         if (s.at) line.onclick = () => { const q = readRange(s.at), { doc } = this.app; if (q) this.app.go(q.sheet ? doc.indexOf(q.sheet) : doc.index, q); };
         box.append(line);
         // The first steps are laid open, the rest at a click.
-        if (s.steps && s.steps.length) { const add = () => { for (const q of s.steps.slice(0, 40)) box.append(this.step(q, depth + 1)); }; if (depth < 3) add(); else { const more = button('Further', () => { more.remove(); add(); }); box.append(more); } }
+        if (s.steps && s.steps.length) { const add = () => { for (const q of s.steps.slice(0, 40)) box.append(this.step(q, depth + 1)); }; if (depth < 3) add(); else { const more = button('More', () => { more.remove(); add(); }); box.append(more); } }
         return box;
     }
 
     // --- mistakes ---
     check() {
         const { doc } = this.app, list = doc.book.check();
-        this.host.append(el('h2', '', list.length ? `${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at` : 'Nothing looks like a mistake'));
+        this.host.append(el('h2', '', list.length ? `${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at` : 'No mistakes found'));
         for (const f of list) { const d = el('div', 'go'); d.append(el('b', '', `${f.sheet} ${f.range}`), el('small', '', f.message)); d.onclick = () => { const q = readRange(f.range); if (q) this.app.go(doc.indexOf(f.sheet), q); }; this.host.append(d); }
         const { report } = doc;
         if (report.circular.length) this.host.append(el('div', 'bad', `These need their own value: ${report.circular.slice(0, 8).join(', ')}`));
@@ -85,48 +85,51 @@ export class Panels {
     form(title, range, make) {
         const said_ = el('div', 'bad');
         this.host.append(el('h2', '', title));
-        return { said: said_, add: (...parts) => this.host.append(...parts), end: (label) => this.host.append(button(label, () => { said_.textContent = ''; try { make(); this.app.grid.focus(); } catch (e) { said_.textContent = String(e.message || e); } }), said_) };
+        return { said: said_, add: (...parts) => this.host.append(...parts), end: (label, once) => { const b = button(label, () => { said_.textContent = ''; try { make(); if (once) this.close(); else this.app.grid.focus(); } catch (e) { said_.textContent = String(e.message || e); } }); b.className = 'main'; this.host.append(b, said_); } };
     }
-    range(value) { const r = readRange(value.trim()); if (!r) throw new Error(`"${value}" is no range; write A1:C9`); return r; }
+    range(value) { const r = readRange(value.trim()); if (!r) throw new Error(`"${value}" is not a range like A1:C9`); return r; }
 
     rules() {
         const { doc } = this.app, over = input('Cells', rangeName(doc.cut(this.app.chosen())));
-        const kind = select('Kind', [['>', 'more than'], ['<', 'less than'], ['=', 'is'], ['between', 'between'], ['contains', 'has the text'], ['duplicate', 'more than once'], ['top', 'the highest'], ['bottom', 'the lowest'], ['above', 'above the mean'], ['below', 'below the mean'], ['blank', 'empty'], ['formula', 'a formula holds'], ['scale', 'colour scale'], ['bars', 'bars'], ['icons', 'icons']]);
+        const kind = select('Kind', [['>', 'more than'], ['<', 'less than'], ['=', 'is'], ['between', 'between'], ['contains', 'contains'], ['duplicate', 'duplicates'], ['top', 'highest'], ['bottom', 'lowest'], ['above', 'above average'], ['below', 'below average'], ['blank', 'empty'], ['formula', 'formula is true'], ['scale', 'colour scale'], ['bars', 'bars'], ['icons', 'icons']]);
         const a = input('Value'), b = input('And'), fill = el('input'), icons = select('Icons', ['3Arrows', '3TrafficLights1', '4Arrows', '5Arrows']);
         fill.type = 'color'; fill.value = '#ffe08a'; fill.setAttribute('aria-label', 'Colour');
         const f = this.form('Highlight cells', over, () => {
-            const v = (s) => { if (s.trim() === '') throw new Error('Say what it is compared with'); return s[0] === '=' ? s : Number.isNaN(Number(s)) ? s : Number(s); }, k = kind.value, style = { fill: fill.value }, ref = rangeName(this.range(over.value));
+            const v = (s) => { if (s.trim() === '') throw new Error('Fill in the value'); return s[0] === '=' ? s : Number.isNaN(Number(s)) ? s : Number(s); }, k = kind.value, style = { fill: fill.value }, ref = rangeName(this.range(over.value));
             const rule = k === 'scale' ? { scale: ['#f4b6ae', '#fff3c4', '#b7dfb9'] } : k === 'bars' ? { bars: fill.value } : k === 'icons' ? { icons: icons.value } : k === 'top' || k === 'bottom' ? { [k]: Number(v(a.value)), style } : k === 'above' || k === 'below' ? { average: k, style } : k === 'formula' ? { formula: a.value[0] === '=' ? a.value : '=' + a.value, style } : k === 'duplicate' || k === 'blank' ? { when: k, style } : k === 'between' ? { when: k, value: [v(a.value), v(b.value)], style } : { when: k, value: v(a.value), style };
             doc.change('Highlight', (book, sheet) => sheet.highlight(ref, rule)); this.open('rules'); this.open('rules');
         }), rowA = row('Value', a), rowB = row('And', b), rowF = row('Colour', fill), rowI = row('Icons', icons);
         const fit = () => { const k = kind.value; rowA.style.display = ['duplicate', 'above', 'below', 'blank', 'scale', 'bars', 'icons'].includes(k) ? 'none' : ''; rowB.style.display = k === 'between' ? '' : 'none'; rowF.style.display = k === 'scale' || k === 'icons' ? 'none' : ''; rowI.style.display = k === 'icons' ? '' : 'none'; };
-        kind.onchange = fit; f.add(row('Cells', over), row('Where', kind), rowA, rowB, rowF, rowI); f.end('Highlight'); fit();
+        kind.onchange = fit; f.add(row('Cells', over), row('When', kind), rowA, rowB, rowF, rowI); f.end('Highlight'); fit();
         const all = doc.sheet.highlights;
         if (all.length) this.host.append(el('h2', '', 'On this sheet'));
         for (const r of all) { const d = el('div', 'go'); d.append(el('b', '', r.ref + ' '), this.ruleText(r)); d.onclick = () => { const q = readRange(String(r.ref).split(/[\s,]/)[0]); if (q) this.app.go(doc.index, q); }; this.host.append(d); }
-        if (all.length) this.host.append(button('Take them off the chosen cells', () => this.app.attempt(() => { doc.change('Clear highlights', (book, sheet) => sheet.clearHighlights(rangeName(this.app.chosen()))); this.open('rules'); this.open('rules'); })));
+        if (all.length) this.host.append(button('Clear from selection', () => this.app.attempt(() => { doc.change('Clear highlights', (book, sheet) => sheet.clearHighlights(rangeName(this.app.chosen()))); this.open('rules'); this.open('rules'); })));
     }
     ruleText(r) { return r.scale ? 'colour scale' : r.bars ? 'bars' : r.icons ? r.icons : r.formula ? r.formula : r.top ? `the highest ${r.top}${r.percent ? '%' : ''}` : r.bottom ? `the lowest ${r.bottom}${r.percent ? '%' : ''}` : r.average ? `${r.average} the mean` : r.date ? r.date : `${r.when} ${Array.isArray(r.value) ? r.value.join(' and ') : r.value ?? ''}`; }
 
     /** The chosen block, or the one round the chosen cell. */
-    block() { const { doc, grid } = this.app, r = this.app.chosen(); return r.r0 === r.r1 && r.c0 === r.c1 ? doc.region(grid.selection.row, grid.selection.col) : doc.cut(r); }
+    block() { const { doc, grid } = this.app, r = this.app.chosen(); return r.r0 === r.r1 && r.c0 === r.c1 ? doc.table(grid.selection.row, grid.selection.col) : doc.cut(r); }
 
     chart() {
-        const { doc } = this.app, r = this.block(), data = input('Data', rangeName(r)), type = select('Kind', ['column', 'bar', 'line', 'area', 'scatter', 'pie', 'doughnut']), title = input('Title'), stacked = tick('stacked'), at = input('At', cellName(r.r0, r.c1 + 2));
-        const f = this.form('Chart', data, () => { this.range(data.value); this.range(at.value); doc.change('Chart', (book, sheet) => sheet.chart({ type: type.value, data: data.value.trim(), title: title.value, at: at.value.trim(), width: 460, height: 290, ...(stacked.box.checked ? { stacked: true } : {}) })); });
-        f.add(row('Data', data), el('small', '', 'Names of the series in its first row, categories (or x) in its first column.'), row('Kind', type), row('Title', title), stacked, row('At', at)); f.end('Put it on the sheet');
-        this.host.append(el('small', '', 'On the sheet it is dragged where it is wanted, made larger at its corner, and taken away with Delete.'));
+        const { doc } = this.app, r = this.block(), data = input('Data', rangeName(r)), type = select('Kind', [['column', 'Columns'], ['bar', 'Bars'], ['line', 'Line'], ['area', 'Area'], ['scatter', 'Points'], ['pie', 'Pie'], ['doughnut', 'Ring']]), title = input('Title'), stacked = tick('Stacked'), at = input('At', cellName(r.r0, doc.region(r.r0, r.c0).c1 + 2)), whole = data.value;
+        // Columns chosen out of a table keep their names: the heading over them and the first column beside them.
+        const all = doc.table(r.r0, r.c0), head = doc.hasHeader(all) ? all.r0 : -1, named = head >= 0 && r.c0 > all.c0 && r.r1 > r.r0, from = Math.max(r.r0, head + 1), ref = (c) => rangeName({ r0: from, c0: c, r1: r.r1, c1: c });
+        const series = () => Array.from({ length: r.c1 - r.c0 + 1 }, (_, i) => ({ name: String(doc.source.cell(head, r.c0 + i).v ?? ''), values: ref(r.c0 + i), categories: ref(all.c0) }));
+        if (named && r.c0 === r.c1) title.value = series()[0].name;
+        const f = this.form('Chart', data, () => { this.range(data.value); this.range(at.value); doc.change('Chart', (book, sheet) => sheet.chart({ type: type.value, ...(named && data.value === whole ? { series: series() } : { data: data.value.trim() }), title: title.value, at: at.value.trim(), width: 460, height: 290, ...(stacked.box.checked ? { stacked: true } : {}) })); });
+        f.add(row('Data', data), row('Kind', type), row('Title', title), stacked, row('At', at)); f.end('Insert chart', true);
     }
 
     pivot() {
         const { app } = this, { doc } = app, r = this.block(), from = doc.index, names = [];
-        for (let c = r.c0; c <= r.c1; c++) { const v = doc.source.cell(r.r0, c).v; if (v !== null && v !== '') names.push(String(v)); else { this.host.append(el('h2', '', 'Pivot'), el('small', '', `Choose a table whose first row names every column; ${colName(c)} has no name.`)); return; } }
+        for (let c = r.c0; c <= r.c1; c++) { const v = doc.source.cell(r.r0, c).v; if (v !== null && v !== '') names.push(String(v)); else { this.host.append(el('h2', '', 'Pivot table'), el('small', '', `Column ${colName(c)} has no heading`)); return; } }
         const numbers = names.filter((_, i) => typeof doc.source.cell(r.r0 + 1, r.c0 + i).v === 'number');
-        const rows = select('Rows', names), cols = select('Columns', [['', 'none'], ...names]), value = select('Values', names, numbers[0] || names[0]), as = select('As', ['sum', 'count', 'average', 'max', 'min']), show = select('Shown', [['', 'as they are'], ['percentOfTotal', '% of all'], ['percentOfRow', '% of the row'], ['percentOfColumn', '% of the column']]);
-        const f = this.form(`Pivot of ${rangeName(r)}`, null, () => {
+        const rows = select('Rows', names), cols = select('Columns', [['', 'none'], ...names]), value = select('Values', names, numbers[0] || names[0]), as = select('As', ['sum', 'count', 'average', 'max', 'min']), show = select('Shown', [['', 'as numbers'], ['percentOfTotal', '% of total'], ['percentOfRow', '% of row'], ['percentOfColumn', '% of column']]);
+        const f = this.form(`Pivot table of ${rangeName(r)}`, null, () => {
             const source = `${quoteSheet(doc.book.sheets[from].name)}!${rangeName(r)}`;
-            doc.change('Pivot', (book) => { let name = 'Pivot', n = 2; while (book.has(name)) name = `Pivot ${n++}`; const s = book.add(name); s.pivot('A3', { source, rows: rows.value, ...(cols.value ? { columns: cols.value } : {}), values: { field: value.value, as: as.value, ...(show.value ? { show: show.value } : {}) } }); doc.index = book.sheets.length - 1; });
+            doc.change('Pivot', (book) => { let name = 'Pivot', n = 2; while (book.has(name)) name = `Pivot ${n++}`; const s = book.add(name); s.pivot('A3', { source, rows: rows.value, ...(cols.value ? { columns: cols.value } : {}), values: { field: value.value, as: as.value, ...(show.value ? { show: show.value } : {}) } }); s.column('A', 18); s.column('B:Z', 13); doc.index = book.sheets.length - 1; });
         });
-        f.add(row('Rows', rows), row('Columns', cols), row('Values', value), row('As', as), row('Shown', show)); f.end('Make it on a sheet of its own');
+        f.add(row('Rows', rows), row('Columns', cols), row('Values', value), row('As', as), row('Show', show)); f.end('Create', true);
     }
 }
