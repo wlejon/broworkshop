@@ -173,6 +173,15 @@ b.sees(a).peer.pc.close();
 until(() => b.sees(a).peer.session !== was && joined(a, b), 'the same when the other end broke');
 hears(b, a, 'with the sound');
 
+// Again and again, before the new one is settled, as on a bad network.
+for (const end of [b, a, b, b]) {
+    was = b.sees(a).peer.session;
+    end.sees(end === b ? a : b).peer.pc.close();
+    until(() => b.sees(a).peer.session !== was && b.sees(a).peer.pc.connectionState !== 'closed', 'a new one is begun');
+}
+until(() => joined(a, b), 'and the last one holds');
+hears(b, a, 'with the sound');
+
 b.mesh.renew();
 until(() => joined(a, b, c) && a.sees(b).linked && b.sees(c).linked, 'after sleep, or on another network, all is well again');
 hears(b, a, 'with the sound');

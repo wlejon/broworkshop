@@ -1,7 +1,7 @@
 // Talk: the page. The connections are in net/, the microphone and what is
 // heard in sound/, the parts of the page in ui/; this ties them together.
 
-import { ids } from '/lib/kit/dom.js';
+import { h, clear, ids } from '/lib/kit/dom.js';
 import settings, { ownId, volumeOf, keepVolume } from './settings.js';
 import { Mesh } from './net/mesh.js';
 import { Mic } from './sound/mic.js';
@@ -9,11 +9,11 @@ import { Listen } from './sound/listen.js';
 import { TalkKey } from './sound/talkkey.js';
 import { barLength } from './sound/gate.js';
 import { Camera } from './camera.js';
-import { People, ALL } from './ui/people.js';
+import { People, ALL, firstLetter } from './ui/people.js';
 import { Chat } from './ui/chat.js';
 import { Setup } from './ui/setup.js';
 
-const ui = ids('hello', 'there', 'come', 'name', 'join', 'home', 'people', 'log', 'write', 'words', 'setup', 'setup-body',
+const ui = ids('hello', 'there', 'come', 'name', 'join', 'home', 'people', 'log', 'write', 'to', 'words', 'attach', 'files', 'send', 'setup', 'setup-body',
     'setup-close', 'notice', 'notice-text', 'notice-close', 'sign', 'sign-title', 'sign-more', 'own-level', 'mute', 'deaf',
     'camera', 'settings', 'leave');
 
@@ -28,10 +28,27 @@ const nameOf = (id) => (mesh.people.has(id) ? mesh.people.get(id).name : names.g
 const names = new Map();
 const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 
+let toldFor = 0;
+/** Says something in the line above the microphone's; it goes by itself. */
 function tell(message) {
+    clearTimeout(toldFor);
+    if (message) toldFor = setTimeout(() => tell(''), 15000);
     ui.noticeText.textContent = message;
     ui.notice.hidden = !message;
 }
+
+let unread = 0;
+/** Something was written or offered: shown on the window's name while one looks elsewhere. */
+function arrived() {
+    if (document.hasFocus()) return;
+    unread++;
+    document.title = `(${unread}) Talk`;
+    bro.window.flash(true);
+}
+window.addEventListener('focus', () => {
+    unread = 0;
+    document.title = 'Talk';
+});
 
 // ---- the parts --------------------------------------------------------------
 
@@ -53,8 +70,15 @@ const mesh = new Mesh({
             if (kind === 'video') people.picture(p.id, track);
             else if (listen) listen.hear(p.id, track);
         },
-        message: (m) => chat.message(m),
-        file: (f) => chat.file(f),
+        message(m) {
+            chat.message(m);
+            if (!m.mine) arrived();
+        },
+        file(f) {
+            const offered = !f.mine && f.state === 'offered' && !chat.items.has(f.key);
+            chat.file(f);
+            if (offered) arrived();
+        },
     },
 });
 
@@ -88,6 +112,7 @@ const people = new People(ui.people, {
     talk: (id) => (wish === id ? stopTalking() : talk(id)),
     choose(id) {
         people.choose(id);
+        addressed = id;
         later();
     },
     volumeOf,
@@ -273,10 +298,37 @@ async function toggleCamera() {
 
 // ---- writing and files ------------------------------------------------------
 
-/** Whom the line at the bottom writes to: the card chosen, or everyone. */
+let addressed = '';     // chosen in the list beside the words
+
+/** Whom a message or a file goes to: the one chosen, else the one we talk to, else everyone. */
 function writesTo() {
-    if (mesh.people.has(people.chosen)) return people.chosen;
+    if (addressed === ALL || mesh.people.has(addressed)) return addressed;
+    if (mesh.people.has(mesh.target)) return mesh.target;
     return mesh.people.size === 1 ? mesh.people.keys().next().value : ALL;
+}
+
+/** The list of those who can be written to, made anew only when it changed. */
+let offeredTo = '';
+function showTo(all) {
+    const rows = all.map((p) => [p.id, p.name]);
+    if (all.length > 1) rows.unshift([ALL, 'Everyone']);
+    const state = JSON.stringify(rows);
+    if (state !== offeredTo) {
+        offeredTo = state;
+        clear(ui.to).append(...rows.map(([value, name]) => h('option', { value }, name)));
+    }
+    ui.to.hidden = !all.length;
+    ui.to.value = writesTo();
+}
+
+/** Those who are there, before one joins: a face and a name each. */
+let shownThere = '';
+function showThere(all) {
+    const state = JSON.stringify(all.map((p) => p.name));
+    if (state === shownThere) return;
+    shownThere = state;
+    clear(ui.there).append(...(all.length ? all.map((p) => h('div.there', null, h('b', null, firstLetter(p.name)), h('span', null, p.name)))
+        : [h('span.soft', null, 'Nobody is here yet')]));
 }
 
 function sendFiles(id, files) {
@@ -345,10 +397,11 @@ function show() {
     const talking = joined && !!mesh.target;
     ui.hello.hidden = joined || setup.shown;
     ui.home.hidden = !joined || setup.shown;
-    ui.there.textContent = all.length ? `${list(all.map((p) => p.name))} ${all.length > 1 ? 'are' : 'is'} here.` : 'Nobody is here yet.';
+    showThere(all);
     if (joined) people.show(all, mesh.target || (opening ? wish : ''), opening);
+    showTo(all);
     ui.words.placeholder = all.length ? `Write to ${writesTo() === ALL ? 'everyone' : nameOf(writesTo())}` : 'Nobody to write to yet';
-    ui.words.disabled = !all.length;
+    ui.words.disabled = ui.attach.disabled = ui.send.disabled = !all.length;
 
     const [state, title, more] = sign();
     ui.sign.className = state;
@@ -388,6 +441,17 @@ ui.come.addEventListener('submit', (e) => { e.preventDefault(); join(); });
 ui.write.addEventListener('submit', (e) => {
     e.preventDefault();
     if (mesh.write(writesTo(), ui.words.value)) ui.words.value = '';
+});
+ui.to.addEventListener('change', () => {
+    addressed = ui.to.value;
+    people.choose(addressed);
+    later();
+    ui.words.focus();
+});
+ui.attach.addEventListener('click', () => ui.files.click());
+ui.files.addEventListener('change', () => {
+    sendFiles(writesTo(), Array.from(ui.files.files));
+    ui.files.value = '';
 });
 ui.mute.addEventListener('click', () => { mesh.setOpen(!mesh.open); later(); });
 ui.deaf.addEventListener('click', () => {

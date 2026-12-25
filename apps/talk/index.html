@@ -8,13 +8,12 @@
 <body>
   <section id="hello">
     <h1>Talk</h1>
-    <p id="there"></p>
+    <div id="there"></div>
     <form id="come">
       <label for="name">Your name</label>
       <input id="name" type="text" maxlength="40" autocomplete="off">
       <button id="join" class="main" type="submit">Join</button>
     </form>
-    <p class="soft">Joining shows your name to the others. Your microphone stays off until you talk to someone.</p>
   </section>
 
   <main id="home" hidden>
@@ -22,8 +21,11 @@
     <section id="chat">
       <div id="log"></div>
       <form id="write">
+        <select id="to" aria-label="Who gets it"></select>
         <input id="words" type="text" maxlength="4000" autocomplete="off">
-        <button id="send" type="submit">Send</button>
+        <button id="attach" type="button" title="Send a file">File</button>
+        <button id="send" class="main" type="submit">Send</button>
+        <input id="files" type="file" multiple hidden>
       </form>
     </section>
   </main>

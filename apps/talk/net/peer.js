@@ -4,7 +4,8 @@
 // Only one of the two ends, the lead, ever makes offers, so two offers cannot
 // cross. Every connection has a session name that goes with each signal; an
 // offer of a new session replaces the connection, and signals of an old one
-// are passed over. Sound and picture have their places in the first offer, so
+// are passed over. An end whose connection broke says of which session that
+// was (`again`), and the lead begins a new one at once. Sound and picture have their places in the first offer, so
 // starting and stopping to talk is a change of track and needs no new offer.
 
 import { homeDescription, isHomeCandidate } from './addresses.js';
@@ -34,6 +35,8 @@ export class Peer {
         this.badSince = 0;
         this.restarted = 0;
         this.asked = 0;
+        this.askedOf = '';      // the session that was given up when asking last
+        this.offered = '';      // the session of the newest offer that came
         this.stale = false;     // the network changed: look for a way anew
         this.queue = Promise.resolve();
         this.sum = null;
@@ -98,6 +101,7 @@ export class Peer {
 
     begin() {
         const pc = this.make(newName());
+        this.queue = Promise.resolve();
         for (const kind of ['audio', 'video']) {
             this.senders[kind] = pc.addTransceiver(kind, { direction: 'sendrecv' }).sender;
             this.put(kind);
@@ -105,7 +109,10 @@ export class Peer {
         this.offer();
     }
 
-    /** Offers and answers one after another, in the order they came. */
+    /**
+     * Offers and answers of a session one after another, in the order they came.
+     * A new session waits for nothing: what the old one had under way may never end.
+     */
     then(work) {
         this.queue = this.queue.then(work).catch((e) => {
             console.warn('talk: connection setup: ' + ((e && e.message) || e));
@@ -128,12 +135,19 @@ export class Peer {
     take(m) {
         if (this.closed) return;
         if (this.lead) {
-            if (m.t === 'again' && Date.now() - this.since > 3000) this.begin();
-            else if (m.t === 'restart') this.restart();
+            if (m.t === 'again') {
+                if (m.s === this.session || Date.now() - this.since > 3000) this.begin();
+                return;
+            }
+            if (m.t === 'restart') this.restart();
         }
         if (typeof m.s !== 'string') return;
+        if (m.t === 'offer' && !this.lead && m.s !== this.offered) {
+            this.offered = m.s;
+            this.queue = Promise.resolve();
+        }
         this.then(async () => {
-            if (this.closed) return;
+            if (this.closed || (!this.lead && m.s !== this.offered)) return;
             if (m.t === 'offer' && !this.lead) return this.answer(m);
             const pc = this.pc;
             if (!pc || m.s !== this.session) return;
@@ -147,6 +161,8 @@ export class Peer {
 
     async answer(m) {
         const fresh = m.s !== this.session || !this.pc;
+        // Nothing more comes of a connection that is closed: tick() asks for a new one.
+        if (!fresh && this.pc.connectionState === 'closed') return;
         const pc = fresh ? this.make(m.s) : this.pc;
         await pc.setRemoteDescription(homeDescription(m.d));
         if (pc !== this.pc) return;
@@ -187,14 +203,18 @@ export class Peer {
             }
             return;
         }
-        if (now - this.asked < BETWEEN_RESTARTS) return;
+        const again = now - this.asked >= BETWEEN_RESTARTS;
+        if (overdue && (again || (this.pc && this.askedOf !== this.session))) {
+            this.asked = now;
+            this.askedOf = this.session;
+            this.signal({ t: 'again', s: this.session });
+            return;
+        }
+        if (!again) return;
         if (this.stale && this.pc) {
             this.stale = false;
             this.asked = now;
             this.signal({ t: 'restart' });
-        } else if (overdue) {
-            this.asked = now;
-            this.signal({ t: 'again' });
         }
     }
 

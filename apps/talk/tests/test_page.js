@@ -22,7 +22,7 @@ const what = () => { const c = card(); return c ? c.querySelector('.what').textC
 check(!q('#hello').hidden && q('#home').hidden, 'it begins with the question whether to join');
 eq(text('#sign-title'), 'Microphone off');
 finish(friend.mesh.join(), 'the friend joins');
-until(() => text('#there') === 'Ash is here.', 'the friend is seen before joining');
+until(() => text('.there span') === 'Ash', 'the friend is seen before joining');
 eq(friend.mesh.people.size, 0, 'who sees nobody');
 flush();
 shot('hello');
