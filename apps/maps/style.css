@@ -47,7 +47,7 @@ input[type=checkbox] { width: 14px; height: 14px; margin: 0; }
 #over, #marks { pointer-events: none; }
 #marks { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
 #stage.pointing #map { cursor: crosshair; }
-#stage.flying > :is(#map, #over, #marks, #scale, #where, #route, #journey, #card) { visibility: hidden; }
+#stage.flying > :is(#map, #over, #marks, #scale, #where, #measure, #route, #journey, #card) { visibility: hidden; }
 .mark { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 12px; background: var(--accent); color: #fff; border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,0.4); font-weight: 700; font-size: 12px; line-height: 20px; text-align: center; pointer-events: auto; cursor: grab; }
 
 #tools, .card, #find-box input, #note { background: var(--card); box-shadow: 0 1px 6px rgba(40,30,20,0.25); }
@@ -111,10 +111,29 @@ input[type=checkbox] { width: 14px; height: 14px; margin: 0; }
 
 #find-box { position: absolute; right: 12px; top: 12px; width: 220px; }
 #find-box input { width: 100%; height: 32px; }
-#found { margin-top: 4px; padding: 4px; border-radius: 8px; background: var(--card); box-shadow: 0 1px 6px rgba(40,30,20,0.25); }
-#found div { display: flex; gap: 8px; justify-content: space-between; padding: 4px 7px; border-radius: 4px; cursor: pointer; }
-#found div.on, #found div:hover { background: var(--hover); }
-#found span { color: var(--muted); font-size: 12px; }
+/* No room beside the tools: the field goes under them, and the cards under it. */
+.narrow #find-box { left: 12px; right: auto; top: 52px; z-index: 5; }
+.narrow > :is(#measure, #route, #journey, #fly) { top: 92px; }
+.found { margin-top: 4px; padding: 4px; border-radius: 8px; background: var(--card); box-shadow: 0 1px 6px rgba(40,30,20,0.25); }
+.found div { display: flex; gap: 8px; justify-content: space-between; padding: 4px 7px; border-radius: 4px; cursor: pointer; }
+.found div.on, .found div:hover { background: var(--hover); }
+.found span { color: var(--muted); font-size: 12px; }
+.ends { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.ends > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.end { display: flex; align-items: flex-start; gap: 7px; }
+.end .letter { flex: none; width: 20px; height: 20px; margin-top: 3px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 11px; line-height: 20px; text-align: center; }
+.place { flex: 1; min-width: 0; }
+.place input { width: 100%; }
+.ends .turn { flex: none; padding: 6px 8px; font-size: 15px; }
+.trouble { margin-top: 8px; color: #8a2a1a; }
+.keep { float: right; font-size: 13px; font-weight: 400; border: 1px solid var(--line); padding: 3px 9px; }
+#measure { left: 12px; top: 54px; width: 232px; }
+#measure .sum { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+#measure .sum span { width: 46px; color: var(--muted); }
+#measure .sum b { flex: 1; font-size: 15px; font-weight: 600; }
+#measure .sum button { border: 1px solid var(--line); padding: 3px 9px; }
+#measure .line { display: flex; gap: 2px; margin: 6px -9px -4px; }
+#measure .line button { color: var(--muted); }
 #scale { position: absolute; left: 14px; bottom: 12px; font-size: 11px; pointer-events: none; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
 #scale span { display: block; height: 5px; border: 1.5px solid var(--text); border-top: 0; margin-top: 2px; }
 #scale b { font-weight: 500; }
@@ -122,7 +141,7 @@ input[type=checkbox] { width: 14px; height: 14px; margin: 0; }
 #note { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); max-width: 70%; padding: 7px 14px; border-radius: 8px; z-index: 6; }
 #note.bad { background: #7c2230; color: #fff; }
 
-#printer { width: 380px; flex: none; display: flex; flex-direction: column; gap: 9px; padding: 12px; border-left: 1px solid var(--line); overflow: auto; }
+#printer { width: clamp(340px, 36vw, 560px); flex: none; display: flex; flex-direction: column; gap: 9px; padding: 12px; border-left: 1px solid var(--line); overflow: auto; }
 #printer .line { display: flex; gap: 7px; align-items: center; }
 #printer .line > select, #printer .line > input { flex: 1; }
 #printer .sheet { flex: 1; min-height: 200px; display: flex; align-items: center; justify-content: center; }

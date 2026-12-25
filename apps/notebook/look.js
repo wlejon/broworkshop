@@ -6,7 +6,7 @@ import { PROSE_CSS } from '/lib/prose/index.js';
 export const NOTEBOOK_CSS = `
 .notebook { --ink: #1d1d1f; --dim: #6e6e73; --line: #d5d5da; --soft: #f7f7f8; --good: #11734b; --bad: #b3261e; --accent: #0a66c2;
     width: 672px; max-width: 100%; color: var(--ink); font: 13px/1.45 'Segoe UI', system-ui, sans-serif; }
-.notebook .prose { white-space: normal; }
+.notebook .prose { white-space: normal; font-variant-numeric: lining-nums; }
 .notebook .prose > :last-child { margin-bottom: 0; }
 .notebook .result > * + * { margin-top: 10px; }
 .notebook .source { margin: 0; padding: 7px 10px; background: var(--soft); border-radius: 5px; font: 13px/20px 'Cascadia Mono', 'SF Mono', Consolas, 'DejaVu Sans Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -2,25 +2,32 @@
 // draws and prints; without a file there is a country made in code (country/).
 
 import { clear, h, ids, rowKeys } from '/lib/kit/dom.js';
+import { menu } from '/lib/kit/float.js';
 import { prefStore } from '/lib/kit/prefs.js';
+import { recentFiles } from '/lib/kit/start.js';
 import { housesOf } from './country/buildings.js';
 import { COUNTRY, makeCountry, SEA, SHEET } from './country/country.js';
 import { FILTER, openAddress, openFile } from './files.js';
 import { Fly } from './fly.js';
 import { Journey } from './journey.js';
 import { LayerList } from './layers.js';
+import { isMap, readMap, written } from './mapfile.js';
+import { selectWhole } from './places.js';
 import { Printer } from './print.js';
+import { Route } from './route.js';
 import { COLOURS, entryOf } from './styles.js';
-import { Look, Measure, metres, Route } from './tools.js';
+import { Look, Measure, metres } from './tools.js';
 
-const path = require('path');
+const fs = require('fs'), path = require('path');
 const settled = () => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r())); });
 const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 class App {
     constructor() {
-        this.el = ids('side', 'open', 'address', 'address-form', 'url', 'layers', 'stage', 'map', 'over', 'marks', 'land', 'tools', 'terrain', 'print', 'find', 'found', 'route', 'journey', 'fly', 'card', 'scale', 'where', 'note', 'printer');
+        this.el = ids('side', 'open', 'save', 'more', 'address-form', 'url', 'layers', 'stage', 'map', 'over', 'marks', 'land', 'tools', 'terrain', 'print', 'find', 'found', 'measure', 'route', 'journey', 'fly', 'card', 'scale', 'where', 'note', 'printer');
         this.prefs = prefStore('maps.v1', { paper: 'A4' });
+        this.recent = recentFiles('maps');
+        this.file = null;         // the .map it is kept as
         this.country = COUNTRY;
         this.items = [];          // the lowest first
         this.extra = new Map();   // what the tools draw
@@ -101,30 +108,105 @@ class App {
 
     // ---- where layers come from ------------------------------------------------------------
 
-    async make() {
+    /** The made-up country; `looks` of the layers it is to have, when it is of a map that was kept. */
+    async make(looks = null) {
         const turn = this.making = (this.making || 0) + 1;
         this.note(`Making ${COUNTRY}…`, 'stay');
         await settled();
         for await (const part of makeCountry()) {
             if (turn !== this.making) return;
             const { id, name, as, layer, raster } = part;
-            this.add({ made: true, key: id, name, as: raster ? 'raster' : as, layer, raster, look: raster ? { ramp: 'Relief', shade: true } : {} });
+            if (looks && !looks[id]) continue;
+            this.add({ made: true, key: id, name, as: raster ? 'raster' : as, layer, raster, look: looks ? looks[id] : raster ? { ramp: 'Relief', shade: true } : {} });
             this.refresh();
             this.list.render();
             this.again();
         }
         const made = (key) => (this.items.find((i) => i.made && i.key === key) || {});
         if (made('roads').layer && made('places').layer) this.houses = housesOf({ roads: made('roads').layer, places: made('places').layer, heights: made('heights').raster });
-        this.note(`${COUNTRY} is made up. Open a file, or drop one here, for a map of your own.`);
+        this.note(looks ? '' : `${COUNTRY} is made up. Open a file, or drop one here, for a map of your own.`);
+    }
+    /** Back to the made-up country alone. */
+    async example() {
+        this.empty();
+        this.view.fitBounds(SHEET, { padding: 0 });
+        await this.make();
+    }
+    empty() {
+        this.use('look');
+        for (const i of this.items) if (i.tiles) i.tiles.close();
+        this.making = (this.making || 0) + 1;
+        this.items = [];
+        this.file = this.houses = null;
+        this.refresh();
+        this.list.render();
+    }
+
+    // ---- the map as a file -------------------------------------------------------------------
+
+    async save(file = this.file) {
+        if (!file) [file] = [].concat(await showSaveFileDialogAsync('Map|map', `${this.title.replace(/[\\/:*?"<>|]/g, ' ')}.map`) || []);
+        if (!file) return null;
+        const left = [];
+        try {
+            fs.writeFileSync(file, written(this, file, left));
+        } catch (e) {
+            this.note(`It could not be saved: ${e.message}`, 'bad');
+            return null;
+        }
+        this.file = file;
+        this.recent.add(file);
+        this.note(left.length ? `Saved, but without what came from an address: ${left.join(', ')}` : `Saved ${path.basename(file)}`, left.length ? 'bad' : '');
+        return file;
+    }
+    async openMap(file) {
+        this.note(`Reading ${path.basename(file)}…`, 'stay');
+        await settled();
+        const { view, country, specs, missing } = await readMap(file);
+        this.empty();
+        if (country) await this.make(country);
+        for (const s of specs) this.add(s);
+        this.refresh();
+        this.list.render();
+        this.view.setView(view);
+        this.file = file;
+        this.recent.add(file);
+        this.note(missing.length ? `Not found: ${missing.join(', ')}` : path.basename(file), missing.length ? 'bad' : '');
+        return this.items;
+    }
+    /** What the map is called: its file, or its topmost layer from one. */
+    get title() {
+        if (this.file) return path.basename(this.file, path.extname(this.file));
+        const own = [...this.items].reverse().find((i) => !i.made && !i.kept);
+        return own ? own.name : this.items.some((i) => i.made) ? COUNTRY : 'Map';
+    }
+    /** What a tool drew, as a layer. */
+    keep(spec) {
+        const item = this.add({ ...spec, kept: true });
+        this.refresh();
+        this.list.open = item;
+        this.list.render();
+        this.note(`${item.name} is a layer now.`);
+        return item;
     }
 
     async openFiles(files) {
+        const map = files.find(isMap);
+        if (map) {
+            try {
+                return await this.openMap(map);
+            } catch (e) {
+                this.note(`${path.basename(map)} could not be opened: ${e.message}`, 'bad');
+                return [];
+            }
+        }
         const fresh = [];
         for (const file of files) {
             this.note(`Reading ${path.basename(file)}…`, 'stay');
             await settled();
             try {
-                fresh.push(...await openFile(file));
+                fresh.push(...(await openFile(file)).map((s, part) => ({ ...s, source: { file: path.resolve(file), part } })));
+                this.recent.add(file);
             } catch (e) {
                 this.note(`${path.basename(file)} could not be opened: ${e.message}`, 'bad');
                 if (files.length === 1) return [];
@@ -174,6 +256,15 @@ class App {
         if (text && kind !== 'stay') this.hush = setTimeout(() => { note.hidden = true; }, kind === 'bad' ? 9000 : 6000);
     }
 
+    /** All of these places in view, if they are not already. */
+    show(places) {
+        const b = this.view.bounds, w = (b[2] - b[0]) * 0.04, tall = (b[3] - b[1]) * 0.06;
+        if (places.every((p) => p[0] > b[0] + w && p[0] < b[2] - w && p[1] > b[1] + tall && p[1] < b[3] - tall)) return;
+        const x = places.map((p) => p[0]), y = places.map((p) => p[1]), box = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)];
+        if (places.length === 1) this.view.setView({ center: places[0] }, { animate: true });
+        else this.view.fitBounds(box, { padding: 110, animate: true });
+    }
+
     use(name) {
         const tool = this[name];
         if (this.fly.on) this.fly.close();
@@ -189,6 +280,7 @@ class App {
     resized() {
         const { over, stage } = this.el, r = globalThis.devicePixelRatio || 1;
         this.view.resize();
+        stage.classList.toggle('narrow', stage.clientWidth < 600);
         over.width = Math.round(stage.clientWidth * r);
         over.height = Math.round(stage.clientHeight * r);
         this.moved();
@@ -256,6 +348,8 @@ class App {
         if (b[2] - b[0] > 0.002 || b[3] - b[1] > 0.002) this.view.fitBounds(b, { padding: 90, animate: true });
         else this.view.setView({ center: centre, zoom: Math.max(this.view.zoom, 12) }, { animate: true });
         this.setExtra('look', [{ layer: found, stroke: '#d8432b', width: 3, radius: 9 }]);
+        this.el.find.value = name;
+        this.el.find.blur();
         this.el.found.hidden = true;
     }
     showFound() {
@@ -271,6 +365,15 @@ class App {
     async choose() {
         const files = await showOpenFileDialogAsync(FILTER, true);
         if (files && files.length) await this.openFiles(files);
+    }
+    more() {
+        const { recent, el } = this, files = recent.files;
+        menu(el.more, [
+            { title: 'From an address…', run: () => { el.addressForm.hidden = false; el.url.focus(); } },
+            { title: 'Save as…', run: () => this.save(null) },
+            ...(this.items.every((i) => i.made) ? [] : [{ title: `${COUNTRY}, the example`, run: () => this.example() }]),
+            ...(files.length ? [null, ...files.map((f) => ({ title: path.basename(f), run: () => this.openFiles([f]) }))] : []),
+        ]);
     }
 
     wire() {
@@ -295,10 +398,8 @@ class App {
         el.stage.addEventListener('dblclick', (e) => { if (e.target === el.map && this.tool !== this.look) e.stopPropagation(); }, true);
 
         el.open.addEventListener('click', () => this.choose());
-        el.address.addEventListener('click', () => {
-            el.addressForm.hidden = !el.addressForm.hidden;
-            if (!el.addressForm.hidden) el.url.focus();
-        });
+        el.save.addEventListener('click', () => this.save());
+        el.more.addEventListener('click', () => this.more());
         el.addressForm.addEventListener('submit', (e) => {
             e.preventDefault();
             if (el.url.value.trim()) this.openAddress(el.url.value.trim());
@@ -307,7 +408,7 @@ class App {
         el.terrain.addEventListener('click', () => this.fly.toggle());
         el.print.addEventListener('click', () => this.printer.toggle());
         el.find.addEventListener('input', () => this.showFound());
-        el.find.addEventListener('focus', () => this.showFound());
+        selectWhole(el.find);
         el.find.addEventListener('blur', () => { el.found.hidden = true; });
         el.find.addEventListener('keydown', (e) => {
             const by = { ArrowDown: 1, ArrowUp: -1 }[e.key], rows = [...el.found.children];
@@ -339,6 +440,7 @@ class App {
         const does = (f) => { e.preventDefault(); f(); };
         if (e.ctrlKey || e.metaKey) {
             if (key === 'o') does(() => this.choose());
+            else if (key === 's') does(() => this.save(e.shiftKey ? null : this.file));
             else if (key === 'p') does(() => this.printer.toggle());
             else if (key === 'f') does(() => { this.el.find.focus(); this.el.find.select(); });
             return;

@@ -5,7 +5,9 @@ import { figure } from '/lib/figure/index.js';
 import { bestOrder, clock, dateOf, dayOf, journeys, reachable, readTimetable, rounds, span, timeOf, walkProfile } from '/lib/journey/index.js';
 import { clear, h, trackDrag } from '/lib/kit/dom.js';
 import { makeTimetable } from './country/timetable.js';
-import { metres, REACHED } from './tools.js';
+import { nameAt, ontoRoads, placeField } from './places.js';
+import { onFoot, REACHED } from './route.js';
+import { metres } from './tools.js';
 
 const settled = () => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r())); });
 const VANS = ['#2a62c9', '#c2571a', '#2f8f63', '#8a3fa0', '#b3402a', '#4f7f8f', '#8f7a1f', '#c03f7d'];
@@ -59,10 +61,11 @@ export class Journey {
             if (this.places.length >= MOST) return this.app.note(`No more than ${MOST} stops.`, 'bad');
             this.places.push(place);
             this.hours.push(['', '']);
-        } else if (this.places.length < 2) this.places.push(place);
-        else this.places[1] = place;
+        } else this.places[this.places[0] ? 1 : 0] = place;
         return this.solve();
     }
+    /** For the sheet: the places by what stands on their marks. */
+    get ends() { return this.places.flatMap((at, k) => (at ? [{ at, name: this.letter(k)[0] }] : [])); }
     drop(k) {
         this.places.splice(k, 1);
         this.hours.splice(k, 1);
@@ -110,7 +113,7 @@ export class Journey {
         this.render();
         let answer = null;
         try {
-            if (!this.el.hidden && this.places.length) answer = await this[mode]();
+            if (!this.el.hidden && this.places[0]) answer = await this[mode]();
         } catch (e) { this.trouble = turn === this.turn ? e.message : this.trouble; }
         if (turn !== this.turn) return;
         this.answer = answer;
@@ -124,11 +127,26 @@ export class Journey {
         const tt = await this.timetable();
         if (!tt) throw new Error('Open a GTFS timetable (.zip) to travel by.');
         const { route } = this.app, [from, to] = this.places, walks = route.choose() && route.item.osm ? await route.network('foot') : undefined;
-        const how = { from, date: this.date, depart: this.depart, network: walks }, t = this.minutes;
+        const how = { from, date: this.date, depart: this.depart, network: walks, reach: this.nearStops(tt) }, t = this.minutes;
         const reached = t ? reachable(tt, { ...how, minutes: [t / 4, t / 2, t * 3 / 4, t] }) : null;
         const found = to ? journeys(tt, { ...how, to }) : null;
-        if (found && !found.journeys.length) this.trouble = found.direct ? `Nothing is quicker than walking: ${span(found.direct.seconds)}, ${metres(found.direct.metres)}.` : 'No journey was found.';
+        if (found && !found.journeys.length) this.trouble = found.direct ? `Nothing is quicker than walking: ${span(found.direct.seconds)}, ${metres(found.direct.metres)}.` : this.whyNone(tt);
         return { reached, journeys: found ? found.journeys : [], assumed: (found || reached || { assumed: [] }).assumed, name: tt.name };
+    }
+
+    // How far one walks to a stop: a kilometre, or to the nearest where that is within an hour.
+    nearStops(tt) {
+        const stops = tt.layer(), far = this.places.map((at) => ((bro.geo.nearest(stops, at, { count: 1 })[0] || {}).distance || 0) * 1.4 + 200);
+        return Math.max(1000, ...far.filter((m) => m <= 5000));
+    }
+    // Why nothing goes: a place too far from any stop, or nothing in that hour.
+    whyNone(tt) {
+        const stops = tt.layer(), most = this.nearStops(tt);
+        for (const k of [0, 1]) {
+            const [near] = bro.geo.nearest(stops, this.places[k], { count: 1 });
+            if (near && near.distance * 1.3 > most) return `The nearest stop to ${'AB'[k]} is ${stops.get(near.index, 'name') || 'one'}, ${metres(near.distance)} away.`;
+        }
+        return `Nothing goes there within an hour of ${this.depart}.`;
     }
 
     async stops() {
@@ -157,10 +175,10 @@ export class Journey {
         if (this.places.length < 2) return null;
         const item = this.app.fly.heights;
         if (!item) throw new Error('A walk needs heights: open a GeoTIFF of elevations.');
-        const way = (await this.network('foot')).route(this.places, { reach: 5000 });
-        if (!way) throw new Error('No way between these places.');
+        const net = await this.network('foot'), { at, walks } = ontoRoads(net, this.places, (k) => 'AB'[k]), way = net.route(at);
+        if (!way) throw new Error('The roads at A and at B do not meet.');
         const profile = walkProfile(way, item.raster);
-        return { way, profile, assumed: profile.assumed };
+        return { way, walks, profile, assumed: profile.assumed };
     }
 
     // ---- on the map -----------------------------------------------------------------------------------
@@ -182,7 +200,7 @@ export class Journey {
                 }
             }
         }
-        if (answer && answer.way) extra.push(cased(answer.way.layer, VANS[0]));
+        if (answer && answer.way) extra.push(cased(answer.way.layer, VANS[0]), ...onFoot(answer.walks || []));
         if (answer && answer.plan) answer.plan.rounds.forEach((r) => extra.push(cased(r.way.layer, VANS[r.vehicle % VANS.length])));
         this.app.setExtra('journey', extra);
     }
@@ -270,6 +288,12 @@ export class Journey {
         if (el.hidden) return;
         const at = el.scrollTop;
         clear(el).append(h('div.modes', null, MODES.map(([m, words]) => h('button', { class: m === mode ? 'on' : '', dataset: { mode: m }, onclick: () => this.turnTo(m) }, words))));
+        if (mode !== 'stops') {
+            el.append(h('div.ends', null, h('div', null, ['From', 'To'].map((title, k) => h('div.end', null, h('b.letter', null, 'AB'[k]), placeField(this.app, {
+                title, value: places[k] ? nameAt(this.app, places[k]) || 'A place on the map' : '', placeholder: `${title}: click the map or type`,
+                take: ({ at: to }) => { this.places[k] = to; this.app.show(this.places.filter(Boolean)); this.solve(); },
+            }))))));
+        }
         const time = () => this.field('Leaving at', this.depart, 52, (v) => timeOf(v, NaN), (v) => { this.depart = v || '8:00'; });
         if (mode === 'transit') {
             el.append(h('div.line', null, 'Leave', time(), this.field('Date', this.date, 88, dayOf, (v) => { this.date = dateOf(dayOf(v)); })));
@@ -284,8 +308,7 @@ export class Journey {
         }
         const say = (words) => el.append(h('div.quiet.say', null, words));
         if (this.trouble) say(this.trouble);
-        else if (!places.length) say(mode === 'stops' ? 'Click the start, then each stop.' : 'Click where from.');
-        else if (places.length === 1) say(mode === 'stops' ? 'Click the stops, in any order.' : 'Click where to.');
+        else if (mode === 'stops' && places.length < 2) say(places.length ? 'Click the stops, in any order.' : 'Click the start, then each stop.');
         if (mode === 'stops' && places.length > 1) this.showStops(answer);
         if (answer && answer.journeys) this.showJourneys(answer);
         if (answer && answer.profile) this.showWalk(answer);

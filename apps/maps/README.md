@@ -8,14 +8,16 @@ Without a file it shows Hallemark, a country made in code each time. It goes whe
 - **Files**: GeoJSON, TopoJSON, shapefiles, KML, KMZ, GPX, FlatGeobuf, WKT, WKB, CSV with a longitude and
   latitude, NMEA, GeoTIFF, GTFS timetables (`.zip`), OpenStreetMap (`.osm.pbf`, `.osm`), PMTiles, MBTiles, and networks that
   `bro.geo` saved (`.net`). Open them, or drop them on the map.
+- **A map of your own** is kept with Save (Ctrl+S) as a `.map` file: its layers, how each looks and what is in view. Layers from
+  files are named by where they lie beside it; what was drawn here is in it. The ▾ beside Save lists the files opened last.
 - **The network**: nothing is fetched until an address is typed and "Fetch" is clicked, and then bro asks for the
   permission. Tiles from there load as the map moves, until their layer is removed. Addresses are not kept.
 - **Layers**: a click on one opens its look: colour, a column to colour by with its key, size, names, opacity,
   order. "Save as…" writes it in another format.
 - **Look**: click something for its properties; the arrows go to what lies beneath.
-- **Measure** (M): distances, and the area from three places on. Enter ends it, Backspace takes a place back.
-- **Route** (R): click from and to, and drag the marks. The numbers show how far one comes from A in so many
-  minutes. It works on any layer of lines that share a vertex where they meet; OpenStreetMap files go by car, bike or foot.
+- **Measure** (M): distances, and the area from three places on. Enter ends it, Backspace takes a place back, Keep makes a layer of it.
+- **Route** (R): click from and to, or type their names, and drag the marks. A place away from the roads is walked to from the
+  nearest, dotted. The numbers show how far one comes from A in so many minutes. Keep makes a layer of the way. It works on any layer of lines that share a vertex where they meet; OpenStreetMap files go by car, bike or foot.
 - **Journey** (J), over [lib/journey](../../lib/journey/README.md). Each answer has "What this assumes" under it.
   - *Timetable*: click from and to for the journeys of an hour; a click on one shows it. The numbers show how far one comes from A.
     It goes by the GTFS zip that was opened last, or by Hallemark's made-up trains, buses and trams. Lines are drawn straight from stop to stop.
@@ -29,7 +31,7 @@ Without a file it shows Hallemark, a country made in code each time. It goes whe
   - *Fly* goes along the way that Route or Journey found, else around the place that was clicked. *Film…* writes the same flight as a video,
     *Picture…* what is seen now, as a sheet (PDF) or an image.
   - Hallemark's houses are made for wherever one looks; they are on the map too, from near by.
-- **Print** (Ctrl+P): the middle of the view at a true scale, on paper from A5 to A2, as PDF. Tiles are not printed.
+- **Print** (Ctrl+P): the middle of the view at a true scale, on paper from A5 to A2, with the route or journey that is shown, as PDF, SVG or PNG. Tiles are not printed.
 
 | File | What |
 |------|------|
@@ -37,7 +39,10 @@ Without a file it shows Hallemark, a country made in code each time. It goes whe
 | `files.js` | what is in a file, as layers |
 | `styles.js` | how each kind of thing looks on the map, in 3D and in print |
 | `layers.js` | the list, and the look beside each layer |
-| `tools.js` | look, measure, route |
+| `mapfile.js` | a map as a `.map` file |
+| `tools.js` | look, measure |
+| `route.js` | the Route tool |
+| `places.js` | a place typed by name, or called by the town near it, and its way to the road |
 | `journey.js` | the Journey tool |
 | `fly.js`, `ground.js` | the flight in 3D, and the map's layers as its landscape |
 | `print.js` | the sheet |

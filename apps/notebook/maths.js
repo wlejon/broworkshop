@@ -429,7 +429,8 @@ function result(bench, given, bare, value, r) {
     const e = value instanceof Made ? value.expr : ex(value), t = toTex(e) + (r?.constant ? ' + C' : ''), join = r?.joined || '=';
     const constant = e.k !== 'rel' && isConstant(e) && e.k !== 'fn' || (e.k === 'fn' && isConstant(e) && FUNCTIONS.has(e.name)), number = bench.approx !== null && isConstant(e) ? tidy(Number(bench.approx.toPrecision(10)).toString()) : constant && !isInt(e) ? decimal(e) : '';
     let s = '';
-    const exact = !(bench.loose && number) && t.length < 600 && (!r && bare === e && !constant ? false : squeezed(t) !== squeezed(given));
+    // A fraction of numbers that nobody reads says nothing beside its value.
+    const exact = !(number && (bench.loose || /\d{10}/.test(t))) && t.length < 600 && (!r && bare === e && !constant ? false : squeezed(t) !== squeezed(given));
     if (exact) s += ` ${join} ${t}`;
     if (number && squeezed(number) !== squeezed(given) && !(e.k === 'num' && squeezed(t) === squeezed(number))) s += ` \\approx ${number}`;
     return s || (t.length >= 600 ? ` ${join} \\text{(too long to show)}` : '');
