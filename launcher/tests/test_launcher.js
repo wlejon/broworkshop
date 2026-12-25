@@ -33,6 +33,7 @@ test('apps.json: every dir exists, no duplicates, known category', () => {
         check(appExists(e.dir), e.dir + ' has an index.html');
         check(!seen.has(e.dir), e.dir + ' listed once');
         check(cats.has(e.dir.split('/')[0]), e.dir + ' is in a known category');
+        check(state.apps.find((a) => a.dir === e.dir).about, e.dir + ' says what it is');
         if (e.server) check(fs.existsSync('../' + e.dir + '/' + e.server.script), e.dir + ' server script exists');
         seen.add(e.dir);
     }
