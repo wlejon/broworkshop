@@ -40,6 +40,11 @@ test('a step of a kind is begun, and a figure of the chosen columns drawn', () =
     pick('orders'); setValue('#verb', 'Join'); wait(); eq(data.error, null); eq(desk.item.table.rowCount, data.table('orders').rowCount);
     const n = data.figures.length; pick('Sales'); app.grid.select({ row: 0, col: 'pieces' }, { row: 2, col: 'amount' }); clickOn('#draw'); wait(); eq(data.error, null); eq(data.figures.length, n + 1); frames(3); check(document.querySelectorAll('#figures .drawn canvas').length >= 1, 'drawn'); shot('figures');
 });
+test('a question of the chosen columns is answered, the sentence first', () => {
+    pick('orders'); app.grid.select({ row: 0, col: 'amount' }, { row: 2, col: 'status' }); setValue('#ask', 'compare'); wait(); eq(data.error, null);
+    check(editor.value.includes("data.compare('amount by status', orders, 'amount ~ status');"), editor.value.slice(-200)); const card = document.querySelector('#figures .card:last-child'); check(card.firstElementChild.className === 'answer' && /amount/.test(card.firstElementChild.textContent), text('#figures')); check(card.querySelector('.drawn canvas') && card.querySelector('details'), 'its figure and its grounds'); shot('answer');
+    app.choose('orders', 'pieces'); frames(3); press('#column', 'What goes with it'); eq(data.error, null); check(/With pieces goes most of all/.test(text('#figures')), text('#figures')); shot('goes-with');
+});
 test('a program that stops says where, and goes on once it is mended', () => {
     app.sample('plants'); wait(); const good = editor.value, items = data.items.length;
     editor.value = good.replace("dropMissing('height')", "dropMissing('hight')"); waitFor(() => data.error, 'the fault'); wait(); check(/no column "hight"/.test(text('#status')), text('#status')); check(document.querySelector('#flow .stop'), 'told at the left'); eq(editor.marks.get('problems').length, 1); shot('stopped');
@@ -56,6 +61,7 @@ test('an agent asks, takes a step and is told what is wrong with it', () => {
     app.sample('shop'); wait(); check(/orders\.customer_id leads to customers\.customer_id/.test(page.describe()), page.describe());
     const said = page.step('Joined to all customers', 'orders', 'customers', (t, c) => t.join(c, { on: 'customer_id' })); check(/many-to-many/.test(said) && /twice|became/.test(said), said); check(editor.value.includes("data.step('Joined to all customers', orders, customers"), 'in the program');
     let wrong = ''; const before = editor.value; try { page.step('Bad', 'orders', (t) => t.filter('nothing > 1')); } catch (e) { wrong = e.message; } check(/no column "nothing"/.test(wrong), wrong); eq(editor.value, before, 'taken back');
-    check(/bar|dot|amount/i.test(page.figure('Amounts', 'orders', { x: 'amount', mark: 'histogram' })), 'a figure in words'); eq(page.rows('orders', 2).length, 2); wait();
+    check(/bar|dot|amount/i.test(page.figure('Amounts', 'orders', { x: 'amount', mark: 'histogram' })), 'a figure in words'); eq(page.rows('orders', 2).length, 2);
+    const told = page.compare('By storehouse', 'Sales', 'amount ~ storehouse'); check(/amount/.test(told.split('\n')[0]) && /Method: /.test(told), told); const kept = editor.value; wrong = ''; try { page.compare('By customer', 'Sales', 'amount ~ customer_id'); } catch (e) { wrong = e.message; } check(/not answered: .*more than 30/.test(wrong), wrong); eq(editor.value, kept, 'taken back'); wait();
 });
 done('data app');

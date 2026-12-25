@@ -10,7 +10,7 @@ import { parquetSchema } from '/lib/frame/parquet.js';
 import { findKeys, nearMisses, profileOf } from '/app/about.js';
 import { boxOf, readCentres } from '/app/geoparquet.js';
 import { hashFile, remake } from '/app/provenance.js';
-import { figureOf, figureText, remedyFor, statement, verbStep, VERBS, withRemedy } from '/app/remedies.js';
+import { figureOf, figureText, questionOf, questionText, remedyFor, statement, verbStep, VERBS, withRemedy } from '/app/remedies.js';
 import { SAMPLES, sampleFiles } from '/app/samples.js';
 import { append, insertAfter, instrument, mask, nameFor, scan } from '/app/scan.js';
 import { Data } from '/app/session.js';
@@ -125,6 +125,7 @@ test('findings can be accepted, with a reason', () => {
 // --- the samples, and what is proposed for them ---
 for (const s of SAMPLES) test(`${s.id}: runs, and each figure is drawn`, () => {
     const d = new Data({ files: sampleFiles() }).run(s.code); eq(d.error, null); check(d.items.every((i) => i.table.rowCount > 0), 'no table is empty');
+    for (const f of d.figures) check(f.fig, `${f.title}: ${f.answer && f.answer.sentence}`);
     for (const f of d.figures) eq(f.fig.check().filter((x) => x.severity === 'error').map((x) => x.what), [], f.title); check(d.describe().length > 200, 'described');
 });
 test('the shop\'s faults are found, and the steps leave none of them', () => {
@@ -154,6 +155,21 @@ test('each kind of step and figure can be begun from a table', () => {
         const names = item.table.names, sets = [...names.map((k) => [k]), ...names.slice(1).map((k, i) => [names[i], k])];
         for (const c of sets) { const f = figureOf(item, c); if (!f) continue; const e = new Data({ files: sampleFiles() }).run(append(d.code, figureText(f, item.variable))); eq(e.error, null, `${s.id} ${c}: ${figureText(f, item.variable)}`); }
     }
+});
+
+// --- questions ---
+test('questions are answered in a sentence, once for a table, and refused with a reason', () => {
+    const rows = `g,v,w,k\n${Array.from({ length: 60 }, (_, i) => `${i % 2 ? 'new' : 'old'},${(i % 2 ? 14 : 10) + (i % 7) / 3},${i % 5},${i % 3 ? 'yes' : 'no'}`).join('\n')}\n`;
+    const d = given({ 'a.csv': rows }, "const a = data.open('a.csv');\ndata.compare('Does v differ?', a, 'v ~ g');\ndata.related('With v', a, 'v');\ndata.model('v by w', a, 'v ~ w + g');\ndata.compare('One group', a, 'v ~ \"x\"');\ndata.note('done');"); eq(d.error, null);
+    const [one, two, three, four] = d.figures; check(/^v is 4\.\d+ higher for new than for old/.test(one.answer.sentence), one.answer.sentence); check(one.fig && one.of.name === 'a', 'its figure and table'); check(/^With v goes most of all g/.test(two.answer.sentence), two.answer.sentence); eq(three.answer.kind, 'regression');
+    check(four.fig === null && /^Not answered: .*1 group/.test(four.answer.sentence), four.answer.sentence); check(d.describe().includes(one.answer.sentence), d.describe());
+    const was = one.answer; d.add('// more'); check(d.figures[0].answer === was, 'not worked out again'); d.add("data.compare('x', a, 'vv ~ g');"); check(/no column "vv"/.test(d.error.message), d.error.message);
+});
+test('the chosen columns make a question', () => {
+    const d = new Data({ files: sampleFiles() }).run(SAMPLES[0].code), item = d.item('orders'), q = (kind, ...k) => { const r = questionOf(kind, item, k); return r.why ? null : questionText(r, 'orders'); };
+    eq(q('compare', 'storehouse', 'amount'), "data.compare('amount by storehouse', orders, 'amount ~ storehouse');"); eq(q('compare', 'status', 'storehouse'), "data.compare('status by storehouse', orders, 'status ~ storehouse');"); eq(q('compare', 'amount', 'weight'), "data.model('amount by weight', orders, 'amount ~ weight');");
+    eq(q('related', 'amount'), "data.related('What goes with amount', orders, 'amount');"); eq([q('compare', 'amount'), q('compare', 'amount', 'day')], [null, null]);
+    for (const text of [q('compare', 'storehouse', 'amount'), q('compare', 'status', 'storehouse'), q('related', 'amount'), q('together')]) { d.run(append(SAMPLES[0].code, text)); eq(d.error, null, text); const f = d.figures[d.figures.length - 1]; check(f.fig, `${text}: ${f.answer.sentence}`); }
 });
 
 // --- where a table is from ---

@@ -80,7 +80,8 @@ drawings. `mixFilm` works out the whole sound at once: a minute of stereo is 23 
 `findBeats(pool.sound(media))` gives the tempo and the beats, `findOnsets` whatever begins,
 `await findCuts(bro.media.openVideo(path))` the cuts in a video, all in seconds;
 `beatFrames(film, clip, times)` turns them into frames of the film for `snapCuts` and
-`montage`. `captionsFromWords` makes captions of timed words; `parseCaptions` and
+`montage`. `captionsFromWords` makes captions of timed words, parted at a clause and never
+inside a number; `parseCaptions` and
 `formatCaptions` read and write `.srt` and `.vtt`.
 
 ## Narration
@@ -178,6 +179,56 @@ another way: `apps/film/examples/bench` is in water colour, `apps/film/examples/
 All of it is a function of time: any second may be asked for in any order. The first time one far on is
 asked for, what trails is worked out up to there. Lengths are the play's: a grown person is some 460
 high, the ground is y = 0, 1920 fit across the picture at zoom 1.
+
+## Explainers
+
+`explain/` makes a film from a text that says what is spoken and, under it, what happens on a board at which word:
+
+```
+# What a hash map does
+
+(2) Her name goes into a [hash]hash function, and out comes a [sum]number.
+    > ada "Ada" amber
+    > hash: hash "hash" blue pill; ada -> hash
+    > sum: send ada -> hash; n "262"; hash -> n
+```
+
+```js
+import { boardOf, explain, readExplainer } from '/lib/film/explain/index.js';
+const text = readExplainer(source), takes = await recordScript(text.script, voice, { dir });
+const { film, said, late, small, sounds, tracks } = explain(text, takes, { path: '/app/my/board.js', board });
+```
+
+A line with `>` belongs to the paragraph over it: a cue and what happens there, or no cue for what happens as the
+paragraph begins. Commands are parted by `;`:
+
+| Command | What |
+|---------|------|
+| `ada "Ada" "36" amber pill` | a thing, or a change to one: name, second line, tone, shape (`TONES`, `SHAPES`) |
+| `a -> b: label`, `-->`, `--` | an arrow, a dashed one, a line; laid out by `lib/diagram`, `flow down` for another way |
+| `row box 8`, `row list "5" "2"` | numbered cells, or cells with something in them; a row can grow |
+| `ada to box.6`, `swap list.0 list.1` | into a cell; two cells change places |
+| `mark a box.2`, `mark` | light these and make the rest pale; all alike again |
+| `send a -> b "1"` | something runs along the arrow |
+| `draw sky sun=1 over 2` | a drawing of your own, its numbers going there in 2 seconds; `v "violet" at sky.note` puts a thing on it |
+| `figure ten becomes thousand` | a figure of `lib/figure` turns into another |
+| `a becomes b`, `drop a`, `clear`, `clear but box` | goes on under another name; away |
+
+One thing moves at a time: what leaves, what makes room, what comes, then its name, letter by letter, when that word is
+spoken. What stays keeps its identity and goes to its new place, so one picture turns into the next. `late` lists cues
+that something was still moving at, `small` what is written smaller than 28 px of a picture 1080 high, on things and in
+figures. What is on the board fills seven tenths of the picture's width when there is little of it, and is made smaller
+to fit when there is much. Mistakes in the text throw, all at once and with their lines.
+
+Drawings and figures come from a module of your own with `export const board = boardOf({ theme, drawings, figures })` and
+`export const draw = board.draw` (head of `explain/board.js`); themes are `paper` and `slate`, or an object. `sounds` says
+when the pencil draws, writes and moves, for a sound of it. `apps/film/examples/hashmap`, `sky` and `gps` are such films.
+
+| File | What |
+|------|------|
+| `read.js`, `state.js` | the language; what is on the board after a command |
+| `place.js`, `plan.js` | where everything is; what each thing does and when |
+| `board.js`, `index.js` | drawing it; the film |
 
 Tests: `tests/test_*.js`, run by `bash scripts/validate.sh --tests 'lib/film/tests/*.js'`. They
 make their pictures and sounds themselves, and play nothing.

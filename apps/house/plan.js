@@ -160,7 +160,7 @@ export class PlanView {
         const done = (result) => { window.removeEventListener('keydown', cancel, true); this.pulling = null; this.shown = this.building; if (result && result.building !== this.building) this.hooks.commit(result.building, result.said); else this.draw(); };
         window.addEventListener('keydown', cancel, true);
         const stop = trackDrag((m) => {
-            if (!moved && Math.hypot(m.clientX - start[0], m.clientY - start[1]) < 4) return;
+            if (!moved && Math.hypot(m.clientX - start[0], m.clientY - start[1]) < 3) return;
             if (!moved) { moved = true; this.pulling = { what }; this.card.hidden = true; }
             const to = this.metres(...localPoint(this.top, m)), r = act(to);
             this.last = r;

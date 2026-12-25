@@ -68,6 +68,11 @@ A pull goes in steps of 5 cm on copies and stops where a room would get too smal
 stair would be in the way; what was wrong before may stay so. `resize(house, roomId, area)` moves the wall that costs
 the other rooms least. `mend` tries a few changes for a fault and gives the one that leaves the fewest.
 
+## The garden
+
+`sayGarden(house, 'a terrace of 20 m2 to the south, a hedge along the street')` puts a garden round it, which then is in its data, on its
+sheets and in 3D: see [garden/README.md](garden/README.md).
+
 ## Drawings
 
 `drawings(building, { paper: 'A3', scale })` gives a `Sheet` for each floor, the elevations, the sections and the

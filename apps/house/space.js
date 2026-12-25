@@ -10,7 +10,7 @@ const GATHERS = 1500;     // ms the light and the edges take to settle after a c
 export class Space {
     /** `tell(what)` is called with 'mode' when what is looked at changes, and 'walk' as the walk goes on. */
     constructor(canvas, tell = () => {}) {
-        Object.assign(this, { canvas, tell, scene: canvas.getContext('scene'), building: null, stage: null, tour: null, mode: { kind: 'outside' }, yaw: 0, pitch: 0, zoom: 1, t: 0, playing: false, until: 0, time: { day: '2026-06-21', hour: 16 } });
+        Object.assign(this, { canvas, tell, scene: canvas.getContext('scene'), building: null, stage: null, tour: null, mode: { kind: 'outside' }, yaw: 0, pitch: 0, zoom: 1, t: 0, playing: false, until: 0, time: { day: '2026-06-21', hour: 16 }, season: { year: 5, month: 6 } });
         canvas.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
             e.preventDefault();
@@ -40,8 +40,16 @@ export class Space {
         if (this.stage) { this.stage.close(); this.stage = null; }
         this.tour = null;
         if (!this.building || !this.building.storeys.length || !this.building.plan(0).outline) return;
-        this.stage = new Stage(this.scene, this.building, { when: this.when });
+        this.stage = new Stage(this.scene, this.building, { when: this.when, ...this.season });
         this.enter();
+    }
+    /** The garden after `year` years in a `month`, and the sun of that month's 21st. */
+    setSeason(season) {
+        Object.assign(this.season, season);
+        this.time.day = `2026-${String(this.season.month).padStart(2, '0')}-21`;
+        if (this.later || !this.stage) return;
+        this.stage.setSeason(this.season).setWhen(this.when);
+        this.aim();
     }
     get when() { const { day, hour } = this.time; return localTime(day, hour, this.building.site.place[0]); }
     setTime(time) { Object.assign(this.time, time); if (this.stage) { this.stage.setWhen(this.when); this.aim(); } }
@@ -65,7 +73,7 @@ export class Space {
             try { this.tour = this.tour || stage.walk(); } catch (_) { this.mode = { kind: 'outside' }; this.tell('mode'); }
             if (this.tour) this.t = clamp(this.t, 0, this.tour.seconds);
         }
-        this.base = this.mode.kind === 'outside' ? stage.outside(225, 16) : this.mode.kind === 'open' ? stage.above(this.mode.floor) : this.mode.kind === 'room' ? stage.inRoom(this.mode.id) : null;
+        this.base = this.mode.kind === 'outside' ? (building.grounds ? stage.outside(225, 27, { far: 1.4 }) : stage.outside(225, 16)) : this.mode.kind === 'open' ? stage.above(this.mode.floor) : this.mode.kind === 'room' ? stage.inRoom(this.mode.id) : null;
         this.aim();
     }
     /** The camera as it stands, its eye turned by the hand. */

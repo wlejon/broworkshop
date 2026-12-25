@@ -15,6 +15,11 @@ break a rule, and the label says which. Escape lets it go where it was. Click so
 keyboard the arrows move it by 5 cm (Shift: 25), R turns furniture, Delete takes a door, a window or furniture away.
 Rooms that change are furnished anew, but not one where furniture was moved by hand and still fits.
 
+**The garden** has a tab beside the floors. `a garden` lays a whole one; `a terrace of 20 m2 to the south, a hedge along the street`,
+`an apple tree`, `a bed along the path with lavender`, `a rain garden`, `the ground falls 3 % to the south`, `the plot is 18 by 30 m`,
+`take out the hedge` put and change things. Trees, beds and terraces are dragged. Under the picture in space one chooses whether it is
+after 1, 5 or 20 years and in which month, for both drawings; what is to buy and what flowers when is at the right.
+
 **Findings** stand on the plan where they are, in red; those of the whole house above it. *Mend it* tries what may help
 and takes what leaves the fewest.
 
@@ -33,6 +38,7 @@ await house.change([['moveWall', 'w5', 0.3]]);               // or a function of
 house.drag('w5', [0.3, 0]);                                  // as by hand: { moved, says }
 house.ask('what is wrong?');
 house.view('kitchen', { path: 'kitchen.png' });              // 'outside', 'plan', 'floor 1', 'open 0', 'walk 12', a room
+house.view('garden', { path: 'may.png', year: 20, month: 5 });
 house.sheets('house.pdf');
 house.undo();
 ```

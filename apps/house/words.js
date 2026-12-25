@@ -1,14 +1,15 @@
 // apps/house/words.js: a sentence turned into a new house, a change of the one there is, or an answer. It is a
 // set of plain forms, matched one after another; what fits none is refused with examples, never guessed at.
 
-import { between, carve, compassName, furnish, resize, stepsFor, sunHours, thicknessOf, uValue, USES } from '/lib/building/index.js';
+import { askGarden, between, carve, compassName, furnish, GARDEN_EXAMPLES, resize, sayGarden, stepsFor, sunHours, thicknessOf, uValue, USES } from '/lib/building/index.js';
 import { chords } from '/lib/building/plane.js';
 
 /** What can be said, for the field and for those who were not understood. */
 export const EXAMPLES = {
     none: ['a house for four on two floors, 120 m2, kitchen to the garden, a study', 'a bungalow for a couple, 80 m2, garden to the west', 'a flat for two, 60 m2, open plan'],
     change: ['make the kitchen bigger', 'the study 12 m2', 'open the kitchen to the living room', 'a door between the hall and the study', 'a wider window in the kitchen', 'another window in the study', 'swap the study and the bedroom', 'the study is a guest room', 'move the wall between the kitchen and the hall 30 cm towards the hall', 'take out the wall between the kitchen and the living room', 'divide the living room', 'make the house 1 m longer', 'hip roof', 'rooms 2.6 m high', 'garden to the west', 'more insulation', 'mend it'],
-    ask: ['how big is the kitchen?', 'what does it cost?', 'what is wrong?', 'how much does it take to heat?', 'where does the sun shine in?'],
+    garden: GARDEN_EXAMPLES,
+    ask: ['how big is the kitchen?', 'what does it cost?', 'what is wrong?', 'how much does it take to heat?', 'where does the sun shine in?', 'what flowers in May?', 'what is there to buy for the garden?'],
 };
 const N = String.raw`(\d+(?:[.,]\d+)?)`, LONG = String.raw`(\d+(?:[.,]\d+)?) ?(cm|m|metres?|meters?|centimetres?)`, SIDE = '(north-east|north-west|south-east|south-west|north|south|east|west)';
 const num = (t) => Number(String(t).replace(',', '.')), metres = (n, unit_) => num(n) * (/^c/.test(unit_) ? 0.01 : 1), f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);
@@ -168,6 +169,8 @@ export function understand(sentence, building) {
     if (/^(?:for a |with a |in a )?wheelchair(?: accessible)?$/i.test(bare)) return { kind: 'people', wheelchair: true };
     if (/^(?:no|without a?) ?wheelchair$/i.test(bare)) return { kind: 'people', wheelchair: false };
     return { kind: 'change', act: (copy, options) => {
+        const garden = sayGarden(copy, bare);
+        if (garden) return { building: copy, said: garden };
         for (const [form, act] of FORMS) {
             const found = form.exec(bare), done = found && act(copy, found, options);
             if (done) return typeof done === 'string' ? { building: copy, said: done } : { building: copy, ...done };
@@ -183,6 +186,8 @@ const money = (v) => `${(Math.round(v / 1000) * 1000).toLocaleString('en-US')} E
 export function answer(question, { building, checked, cost }) {
     const q = question.toLowerCase().replace(/[?.!]+$/, '').trim();
     if (!building) return 'There is no house yet.';
+    const garden = askGarden(building, question);
+    if (garden) return garden;
     if (/cost|price|expensive|euro|money/.test(q)) { const top = cost.rows.slice().sort((a, b) => b.amount - a.amount).slice(0, 4); return `About ${money(cost.total)}, ${Math.round(cost.perArea).toLocaleString('en-US')} EUR a square metre of rooms, without the land and tax. Most of it: ${listed(top.map((r) => `${r.part} ${money(r.amount)}`))}. The prices are rounded guesses.`; }
     if (/wrong|fault|finding|problem|check|rules?|ok\b|mend/.test(q)) return checked.ok ? 'It passes every check.' : checked.faults.map((f, i) => `${i + 1}. ${f.says} ${f.remedy}`).join('\n');
     if (/heat|energy|warm|kwh/.test(q)) return checked.heat ? `About ${Math.round(checked.heat.demand)} kWh a year, ${Math.round(checked.heat.perArea)} to a square metre, in a climate of ${checked.heat.climate}. Most is lost by ${listed(checked.heat.rows.slice().sort((a, b) => b.loss - a.loss).slice(0, 3).map((r) => r.part.toLowerCase()))}.` : 'There is nothing to heat yet.';

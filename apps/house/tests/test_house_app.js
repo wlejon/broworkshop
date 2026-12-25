@@ -9,7 +9,7 @@ import { understand } from '/app/words.js';
 const { desk, plan, space, sample } = globalThis.__house, { house } = globalThis;
 const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-house-'));
 const tell = (s) => { const before = desk.now; typeInto('#words', s); clickOn('#say button'); waitFor(() => desk.now !== before && !desk.busy, `${s} (${text('#status')})`, 90000); frames(3); };
-const refused = (s, how) => { const before = desk.now; typeInto('#words', s); clickOn('#say button'); frames(5); check(desk.now === before, `${s} changed something`); check(how.test(text('#log p:last-child')), text('#log p:last-child')); };
+const refused = (s, how) => { const before = desk.now; typeInto('#words', s); clickOn('#say button'); frames(5); check(desk.now === before, `${s} changed something`); check(how.test(text('#log > div:first-child')), text('#log > div:first-child')); };
 /** A place of the plan in the page. */
 const page = (p) => { const r = document.querySelector('.plan').getBoundingClientRect(), [x, y] = plan.pixels(p); return [r.left + x, r.top + y]; };
 function drag(from, to, { release = true } = {}) {
@@ -25,7 +25,7 @@ waitFor(() => desk.building && plan.view, 'the first house', 30000);
 frames(20);
 
 await test('an example stands there, on paper, in space and with its cost', () => {
-    check(document.querySelectorAll('#floors button').length === desk.building.storeys.length, 'a tab for each floor');
+    check(document.querySelectorAll('#floors button').length === desk.building.storeys.length + 1, 'a tab for each floor and the garden');
     check(/EUR/.test(text('#total')), text('#total'));
     waitFor(() => space.stage, 'the house in space', 30000);
     frames(60); shot('first');
@@ -53,9 +53,10 @@ await test('a wall is dragged, its rooms follow, and it stops at a rule', () => 
     press('Escape'); frames(2); mouseUp(5, 5); frames(2); check(desk.building === before, 'let go where it was');
 });
 await test('a door goes along its wall', () => {
-    const before = desk.building, o = before.plan(0).openings.find((k) => k.kind === 'door' && [0.2, -0.2].some((v) => pullable(before, k, v))), by = pullable(before, o, 0.2) ? 0.2 : -0.2;
+    // Far enough to be a drag on a small plan as well, where a pixel is several centimetres.
+    const before = desk.building, ways = [0.6, -0.6, 0.45, -0.45, 0.3, -0.3], doors = before.plan(0).openings.filter((k) => k.kind === 'door'), by = ways.find((v) => doors.some((k) => pullable(before, k, v))), o = doors.find((k) => pullable(before, k, by));
     drag(o.middle, o.middle.map((v, i) => v + o.edge.dir[i] * by));
-    near(desk.building.need(o.id).item.at, o.data.at + by, 0.06, 'where it went'); clickOn('#undo');
+    near(desk.building.need(o.id).item.at, o.data.at + by, 0.08, 'where it went'); clickOn('#undo');
 });
 function pullable(b, o, by) { const next = b.clone(); next.set(o.id, { at: o.data.at + by }); return !worse(wrongs(b), wrongs(next)); }
 await test('a finding stands at its place, and is mended', async () => {
@@ -92,6 +93,18 @@ await test('an agent says, changes, drags, looks and prints', async () => {
     const png = path.join(dir, 'plan.png'), view = path.join(dir, 'outside.png'); house.view('floor 0', { path: png }); house.view('outside', { path: view, width: 320, height: 200, settle: 4 });
     check(fs.statSync(png).size > 5000 && fs.statSync(view).size > 2000, 'pictures'); const [pdf] = house.sheets(path.join(dir, 'house.pdf')); check(fs.readFileSync(pdf).subarray(0, 4).toString() === '%PDF', 'a PDF');
     house.save(path.join(dir, 'house.json')); const { area } = house.building; house.undo(); check(house.building === before, 'undone'); house.open(path.join(dir, 'house.json')); near(house.building.area, area, 1e-6); eq(house.building.roof.kind, 'hip');
+});
+await test('a garden is said, shown by season, dragged and undone', async () => {
+    const { garden } = globalThis.__house; await sample('A bungalow in an L'); frames(20); const before = desk.building;
+    tell('a terrace of 20 m2 to the south, a hedge along the street'); frames(20);
+    check(!document.querySelector('#garden').hidden && garden.g.of('terrace').length === 1 && garden.g.of('hedge').length === 1, text('#log > div:first-child')); shot('terrace');
+    clickOn('#undo'); check(desk.building === before && !garden.g, 'undone'); frames(2); shot('nogarden'); clickOn('#garden .begin button'); waitFor(() => garden.g, 'a garden'); frames(80); shot('garden-june');
+    const t = garden.g.of('tree')[0], by = [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].find((d) => !garden.moved(t.id, d).word); check(by, 'a tree that can move'); const [x, y] = garden.pixels(t.at), r = document.querySelector('#garden').getBoundingClientRect(), k = garden.pixels([1, 0])[0] - garden.pixels([0, 0])[0];
+    mouseMove(r.left + x, r.top + y); mouseDown(r.left + x, r.top + y); frames(1); mouseMove(r.left + x + by[0] * k, r.top + y - by[1] * k); frames(1); mouseUp(r.left + x + by[0] * k, r.top + y - by[1] * k); frames(3);
+    const now = garden.g.need(t.id).at; near(Math.hypot(now[0] - t.at[0], now[1] - t.at[1]), 0.5, 0.12, 'the tree');
+    setValue('#year', '20'); setValue('#month', '10'); frames(100); shot('garden-october'); setValue('#month', '1'); frames(100); shot('garden-january');
+    clickOn('#facts [data-facts=garden]'); check(/To buy/.test(text('#table')), text('#table')); shot('buy'); check(/May|Nothing/.test(house.ask('what flowers in May?')), 'what flowers');
+    refused('a hedge along the moon', /moon/); clickOn('#floors button'); frames(3); check(!document.querySelector('#plan').hidden, 'the floor again');
 });
 await test('the other example', async () => { await sample('A cabin'); frames(60); shot('cabin'); for (const f of ['amounts', 'heat', 'cost']) { clickOn(`#facts [data-facts=${f}]`); check(document.querySelector('#table table'), f); } });
 

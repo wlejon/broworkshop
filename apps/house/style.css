@@ -12,21 +12,22 @@
 .count { display: inline-block; min-width: 16px; margin-left: 6px; border-radius: 8px; background: #c8372d; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
 
 /* ---- What is said ---- */
-.talk { flex: none; width: 310px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--k-border); font: 13px/1.45 var(--k-font-ui); }
-.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
-.log > * { flex: none; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.log .me { align-self: flex-end; max-width: 88%; padding: 6px 10px; border-radius: 8px; background: var(--k-btn); color: var(--k-text); }
+.talk { flex: none; width: 310px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--k-border); font: 15px/1.45 var(--k-font-ui); }
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+.log > div { flex: none; display: flex; flex-direction: column; gap: 7px; }
+.log p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log .me { align-self: flex-start; padding: 6px 10px; border-radius: 8px; background: var(--k-btn); color: var(--k-text); }
 .log .reply { color: var(--k-text); }
 .log .bad { color: var(--k-err); }
 .log .hint { color: var(--k-muted); }
-.log button.try { padding: 0; border: 0; background: none; color: var(--k-accent); font: 13px/1.5 var(--k-font-ui); text-align: left; white-space: normal; }
-.cards { flex: none; display: flex; gap: 6px; padding: 0 12px 10px; }
+.log button.try { padding: 0; border: 0; background: none; color: var(--k-accent); font: 15px/1.5 var(--k-font-ui); text-align: left; white-space: normal; }
+.cards { flex: none; display: flex; gap: 6px; padding: 0 12px 12px; border-bottom: 1px solid var(--k-border); }
 .cards:empty { display: none; }
 .cards button { flex: 1; min-width: 0; height: auto; padding: 5px; display: flex; flex-direction: column; gap: 3px; align-items: stretch; border: 1px solid var(--k-border-hi); border-radius: 6px; background: var(--k-surface); color: var(--k-muted); font: 11.5px/1.3 var(--k-font-ui); text-align: left; white-space: normal; }
 .cards button.active { border-color: var(--k-accent); color: var(--k-text); }
 .cards canvas { width: 100%; height: 66px; border-radius: 3px; background: #fff; }
-.say { flex: none; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 10px 12px 12px; border-top: 1px solid var(--k-border); }
-.say textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; resize: none; font: 14px/1.4 var(--k-font-ui); }
+.say { flex: none; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px; }
+.say textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; resize: none; font: 15px/1.4 var(--k-font-ui); }
 .say button { align-self: flex-end; height: 28px; }
 
 /* ---- The plan ---- */
@@ -36,6 +37,9 @@
 .marks { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .mark { position: absolute; width: 20px; height: 20px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #c8372d; color: #fff; font: 700 11px/16px var(--k-font-ui); text-align: center; }
 .mark:hover, .mark.on { background: #96241c; }
+.begin { position: absolute; left: 28px; top: 24px; width: 330px; color: #1d2330; font: 15px/1.45 var(--k-font-ui); }
+.begin p { margin: 0 0 10px; }
+.begin button { height: 28px; margin-bottom: 12px; }
 .card { position: absolute; max-width: 270px; padding: 9px 11px; box-sizing: border-box; border: 1px solid #c3c9d2; border-radius: 6px; background: #fff; color: #1d2330; font: 13px/1.4 var(--k-font-ui); box-shadow: 0 3px 12px rgba(20, 30, 50, 0.22); }
 .card p { margin: 0 0 4px; }
 .card .remedy, .card .dim { color: #5b6574; }
@@ -63,3 +67,7 @@
 .facts td.what { color: var(--k-muted); white-space: normal; }
 .facts tr.sum td { font-weight: 600; }
 .facts p { margin: 8px 0 0; color: var(--k-muted); }
+.year { display: grid; grid-template-columns: 1fr repeat(12, 15px); gap: 1px 2px; align-items: center; margin-top: 10px; }
+.year b { color: var(--k-muted); font-weight: 600; }
+.year b + b { text-align: center; }
+.year i { height: 12px; border-radius: 2px; background: var(--k-surface); }

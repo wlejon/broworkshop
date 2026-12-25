@@ -1,13 +1,17 @@
 // apps/house/desk.js: the house as it is, all it was before, and what each change made of it. Every change,
 // said, dragged or by an agent, comes through here: it is made on a copy, kept to the rules and can be undone.
 
-import { check, costOf, designAsync, mend, pullWall, refit } from '/lib/building/index.js';
+import { check, checkGarden, costOf, designAsync, Grounds, mend, pullWall, refit } from '/lib/building/index.js';
 import { answer, understand } from './words.js';
 
 /** A house at one time; what is wrong with it and what it costs is worked out when it is asked for. */
 class State {
     constructor(building, said, options) { Object.assign(this, { building, said, options }); }
-    get checked() { return this.had ??= check(this.building, { wheelchair: this.options.wheelchair }); }
+    get checked() {
+        if (this.had) return this.had;
+        const { wheelchair } = this.options, found = check(this.building, { wheelchair }), grounds = Grounds.of(this.building), faults = grounds ? [...found.faults, ...checkGarden(grounds, { wheelchair })] : found.faults;
+        return this.had = { ...found, faults, ok: !faults.length };
+    }
     get cost() { return this.price ??= costOf(this.building); }
 }
 
@@ -100,8 +104,10 @@ export class Desk {
     mend(fault = null) {
         const before = this.now;
         if (this.busy) throw new Error('Plans are still being looked for: wait for them, or undo');
-        if (!before.building || before.checked.ok) return { said: 'there is nothing to mend', more: [] };
-        let building = before.building, faults = fault ? [fault] : before.checked.faults;
+        // What is wrong in the garden is told, not mended.
+        const known = before.checked.faults.filter((f) => !f.garden);
+        if (!before.building || !known.length) return { said: `there is nothing to mend${before.checked.ok ? '' : ' in the house; the garden is yours to change'}`, more: [] };
+        let building = before.building, faults = fault ? [fault] : known;
         const said = [], options = { people: this.options.people, wheelchair: this.options.wheelchair };
         for (let i = 0; i < faults.length && said.length < 12;) {
             const done = mend(building, faults[i], options);

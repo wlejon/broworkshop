@@ -67,8 +67,17 @@ voices of `lib/sing`), checks the film, and writes the sheet and the video.
 | `examples/birthday.js` | "The birthday problem": moving type, pairs, an equation over the days that people take, and a chart, bright and flat |
 | `examples/bench.js` | "Gerald": two people, a bench and a lemon tree in the rain, played from a script in words by `lib/film/animate`, in water colour |
 
-`examples/late.js` makes "Late", some forty seconds without a word, also played by `lib/film/animate`: a woman in ink
+`examples/late.js` makes "Late", three quarters of a minute without a word, also played by `lib/film/animate`: a woman in ink
 and her shadow, the one thing in colour, which does as she does, only later. The tune does the same.
+
+Three are explainers of `lib/film/explain`: their whole script, words and pictures, is the text at the top of `board.js` in
+their folders. `examples/explaining.js` gives them voice, music and the sound of the pencil.
+
+| File | Film |
+|------|------|
+| `examples/hashmap.js` | "What a hash map does", on a dark board: names, a hash function, boxes that fill and grow |
+| `examples/sky.js` | "Why the sky is blue", on paper: the sun's light in the air, and two waves among molecules |
+| `examples/gps.js` | "How GPS knows where you are", three minutes in the colours of a sea chart: circles to scale, a clock that is wrong, and what relativity does to those in orbit; `gps/sums.js` works out every number |
 
 Tests: `tests/test_film_app.js` and `tests/test_film_examples.js`, run by `bash scripts/validate.sh --tests apps/film`. They write
 to a temporary folder and play nothing.
