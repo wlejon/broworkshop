@@ -30,7 +30,7 @@ waitFor(() => desk.garment, 'the first garment', 30000);
 await test('it opens with a half-circle skirt, worn', () => {
     hung('the first garment hangs');
     eq([desk.garment.plan.block, options().shape, options().pockets, desk.garment.pattern.fabric.name], ['skirt', 'half circle', true, 'linen']); eq(desk.garment.body.given, { waist: 68, hip: 96 });
-    check(/\d m of linen, 140 cm wide/.test(text('#amount')), text('#amount')); check(covered('pattern') > 0.1, `${covered('pattern')}`); check(/Waist \+2 cm/.test(text('#found')), text('#found')); eq(document.querySelectorAll('#found .k-found').length, 0, 'nothing is wrong with it'); shot('first');
+    check(/\d m of linen/.test(text('#amount')), text('#amount')); eq(document.querySelector('#wide').value, '140'); check(covered('pattern') > 0.1, `${covered('pattern')}`); check(/Waist \+2 cm/.test(text('#found')), text('#found')); eq(document.querySelectorAll('#found .k-found').length, 0, 'nothing is wrong with it'); shot('first');
 });
 await test('what can be said can be chosen as well', () => {
     const first = desk.garment, pick = (label, words) => { const s = document.querySelector(`#panel select[aria-label="${label}"]`); setValue(`#panel select[aria-label="${label}"]`, [...s.options].find((o) => o.textContent === words).value); };
@@ -100,7 +100,19 @@ await test('cloth, print and colour: worn, laid, and the stripes matched', () =>
     clickOn('#colours button[aria-label="green"]'); setValue('#cloths', 'flannel'); eq([desk.garment.pattern.fabric.name, desk.garment.pattern.fabric.print, desk.garment.plan.fabric.color], ['flannel', 'check', tailor.colours.green]);
     clickOn('#tabs button[data-tab="cloth"]'); frames(3); check(covered('cloth') > 0.15); shot('cloth');
     for (const q of desk.garment.lay.placed) if (q.piece.match) { const at = q.to(q.piece.match); for (const i of [0, 1]) near(at[i] / 10 - Math.round(at[i] / 10), 0, 1e-6, `${q.name} on the checks`); }
-    check(/m of flannel/.test(text('#amount'))); clickOn('#tabs button[data-tab="pattern"]'); hung(); shot('shirt'); space.turning = false; space.face(0.9); frames(4); shot('shirt-side', '#space');
+    clickOn('#tabs button[data-tab="pattern"]'); check(/m of flannel/.test(text('#amount'))); hung(); shot('shirt'); space.turning = false; space.face(0.9); frames(4); shot('shirt-side', '#space');
+});
+await test('a narrower cloth takes more of it, and an impossible one is refused', () => {
+    const buy = desk.garment.lay.buy, usual = document.querySelector('#wide').value;
+    check(document.querySelector('[aria-label="arm"]'), 'the arm is asked for a long sleeve');
+    setValue('#wide', '110'); frames(2); eq(desk.garment.lay.fabric.width, 110); check(desk.garment.lay.buy > buy, `${desk.garment.lay.buy} against ${buy}`);
+    clickOn('#prints button[data-print="stripes"]'); frames(2); eq(desk.garment.lay.fabric.width, 110, 'another print is as wide');
+    const now = desk.garment; setValue('#wide', '12'); frames(2); check(desk.garment === now, 'a ribbon makes no shirt'); eq(document.querySelector('#wide').value, '110');
+    setValue('#wide', '40'); frames(2); eq(text('#amount'), 'Cloth too narrow'); check(/wider cloth/i.test(text('#found')), 'and a row says what for');
+    clickOn('#tabs button[data-tab="cloth"]'); setValue('#wide', ''); frames(2); check(/^\d\.\d m$/.test(text('#amount')), text('#amount'));
+    const main = text('#amount'); [...document.querySelectorAll('#lays button')].find((b) => b.textContent === 'interfacing').click(); frames(2); check(text('#amount') !== main, 'as much as there is of the interfacing');
+    clickOn('#tabs button[data-tab="pattern"]'); eq(document.querySelector('#wide').value, usual);
+    hung();
 });
 await test('the steps in order, each with its drawing', () => {
     clickOn('#tabs button[data-tab="sewing"]'); frames(3);
