@@ -1,74 +1,74 @@
-/* apps/circuit: what is said and what is wrong at the left, the schematic, board, program or parts in the middle with the
-   curves of the probes under it, and at the right what can be pressed and turned. */
+/* apps/circuit: the parts at the left, the circuit in the middle with its voltages under it, and at the right what is wrong,
+   the picked part and what can be pressed and turned. */
 [hidden] { display: none !important; }
-.k-header button { height: 27px; }
-.k-header .k-tabs { align-self: flex-end; margin: 0 0 0 18px; border: 0; flex-wrap: nowrap; }
-.k-header .k-tabs > button { height: 32px; font: 14px var(--k-font-ui); }
+#file { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+#file b { font-size: 15px; font-weight: 600; }
+#undo, #redo { font-size: 17px; padding: 3px 9px; }
+#words { width: 270px; min-width: 120px; height: 32px; padding: 0 10px; }
+.tabs { display: flex; gap: 2px; margin-left: 6px; }
+.tabs button { padding: 6px 12px; background: none; border-color: transparent; color: var(--k-muted); white-space: nowrap; }
+.tabs button:hover { color: var(--k-text); }
+.tabs button.active { background: var(--k-btn); color: var(--k-text); }
+#start { flex: 1; min-height: 0; }
+.empty #undo, .empty #redo, .empty #tabs, .empty #export, .empty #new { visibility: hidden; }
 
-/* ---- What is said, and what is wrong ---- */
-.talk { flex: none; width: 320px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--k-border); font: 15px/1.45 var(--k-font-ui); }
-.say { flex: none; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px; }
-.say textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; resize: none; font: 15px/1.4 var(--k-font-ui); }
-.say button { align-self: flex-end; height: 28px; }
-.wrong { flex: none; max-height: 40%; overflow-y: auto; padding: 0 14px 12px; border-bottom: 1px solid var(--k-border); }
-.wronghead { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
-.wronghead h2 { margin: 0; font: 600 14px var(--k-font-ui); }
-.wronghead button { height: 25px; }
-.fault { padding: 7px 0; border-top: 1px solid var(--k-border); font-size: 14px; }
-.fault p { margin: 0 0 5px; color: var(--k-warn); overflow-wrap: anywhere; }
-.fault.bad p { color: var(--k-err); }
-.fault span { color: var(--k-muted); }
-.fault button { min-height: 25px; height: auto; padding: 3px 9px; text-align: left; white-space: normal; }
-.log { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
-.log > div { flex: none; display: flex; flex-direction: column; gap: 7px; }
-.log p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.log .me { align-self: flex-start; padding: 6px 10px; border-radius: 8px; background: var(--k-btn); }
-.log .bad { color: var(--k-err); }
-.log .hint { color: var(--k-muted); }
-.log button.try { padding: 0; border: 0; background: none; color: var(--k-accent); font: 15px/1.5 var(--k-font-ui); text-align: left; white-space: normal; }
+/* ---- The parts ---- */
+.palette { flex: none; width: 184px; overflow-y: auto; box-sizing: border-box; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 3px 4px; padding: 6px 8px; border-right: 1px solid var(--k-border); }
+.palette button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; height: 51px; padding: 3px 0 4px; background: none; border-color: transparent; cursor: grab; }
+.palette button:hover { background: var(--k-btn); }
+.palette canvas { width: 60px; height: 28px; color: var(--k-text); }
+.palette span { font-size: 12px; white-space: nowrap; }
+.palette .all { grid-column: 1 / 3; height: 32px; justify-content: center; border-color: var(--k-border); cursor: pointer; }
+.ghost { position: fixed; z-index: 9; padding: 4px 9px; border-radius: 5px; background: var(--k-on); color: var(--k-on-text); pointer-events: none; }
 
 /* ---- The middle ---- */
-.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.bar { flex: none; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; color: var(--k-muted); font: 13px var(--k-font-ui); }
-.bar button { height: 27px; }
-.bar b { color: var(--k-text); font-weight: 600; }
-.bar input[type=text] { width: 48px; height: 24px; text-align: right; }
-.palette { flex: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 7px 10px; border-bottom: 1px solid var(--k-border); }
-.palette button { height: 27px; padding: 0 9px; cursor: grab; font: 13px var(--k-font-ui); }
-.ghost { position: fixed; z-index: 9; padding: 4px 9px; border-radius: 5px; background: var(--k-on); color: var(--k-on-text); font: 13px var(--k-font-ui); pointer-events: none; }
+.k-main { min-width: 0; position: relative; }
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.bar { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; }
+.bar button, .bar label, .bar span { white-space: nowrap; }
+.bar b { font-weight: 600; }
+.bar input[type=text] { width: 54px; height: 28px; text-align: right; }
+.bar .good { color: var(--k-ok); } .bar .bad { color: var(--k-err); }
 .sheet { flex: 1; min-height: 0; width: 100%; }
+.corner { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
 .under { flex: none; height: 186px; display: flex; flex-direction: column; border-top: 1px solid var(--k-border); }
-#run { width: 72px; }
-#clock { color: var(--k-text); font-variant-numeric: tabular-nums; }
+#run { width: 76px; }
+#clock { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .scope { flex: 1; min-height: 0; width: 100%; }
 .boards { flex: 1; min-height: 0; display: flex; }
 .boards > canvas { flex: 1; min-width: 0; height: 100%; }
 .round { flex: 1; min-width: 0; position: relative; overflow: hidden; border-left: 1px solid var(--k-border); background: #23272d; cursor: grab; }
 .round canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.says { flex: none; max-height: 130px; overflow-y: auto; margin: 0; padding: 10px 14px; border-top: 1px solid var(--k-border); white-space: pre-wrap; font: 14px/1.45 var(--k-font-ui); }
-.says.bad { color: var(--k-err); }
-.codes { flex: 1; min-height: 0; display: flex; }
-.code { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.code + .code { border-left: 1px solid var(--k-border); }
-.code textarea { flex: 1; min-height: 0; margin: 0; padding: 8px 12px; border: 0; border-top: 1px solid var(--k-border); border-radius: 0; resize: none; white-space: pre; overflow: auto; font: 13px/1.45 var(--k-font); }
+.problems { flex: none; max-height: 130px; overflow-y: auto; padding: 8px 14px; border-top: 1px solid var(--k-border); }
+.problems p { margin: 0 0 4px; }
+.text { flex: 1; min-height: 0; margin: 0; padding: 8px 12px; border: 0; border-top: 1px solid var(--k-border); border-radius: 0; resize: none; white-space: pre; overflow: auto; font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; }
 .list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 14px 14px; }
-.list table { width: 100%; border-collapse: collapse; font: 14px/1.4 var(--k-font-ui); }
+.list table { width: 100%; border-collapse: collapse; }
 .list th { text-align: left; font-weight: 600; color: var(--k-muted); }
 .list th, .list td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--k-border); vertical-align: top; }
+.note { position: absolute; z-index: 2; left: 14px; top: 14px; display: flex; align-items: flex-start; gap: 10px; max-width: min(520px, 80%); padding: 10px 8px 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); line-height: 1.45; }
+.note p { margin: 0; white-space: pre-line; }
+.note.bad { border-color: var(--k-err); }
+.note button { flex: none; padding: 0 8px; border: 0; background: none; color: var(--k-muted); font-size: 18px; }
+.working { position: absolute; z-index: 2; left: 14px; bottom: 12px; padding: 8px 14px; border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); }
 
-/* ---- What is pressed and turned ---- */
-.side { flex: none; width: 272px; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: 4px 14px 14px; border-left: 1px solid var(--k-border); font: 13px/1.45 var(--k-font-ui); }
-.side h2 { margin: 14px 0 6px; font: 600 13px var(--k-font-ui); }
-.side p { margin: 0 0 6px; color: var(--k-muted); }
+/* ---- The column at the right ---- */
+.side { flex: none; width: 272px; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: 4px 14px 14px; border-left: 1px solid var(--k-border); line-height: 1.4; }
+.side h2 { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px; font-size: 14px; font-weight: 600; }
+.fault { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.fault .what { flex: 1; min-width: 0; padding: 3px 0 3px 10px; border: 0; border-left: 3px solid var(--k-warn); border-radius: 0; background: none; text-align: left; }
+.fault.bad .what { border-color: var(--k-err); }
+.fault b { font-weight: 500; }
+.fault small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--k-muted); }
 .side canvas { display: block; width: 100%; }
 .side canvas.glass { height: 128px; }
 .side canvas.arm { height: 110px; }
 .turn { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; margin-bottom: 9px; }
 .turn b { font-weight: 400; font-variant-numeric: tabular-nums; }
 .turn input { grid-column: 1 / 3; width: 100%; }
-.push { width: 100%; height: 34px; margin-bottom: 9px; }
+.push { width: 100%; height: 36px; margin-bottom: 9px; }
 .push.down { background: var(--k-on); color: var(--k-on-text); }
-.edit { display: flex; gap: 6px; margin-bottom: 8px; }
-.edit input { flex: 1; min-width: 0; height: 25px; }
+.edit { margin-bottom: 8px; }
+.edit input, .edit select { width: 100%; height: 32px; box-sizing: border-box; }
 .row { display: flex; gap: 6px; margin-top: 8px; }
-.row button { flex: 1; height: 27px; }
+.row button { flex: 1; }

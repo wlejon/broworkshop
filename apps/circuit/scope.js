@@ -32,8 +32,8 @@ export class Scope {
         c.fillStyle = '#0c0e12'; c.fillRect(0, 0, w, h);
         c.font = '12px system-ui, sans-serif'; c.textAlign = 'start'; c.textBaseline = 'alphabetic';
         const say = (text) => { c.fillStyle = '#97a1b2'; c.font = '14px system-ui, sans-serif'; c.fillText(text, 16, h / 2); };
-        if (!run) { say(trouble || 'Run shows here what the probes see.'); return; }
-        if (!probes.length) { say('Click a wire of the schematic to place a probe on it.'); return; }
+        if (!run) { say(now && now.d.parts.size ? (/Without a ground/.test(trouble) ? 'It needs a ground: drag one onto a pin.' : trouble.replace(/^It cannot run yet\. /, '')) || 'Run it to see voltages here.' : ''); return; }
+        if (!probes.length) { say('Click a wire to see its voltage here.'); return; }
         const right = w - 10, wide = right - LEFT, high = (h - FOOT) / probes.length, to = Math.max(run.live.t, this.span), from = to - this.span, X = (t) => LEFT + (t - from) / this.span * wide, step = stepOf(this.span, 6);
         c.strokeStyle = '#1a202b'; c.lineWidth = 1; c.fillStyle = '#818d9e'; c.textAlign = 'center'; c.font = '11px system-ui, sans-serif';
         for (let k = Math.ceil(from / step); k * step <= to; k++) { const x = Math.round(X(k * step)) + 0.5; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h - FOOT); c.stroke(); if (x > LEFT + 12 && x < right - 20) c.fillText(show(k * step, 's', 4), x, h - 6); }

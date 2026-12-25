@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <title>Maps</title>
+  <link rel="stylesheet" href="/lib/kit/float.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body>
   <aside id="side">
     <div class="open">
       <button id="open" class="main" title="Open files (Ctrl+O)">Open…</button>
-      <button id="address" title="Open tiles or a file from the network">Address</button>
+      <button id="save" title="Keep this map as a file (Ctrl+S)">Save</button>
+      <button id="more" title="Recent maps, an address">▾</button>
     </div>
     <form id="address-form" hidden>
       <input id="url" aria-label="Address of tiles or a file" placeholder="https://… with {z}/{x}/{y}, .pmtiles, .tif, .geojson" spellcheck="false">
@@ -31,7 +33,8 @@
       <button id="terrain" title="Fly over the land (T)">3D</button>
       <button id="print" title="Print to PDF at a scale (Ctrl+P)">Print</button>
     </nav>
-    <div id="find-box"><input id="find" placeholder="Find a place" aria-label="Find a place" spellcheck="false" title="Ctrl+F"><div id="found" role="listbox" aria-label="Places" hidden></div></div>
+    <div id="find-box"><input id="find" placeholder="Find a place" aria-label="Find a place" spellcheck="false" title="Ctrl+F"><div id="found" class="found" role="listbox" aria-label="Places" hidden></div></div>
+    <section id="measure" class="card" hidden></section>
     <section id="route" class="card" hidden></section>
     <section id="journey" class="card" hidden></section>
     <section id="fly" class="card" hidden></section>

@@ -49,9 +49,11 @@ export class Desk {
 
     /** A circuit from a recipe, a text or a file. */
     make({ text, program = null, main = null, uses = {}, probes = [], places = null, board = {}, about = '' }, said) {
+        // Another circuit, which has a file of its own.
         const d = design(text);
         this.set = { lux: {}, celsius: {}, wiper: {}, volts: {} };
-        return this.push({ d, places, probes, program, main, uses, board, about }, said || `made ${d.title || 'a circuit'}`);
+        this.docs = (this.docs || 0) + 1;
+        return this.push({ d, places, probes, program, main, uses, board, about, doc: this.docs }, said || `made ${d.title || 'a circuit'}`);
     }
     clear() { return this.make({ text: 'supply VCC 5V' }, 'an empty sheet'); }
 
@@ -146,7 +148,7 @@ export class Desk {
         const { probes } = this.now;
         if (on === probes.includes(net)) return;
         if (on && probes.length >= 6) throw error('Six curves are the most; take a probe off first');
-        this.push({ probes: on ? [...probes, net] : probes.filter((n) => n !== net) }, on ? `a probe on ${net}` : `the probe on ${net} is off`, { same: true });
+        this.push({ probes: on ? [...probes, net] : probes.filter((n) => n !== net) }, on ? `the voltage of ${net} is shown` : `the voltage of ${net} is hidden`, { same: true });
     }
 
     // ---- What runs ----
