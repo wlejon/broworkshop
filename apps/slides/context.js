@@ -1,6 +1,7 @@
 // context.js — what comes up near what is picked: a small bar with only what that
 // kind of thing has, and the source of a chart or a diagram beside it.
 
+import { cells, columnsIn } from '/lib/kit/cells.js';
 import { clear, h } from '/lib/kit/dom.js';
 import { ask, menu, placeNear, pointAt, swatches } from '/lib/kit/float.js';
 import { BUILDS, SHAPES, boundsOf, color, partCount, rowsOf } from '/lib/deck/index.js';
@@ -235,7 +236,7 @@ export class Context {
         this.hide();
         const { app } = this, { id } = item, figure = item.kind === 'figure', group = `source ${id} ${Date.now()}`, wrong = h('div.wrong', { role: 'alert' });
         const spec = item.spec || {}, data = typeof item.data === 'string' ? item.data : csvOf(item.data);
-        const area = h('textarea', { value: figure ? data : item.text || '', spellcheck: false, 'aria-label': figure ? 'Data' : 'The diagram as text', placeholder: figure ? 'year,sales\n2024,12\n2025,17' : 'title: What leads where\nask -> look: first\nlook -> tell' });
+        const area = figure ? cells({ value: data, label: 'Data' }) : h('textarea', { value: item.text || '', spellcheck: false, 'aria-label': 'The diagram as text', placeholder: 'title: What leads where\nask -> look: first\nlook -> tell' });
         const read = {}, fields = h('div.fields');
         const row = (name, label, el, get, wide) => { read[name] = get; fields.append(h('label', null, label), wide ? Object.assign(el, { className: 'wide' }) : el); };
         const columns = () => Object.keys(rowsOf(area.value)[0] || {});
@@ -279,21 +280,15 @@ export class Context {
             this.reading = setTimeout(take, 300);
         };
         area.addEventListener('input', () => {
-            // A column that came or went is to be chosen.
-            const list = ['', ...columns()];
-            for (const el of names) {
-                if ([...el.options].map((o) => o.value).join('\n') === list.join('\n')) continue;
-                const { value } = el;
-                el.replaceChildren(...list.map((c) => h('option', { value: c, text: c || '-' })));
-                el.value = list.includes(value) ? value : '';
-            }
+            const list = names.length ? columns() : [];
+            for (const el of names) columnsIn(el, list);
             soon();
         });
         fields.addEventListener('input', soon);
         this.read = take;
         this.panel = h('div#source', null, figure && fields, area, wrong);
         document.body.append(this.panel);
-        placeNear(this.panel, app.stage.rectOf(app.stage.around([item])), { below: true });
+        placeNear(this.panel, app.stage.rectOf(app.stage.around([item])), { below: true, beside: true });
         area.focus();
     }
 }

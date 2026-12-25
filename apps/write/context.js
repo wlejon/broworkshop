@@ -43,6 +43,12 @@ export class Context {
         this.place();
     }
 
+    /** Out of the way while something else is written in: a comment, the find bar. */
+    aside(focused) {
+        const { pop, ed } = this;
+        if (pop) pop.hidden = !pop.contains(focused) && !ed.host.contains(focused) && focused.matches('input, textarea');
+    }
+
     /** Make what is up anew: its thing says something else now. */
     again() {
         this.key = '';
