@@ -145,7 +145,7 @@ const FORMS = [
 ].map(([form, act]) => [new RegExp(`^${form}$`, 'i'), act]);
 
 function named(b, name, id) { const taken = new Set(b.rooms.filter((r) => r.id !== id).map((r) => r.name)); for (let k = 1; ; k++) { const n = k > 1 ? `${name} ${k}` : name; if (!taken.has(n)) return n; } }
-function sized(b, name, to) { const r = roomOf(b, name), area = to(r); if (!(area >= 1)) throw error('A room has at least 1 m²'); const { building, area: now, stopped } = resize(b, r.id, area); return { building, said: `the ${r.name} has ${f1(now)} m² instead of ${f1(r.area)}${stopped ? `; further it does not go: ${stopped}` : ''}` }; }
+function sized(b, name, to) { const r = roomOf(b, name), area = to(r); if (!(area >= 1)) throw error('A room has at least 1 m²'); const { building, area: now, stopped } = resize(b, r.id, area); return { building, said: `the ${r.name} is ${now > r.area ? 'larger' : 'smaller'}${stopped ? `, and goes no further: ${stopped}` : ''}` }; }
 function doorsBetween(b, p, q) { const x = roomOf(b, p), y = roomOf(b, q), list = x.openings.filter((o) => o.way && (o.left?.id === y.id || o.right?.id === y.id)); if (!list.length) throw error(`There is no door between the ${x.name} and the ${y.name}`); return [x, y, list]; }
 
 const NEW = /^(?:(?:design|draw|plan|i want|i would like|we want|we need|new)(?: me| us)? )?(?:(?:a|an|the|small|large|new|one-storey|two-storey) )*(?:house|bungalow|home|cottage|flat|apartment|cabin|family house)\b(?! (?:longer|wider|deeper|office|\d+(?:[.,]\d+)? ?(?:m|cm|metres?) (?:longer|wider|deeper|shorter|narrower)))/i;

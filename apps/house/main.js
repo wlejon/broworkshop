@@ -197,7 +197,7 @@ function amounts() {
     } else if (facts === 'amounts') for (const t of quantitiesOf(building)) box.append(rows([t.title, ...t.head.slice(1)], t.rows));
     else if (facts === 'garden') {
         const g = Grounds.of(building);
-        if (!g) { box.append(h('p', null, 'There is no garden yet.')); return; }
+        if (!g) { box.append(h('p', null, 'There is no garden yet.'), h('button.small', { type: 'button', onclick: () => say('a garden') }, 'Lay one out')); return; }
         const { rows: list, total } = shopping(g), { list: plants, bare } = flowering(g);
         box.append(h('div.year', null, h('b', null, 'In flower'), ...MONTHS.map((m) => h('b', { title: m }, m[0])), ...plants.flatMap((p) => [h('span', null, p.plant[0].toUpperCase() + p.plant.slice(1)), ...MONTHS.map((_, i) => h('i', { style: p.months.includes(i + 1) ? { background: p.colour } : {} }))])));
         if (bare.length) box.append(h('p', null, `Nothing flowers in ${bare.map((m) => MONTHS[m - 1]).join(', ')}.`));

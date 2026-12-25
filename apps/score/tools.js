@@ -190,7 +190,8 @@ export class Tools {
         field.addEventListener('keydown', (e) => {
             e.stopPropagation();
             if (e.key === 'Enter') { e.preventDefault(); finish(true); }
-            else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+            // Escape ends a line of lyrics: the last syllable stays.
+            else if (e.key === 'Escape') { e.preventDefault(); finish(!!next); }
             else if (next && (e.key === ' ' || e.key === '-')) { e.preventDefault(); if (e.key === '-' && field.value) field.value += '-'; if (finish(true)) next(); }
         });
         field.addEventListener('blur', () => finish(true));

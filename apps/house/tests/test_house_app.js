@@ -50,7 +50,7 @@ await test('sentences are taken apart, or refused', () => {
 await test('a sentence makes a room larger; undo and redo go through it', () => {
     const room = desk.building.rooms.filter((r) => r.use === 'bedroom' || r.use === 'main bedroom')[0], area = room.area, now = () => desk.building.rooms.find((r) => r.id === room.id).area;
     tell(`make the ${room.name} bigger`);
-    check(now() > area + 0.3, `${area} to ${now()}`); check(/instead of/.test(text('#status')), text('#status'));
+    check(now() > area + 0.3, `${area} to ${now()}`); check(text('#status').includes('is larger') && text('#status').split(`${room.name} ${area.toFixed(1)} → `).length === 2, text('#status'));
     clickOn('#undo'); near(now(), area, 1e-6); clickOn('#redo'); check(now() > area, 'done again'); clickOn('#undo');
 });
 await test('what is not understood changes nothing', () => refused('paint it with stars', /not understood/));

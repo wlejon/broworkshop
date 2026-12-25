@@ -5,6 +5,18 @@ import { F, ZERO, extras, segments, write } from './lane.js';
 
 const S = bro.score;
 const emptyBar = () => ({ voices: [[]], clefs: [], marks: [], chords: [] });
+
+/** The score without the bars at its end where every part rests for the whole bar. A score with nothing in it stays whole. */
+export function upToTheEnd(score) {
+    const used = (bar, b) => bar.marks.length || bar.repeatStart || bar.repeatEnd || bar.ending || score.parts.some(({ bars: { [b]: pb } }) => pb.voices.some((v) => v.some((e) => !e.wholeBar)) || pb.marks.length || pb.chords.length);
+    const last = score.bars.findLastIndex(used);
+    if (last < 0 || last === score.bars.length - 1) return score;
+    const out = score.clone(), { barline } = out.bars[out.bars.length - 1];
+    out.bars.length = last + 1;
+    for (const part of out.parts) part.bars.length = last + 1;
+    if (barline) out.bars[last].barline = barline;
+    return out;
+}
 const fullLength = (time) => F(time.beats.reduce((a, b) => a + b, 0), time.unit);
 const newBar = (like) => ({
     number: 0, start: ZERO, length: fullLength(like.time), time: like.time, key: like.key, tempos: [], marks: [],

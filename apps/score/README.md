@@ -26,7 +26,7 @@ A notation editor over `bro.score` (bro's `docs/score-api.js`). Run it with `bro
 - **Mix** (Ctrl+M): the parts that are heard, mixed by `lib/mixdown` in a hall and at a loudness; played, or saved as a
   WAV. Each part shows its gain and place, and the rest when pointed at.
 - **Files**: MusicXML, .mxl, the text form and JSON are opened and saved; MIDI and ABC are opened, and written as copies.
-  Ctrl+P prints the score to PDF, the menu of a part that part alone.
+  Ctrl+P prints the score to PDF, the menu of a part that part alone. Bars at the end where all parts rest are left out.
 
 F1 lists every key, narrowed by a few letters.
 

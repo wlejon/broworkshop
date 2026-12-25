@@ -6,6 +6,7 @@ import { ask } from '/lib/kit/float.js';
 import { prefStore } from '/lib/kit/prefs.js';
 import { recentFiles } from '/lib/kit/start.js';
 import { actionFor, actions } from './actions.js';
+import { upToTheEnd } from './bars.js';
 import { Edit } from './edit.js';
 import { How } from './how.js';
 import { Mixer } from './mixer.js';
@@ -449,7 +450,7 @@ class App {
     }
     /** The score, or one part of it, as a PDF: to a path, or as bytes. */
     print(file, part, size) {
-        const paper = PAPER[size] ? size : this.size, [width, height] = PAPER[paper], { score } = this.edit, alone = part !== null && part !== undefined;
+        const paper = PAPER[size] ? size : this.size, [width, height] = PAPER[paper], score = upToTheEnd(this.edit.score), alone = part !== null && part !== undefined;
         const e = score.engrave({ width, height, space: SPACE, margin: MARGIN, parts: alone ? [part] : undefined, partNames: !alone });
         const sheets = h('div#print-sheets');
         sheets.innerHTML = e.pages.map((p, i) => `<div style="width:${width}px;height:${height}px;overflow:hidden${i + 1 < e.pages.length ? ';break-after:page' : ''}">${e.svg(i)}</div>`).join('');
