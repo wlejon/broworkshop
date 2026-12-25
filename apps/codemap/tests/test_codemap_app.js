@@ -64,6 +64,7 @@ try {
         eq(app.chosen, ['src/box.js']); check(app.pane.shown && app.pane.file === 'src/box.js', 'beside the picture'); check(app.pane.editor.value.startsWith('export class Box'), 'its text');
         eq(text('#here h2'), 'box.js'); check(rows('here').includes('main.js') && rows('here').includes('Box'), rows('here').join(', '));
         frames(5); shot('code');
+        press2('#kinds button:nth-child(3)'); eq([app.view.kind, app.pane.shown], ['calls', false], 'another kind of picture has the room to itself');
     });
     test('a click on a box of many goes in, back comes out', () => {
         go({ kind: 'modules', max: 3 });

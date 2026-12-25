@@ -112,7 +112,7 @@ class App {
         this.el.welcome.hidden = true; this.el.path.hidden = false;
         clear(this.el.kinds);
         const says = new Map(got.kinds.map((k) => [k.kind, k.says]));
-        this.kinds = segmented(this.el.kinds, got.kinds.map((k) => [k.kind, k.label]), { title: (k) => says.get(k), onChange: (kind) => this.act(() => this.go({ kind })) });
+        this.kinds = segmented(this.el.kinds, got.kinds.map((k) => [k.kind, k.label]), { title: (k) => says.get(k), onChange: (kind) => this.act(() => { this.pane.show(false); return this.go({ kind }); }) });
         this.recent.add(dir);
         this.pane.empty(); this.pane.show(false);
         if (got.others.length) { this.names = new Names({ read: (f) => this.read(f) }); this.names.setFiles(got.others); }
