@@ -6,6 +6,7 @@ import { hasProfile, isNumber, percent, plural, profileOf, say, show } from './a
 import { isOpen } from './checks.js';
 import { joinText } from './effect.js';
 import { likely, TYPES } from './head.js';
+import { oddOnes } from './forms.js';
 import { remedyFor } from './remedies.js';
 
 export const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -81,7 +82,7 @@ export class Panels {
         if (item.note) box.append(el('p', '', item.note));
         if (source) {
             for (const f of table.notes.files || []) box.append(el('small', '', `${f.path}, ${say(f.size)} bytes, ${plural(f.rows, 'row')}${f.modified ? `, changed ${f.modified.slice(0, 16).replace('T', ' ')}` : ''}`));
-            for (const s of [...(table.notes.problems || []), ...(table.notes.warnings || [])]) box.append(el('div', 'found', s));
+            for (const s of table.notes.problems || []) box.append(el('div', 'found', s));
         } else {
             const from = row(el('small', '', 'From')); for (const i of item.inputs) from.append(i.kind === 'made' ? el('span', '', i.name) : button(i.name, () => desk.choose(i.name), 'link'));
             box.append(from);
@@ -133,6 +134,7 @@ export class Panels {
             let r = null;
             try { r = item.variable ? remedyFor(f, item) : null; } catch { r = null; }
             if (r) acts.append(button(r.label, () => desk.remedy(f, r)));
+            else if (f.kind === 'mixed types' && item.variable && oddOnes(item.table, f.column)?.odd.length <= 12) acts.append(button('Correct…', () => desk.correct(f)));
             if (item.call >= 0) acts.append(button('It is fine', () => desk.accept(f)));
         }
         if (acts.children.length) e.append(acts);

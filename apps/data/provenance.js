@@ -6,7 +6,7 @@ import { writeTable } from '/lib/frame/index.js';
 import { baseName, resolve } from '/lib/frame/open.js';
 
 export const FORMAT = 'bro data provenance 1';
-export const WRITES = 'parquet;csv;tsv;xlsx;json;jsonl;arrow;feather;brotable;gz';
+export const WRITES = 'xlsx;csv;tsv;json;parquet;jsonl;arrow;feather;brotable;gz';
 const ROWS = 1048575;
 
 /** A file's SHA-256, read a piece at a time. */
