@@ -131,7 +131,7 @@ test('views: in, round, out, and back', () => {
 });
 test('in words: places, lines, circles', () => {
     const view = { kind: 'modules' }, t = written(atlas, view, atlas.spec(view), { circles: breaksOf(atlas) });
-    for (const want of [/- src\/main\.js:1 /, /-> .*src\/store\/load\.js/, /\(red\)/, /ends without src\/store\/save\.js:1/, /1 test files are left out/]) check(want.test(t), `${want} in\n${t}`);
+    for (const want of [/- src\/main\.js:1 /, /-> .*src\/store\/load\.js/, /\(red\)/, /ends without src\/store\/save\.js:1/, /1 test file is left out/]) check(want.test(t), `${want} in\n${t}`);
     check(/1 circle of imports/.test(overviewText(atlas.overview())), overviewText(atlas.overview()));
 });
 test('targets and tables have places and uses too', () => {

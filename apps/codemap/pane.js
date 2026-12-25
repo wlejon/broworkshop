@@ -55,5 +55,5 @@ export class Pane {
 
 /** A row that leads somewhere: a name, words under it, and at its right a number. */
 export function row(name, { sub = '', side = '', tone = '', title = '', onclick = null, data = {} } = {}) {
-    return h('button.row', { class: tone, title: title || name, onclick, dataset: data }, h('span.row-name', null, name), side !== '' ? h('span.row-side', null, String(side)) : null, sub ? h('span.row-sub', null, sub) : null);
+    return h('button.row', { class: tone, title: title || name, onclick, dataset: data }, h('span.row-name', null, name), side !== '' ? h('span.row-side', null, String(side)) : null, sub && sub !== name ? h('span.row-sub', null, sub) : null);
 }
