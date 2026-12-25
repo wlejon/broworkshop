@@ -37,7 +37,7 @@ export function appExists(dir) {
 }
 
 /**
- * Resolved entries: { dir, category, leaf, appPath, title, width, height,
+ * Resolved entries: { dir, category, leaf, appPath, title, about, width, height,
  * server, thumb } where thumb is 'thumbnails/<leaf>.png' or null. Thumbnails
  * are flat, keyed by the app's leaf name.
  */
@@ -53,6 +53,7 @@ export function loadApps() {
             leaf,
             appPath: path.join(APPS_ROOT, dir),
             title: entry.title || cfg.title || leaf,
+            about: cfg.description || '',
             width: entry.width || cfg.width || 1280,
             height: entry.height || cfg.height || 720,
             server: entry.server || null,
@@ -61,9 +62,9 @@ export function loadApps() {
     });
 }
 
-/** Case-insensitive match on title, dir or category. */
+/** Whether all the words are in its title, its folder or what it is for. */
 export function matches(app, query) {
     if (!query) return true;
-    const s = query.toLowerCase();
-    return app.title.toLowerCase().includes(s) || app.dir.toLowerCase().includes(s);
+    const all = `${app.title} ${app.dir} ${app.about}`.toLowerCase();
+    return query.toLowerCase().split(/\s+/).every((word) => all.includes(word));
 }

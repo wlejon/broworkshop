@@ -57,7 +57,7 @@ Results are compared against [`tests/baseline.txt`](tests/baseline.txt) so regre
 | `tools/` | Editors and utilities |
 | `ai/` | Agent and pipeline experiments |
 | `templates/` | App skeletons (`kit-app/`, `worker-sim/`) |
-| `launcher/` | App grid (`apps.json` lists every app) |
+| `launcher/` | App grid (`apps.json` lists every app; `scripts/app-picture.sh` takes an app's picture for it) |
 | `scripts/` | Validation runner (`validate.sh`) |
 | `tests/` | Validation baselines and app tags |
 

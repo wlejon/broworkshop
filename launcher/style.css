@@ -5,12 +5,11 @@
     --thumb-h: 116px;
 }
 
-.k-header h1 { font-size: 18px; font-family: var(--k-font-ui); }
 .k-header { align-items: center; }
 
 #filter { width: 260px; font-family: var(--k-font-ui); }
 .cats { gap: 4px; }
-.cats > button { padding: 4px 10px; }
+.cats > button { padding: 4px 10px; font-family: var(--k-font-ui); }
 
 /* ---- sections + tiles ---------------------------------------------------- */
 #grid { gap: 18px; padding-top: 14px; padding-bottom: 18px; }
@@ -28,6 +27,7 @@
     font-family: var(--k-font-ui);
     transition: transform 0.1s ease, border-color 0.1s ease;
 }
+.tile.first { border-color: var(--k-accent); }
 .tile:hover { border-color: var(--k-accent); transform: translateY(-2px); }
 .tile.launching { opacity: 0.6; pointer-events: none; }
 .tile.running { border-color: var(--k-on-border); }
@@ -54,13 +54,8 @@
 
 .meta { display: flex; flex-direction: column; gap: 3px; padding: 9px 12px 11px; }
 .meta .title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--k-text); }
-.meta .name, .meta .sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
-.meta .sub { font-size: 11px; color: var(--k-dim); }
-.meta .badge {
-    align-self: flex-start; margin-top: 3px; padding: 1px 6px; border-radius: 4px;
-    font-size: 11px; letter-spacing: .5px; text-transform: uppercase;
-    background: #1c2a3d; color: var(--k-accent);
-}
+.meta .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.meta .sub { font-size: 12px; line-height: 16px; max-height: 32px; overflow: hidden; color: var(--k-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--k-ok); flex: none; }
 .meta .dot { display: none; }

@@ -64,9 +64,8 @@ test('filter: typing narrows the grid, Escape clears it', () => {
     frames(2);
     const shown = visible();
     check(shown.length > 5 && shown.length < entries.length, 'filtered to ' + shown.length);
-    check(shown.every((d) => d.includes('lab') || /lab/i.test(q('.tile[data-dir="' + d + '"] .title').textContent)), 'only matches shown');
+    check(shown.every((d) => /lab/i.test(d + q('.tile[data-dir="' + d + '"]').textContent)), 'only matches shown');
     check(q('#grid .group[data-cat=games]').hidden === false || !shown.some((d) => d.startsWith('games/')), 'group visibility follows');
-    check(/\d+ \/ \d+ apps/.test(text('#status')), 'status counts matches: ' + text('#status'));
     typeInto('#filter', 'zzzz-no-such-app');
     frames(2);
     eq(visible().length, 0, 'no matches');
@@ -75,6 +74,16 @@ test('filter: typing narrows the grid, Escape clears it', () => {
     frames(2);
     eq(q('#filter').value, '', 'filter cleared');
     eq(visible().length, entries.length, 'all shown again');
+});
+
+test('search: by what an app is for, and Enter would open the one named', () => {
+    typeInto('#filter', 'pdf');
+    frames(2);
+    check(visible().includes('apps/write') && visible().includes('apps/pdf'), 'those that speak of it: ' + visible());
+    eq(q('.tile.first').dataset.dir, 'apps/pdf');
+    press('Escape');
+    frames(2);
+    eq(document.querySelectorAll('.tile.first').length, 0);
 });
 
 test('categories: a chip shows only that category', () => {

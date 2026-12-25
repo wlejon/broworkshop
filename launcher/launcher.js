@@ -5,7 +5,7 @@
 import { boot, $, h, clear, segmented } from "/lib/kit/index.js";
 import { rowKeys } from "/lib/kit/dom.js";
 import { CATEGORIES, APPS_ROOT, loadApps, matches } from "./catalog.js";
-import { runner, EXE_DIR } from "./runner.js";
+import { runner } from "./runner.js";
 
 const fs = require('fs');
 const path = require('path');
@@ -32,8 +32,6 @@ export function start() {
     segmented('#cats', cats.map(([k, label]) => [k, label + '  ' + counts[k]]), {
         value: 'all', onChange: (v) => { state.category = v; applyFilter(status); },
     });
-    $('#count').textContent = state.apps.length + ' apps';
-    $('#exe').textContent = EXE_DIR;
 
     const filter = $('#filter');
     filter.addEventListener('input', () => { state.query = filter.value.trim(); applyFilter(status); });
@@ -41,10 +39,16 @@ export function start() {
         if (e.key === 'Escape' && filter.value) {
             filter.value = ''; state.query = ''; applyFilter(status);
         } else if (e.key === 'Enter') {
-            const first = visibleApps()[0];
+            const first = firstOf(visibleApps());
             if (first) launch(run, first);
         }
     });
+
+    // Typing looks for an app, wherever the focus is.
+    filter.focus();
+    window.addEventListener('keydown', (e) => {
+        if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement !== filter) filter.focus();
+    }, true);
 
     document.addEventListener('paste', (e) => {
         pasteThumbnail(run, e, status).catch((err) => {
@@ -73,13 +77,12 @@ function thumbEl(app) {
 
 function tileEl(run, app) {
     return h('div.tile.cat-' + app.category, {
-        dataset: { dir: app.dir }, title: app.appPath, onclick: () => launch(run, app),
+        dataset: { dir: app.dir }, title: app.about, onclick: () => launch(run, app),
     },
         thumbEl(app),
         h('div.meta', null,
             h('div.title', null, h('span.dot'), h('span.name', null, app.title)),
-            h('div.sub', null, app.dir + '  ·  ' + app.width + '×' + app.height),
-            app.server ? h('span.badge', null, 'server') : null));
+            app.about ? h('div.sub', null, app.about) : null));
 }
 
 function buildGrid(run) {
@@ -106,6 +109,12 @@ function visibleApps() {
                                     && matches(a, state.query));
 }
 
+/** What is most likely meant: one whose name begins so before one that only speaks of it. */
+function firstOf(apps) {
+    const q = state.query.toLowerCase(), named = (f) => apps.find((a) => f(a.title.toLowerCase()));
+    return named((t) => t.startsWith(q)) || named((t) => t.includes(q)) || apps[0];
+}
+
 function applyFilter(status) {
     const visible = visibleApps();
     const shown = new Set(visible.map((a) => a.dir));
@@ -119,10 +128,11 @@ function applyFilter(status) {
     }
     const empty = $('#empty');
     empty.hidden = shown.size > 0;
-    empty.textContent = state.query ? 'No apps match "' + state.query + '".' : 'No apps.';
-    const total = state.apps.length;
-    status.set(shown.size === total ? total + ' apps. Click one to launch it.'
-                                    : shown.size + ' / ' + total + ' apps. Enter launches the first.');
+    empty.textContent = 'Nothing found';
+    // What Enter opens.
+    const first = state.query ? firstOf(visible) : null;
+    for (const [dir, t] of tiles) t.classList.toggle('first', !!first && dir === first.dir);
+    status.clear?.();
 }
 
 // ---- running ------------------------------------------------------------------
