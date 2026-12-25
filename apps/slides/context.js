@@ -4,6 +4,7 @@
 import { cells, columnsIn } from '/lib/kit/cells.js';
 import { clear, h } from '/lib/kit/dom.js';
 import { ask, menu, placeNear, pointAt, swatches } from '/lib/kit/float.js';
+import { keyText } from '/lib/kit/keys.js';
 import { BUILDS, SHAPES, boundsOf, color, partCount, rowsOf } from '/lib/deck/index.js';
 import { languageNames } from '/lib/code/index.js';
 import { gridAt } from '/lib/prose/index.js';
@@ -104,7 +105,7 @@ export class Context {
         const mark = (type, attrs) => run(attrs ? 'setMark' : 'unsetMark', type, attrs), base = app.item?.look?.size || 18, pt = on.size?.pt || base;
         return [
             button('\u2212', 'Smaller', () => mark('size', { pt: Math.max(8, pt - 2) })), button('+', 'Larger', () => mark('size', { pt: pt + 2 })),
-            button(h('b', null, 'B'), 'Bold (Ctrl+B)', () => run('strong'), 'strong' in on), button(h('i', null, 'I'), 'Italic (Ctrl+I)', () => run('em'), 'em' in on), button(h('u', null, 'U'), 'Underline (Ctrl+U)', () => run('underline'), 'underline' in on),
+            button(h('b', null, 'B'), `Bold (${keyText('Ctrl+B')})`, () => run('strong'), 'strong' in on), button(h('i', null, 'I'), `Italic (${keyText('Ctrl+I')})`, () => run('em'), 'em' in on), button(h('u', null, 'U'), `Underline (${keyText('Ctrl+U')})`, () => run('underline'), 'underline' in on),
             // A text has the colour itself, not the name the master has for it.
             h('button.ink', { title: 'Colour', onclick: (e) => menu(e.currentTarget, this.colors((c) => mark('color', c && { color: color(app.deck, c) }))) }, h('i', { style: `background: ${on.color?.color || color(app.deck, app.item?.look?.color || 'ink')}` })),
             line(), button('List', 'Points and numbers', (el) => menu(el, [
