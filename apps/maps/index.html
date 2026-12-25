@@ -12,7 +12,7 @@
       <button id="address" title="Open tiles or a file from the network">Address</button>
     </div>
     <form id="address-form" hidden>
-      <input id="url" placeholder="https://… with {z}/{x}/{y}, .pmtiles, .tif, .geojson" spellcheck="false">
+      <input id="url" aria-label="Address of tiles or a file" placeholder="https://… with {z}/{x}/{y}, .pmtiles, .tif, .geojson" spellcheck="false">
       <button type="submit">Fetch</button>
     </form>
     <div id="layers" aria-label="Layers"></div>
@@ -31,14 +31,14 @@
       <button id="terrain" title="Fly over the land (T)">3D</button>
       <button id="print" title="Print to PDF at a scale (Ctrl+P)">Print</button>
     </nav>
-    <div id="find-box"><input id="find" placeholder="Find a place" spellcheck="false" title="Ctrl+F"><div id="found" hidden></div></div>
+    <div id="find-box"><input id="find" placeholder="Find a place" aria-label="Find a place" spellcheck="false" title="Ctrl+F"><div id="found" role="listbox" aria-label="Places" hidden></div></div>
     <section id="route" class="card" hidden></section>
     <section id="journey" class="card" hidden></section>
     <section id="fly" class="card" hidden></section>
     <section id="card" class="card" hidden></section>
     <div id="scale"><span></span><b></b></div>
     <div id="where"></div>
-    <div id="note" hidden></div>
+    <div id="note" role="status" hidden></div>
   </main>
   <aside id="printer" hidden></aside>
   <script type="module" src="/app/main.js"></script>

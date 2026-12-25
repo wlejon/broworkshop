@@ -3,7 +3,7 @@
 // Drag a name sideways to change its number, or type one; twice on the name puts it back.
 // The diamond puts a key where the playhead is, or takes it away.
 
-import { clear, h, trackDrag } from '/lib/kit/dom.js';
+import { asButton, clear, h, trackDrag } from '/lib/kit/dom.js';
 import { DEFAULTS, EASES, MOVES, TEXT_STYLE, TRANSITIONS, cropClip, evaluate, findClip, getAt, hasSound, isKeyed, isTimed, joinedTo, key, kindOf, parseCube, rateOf, retime, setAt, setClip, setEnter, setLeave, setTrack, valueAt } from '/lib/film/index.js';
 import { curvePad, wheel } from './pads.js';
 
@@ -85,7 +85,7 @@ export class Inspector {
         });
         label.addEventListener('dblclick', () => { set(otherwise); this.refresh(); });
         const at = isKeyed(p) && p.keys.some((k) => k.t === this.local);
-        const diamond = h('span.key', { title: at ? 'Take the key away' : 'A key here', onclick: () => { this.change((f) => key(f, this.id, path, this.local, at ? { value: null } : { value: now() })); this.refresh(); } }, '◆');
+        const diamond = asButton(h('span.key', { title: at ? 'Take the key away' : 'A key here', onclick: () => { this.change((f) => key(f, this.id, path, this.local, at ? { value: null } : { value: now() })); this.refresh(); } }, '◆'), { name: `${name}: ${at ? 'take the key away' : 'a key here'}` });
         if (isKeyed(p)) diamond.classList.add(at ? 'on' : 'some');
         const row = h('div.field', null, label, field, diamond);
         if (at) row.addEventListener('contextmenu', (e) => { e.preventDefault(); this.easeOf(row, path, p); });

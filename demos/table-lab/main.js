@@ -8,6 +8,7 @@
 // shows that path with its numbers.
 
 import { boot, $, h, clear, segmented, tabs, frameLoop, fpsMeter, stats } from "/lib/kit/index.js";
+import { rowKeys } from "/lib/kit/dom.js";
 import { buildCity, KINDS, DISTRICTS } from "/app/city.js";
 import { createSim } from "/app/sim.js";
 import { createMap, ratioColor } from "/app/map.js";
@@ -57,6 +58,7 @@ function setRunning(on) {
     playBtn.classList.toggle('active', !on);
 }
 playBtn.addEventListener('click', () => setRunning(!sim.running));
+rowKeys(document.body, 'table.grid.clickable tr:not(:first-child)');
 document.addEventListener('keydown', (ev) => {
     if (ev.key === ' ' && !(ev.target instanceof HTMLInputElement) && !(ev.target instanceof HTMLTextAreaElement)) {
         ev.preventDefault(); setRunning(!sim.running);

@@ -5,7 +5,7 @@
 // float WAV export + Ableton BPM/firstBeat grid info), audition stems with
 // sample-locked Mute/Solo/Gain, or fix a glitchy bar via yue.splice/inpaint.
 
-import { $, h, clear } from "/lib/kit/dom.js";
+import { $, h, clear, rowKeys } from "/lib/kit/dom.js";
 import { scanLibrary, saveDir, savePathFor, saveTake, loadTake, exportPrefs, setExportPrefs } from "./takes.js";
 import { writeWavFile, parseAbcBpm, parseStyleBpm } from "./wav_util.js";
 import { STEM_QUALITY, STEM_NAMES, separateStemsAsync } from "./stems.js";
@@ -516,6 +516,7 @@ export function createLibrary(deps) {
 
     function bind() {
         wireWaveEvents();
+        rowKeys('#lib-list', '.lib-item');
         $('#lib-refresh').addEventListener('click', refreshList);
         $('#lib-play').addEventListener('click', () => {
             if (!audio) return;

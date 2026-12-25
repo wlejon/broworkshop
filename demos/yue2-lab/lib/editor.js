@@ -24,7 +24,7 @@
 // into the radio's save folder, named as the radio names its saves, with its
 // take beside it.
 
-import { $, h, clear } from "/lib/kit/dom.js";
+import { $, h, clear, rowKeys } from "/lib/kit/dom.js";
 import { audioContext } from "/lib/kit/audio.js";
 import { interleave } from "./player.js";
 import { loadTake, saveTake } from "./takes.js";
@@ -418,6 +418,7 @@ export function buildEditor(d) {
     deps = d;
     tl.buildTimeline({ undo, redo });
     tl.onTimelineChange(showLive);
+    rowKeys('#edit-takes', '.take');
     $('#edit-refresh').addEventListener('click', renderList);
     $('#edit-regen').addEventListener('click', regenerate);
     $('#edit-cut').addEventListener('click', cut);

@@ -26,19 +26,19 @@ body.ng-dragging, body.ng-dragging * { user-select: none !important; }
 .ng-header { display: flex; align-items: center; gap: 6px; padding: 9px 10px; cursor: grab; }
 .ng-title { font-weight: 700; font-size: 13px; color: #f1f5fb; }
 .ng-badge {
-    font-size: 10px; padding: 2px 7px; border-radius: 4px;
+    font-size: 11px; padding: 2px 7px; border-radius: 4px;
     background: #1a2030; color: var(--k-ok); border: 1px solid #243046;
     max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .ng-badge:empty { display: none; }
 .ng-badge.err { color: var(--k-err); background: #3a1a1a; border-color: #50262a; }
 .ng-header > button {
-    background: none; border: none; color: #8b97ac; font-size: 13px; padding: 2px 5px; line-height: 1;
+    background: none; border: none; color: #8b97ac; font-size: 13px; padding: 2px 5px; min-width: 24px; min-height: 24px; line-height: 1;
 }
 .ng-header > button:hover { color: #e8edf6; background: none; }
 .ng-mount-error { padding: 10px 12px; color: var(--k-err); }
 
-.ng-ports { display: flex; justify-content: space-between; padding: 0 10px 6px; font-size: 10px; color: #6b7690; }
+.ng-ports { display: flex; justify-content: space-between; padding: 0 10px 6px; font-size: 11px; color: #8b97ac; }
 .ng-ports-in, .ng-ports-out { display: flex; flex-direction: column; gap: 3px; }
 .ng-port-row { display: flex; align-items: center; gap: 5px; }
 .ng-port-row.out { justify-content: flex-end; }
@@ -70,8 +70,8 @@ body.ng-dragging, body.ng-dragging * { user-select: none !important; }
 /* <details> sections inside cards and the dialog */
 .ng-body details, .ng-dialog-body details { margin-top: 10px; border-top: 1px solid #1d2433; padding-top: 8px; }
 .ng-body summary, .ng-dialog-body summary {
-    cursor: pointer; font-size: 10px; font-weight: 700; letter-spacing: 1px;
-    color: #5b6577; text-transform: uppercase; margin-bottom: 6px;
+    cursor: pointer; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    color: #8b97ac; text-transform: uppercase; margin-bottom: 6px;
 }
 .ng-body summary:hover, .ng-dialog-body summary:hover { color: #9aa6bd; }
 /* The UA rule hiding a closed <details>' content has normal priority, so any
@@ -82,7 +82,7 @@ body.ng-dragging, body.ng-dragging * { user-select: none !important; }
 /* ---- palette ----------------------------------------------------------------- */
 .ng-palette { gap: 3px; }
 .ng-pal-cat {
-    font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+    font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
     color: #7dd3fc; margin: 10px 2px 3px;
 }
 .ng-pal-op {

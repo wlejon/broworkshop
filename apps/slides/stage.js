@@ -3,7 +3,7 @@
 // and scaled; handles, guides and what is said of a fault are over it, at the
 // size of the window.
 
-import { $, clear, h, trackDrag } from '/lib/kit/dom.js';
+import { $, asButton, clear, h, trackDrag } from '/lib/kit/dom.js';
 import { codeEditor } from '/lib/code/index.js';
 import { H, W, boundsOf, boxOf, color, drawItem, drawSlide, dropItems, isDark, isEmpty, placed, stepsOf, textOf, words } from '/lib/deck/index.js';
 import { proseEditor } from '/lib/prose/index.js';
@@ -311,7 +311,7 @@ export class Stage {
             const b = boundsOf(item), n = rows.get(f.id) || 0, open = app.picked.length === 1 && app.picked[0] === f.id;
             rows.set(f.id, n + 1);
             const x = Math.max(0, Math.min(W - 20, b.x)), y = Math.max(0, Math.min(H - 10, b.y + b.h));
-            const el = at(h('div.chip', { class: open ? 'open' : '', dataset: { fault: f.fault, of: f.id }, title: open ? '' : f.what, onclick: () => faultMenu(app, f, el) }, h('i.dot', { class: f.severity }), h('span.what', null, f.what)), x, y);
+            const el = at(asButton(h('div.chip', { class: open ? 'open' : '', dataset: { fault: f.fault, of: f.id }, title: open ? '' : f.what, onclick: () => faultMenu(app, f, el) }, h('i.dot', { class: f.severity }), h('span.what', null, f.what)), { name: f.what }), x, y);
             el.style.marginTop = `${3 + n * (open ? 21 : 0)}px`;
             if (!open) el.style.marginLeft = `${n * 13}px`;
         }

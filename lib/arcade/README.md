@@ -161,6 +161,7 @@ coordinates) · `render.js` · a thin `game.js` that wires `createEffects`,
 | Element | Purpose |
 |---------|---------|
 | `#view` | primary canvas (2D game **or** 3D scene) |
+| `[role="button"]` | anything pressed with the mouse in play; the shell gives it Tab, Enter and Space |
 | `#hud` | live stats; children `#hud-<key>` (also `#hud-high` alias); `class="hud-row"` lays them out as a top strip |
 | `#overlay` | menu host |
 | `#screen-title` `#screen-howto` `#screen-pause` `#screen-gameover` | required |
@@ -243,8 +244,8 @@ Do not call `getContext("scene")` or touch the DOM from `sim.js`.
   --arcade-bg: #06100a;
   --arcade-accent: #7bd88f;
   --arcade-text: #e0ffe8;
-  --arcade-muted: #4a7a5a;
-  --arcade-faint: #3a5a44;
+  --arcade-muted: #669a78;   /* read as text: 4.5:1 on the background */
+  --arcade-faint: #3a5a44;   /* lines and empty cells, never text */
   --arcade-overlay: rgba(6, 16, 10, 0.9);
   --arcade-hud-border: #1e3a25;
   --arcade-menu-hover: rgba(123, 216, 143, 0.08);

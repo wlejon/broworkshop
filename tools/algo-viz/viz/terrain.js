@@ -23,7 +23,7 @@
 // (The old bro.worldgen binding also exposed the latent before refinement,
 // 'latentInit'; TerrainWorld does not, so the strip has four stages.)
 
-import { h } from "/lib/kit/dom.js";
+import { h, rowKeys } from "/lib/kit/dom.js";
 import { findWeights } from "/lib/kit/weights.js";
 import { pickFolder } from "/lib/kit/ml.js";
 import { workerClient } from "/lib/kit/worker-rpc.js";
@@ -106,6 +106,7 @@ register({
             thumbs[name] = { canvas, cell };
             return cell;
         }));
+        rowKeys(strip, '.av-stagecell', { across: true });
         stage.appendChild(h('div.av-col.av-fill-col', null, mainBox, strip));
 
         // Elevation reads as a planet: ocean, shelf, lowland, snow. Every

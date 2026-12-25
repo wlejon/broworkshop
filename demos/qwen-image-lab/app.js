@@ -46,6 +46,10 @@
 // (ui/controls.js) that attaches buildCtl/refreshDeck/switchSection onto ctx.
 
 import { installSystemMenu } from "/lib/system-menu.js";
+import { rowKeys } from "/lib/kit/dom.js";
+
+// What is pressed with the mouse and is no <button>: each kind is one stop of Tab.
+for (const s of ['.deck-chip', '.chip-x', '.ex-cell', '.walk-cell', '.sched-lane-row', '.sp-row', '.hist-thumb', '.hist-seed']) rowKeys(document.body, s, { across: true });
 import { $ } from "/app/ui/util.js";
 import { loadPrefs, savePrefs } from "/app/ui/store.js";
 import { createClient } from "/app/ui/client.js";

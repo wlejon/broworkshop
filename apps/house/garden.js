@@ -104,7 +104,7 @@ export class GardenView {
         if (this.pulling) return;
         const places = new Map();
         for (const f of this.faults) if (f.id && g.find(f.id)) places.set(f.id, [...(places.get(f.id) || []), f]);
-        for (const [id, list] of places) { const [x, y] = this.pixels(this.placeOf(g.need(id))); this.marks.append(h('button.mark', { type: 'button', style: { left: `${x - 10}px`, top: `${y - 10}px` }, 'aria-label': list.map((f) => f.says).join(' '), title: list[0].says, onclick: () => { this.picked = id; this.mark(); } }, list.length > 1 ? String(list.length) : '!')); }
+        for (const [id, list] of places) { const [x, y] = this.pixels(this.placeOf(g.need(id))); this.marks.append(h('button.mark', { type: 'button', style: { left: `${x - 12}px`, top: `${y - 12}px` }, 'aria-label': list.map((f) => f.says).join(' '), title: list[0].says, onclick: () => { this.picked = id; this.mark(); } }, list.length > 1 ? String(list.length) : '!')); }
         const t = this.picked && g.find(this.picked);
         if (!t) return;
         c.strokeStyle = ACCENT; c.lineWidth = 2;

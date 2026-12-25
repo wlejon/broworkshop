@@ -2,7 +2,7 @@
 // and a click on a star under it says how well it does that and brings the next.
 // Versions of one thing come together, each with its own stars (set.js).
 // core.js says what is next, store.js keeps the answers on the server.
-import { h, ids, clear } from "/lib/kit/dom.js";
+import { h, ids, clear, rowKeys } from "/lib/kit/dom.js";
 import { boot } from "/lib/kit/app.js";
 import { store } from "/app/store.js";
 import { queue, said } from "/app/core.js";
@@ -95,7 +95,7 @@ export async function draw() {
     closeNote();
     let views;
     try {
-        views = await Promise.all(c.items.map((i) => makeView(brief, itemOf(i), (v, e) => (app.set && !app.set.ready(v) ? app.set.enlarge(v) : openNote(v, e)))));
+        views = await Promise.all(c.items.map((i) => makeView(brief, itemOf(i), (v, e) => { if (app.set && !app.set.ready(v)) app.set.enlarge(v); else if (e.clientX || e.clientY) openNote(v, e); })));
     } catch (e) {
         if (turn === drawing) { clearStage(); show(el.watch); el.hint.textContent = 'This one could not be shown: ' + e.message; }
         return;
@@ -160,6 +160,7 @@ function steps() {
 function starsOf(id, measure) {
     const now = () => ((said(store.answers, app.person).get(id) || {}).values || {})[measure.key] || 0;
     const word = h('div.word'), stars = [1, 2, 3, 4, 5].map((n) => h('div.star', {
+        'aria-label': n + (n === 1 ? ' star: ' : ' stars: ') + measure.words[n - 1],
         onmouseenter: () => paint(n), onmouseleave: () => paint(0), onclick: () => rate(id, measure.key, n),
     }, '\u2605'));
     const paint = (over) => {
@@ -170,6 +171,7 @@ function starsOf(id, measure) {
     };
     const row = h('div.q', null, word, h('div.stars', null, stars));
     row.paint = paint;
+    rowKeys(row, '.star', { across: true });
     paint(0);
     return row;
 }
@@ -271,6 +273,12 @@ el.skip.addEventListener('click', skip);
 el.play.addEventListener('click', () => setPlaying(!app.playing));
 el.slow.addEventListener('click', () => setSlow(!app.slow));
 el.line.addEventListener('click', (e) => { const r = el.line.getBoundingClientRect(); for (const v of videos()) v.currentTime = v.duration * (e.clientX - r.left) / r.width; });
+el.line.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -0.05, ArrowRight: 0.05 }[e.key];
+    if (!step) return;
+    e.preventDefault(); e.stopPropagation();
+    for (const v of videos()) if (v.duration) v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + v.duration * step));
+});
 window.addEventListener('resize', fit);
 window.addEventListener('keydown', (e) => {
     if (el.watch.hidden || e.target.tagName === 'INPUT' || note) return;

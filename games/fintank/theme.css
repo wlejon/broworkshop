@@ -74,7 +74,7 @@
 }
 
 .credits-sub {
-    color: var(--arcade-faint);
+    color: var(--arcade-muted);
     font-size: 12px;
     margin-top: 20px;
 }

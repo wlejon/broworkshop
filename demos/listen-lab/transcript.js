@@ -23,7 +23,7 @@
 // streams never cross-talk. Only the ACTIVE tab's ctx renders into the shared
 // transcript panel; a background stream still accumulates committed lines.
 
-import { h, clear } from "/lib/kit/dom.js";
+import { h, clear, rowKeys } from "/lib/kit/dom.js";
 import { findWeights } from "/lib/kit/weights.js";
 import { D, FPS, app, fusionRow } from "/app/state.js";
 import { logEvent, focusRegion } from "/app/ring.js";
@@ -284,12 +284,15 @@ export function renderActivePartial(partial) {
 
 const lineKey = (ln) => ln.a + '-' + ln.b;
 
+let lineKeys = null;
+
 /**
  * The active tab's committed lines. Each is a timeline index: clicked, it
  * scrubs the timeline to where it was said and plays it.
  */
 export function renderLines() {
     const st = app.active;
+    if (!lineKeys) lineKeys = rowKeys(D.txLines, '.txline');
     clear(D.txLines);
     if (!st) return;
     for (const ln of st.txLines) {

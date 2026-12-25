@@ -2,6 +2,10 @@
 // (ES module entry: the lib/ modules import each other by absolute /app/ path;
 // see lib/state.js for the map of what lives where.)
 import { installSystemMenu } from "/lib/system-menu.js";
+import { rowKeys } from "/lib/kit/dom.js";
+
+// What is pressed with the mouse and is no <button>: each kind is one stop of Tab.
+for (const s of ['.prompt-entry', '.take']) rowKeys(document.body, s, { across: true });
 import { $ } from "/app/lib/state.js";
 import { browseFolder, browseFile, pParent } from "/app/lib/helpers.js";
 import { loadModel, defaultModelDir } from "/app/lib/model.js";

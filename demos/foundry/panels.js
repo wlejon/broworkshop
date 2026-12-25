@@ -1,7 +1,7 @@
 // demos/foundry/panels.js — the foundry's side panels: units, the library,
 // the flow strip, goal, contract, output curve, problems and inspector.
 
-import { h, clear } from "/lib/kit/dom.js";
+import { h, clear, asButton } from "/lib/kit/dom.js";
 import { PARTS, PART_CATEGORIES } from "/lib/foundry/parts.js";
 import { MATERIALS } from "/lib/foundry/materials.js";
 
@@ -130,7 +130,7 @@ function editable(cls, text, placeholder, onCommit) {
         inp.focus();
         inp.select();
     });
-    return span;
+    return asButton(span);
 }
 
 /** The open design's level, name and note; `api`: rename(name), note(text). */

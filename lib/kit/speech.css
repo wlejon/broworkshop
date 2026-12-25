@@ -15,7 +15,7 @@ canvas.k-lanes, canvas.k-timeline { display: block; width: 100%; flex: none; bor
 .k-tokens td { padding: 2px 12px 2px 0; color: #aab4c2; border-bottom: 1px solid #131922; }
 .k-tokens td.t { color: var(--k-dim); width: 70px; }
 .k-tokens td.piece { color: var(--k-value); }
-.k-tokens td.id { color: #4f586a; width: 70px; text-align: right; }
+.k-tokens td.id { color: var(--k-dim); width: 70px; text-align: right; }
 
 /* speaker cards (speakerView) */
 .k-speakers { display: flex; gap: 10px; flex-wrap: wrap; min-height: 34px; align-items: center; }

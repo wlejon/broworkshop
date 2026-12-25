@@ -11,6 +11,10 @@ import { buildTimbre, resetTimbre } from "/app/lib/timbre.js";
 import { buildMascFem, resetMascFem } from "/app/lib/mascfem.js";
 import { play, saveWav } from "/app/lib/helpers.js";
 import { installSystemMenu } from "/lib/system-menu.js";
+import { rowKeys } from "/lib/kit/dom.js";
+
+// What is pressed with the mouse and is no <button>: each kind is one stop of Tab.
+for (const s of ['.emo-name.preset', '.mf-pole', '.pin-clear', '.curve-reset', '.stage-body .chip']) rowKeys(document.body, s, { across: true });
 
 // Kokoro Lab — entry point. Steer a voice through Kokoro's style space, then
 // watch and hear it take shape stage by stage. The app is split across lib/

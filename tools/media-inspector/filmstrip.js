@@ -40,7 +40,7 @@ export function createFilmstrip(canvas, opts) {
         ctx.fillStyle = C.bg; ctx.fillRect(0, 0, w, hgt);
         const st = s.strip;
         if (!st || !st.count) {
-            ctx.fillStyle = '#4a5568'; ctx.font = '12px sans-serif';
+            ctx.fillStyle = '#818d9e'; ctx.font = '12px sans-serif';
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.fillText(s.duration ? 'No video track: audio-only media' : 'Load a video to see its filmstrip', w / 2, hgt / 2);
             return;

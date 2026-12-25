@@ -2,6 +2,7 @@
 // what its thing has put in me.panel (world/roles.js), drawn here of a few
 // fixed pieces, so that nothing of what made it runs in the page. What a
 // button or a slider does is an act (world/acts.js), or a line to the keeper.
+import { asButton } from "/lib/kit/dom.js";
 import { VALUE } from "/app/world/acts.js";
 
 /** How large a thing's picture is, px (valley.css's .picture). */
@@ -82,9 +83,9 @@ export function createPanels(place, self, { say, run }) {
             row.append(el('div', 'label', label), shows);
             root.append(row, bar);
         }
-        if (p.colours?.length) { const row = el('div', 'colours'); for (const [c, does] of p.colours) { const b = el('div', 'colour'); b.style.background = color(c); b.onclick = () => run(does); row.append(b); } root.append(row); }
+        if (p.colours?.length) { const row = el('div', 'colours'); for (const [c, does] of p.colours) { const b = el('div', 'colour'); b.style.background = color(c); b.onclick = () => run(does); row.append(asButton(b, { name: `The colour ${color(c)}` })); } root.append(row); }
         // (Only the page's own have these: what there is in groups, [[name, whether it is the one shown, what a touch does]], and things by their pictures, [[name, picture, act]].)
-        if (mine.has(id) && p.tabs) { const row = el('div', 'tabs'); for (const [label, on, does] of p.tabs) { const b = el('div', on ? 'tab on' : 'tab', label); b.onclick = does; row.append(b); } root.append(row); }
+        if (mine.has(id) && p.tabs) { const row = el('div', 'tabs'); for (const [label, on, does] of p.tabs) { const b = el('div', on ? 'tab on' : 'tab', label); b.onclick = does; row.append(asButton(b)); } root.append(row); }
         if (mine.has(id) && p.tiles) {
             const all = el('div', 'tiles');
             for (const [label, pic, does] of p.tiles) {
@@ -92,7 +93,7 @@ export function createPanels(place, self, { say, run }) {
                 if (pic) Object.assign(shows.style, { backgroundImage: `url(${pic.url})`, backgroundSize: `${pic.of[0] * TILE[0]}px ${pic.of[1] * TILE[1]}px`, backgroundPosition: `${-pic.at[0] * TILE[0]}px ${-pic.at[1] * TILE[1]}px` });
                 tile.append(shows, el('div', 'name', label));
                 tile.onclick = () => run(does);
-                all.append(tile);
+                all.append(asButton(tile));
             }
             root.append(all);
         }
@@ -102,7 +103,7 @@ export function createPanels(place, self, { say, run }) {
                 const b = el('div', String(label).length > 14 ? 'button' : 'button half', label);
                 // (An act is done at once; words are said to the keeper; and its own code hears of either.)
                 b.onclick = () => { if (typeof does === 'function') { does(); return; } if (!mine.has(id)) host.press?.(id, String(label)); if (does && typeof does === 'object') run(does); else if (does) say(String(does)); };
-                all.append(b);
+                all.append(asButton(b));
             }
             root.append(all);
         }

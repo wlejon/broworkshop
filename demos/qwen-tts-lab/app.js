@@ -1,6 +1,10 @@
 // Qwen TTS Lab — entry point. Wire the DOM up and load the first checkpoint.
 // (ES module entry: imports the lib/ modules in the original index.html order.)
 import { installSystemMenu } from "/lib/system-menu.js";
+import { rowKeys } from "/lib/kit/dom.js";
+
+// What is pressed with the mouse and is no <button>: each kind is one stop of Tab.
+for (const s of ['.emo-name.preset', '.mf-pole.preset', '.pin-clear']) rowKeys(document.body, s, { across: true });
 import { $ } from "/app/lib/state.js";
 import { browseFolder, browseFile, pParent, pName, toMono } from "/app/lib/helpers.js";
 import { loadModel, defaultModelDir, setBadge, qwen, variant } from "/app/lib/model.js";

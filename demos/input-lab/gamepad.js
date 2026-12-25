@@ -11,6 +11,7 @@
 // listed, greyed out, because that null hole is API behaviour worth showing.
 
 import { h, clear, readout } from "/lib/kit/index.js";
+import { asButton } from "/lib/kit/dom.js";
 import { drawPad } from "/app/pad-draw.js";
 
 export const BUTTON_NAMES = [
@@ -75,10 +76,11 @@ function noteSlot(gp, connected) {
 function renderSlotList() {
     const list = clear(document.getElementById('padList'));
     for (const s of padState.slots) {
-        list.appendChild(h('span.k-chip.padchip', {
+        const chip = list.appendChild(h('span.k-chip.padchip', {
             class: s.connected ? (s.index === padState.selected ? 'on' : null) : 'gone',
             onclick: s.connected ? () => { padState.selected = s.index; renderSlotList(); } : null,
         }, `#${s.index} ${s.id} · ${s.mapping}`));
+        if (s.connected) asButton(chip);
     }
     const live = padState.slots.filter((s) => s.connected).length;
     document.getElementById('padEmpty').hidden = live > 0;

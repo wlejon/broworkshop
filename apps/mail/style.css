@@ -3,6 +3,7 @@
     --back: #f4f3f0;
     --card: #ffffff;
     --line: #dddad3;
+    --edge: #8c887d;
     --text: #25241f;
     --soft: #66635a;
     --button: #eae7e0;
@@ -18,6 +19,7 @@
         --back: #1b1c1f;
         --card: #26282b;
         --line: #393c41;
+        --edge: #767a82;
         --text: #ebeae6;
         --soft: #a7a59e;
         --button: #33363a;
@@ -47,13 +49,13 @@ button {
     padding: 6px 12px; cursor: pointer;
 }
 button:hover { background: var(--button-over); }
-button:focus { outline: 2px solid var(--main); outline-offset: 1px; }
+button:focus, [role="button"]:focus-visible { outline: 2px solid var(--main); outline-offset: 1px; }
 button:disabled { opacity: 0.5; cursor: default; }
 button.main { background: var(--main); color: var(--on-main); }
 button.main:hover { background: var(--main-over); }
 button.plain { background: none; padding: 2px 6px; color: var(--main); }
 input, select, textarea {
-    font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; min-width: 0;
+    font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--edge); border-radius: 7px; padding: 7px 10px; min-width: 0;
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--main); }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

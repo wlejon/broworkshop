@@ -1,7 +1,7 @@
 // layers.js — what can be touched on a page: its form fields, what is written
 // on it, and the place that was found.
 
-import { h, trackDrag } from '/lib/kit/dom.js';
+import { asButton, h, trackDrag } from '/lib/kit/dom.js';
 import { closeFloat, openFloat } from './float.js';
 
 export const COLOURS = ['#ffe633', '#7fdc7a', '#7ec8ff', '#ff9ecb', '#d9201a', '#1a5fd9', '#1d1d1f'];
@@ -56,6 +56,7 @@ export class Layers {
         el.dataset.field = f.index;
         el.classList.toggle('wanted', f.required && !f.checked && (f.value === null || f.value === ''));
         el.addEventListener('mousedown', (e) => e.stopPropagation());
+        asButton(el, { name: f.label || f.name });
         el.addEventListener('click', () => { if (!el.firstChild) this.fill(f, el, scale); });
     }
 
@@ -116,10 +117,13 @@ export class Layers {
         el.dataset.id = a.id;
         if (a.text && a.type !== 'text') el.title = a.text;
         const { app } = this;
+        asButton(el, { name: a.text || String(NAMES[a.type]) });
         if (markup) {   // text under it can still be selected
             el.addEventListener('click', () => { if (!app.tool && !app.view.selection) this.card(number, a, el); });
             return;
         }
+        // The mouse opens it as it comes up; a click without one is a key.
+        el.addEventListener('click', (e) => { if (!e.detail && !app.tool) this.card(number, a, el); });
         el.addEventListener('mousedown', (e) => {
             if (e.button || app.tool) return;
             e.stopPropagation();

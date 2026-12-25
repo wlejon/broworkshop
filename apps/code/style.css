@@ -4,7 +4,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px system-ui, "Segoe UI", sans-serif; user-select: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-input { font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--border); border-radius: 4px; height: 26px; padding: 0 8px; min-width: 0; outline: none; }
+input { font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--muted); border-radius: 4px; height: 26px; padding: 0 8px; min-width: 0; outline: none; }
 input:focus { border-color: var(--accent); }
 
 #work { flex: 1; min-height: 0; display: flex; }
@@ -15,6 +15,9 @@ input:focus { border-color: var(--accent); }
 #sides button.on { color: var(--text); background: var(--selected); }
 .panel { flex: 1; min-height: 0; overflow: auto; display: none; padding: 0 4px 12px; outline: none; }
 .panel.on { display: block; }
+/* A box that takes the keys itself shows it at its upper edge; the rows in it are marked by .on. */
+.panel:focus-visible { box-shadow: inset 0 2px 0 var(--accent); }
+.row:focus-visible, .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .grip { flex: none; width: 4px; cursor: ew-resize; background: var(--border); }
 .grip.flat { width: auto; height: 4px; cursor: ns-resize; }
 
@@ -32,7 +35,7 @@ input:focus { border-color: var(--accent); }
 .row b { color: var(--accent); }
 .row s { color: var(--error); } .row i { color: var(--accent); font-style: normal; }
 .row .act { flex: none; width: 20px; height: 20px; border-radius: 4px; color: var(--muted); visibility: hidden; }
-.row:hover .act { visibility: visible; } .row .act:hover { color: var(--text); background: var(--selected); }
+.row:hover .act, .row:focus-within .act { visibility: visible; } .row .act:hover { color: var(--text); background: var(--selected); }
 .link { color: var(--accent); }
 .error { color: var(--error); } .warning { color: var(--warning); } .info, .hint { color: var(--muted); }
 .quiet { padding: 8px; color: var(--muted); }
@@ -43,7 +46,7 @@ input:focus { border-color: var(--accent); }
 .row input[type=checkbox] { flex: none; width: 14px; height: 14px; }
 .head { display: flex; align-items: center; justify-content: space-between; padding: 10px 6px 3px; color: var(--muted); font-size: 12px; }
 button:disabled { opacity: 0.4; cursor: default; }
-textarea { font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; min-width: 0; outline: none; resize: vertical; }
+textarea { font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--muted); border-radius: 4px; padding: 5px 8px; min-width: 0; outline: none; resize: vertical; }
 textarea:focus { border-color: var(--accent); }
 
 #git .form { display: flex; flex-direction: column; gap: 5px; padding: 2px 4px 8px; }
@@ -133,7 +136,7 @@ textarea:focus { border-color: var(--accent); }
 #terminals terminal { flex: 1; min-height: 0; margin: 0 0 4px 10px; font-family: var(--mono); font-size: 13px; }
 
 #status { flex: none; display: flex; align-items: center; gap: 16px; height: 24px; padding: 0 12px; background: var(--panel); border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; white-space: nowrap; }
-#status .gap { flex: 1; } #status .press { cursor: pointer; } #status .press:hover { color: var(--text); }
+#status .gap { flex: 1; } #status .press { height: 24px; } #status .press:empty { display: none; } #status .press:hover { color: var(--text); }
 #st-note { overflow: hidden; text-overflow: ellipsis; }
 
 #palette { position: absolute; z-index: 50; top: 8px; left: 50%; width: 560px; margin-left: -280px; background: var(--popup); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); padding: 8px; }
@@ -142,4 +145,4 @@ textarea:focus { border-color: var(--accent); }
 #palette .row { height: 26px; padding: 0 10px; }
 #palette .key { color: var(--muted); font-size: 12px; }
 #menu { position: absolute; z-index: 60; min-width: 180px; padding: 4px; background: var(--popup); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,0.3); }
-#menu .row { padding: 0 12px; height: 25px; } #menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px; }
+#menu .row { padding: 0 12px; height: 25px; } #menu .row:focus { background: var(--selected); outline: none; } #menu hr {border: 0; border-top: 1px solid var(--border); margin: 4px; }

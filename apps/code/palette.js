@@ -1,7 +1,7 @@
 // palette.js — the box at the top that finds a file, a command or a name, and asks
 // for a line of text; and small menus.
 
-import { clear, h } from '/lib/kit/dom.js';
+import { clear, h, rowKeys } from '/lib/kit/dom.js';
 
 const ROWS = 60;
 
@@ -80,10 +80,11 @@ export class Palette {
 export function menu(x, y, entries) {
     const old = document.getElementById('menu');
     if (old) old.remove();
-    const box = h('div#menu', { role: 'menu' });
+    const box = h('div#menu', { role: 'menu' }), back = document.activeElement;
     const close = (e) => {
         if (e && box.contains(e.target)) return;
         box.remove();
+        if (!e && back && back.focus) back.focus();
         document.removeEventListener('mousedown', close, true);
         document.removeEventListener('keydown', escape, true);
     };
@@ -96,4 +97,7 @@ export function menu(x, y, entries) {
     box.style.top = Math.max(0, Math.min(y, innerHeight - box.offsetHeight - 4)) + 'px';
     document.addEventListener('mousedown', close, true);
     document.addEventListener('keydown', escape, true);
+    rowKeys(box, '.row', { role: 'menuitem' });
+    const first = box.querySelector('.row');
+    if (first) first.focus();
 }

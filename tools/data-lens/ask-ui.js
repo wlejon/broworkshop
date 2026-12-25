@@ -2,6 +2,7 @@
 // answer above the view. The model loads on the first question.
 
 import { $, h, clear } from '/lib/kit/index.js';
+import { asButton, rowKeys } from '/lib/kit/dom.js';
 import { loadCompanion, companionPath } from './companion.js';
 import { askData } from './ask.js';
 import { explore } from './explore.js';
@@ -63,7 +64,7 @@ function showAnswer(a, r) {
             lens.heal();
             for (const o of a.querySelectorAll('.lens-ev')) o.classList.toggle('on', o === el);
         };
-        return el;
+        return asButton(el);
     };
     const spans = ev.map((s) => {
         const parts = [];
@@ -188,6 +189,7 @@ function closeGallery(spec) {
 export function initAsk(lensApi, uiApi) {
     lens = lensApi;
     ui = uiApi;
+    rowKeys('#gallery', '.lens-card:not(.broken)', { across: true });
     const go = () => {
         const q = $('#ask').value.trim();
         if (q) askNow(q).catch(() => {});

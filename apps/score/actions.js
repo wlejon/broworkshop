@@ -1,6 +1,6 @@
 // actions.js — what the keys do. The letters A to G write notes and are in main.js.
 
-import { clear, h } from '/lib/kit/dom.js';
+import { clear, h, rowKeys } from '/lib/kit/dom.js';
 
 const value = (base) => (app) => app.setValue(base);
 const toggle = (name) => (app) => app.act((e) => e.toggle(app.need(), name));
@@ -107,6 +107,8 @@ export function help(app) {
     field.addEventListener('input', draw);
     field.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'F1') { box.remove(); app.page.desk.focus(); } });
     draw();
+    rowKeys(list, '.row');
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.remove(); app.page.desk.focus(); } });
     document.body.append(box);
     field.focus();
 }

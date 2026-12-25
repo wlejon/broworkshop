@@ -23,7 +23,7 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `kit.css` | design tokens, base controls, layout + component classes (CSS reference below) |
 | `index.js` | one import line for app, dom, ui, params, prefs, weights, look |
 | `app.js` | `boot()`: menu bar (`../system-menu.js`), status line, error display |
-| `dom.js` | `$` (selector or element), `$$`, `h` element builder, `ids`, `clear`, `trackDrag(onMove, onUp)`; formatters `fmtBytes`, `fmtMs`, `fmtClock` (m:ss.s), `clock` (hh:mm:ss) |
+| `dom.js` | `$` (selector or element), `$$`, `h` element builder, `ids`, `clear`, `trackDrag(onMove, onUp)`, `asButton(el, { role, name })` (a row or picture that is pressed gets Tab, Enter and Space), `rowKeys(root, sel, { role, across })` (the same for a list whose rows are drawn anew: one Tab stop, arrows from row to row); formatters `fmtBytes`, `fmtMs`, `fmtClock` (m:ss.s), `clock` (hh:mm:ss) |
 | `ui.js` | status line, progress, log, stats, `readout` rows, fps, toggle, segmented, tabs, frame loop, `fixedStep(h)` accumulator, `foldPanels()` |
 | `gauges.js` | live values: `levelMeter` (`.k-meter` bar), `historyPlot` (scrolling line plot), `fitCanvas` (HiDPI canvas sizing every canvas widget uses) |
 | `evidence.js` | an engine's answer beside what the page checked itself (solver-lab, superopt-lab): `verdict` (`.k-verdict`), `checks` (`.k-checks` ✓/✗/• list, `set` returns the pass tally), `legend`, `presetPicker` (chips), `kitColors()` (the tokens for canvas drawing), `alpha(hex, a)` |
@@ -114,11 +114,15 @@ For a full-window 3D canvas use `<canvas>` + a floating `.k-hud` panel
 ### CSS reference
 
 - **Tokens** (`:root`, override in app CSS): `--k-bg --k-surface --k-input
-  --k-border --k-border-hi --k-text --k-muted --k-dim --k-value --k-btn
+  --k-border --k-border-hi --k-edge --k-text --k-muted --k-dim --k-value --k-btn
   --k-btn-hover --k-on --k-on-border --k-on-text --k-accent --k-ok --k-warn
   --k-err --k-font --k-font-ui --k-size --k-radius --k-gap --k-pad --k-side-w`.
+  Text (`--k-dim` too) has 4.5 to 1 against every surface, `--k-edge`, the edge
+  of a field, 3 to 1; another theme's values are chosen to have as much.
 - **Controls:** bare `button input select textarea` are styled.
-  `button.primary`, `.active` (toggled on), `.danger`, `.small`.
+  `button.primary`, `.active` (toggled on), `.danger`, `.small`. What the
+  keyboard is on has an outline in `--k-accent`; an app that takes it from
+  something puts another sign in its place.
 - **Layout:** `k-app k-header k-sub k-spacer k-toolbar k-body k-side k-main
   k-viewport k-hud k-statusbar`.
 - **Grouping:** `k-row` (wrapping flex row; `.k-nowrap`), `k-col`, `k-stack`

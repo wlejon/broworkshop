@@ -33,9 +33,11 @@
 /* ---- The plan ---- */
 .paper-side { flex: 1.15; }
 .plan { flex: 1; position: relative; min-height: 0; overflow: hidden; background: #fff; outline: none; }
+.plan:focus-visible { outline: 2px solid #1f6feb; outline-offset: -2px; }
+.mark:focus-visible, .begin :focus-visible, .card :focus-visible { outline-color: #1f6feb; }
 .plan canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .marks { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-.mark { position: absolute; width: 20px; height: 20px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #c8372d; color: #fff; font: 700 11px/16px var(--k-font-ui); text-align: center; }
+.mark { position: absolute; width: 24px; height: 24px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #c8372d; color: #fff; font: 700 12px/20px var(--k-font-ui); text-align: center; }
 .mark:hover, .mark.on { background: #96241c; }
 .begin { position: absolute; left: 28px; top: 24px; width: 330px; color: #1d2330; font: 15px/1.45 var(--k-font-ui); }
 .begin p { margin: 0 0 10px; }
@@ -46,6 +48,7 @@
 .card .fault + .fault { margin-top: 8px; padding-top: 8px; border-top: 1px solid #e1e5ea; }
 .card .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
 .card button, .card select, .card input { height: 25px; border: 1px solid #c3c9d2; border-radius: 4px; background: #f3f5f8; color: #1d2330; font: 12px var(--k-font-ui); }
+.card select, .card input { border-color: #7b8494; }
 .card button:hover { background: #e4e9f1; }
 .card .number { display: flex; align-items: center; gap: 5px; }
 .card .number input { width: 62px; background: #fff; }

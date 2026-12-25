@@ -71,7 +71,7 @@
 }
 .hs-tab {
     font-size: 14px;
-    color: var(--arcade-faint);
+    color: var(--arcade-muted);
     letter-spacing: 0.08em;
 }
 .hs-tab.active {
@@ -80,11 +80,11 @@
 
 .credits-sub {
     font-size: 14px;
-    color: var(--arcade-faint);
+    color: var(--arcade-muted);
 }
 
 .mode-descriptions p {
     font-size: 12px;
-    color: var(--arcade-faint);
+    color: var(--arcade-muted);
     margin: 4px 0;
 }

@@ -98,15 +98,16 @@
 .btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
 .btn.accent { border-color: #b5e853; color: #b5e853; }
 .btn.accent:hover { background: rgba(181, 232, 83, 0.18); }
-.btn .key { opacity: 0.55; font-weight: normal; }
+.btn .key { opacity: 0.7; font-weight: normal; }
 
 #help {
     position: absolute;
     bottom: 14px;
     left: 14px;
     max-width: 560px;
-    color: rgba(255, 255, 255, 0.45);
+    color: rgba(255, 255, 255, 0.75);
     font: 11px monospace;
+    text-shadow: 0 1px 2px #000;
     line-height: 1.5;
 }
 

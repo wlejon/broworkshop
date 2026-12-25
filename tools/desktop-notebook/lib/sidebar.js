@@ -1,16 +1,19 @@
 // sidebar.js — the note list: search, cards, pin and delete.
 
-import { $, h, clear } from "/lib/kit/dom.js";
+import { $, h, clear, rowKeys } from "/lib/kit/dom.js";
 import { searchNotes } from "./store.js";
 
 const snippet = (n) => n.content.replace(/[#*`_~[\]>|-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Empty note';
 const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+let keys = null;
 
 /**
  * Render the list into #docList. opts: { activeId, onOpen(id), onPin(id), onDelete(id) }.
  */
 export function renderNoteList(opts) {
     const list = clear($('#docList'));
+    if (!keys) keys = rowKeys(list, '.doc-card');
     const query = $('#docSearchInput').value;
     const hits = searchNotes(query);
     if (!hits.length) {

@@ -2,6 +2,7 @@
 // came to be, what looks like a mistake, and the forms for conditional formats,
 // charts and pivots.
 
+import { rowKeys } from '/lib/kit/dom.js';
 import { cellName, colName, quoteSheet, rangeName, readRange } from './refs.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -15,7 +16,7 @@ const said = (v) => (v === null || v === undefined ? 'empty' : v instanceof Date
 
 export class Panels {
     /** `app` has `doc`, `grid`, `go(index, range)`, `attempt(fn)` and `chosen()`. */
-    constructor(host, app) { this.host = host; this.app = app; this.kind = null; }
+    constructor(host, app) { this.host = host; this.app = app; this.kind = null; rowKeys(host, '.go'); }
 
     open(kind) {
         if (this.kind === kind) { this.close(); return; }

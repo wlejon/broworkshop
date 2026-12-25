@@ -75,7 +75,9 @@ function renderTabs() {
     clear(D.tabStrip);
     app.streams.forEach((st, i) => {
         D.tabStrip.appendChild(h('button.tab.' + st.kind + (st === app.active ? '.active' : ''), {
+            title: i > 0 ? 'Delete closes it' : '',
             onclick: () => switchTab(i),
+            onkeydown: (e) => { if (e.key === 'Delete' && i > 0) { e.preventDefault(); removeStream(st); } },
         },
             h('span.tlabel', null, st.label),
             i > 0 ? h('span.tclose', {                  // tab #0 (mic) is not closable

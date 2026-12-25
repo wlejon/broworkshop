@@ -15,7 +15,7 @@ body {
   padding: 10px 16px; background: #11141a; border-bottom: 1px solid #1e232c;
 }
 #brand { font-weight: 700; letter-spacing: 0.5px; color: #8ad9ff; }
-.tagline { color: #5b6470; font-size: 12px; }
+.tagline { color: #848e9c; font-size: 12px; }
 .grow { flex: 1; }
 .badge {
   padding: 2px 8px; border-radius: 4px; background: #1a2030;
@@ -48,13 +48,13 @@ body {
 }
 .pc-head { display: flex; align-items: baseline; gap: 5px; }
 .pc-name { color: #8ad9ff; font-size: 10px; font-weight: 700; }
-.pc-hint { color: #5b6470; font-size: 9px; flex: 1; }
-.pc-val  { color: #6b7480; font-size: 9px; font-variant-numeric: tabular-nums; }
+.pc-hint { color: #848e9c; font-size: 11px; flex: 1; }
+.pc-val  { color: #848e9c; font-size: 11px; font-variant-numeric: tabular-nums; }
 .pc.lead .pc-name { color: #b6e3ff; }      /* the high-variance axes */
 /* a full-width header that splits the perceptual and character banks */
 .slider-group {
   flex-basis: 100%; width: 100%; margin: 6px 0 1px;
-  color: #4f586a; font-size: 9px; letter-spacing: 0.6px; text-transform: uppercase;
+  color: #848e9c; font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase;
 }
 /* perceptual (supervised attribute) axes stand out from the character ones */
 .pc.attr { border-color: #2a3550; background: #111722; }
@@ -79,7 +79,7 @@ body {
    whose item is a fixed-width <input> plus a text label still under-counts the
    label's width in the container's intrinsic size, so the field can overflow into
    the next group. Block/inline flow sizes both cleanly. */
-.cfg { display: block; white-space: nowrap; color: #56606e; font-size: 10px;
+.cfg { display: block; white-space: nowrap; color: #848e9c; font-size: 11px;
        text-transform: uppercase; letter-spacing: 0.6px; }
 /* values keep normal casing + size despite the uppercase label styling above */
 .cfg input[type=text], .cfg select {
@@ -88,7 +88,7 @@ body {
 }
 .cfg input { width: 230px; }
 input[type=text], select {
-  background: #161b22; color: #d6dae0; border: 1px solid #283040;
+  background: #161b22; color: #d6dae0; border: 1px solid #66748e;
   border-radius: 5px; padding: 5px 8px; font: inherit;
 }
 #text { flex: 1; font-size: 14px; }
@@ -98,7 +98,7 @@ button {
 }
 button:hover:not(:disabled) { background: #243150; }
 button:disabled { opacity: 0.4; cursor: default; }
-.meta { color: #5b6470; font-size: 11px; }
+.meta { color: #848e9c; font-size: 11px; }
 .meta.err { color: #ff8e8e; }
 .pin { color: #ffcf6b; }
 .pin-clear { color: #8ad9ff; cursor: pointer; margin-left: 8px; }
@@ -110,7 +110,7 @@ button:disabled { opacity: 0.4; cursor: default; }
   padding: 9px 16px; background: #0e1117; border-bottom: 1px solid #1a1f27;
 }
 .emo-title { color: #c98bff; font-size: 11px; font-weight: 700; letter-spacing: 0.4px; white-space: nowrap; }
-.emo-sub { color: #5b6470; font-weight: 400; }
+.emo-sub { color: #848e9c; font-weight: 400; }
 .emo-axes { display: flex; gap: 14px; flex: 1; }
 .emo-axis {
   flex: 1; max-width: 280px; display: flex; flex-direction: column; gap: 2px;
@@ -118,8 +118,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 .emo-head { display: flex; align-items: baseline; gap: 6px; }
 .emo-name { color: #c98bff; font-size: 10px; font-weight: 700; }
-.emo-hint { color: #5b6470; font-size: 9px; flex: 1; }
-.emo-val  { color: #6b7480; font-size: 9px; font-variant-numeric: tabular-nums; }
+.emo-hint { color: #848e9c; font-size: 11px; flex: 1; }
+.emo-val  { color: #848e9c; font-size: 11px; font-variant-numeric: tabular-nums; }
 .emo-axis input[type=range] {
   -webkit-appearance: none; appearance: none; width: 100%; height: 14px;
   background: transparent; margin: 0; cursor: pointer;
@@ -160,7 +160,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .mf-row { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex: 1; min-width: 0; }
 .mf-pole { color: #6bd0ff; font-size: 10px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .mf-pole:hover { color: #a8e4ff; text-decoration: underline; }
-.mf-val { color: #6b7480; font-size: 9px; font-variant-numeric: tabular-nums; min-width: 58px; }
+.mf-val { color: #848e9c; font-size: 11px; font-variant-numeric: tabular-nums; min-width: 58px; }
 .mf-range {
   -webkit-appearance: none; appearance: none; width: 180px; height: 14px;
   background: transparent; margin: 0; cursor: pointer; flex-shrink: 0;
@@ -195,7 +195,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 .stage-name { font-weight: 700; color: #8ad9ff; }
 .stage-shape { color: #d39a5b; font-size: 11px; }
-.stage-desc { color: #5b6470; font-size: 11px; flex: 1; }
+.stage-desc { color: #848e9c; font-size: 11px; flex: 1; }
 .stage-stats { color: #4f586a; font-size: 10px; }
 .stage-body { padding: 10px 12px; }
 .stage-body canvas { display: block; width: 100%; image-rendering: pixelated; border-radius: 4px; }
@@ -226,7 +226,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .acell:nth-child(odd) { background: #233b5c; }
 .acell:hover { border-color: #3a4a64; }
 .acell.sel { background: #2a4a6e; border-color: #8ad9ff; }
-.acell-ph { color: #5b6470; font-size: 9px; line-height: 1; }
+.acell-ph { color: #848e9c; font-size: 11px; line-height: 1; }
 .acell-num {
   width: 100%; padding: 1px 0; border: 0; background: transparent;
   color: #cfe3ff; font: inherit; font-size: 12px; text-align: center;
@@ -247,5 +247,5 @@ button:disabled { opacity: 0.4; cursor: default; }
 .curve-reset:hover { color: #b6e3ff; }
 
 .heat-ctrl { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.ctrl-label { color: #5b6470; font-size: 11px; }
+.ctrl-label { color: #848e9c; font-size: 11px; }
 .heat-ctrl select { padding: 2px 6px; font-size: 11px; }

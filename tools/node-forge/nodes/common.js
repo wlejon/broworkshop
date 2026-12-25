@@ -3,7 +3,7 @@
 // labelled sliders, the learned-direction and masc/fem sections, test tones
 // and small file helpers.
 
-import { h } from "/lib/kit/dom.js";
+import { h, asButton } from "/lib/kit/dom.js";
 import { pickFolder, pickFile } from "/lib/kit/ml.js";
 import { clipPlayer, saveWav, decodeAudioFile, downmix } from "/lib/kit/audio.js";
 
@@ -130,7 +130,7 @@ export function axisSlider(opts) {
     const fmt = opts.fmt || ((v) => (+v).toFixed(2));
     const val = h('span.emo-val', null, fmt(opts.value || 0));
     const name = h('span.emo-name', { title: opts.nameTitle || '' }, opts.name);
-    if (opts.onName) { name.classList.add('pick'); name.addEventListener('click', opts.onName); }
+    if (opts.onName) { name.classList.add('pick'); asButton(name).addEventListener('click', opts.onName); }
     const range = h('input', { type: 'range', min: String(opts.min), max: String(opts.max), step: String(opts.step || 0.01), value: String(opts.value || 0) });
     range.addEventListener('input', () => { val.textContent = fmt(+range.value); opts.onInput(+range.value); });
     const el = h('div.emo-axis', null, h('div.emo-head', null, name, opts.hint ? h('span.emo-hint', null, opts.hint) : null, val), range);
@@ -168,7 +168,7 @@ export function directionSliders(host, basis, alphas, opts) {
  * Returns { el, build(basis) (hides the section without one), sync() }.
  */
 export function mascFemSection(p, opts) {
-    const fem = h('span.mf-pole'), masc = h('span.mf-pole');
+    const fem = asButton(h('span.mf-pole')), masc = asButton(h('span.mf-pole'));
     const slider = h('input.mf-range', { type: 'range' });
     const val = h('span.mf-val', null, 'neutral');
     const neutral = h('button.small', null, '○ neutral');

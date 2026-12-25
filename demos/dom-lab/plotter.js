@@ -104,7 +104,7 @@ export function drawPlot(canvas, easingStr, trail, cur) {
         ctx.beginPath(); ctx.arc(sx(cur.frac), sy(cur.progress), 5, 0, Math.PI * 2); ctx.fill();
     }
 
-    ctx.fillStyle = '#6b7686';
+    ctx.fillStyle = '#818d9e';
     ctx.font = '10px ui-monospace, Consolas, monospace';
     ctx.fillText('0', PX - 10, sy(0) + 3);
     ctx.fillText('1', PX - 10, sy(1) + 3);

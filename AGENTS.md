@@ -16,6 +16,7 @@ Guidance for agents working in **broworkshop**: the showcase apps, games, demos,
 | `lib-tests/` | Unit test harness app for `lib/` |
 | `launcher/` | App grid (`launcher/apps.json` lists every app on disk; `launcher/tests/` verifies it) |
 | `scripts/validate.sh` | Boot-smoke, test, eye-audit, `bro.verify` MCTS audit, and `bronze check` runner |
+| `scripts/judge-apps.sh` | Opens each app in turn and prints what is wrong to look at and to use, as a table ([`lib/judge-app`](lib/judge-app/README.md)) |
 | `tests/` | `baseline.txt`, platform baselines, and `app-tags.txt` (`tests/out/` is gitignored scratch) |
 
 An app is a folder containing `index.html` and `bro.json` (`{ "title", "width", "height", "lib": "../../lib", "permissions": [] }`). The engine mounts `/app` (the app folder) and `/lib` (`broworkshop/lib/`); load scripts via `<script type="module" src="/app/main.js">` and import from `"/lib/..."`.

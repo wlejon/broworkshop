@@ -2,7 +2,7 @@
 // collapse, the "+ Box" style add buttons, and a breadcrumb for the current
 // group / component edit context. Re-renders on every registry change.
 
-import { h, clear } from "/lib/kit/dom.js";
+import { h, clear, rowKeys } from "/lib/kit/dom.js";
 
 const KIND_TAG = { 'group': 'G', 'component-instance': 'C', 'edge-primitive': 'E' };
 const isContainer = (o) => o.kind === 'group' || o.kind === 'component-instance';
@@ -14,6 +14,7 @@ const isContainer = (o) => o.kind === 'group' || o.kind === 'component-instance'
 export function createOutliner(ed, els) {
     const reg = ed.registry;
     const collapsed = new Set();      // group ids, kept across re-renders
+    rowKeys(els.list, '.ol-row');
 
     for (const b of Array.from(els.add.querySelectorAll('[data-type]'))) {
         b.addEventListener('click', () => ed.cmd.addPrimitive(b.dataset.type));

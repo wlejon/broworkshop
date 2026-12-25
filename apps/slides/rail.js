@@ -1,7 +1,7 @@
 // rail.js — all slides at the side, small: to go to, put in another order, and
 // see which have something wrong.
 
-import { h, trackDrag } from '/lib/kit/dom.js';
+import { h, rowKeys, trackDrag } from '/lib/kit/dom.js';
 import { menu, pointAt } from '/lib/kit/float.js';
 import { drawSlide, nameOf } from '/lib/deck/index.js';
 
@@ -11,6 +11,9 @@ export class Rail {
         this.host = host;
         this.rows = new Map();      // slide id → { el, mini, dot, n, slide, look }
         host.addEventListener('mousedown', (e) => this.down(e));
+        // A mouse has gone there on its way down; a click without one is a key.
+        host.addEventListener('click', (e) => { const id = this.idAt(e); if (id && !e.detail) app.goTo(id); });
+        rowKeys(host, '.thumb');
         host.addEventListener('contextmenu', (e) => {
             const id = this.idAt(e);
             e.preventDefault();

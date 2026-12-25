@@ -1,7 +1,7 @@
 // main.js: the map, its layers and what is done with them. bro.geo reads, measures,
 // draws and prints; without a file there is a country made in code (country/).
 
-import { clear, h, ids } from '/lib/kit/dom.js';
+import { clear, h, ids, rowKeys } from '/lib/kit/dom.js';
 import { prefStore } from '/lib/kit/prefs.js';
 import { housesOf } from './country/buildings.js';
 import { COUNTRY, makeCountry, SEA, SHEET } from './country/country.js';
@@ -260,7 +260,8 @@ class App {
     }
     showFound() {
         const list = this.search(this.el.find.value), { found } = this.el;
-        clear(found).append(...list.map((f, i) => h('div', { class: i ? '' : 'on', onmousedown: (e) => { e.preventDefault(); this.goTo(f); } }, f.name, h('span', null, f.item.name))));
+        this.picked = 0;
+        clear(found).append(...list.map((f, i) => h('div', { role: 'option', class: i ? '' : 'on', onmousedown: (e) => { e.preventDefault(); this.goTo(f); } }, f.name, h('span', null, f.item.name))));
         found.hidden = !list.length;
         return list;
     }
@@ -309,10 +310,19 @@ class App {
         el.find.addEventListener('focus', () => this.showFound());
         el.find.addEventListener('blur', () => { el.found.hidden = true; });
         el.find.addEventListener('keydown', (e) => {
+            const by = { ArrowDown: 1, ArrowUp: -1 }[e.key], rows = [...el.found.children];
+            if (by && rows.length) {
+                e.preventDefault();
+                this.picked = Math.max(0, Math.min(rows.length - 1, (this.picked || 0) + by));
+                rows.forEach((r, i) => r.classList.toggle('on', i === this.picked));
+            }
             if (e.key !== 'Enter') return;
-            const [f] = this.search(el.find.value);
+            const list = this.search(el.find.value), f = list[this.picked] || list[0];
             if (f) this.goTo(f);
         });
+        rowKeys(el.layers, '.layer > .row');
+        rowKeys(el.route, '.step');
+        rowKeys(el.journey, '.choice, .leg');
         document.addEventListener('keydown', (e) => this.key(e));
         el.stage.addEventListener('dragover', (e) => { if ([...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) e.preventDefault(); });
         el.stage.addEventListener('drop', (e) => {

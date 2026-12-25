@@ -4,7 +4,7 @@
     --arcade-bg: #07080c;
     --arcade-accent: #ffce6e;
     --arcade-text: #c8cfdd;
-    --arcade-muted: #6f7a90;
+    --arcade-muted: #8490a6;
     --arcade-faint: #2a3040;
     --arcade-overlay: rgba(4, 5, 9, 0.88);
     --arcade-hud-bg: rgba(9, 10, 16, 0.85);
@@ -61,7 +61,7 @@
 .panel-title {
     font-weight: bold;
     font-size: 11px;
-    color: #6f7a90;
+    color: var(--arcade-muted);
     letter-spacing: 2.5px;
     margin-bottom: 7px;
 }
@@ -77,7 +77,7 @@
 #hud-hp { color: #fff; font-weight: bold; white-space: nowrap; }
 
 .stat-row { display: flex; gap: 6px; margin-top: 4px; align-items: baseline; }
-.stat-row span { color: #6f7a90; font-size: 11px; }
+.stat-row span { color: var(--arcade-muted);font-size: 11px; }
 .stat-row b { color: #fff; margin-right: 10px; }
 .stat-row b.gold, #hud-gold { color: #ffd75e; }
 
@@ -89,7 +89,7 @@
 .inv-ico.pot { background: #d84556; }
 
 .mini-btn {
-    margin-left: auto; padding: 2px 8px; border-radius: 5px; cursor: pointer;
+    margin-left: auto; padding: 4px 8px; border-radius: 5px; cursor: pointer;
     background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16);
     color: #cfd6e4; font: bold 11px var(--arcade-font);
     pointer-events: auto;
@@ -112,7 +112,7 @@
 
 #help {
     position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
-    color: #5d6678; font: 12px var(--arcade-font); letter-spacing: 0.4px;
+    color: var(--arcade-muted); font: 12px var(--arcade-font); letter-spacing: 0.4px;
     text-shadow: 0 1px 2px #000; white-space: nowrap;
 }
 

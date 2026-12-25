@@ -1,7 +1,7 @@
 // main.js — the app: what is chosen, where the next note goes, and the files. What
 // changes the music is in edit.js; app.edit has it for an agent too.
 
-import { $, h } from '/lib/kit/dom.js';
+import { $, h, rowKeys } from '/lib/kit/dom.js';
 import { prefStore } from '/lib/kit/prefs.js';
 import { actionFor, actions } from './actions.js';
 import { Edit } from './edit.js';
@@ -62,6 +62,8 @@ class App {
         $('#larger').addEventListener('click', () => this.run('larger'));
         $('#zoom').addEventListener('click', () => this.setZoom(1));
         $('#keys').addEventListener('click', () => this.run('help'));
+        rowKeys('#parts', 'div.title');
+        rowKeys('#how', '.decision');
         window.addEventListener('keydown', (e) => this.keydown(e));
         window.addEventListener('beforeunload', (e) => { if (this.dirty && !confirm(`Leave without saving ${this.name}?`)) { e.preventDefault(); return; } this.player.stop(); this.keyboard.stop(); });
         const desk = $('#desk');

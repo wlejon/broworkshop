@@ -1,6 +1,7 @@
 // rooms.js — the two places a page has: the valley, and the chamber beside it
 // where things are made. One is in one of them at a time; the other is parked,
 // its scene off its canvas, and costs nothing. B goes from one to the other.
+import { asButton } from "/lib/kit/dom.js";
 import { darkAt } from "/app/world/hours.js";
 
 const $ = (id) => document.getElementById(id);
@@ -65,6 +66,7 @@ export function createRooms(valley, host) {
     };
     valley.rooms = rooms;
     button.onclick = () => rooms.go();
+    asButton(button);
     leads(valley);
     button.classList.add('shown');
     addEventListener('keydown', (e) => {

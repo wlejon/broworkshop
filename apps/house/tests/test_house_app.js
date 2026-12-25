@@ -55,6 +55,7 @@ await test('a wall is dragged, its rooms follow, and it stops at a rule', () => 
 await test('a door goes along its wall', () => {
     // Far enough to be a drag on a small plan as well, where a pixel is several centimetres.
     const before = desk.building, ways = [0.6, -0.6, 0.45, -0.45, 0.3, -0.3], doors = before.plan(0).openings.filter((k) => k.kind === 'door'), by = ways.find((v) => doors.some((k) => pullable(before, k, v))), o = doors.find((k) => pullable(before, k, by));
+    plan.picked = plan.open = null; plan.mark(); frames(1);   // the card of what was picked before lies over the plan
     drag(o.middle, o.middle.map((v, i) => v + o.edge.dir[i] * by));
     near(desk.building.need(o.id).item.at, o.data.at + by, 0.08, 'where it went'); clickOn('#undo');
 });

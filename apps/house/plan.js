@@ -250,7 +250,7 @@ export class PlanView {
         for (const f of this.faults) { const w = this.whereOf(f); if (!w.at || w.floor !== this.floor) continue; if (!places.has(f.id)) places.set(f.id, { at: w.at, list: [] }); places.get(f.id).list.push(f); }
         for (const { at, list } of places.values()) {
             const [x, y] = this.pixels(at), on = list.includes(this.open);
-            this.marks.append(h('button.mark', { class: on ? 'on' : '', type: 'button', style: { left: `${x - 10}px`, top: `${y - 10}px` }, 'aria-label': list.map((f) => f.says).join(' '), title: list[0].says, onclick: () => this.tellFault(on ? null : list[0]) }, list.length > 1 ? String(list.length) : '!'));
+            this.marks.append(h('button.mark', { class: on ? 'on' : '', type: 'button', style: { left: `${x - 12}px`, top: `${y - 12}px` }, 'aria-label': list.map((f) => f.says).join(' '), title: list[0].says, onclick: () => this.tellFault(on ? null : list[0]) }, list.length > 1 ? String(list.length) : '!'));
             if (on) this.place(at, list.map((f) => this.faultCard(f)));
         }
         if (!this.open && this.picked) this.pickedCard();

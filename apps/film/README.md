@@ -79,5 +79,13 @@ their folders. `examples/explaining.js` gives them voice, music and the sound of
 | `examples/sky.js` | "Why the sky is blue", on paper: the sun's light in the air, and two waves among molecules |
 | `examples/gps.js` | "How GPS knows where you are", three minutes in the colours of a sea chart: circles to scale, a clock that is wrong, and what relativity does to those in orbit; `gps/sums.js` works out every number |
 
+Two are tours of other apps, made by `lib/film/tour`: the app in use, with a drawn pointer, a voice and captions. They run as
+the script of the app they show; the line is at the top of each. What they make goes to `tests/out/tour-house` and `tests/out/tour-robot`.
+
+| File | Film |
+|------|------|
+| `examples/tour_house.js` | "House": plans from a sentence, a wall pulled, a room stood in, a walk, a question |
+| `examples/tour_robot.js` | "Robot": boxes stacked by a sentence, the strips under the motion, the hand dragged, a no and its reason |
+
 Tests: `tests/test_film_app.js` and `tests/test_film_examples.js`, run by `bash scripts/validate.sh --tests apps/film`. They write
 to a temporary folder and play nothing.

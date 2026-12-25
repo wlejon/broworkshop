@@ -97,6 +97,7 @@ export function processTable(list, opts) {
         const now = Date.now();
         for (const [pid, t] of armed) if (now - t > ARM_MS) armed.delete(pid);
         const present = new Set();
+        const focused = document.activeElement;           // a row that is moved loses the focus
         for (const p of procs) {
             present.add(p.pid);
             let r = rows.get(p.pid);
@@ -118,6 +119,7 @@ export function processTable(list, opts) {
             if (r.detail) r.detail.el.remove();
             rows.delete(pid);
         }
+        if (focused && focused !== document.activeElement && list.contains(focused)) focused.focus({ preventScroll: true });
     }
 
     list.addEventListener('click', (e) => {

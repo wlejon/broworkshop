@@ -32,7 +32,7 @@ section { padding: 9px 16px; border-bottom: 1px solid #161c26; }
 #design-side .vlabel { margin-bottom: 2px; }
 .cfg { display: inline-flex; align-items: center; gap: 6px; color: #8b94a3; }
 .cfg input[type=text], #text {
-  background: #0e131b; border: 1px solid #232c3a; color: #d7dde6;
+  background: #0e131b; border: 1px solid #5d6b84; color: #d7dde6;
   border-radius: 6px; padding: 6px 9px; font: inherit;
 }
 #model-dir { width: 460px; }
@@ -52,7 +52,7 @@ button:disabled { opacity: .4; cursor: default; }
 .iconbtn { padding: 6px 8px; }
 
 select {
-  background: #0e131b; border: 1px solid #232c3a; color: #d7dde6;
+  background: #0e131b; border: 1px solid #5d6b84; color: #d7dde6;
   border-radius: 6px; padding: 6px 8px; font: inherit;
 }
 .lang select { padding: 4px 6px; }

@@ -10,7 +10,7 @@ h1 { font-size: 15px; font-weight: 600; margin: 0 2px 12px; }
 #media { flex: 1; overflow-y: auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; scrollbar-width: none; }
 .item { cursor: grab; font-size: 11px; color: var(--dim); } .item canvas { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; background: var(--deep); margin-bottom: 3px; }
 .item span { display: flex; justify-content: space-between; } .item b { font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#add { margin-top: 10px; padding: 6px; text-align: center; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); cursor: pointer; } #add:hover { color: var(--ink); } #add input { display: none; }
+#add { margin-top: 10px; padding: 6px; text-align: center; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); cursor: pointer; } #add:hover { color: var(--ink); } #add input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; } #add:has(input:focus-visible) { outline: 2px solid #fff; color: var(--ink); }
 
 #view { position: relative; background: #111213; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; min-width: 0; padding: 14px; overflow: hidden; }
 #screen { display: block; background: #000; }
@@ -26,9 +26,9 @@ h1 { font-size: 15px; font-weight: 600; margin: 0 2px 12px; }
 
 #cut { grid-column: 1 / -1; display: grid; grid-template-columns: 196px minmax(0, 1fr); background: var(--deep); min-height: 0; }
 #heads { position: relative; background: var(--bg); border-right: 1px solid var(--line); }
-.head { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 3px minmax(0, 1fr) 20px 20px; gap: 4px; align-items: center; padding-right: 6px; font-size: 11.5px; border-bottom: 1px solid var(--deep); }
+.head { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 3px minmax(0, 1fr) 24px 24px; gap: 4px; align-items: center; padding-right: 6px; font-size: 11.5px; border-bottom: 1px solid var(--deep); }
 .head > i { align-self: stretch; } .head span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 7px; }
-.head button { padding: 0; height: 16px; border-radius: 3px; font-size: 10px; font-weight: 600; color: var(--dim); } .head button[aria-pressed="true"] { background: #c9cccb; color: #1b1c1d; } .head.off span { color: #6b6f71; }
-.head u { position: absolute; left: 10px; right: 54px; bottom: 1px; height: 2px; transform-origin: 0 50%; transform: scaleX(0); }
-#lanes { position: relative; overflow: hidden; } #line { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
+.head button { padding: 0; height: 100%; max-height: 24px; border-radius: 3px; font-size: 11px; font-weight: 600; color: var(--dim); } .head button[aria-pressed="true"] { background: #c9cccb; color: #1b1c1d; } .head.off span { color: #8b8f91; }
+.head u { position: absolute; left: 10px; right: 62px; bottom: 1px; height: 2px; transform-origin: 0 50%; transform: scaleX(0); }
+#lanes { position: relative; overflow: hidden; } #line { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; } #lanes:has(#line:focus-visible)::after { content: ""; position: absolute; inset: 0; border: 1.5px solid #fff8; pointer-events: none; }
 #head { position: absolute; top: 0; bottom: 0; left: 0; width: 1.5px; background: var(--play); pointer-events: none; } #head::before { content: ""; position: absolute; top: 14px; left: -5px; border: 5.75px solid transparent; border-top: 8px solid var(--play); border-bottom: 0; }

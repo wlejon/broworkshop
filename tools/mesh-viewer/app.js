@@ -11,7 +11,7 @@
 // main.js imports this module; tests import it and drive `viewer`.
 
 import { boot } from "/lib/kit/app.js";
-import { $, $$, h } from "/lib/kit/dom.js";
+import { $, $$, h, rowKeys } from "/lib/kit/dom.js";
 import { readout, toggleButton } from "/lib/kit/ui.js";
 import { bindControl } from "/lib/kit/params.js";
 import { pickFolder, pickFile, pickSaveFile } from "/lib/kit/ml.js";
@@ -60,6 +60,8 @@ const wb = createWorkbench(scene, {
     onChange: () => { renderStats(false); syncControls(); if (view.uv) drawUVs($('#uv-canvas'), doc && doc.items); },
 });
 const rig = createRig(scene);
+rowKeys('#file-list', '.file-item');
+rowKeys('#anim-list', '.anim-item');
 const files = createFileBrowser({
     list: $('#file-list'), status: $('#dir-status'),
     canPick: () => { if (wb.busy) app.status.warn('busy: wait for the current op'); return !wb.busy; },

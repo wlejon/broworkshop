@@ -99,7 +99,7 @@ try {
         app.setTool('rectangle');
         drag(1, [100, 200], [200, 240]);
         app.setTool('ink');
-        drag(1, [100, 300], [200, 320]);
+        drag(1, [250, 120], [330, 140]);
         app.setTool('');
         const all = () => app.doc.page(1).annotations().filter((a) => ['note', 'rectangle', 'ink'].includes(a.type));
         eq(all().map((a) => a.type), ['note', 'rectangle', 'ink']);

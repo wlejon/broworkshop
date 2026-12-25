@@ -15,6 +15,7 @@
 //   hooks.js     window.__tumble for headless tests
 
 import { createStage } from "/lib/arcade/scene3d.js";
+import { rowKeys } from "/lib/kit/dom.js";
 import { LEVELS, fmt } from "/app/levels.js";
 import { PIECES } from "/app/pieces.js";
 import { SOLUTIONS } from "/app/solutions.js";
@@ -305,6 +306,7 @@ function ensureStage() {
         while (el && el !== palette && !el.getAttribute("data-piece")) el = el.parentNode;
         if (el && el !== palette && current) select(current, el.getAttribute("data-piece"));
     });
+    rowKeys(palette, ".palette-item");
 }
 
 function building() {

@@ -19,7 +19,7 @@
 
 .charts { position: absolute; overflow: hidden; pointer-events: none; }
 .chart { position: absolute; left: 0; top: 0; pointer-events: auto; background: #ffffff; border: 1px solid #cfd4dc; color: #69707d; font: 12px var(--k-font-ui); overflow: hidden; cursor: move; outline: none; }
-.chart:focus { border-color: #1a6ee6; }
+.chart:focus { border: 2px solid #1a6ee6; }
 .chart .corner { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; }
 .chart:hover .corner, .chart:focus .corner { background: #1a6ee6; }
 

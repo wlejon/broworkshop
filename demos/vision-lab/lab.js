@@ -11,7 +11,7 @@
 // prompt state. This file is the wiring.
 
 import { boot } from "/lib/kit/app.js";
-import { h, ids, clear } from "/lib/kit/dom.js";
+import { h, ids, clear, rowKeys } from "/lib/kit/dom.js";
 import { deviceBadge, pickFile, pickFolder, imageDataFromFile, baseName } from "/lib/kit/ml.js";
 import { findWeights, weightPath, missingWeights } from "/lib/kit/weights.js";
 import { params as paramPanel } from "/lib/kit/params.js";
@@ -387,6 +387,9 @@ export function start() {
     });
 
     // ── wiring ───────────────────────────────────────────────────────────
+    rowKeys(el.modelList, '.model-item');
+    rowKeys(el.contactGrid, '.contact-cell', { across: true });
+    rowKeys(el.maskList, '.mask-row');
     el.btnLoad.onclick = load;
     el.btnRun.onclick = run;
     el.btnRunall.onclick = runAll;

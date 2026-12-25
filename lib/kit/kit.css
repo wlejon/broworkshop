@@ -17,11 +17,12 @@
     --k-input:       #131720;   /* fields, tracks */
     --k-border:      #1d2330;   /* dividers */
     --k-border-hi:   #2c3c57;   /* control outlines */
+    --k-edge:        #5d6b84;   /* edges of fields: 3 to 1 against every surface */
 
     /* text */
     --k-text:        #d7dde6;
     --k-muted:       #97a1b2;   /* labels */
-    --k-dim:         #6b7686;   /* captions, hints */
+    --k-dim:         #818d9e;   /* captions, hints: 4.5 to 1 against every surface and button */
     --k-value:       #cfe0ff;   /* live readouts, button text */
 
     /* controls */
@@ -165,17 +166,20 @@ button {
 button:hover { background: var(--k-btn-hover); }
 button.active, button.primary { background: var(--k-on); border-color: var(--k-on-border); color: var(--k-on-text); }
 button.danger { border-color: #7a3440; color: #ffb3b3; }
-button.small { padding: 2px 8px; font-size: 11px; }
+button.small { padding: 2px 8px; min-height: 24px; font-size: 11px; }
 button:disabled { opacity: .45; cursor: default; }
 
 input[type=text], input[type=number], input[type=search], input:not([type]), select, textarea {
     background: var(--k-input); color: var(--k-text);
-    border: 1px solid var(--k-border-hi); border-radius: var(--k-radius);
+    border: 1px solid var(--k-edge); border-radius: var(--k-radius);
     padding: 6px 9px; font-family: inherit; font-size: var(--k-size);
 }
 input[type=number] { width: 80px; }
 input[type=range] { width: 120px; }
-input:focus, select:focus, textarea:focus { border-color: var(--k-accent); outline: none; }
+/* The keyboard's place. A field that is written in shows it by its edge. */
+:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 1px; }
+input:focus, select:focus, textarea:focus { border-color: var(--k-accent); }
+input[type=text]:focus, input[type=number]:focus, input[type=search]:focus, input:not([type]):focus, textarea:focus { outline: none; }
 textarea { resize: vertical; }
 .k-grow { flex: 1; min-width: 0; }
 button.k-link {                  /* a text-only action, pushed right in a caption */
@@ -322,13 +326,13 @@ button.k-link:hover { background: none; color: var(--k-value); }
     padding: 3px; border: 1px solid var(--k-border); border-radius: 4px; background: var(--k-surface);
 }
 .k-thumb > canvas { display: block; }
-.k-thumb > span { font-size: 10px; color: var(--k-dim); }
+.k-thumb > span { font-size: 11px; color: var(--k-dim); }
 .k-thumb:hover { border-color: var(--k-border-hi); }
 .k-thumb.active { border-color: var(--k-accent); }
 
 /* ---- image generation panels (imagegen.js) ----------------------------------- */
 .k-gen { gap: 8px; }
-.k-counter { margin-left: auto; font-size: 10px; letter-spacing: 0; color: var(--k-dim); }
+.k-counter { margin-left: auto; font-size: 11px; letter-spacing: 0; color: var(--k-dim); }
 .k-counter.warn { color: var(--k-warn); }
 .k-lock { margin-left: auto; text-transform: none; letter-spacing: 0; color: var(--k-accent); }
 .k-run { gap: 10px; flex: 1; min-width: 0; }

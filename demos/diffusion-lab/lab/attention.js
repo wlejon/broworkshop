@@ -167,6 +167,13 @@
         setActive(contextIndex);
         if (hooks.onSelect) hooks.onSelect(contextIndex, label);
       });
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        el.click();
+      });
       tokensEl.appendChild(el);
       chips.push({ el: el, contextIndex: contextIndex, badge: null });
     }

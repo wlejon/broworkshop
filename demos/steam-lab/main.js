@@ -18,7 +18,7 @@
 // capture + decode loopback. Needs a second client: invite *delivery*
 // (onlobbyjoinrequest on the invitee) and positioned voice. See README.md.
 import { boot } from "/lib/kit/app.js";
-import { h, clear, ids } from "/lib/kit/dom.js";
+import { h, clear, ids, rowKeys } from "/lib/kit/dom.js";
 import { logView, toggleButton, progressBar } from "/lib/kit/ui.js";
 
 const steam = bro.steam;
@@ -123,6 +123,7 @@ function renderFriends() {
     }
 }
 el.friendsRefresh.addEventListener('click', renderFriends);
+rowKeys(el.friends, '.friend');
 // Steam pushes a fresh snapshot whenever a friend's state changes.
 steam.onfriends = () => { renderFriends(); log('friends', steam.getFriends().length + ' updated'); };
 

@@ -1,7 +1,7 @@
 // A conversation. Mail is shown as text: nothing in it runs, and nothing is
 // fetched for it, so no sender learns that it was read.
 
-import { h, clear, fmtBytes } from '/lib/kit/dom.js';
+import { h, asButton, clear, fmtBytes } from '/lib/kit/dom.js';
 import { isSeen, isFlagged } from '../account.js';
 import { nameOf, addressLine, whenFully, when, clockOf, reason } from '../format.js';
 import { kindOf } from '../words.js';
@@ -70,8 +70,8 @@ export class ThreadView {
     letter(shown, item, open) {
         const body = h('div.inside');
         const box = h('article.letter', { dataset: { key: item.key } },
-            h('header', { onclick: () => { if (body.firstChild) clear(body); else this.fill(shown, item, body); } },
-                h('b.grow', null, nameOf(item.from)), h('time', { title: whenFully(item.date) }, when(item.date))), body);
+            asButton(h('header', { onclick: () => { if (body.firstChild) clear(body); else this.fill(shown, item, body); } },
+                h('b.grow', null, nameOf(item.from)), h('time', { title: whenFully(item.date) }, when(item.date)))), body);
         if (open) this.fill(shown, item, body);
         return box;
     }

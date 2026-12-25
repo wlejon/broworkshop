@@ -59,7 +59,7 @@ canvas.ed-wave { width: 100%; height: 190px; display: block; cursor: text; borde
 .ed-label { color: var(--k-dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
 .ed-versions { display: flex; flex-wrap: wrap; gap: 4px; }
 .ed-keys { margin-top: 10px; color: var(--k-muted); font-size: 11px; }
-.take { cursor: pointer; }
+#edit-takes .take { cursor: pointer; }
 .take:hover { border-color: var(--k-border-hi); }
 /* Radio */
 #radio-plan { font-size: 12px; line-height: 1.35; }

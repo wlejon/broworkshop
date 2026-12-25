@@ -59,6 +59,7 @@ async function bring(m) {
     const el = document.createElement('div'); el.className = 'item'; el.draggable = true; el.dataset.media = m.id; el.innerHTML = '<canvas width="208" height="117"></canvas><span><b></b><time></time></span>';
     el.querySelector('b').textContent = m.name; el.querySelector('time').textContent = timecode(m.length, FPS).slice(0, 5); $('#media').append(el); const canvas = el.querySelector('canvas');
     el.ondragstart = (e) => { e.dataTransfer.setData('text/x-media', m.id); e.dataTransfer.effectAllowed = 'copy'; }; el.ondblclick = () => put(m, null, Math.round(player.now()));
+    el.tabIndex = 0; el.setAttribute('role', 'button'); el.title = 'Drag it to a track; a double click, or Enter, lays it at the playhead'; el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); el.ondblclick(); } };
     if (m.kind === 'v') { const id = ++asked; waiting.set(id, { m, el: canvas }); worker.postMessage({ id, path: m.path, seconds: m.length / FPS, height: 46 }); return; }
     const bytes = await (await fetch(m.url)).arrayBuffer(), buffer = await player.ac.decodeAudioData(bytes); sounds.set(m.id, buffer);
     const w = peaks(buffer); waves.set(m.id, w); line.dirty = true; const g = canvas.getContext('2d'); g.fillStyle = '#9fb0b5';

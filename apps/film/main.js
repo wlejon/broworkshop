@@ -3,7 +3,7 @@
 // Everything that changes the film goes through edit(), which keeps the one before, or,
 // while something is being dragged, through preview() until it is let go.
 
-import { h, ids, trackDrag } from '/lib/kit/dom.js';
+import { asButton, h, ids, trackDrag } from '/lib/kit/dom.js';
 import { prefStore } from '/lib/kit/prefs.js';
 import {
     Mixer, Player, Pool, Stage, addCaptions, addMedia, addTrack, endOf, filmLength, findClip, fromText, mapPaths, newFilm, parseCaptions, place, probeMedia, rateOf, renderFilm, soundKey, timecode, toFrames, toText,
@@ -84,6 +84,8 @@ class App {
         window.addEventListener('keydown', (e) => {
             const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target && e.target.tagName);
             if (typing && !(e.ctrlKey && /^[se]$/i.test(e.key))) { if (e.key === 'Escape') e.target.blur(); return; }
+            // Space and Enter press the button that Tab came to.
+            if (/^[ ]$|^Enter$/.test(e.key) && !e.ctrlKey && e.target && e.target.localName === 'button' && e.target.matches(':focus-visible')) return;
             const key = keyOf(e), a = actions.find((x) => x.key === key) || actions.find((x) => x.key && 'shift+' + x.key === key && /^[^a-z]$/.test(x.key));
             if (!a) return;
             e.preventDefault();
@@ -369,7 +371,7 @@ class App {
         const old = document.getElementById('findings');
         if (old) old.remove();
         if (!findings.length) { this.note('Nothing is wrong'); return; }
-        const box = h('div#findings.popup', null, findings.map((f) => h('div.row', { onclick: () => { this.select(f.clip ? [f.clip] : []); this.seek(f.at); } }, h('span.more', null, timecode(this.film, f.at)), h('span.name.' + f.severity, null, f.message))));
+        const box = h('div#findings.popup', null, findings.map((f) => asButton(h('div.row', { onclick: () => { this.select(f.clip ? [f.clip] : []); this.seek(f.at); } }, h('span.more', null, timecode(this.film, f.at)), h('span.name.' + f.severity, null, f.message)))));
         const away = (e) => { if (box.contains(e.target)) return; box.remove(); document.removeEventListener('mousedown', away, true); };
         el.viewer.append(box);
         document.addEventListener('mousedown', away, true);

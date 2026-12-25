@@ -99,7 +99,7 @@
     border: 1px solid #2a3a26;
     border-radius: 4px;
 }
-.res-k { font-size: 10px; color: #7fa377; }
+.res-k { font-size: 11px; color: #7fa377; }
 .res-v { font-size: 18px; font-weight: bold; color: #e8f4df; }
 .res-chip.gold .res-v { color: #f6d24a; }
 .res-chip.low { border-color: #d6453a; }
@@ -120,7 +120,7 @@
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid #2a3a26;
 }
-.price-k { font-size: 9px; color: #7fa377; letter-spacing: 1px; }
+.price-k { font-size: 11px; color: #7fa377; }
 .price-v { font-size: 13px; font-weight: bold; color: #e8f4df; }
 .price-chip.high { border-color: #4a9a4a; background: rgba(90,200,90,0.10); }
 .price-chip.high .price-v { color: #8fe08f; }
@@ -142,7 +142,7 @@
 .wk-name.role-gardener { color: #6fc24a; }
 .wk-name.role-farmhand { color: #5aa6e0; }
 .wk-state { width: 50px; color: #9bb592; }
-.wk-station { width: 38px; color: #7fb0c0; font-size: 9px; text-align: right; white-space: nowrap; }
+.wk-station { width: 46px; color: #7fb0c0; font-size: 11px; text-align: right; white-space: nowrap; }
 .wk-bars { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .wk-bar { height: 4px; background: rgba(0,0,0,0.45); border-radius: 2px; overflow: hidden; }
 .wk-fill { display: block; height: 100%; background: #6fc24a; }
@@ -193,7 +193,7 @@
     background: rgba(255, 255, 255, 0.03);
 }
 .hud-dialog .line .who { color: #f6d24a; font-weight: bold; }
-.hud-dialog .line.muted { color: #5a6a52; background: none; }
+.hud-dialog .line.muted { color: #81957a; background: none; }
 .hud-dialog .line.foreman { background: rgba(246,210,74,0.08); border-left: 2px solid #e0b94a; }
 .hud-dialog .line.foreman .who { color: #f6d24a; }
 .hud-dialog .line.you { background: rgba(63,169,232,0.10); border-left: 2px solid #3fa9e8; }
@@ -214,9 +214,9 @@
 }
 .hud-keys-debug {
     margin-top: 6px;
-    font-size: 10px;
+    font-size: 11px;
     line-height: 1.6;
-    color: #6f8a68;
+    color: #7f9a78;
 }
 .hud-keys-debug b { min-width: 10px; color: #b59a4a; }
 
@@ -250,13 +250,13 @@
 .ss-close {
     margin-left: auto;
     font-size: 20px; line-height: 1; color: #7fa377;
-    cursor: pointer; padding: 0 4px;
+    cursor: pointer; min-width: 24px; height: 24px; box-sizing: border-box; text-align: center; padding: 2px 4px;
 }
 .ss-close:hover { color: #f08a80; }
 .ss-state { font-size: 11px; color: #9bb592; margin: 6px 0 2px; min-height: 14px; }
 .ss-state .carry { color: #e8c662; }
 .ss-station { font-size: 11px; color: #7fb0c0; margin: 0 0 4px; min-height: 13px; }
-.ss-station .st-k { color: #6a8a96; }
+.ss-station .st-k { color: #7d9daa; }
 
 .ss-needs { display: flex; flex-direction: column; gap: 6px; }
 .ss-need-row { display: flex; align-items: center; gap: 8px; font-size: 11px; }

@@ -4,10 +4,10 @@
     --arcade-bg: #faf8ef;
     --arcade-accent: #f65e3b;
     --arcade-text: #776e65;
-    --arcade-muted: #8f7a66;
+    --arcade-muted: #776a5c;
     --arcade-faint: #bbada0;
     --arcade-overlay: rgba(250, 248, 239, 0.94);
-    --arcade-hud-bg: rgba(187, 173, 160, 0.95);
+    --arcade-hud-bg: #776a5c;
     --arcade-hud-border: #bbada0;
     --arcade-menu-hover: rgba(187, 173, 160, 0.15);
     --arcade-menu-selected: rgba(143, 122, 102, 0.35);
@@ -20,17 +20,17 @@
 }
 
 .win-title {
-    color: #edc22e !important;
+    color: #a87900 !important;
 }
 
 .overlay-sub strong {
-    color: #f65e3b;
+    color: #c23b1c;
 }
 
 .overlay-hint.credits {
     margin-top: 28px;
     font-size: 11px;
-    color: #bbada0;
+    color: var(--arcade-muted);
 }
 
 /* Top right, clear of the "2048" wordmark drawn over the board's left edge. */
@@ -47,7 +47,7 @@
 }
 
 #hud .hud-label {
-    color: #eee4da;
+    color: #f9f6f2;
 }
 
 #hud .hud-value {
@@ -56,6 +56,6 @@
 
 .menu-item.selected {
     color: #f9f6f2;
-    background: #8f7a66;
+    background: #776a5c;
     box-shadow: inset 3px 0 0 #f65e3b;
 }

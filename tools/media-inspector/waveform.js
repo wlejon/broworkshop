@@ -62,7 +62,7 @@ export function createWaveform(canvas, opts) {
 
         if (s.peaks && s.peaks.buckets > 0) drawPeaks(ctx, waveH, mid);
         else {
-            ctx.fillStyle = '#4a5568'; ctx.font = '12px sans-serif';
+            ctx.fillStyle = '#818d9e'; ctx.font = '12px sans-serif';
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.fillText(s.duration ? 'No audio track in this file' : 'Load a media file to see its waveform', w / 2, mid);
         }

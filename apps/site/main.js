@@ -185,9 +185,9 @@ function pins() {
         desk.report.faults.forEach((f, i) => {
             const spot = s.spots.get(f);
             if (!spot?.here) return;
-            const wide = s.width * s.scale, x = Math.max(0, Math.min(wide - 22, spot.x * s.scale - 11));
-            let y = Math.max(0, spot.y * s.scale - 11);
-            while (taken.some((t) => Math.abs(t.x - x) < 20 && Math.abs(t.y - y) < 20)) y += 21;
+            const wide = s.width * s.scale, x = Math.max(0, Math.min(wide - 24, spot.x * s.scale - 12));
+            let y = Math.max(0, spot.y * s.scale - 12);
+            while (taken.some((t) => Math.abs(t.x - x) < 24 && Math.abs(t.y - y) < 24)) y += 25;
             taken.push({ x, y });
             const pin = el('button', `pin ${f.severity}`, i + 1);
             pin.type = 'button'; pin.dataset.n = i; pin.setAttribute('aria-label', `${f.severity}: ${f.what}`);

@@ -103,7 +103,7 @@
 .f-title .f-editable { pointer-events: auto; cursor: text; border-radius: 4px; }
 .f-title .f-editable:hover { background: #ffffff10; }
 .f-title .f-editable.empty { color: var(--f-faint); font-style: italic; }
-.f-title input.f-edit { pointer-events: auto; display: block; width: 100%; background: #0d1014e6; color: var(--f-text, #e8edf2); border: 1px solid var(--f-line2); border-radius: 4px; padding: 1px 4px; }
+.f-title input.f-edit { pointer-events: auto; display: block; width: 100%; background: #0d1014e6; color: var(--f-text, #e8edf2); border: 1px solid var(--k-edge); border-radius: 4px; padding: 1px 4px; }
 .f-title input.nm { font-size: 22px; font-weight: 700; margin: 2px 0 4px; }
 .f-title input.note { font-size: 12.5px; }
 

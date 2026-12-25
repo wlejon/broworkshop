@@ -1,6 +1,6 @@
 /* style.css: the program around the page. What a notebook holds is styled in look.js. */
 :root {
-    --bar: #f7f7f8; --ink: #1d1d1f; --dim: #6e6e73; --line: #d5d5da; --hover: #e6e6ea; --on: #d6e4f4; --accent: #0a66c2;
+    --bar: #f7f7f8; --ink: #1d1d1f; --dim: #6e6e73; --line: #d5d5da; --edge: #8a8a90; --hover: #e6e6ea; --on: #d6e4f4; --accent: #0a66c2;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.08);
 }
 * { box-sizing: border-box; }
@@ -11,7 +11,7 @@ button, input, select { font: inherit; color: inherit; }
 button { border: none; background: none; border-radius: 5px; padding: 4px 9px; cursor: pointer; white-space: nowrap; }
 button:hover { background: var(--hover); }
 button.main:hover { background: #0b58a6; }
-input[type="text"], select { border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; background: #fff; outline: none; }
+input[type="text"], select { border: 1px solid var(--edge); border-radius: 5px; padding: 3px 6px; background: #fff; outline: none; }
 input[type="text"]:focus, select:focus { border-color: var(--accent); }
 
 #bar { display: flex; align-items: center; gap: 2px; height: 40px; flex: none; padding: 0 10px; background: var(--bar); border-bottom: 1px solid var(--line); }
@@ -32,10 +32,12 @@ input[type="text"]:focus, select:focus { border-color: var(--accent); }
 .cell > .handle { position: absolute; left: -30px; top: 1px; width: 22px; padding: 2px 0; text-align: center; color: var(--dim); opacity: 0; }
 .cell:hover > .handle, .cell.on > .handle { opacity: 1; }
 .cell.on::before { content: ''; position: absolute; left: -7px; top: 0; bottom: 18px; width: 2px; border-radius: 1px; background: var(--accent); opacity: 0.55; }
+.cell > .handle:focus-visible { opacity: 1; }
 .cell > .body > .code:not([hidden]) + .result:not(:empty) { margin-top: 9px; }
 .cell .code { position: relative; }
 .cell .code > .source { cursor: text; }
-.cell .code > .hint { color: #a0a4ab; }
+.cell:focus-visible::before { opacity: 1; }
+.cell .code > .hint { color: #6a6e75; }
 .cell .code > span.name { position: absolute; right: 8px; top: 7px; padding-left: 8px; background: #f7f7f8; color: var(--dim); font-size: 12px; }
 .cell .code > input.name { display: block; width: 180px; margin-bottom: 5px; }
 .cell .editor { border-radius: 5px; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }

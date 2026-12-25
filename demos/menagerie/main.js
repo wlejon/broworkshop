@@ -3,6 +3,7 @@
 // chip (or its label) takes the eye to it, where it can be asked to walk,
 // trot, gallop, graze or call. globalThis.herd also makes a crowd of cows, for
 // what a crowd of the engine's creatures costs.
+import { asButton } from "/lib/kit/dom.js";
 import { sceneViewport, orbitRotation } from "/lib/kit/viewport3d.js";
 import { Beast, bodyOf, skinned } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
@@ -71,6 +72,7 @@ async function gallery() {
         label.className = 'label';
         label.textContent = kind.name;
         label.onclick = () => focus(each.indexOf(b));
+        asButton(label);
         labels.append(label);
         Object.assign(b, { kind, home, label, left: 1 + 3 * Math.random(), act: null, down: kind.lies ? 0 : 1 });
         b.step(1e-3);

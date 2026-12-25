@@ -463,7 +463,7 @@ export function createAtlasMap(canvas, opts) {
                 g.arc(ax, ay, ds + 6 * dpr, 0, Math.PI * 2);
                 g.fill();
             }
-            g.fillStyle = active ? '#4fd1a5' : '#58627a';
+            g.fillStyle = active ? '#4fd1a5' : '#8791a8';
             g.strokeStyle = '#090b10';
             g.lineWidth = 2 * dpr;
             g.beginPath();

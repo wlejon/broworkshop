@@ -3,6 +3,7 @@
 // paste, x to stop) and the paste handler itself.
 
 import { boot, $, h, clear, segmented } from "/lib/kit/index.js";
+import { rowKeys } from "/lib/kit/dom.js";
 import { CATEGORIES, APPS_ROOT, loadApps, matches } from "./catalog.js";
 import { runner, EXE_DIR } from "./runner.js";
 
@@ -23,6 +24,8 @@ export function start() {
     });
 
     buildGrid(run);
+    rowKeys('#grid', '.tile', { across: true });
+    rowKeys('#running', '.pill', { across: true });
     const counts = { all: state.apps.length };
     for (const a of state.apps) counts[a.category] = (counts[a.category] || 0) + 1;
     const cats = [['all', 'All']].concat(CATEGORIES.filter(([k]) => counts[k]));

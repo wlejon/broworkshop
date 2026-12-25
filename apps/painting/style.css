@@ -5,12 +5,13 @@
     --k-input: #272727;
     --k-border: #3f3f3f;
     --k-border-hi: #5a5a5a;
+    --k-edge: #828282;
     --k-btn: #3c3c3c;
     --k-btn-hover: #4a4a4a;
     --k-value: #e6e2da;
     --k-text: #e6e2da;
     --k-muted: #b5b0a6;
-    --k-dim: #928d84;
+    --k-dim: #a39e94;
     --k-font: var(--k-font-ui);
     --k-side-w: 250px;
 }
@@ -43,5 +44,5 @@
 .item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item b { font-weight: normal; color: var(--k-dim); font-size: 11px; }
 .item:hover, .item.on { background: var(--k-btn); }
-.item button { padding: 1px 6px; font-size: 10px; }
+.item button { padding: 1px 6px; min-width: 24px; min-height: 24px; font-size: 11px; }
 #passages { max-height: 420px; overflow-y: auto; }

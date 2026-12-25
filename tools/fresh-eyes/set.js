@@ -3,7 +3,7 @@
 // others line up beside it in one strip, in their order, without their stars. From
 // there on the wheel goes to the thing itself, which zooms. The other way round it
 // all comes back.
-import { h } from "/lib/kit/dom.js";
+import { h, asButton } from "/lib/kit/dom.js";
 
 const GAP = 14;
 // The strip: the most of the page's width (or height, under it) it has.
@@ -26,7 +26,7 @@ const PAUSE = 300;
 export function setOf(tiles, onChange) {
     const el = h('div.tiles'), n = tiles.length, now = [];
     let at = -1, frame = 0, last = 0, wheeled = -PAUSE;
-    const boxes = tiles.map((t) => h('div.tile', null, t.view.el, h('div.under', null, t.stars), h('div.badge', null, '\u2605')));
+    const boxes = tiles.map((t, i) => h('div.tile', null, asButton(t.view.el, { name: `Make ${i + 1} of ${n} the large one` }), h('div.under', null, t.stars), h('div.badge', null, '\u2605')));
     el.append(...boxes);
 
     /** The largest a view gets in w by hgt. */

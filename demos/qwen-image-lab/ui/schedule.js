@@ -166,13 +166,13 @@ export function initSchedule(ctx) {
     if (!lanes.length) return;
 
     // step ruler
-    cctx.fillStyle = '#4d5562';
+    cctx.fillStyle = '#7f8997';
     cctx.font = '9px sans-serif';
     for (let i = 0; i < n; i++) {
       const x = LEFT + i * g.cw;
       cctx.fillStyle = (i % 2) ? '#0d1116' : '#10141b';
       cctx.fillRect(x, TOP, g.cw - 1, lanes.length * (LANE_H + LANE_GAP) - LANE_GAP);
-      cctx.fillStyle = '#4d5562';
+      cctx.fillStyle = '#7f8997';
       cctx.fillText(String(i), x + 2, TOP - 5);
     }
 
@@ -184,7 +184,7 @@ export function initSchedule(ctx) {
       cctx.fillStyle = l.key === selected ? '#f0a860' : '#9aa3b0';
       cctx.font = '11px sans-serif';
       cctx.fillText(l.label.slice(0, 20), 6, y + 15);
-      cctx.fillStyle = '#4d5562';
+      cctx.fillStyle = '#7f8997';
       cctx.font = '9px sans-serif';
       cctx.fillText(l.controls.map((c) => c.value().toFixed(2)).join(' '), 6, y + 28);
 

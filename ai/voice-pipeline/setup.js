@@ -7,7 +7,7 @@
 //   setup.show();
 //   cfg = { backend: 'text'|'kokoro'|'qwen'|'voicedesign', speaker, language, description, wake }
 
-import { h, clear, fmtBytes } from "/lib/kit/dom.js";
+import { h, clear, fmtBytes, rowKeys } from "/lib/kit/dom.js";
 import * as Models from "/app/models.js";
 
 // Qwen3-TTS CustomVoice speakers and languages: the ids from its config.json
@@ -54,6 +54,10 @@ export function setupScreen(host, { onStart, models }) {
     const M = models || Models;
     const sel = { backend: 'qwen', speaker: 'serena', language: 'english', description: QWEN_VD_EXAMPLES[0], wake: true };
     let opts, startBtn, prog, note, cards = [];
+
+    // Each list is one stop of Tab; the arrows go through it.
+    for (const s of ['.voice-card:not(.disabled)', '.ex']) rowKeys(root, s, { across: true });
+    for (const s of ['.spk', '.lang']) rowKeys(root, s, { role: 'option', across: true });
 
     const status = (key) => (key ? M.groupStatus(key) : null);
     const ready = (key) => { const s = status(key); return !!(s && s.present); };

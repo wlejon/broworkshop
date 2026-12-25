@@ -16,6 +16,7 @@
 // "restore default bindings" rebinds back explicitly.
 
 import { h, clear } from "/lib/kit/index.js";
+import { rowKeys } from "/lib/kit/dom.js";
 import { padState, BUTTON_NAMES, AXIS_NAMES } from "/app/gamepad.js";
 
 // Prefixed: .bro_settings.json is shared by every bro app, and an unprefixed
@@ -73,6 +74,7 @@ export function initActionPanel() {
     });
 
     document.getElementById('resetBinds').addEventListener('click', restoreDefaults);
+    rowKeys('#actionRows', '.bind', { across: true });
 
     // Installed once and gated on actionState.capturing: add/remove per
     // capture races with the very click that arms it.

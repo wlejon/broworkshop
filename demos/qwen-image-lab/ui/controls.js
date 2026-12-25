@@ -77,7 +77,7 @@ export function initControls(ctx) {
     head.className = 'ctl-head';
     const val = document.createElement('span');
     val.className = 'ctl-val';
-    val.title = 'double-click to reset to ' + neutral.toFixed(decimals);
+    val.title = 'double-click, or Delete on the slider, to reset to ' + neutral.toFixed(decimals);
     const poles = poleParts(cfg.label);
     if (poles && !cfg.nameClick) {
       const a = document.createElement('span');
@@ -121,6 +121,7 @@ export function initControls(ctx) {
     range.addEventListener('input', commit);
     range.addEventListener('change', settle);
     val.addEventListener('dblclick', () => setValue(neutral));
+    range.addEventListener('keydown', (e) => { if (e.key === 'Delete') { e.preventDefault(); setValue(neutral); } });
     const minus = makeStepper(range, -1, commit, settle);
     const plus = makeStepper(range, +1, commit, settle);
 

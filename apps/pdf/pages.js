@@ -2,7 +2,7 @@
 // taken out, added from another file, saved as one of their own; and the
 // document's contents.
 
-import { $, $$, clear, h, trackDrag } from '/lib/kit/dom.js';
+import { $, $$, clear, h, rowKeys, trackDrag } from '/lib/kit/dom.js';
 
 const WIDE = 112;
 
@@ -14,11 +14,17 @@ export class Side {
         this.items = [];
         this.list.addEventListener('scroll', () => this.draw());
         this.list.addEventListener('keydown', (e) => {
-            if (e.key === 'Delete' && this.chosen.size) this.remove([...this.chosen]);
+            const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+            if (by && this.items.length) {
+                const to = Math.max(1, Math.min(this.items.length, (this.chosen.size ? this.anchor || 1 : this.app.view.page) + by));
+                this.pick(to, { shiftKey: false });
+                this.items[to - 1].el.scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Delete' && this.chosen.size) this.remove([...this.chosen]);
             else if (e.key.toLowerCase() === 'a' && e.ctrlKey) this.choose(this.items.map((_, i) => i + 1));
             else return;
             e.preventDefault();
         });
+        rowKeys('#outline', '.row');
         for (const b of $$('#tabs button')) b.addEventListener('click', () => this.tab(b.dataset.side));
         $('#add').addEventListener('click', () => this.add());
         $('#extract').addEventListener('click', () => this.extract());

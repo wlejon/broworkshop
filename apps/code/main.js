@@ -1,7 +1,7 @@
 // main.js — the app: one editor, the files open in it as tabs, and what is around
 // it. What a key, the palette or a menu does is in actions.js.
 
-import { $, clear, h, trackDrag } from '/lib/kit/dom.js';
+import { $, clear, h, rowKeys, trackDrag } from '/lib/kit/dom.js';
 import { prefStore } from '/lib/kit/prefs.js';
 import { Doc, Emitter } from '/lib/code/document.js';
 import { codeEditor } from '/lib/code/editor.js';
@@ -104,6 +104,11 @@ class App extends Emitter {
 
     wire() {
         const { editor, buffers } = this;
+        // The tree has keys of its own.
+        for (const side of SIDES) if (side !== 'files') rowKeys(el[side], '.row, .value');
+        rowKeys(el.review, '.row, .risk, .fn > div:first-child');
+        rowKeys(el.recent, '#recent > div');
+        rowKeys(el.tabs, '.tab', { role: 'tab', across: true });
         for (const b of el.sides.children) b.addEventListener('click', () => this.showSide(b.dataset.side));
         el['side-grip'].addEventListener('mousedown', (e) => {
             e.preventDefault();

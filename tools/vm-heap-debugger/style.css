@@ -13,7 +13,7 @@
 .k-inline select {
   background: #101826;
   color: var(--k-text);
-  border: 1px solid var(--k-border);
+  border: 1px solid var(--k-edge);
   border-radius: 4px;
   padding: 3px 6px;
   font-size: 11.5px;
@@ -34,14 +34,14 @@
   width: 145px;
   background: #0d1522;
   color: var(--k-text);
-  border: 1px solid var(--k-border);
+  border: 1px solid var(--k-edge);
   border-radius: 4px;
   padding: 3px 7px;
   font-size: 11.5px;
 }
 
 .dbg-search::placeholder {
-  color: #6b7f9f;
+  color: #8093b3;
 }
 
 .dbg-verdict {
@@ -107,8 +107,8 @@
   color: #8fa6c8;
   border: 1px solid rgba(90, 130, 195, 0.22);
   border-radius: 4px;
-  padding: 3px 5px;
-  font-size: 10.5px;
+  padding: 5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -196,8 +196,8 @@
   color: #a8dcff;
   border: 1px solid rgba(52, 212, 255, 0.35);
   border-radius: 3px;
-  padding: 2px 5px;
-  font-size: 10px;
+  padding: 5px 6px;
+  font-size: 11px;
   font-family: monospace;
   cursor: pointer;
   max-width: 150px;
@@ -237,7 +237,7 @@
   color: #bcd6f6;
   border: 1px solid rgba(90, 140, 210, 0.32);
   border-radius: 4px;
-  padding: 2px 7px;
+  padding: 5px 7px;
   font-size: 11px;
   cursor: pointer;
 }

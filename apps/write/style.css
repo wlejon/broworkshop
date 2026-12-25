@@ -1,5 +1,5 @@
 :root {
-    --desk: #e9e9ec; --bar: #f7f7f8; --ink: #1d1d1f; --dim: #6e6e73; --line: #d5d5da; --hover: #e6e6ea; --on: #d6e4f4; --accent: #0a66c2;
+    --desk: #e9e9ec; --bar: #f7f7f8; --ink: #1d1d1f; --dim: #66666b; --line: #d5d5da; --edge: #8a8a90; --hover: #e6e6ea; --on: #d6e4f4; --accent: #0a66c2;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.08);
 }
 * { box-sizing: border-box; }
@@ -11,7 +11,8 @@ button { border: none; background: none; border-radius: 5px; padding: 4px 9px; c
 button:hover { background: var(--hover); }
 button.on { background: var(--on); }
 button:disabled { opacity: 0.4; cursor: default; }
-input, textarea { border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; background: #fff; outline: none; }
+[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+input, textarea { border: 1px solid var(--edge); border-radius: 5px; padding: 4px 7px; background: #fff; outline: none; }
 input:focus, textarea:focus { border-color: var(--accent); }
 
 #bar { display: flex; align-items: center; gap: 2px; height: 40px; flex: none; padding: 0 10px; background: var(--bar); border-bottom: 1px solid var(--line); }

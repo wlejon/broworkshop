@@ -6,7 +6,7 @@
 body.light {
   color-scheme: light;
   --k-bg: #f5f2ec; --k-surface: #fffdf8; --k-input: #fffdf8; --k-border: #ddd7cb; --k-border-hi: #cfc6b4;
-  --k-text: #2b2f36; --k-muted: #5e584d; --k-dim: #7d7466; --k-value: #274c7e;
+  --k-text: #2b2f36; --k-edge: #8a8272; --k-muted: #5e584d; --k-dim: #6f6759; --k-value: #274c7e;
   --k-btn: #f8f6f1; --k-btn-hover: #efece4; --k-on: #2c5290; --k-on-border: #24477a; --k-on-text: #f0f6ff;
   --k-accent: #2c5290; --k-ok: #2f7a4a; --k-warn: #8a6212; --k-err: #a33030;
   --rd-card: #fffdf8; --rd-hl: #e3ddca; --rd-hl-text: #1f2226; --rd-word: #2c5290; --rd-text: #33373e;

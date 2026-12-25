@@ -1,7 +1,7 @@
 // Heap Debugger: the live bronze heap, its growth between snapshots, and its
 // dominators and retainers in 3D.
 
-import { $ } from "/lib/kit/dom.js";
+import { $, rowKeys } from "/lib/kit/dom.js";
 import { sceneViewport, orbitRotation, Camera } from "/lib/kit/viewport3d.js";
 import { h } from "/lib/kit/index.js";
 import {
@@ -187,6 +187,7 @@ function syncDomList(container, items, makeFn, updateFn) {
 
 function wireDelegatedLists() {
   const listEl = $('#top-retainers');
+  rowKeys(listEl, '.dbg-ret-row');
   listEl.addEventListener('click', (e) => {
     const row = e.target.closest('.dbg-ret-row');
     if (!row || !row.dataset.nid) return;

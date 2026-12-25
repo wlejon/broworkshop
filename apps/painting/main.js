@@ -1,6 +1,6 @@
 // Painting: a page, brushes of hairs and eight pigments in the hand, and any painting watched
 // being made. lib/paint does the painting; this is the easel round it.
-import { $, h, clear } from '/lib/kit/dom.js';
+import { $, h, clear, rowKeys } from '/lib/kit/dom.js';
 import { statusLine, segmented } from '/lib/kit/ui.js';
 import { pickFile, pickSaveFileAsync, baseName } from '/lib/kit/ml.js';
 import { createPainting, openPainting } from '/lib/paint/painting.js';
@@ -176,7 +176,9 @@ for (const [name, { title }] of Object.entries(GALLERY)) $('#gallery').appendChi
 }
 const views = segmented('#views', { painting: 'Painting', values: 'Values', squint: 'Squint', flipped: 'Flipped' }, { value: 'painting', onChange: (v) => { state.view = v; seen.hidden = v === 'painting'; dirty = true; } });
 
-$('#brush').addEventListener('change', (e) => { state.brush = e.target.value; });
+rowKeys('#layers', '.item');
+rowKeys('#passages', '.item');
+$('#brush').addEventListener('change',(e) => { state.brush = e.target.value; });
 $('#size').addEventListener('input', (e) => { state.size = +e.target.value; $('#sizeVal').textContent = e.target.value; });
 $('#load').addEventListener('input', (e) => { state.load = +e.target.value; $('#loadVal').textContent = e.target.value; });
 $('#steady').addEventListener('input', (e) => { $('#steadyVal').textContent = e.target.value; });

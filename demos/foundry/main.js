@@ -6,7 +6,7 @@
 import { boot } from "/lib/kit/app.js";
 import { sceneViewport } from "/lib/kit/viewport3d.js";
 import { History } from "/lib/kit/history.js";
-import { h, clear } from "/lib/kit/dom.js";
+import { h, clear, rowKeys } from "/lib/kit/dom.js";
 import { PARTS, partDefaults, buildPart } from "/lib/foundry/parts.js";
 import { compileLibrary, invalidate, reachingSpin } from "/lib/foundry/compile.js";
 import { starterLibrary } from "/lib/foundry/designs.js";
@@ -633,6 +633,10 @@ function restoreStarter() {
 // --- wiring ---------------------------------------------------------------------------------
 
 P.renderPalette($('palette'), addPart);
+rowKeys($('library'), '.f-design');
+rowKeys($('problems'), '.f-prob.pick');
+rowKeys($('yardMachines'), '.f-yard-item.machine');
+rowKeys($('flow'), '.f-stage-chip[data-child]', { across: true });
 $('newDesign').addEventListener('click', newDesign);
 $('copyDesign').addEventListener('click', copyDesign);
 $('delDesign').addEventListener('click', deleteDesign);

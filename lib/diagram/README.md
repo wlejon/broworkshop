@@ -86,6 +86,7 @@ Second argument of `diagram`, or fields of the spec; the options go first.
 | `gap` | px between layers, or `{ layer, node, edge }` |
 | `size`, `pad`, `margin`, `aspect`, `columns` | text px; inside groups; round the whole; width to height of what is packed; boxes in a row of `pack` |
 | `largest` | how much a small diagram is enlarged to fill its host, 1.5 |
+| `slice` | no more than so many parts (a node, an edge, a label) are put on the page in one frame, 0 for all at once; `drawn` is a promise of the whole |
 | `fill`, `drag`, `animate`, `transparent` | the element takes its host's size (`mount` sets it); nodes can be dragged; ms a new layout takes to move there, 0 for none; no ground |
 
 ## A diagram

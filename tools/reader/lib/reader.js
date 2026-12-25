@@ -4,7 +4,7 @@
 // built only inside the ACTIVE sentence and only when the engine gives word
 // timings (Kokoro), so large documents stay cheap.
 
-import { $, h, clear } from "/lib/kit/dom.js";
+import { $, h, clear, rowKeys } from "/lib/kit/dom.js";
 import { applyTheme } from "./state.js";
 import { segment } from "./text.js";
 import { engines, onEngineChange, statusText } from "./engine.js";
@@ -22,6 +22,7 @@ export function initReader(statusLine, onLibrary) {
     view.onLibrary = onLibrary;
     player.onPlayerChange(onPlayerEvent);
     onEngineChange(() => { fillVoices(); updateBadge(); });
+    rowKeys('#reader-text', '.sn');
 
     $('#btn-back').addEventListener('click', showLibraryView);
     $('#btn-prev').addEventListener('click', () => player.prev());

@@ -14,7 +14,7 @@
 //             preview, its state: writing / ready / building / built / on
 //             air), with re-roll, edit and drop
 
-import { $, h, clear } from "/lib/kit/dom.js";
+import { $, h, clear, asButton } from "/lib/kit/dom.js";
 import { GENRES, MOODS, INSTRUMENTS, VOCALS, LANGUAGES, defaultStyle, rollConcept, conceptStyle, conceptTags,
          conceptSong, validateLyrics, sections } from "./concepts.js";
 import { writeLyrics } from "./lyrics.js";
@@ -184,7 +184,7 @@ export function styleControls(host, style, onChange) {
                 sync(); onChange();
             } }, t);
             chip.dataset.v = t;
-            row.appendChild(chip);
+            row.appendChild(asButton(chip));
         }
         return row;
     };

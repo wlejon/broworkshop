@@ -2,6 +2,7 @@
 // gauges and the reaper to the controls. main.js calls start().
 
 import { boot, ids } from "/lib/kit/index.js";
+import { rowKeys } from "/lib/kit/dom.js";
 import { prefStore } from "/lib/kit/prefs.js";
 import { world, visible, applySnap, applyNew, applyDel, applyEnrich } from "./procs.js";
 import { isWindows, startProcessFeeds, startCpuFeed, startGpuFeed, osMemory, kill, reveal } from "./feeds.js";
@@ -70,6 +71,8 @@ function bindFilters() {
             render();
         });
     }
+    rowKeys('#thead', '[data-sort]', { across: true });
+    rowKeys(el.tbody, '.row[data-pid]');
     // "kill shown": the first click arms (and says how many), a second within 5 s kills.
     let armedAt = 0;
     el.killShown.addEventListener('click', () => {

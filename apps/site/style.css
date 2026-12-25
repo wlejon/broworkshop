@@ -16,7 +16,7 @@
 .page canvas { display: block; }
 .page.link { cursor: pointer; }
 
-.pin { position: absolute; width: 22px; height: 22px; padding: 0; border: 2px solid #fff; border-radius: 11px; background: #b3261e; color: #fff; font: 700 11px/18px var(--k-font-ui); text-align: center; cursor: pointer; }
+.pin { position: absolute; width: 24px; height: 24px; padding: 0; border: 2px solid #fff; border-radius: 12px; background: #b3261e; color: #fff; font: 700 11px/20px var(--k-font-ui); text-align: center; cursor: pointer; }
 .pin.warning { background: #8a5300; }
 .pin.note { background: #44546a; }
 .pin:hover { filter: brightness(1.2); }

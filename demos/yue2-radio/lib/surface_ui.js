@@ -8,7 +8,7 @@
 //     Genre↔Inst slot balance, and Pinned Audio/Text Anchors (◆)
 //   - Live Energy (~1s VAE), Depth (PC3..8), Residual Fine Trim (9 axes), Voice/Score, Text Prompt
 
-import { $, h, clear } from "/lib/kit/dom.js";
+import { $, h, clear, asButton } from "/lib/kit/dom.js";
 import { createAtlasMap } from "./atlas_map.js";
 import { createCornerPad, ensurePad, applyPad, padInSync, padShares } from "./corner_pad.js";
 import { SPOT_PALETTE, spotLabel, spotsCentroid, projectEmbedToAtlas, pickAtlasForEmbed } from "./genre_atlas.js";
@@ -243,7 +243,7 @@ export function buildControlSurface(deps) {
         const padLive = padInSync(st);
         if (padLive) {
             host.appendChild(h('div.spot-group-lbl', null,
-                h('span', { style: 'cursor:pointer', title: 'Show the pad', onclick: () => { st.mapView = 'pad'; syncMapsFromState(); } }, 'Pad'),
+                asButton(h('span', { style: 'cursor:pointer', title: 'Show the pad', onclick: () => { st.mapView = 'pad'; syncMapsFromState(); } }, 'Pad')),
                 h('span.mono.xs-label.muted-text', null, 'drag the puck')));
             padShares(st).forEach((c, k) => {
                 const pct = Math.round(c.share * 100);

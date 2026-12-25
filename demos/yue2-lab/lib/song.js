@@ -1,6 +1,6 @@
 // The conditioning: style tags, lyrics with section tags, and the example song.
 
-import { $, h } from "/lib/kit/dom.js";
+import { $, h, asButton } from "/lib/kit/dom.js";
 
 // Clickable style vocabulary, by group. A chip toggles its phrase in the style
 // text (comma separated), so the prompt stays free text you can also type.
@@ -46,7 +46,7 @@ export function buildStyleTags(host, styleInput, onChange) {
             }, t);
             chip.dataset.tag = t.toLowerCase();
             chips.push(chip);
-            row.appendChild(chip);
+            row.appendChild(asButton(chip));
         }
         node.appendChild(row);
     }

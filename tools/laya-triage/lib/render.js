@@ -9,7 +9,7 @@ import { traffic } from "./traffic.js";
 const DEVICE_COLORS = ['#4fb3ff', '#f5a524', '#9b7bff', '#3ecf8e'];
 export const deviceColor = (d) => DEVICE_COLORS[(d | 0) % DEVICE_COLORS.length];
 const pct = (x) => (100 * x).toFixed(0) + '%';
-const BG = '#10141b', GRID = '#1c2330', AXIS = '#6b7686', MISS = '#e5484d';
+const BG = '#10141b', GRID = '#1c2330', AXIS = '#818d9e', MISS = '#e5484d';
 
 /** A labelled probability bar. */
 function bar(label, p, strong) {

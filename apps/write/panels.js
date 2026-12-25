@@ -1,7 +1,7 @@
 // panels.js — what is at the sides: the outline, the styles, and the comments
 // and the change the caret is in, beside the line they are about.
 
-import { $, clear, h } from '/lib/kit/dom.js';
+import { $, asButton, clear, h, rowKeys } from '/lib/kit/dom.js';
 import { listComments } from '/lib/prose/index.js';
 import { ask } from '/lib/kit/float.js';
 import { LOOKS, styleOf } from './paper.js';
@@ -12,6 +12,7 @@ const GAP = 8;
 export class Outline {
     constructor(app, el) {
         Object.assign(this, { app, el, says: '' });
+        rowKeys(el, '.row');
     }
 
     update() {
@@ -41,6 +42,7 @@ export class Outline {
 export class StylesPane {
     constructor(app, el) {
         Object.assign(this, { app, el, says: '' });
+        rowKeys(el, '.style');
     }
 
     toggle(on = this.el.hidden) {
@@ -53,7 +55,7 @@ export class StylesPane {
         if (this.el.hidden) return;
         const { app, el } = this, now = styleOf(app.ed.session.block?.node), { looks } = app.settings, says = now + JSON.stringify(looks);
         // A field that is being typed in stays.
-        if (says === this.says || (el.contains(document.activeElement) && this.now === now)) return;
+        if (says === this.says || (el.querySelector('.looks')?.contains(document.activeElement) && this.now === now)) return;
         this.says = says;
         this.now = now;
         clear(el).append(
@@ -147,12 +149,15 @@ export class Margin {
         const { session } = this.app.ed, save = (patch) => session.setComment({ ...thread, ...patch, id });
         const says = (who, at, text) => [h('div.who', null, h('span', null, who), h('span', null, ago(at))), h('div', { class: `says${on ? '' : ' cut'}` }, text)];
         const card = h('div.card', { class: on ? 'on' : '', dataset: { id } }, ...says(thread.author, thread.at, thread.text), thread.replies.map((r) => h('div.reply', null, ...says(r.author, r.at, r.text))));
-        card.addEventListener('mousedown', (e) => {
+        const go = (e) => {
             if (on || e.target.closest('button, textarea')) return;
             e.preventDefault();
             session.select(from + 1);
             this.app.ed.focus();
-        });
+        };
+        card.addEventListener('mousedown', go);
+        // A key makes a click without the mouse having gone down.
+        if (!on) asButton(card, { name: `Comment by ${thread.author}: ${thread.text}` }).addEventListener('click', (e) => { if (!e.detail) go(e); });
         if (!thread.text) card.append(this.field('Comment', (text) => (text ? save({ text }) : session.run('removeComment', id))));
         else if (on) {
             card.append(this.field('Reply', (text) => text && save({ replies: [...thread.replies, { author: session.author, at: Date.now(), text }] })), h('div.acts', null,
