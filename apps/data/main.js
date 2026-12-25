@@ -233,6 +233,8 @@ $('keep').onclick = () => attempt(() => addStep(gridStep(grid, desk.item)));
 $('verb').onclick = () => menu($('verb'), STEPS.map((kind) => ({ title: kind, run: () => attempt(async () => { const step = await stepForm(kind, desk.item, data.items, data.keys); if (step) addStep(step); }) })));
 $('program').onclick = () => program();
 $('undo').onclick = () => editor.undo(); $('redo').onclick = () => editor.redo();
+const steps = () => { $('undo').disabled = !editor.doc.undos.length; $('redo').disabled = !editor.doc.redos.length; };
+editor.on('change', steps); steps();
 
 // --- files ---------------------------------------------------------------------------------------------------------
 const slashes = (p) => p.replace(/\\/g, '/');

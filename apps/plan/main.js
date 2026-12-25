@@ -9,6 +9,7 @@ import { PROBLEMS } from '/lib/plan/examples/run.js';
 import { h } from '/lib/kit/dom.js';
 import { menu } from '/lib/kit/float.js';
 import { wordsBox } from '/lib/kit/words.js';
+import { recentFiles, startScreen } from '/lib/kit/start.js';
 import { idOf, many, nameOf } from '/lib/plan/common.js';
 import { linkOf } from '/lib/plan/project/network.js';
 import { EXAMPLES, understand } from './words.js';
@@ -21,6 +22,7 @@ const editor = codeEditor('#code', { value: '', language: 'json', theme: 'dark',
 /** `states` are { problem, answer, said, cost }; the one at `at` is shown. An answer is null while there is too little to plan. */
 const desk = { states: [], at: -1, busy: false, wrong: [], path: null, saved: '', time: 1, select: null, pending: null };
 const now = () => desk.states[desk.at] || { problem: null, answer: null, said: '', cost: null };
+const recent = recentFiles('plan');
 let stop = null, quiet = 0, timer = 0, held = null;
 
 function el(tag, name, text) { const e = document.createElement(tag); if (name) e.className = name; if (text !== undefined) e.textContent = text; return e; }
@@ -87,7 +89,10 @@ function step(by) {
 
 // ---- showing -------------------------------------------------------------------------------------
 function show() {
-    const { problem } = now(), text = textOf(problem);
+    const { problem } = now();
+    document.body.classList.toggle('starting', !problem);
+    if (!problem) { paper(); side(); return; }
+    const text = textOf(problem);
     if (editor.value !== text && !sameText(problem)) { quiet++; editor.value = text; quiet--; }
     editor.setMarks('problems', []);
     $('undo').disabled = desk.at <= 0; $('redo').disabled = desk.at >= desk.states.length - 1;
@@ -137,6 +142,14 @@ function choose(select) {
 }
 /** What stands in place of a plan while there is nothing to plan. */
 function begin(problem) {
+    $('start').classList.remove('k-start');
+    if (!problem) {
+        startScreen('#start', {
+            begin: [['New project', () => fresh(projectForm)], ['New roster', () => fresh(rosterForm)], ['Open…', open]], recent: recent.files, open: (f) => attempt(() => load(f)),
+            examples: Object.keys(PROBLEMS).map((name) => [PROBLEMS[name].name, () => attempt(() => sample(name))]),
+        });
+        return;
+    }
     const add = problem && problem.kind === 'project' ? ['Add the first task', 'task'] : problem && problem.kind === 'roster' ? (problem.shifts.length ? ['Add people', 'person'] : ['Add a shift', 'shift']) : null;
     $('start').textContent = '';
     $('start').append(h('h2', null, add ? problem.name : 'What do you want to plan?'), ...(add ? [h('button.main', { type: 'button', onclick: () => make(add[1]) }, add[0])] : [h('button.main', { type: 'button', onclick: () => fresh(projectForm) }, 'Project'), h('button', { type: 'button', onclick: () => fresh(rosterForm) }, 'Roster')]));
@@ -236,7 +249,7 @@ document.addEventListener('keydown', (e) => {
 });
 function sample(name) { desk.path = null; desk.select = null; desk.saved = textOf(PROBLEMS[name]); return change(structuredClone(PROBLEMS[name]), { anew: true, said: PROBLEMS[name].name }); }
 const open = () => attempt(async () => { const [path] = [].concat((await showOpenFileDialogAsync('Plans|json')) || []); if (path) await load(path); });
-function load(path) { const p = JSON.parse(require('fs').readFileSync(path, 'utf8')); desk.path = path; desk.select = null; desk.saved = textOf(p); return change(p, { anew: true, said: `Opened ${path.split(/[\\/]/).pop()}` }); }
+function load(path) { const p = JSON.parse(require('fs').readFileSync(path, 'utf8')); desk.path = path; recent.add(path); desk.select = null; desk.saved = textOf(p); return change(p, { anew: true, said: `Opened ${path.split(/[\\/]/).pop()}` }); }
 const where = async (filter, name) => { const [to] = [].concat((await showSaveFileDialogAsync(filter, name.replace(/[^\p{L}\p{N} ._-]+/gu, '-'))) || []); return to; };
 const called = () => now().problem?.name || 'Plan';
 const keepAs = () => attempt(async () => { const to = await where('Plan|json', `${called()}.json`); if (to) store(to); });
@@ -253,7 +266,7 @@ $('add').onclick = () => menu($('add'), (now().problem.kind === 'project' ? [['T
 /** Writes the problem as .json, and the plan as anything else. */
 function store(path) {
     const { problem, answer } = now();
-    if (/\.json$/i.test(path)) { const text = textOf(problem); require('fs').writeFileSync(path, text); desk.path = path; desk.saved = text; show(); } else { if (!answer) throw new Error('There is no plan yet'); save(path, problem, answer); }
+    if (/\.json$/i.test(path)) { const text = textOf(problem); require('fs').writeFileSync(path, text); desk.path = path; recent.add(path); desk.saved = text; show(); } else { if (!answer) throw new Error('There is no plan yet'); save(path, problem, answer); }
     app.status.ok(`Saved ${path}`);
 }
 let width = 0;
@@ -268,4 +281,4 @@ globalThis.plan = {
 $('paper').addEventListener('click', (e) => { if (!e.target.closest('.spot')) choose(null); });
 /** For the tests, which drive the page as a person does. */
 globalThis.__plan = { desk, editor, now, sample, load, store, get picture() { return picture; } };
-attempt(() => sample('kitchen'));
+show();

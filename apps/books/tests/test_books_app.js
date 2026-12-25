@@ -41,6 +41,12 @@ const does = (sentence, b = readBook(BOOK)) => { const out = understand(sentence
 const asks = (sentence) => { try { does(sentence); } catch (e) { check(e instanceof Unsure, `${sentence}: ${e.message}`); return e; } throw new Error(`nothing was asked by '${sentence}'`); };
 
 frames(5);
+test('it begins with nothing open: a new book, or an example', () => {
+    check(document.body.classList.contains('starting') && !all('.pane').some((p) => p.offsetHeight), 'only the start is seen');
+    shot('books_start');
+    clickOn(labelled('#start', 'Bicycle repair shop')); frames(4);
+    check(!document.body.classList.contains('starting') && desk.book.title, 'the example is open');
+});
 test('sentences: an invoice', () => {
     const { d, b, said } = does('invoice Mill Bakery 12 hours at 60 and 3 loaves at 4.50, 14 days');
     eq([d.number, d.party, d.date, d.meta], ['2026-003', 'Mill Bakery', '2026-02-01', { due: '2026-02-15' }]);
@@ -139,4 +145,17 @@ test('an agent does the same, and files are safe', () => {
     fs.writeFileSync(file, `${fs.readFileSync(file, 'utf8')}; somebody else\n`); throws(() => books.save(), /changed by somebody else/); check(/^Undone: /.test(books.undo()), 'undone'); throws(() => books.open(pdf), /is no book/);
 });
 fs.rmSync(dir, { recursive: true, force: true });
+test('new books: a currency of one\'s own, the usual categories, and a new one where it is needed', () => {
+    globalThis.confirm = () => true;
+    pick('#file', 'New book'); frames(3);
+    pick('#file', 'Your details'); typeInto('#f-currency', 'gbp'); typeInto('#f-name', 'Ann Vale'); clickOn('#dialog button.main'); frames(4);
+    eq([desk.book.currency, desk.book.account('Assets:Bank').currencies], ['GBP', ['GBP']]); eq(desk.book.problems, []);
+    pick('#new', 'Opening balance'); typeInto('#f-sum', '1,200'); clickOn('#dialog button.main'); frames(4); eq(desk.book.balance('Assets:Bank'), 120000);
+    pick('#new', 'Money spent'); typeInto('#f-sum', '86.40'); typeInto('#f-payee', 'Clay and Co');
+    const shown = [...document.querySelector('#f-what').options].map((o) => o.textContent); check(shown.includes('Materials') && !shown.some((x) => /Owed/.test(x)), shown.join(', '));
+    setValue('#f-what', '+'); frames(1); typeInto('#f-what-new', 'glazes'); shot('books_category'); clickOn('#dialog button.main'); frames(4);
+    eq(desk.book.entries[1].postings.map((p) => [p.account, p.amount, p.currency]), [['Expenses:Glazes', 8640, 'GBP'], ['Assets:Bank', -8640, 'GBP']]); eq(desk.faults, []);
+    pick('#file', 'Your details'); check(document.querySelector('#f-currency').disabled, 'what is written down keeps its currency'); press('Escape'); frames(2);
+});
+
 done('books app');

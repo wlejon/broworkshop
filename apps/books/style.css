@@ -2,6 +2,10 @@
 #file { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
 #file b { font-size: 15px; font-weight: 600; }
 #undo, #redo { font-size: 17px; padding: 3px 9px; }
+.starting .k-tabs, .starting .k-body, .starting #undo, .starting #redo, .starting #words, .starting #read, .starting #new { display: none; }
+.category { display: flex; gap: 6px; }
+.category > * { flex: 1; min-width: 0; }
+.category > [hidden] { display: none; }
 #words { width: 250px; height: 32px; padding: 0 10px; }
 
 .accounts { display: none; flex: none; width: 250px; padding: 12px 8px; overflow-y: auto; border-right: 1px solid var(--k-border); line-height: 1.4; }

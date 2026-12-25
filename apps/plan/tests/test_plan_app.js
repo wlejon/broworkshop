@@ -22,6 +22,10 @@ function drag(key, dx, dy) {
     mouseDown(x, y); frames(1); mouseMove(x + dx / 2, y + dy / 2); frames(1); mouseMove(x + dx, y + dy); frames(1); mouseUp(x + dx, y + dy); wait(before,`what was dragged: ${key}`);
 }
 
+test('it begins with nothing planned: a new plan, or an example', () => {
+    frames(3); check(document.body.classList.contains('starting') && all('#start .examples button').length > 3, 'the start'); shot('plan_start');
+    clickOn(all('#start .examples button').find((b) => b.textContent === 'A new kitchen'));
+});
 wait(null, 'the first example');
 plan.seconds = 1;
 test('the example stands there, with how good it is and why', () => {

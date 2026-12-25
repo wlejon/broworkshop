@@ -1,6 +1,7 @@
 # Plan
 
-Plans of `lib/plan` that one changes and sees follow. Run it with `bro apps/plan`.
+Plans of `lib/plan` that one changes and sees follow. Run it with `bro apps/plan`. It begins with a new project or
+roster, the plans opened last, and examples.
 
 The plan stands on paper, and at the right how it stands (when it is finished against the deadline, shifts not
 filled), what the last change moved, and the people. The name at the top opens the menu: a new project or roster by

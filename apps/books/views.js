@@ -43,6 +43,9 @@ const dayName = (d, year) => `${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1].sl
 function faultRow(desk, f, act) {
     const doc = f.item && (f.item.lines ? f.item : f.item.from), s = doc && doc.lines && f.fault !== 'unusable' && /due /.test(f.what) ? statusOf(desk.book, doc, desk.today) : null, go = () => act.fault(f);
     if (s && s.open > 0) return found({ what: doc.party, detail: doc.number, value: desk.book.money(s.open, s.currency), badge: s.days ? `${count(s.days, 'day')} late` : `due ${dayName(s.due, desk.today.slice(0, 4))}`, tone: s.days > 30 ? 'err' : s.days ? 'warn' : '', why: f.what, go });
+    // An account that goes below nothing mostly began with more than the book was told.
+    const low = f.fault === 'below-nothing' && /^(.+?) is at (.+?) at the end of (\S+), /.exec(f.what), begun = low && desk.book.entries.some((e) => e.postings.some((p) => p.account === low[1]) && e.postings.some((p) => rootOf(p.account) === 'Equity'));
+    if (low) return found({ what: `${short(low[1])} goes below zero`, detail: begun ? dayName(low[3], desk.today.slice(0, 4)) : 'Set its opening balance', value: low[2], badge: 'Check', tone: 'warn', why: f.what, go: begun ? go : () => act.make('opening') });
     return found({ what: f.what, badge: { error: 'Error', warning: 'Check' }[f.severity] || 'Note', tone: { error: 'err', warning: 'warn' }[f.severity] || '', why: f.what, go });
 }
 

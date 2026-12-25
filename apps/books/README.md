@@ -1,13 +1,14 @@
 # Books
 
 The books of a household, a club or a small firm, over `lib/ledger`. Run it with `bro apps/books`, or
-`bro apps/books shop.book`. It gives no tax advice: rates are those the book has.
+`bro apps/books shop.book`. It gives no tax advice: rates are those the book has. Without a book named it
+begins with new books, the ones opened last, and two examples.
 
 A book is one text file. **Overview** shows what there is, what is owed, twelve months side by side, and what needs
 attention, each leading to where it is. **Transactions** has the accounts at the left, with what is on them at the end of
 the chosen month, and the month's entries. **+ New** has a form for an invoice, a bill, money spent, received or moved, a
-customer and an account; a name that was there before brings its category and tax with it. *Your details* in the
-book's menu stand at the head of an invoice.
+customer, an account and what an account held at the start; a name that was there before brings its category and tax with it. *Your details* in the
+book's menu, with the currency, stand at the head of an invoice.
 
 - **The bank.** Drop its file on the page (CSV, OFX, QFX, CAMT.053, MT940), or press *Import from bank*. Reading
   books nothing. What is recognised is listed (its reason when one points at it), and only the rest is asked, with the likely answers as

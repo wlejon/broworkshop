@@ -11,9 +11,11 @@
 .paper { position: relative; background: #fff; }
 .paper svg { display: block; }
 .editor { flex: none; height: 38%; position: relative; border-top: 1px solid var(--k-border-hi); }
-.start { margin: 80px auto; text-align: center; }
+.starting #undo, .starting #redo, .starting #words, .starting #export, .starting #add, .starting .side { display: none; }
+.k-start { min-height: 100%; }
+.start:not(.k-start) { margin: 80px auto; text-align: center; }
 .start h2 { margin: 0 0 16px; font-size: 20px; font-weight: 600; }
-.start button { margin: 0 4px; }
+.start:not(.k-start) button { margin: 0 4px; }
 .desk.busy .paper { opacity: .6; transition: opacity .2s .4s; }
 
 .spot { position: absolute; box-sizing: border-box; padding: 0; border: 0; border-radius: 3px; background: none; cursor: grab; }

@@ -1,56 +1,60 @@
-/* apps/tailor: words and measures at the left, the pattern, the cloth or the steps in the middle, the figure at the right. */
+/* apps/tailor: what can be chosen at the left, the figure wearing it, and its pattern, its cutting plan or the steps. */
 [hidden] { display: none !important; }
-.k-header button, .k-header select { height: 27px; }
-.bar { flex: none; display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 12px; box-sizing: border-box; border-bottom: 1px solid var(--k-border); color: var(--k-muted); font: 13px var(--k-font-ui); }
-.bar label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.bar b { color: var(--k-text); font-weight: 600; white-space: nowrap; }
-.tabs { display: flex; gap: 2px; }
-.tabs button { height: 27px; padding: 0 10px; border: 0; background: none; color: var(--k-muted); font: 13px var(--k-font-ui); white-space: nowrap; }
-.tabs button:hover { background: var(--k-surface); }
-.tabs button.active { background: var(--k-btn); color: var(--k-text); }
+#words { flex: 0 1 300px; min-width: 120px; }
 
-/* ---- What is said, and the measures ---- */
-.talk { flex: none; width: 300px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--k-border); font: 15px/1.45 var(--k-font-ui); }
-.say { flex: none; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px; }
-.say textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; resize: none; font: 15px/1.4 var(--k-font-ui); }
-.say button { align-self: flex-end; height: 28px; }
-.log { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 14px; }
-.log > div { flex: none; display: flex; flex-direction: column; gap: 7px; }
-.log p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.log .me { align-self: flex-start; padding: 6px 10px; border-radius: 8px; background: var(--k-btn); color: var(--k-text); }
-.log .bad { color: var(--k-err); }
-.log .hint { color: var(--k-muted); }
-.log button.try { padding: 0; border: 0; background: none; color: var(--k-accent); font: 15px/1.5 var(--k-font-ui); text-align: left; white-space: normal; }
-.measures { flex: none; max-height: 52%; overflow-y: auto; padding: 10px 14px 12px; border-top: 1px solid var(--k-border); font: 13px/1.4 var(--k-font-ui); }
-.measures:empty { display: none; }
-.measures .head { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
-.measures .head + .fields { margin-bottom: 10px; }
-.measures .head b { flex: 1; font-weight: 600; }
-.measures select { height: 24px; font: 13px var(--k-font-ui); }
-.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
-.fields label { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.fields span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--k-text); }
-.fields input { width: 56px; height: 23px; padding: 0 5px; text-align: right; font: 13px var(--k-font-ui); }
-.fields .guess span, .fields .guess input { color: var(--k-muted); }
-.measures button { height: 23px; padding: 0 8px; border: 0; background: none; color: var(--k-accent); font: 13px var(--k-font-ui); }
-
-/* ---- Pattern, cloth, steps ---- */
-.paper-side { flex: 1.5; }
-.looks { gap: 14px; }
-.looks select { height: 26px; font: 13px var(--k-font-ui); }
-.swatches { display: flex; gap: 4px; }
-.swatches button { width: 24px; height: 24px; padding: 0; border: 1px solid var(--k-border-hi); border-radius: 4px; overflow: hidden; background-size: cover; }
+/* ---- What can be chosen ---- */
+.panel { flex: none; width: 262px; overflow-y: auto; padding: 4px 16px 18px; border-right: 1px solid var(--k-border); }
+.panel section { padding: 12px 0 14px; border-bottom: 1px solid var(--k-border); }
+.panel section:last-child { border-bottom: 0; }
+.panel h2 { margin: 0 0 9px; font-size: 15px; font-weight: 600; }
+.pick { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 6px; }
+.pick span, .fields span { color: var(--k-muted); }
+.panel select { width: 100%; min-width: 0; box-sizing: border-box; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.fields { display: flex; flex-direction: column; gap: 5px; }
+.fields label { display: flex; align-items: center; gap: 6px; }
+.fields span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fields input { width: 72px; box-sizing: border-box; text-align: right; }
+.fields i { width: 20px; font-style: normal; font-size: 12px; color: var(--k-muted); }
+.fields .guess input { color: var(--k-muted); }
+.tick { display: block; margin-top: 8px; }
+.link { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--k-accent); }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.swatches button { width: 23px; height: 23px; padding: 0; border: 1px solid var(--k-border-hi); border-radius: 4px; overflow: hidden; }
 .swatches button canvas { display: block; width: 100%; height: 100%; }
-.swatches.colours button { width: 18px; height: 18px; border-radius: 50%; }
+.swatches.colours button { border-radius: 50%; }
 .swatches button.active { outline: 2px solid var(--k-accent); outline-offset: 1px; }
-.looks input[type=color] { width: 30px; height: 24px; padding: 0; }
+.swatches input[type=color] { width: 30px; height: 23px; padding: 0; }
+
+/* ---- The figure ---- */
+.space-side { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--k-border); }
+.space { flex: 1; position: relative; min-height: 0; background: #b9bec4; }
+.space canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; cursor: grab; }
+.wait { position: absolute; left: 12px; top: 10px; padding: 4px 10px; border-radius: 6px; background: rgba(16, 20, 28, 0.78); color: #e8ecf2; }
+.over { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 8px 14px; color: #1d2330; font-size: 13px; }
+.over label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.scale { display: flex; align-items: center; gap: 7px; }
+.scale i { width: 70px; height: 9px; border-radius: 2px; background: linear-gradient(90deg, #4d8ab8, #9eadb8 40%, #f2c238 78%, #d9291f); }
+.found { flex: none; max-height: 190px; overflow-y: auto; padding: 6px 4px; }
+.found .reply { margin: 6px 10px 8px; line-height: 1.45; white-space: pre-wrap; }
+.found .k-found > span, .found .k-found small { white-space: normal; }
+.rooms { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 10px; color: var(--k-muted); font-size: 13px; }
+.rooms b { color: var(--k-text); font-weight: 600; }
+.rooms .tight b { color: var(--k-warn); }
+
+/* ---- Pattern, cutting, steps ---- */
+.paper-side { flex: 1.25; min-width: 0; }
+.bar { flex: none; display: flex; align-items: center; gap: 12px; padding-right: 14px; border-bottom: 1px solid var(--k-border); }
+.bar .k-tabs { border-bottom: 0; }
+.bar b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--k-muted); font-weight: 500; white-space: nowrap; }
+.lays { display: flex; gap: 2px; }
+.lays button { padding: 4px 9px; border: 0; background: none; color: var(--k-muted); }
+.lays button.active { background: var(--k-btn); color: var(--k-text); }
 .plan { flex: 1; position: relative; min-height: 0; overflow: hidden; background: #fff; outline: none; }
 .plan canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .names { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .names span { position: absolute; overflow: hidden; color: #4a5361; font: 12px/16px var(--k-font-ui); white-space: nowrap; text-overflow: ellipsis; }
 .names b { color: #1d2330; font-weight: 600; }
-.whole { flex: none; max-height: 96px; overflow-y: auto; padding: 8px 12px; border-bottom: 1px solid var(--k-border); font: 13px/1.4 var(--k-font-ui); }
-.whole p { margin: 0 0 4px; padding-left: 8px; border-left: 2px solid var(--k-err); }
 .sewing { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 26px 40px; background: #fff; color: #1d2330; font: 15px/1.5 var(--k-font-ui); }
 .sewing h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
 .sewing ul { margin: 0 0 22px; padding-left: 20px; }
@@ -58,15 +62,4 @@
 .sewing .step p { margin: 2px 0 8px; }
 .sewing .step b span { margin-left: 8px; color: #5b6574; font-weight: 400; }
 .sewing .step svg { display: block; width: 100%; height: auto; }
-
-/* ---- The figure ---- */
-.space-side { flex: 1; min-width: 360px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--k-border); }
-.space { flex: 1; position: relative; min-height: 0; background: #b9bec4; }
-.space canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; cursor: grab; }
-.wait { position: absolute; left: 12px; top: 10px; padding: 3px 9px; border-radius: 5px; background: rgba(16, 20, 28, 0.78); color: #e8ecf2; font: 13px var(--k-font-ui); }
-.scale { display: flex; align-items: center; gap: 7px; }
-.scale i { width: 84px; height: 10px; border-radius: 2px; background: linear-gradient(90deg, #4d8ab8, #9eadb8 40%, #f2c238 78%, #d9291f); }
-.found { flex: none; max-height: 150px; overflow-y: auto; padding: 10px 14px 12px; border-top: 1px solid var(--k-border); font: 14px/1.45 var(--k-font-ui); }
-.found p { margin: 0 0 5px; }
-.found .bad { padding-left: 8px; border-left: 2px solid var(--k-warn); }
-.found .dim { color: var(--k-muted); }
+@media (max-width: 1240px) { .panel { width: 226px; padding: 4px 12px 14px; } .pick { grid-template-columns: 66px minmax(0, 1fr); } #words { flex-basis: 210px; } }

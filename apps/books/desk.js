@@ -17,12 +17,15 @@ import { understand } from './words.js';
 
 const fail = (s) => { throw new LedgerError(s); };
 const now = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-export const EMPTY = `title My books\ncurrency EUR\nnumbers {year}-###\n\naccount Assets:Bank  EUR\naccount Assets:Cash  EUR\naccount Assets:Receivable\n    for: invoices\naccount Liabilities:Payable\n    for: bills\naccount Equity:Start\naccount Income:Sales\naccount Expenses:Other\n`;
+/** The currency of a region, where it is not the euro. */
+export const CURRENCY_OF = { US: 'USD', GB: 'GBP', CA: 'CAD', AU: 'AUD', NZ: 'NZD', CH: 'CHF', LI: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK', PL: 'PLN', CZ: 'CZK', HU: 'HUF', RO: 'RON', JP: 'JPY', CN: 'CNY', IN: 'INR', BR: 'BRL', MX: 'MXN', ZA: 'ZAR', SG: 'SGD', HK: 'HKD', KR: 'KRW', TR: 'TRY', IL: 'ILS' };
+const here = () => CURRENCY_OF[(new Intl.NumberFormat().resolvedOptions().locale.match(/-([A-Z]{2})\b/) || [])[1]] || 'EUR';
+const empty = (money) => `title My books\ncurrency ${money}\nnumbers {year}-###\n\naccount Assets:Bank  ${money}\naccount Assets:Cash  ${money}\naccount Assets:Receivable\n    for: invoices\naccount Liabilities:Payable\n    for: bills\naccount Equity:Start\naccount Income:Sales\n${['Materials', 'Supplies', 'Rent', 'Utilities', 'Phone and internet', 'Insurance', 'Travel', 'Food', 'Bank fees', 'Other'].map((s) => `account Expenses:${s}\n`).join('')}`;
 /** The example books: { title, make } with make() as { text, today, offered }. */
 export const EXAMPLE_BOOKS = {
     shop: { title: 'Bicycle repair shop', make() { const s = shop(); s.book.add(loanEntry(s.loan.rows[11], { payee: 'Harbour Bank', from: 'Assets:Bank', loan: 'Liabilities:Van loan', interest: 'Expenses:Interest' })); return { text: s.book.text(), today: '2026-12-31', offered: { name: 'december.csv', source: s.december } }; } },
     club: { title: 'Rowing club', make: () => ({ text: CLUB, today: '2026-12-31', offered: null }) },
-    empty: { title: 'New book', make: () => ({ text: EMPTY, today: null, offered: null }) },
+    empty: { title: 'New book', make: () => ({ text: empty(here()), today: null, offered: null }) },
 };
 /** The reports there are, by the names report() takes. */
 export const REPORTS = { income: 'Income and expenses', balance: 'Balance', cash: 'Cash flow', budget: 'Budget', owed: 'Owed to you', owing: 'You owe', taxes: 'Tax', forecast: 'Cash ahead' };

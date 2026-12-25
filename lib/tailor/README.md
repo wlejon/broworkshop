@@ -103,6 +103,7 @@ places on the cloth for a print, colours for strain, and the lines of seams, for
   an apron and a bag are held where those would hold them.
 - It shows a fit, not a cloth's character: stiffness is one number for a cloth, taken as the length it stands out over an edge. Folds finer than the points (2 to 3 cm) are not there; cloth pressed together gives way instead.
 - Only the points of the cloth keep out of the dummy. In pictures the dummy is therefore drawn 1.2 cm further off, in a scene 0.8 cm slimmer, or it would come through between them.
+- The room of a shirt or jacket at the hip gathers in front: it stands off there by some 5 cm, and its hem is up to 4 cm higher than at the back.
 - The dummy has arms only for sleeves. A circle skirt and a gathered one begin in even folds, as many all round as were chosen, not found.
 
 `measures` has bodies, room and cloths; `curve` lines; `piece` pieces and patterns; `skirts`, `tops`, `darts`, `jacket`, `trousers`, `things` the drafts; `knit`; `quilt`; `blocks` options and words; `hand` moves; `checks`; `lay`; `paper`; `guide` steps and the

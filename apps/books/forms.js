@@ -9,6 +9,7 @@ import { findDocument, isCash, issue, keyOf, pay, putDocument, statusOf, totalsO
 import { addDays, daysBetween, isDay, simple } from '/lib/ledger/money.js';
 import { rootOf } from '/lib/ledger/book.js';
 import { isCredit, isSale } from '/lib/ledger/documents.js';
+import { CURRENCY_OF } from './desk.js';
 import { h } from '/lib/kit/dom.js';
 import { form as dialog } from '/lib/kit/float.js';
 
@@ -26,6 +27,28 @@ const need = (el, what) => { const s = el.value.trim(); if (!s) { el.focus(); wr
 const dateOf = (el) => (isDay(el.value) ? el.value : (el.focus(), wrong('Choose a date')));
 const accountsOf = (book, roots) => book.accounts.map((a) => a.name).filter((a) => roots.includes(rootOf(a)));
 const cashOf = (book) => book.accounts.map((a) => a.name).filter((a) => isCash(book, a));
+
+/** What invoices and bills keep by themselves is no category for one's own hand. */
+const kept = (book, a) => !!book.account(a)?.meta.for || /^(Assets:Receivable|Liabilities:Payable)$/.test(a);
+/**
+ * The category of something: the accounts of `roots`, the first of them what it mostly is, and
+ * '+ New category', which asks its name in the same place. read() gives { account, declare(book) }.
+ */
+function categoryField(book, roots) {
+    const cash = cashOf(book), list = roots.flatMap((r) => accountsOf(book, [r])).filter((a) => !cash.includes(a) && !kept(book, a));
+    const pick = choice('f-what', [['', 'Choose'], ...list.map((a) => [a, rootOf(a) === roots[0] ? short(a) : `${short(a)} (${rootOf(a) === 'Assets' ? 'asset' : 'debt'})`]), ['+', '+ New category']]);
+    const name = field('f-what-new', { placeholder: 'Its name', hidden: true, 'aria-label': 'Name of the new category' });
+    pick.addEventListener('change', () => { name.hidden = pick.value !== '+'; if (!name.hidden) name.focus(); });
+    return {
+        el: h('div.category', null, pick, name), list,
+        get value() { return pick.value; }, set value(v) { if (list.includes(v)) { pick.value = v; name.hidden = true; } },
+        read() {
+            if (pick.value !== '+') return { account: need(pick, 'the category'), declare() {} };
+            const s = need(name, 'the name of the category').replace(/[:;]/g, ' ').replace(/\s+/g, ' '), account = `${roots[0]}:${s[0].toUpperCase()}${s.slice(1)}`;
+            return { account, declare(b) { if (!b.account(account)) b.declare(account, []); } };
+        },
+    };
+}
 
 export function invoiceForm(desk) {
     const { book, today } = desk, sales = book.documents.filter((d) => isSale(d) && !isCredit(d)), income = accountsOf(book, ['Income']), taxes = book.taxes.filter((t) => t.meta.sales), last = sales.filter((d) => d.meta.due).pop();
@@ -61,12 +84,12 @@ export function invoiceForm(desk) {
 
 /** Money spent (`out`) or received. */
 export function moneyForm(desk, out) {
-    const { book, today } = desk, cash = cashOf(book), roots = out ? ['Expenses', 'Assets', 'Liabilities'] : ['Income', 'Assets', 'Liabilities'], list = accountsOf(book, roots).filter((a) => !cash.includes(a)), before = book.entries.filter((e) => !e.from && e.payee);
-    const sum = field('f-sum', { placeholder: `0.00 ${book.currency}` }), payee = field('f-payee', { list: 'f-payees', placeholder: out ? 'Shop or person' : 'Person or firm' }), what = choice('f-what', [['', 'Choose'], ...list.map((a) => [a, rootOf(a) === roots[0] ? short(a) : `${short(a)} (${rootOf(a) === 'Assets' ? 'asset' : 'debt'})`])]), through = choice('f-through', cash.map((a) => [a, short(a)])), date = day('f-date', today);
-    payee.addEventListener('change', () => { const was = before.filter((e) => simple(e.payee) === simple(payee.value)).pop(), p = was && was.postings.find((x) => list.includes(x.account)); if (p && !what.value) what.value = p.account; });
-    return dialog(out ? 'Money spent' : 'Money received', 'Add', [['Amount', sum], [out ? 'Paid to' : 'From', payee], ['Category', what], [out ? 'From account' : 'Into account', through], ['Date', date], [null, names('f-payees', before.map((e) => e.payee))]], () => {
-        const s = sumOf(sum), name = need(payee, out ? 'who was paid' : 'who it is from'), account = need(what, 'the category'), on = dateOf(date), held = need(through, 'the account');
-        return (b) => { const e = b.add({ date: on, payee: name, postings: [[account, out ? s : `-${s}`], [held]] }); return `${b.money(Math.abs(e.postings[0].amount), e.postings[0].currency)} ${out ? 'to' : 'from'} ${name} added`; };
+    const { book, today } = desk, cash = cashOf(book), roots = out ? ['Expenses', 'Assets', 'Liabilities'] : ['Income', 'Assets', 'Liabilities'], before = book.entries.filter((e) => !e.from && e.payee);
+    const sum = field('f-sum', { placeholder: `0.00 ${book.currency}` }), payee = field('f-payee', { list: 'f-payees', placeholder: out ? 'Shop or person' : 'Person or firm' }), what = categoryField(book, roots), through = choice('f-through', cash.map((a) => [a, short(a)])), date = day('f-date', today);
+    payee.addEventListener('change', () => { const was = before.filter((e) => simple(e.payee) === simple(payee.value)).pop(), p = was && was.postings.find((x) => what.list.includes(x.account)); if (p && !what.value) what.value = p.account; });
+    return dialog(out ? 'Money spent' : 'Money received', 'Add', [['Amount', sum], [out ? 'Paid to' : 'From', payee], ['Category', what.el], [out ? 'From account' : 'Into account', through], ['Date', date], [null, names('f-payees', before.map((e) => e.payee))]], () => {
+        const s = sumOf(sum), name = need(payee, out ? 'who was paid' : 'who it is from'), { account, declare } = what.read(), on = dateOf(date), held = need(through, 'the account');
+        return (b) => { declare(b); const e = b.add({ date: on, payee: name, postings: [[account, out ? s : `-${s}`], [held]] }); return `${b.money(Math.abs(e.postings[0].amount), e.postings[0].currency)} ${out ? 'to' : 'from'} ${name} added`; };
     });
 }
 
@@ -77,6 +100,16 @@ export function moveForm(desk) {
         const s = sumOf(sum), a = from.value, z = to.value, on = dateOf(date);
         if (a === z) wrong('Choose two accounts');
         return (b) => { const e = b.add({ date: on, payee: '', note: 'Transfer', postings: [[z, s], [a]] }); return `${b.money(Math.abs(e.postings[0].amount), e.postings[0].currency)} moved to ${short(z)}`; };
+    });
+}
+
+/** What an account held before the first of its entries, or what is owed on it. */
+export function openingForm(desk) {
+    const { book, today } = desk, list = accountsOf(book, ['Assets', 'Liabilities']).filter((a) => !kept(book, a)), first = book.entries.map((e) => e.date).sort()[0];
+    const account = choice('f-account', list.map((a) => [a, short(a)]), cashOf(book)[0]), sum = field('f-sum', { placeholder: `0.00 ${book.currency}` }), date = day('f-date', first && first < today ? first : today);
+    return dialog('Opening balance', 'Save', [['Account', account], ['Balance', sum], ['On', date]], () => {
+        const a = need(account, 'the account'), s = sumOf(sum, 'the balance'), on = dateOf(date), owed = rootOf(a) === 'Liabilities';
+        return (b) => { if (!b.account('Equity:Start')) b.declare('Equity:Start', []); b.add({ date: on, payee: 'Opening balance', postings: [[a, owed ? `-${s}` : s], ['Equity:Start']] }); return `${short(a)} begins at ${b.money(b.amount(s))}`; };
     });
 }
 
@@ -91,12 +124,12 @@ export function payForm(desk, doc) {
 
 /** A supplier's bill, by the total that stands on it; its tax is taken out of that. */
 export function billForm(desk) {
-    const { book, today } = desk, before = book.documents.filter((d) => d.kind === 'bill'), list = accountsOf(book, ['Expenses', 'Assets']).filter((a) => !isCash(book, a)), taxes = book.taxes.filter((t) => t.meta.purchases);
-    const party = field('f-party', { list: 'f-parties', placeholder: 'Supplier' }), number = field('f-number', { placeholder: 'As on the bill' }), sum = field('f-sum', { placeholder: `0.00 ${book.currency}` }), tax = choice('f-tax', [...taxes.map((t) => [t.name, `${t.rate}% included`]), ['', 'None']]), what = choice('f-what', [['', 'Choose'], ...list.map((a) => [a, short(a)])]), date = day('f-date', today), due = day('f-due', addDays(today, 30));
+    const { book, today } = desk, before = book.documents.filter((d) => d.kind === 'bill'), taxes = book.taxes.filter((t) => t.meta.purchases);
+    const party = field('f-party', { list: 'f-parties', placeholder: 'Supplier' }), number = field('f-number', { placeholder: 'As on the bill' }), sum = field('f-sum', { placeholder: `0.00 ${book.currency}` }), tax = choice('f-tax', [...taxes.map((t) => [t.name, `${t.rate}% included`]), ['', 'None']]), what = categoryField(book, ['Expenses', 'Assets']), date = day('f-date', today), due = day('f-due', addDays(today, 30));
     party.addEventListener('change', () => { const was = before.filter((d) => simple(d.party) === simple(party.value)).pop(); if (was && !what.value) { what.value = was.lines[0].to || was.meta.to || ''; tax.value = was.lines[0].tax || ''; } });
-    return dialog('New bill', 'Add bill', [['From', party], ['Number', number], ['Total', sum], ...(taxes.length ? [['Tax', tax]] : []), ['Category', what], ['Date', date], ['Due', due], [null, names('f-parties', before.map((d) => d.party))]], () => {
-        const who = need(party, 'the supplier'), n = need(number, 'the number').replace(/\s+/g, '-'), price = sumOf(sum, 'the total'), to = need(what, 'the category'), on = dateOf(date), by = dateOf(due);
-        const make = (b) => { const d = putDocument(b, { kind: 'bill', date: on, number: n, party: who, meta: { due: by, ...(tax.value ? { prices: 'with tax' } : {}) }, lines: [{ quantity: '1', price, text: short(to), ...(tax.value ? { tax: tax.value } : {}), to }] }); make.number = keyOf(d); return `Bill ${n} from ${who} added`; };
+    return dialog('New bill', 'Add bill', [['From', party], ['Number', number], ['Total', sum], ...(taxes.length ? [['Tax', tax]] : []), ['Category', what.el], ['Date', date], ['Due', due], [null, names('f-parties', before.map((d) => d.party))]], () => {
+        const who = need(party, 'the supplier'), n = need(number, 'the number').replace(/\s+/g, '-'), price = sumOf(sum, 'the total'), { account: to, declare } = what.read(), on = dateOf(date), by = dateOf(due);
+        const make = (b) => { declare(b); const d = putDocument(b, { kind: 'bill', date: on, number: n, party: who, meta: { due: by, ...(tax.value ? { prices: 'with tax' } : {}) }, lines: [{ quantity: '1', price, text: short(to), ...(tax.value ? { tax: tax.value } : {}), to }] }); make.number = keyOf(d); return `Bill ${n} from ${who} added`; };
         return make;
     });
 }
@@ -104,9 +137,13 @@ export function billForm(desk) {
 /** Whose books these are: what stands at the head of an invoice. */
 export function ownerForm(desk) {
     const { owner, title } = desk.book, fields = [['name', 'Name'], ['address', 'Street'], ['postcode', 'Postcode'], ['city', 'City'], ['country', 'Country'], ['email', 'Email'], ['iban', 'IBAN'], ['tax-id', 'Tax number']].map(([k, label]) => [k, label, field(`f-${k}`, { value: k === 'name' ? (owner ? owner.name : '') : (owner && owner.meta[k]) || '' })]), book = field('f-title', { value: title });
-    return dialog('Your details', 'Save', [['Book', book], ...fields.map(([, label, el]) => [label, el])], () => {
+    // Amounts that are written down are of the currency they were written in.
+    const currency = field('f-currency', { value: desk.book.currency, list: 'f-currencies', maxlength: 3, disabled: !!(desk.book.entries.length || desk.book.documents.length) });
+    return dialog('Your details', 'Save', [['Book', book], ['Currency', currency], ...fields.map(([, label, el]) => [label, el]), [null, names('f-currencies', [...new Set(Object.values(CURRENCY_OF)), 'EUR'])]], () => {
+        const money = currency.value.trim().toUpperCase();
+        if (!/^[A-Z]{3}$/.test(money)) { currency.focus(); wrong('A currency has three letters, as USD or EUR'); }
         const called = need(book, 'the name of the book'), name = need(fields[0][2], 'your name'), meta = Object.fromEntries(fields.slice(1).map(([k, , el]) => [k, el.value.trim()]));
-        return (b) => { b.head.title = called; const full = Object.fromEntries(Object.entries(meta).filter(([, v]) => v)), o = b.owner; if (o) { o.name = name; for (const k of Object.keys(meta)) delete o.meta[k]; Object.assign(o.meta, full); } else b._add({ kind: 'owner', name, meta: full }); return 'Your details are saved'; };
+        return (b) => { b.head.title = called; if (money !== b.currency) { for (const a of b.accounts) a.currencies = a.currencies.map((c) => (c === b.currency ? money : c)); b.head.currency = money; } const full = Object.fromEntries(Object.entries(meta).filter(([, v]) => v)), o = b.owner; if (o) { o.name = name; for (const k of Object.keys(meta)) delete o.meta[k]; Object.assign(o.meta, full); } else b._add({ kind: 'owner', name, meta: full }); return 'Your details are saved'; };
     });
 }
 
