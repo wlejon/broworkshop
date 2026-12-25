@@ -15,9 +15,12 @@
 #dialog h2 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 15px; }
 #dialog .row { display: flex; gap: 6px; }
 #dialog .row input { width: 64px; }
-#dialog textarea { width: 460px; font: 13px/1.45 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace; resize: vertical; }
+#dialog textarea { width: 460px; font: inherit; line-height: 1.45; resize: vertical; }
+/* What is not prose (a diagram, a line of data) has letters of one width. */
+#dialog textarea[spellcheck="false"] { font: 13px/1.45 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace; }
+#dialog label:has(+ textarea) { align-self: start; padding-top: 6px; }
 #dialog .acts { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 6px; }
-#dialog .says { margin-right: auto; color: #b3261e; max-width: 340px; }
+#dialog .says { margin-right: auto; color: var(--k-err, #b3261e); max-width: 340px; }
 button.main { background: var(--accent, #0a66c2); color: #fff; }
 
 /* names.js: a field to choose in by name, and what is found under it. */

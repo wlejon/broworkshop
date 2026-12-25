@@ -95,7 +95,6 @@ button.danger { color: var(--k-err); }
 #unsure { width: 340px; padding: 14px; } #unsure p { margin: 0 0 10px; }
 
 #dialog form { max-height: 90vh; overflow: auto; } #dialog.wide form { width: 780px; max-width: 96vw; }
-#dialog .says { color: var(--k-err); }
 #dialog .lines { grid-column: 1 / -1; } #dialog .lines table { width: 100%; border-collapse: collapse; } #dialog .lines th { padding: 4px; text-align: left; font-weight: 400; color: var(--k-muted); }
 #dialog .lines td { padding: 3px; } #dialog .lines td input, #dialog .lines td select { width: 100%; }
 #dialog .lines td:nth-child(2) { width: 62px; } #dialog .lines td:nth-child(3) { width: 72px; } #dialog .lines td:nth-child(4) { width: 90px; } #dialog .lines td:last-child { width: 30px; }
