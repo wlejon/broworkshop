@@ -10,7 +10,7 @@ const each = (fn, pairs) => { for (const [a, b] of pairs) eq(fn(a), b, a); };
 await test('what is only polite goes, and what is asked stays asked', () => each(plainly, [
     ['Could you please make it brighter?', 'make it brighter'], ['can you add a garage?', 'add a garage'], ['Can you tell me how long the battery will last?', 'how long the battery will last?'],
     ['please put box 1 on the pallet, thanks', 'put box 1 on the pallet'], ["I'd like a shelf for books", 'a shelf for books'], ['I want to know how big it is', 'how big it is?'], ['how big is it?', 'how big is it?'],
-    ['I want it longer', 'make it longer'], ['it should be longer', 'make it longer'], ['it is too long', 'make it shorter'], ["it's not bright enough", 'make it brighter'], ['it is too green', 'it is too green'],
+    ['I want it longer', 'make it longer'], ['it should be longer', 'make it longer'], ['it is too long', 'make it shorter'], ["it's not bright enough", 'make it brighter'], ['it is too green', 'it is too green'], ['way too fast', 'make it slower'],
     ['can you reach the red box?', 'can you reach the red box?'], ['will it hold 40 kg?', 'will it hold 40 kg?'], ['right 5 cm', 'right 5 cm'], ['Please.', 'Please'], ['ok, now make it wider!', 'make it wider'], ['can I have a red light?', 'a red light'],
 ]));
 await test('numbers in words', () => each(numbered, [
@@ -24,6 +24,7 @@ await test('inches, pounds and cups', () => each(metric, [
 await test('it', () => each((t) => meaning(t, 'box 2'), [['put it on the table', 'put box 2 on the table'], ['how heavy is it', 'how heavy is box 2'], ['move that to the left', 'move box 2 to the left'], ['that box', 'that box']]));
 await test('one wrong letter in a known word', () => {
     eq([near('kichen', 'kitchen'), near('ktichen', 'kitchen'), near('kitten', 'kitchen')], [true, true, false]);
+    eq(mended('pik up box 1', ['pick up the red box', 'pink']).text, 'pick up box 1');
     eq(mended('make the kichen bigger', ['kitchen', 'bedroom']).text, 'make the kitchen bigger'); eq(mended('two windws', ['window', 'windows']).text, 'two windows');
     eq(mended('make the kitchen bigger', ['kitchen']), null); eq(mended('a male lamp', ['make', 'lamp']).text, 'a make lamp'); eq(mended('take the lift', ['light', 'gift']), null, 'a common word stays'); eq(mended('a lams', ['lamp', 'lamb', 'lame']), null, 'two may be meant');
     const read = (t) => { if (!/kitchen/.test(t)) throw new Lost(t, 'Try the kitchen.'); return 'done'; };

@@ -88,7 +88,7 @@ export class Panel {
             if (kg) kg.onchange = () => { const v = Number(kg.value.replace(',', '.')); if (v >= 0 && kg.value.trim()) act.change(desk.now.things.map((o, k) => (k === i ? { ...o, mass: v } : o)), `${t.name} weighs ${v} kg`); else kg.value = String(t.mass); };
             more.onclick = () => this.thing(i, more);
             const above = onto(s.things, i).length;
-            el.things.append(h('div.thing', null, h('i', { style: { background: t.color } }), h('span', null, upper(t.name), above ? h('small', null, ` ${above} on it`) : null), kg, kg ? h('em', null, 'kg') : null, more));
+            el.things.append(h('div.thing', null, h('i', { style: { background: t.color } }), h('span', null, upper(t.name), t.name === s.held ? h('small', null, ' in the hand') : above ? h('small', null, ` ${above} on it`) : null), kg, kg ? h('em', null, 'kg') : null, more));
         });
     }
 

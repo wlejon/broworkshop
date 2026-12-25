@@ -12,7 +12,7 @@ const out = (k, v) => (v === Infinity || v === -Infinity ? FAR[v] : ArrayBuffer.
 
 /** The text of a state. A floor is kept as its house, `floor.source`. */
 export function written(s) {
-    const { robot } = s, body = s.floor ? { cart: s.cart, floor: s.floor.name, house: s.floor.source, at: s.at, thought: s.thought, start: s.start, map: s.map } : { ...(s.arm && !ROBOTS[robot] ? { arm: plainArm(s.arm) } : {}), things: s.things, q: s.q };
+    const { robot } = s, body = s.floor ? { cart: s.cart, floor: s.floor.name, house: s.floor.source, at: s.at, thought: s.thought, start: s.start, map: s.map } : { ...(s.arm && !ROBOTS[robot] ? { arm: plainArm(s.arm) } : {}), things: s.things, q: s.q, ...(s.held ? { held: s.held } : {}) };
     return JSON.stringify({ scene: 1, robot, ...body }, out);
 }
 
@@ -25,5 +25,5 @@ export function readScene(text, name, floor) {
     const known = ROBOTS[o.robot];
     if (known && known.pair) return { robot: o.robot, arms: facing(), things: o.things, q: o.q };
     if (!o.arm && !(known && known.make)) throw new Error(`${name} has a robot that is not known: ${o.robot}`);
-    return { robot: o.robot, arm: o.arm ? new Arm(o.arm) : known.make(), things: o.things, q: o.q };
+    return { robot: o.robot, arm: o.arm ? new Arm(o.arm) : known.make(), things: o.things, q: o.q, held: o.held || null };
 }

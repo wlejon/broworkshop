@@ -1,35 +1,40 @@
 // apps/robot/desk.js: the robot, what stands round it and what was done, as states one can go back through. Tasks are
 // worked out in a Worker; what is done by hand is held against what stands there at once.
 //
-// A state is { robot, arm, things, q }, { robot, arms, things, q } (two arms, their joints in one list) or { robot, cart, floor, at, thought, start, map }, with `said`: what made it.
+// A state is { robot, arm, things, q, held } (`held`: the name of what is in the hand, or nothing), { robot, arms, things, q } (two arms, their joints in one list) or { robot, cart, floor, at, thought, start, map }, with `said`: what made it.
 
-import { inverseDynamics, Room } from '/lib/robot/index.js';
+import { inverseDynamics } from '/lib/robot/index.js';
 import { placeOf, say, sayPlace } from '/lib/robot/common.js';
 import { Building } from '/lib/building/index.js';
 import { bungalow, cabin } from '/lib/building/examples/houses.js';
 import { floorOf } from '/lib/robot/examples/mapper.js';
 import { facing } from '/lib/robot/examples/pair.js';
 import { answer } from './asks.js';
-import { dropped, inWay, onto, solidOf, touching } from './cell.js';
+import { dropped, heldBy, inWay, onto, roomOf, touching } from './cell.js';
 import { pairThings } from './pair.js';
 import { armOf, choose, plainArm, ROBOTS } from './robots.js';
 import { readScene } from './scene.js';
 import { Take } from './take.js';
 import { handTo, plainMap } from './work.js';
-import { understand } from './words.js';
+import { topicOf, understand } from './words.js';
 
 export const FLOORS = { cabin, bungalow };
 
 export class Desk {
     /** `tell(what)` is called with 'state', 'live' (by hand, in between), 'take', 'busy' or 'frame'. */
-    constructor(tell = () => {}) { Object.assign(this, { tell, states: [], at: -1, live: null, take: null, last: null, busy: false, frame: null, worker: null, id: 0, waits: null, room_: null, docs: 0 }); }
+    constructor(tell = () => {}) { Object.assign(this, { tell, states: [], at: -1, live: null, take: null, last: null, busy: false, frame: null, worker: null, id: 0, waits: null, room_: null, docs: 0, topic: [], took: '' }); }
     get now() { const s = this.states[this.at]; return this.live ? { ...s, ...this.live } : s || null; }
     /** The arm among its things, to hold a stand against. */
-    get room() { const { arm, things } = this.now; if (!this.room_ || this.room_.arm !== arm || this.room_.things !== things) this.room_ = { arm, things, room: new Room(arm, things.map(solidOf)) }; return this.room_.room; }
+    get room() { const { arm, things } = this.now; if (!this.room_ || this.room_.arm !== arm || this.room_.things !== things) this.room_ = { arm, things, room: roomOf(this.now) }; return this.room_.room; }
 
-    push(state, said) { this.live = null; this.states.splice(this.at + 1); this.states.push({ ...state, said }); this.at = this.states.length - 1; this.tell('state'); }
+    push(state, said) {
+        this.live = null;
+        // What was taken away is in no hand.
+        if (state.held && !state.things.some((t) => t.name === state.held)) state = { ...state, held: null };
+        this.states.splice(this.at + 1); this.states.push({ ...state, said }); this.at = this.states.length - 1; this.tell('state');
+    }
     /** Another scene, which has a file of its own. */
-    begin(state, said) { this.giveUp(); this.take = this.last = null; this.push({ ...state, doc: ++this.docs }, said); }
+    begin(state, said) { this.giveUp(); this.take = this.last = null; this.topic = []; this.push({ ...state, doc: ++this.docs }, said); }
     get canUndo() { return this.at > 0; }
     get canRedo() { return this.at < this.states.length - 1; }
     step(by) { const to = this.at + by; if (to < 0 || to >= this.states.length) return false; this.giveUp(); this.live = this.take = null; this.at = to; this.tell('state'); return true; }
@@ -62,13 +67,17 @@ export class Desk {
 
     /** Does what a sentence says and gives the reply; throws what was not understood or cannot be begun. */
     async say(sentence) {
-        const before = this.shown, task = understand(sentence, before, Object.keys(ROBOTS));
+        const before = this.shown, task = understand(sentence, before, Object.keys(ROBOTS), this.topic);
+        // What was named or handled last is what "it" means next.
+        this.took = task.took || '';
+        const about = topicOf(task, before);
+        if (about.length) this.topic = about;
         if (task.do === 'undo' || task.do === 'redo') { const by = task.do === 'undo' ? -1 : 1, said = this.now.said; if (!this.step(by)) throw new Error(by < 0 ? 'There is nothing to undo' : 'There is nothing to do again'); return by < 0 ? `Undone: ${said}.` : `Done again: ${this.now.said}.`; }
         if (task.do === 'robot') { this.choose(task.name); return this.describe(); }
-        if (task.do === 'ask') return this.answer(sentence);
+        if (task.do === 'ask') return this.answer(task.text || sentence);
         if (task.do === 'play') { if (!this.take) throw new Error('Nothing was done yet that could be played'); this.play(true, 0); return 'It plays it once more.'; }
         if (task.do === 'stop') { if (this.busy) { this.giveUp(); return 'Given up.'; } if (this.take) this.play(false); return 'It stands still.'; }
-        if (task.do === 'change') { const { said, ...parts } = task.act(before); this.giveUp(); this.take = null; this.push({ ...before, ...parts }, said); return `${said[0].toUpperCase()}${said.slice(1)}.`; }
+        if (task.do === 'change') { const { said, ...parts } = task.act(before), new_ = parts.things && parts.things.filter((t) => !before.things.some((o) => o.name === t.name)).map((t) => t.name); if (new_ && new_.length) this.topic = new_; this.giveUp(); this.take = null; this.push({ ...before, ...parts }, said); return `${said[0].toUpperCase()}${said.slice(1)}.`; }
         const take = await this.run(task, sentence);
         return take.text;
     }
@@ -91,7 +100,7 @@ export class Desk {
         this.busy = true; this.frame = null; this.tell('busy');
         const data = await new Promise((resolve, reject) => {
             this.waits = { id, resolve, reject };
-            this.worker.postMessage({ id, task, ...(s.arms ? { arms: s.arms.map(plainArm), things: s.things } : s.arm ? { arm: plainArm(s.arm), things: s.things, q: s.q } : { cart: s.cart, world: plainMap(s.floor.world), rooms: s.floor.rooms, map: s.map, at: s.at, thought: s.thought, start: s.start }) });
+            this.worker.postMessage({ id, task, ...(s.arms ? { arms: s.arms.map(plainArm), things: s.things } : s.arm ? { arm: plainArm(s.arm), things: s.things, q: s.q, held: s.held || null } : { cart: s.cart, world: plainMap(s.floor.world), rooms: s.floor.rooms, map: s.map, at: s.at, thought: s.thought, start: s.start }) });
         });
         this.last = { text: data.text, ok: data.ok, stops: data.stops, margin: data.margin, most: data.most ?? null, nearest: data.nearest || null, took: data.duration || 0, moves: !!data.count };
         if (!data.count) { if (this.take && (this.take.ended || this.take.asked)) this.take = null; this.tell('take'); return { ...data }; }
@@ -130,7 +139,10 @@ export class Desk {
         let next = to, stops = null;
         // One that touches already may be moved out of it.
         if (here.left > 0) { const r = room.between(q, to, { margin: Math.min(0.001, here.left / 2) }); if (!r.ok) { next = q.map((v, i) => v + r.reached * (to[i] - v)); stops = `${r.hit[0]} is stopped by ${r.hit[1]}`; } }
-        this.live = { ...this.live, q: next }; this.tell('live');
+        // What is in the hand goes along, and stays upright.
+        const h = heldBy(this.now), along = h && h.at(next);
+        if (h && !along) return `${h.thing.name[0].toUpperCase()}${h.thing.name.slice(1)} would tilt in the hand; put it down first`;
+        this.live = { ...this.live, q: next, ...(h ? { things: this.now.things.map((t, k) => (k === h.i ? along : t)) } : {}) }; this.tell('live');
         return stops;
     }
     joint(i, v) { return this.toward(this.now.q.map((x, k) => (k === i ? v : x))); }
@@ -142,6 +154,7 @@ export class Desk {
     shift(i, xy) {
         const { things } = this.now, t = things[i], above = onto(things, i)[0];
         if (!t.loose) return `The ${t.name} stays where it is`;
+        if (t.name === this.now.held) return `${t.name[0].toUpperCase()}${t.name.slice(1)} is in the hand; say where to put it`;
         if (above) return `${above.name} stands on ${t.name}`;
         const d = dropped(things, t, xy);
         if (!d) return 'There is no table there';
@@ -177,6 +190,6 @@ export class Desk {
         arm.joints.forEach((j, i) => { const d = one[i] - none[i], bears = Math.min(j.torque, j.motor && j.motor.rated ? j.motor.rated * j.motor.ratio : Infinity); if (Math.abs(d) < 1e-9 || bears === Infinity) return; const m = ((d > 0 ? bears : -bears) - none[i]) / d; if (m < most) { most = Math.max(0, m); joint = j.name; } });
         return { most, joint };
     }
-    nearest(s = this.seen) { const n = this.now, c = (s.arm === n.arm && s.things === n.things ? this.room : new Room(s.arm, s.things.map(solidOf))).clearance(s.q, { upTo: 1 }); return c.between ? `${c.between.join(' and ')} are nearest, ${say(1000 * c.left)} mm apart` : 'Nothing is within a metre'; }
+    nearest(s = this.seen) { const n = this.now, c = (s.arm === n.arm && s.things === n.things ? this.room : roomOf(s)).clearance(s.q, { upTo: 1 }); return c.between ? `${c.between.join(' and ')} are nearest, ${say(1000 * c.left)} mm apart` : 'Nothing is within a metre'; }
     answer(question) { return answer(this, question); }
 }

@@ -1,7 +1,7 @@
 // apps/robot/cell.js: what stands round an arm. A thing is plain data, { name, size, at, angle, mass, loose, color }:
 // a box whose foot has its middle `at` [x, y, z], turned by `angle` about the upright; an arm takes only `loose` ones.
 
-import { distance, pose, Room } from '/lib/robot/index.js';
+import { compose, distance, invert, pose, Room } from '/lib/robot/index.js';
 import { about } from '/lib/robot/common.js';
 
 /** The pose of a thing's middle. */
@@ -46,7 +46,25 @@ export function spotOn(things, on, t, { near = on.at, free = () => true } = {}) 
 export function named(things, word) { for (let k = 1; ; k++) { const n = `${word} ${k}`; if (!things.some((t) => t.name === n)) return n; } }
 export const COLORS = ['#d6a45c', '#5f9ea0', '#c9705a', '#8fae6b', '#a68bbf', '#d9bf77'];
 /** What people call each of COLORS. */
-export const CALLED = [['orange', 'yellow', 'beige'], ['blue', 'green', 'teal', 'turquoise'], ['red', 'pink'], ['green'], ['purple', 'violet'], ['yellow', 'beige']];
+export const CALLED = [['orange', 'yellow', 'beige', 'brown', 'tan'], ['blue', 'green', 'teal', 'turquoise'], ['red', 'pink'], ['green'], ['purple', 'violet'], ['yellow', 'beige']];
+
+/**
+ * What an arm has in its hand between two tasks: `state.held` is the thing's name, the thing itself is in `things` where the hand
+ * has it. { i, thing, load, arm, others, at(q) }: the arm with its load, all else that stands there, and the thing with the
+ * joints at q, or null where it would tilt. Null where the hand is empty.
+ */
+export function heldBy({ arm, things, q, held }) {
+    const i = held && arm ? things.findIndex((t) => t.name === held) : -1;
+    if (i < 0) return null;
+    const thing = things[i], load = loadOf(thing), grip = compose(invert(arm.fk(q)), standing(thing));
+    return { i, thing, load, grip, arm: arm.holding(load), others: things.filter((_, k) => k !== i), at: (to) => upright(thing, compose(arm.fk(to), grip)) };
+}
+/** A thing as what a hand holds by the middle of its top. */
+export const loadOf = (t) => ({ mass: t.mass, com: [0, 0, t.size[2] / 2], half: t.size.map((v) => v / 2) });
+/** A thing with its middle at a pose, or null where that is not upright. */
+const upright = (t, T) => (T[8] < 0.9995 ? null : { ...t, at: [T[9], T[10], T[11] - t.size[2] / 2], angle: Math.atan2(T[3], T[0]) });
+/** The room that an arm moves in, with what it holds in its hand. */
+export function roomOf(state) { const h = heldBy(state); return h ? new Room(h.arm, h.others.map(solidOf)) : new Room(state.arm, state.things.map(solidOf)); }
 
 /** Whether a thing would stand in the arm or the arms of a state. */
 export const touching = ({ arm, arms, q }, t) => new Room(arms || arm, [solidOf(t)], { own: !arms }).clearance(q, { upTo: 0.05 }).left <= 0;

@@ -1,8 +1,8 @@
 // apps/robot/agent.js: the open page as `robot`, for whoever drives it from outside (bro-ctl eval, a test). A person
 // sees each thing done, and each change can be undone. README.md lists the calls.
 
-import { can, down, Room } from '/lib/robot/index.js';
-import { solidOf } from './cell.js';
+import { can, down } from '/lib/robot/index.js';
+import { roomOf } from './cell.js';
 
 export function agentOf({ desk, space, tell, load, store, programme, readBack, picture, step, pick, change, EXAMPLES, ROBOTS, FLOORS }) {
     const armed = () => { const s = desk.now; if (!s.arm) throw new Error('That is for one arm alone; choose one: robot.choose(\'six-axis arm\')'); return s; };
@@ -27,7 +27,7 @@ export function agentOf({ desk, space, tell, load, store, programme, readBack, p
         /** Everything loose or in the way, as data: see cell.js. */
         things: (list) => { if (!list) return desk.now.things; if (!desk.now.things) armed(); change(list, 'the things were set'); return desk.describe(); },
         /** lib/robot's can() for what stands there, from where the arm stands; it moves nothing. */
-        can: (task) => { const s = armed(); return can(new Room(s.arm, s.things.map(solidOf)), { from: s.q, ...task }); },
+        can: (task) => { const s = armed(); return can(roomOf(s), { from: s.q, ...task }); },
         /** The motion at a time: joints, what is held, and what is drawn under it. */
         at: (t) => { const { take } = desk; if (!take) throw new Error('No motion is shown'); const [i] = take.step(t), held = (k) => { const h = take.holds(t, k); return h >= 0 ? take.before[h].name : null; }, both = take.kind === 'pair'; return { t, ...(both ? { q: [0, 1].map((k) => take.jointsOf(k, t)), holds: [0, 1].map(held) } : take.kind === 'arm' ? { q: take.joints(t), holds: held(0) } : { at: take.place(t), thought: take.place(t, take.thought) }), doing: both ? [0, 1].map((k) => take.mark(t, k)) : take.mark(t), values: take.strips.map((s) => ({ of: s.title, ...Object.fromEntries(s.lines.map((l, k) => [l.name, s.values[k][i]])) })) }; },
         play: (t) => desk.play(true, t), stop: () => desk.play(false), seek: (t) => desk.play(false, t),

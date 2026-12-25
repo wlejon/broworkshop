@@ -2,13 +2,13 @@
 // drawn under it, what was carried where, and what it comes to in sentences. `Take` (take.js) plays it.
 //
 //   const t = armWork({ arm, things, q, task: { do: 'carry', way: 'stack', things: [2, 3, 4], on: 1 } });
-//   t.ok;  t.text;  t.stops;  t.margin;  t.end;          // { q, things } after it
+//   t.ok;  t.text;  t.stops;  t.margin;  t.end;          // { q, things, held } after it; `held` is the name of what stays in the hand
 //
 // Where nothing can be done `q` is null, `text` saying what stops it.
 
 import { approach, borne, can, Cart, compose, down, explore, Follower, GridMap, invert, matchScan, moveStraight, plan, pose, programOf, Room, then, undo } from '/lib/robot/index.js';
-import { add, placeOf, plural, say, sayTime } from '/lib/robot/common.js';
-import { covers, dropped, inWay, onto, solidOf, spotOn, standing, standsOn, topOf, underOf } from './cell.js';
+import { about, add, placeOf, plural, say, sayTime } from '/lib/robot/common.js';
+import { covers, dropped, heldBy, inWay, loadOf, onto, solidOf, spotOn, standing, standsOn, topOf, underOf } from './cell.js';
 
 const GRIP = 0.35, OVER = 0.07;     // s to take hold or let go, m above a thing
 const upper = (t) => t[0].toUpperCase() + t.slice(1);
@@ -24,17 +24,25 @@ export function jobsOf(things, task, foot = [0, 0]) {
     const put = (i, { at, angle }) => { free(i); jobs.push({ thing: i, at, angle }); now = now.map((t, k) => (k === i ? { ...t, at, angle } : t)); };
     // The uppermost first, so that nothing is pulled from under another.
     const list = task.things.filter((i) => i !== task.on).sort((a, b) => topOf(things[b]) - topOf(things[a]));
+    if (task.way === 'swap') {
+        // One stands aside on the table while the other takes its place.
+        const [i, k] = task.things, a = now[i], b = now[k], table = now.find((t) => t.name === 'table'), s = table && spotOn(now, table, a, { near: a.at, free: (at) => far(at) && [a, b].every((o) => Math.hypot(at[0] - o.at[0], at[1] - o.at[1]) > 0.24) });
+        if (!s) throw new Error(`There is no room on the table to set ${a.name} aside`);
+        put(i, s); put(k, { at: a.at, angle: a.angle }); put(i, { at: b.at, angle: b.angle });
+        return jobs;
+    }
     if (task.way === 'at') {
         const [i] = list, t = now[i], d = dropped(now, t, task.at);
         if (!d) throw new Error('There is no table at that place');
         const hit = inWay(now, { ...t, at: d.at }, { skip: [d.on.name] });
-        if (hit) throw new Error(`The ${hit.name} is in the way there`);
-        put(i, { at: d.at, angle: t.angle });
+        if (hit) throw new Error(`${hit.loose ? upper(hit.name) : `The ${hit.name}`} is in the way there`);
+        put(i, { at: d.at, angle: t.angle + (task.turn || 0) });
         return jobs;
     }
-    const on = task.on, there = list.filter((i) => standsOn(things, i, on)), rest = list.filter((i) => !there.includes(i));
+    // What stands on the pallet does not stand on the table; of a pile only what is under its top is where it belongs.
+    const on = task.on, pile = task.way === 'stack' || things[on].loose, piled = pile ? list.filter((i) => standsOn(things, i, on)) : [], there = pile ? piled.filter((i) => i === piled[0] || standsOn(things, piled[0], i)) : list.filter((i) => underOf(things, things[i]) === on), rest = list.filter((i) => !there.includes(i));
     if (!rest.length) throw new Error(list.length > 1 ? 'They stand there already' : 'It stands there already');
-    if (task.way === 'stack' || things[on].loose) {
+    if (pile) {
         let base = there.length ? there[0] : on;
         for (const i of rest) {
             const under = now[base];
@@ -54,9 +62,10 @@ export function jobsOf(things, task, foot = [0, 0]) {
 
 class Stopped extends Error { constructor(what, text) { super(text); this.what = what; } }
 
-/** Takes things one after another to their places and goes home. */
-function carry(arm, things, q0, task) {
-    const jobs = jobsOf(things, task, arm.base.slice(9, 11)), parts = [], marks = [], carries = [], tried = [];
+/** Takes things one after another to their places and goes home. With the task { do: 'lift', things: [i] } it only lifts one and keeps it. What is in the hand already (`held`, its name) comes first. */
+function carry(arm, things, q0, task, inHand = null) {
+    const lift = task.do === 'lift', jobs = lift ? task.things.map((thing) => ({ thing })) : jobsOf(things, task, arm.base.slice(9, 11)), parts = [], marks = [], carries = [], tried = [];
+    if (inHand && (lift || jobs[0].thing !== inHand.i)) throw new Error(lift && task.things[0] === inHand.i ? `It holds ${inHand.thing.name} already` : `It holds ${inHand.thing.name}. Say first where to put that: "put ${inHand.thing.name} on the table"`);
     let now = things.slice(), q = q0, t = 0;
     const run = { q, t, parts: [], carries: [], marks: [] };
     const go = (robot, motion, room, ignore, label, toolSpeed) => {
@@ -74,8 +83,31 @@ function carry(arm, things, q0, task) {
         if (!seen.ok) throw new Stopped('a clear way', seen.text);
         go(robot, m, room, ignore, label, 0.3);
     };
+    // What is in the hand is only carried on and set down, the hand standing against it as it does.
+    const down_ = ({ thing: i, at, angle }, seed) => {
+        const box = now[i], solids = now.map(solidOf), others = solids.filter((_, k) => k !== i), turned = angle - Math.PI * Math.round((angle - box.angle) / Math.PI), after = { ...box, at, angle: turned }, hand = (up) => compose(standing({ ...after, at: [at[0], at[1], at[2] + up] }), invert(inHand.grip)), to = now.find((o) => o.name !== box.name && Math.abs(topOf(o) - at[2]) < 0.003 && covers(o, at));
+        free(inHand.arm, others, hand(OVER), `over with ${box.name}`, seed);
+        straight(inHand.arm, others, hand(0), to ? [to.name] : [], `sets ${box.name} down`);
+        run.carries.push({ thing: i, from: 0, to: run.t, grip: inHand.grip, after });
+        run.t += GRIP;
+        straight(arm, now.map((o, k) => solidOf(k === i ? after : o)), hand(OVER), [box.name], `clear of ${box.name}`);
+        return after;
+    };
     // One thing, taken with the hand turned by `quarter` turns against it.
     const one = (job, quarter, seed) => {
+        if (inHand && job.thing === inHand.i && !carries.length) return down_(job, seed);
+        if (lift) {
+            const box = now[job.thing], [x, y, z] = box.at, H = box.size[2], solids = now.map(solidOf), others = solids.filter((_, k) => k !== job.thing), a = box.angle + (quarter * Math.PI) / 2, hand = (up) => down([x, y, z + H + up], a), from = now[underOf(now, box)], held = arm.holding(loadOf(box)), grip = compose(invert(hand(0)), standing(box));
+            free(arm, solids, hand(OVER), `to ${box.name}`, seed);
+            straight(arm, solids, hand(0), [box.name], `down to ${box.name}`);
+            run.t += GRIP;
+            const taken = run.t;
+            const rise = task.up || 0.15;
+            straight(held, others, hand(rise), from ? [from.name] : [], `up with ${box.name}`);
+            const after = { ...box, at: [x, y, z + rise] };
+            run.carries.push({ thing: job.thing, from: taken, to: run.t, grip, after });
+            return after;
+        }
         const box = now[job.thing], [x, y, z] = box.at, H = box.size[2], half = box.size.map((v) => v / 2), solids = now.map(solidOf), others = solids.filter((_, k) => k !== job.thing), a = (quarter * Math.PI) / 2, held = arm.holding({ mass: box.mass, com: [0, 0, H / 2], half }), X = job.at;
         const top = down([x, y, z + H], box.angle + a), above = down([x, y, z + H + OVER], box.angle + a), put = down([X[0], X[1], X[2] + H], job.angle + a), ready = down([X[0], X[1], X[2] + H + OVER], job.angle + a), from = now[underOf(now, box)], after = { ...box, at: job.at, angle: job.angle }, to = now.find((o) => o.name !== box.name && Math.abs(topOf(o) - X[2]) < 0.003 && covers(o, X));
         free(arm, solids, above, `to ${box.name}`, seed);
@@ -105,20 +137,53 @@ function carry(arm, things, q0, task) {
         if (!after) return { ok: false, stops: tried[0].what, text: `${upper(now[job.thing].name)} cannot be taken there: ${tried[0].message.replace(/\.$/, '')}.${n ? ` The ${n > 1 ? `${n} before it` : 'one before it'} could be.` : ''}` };
         now = now.map((o, k) => (k === job.thing ? after : o));
     }
+    if (lift) { const { name, mass } = now[jobs[0].thing]; return { ok: true, parts, carries, marks, things: now, held: name, q, duration: t, text: `It holds ${name}, ${say(mass)} kg, after ${sayTime(t)}.` }; }
     let home = true;
     try { attempt(() => free(arm, now.map(solidOf), arm.home, 'home', jobs.length + 1)); } catch (e) { if (!(e instanceof Stopped)) throw e; home = false; }
     const names = jobs.length > 1 ? `${plural(jobs.length, 'thing')} ${task.way === 'stack' ? 'stacked' : 'placed'}` : `${upper(now[jobs[0].thing].name)} placed`;
+    if (task.way === 'swap') return { ok: true, parts, carries, marks, things: now, q, duration: t, text: `${upper(now[task.things[0]].name)} and ${now[task.things[1]].name} have changed places in ${sayTime(t)}.` };
     return { ok: true, parts, carries, marks, things: now, q, duration: t, text: `${names} on the ${task.way === 'at' ? things[underOf(now, now[jobs[0].thing])].name : things[task.on].name} in ${sayTime(t)}.${home ? '' : ' It finds no way home from there.'}` };
 }
 
-/** One motion to a place, a pose or joints. */
+/** Waves: the hand up, to and fro three times, and home. An arm whose hand cannot look up swings its first joint. */
+function wave(arm, things, q, inHand) {
+    if (inHand) throw new Error(`It holds ${inHand.thing.name}; say first where to put that`);
+    const room = new Room(arm, things.map(solidOf)), [bx, by, bz] = placeOf(arm.base), free = (list) => list.find((x) => room.free(x, { margin: 0.01 })), up = (h, x, turn) => pose([bx + x, by, bz + h * arm.span], about([1, 0, 0], turn));
+    let stands = null;
+    for (const h of [0.95, 0.85, 0.75, 0.65, 0.55]) for (const x of [0.25, 0.35, 0.15]) {
+        const middle = stands ? null : free(arm.ik(up(h, x, 0), { near: arm.home }).solutions.map((s) => s.q)), sides = middle && [0.45, -0.45].map((turn) => free(arm.ik(up(h, x, turn), { near: middle }).solutions.map((s) => s.q)));
+        if (middle && sides[0] && sides[1] && sides.every((s) => s.every((v, i) => Math.abs(v - middle[i]) < 1.5))) stands = [middle, ...sides];
+    }
+    if (!stands) { const at = (by_) => arm.home.map((v, i) => (i ? v : Math.max(arm.joints[0].low, Math.min(arm.joints[0].high, v + by_)))); stands = [arm.home, at(0.3), at(-0.3)]; }
+    const [middle, a, b] = stands, parts = [], marks = [{ t: 0, text: 'waves' }];
+    let t = 0, now = q;
+    for (const to of [middle, a, b, a, b, a, middle, arm.home]) {
+        if (to.every((v, i) => Math.abs(v - now[i]) < 1e-9)) continue;
+        const r = plan(room, now, to), m = r.ok ? borne(arm, r.motion) : null;
+        if (!m || !m.motion) return { ok: false, stops: r.ok ? 'the drives' : 'a clear way', text: r.ok ? m.drives.text : `It has no room to wave: ${r.text}` };
+        parts.push({ from: t, motion: m.motion, arm, room, ignore: [], drives: m.drives }); t += m.motion.duration; now = m.motion.end;
+    }
+    return { ok: true, parts, marks, q: now, duration: t, text: `It waved, ${sayTime(t)}.` };
+}
+
+/** go() with what is in the hand, which goes along and has to stay upright. */
+function along(arm, things, q, task, inHand) {
+    if (!inHand) return go(arm, things, q, task);
+    const r = go(arm, inHand.others, q, { ...task, hold: inHand.load });
+    if (!r.parts) return { ...r, things, held: inHand.thing.name };
+    const after = inHand.at(r.q), low = r.parts.some((p) => Array.from({ length: 21 }, (_, k) => p.motion.at((p.motion.duration * k) / 20).q).some((x) => !inHand.at(x)));
+    if (!after || low) return { ok: false, stops: 'what it holds', text: `${upper(inHand.thing.name)} would tilt in its hand; put it down first.` };
+    return { ...r, held: inHand.thing.name, things: things.map((t, k) => (k === inHand.i ? after : t)), carries: [{ thing: inHand.i, from: 0, to: r.duration, grip: inHand.grip, after }] };
+}
+
+/** One motion to a place, a pose or joints. `task.hold` is kilograms, or a load as Arm.holding takes it. */
 function go(arm, things, q, task) {
-    const room = new Room(arm, things.map(solidOf)), limits = { from: q, ...(task.within ? { within: task.within } : {}), ...(task.hold ? { hold: { mass: task.hold } } : {}) };
+    const load = typeof task.hold === 'number' ? { mass: task.hold } : task.hold || null, room = new Room(load && load.half ? arm.holding(load) : arm, things.map(solidOf)), limits = { from: q, ...(task.within ? { within: task.within } : {}), ...(load ? { hold: load } : {}) };
     if (task.do === 'joints') {
         const to = task.home ? arm.home : q.map((v, i) => (i === task.joint ? (task.to !== undefined ? task.to : v + task.by) : v)), j = arm.joints[task.joint], over = task.home ? 0 : Math.max(j.low - to[task.joint], to[task.joint] - j.high);
         if (to.every((v, i) => Math.abs(v - q[i]) < 1e-9)) return { ok: true, still: true, text: 'It stands so already.' };
         if (over > 1e-9) return { ok: false, stops: 'the joints\' limits', text: `${upper(j.name)} goes from ${sayJoint(j, j.low)} to ${sayJoint(j, j.high)}; ${sayJoint(j, to[task.joint])} is past that.` };
-        const r = plan(room, q, to), robot = task.hold ? arm.holding({ mass: task.hold }) : arm;
+        const r = plan(room, q, to), robot = load ? arm.holding(load) : arm;
         if (!r.ok) return { ok: false, stops: 'a clear way', text: r.text };
         const b = borne(robot, r.motion);
         if (!b.motion) return { ok: false, stops: 'the drives', text: b.drives.text };
@@ -139,11 +204,11 @@ function go(arm, things, q, task) {
 }
 export const sayJoint = (j, v) => (j.type === 'revolute' ? `${+((v * 180) / Math.PI).toFixed(1)}°` : `${+(v * 100).toFixed(1)} cm`);
 
-/** Does an arm's task: a take. */
-export function armWork({ arm, things, q, task }) {
-    const r = task.do === 'carry' ? carry(arm, things, q, task) : go(arm, things, q, task), out = { kind: 'arm', ok: r.ok, text: r.text, stops: r.stops || null, margin: r.margin || null, most: r.most ?? null, still: !!r.still, q: null, duration: 0, marks: r.marks || [], carries: r.carries || [], end: { q: r.q || q, things: r.things || things } };
+/** Does an arm's task: a take. `held` is the name of what is in its hand. */
+export function armWork({ arm, things, q, held = null, task }) {
+    const inHand = heldBy({ arm, things, q, held }), carries_ = task.do === 'carry' || task.do === 'lift', r = carries_ ? carry(arm, things, q, task, inHand) : task.do === 'wave' ? wave(arm, things, q, inHand) : along(arm, things, q, task, inHand), out = { kind: 'arm', ok: r.ok, text: r.text, stops: r.stops || null, margin: r.margin || null, most: r.most ?? null, still: !!r.still, q: null, duration: 0, marks: r.marks || [], carries: r.carries || [], end: { q: r.q || q, things: r.things || things, held: r.held || null } };
     if (!r.parts) return out;
-    if (task.do === 'carry' && task.within && r.duration > task.within) { out.ok = false; out.stops = 'the time'; out.text = `It takes ${sayTime(r.duration)}, and ${sayTime(task.within)} are allowed. ${r.text}`; }
+    if (carries_ && task.within && r.duration > task.within) { out.ok = false; out.stops = 'the time'; out.text = `It takes ${sayTime(r.duration)}, and ${sayTime(task.within)} are allowed. ${r.text}`; }
 
     // Small even steps through all of it, with what is drawn.
     const T = r.duration, count = Math.min(4000, Math.max(60, Math.ceil(T / 0.01))) + 1, dt = T / (count - 1), n = arm.n, Q = new Float64Array(count * n), speed = arm.joints.map(() => new Float32Array(count)), torque = arm.joints.map(() => new Float32Array(count)), near = new Float32Array(count);
@@ -169,10 +234,11 @@ export function armWork({ arm, things, q, task }) {
         // A task of can() has its own sentences.
         const peaks = known.map((i) => ({ name: arm.joints[i].name, share: torque[i].reduce((a, b) => Math.max(a, b), 0) / 100 })), w = peaks.length ? peaks.reduce((a, b) => (b.share > a.share ? b : a)) : null;
         out.margin = out.ok && w ? { what: `the torque of ${w.name}`, left: 1 - w.share } : null;
-        out.text += `${nearest.between ? ` Between setting down and taking up, ${nearest.between.join(' and ')} come nearest, ${say(1000 * nearest.left)} mm apart.` : ''}${w ? ` ${upper(w.name)} is pressed hardest, at ${say(100 * w.share)} % of the torque it bears.` : ''}`;
+        out.text += `${nearest.between ? ` ${carries_ ? 'Between setting down and taking up' : 'On the way'}, ${nearest.between.join(' and ')} come nearest, ${say(1000 * nearest.left)} mm apart.` : ''}${w ? ` ${upper(w.name)} is pressed hardest, at ${say(100 * w.share)} % of the torque it bears.` : ''}`;
     }
     out.nearest = nearest;
-    if (out.ok) out.program = programme(arm, things, r, task);
+    // A programme begins and ends with an empty hand.
+    if (out.ok && !inHand && !r.held) out.program = programme(arm, things, r, task);
     return out;
 }
 /** The motion as lib/robot's Program has it, as plain data: where nothing moves for a while, the hand opens or closes. */

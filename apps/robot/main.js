@@ -65,8 +65,9 @@ async function tell(sentence) {
     const { last, now } = desk, text = await desk.say(sentence);
     reply = text;
     // A motion says how it went under itself, and a change is seen; a task that gave none is told, also while the one before still plays.
-    if (desk.last !== last ? !desk.last.moves :desk.now === now) tellNote(text, desk.last !== last && !desk.last.ok);
-    return text;
+    // What was taken for granted is told in any case.
+    if (desk.last && desk.last !== last ? !desk.last.moves : desk.now === now) tellNote([desk.took, text].filter(Boolean).join(' '), !!desk.last && desk.last !== last && !desk.last.ok); else if (desk.took) { tellNote(desk.took); reply = `${desk.took} ${text}`; }
+    return reply;
 }
 const words = wordsBox(el.words, { suggest: [], run: (sentence) => attempt(() => tell(sentence)).then((text) => { if (text === undefined) throw new Error('not done'); }) });
 const suggestions = (s) => [...(s.arms ? EXAMPLES.pair.slice(2) : s.arm ? [EXAMPLES.arm[1], EXAMPLES.arm[4], EXAMPLES.arm[6], EXAMPLES.arm[7], EXAMPLES.arm[9]] : EXAMPLES.cart.slice(1)).map((t) => [/^can /.test(t) ? 'Ask' : 'Do', t]), ...(s.arm ? [EXAMPLES.ask[2]] : []).map((t) => ['Ask', t]), ...(s.things ? [['Change', EXAMPLES.things[2]]] : [])];
@@ -172,6 +173,7 @@ function programme() {
     const { take } = desk;
     if (!take) throw new Error('There is no motion to save; tell it to do something');
     if (take.kind === 'cart') throw new Error('Only an arm\'s motion is written as a programme');
+    if (take.ok && !take.program && !take.programs) throw new Error('A motion that begins or ends with something in the hand is not written as a programme');
     if (!take.program && !take.programs) throw new Error(`That motion is not written as a programme: it is stopped by ${take.stops}`);
     return take.programs ? take.programs.map((p) => new Program(p)) : new Program(take.program);
 }

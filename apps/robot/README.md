@@ -14,8 +14,10 @@ centimetres from the arm's foot, with a load and within a time if wanted. A mapp
 `go to 40, 20, 30 cm with 3 kg in 1 s`, `down 5 cm`, `turn joint 1 to 40 degrees`, `a box of 2 kg at 30, 0 cm`, `the boxes weigh 4 kg`;
 a cart: `map this floor`, `go to the bunk room`, `drive to 1.2, 4`, `the cart is 60 cm wide`. `can it reach 90, 30, 40 cm?`
 shows it and changes nothing. A thing is meant by its name or its colour (`put the red box on the green one`), `add a box` finds a free place on the
-table, and `move left a bit` is 5 cm. Questions (`asks.js`): `where is box 2?`, `can it lift 10 kg?`, `how far can it reach?`, `how long does it take?`,
-`what stops it?`. These are fixed forms (`words.js`); what fits none is refused, with two examples. Places are counted from the arm's foot: x forward, y to the left, z up; without a unit they are metres, or centimetres where
+table, and `move left a bit` is 5 cm. `pick up the red box` keeps it in the hand, and what the hand then does carries it along, until
+`put it on the table`, `put it next to box 1` or `let go`; "it" is what was named or handled last. `move box 2 10 cm to the left`, `swap box 1 and box 2`,
+`turn box 1 45 degrees`, `build a tower`, `clear the pallet` and `wave` are taken as well, and inches and pounds. What was taken for granted is said. Questions (`asks.js`): `where is box 2?`, `can it lift 10 kg?`, `how far can it reach?`, `how long does it take?`,
+`what stops it?`. These are fixed forms (`words.js`); what fits none is refused, with what it can do instead. Places are counted from the arm's foot: x forward, y to the left, z up; without a unit they are metres, or centimetres where
 metres would be off any table.
 
 **Two arms** face each other over a pallet and six boxes, share out the boxes and work at the same time: `stack the boxes in two piles` (one to
@@ -42,7 +44,7 @@ not kept. A map that only ran out of time is kept as far as it goes.
 *Export* writes the motion as a table (.csv), the arm (.urdf), a picture (.png), or the motion as a programme for a robot's own controller:
 a URScript (.script, six turning joints), or the goals of ROS 2's `FollowJointTrajectory` and `GripperCommand` (.yaml; .json through `robot.save`). It is read
 back at once and held against the motion and the joints' limits; what comes of that stands over the view. A motion that something stops is
-not written. None of it has run on a real robot: the hand's output, its widths and the names of the actions are to be set to yours, and
+not written, nor one that begins or ends with something in the hand. None of it has run on a real robot: the hand's output, its widths and the names of the actions are to be set to yours, and
 the joints are those of the arm shown. Of two arms each gets a programme: `pair.script` gives `pair-left.script` and `pair-right.script`, replacing
 files of those names. The two have to begin at one moment and may drift apart by half a second at most, which nothing in them checks: the URScripts wait at
 their beginning for digital input 0, the ROS 2 goals are to be sent together. Undo and Redo go through every change.
