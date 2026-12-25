@@ -28,6 +28,7 @@ node_modules/
 bro.log
 *.png
 !launcher/thumbnails/*.png
+!apps/figures/small/*.png
 *.log
 demos/world/planet-coarse.bin
 

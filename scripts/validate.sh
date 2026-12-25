@@ -169,17 +169,31 @@ NEEDS=""   # " bro.tensor bro.ai.game.nn ..."
 for v in ${TAG_VALS[*]:-}; do
     case "$v" in needs=*) [[ " $NEEDS " == *" ${v#needs=} "* ]] || NEEDS="$NEEDS ${v#needs=}" ;; esac
 done
-PROFILE="" FEATURES=""   # FEATURES: " bro.tensor=0 bro.ai.game.nn=1 "
+PROFILE="" MODELS="" FEATURES=""   # FEATURES: " bro.tensor=0 bro.ai.game.nn=1 "
 if [ -n "$HEADLESS" ] && [ -x "$HEADLESS" ]; then
     has() { echo "(o => !!o && o.available !== false)(typeof bro === 'undefined' ? undefined : ${1//./?.})"; }
     probe="console.log('BROPROBE profile=' + ($(has bro.tensor) ? 'full' : $(has bro.net) ? 'app' : 'minimal'));"
     for f in $NEEDS; do probe="$probe console.log('BROPROBE $f=' + ($(has "$f") ? 1 : 0));"; done
+    probe="$probe console.log('BROPROBE models=' + ((bro.models && bro.models.dirs) || []).join(process.platform === 'win32' ? ';' : ':'));"
     while read -r kv; do
-        case "$kv" in profile=*) PROFILE="${kv#profile=}" ;; *=*) FEATURES="$FEATURES $kv" ;; esac
+        case "$kv" in profile=*) PROFILE="${kv#profile=}" ;; models=*) MODELS="${kv#models=}" ;; *=*) FEATURES="$FEATURES $kv" ;; esac
     done < <(run_timeout KILL 60 "$HEADLESS" launcher -e "$probe" 2>&1 | tr -d '\r' | sed -n 's/.*BROPROBE //p')
     FEATURES="$FEATURES "
 fi
 PLATFORM="$OS-$ARCH${PROFILE:+-$PROFILE}"
+
+# --- a profile of its own ------------------------------------------------------
+# The apps' preferences and lists of last files are the user's: a run has a
+# scratch profile (BRO_APP_HOME, or the one that is set), and in it only the
+# user's models, which are read.
+if [ $LIST = 0 ] && [ -z "${BRO_APP_HOME:-}" ]; then
+    RUN_HOME="$(mktemp -d "${TMPDIR:-/tmp}/broworkshop.XXXXXX")" || exit 2
+    trap 'rm -rf "${RUN_HOME:?}"' EXIT
+    BRO_APP_HOME="$RUN_HOME"
+    command -v cygpath > /dev/null && BRO_APP_HOME="$(cygpath -m "$RUN_HOME")"
+    export BRO_APP_HOME
+    [ -n "$MODELS" ] && export BRO_MODELS="$MODELS"
+fi
 
 if [ -z "$COMPARE" ] && [ $NO_COMPARE = 0 ]; then
     for c in "tests/baseline-$PLATFORM.txt" tests/baseline.txt; do

@@ -99,6 +99,7 @@ export class Charts {
     remove(i) { this.chosen = -1; this.attempt(() => this.doc.change('Remove a chart', (book, sheet) => sheet.removeChart(i))); this.grid.focus(); }
     place() {
         const { view } = this.grid, st = this.layer.style;
+        if (view.gutter === undefined) return;   // the grid is not laid out yet, and says so when it is
         st.left = view.gutter + 'px'; st.top = view.head + 'px'; st.width = Math.max(0, view.right - view.gutter) + 'px'; st.height = Math.max(0, view.bottom - view.head) + 'px';
         for (const { box, at, chart: c, off } of this.list) { if (!at) continue; box.style.transform = `translate(${view.colX(at.c0) - view.gutter + (c.dx || 0) + (off ? off[0] : 0)}px, ${view.rowY(at.r0) - view.head + (c.dy || 0) + (off ? off[1] : 0)}px)`; }
     }

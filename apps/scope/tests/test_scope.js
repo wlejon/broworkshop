@@ -11,6 +11,12 @@ const drag = (el, from, to) => { const r = q(el).getBoundingClientRect(); mouseM
 const size = (x) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
 
 frames(5);
+const recent = app.recent.prefs.snapshot(), button = (words, inside) => [...document.querySelectorAll(`${inside} button, ${inside} .row`)].find((b) => b.textContent.trim().startsWith(words));
+test('it starts with what one can begin, and a controller needs no recording', () => {
+    check(!desk.rec && q('.stage').getBoundingClientRect().width === 0, 'nothing is open'); shot('start');
+    clickOn(button('Tune a controller', '#start')); frames(3); clickOn('#tune'); frames(3); check(loop.stable, loop.text); check(q('#tabs [data-tab="ask"]').getBoundingClientRect().width === 0, 'only that'); shot('tuning');
+    clickOn(button('Plucked string', '#start')); frames(5); tab('ask');
+});
 test('the example is seen in three plots', () => { check(desk.rec && desk.rec.sound, 'opened'); check(desk.spectrum.p.length > 1000, 'a spectrum'); near(view.to, 6, 1e-3); shot('first'); });
 test('dragging selects, and the spectrum is of that', () => {
     const w = q('#trace').getBoundingClientRect().width, a = 52 + (w - 52) / 4, b = 52 + (w - 52) / 2;
@@ -80,6 +86,16 @@ test('what the microphone hears is shown while it is recorded', () => {
     app.record({ live: false }); const rate = bro.mic.engineRate(), n = Math.floor(rate / 10);
     for (let k = 0; k < 10; k++) { bro.mic.feed(Float32Array.from({ length: n }, (_, i) => 0.3 * Math.sin((2 * Math.PI * 1000 * (i + k * n)) / rate)), rate); frames(8); }
     check(desk.rec.name === 'microphone' && /recording/.test(text('#shape')), text('#shape')); app.stopRecording(); frames(2); near(desk.rec.seconds, 1, 0.1); near(desk.spectrum.peaks({ count: 1 })[0].f, 1000, 5); shot('microphone');
+});
+test('a recording is kept, all of it or a part, and not lost by the way', () => {
+    const fs = require('fs'), dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'bro-scope-')), ask = globalThis.confirm, save = (entry, name) => { setPickedFiles(`${dir}/${name}`); clickOn('#save'); frames(2); clickOn(button(entry, '#menu')); waitFor(() => fs.existsSync(`${dir}/${name}`), name); frames(2); return parseWav(new Uint8Array(fs.readFileSync(`${dir}/${name}`))); };
+    let asked = 0; globalThis.confirm = () => { asked++; return false; };
+    check(/•/.test(text('#name')), text('#name')); const was = desk.rec; clickOn('#open'); frames(2); clickOn(button('Examples', '#menu')); frames(2); clickOn(button('Heater', '#menu')); frames(3); eq([asked, desk.rec === was], [1, true], 'it asks first');
+    app.select(0.2, 0.5); near(save('The selection', 'part.wav').channels[0].length, 0.3 * 48000, 2); check(/•/.test(text('#name')), 'a part is not all');
+    page.filter({ pass: 200, stop: 400 }); const cut = save('The selection, 300 ms, filtered', 'cut.wav').channels[0]; near(cut.length, 0.3 * 48000, 2); check(size(cut) < 0.05, `1000 Hz is gone: ${size(cut)}`); page.filter(null);
+    eq(save('All of it', 'all.wav').channels[0].length, desk.rec.x.length); eq(text('#name'), 'all.wav'); eq(app.recent.files.slice(0, 3).map((f) => f.split('/').pop()), ['all.wav', 'cut.wav', 'part.wav']);
+    clickOn('#open'); frames(2); shot('open'); clickOn(button('part.wav', '#menu')); waitFor(() => desk.rec.name === 'part.wav', 'one of the last'); eq(asked, 1, 'it is saved: no question');
+    globalThis.confirm = ask; app.recent.prefs.restore(recent); fs.rmSync(dir, { recursive: true, force: true });
 });
 test('an agent is told what there is', () => { page.sample('bearing'); const s = page.describe(); check(/12000 a second/.test(s) && /No filter/.test(s) && /Loop: new Pid/.test(s), s); check(/107|struck|swells/.test(page.ask('is something knocking?')), text('#answer')); });
 

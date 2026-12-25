@@ -8,5 +8,5 @@
   "minWidth": 1100,
   "minHeight": 660,
   "lib": "../../lib",
-  "permissions": ["mic"]
+  "permissions": ["mic", "files"]
 }

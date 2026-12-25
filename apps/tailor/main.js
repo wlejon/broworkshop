@@ -4,6 +4,7 @@
 import { boot } from '/lib/kit/app.js';
 import { clear, h, ids } from '/lib/kit/dom.js';
 import { menu } from '/lib/kit/float.js';
+import { recentFiles } from '/lib/kit/start.js';
 import { found } from '/lib/kit/ui.js';
 import { wordsBox } from '/lib/kit/words.js';
 import { BLOCKS } from '/lib/tailor/index.js';
@@ -20,7 +21,7 @@ import { Space } from './space.js';
 import { EXAMPLES } from './words.js';
 
 const app = boot({ title: 'Tailor' }), fs = require('fs');
-const el = ids('new', 'file', 'name', 'undo', 'redo', 'words', 'export', 'garment', 'measures', 'cloths', 'prints', 'colours', 'colour', 'tabs', 'lays', 'amount', 'pattern', 'cloth', 'sewing', 'strain', 'scale', 'turning', 'space', 'wait', 'found', 'point');
+const recent = recentFiles('tailor'), el = ids('wide', 'new','file', 'name', 'undo', 'redo', 'words', 'export', 'garment', 'measures', 'cloths', 'prints', 'colours', 'colour', 'tabs', 'lays', 'amount', 'pattern', 'cloth', 'sewing', 'strain', 'scale', 'turning', 'space', 'wait', 'found', 'point');
 let tab = 'pattern', reply = '', path = null, saved = null;
 
 const desk = new Desk((what) => { if (what === 'state') show(); else if (what === 'hung') { dress(); waits(); } else waits(); });
@@ -72,7 +73,6 @@ function show() {
     el.redo.disabled = !desk.canRedo;
     el.undo.title = desk.canUndo ? `Undo: ${desk.now.said}` : 'Undo (Ctrl+Z)';
     el.name.textContent = (path ? path.split(/[\\/]/).pop().replace(/\.json$/, '') : capital(g.name)) + (saved && saved !== g ? ' •' : '');
-    el.amount.textContent = `${(g.lay.buy / 100).toFixed(1)} m of ${g.pattern.fabric.name}, ${cm(g.lay.fabric.width)} cm wide`;
     // Nor does what was refused of another garment stay in the box.
     if (show.of !== g) { reply = ''; if (document.activeElement !== el.words) el.words.value = ''; }
     show.of = g;
@@ -89,6 +89,9 @@ function turnTo(name) {
     el.lays.hidden = tab !== 'cloth' || names.length < 2;
     clear(el.lays).append(...names.map((n) => h('button', { type: 'button', class: n === cloth.which ? 'active' : '', onclick: () => { cloth.show(g, n); turnTo('cloth'); } }, n === 'main' ? g.pattern.fabric.name : n)));
     if (!g) return;
+    // Of the cloth that is seen; its name stands beside it where there are several.
+    const lay = tab === 'cloth' ? g.lays[cloth.which] : g.lay;
+    el.amount.textContent = lay.missing.length ? 'Cloth too narrow' : `${(lay.buy / 100).toFixed(1)} m${el.lays.hidden ? ` of ${lay.fabric.name}` : ''}`;
     if (tab === 'pattern') pattern.draw(); else if (tab === 'cloth') cloth.draw(); else sewing(g);
 }
 el.tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) turnTo(b.dataset.tab); });
@@ -108,11 +111,13 @@ for (const n of CLOTHS) el.cloths.append(h('option', { value: n }, capital(n)));
 el.cloths.onchange = () => attempt(() => told(desk.look({ cloth: el.cloths.value })));
 for (const n of Object.keys(PRINTS)) el.prints.append(h('button', { type: 'button', title: capital(n), 'aria-label': n, dataset: { print: n }, onclick: () => attempt(() => told(desk.look({ print: n }))) }, h('canvas', { width: 48, height: 48 })));
 el.colours.prepend(...Object.entries(COLOURS).map(([n, c]) => h('button', { type: 'button', title: capital(n), 'aria-label': n, dataset: { colour: c }, style: { background: c }, onclick: () => attempt(() => told(desk.look({ color: c }))) })));
-el.colour.onchange = () => attempt(() => told(desk.look({ color: el.colour.value })));
+el.wide.onchange = () => { const v = Number(el.wide.value); attempt(() => told(desk.look({ width: v > 0 ? v : null }))); };
+el.colour.onchange =() => attempt(() => told(desk.look({ color: el.colour.value })));
 function looks() {
     const f = lookOf(desk.garment.plan.fabric);
     el.cloths.value = f.name;
     el.colour.value = f.color;
+    el.wide.value = cm(desk.garment.pattern.fabric.width);
     for (const b of el.prints.querySelectorAll('button')) {
         const c = b.firstChild.getContext('2d'), t = tileOf(clothOf('linen', { color: f.color, print: b.dataset.print }));
         b.classList.toggle('active', b.dataset.print === f.print);
@@ -172,6 +177,7 @@ function load(from) {
     const g = garmentOf(json.garment);
     path = from; saved = g;
     desk.take(g, `opened ${from.split(/[\\/]/).pop()}`);
+    recent.add(from);
     app.status.ok(`Opened ${from}`);
 }
 /** Writes the pattern (.pdf in its true size on `paper`, .svg, .dxf), the booklet (.html) or the garment (.json). */
@@ -185,8 +191,9 @@ const fileName = () => desk.garment.name.replace(/[^\w -]+/g, '').trim().replace
 const ask = async (what, ending) => { desk.need(); const [to] = [].concat((await showSaveFileDialogAsync(`${what}|${ending}`, `${fileName()}.${ending}`)) || []); return to && (/\.\w+$/.test(to) ? to : `${to}.${ending}`); };
 const give = (what, ending, options) => attempt(async () => { const to = await ask(what, ending); if (to) store(to, options); });
 const open = () => attempt(async () => { const [from] = [].concat((await showOpenFileDialogAsync('Garment|json')) || []); if (from) load(from); });
-const save = (as = false) => attempt(async () => { const to = (!as && path) || await ask('Garment', 'json'); if (!to) return; store(to); path = to; saved = desk.garment; show(); app.status.ok(`Saved ${to}`); });
-el.file.onclick = () => menu(el.file, [{ title: 'Open…', key: 'Ctrl+O', run: open }, { title: 'Save', key: 'Ctrl+S', run: () => save() }, { title: 'Save as…', run: () => save(true) }]);
+const save = (as = false) => attempt(async () => { const to = (!as && path) || await ask('Garment', 'json'); if (!to) return; store(to); path = to; saved = desk.garment; recent.add(to); show(); app.status.ok(`Saved ${to}`); });
+const lastOnes = () => recent.files.filter((f) => f !== path).map((f) => ({ title: f.split(/[\\/]/).pop().replace(/\.json$/, ''), run: () => attempt(() => load(f)) }));
+el.file.onclick = () => menu(el.file, [{ title: 'Open…', key: 'Ctrl+O', run: open }, ...(lastOnes().length ? [{ title: 'Open recent', more: lastOnes() }] : []), null, { title: 'Save', key: 'Ctrl+S', run: () => save() }, { title: 'Save as…', run: () => save(true) }]);
 el.export.onclick = () => menu(el.export, [
     ...[['A4', 'pages to tape'], ['Letter', 'pages to tape'], ['A3', 'pages to tape'], ['A0', 'copy shop']].map(([p, key]) => ({ title: `On ${p}`, key, run: () => give('Pattern', 'pdf', { paper: p === 'Letter' ? 'letter' : p }) })), null,
     { title: 'Sewing booklet', key: 'HTML', run: () => give('Booklet', 'html') }, null,

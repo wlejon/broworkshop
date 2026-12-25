@@ -3,18 +3,15 @@
 <head>
   <meta charset="utf-8">
   <title>Score</title>
+  <link rel="stylesheet" href="/lib/kit/float.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body>
   <header id="bar">
     <div class="side">
-      <button id="new" title="New score (Ctrl+N)">New</button>
-      <button id="open" title="Open (Ctrl+O)">Open</button>
-      <button id="save" title="Save (Ctrl+S)">Save</button>
-      <button id="print" title="Print to PDF (Ctrl+P)">Print</button>
+      <button id="file" title="New, open, save"><span id="name"></span><span aria-hidden="true">&#9662;</span></button>
       <button id="undo" class="line" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg viewBox="0 0 20 20"><path d="M7 3 3 7l4 4M3 7h8a5 5 0 0 1 0 10H7"/></svg></button>
       <button id="redo" class="line" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg viewBox="0 0 20 20"><path d="m13 3 4 4-4 4M17 7H9a5 5 0 0 0 0 10h4"/></svg></button>
-      <span id="name"></span>
     </div>
     <div id="transport">
       <button id="rewind" title="To the start (Home)" aria-label="To the start"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2h2v10H2zM12 2v10L5 7z"/></svg></button>
@@ -27,6 +24,7 @@
       <button id="keyboard" title="Listen to a MIDI keyboard">MIDI</button>
       <button id="smaller" title="Smaller (Ctrl+-)" aria-label="Smaller">&#8722;</button><button id="zoom" title="Natural size (Ctrl+0)">100%</button><button id="larger" title="Larger (Ctrl++)" aria-label="Larger">+</button>
       <button id="keys" title="What the keys do (F1)">?</button>
+      <button id="print" class="main" title="The score as a PDF (Ctrl+P)">Print</button>
     </div>
   </header>
   <div id="tools" role="toolbar" aria-label="What can be done with what is chosen"></div>

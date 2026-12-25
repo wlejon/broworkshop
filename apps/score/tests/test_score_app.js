@@ -87,6 +87,34 @@ try {
         eq(notes().slice(4), notes().slice(0, 4));
     });
 
+    test('a new score is asked for, moved to another key, and among the last files', () => {
+        app.dirty = false;
+        const files = app.recent.prefs.snapshot(), pressed = (words, inside) => { const b = [...document.querySelectorAll(`${inside} button`)].find((x) => x.textContent === words); check(b, words); clickOn(b); frames(3); };
+        clickOn('#file'); frames(2); clickOn(row('New\u2026')); frames(3);
+        textInput('Low River');
+        setValue('#ask-who', 'Voice and piano'); setValue('#ask-time', '3/4'); setValue('#ask-key', 'G');
+        shot('new');
+        pressed('Begin', '#dialog');
+        const { score } = app.edit;
+        eq([score.title, score.parts.map((p) => p.name), score.bars[0].key.fifths, String(score.bars[0].time.beats ?? 3)], ['Low River', ['Voice', 'Piano'], 1, '3']);
+        for (const k of ['g', 'b', 'd']) press(k);
+        press('Escape'); press('Escape');
+        app.edit.chord({ part: 0, bar: 0, voice: 0, at: '0' }, 'G/B');
+        const was = midis(app.edit.score);
+        app.unchoose(); pressed('Transpose', '#tools');
+        setValue('#ask-to', 'Eb major'); pressed('Transpose', '#dialog');
+        eq(midis(app.edit.score), was.map((m) => m - 4), 'the nearest way is down');
+        eq([app.edit.score.bars[0].key.fifths, app.edit.score.parts[0].bars[0].chords[0].text], [-3, 'Eb/G']);
+        press('z', CTRL);
+        eq(midis(app.edit.score), was, 'one step to undo');
+        const file = path.join(root, 'low.musicxml');
+        app.save(file); app.newScore();
+        clickOn('#file'); frames(2);
+        clickOn(row('low.musicxml')); frames(3);
+        eq([app.path, app.edit.score.title], [file, 'Low River']);
+        app.recent.prefs.restore(files);
+    });
+
     test('lyrics from note to note', () => {
         app.use(S.parse('@title Test\n@part Voice\nC5:4 D5 E5 F5 |]'));
         app.choose([{ part: 0, bar: 0, voice: 0, at: '0' }]);

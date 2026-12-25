@@ -2,7 +2,9 @@
 // changes the music is in edit.js; app.edit has it for an agent too.
 
 import { $, h, rowKeys } from '/lib/kit/dom.js';
+import { ask } from '/lib/kit/float.js';
 import { prefStore } from '/lib/kit/prefs.js';
+import { recentFiles } from '/lib/kit/start.js';
 import { actionFor, actions } from './actions.js';
 import { Edit } from './edit.js';
 import { How } from './how.js';
@@ -10,16 +12,19 @@ import { Mixer } from './mixer.js';
 import { MARGIN, PAPER, Page, SPACE } from './page.js';
 import { Parts } from './parts.js';
 import { Keyboard, Player } from './player.js';
-import { Tools } from './tools.js';
+import { KEYS, menu, signs, TIMES, Tools } from './tools.js';
 
 const S = bro.score, path = require('path');
 const MUSIC = 'Music|musicxml;xml;mxl;mid;midi;abc;txt;score;json', KEEPS = /\.(musicxml|xml|mxl|txt|score|json)$/i;
 const same = (a, b) => a.part === b.part && a.bar === b.bar && (a.voice || 0) === (b.voice || 0) && String(a.at) === String(b.at) && a.index === b.index;
-const PLAY = '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5v11L12.5 7z"/></svg>', STOP = '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 2.5h9v9h-9z"/></svg>';
+/** Who a new score is for, and their parts. */
+const FOR = { Piano: ['Piano'], 'Voice and piano': ['Voice', 'Piano'], 'Voice, with chords': ['Voice'], 'Four voices': ['Soprano', 'Alto', 'Tenor', 'Bass'], Guitar: ['Guitar'], Violin: ['Violin'], 'Violin and piano': ['Violin', 'Piano'], Flute: ['Flute'], 'String quartet': ['Violin 1', 'Violin 2', 'Viola', 'Cello'] };
+const PLAY ='<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5v11L12.5 7z"/></svg>', STOP = '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 2.5h9v9h-9z"/></svg>';
 
 class App {
     constructor() {
         this.prefs = prefStore('score.v1', { zoom: 1, size: 'A4', path: '', soundfont: '', style: '', hall: '', target: 0 });
+        this.recent = recentFiles('score');
         this.edit = new Edit(S.create({ title: 'Untitled', composer: '', parts: ['Piano'], bars: 16, tempo: 100 }));
         this.path = '';
         this.dirty = false;
@@ -56,7 +61,8 @@ class App {
     wire() {
         // A button does not take the keys from the page.
         document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
-        for (const id of ['new', 'open', 'save', 'print', 'undo', 'redo', 'perform', 'mix']) $(`#${id}`).addEventListener('click', () => this.run(id));
+        $('#file').addEventListener('click', () => this.fileMenu());
+        for (const id of ['print', 'undo', 'redo', 'perform', 'mix']) $(`#${id}`).addEventListener('click', () => this.run(id));
         $('#rewind').addEventListener('click', () => this.toStart());
         $('#play').addEventListener('click', () => this.run('play'));
         $('#keyboard').addEventListener('click', () => this.listen());
@@ -376,7 +382,27 @@ class App {
     // ---- files --------------------------------------------------------------------------------------------------
 
     mayLeave() { return !this.dirty || confirm(`Leave ${this.name} without saving it?`); }
-    newScore() { if (!this.mayLeave()) return; this.path = ''; this.use(S.create({ title: 'Untitled', parts: ['Piano'], bars: 16, tempo: 100 })); this.setEntry(this.startPlace()); $('#desk').focus(); }
+    /** An empty score with the pen in hand; `of` is what bro.score.create takes. */
+    newScore(of = {}) { this.path = ''; this.use(S.create({ title: 'Untitled', parts: ['Piano'], bars: 16, tempo: 100, ...of })); this.setEntry(this.startPlace()); $('#desk').focus(); }
+    async newDialog() {
+        if (!this.mayLeave()) return;
+        const tempo = (v) => Number(v.tempo), a = await ask('New score', [
+            { name: 'title', label: 'Title', value: '', hint: 'Untitled' }, { name: 'who', label: 'For', kind: 'choice', value: 'Piano', choices: Object.keys(FOR) },
+            { name: 'time', label: 'Time', kind: 'choice', value: '4/4', choices: TIMES.filter((t) => /\d/.test(t)) },
+            { name: 'key', label: 'Key', kind: 'choice', value: 'C', choices: [...KEYS.map((k) => [k, signs(`${k} major`)]), ...KEYS.map((k) => { const m = S.keyName({ fifths: S.key(k).fifths, mode: 'minor' }); return [m, signs(m)]; })] },
+            { name: 'tempo', label: 'Beats a minute', value: '100' },
+        ], 'Begin', (v) => (tempo(v) >= 5 && tempo(v) <= 999 ? null : 'A tempo is 5 to 999 beats a minute'));
+        if (a) this.newScore({ title: a.title.trim() || 'Untitled', parts: FOR[a.who], time: a.time, key: a.key, tempo: tempo(a) });
+    }
+    /** All the music, its chords and signatures moved so that it begins in another key. */
+    async transposeDialog() {
+        const { mode } = this.edit.score.bars[0].key, minor = mode === 'minor', now = S.keyName(this.edit.score.bars[0].key), keys = KEYS.map((k) => (minor ? S.keyName({ fifths: S.key(k).fifths, mode }) : `${k} major`));
+        const a = await ask(`Transpose from ${signs(now)}`, [
+            { name: 'to', label: 'To', kind: 'choice', value: keys.find((k) => k === now) || keys[5], choices: keys.map((k) => [k, signs(k)]) },
+            { name: 'direction', label: 'Which way', kind: 'choice', value: 'near', choices: [['near', 'The nearest'], ['up', 'Up'], ['down', 'Down']] },
+        ], 'Transpose');
+        if (a) this.act((e) => e.transform('Transpose', (s) => s.transpose(a)));
+    }
     /** A score in the place of this one. Says what had to be mended in it. */
     use(score) {
         this.player.stop();
@@ -397,15 +423,23 @@ class App {
         this.path = KEEPS.test(file) ? file : '';
         const mended = this.use(score);
         this.prefs.set({ path: file });
+        this.recent.add(file);
         return mended;
     }
     /** Writes the score in the format of the name's ending. MIDI and ABC do not hold all of it, so they are copies. */
     save(file) {
         this.edit.score.write(file);
+        this.recent.add(file);
         if (KEEPS.test(file)) { this.path = file; this.dirty = false; this.prefs.set({ path: file }); document.title = `${this.name} - Score`; this.say(`Saved ${this.name}`); }
         else this.say(`Wrote ${path.basename(file)}, a copy: MusicXML or text keeps all of the score`);
         this.status();
         return file;
+    }
+    /** The last files under the Open button, and the dialog for any other. */
+    fileMenu() {
+        const files = this.recent.files.filter((f) => f !== this.path), r = $('#file').getBoundingClientRect(), row = (title, id, key) => [title, () => this.run(id), key];
+        return menu(r.left, r.bottom + 4, [row('New\u2026', 'new', 'Ctrl+N'), row('Open\u2026', 'open', 'Ctrl+O'), row('Save', 'save', 'Ctrl+S'), row('Save as\u2026', 'saveAs', 'Ctrl+Shift+S'),
+            ...(files.length ? [null] : []), ...files.map((f) => [path.basename(f), () => { if (this.mayLeave()) this.attempt(() => this.open(f)); }])]);
     }
     async openDialog() { if (!this.mayLeave()) return; const [file] = await showOpenFileDialogAsync(MUSIC, false) || []; if (file) this.open(file); }
     async saveDialog(as) {

@@ -181,6 +181,20 @@ try {
         delete app.forgetDraft;
     });
 
+    test('a street is closed where it is clicked', () => {
+        const was = changes(), [x, y] = (pressed('Close street', '#tools'), mapAt(by(150, 0)));
+        mouseMove(x, y); frames(2);
+        const lit = app.board.lit;
+        check(lit?.closing && lit.lines.length, 'what a click would close is lit');
+        click(x, y); frames(3); quiet();
+        eq(changes().length, was.length + 1); check(/closed to cars/.test(changes().join()), changes().join());
+        clickMap(by(150, 0));
+        eq(changes().length, was.length + 1, 'not twice'); check(/closed already/.test(text('#note')), text('#note'));
+        pressed('Look', '#tools');
+        clickOn('#undo'); frames(3); quiet();
+        eq(changes(), was);
+    });
+
     test('a track laid over it takes no change away', () => {
         const gpx = [by(-500, 200), by(-500, 0), by(100, 0)].map(([x, y]) => `<trkpt lat="${y}" lon="${x}"/>`).join('');
         fs.writeFileSync(file('walk.gpx'), `<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Walk</name><trkseg>${gpx}</trkseg></trk></gpx>`);

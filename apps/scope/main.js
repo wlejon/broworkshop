@@ -5,6 +5,7 @@ import { clipPlayer, micRecorder, saveWav } from '/lib/kit/audio.js';
 import { $, clear, h, trackDrag } from '/lib/kit/dom.js';
 import { menu } from '/lib/kit/float.js';
 import { found, tabs as makeTabs } from '/lib/kit/ui.js';
+import { recentFiles, startScreen } from '/lib/kit/start.js';
 import { wordsBox } from '/lib/kit/words.js';
 import { writeCSV } from '/lib/frame/csv.js';
 import { frame } from '/lib/frame/table.js';
@@ -62,10 +63,14 @@ function show(rec, { live = false } = {}) {
         for (const id of ['#findings', '#pair-figure', '#orders-figure', '#orders-map']) clear($(id));
         columns(); filterSays();
     }
-    $('#name').textContent = rec.name;
+    document.body.classList.remove('at-start', 'tuning');
+    named();
     $('#shape').textContent = `${sayTime(rec.seconds)}, ${rec.rate >= 1 ? `${say(rec.rate, 5)} samples a second` : `a sample every ${sayTime(1 / rec.rate)}`}${rec.gaps ? `, ${rec.gaps} gap${rec.gaps > 1 ? 's' : ''} bridged` : ''}`;
     looked(live);
 }
+function named() { const { rec } = desk; $('#name').textContent = `${rec.name}${rec.unsaved ? ' •' : ''}`; $('#name').title = rec.unsaved ? 'Not saved yet' : ''; }
+/** What was recorded here is nowhere else until it is saved. */
+const mayGo = () => !desk.recording && (!desk.rec?.unsaved || confirm('Leave the recording without saving it?'));
 function columns() {
     const { rec } = desk, all = rec.columns, box = $('#column'), others = all.filter((c) => c !== rec.column), put = (sel, list) => { clear(sel); for (const c of list) sel.append(h('option', { value: c }, c)); };
     box.hidden = all.length < 2; put(box, all); if (rec.column) box.value = rec.column;
@@ -150,10 +155,22 @@ $('#type').onchange = () => attempt(() => { wanted.kind($('#type').value); filte
 $('#method').onchange = () => attempt(() => { wanted.method = $('#method').value; wanted.make(); filterChanged(true); });
 $('#ripple').oninput = () => attempt(() => { wanted.ripple = Number($('#ripple').value); wanted.make(); filterChanged(true); });
 $('#both').onchange = () => attempt(() => filterChanged(true));
-$('#keep-filtered').onclick = () => attempt(async () => {
-    const { rec } = desk, y = filteredPart(0, rec.x.length), name = `${rec.name.replace(/\.[^.]+$/, '')}, filtered`, kind = rec.sound ? 'wav' : 'csv', [path] = [].concat((await showSaveFileDialogAsync(rec.sound ? 'Sound|wav' : 'Table|csv', `${name}.${kind}`)) || []);
-    if (path) app.status.ok(`Saved ${store(path, y)}`);
-});
+/** All of the recording or [a, b) of it, as it is or filtered, to a file that is asked for. */
+async function keep({ filtered = false, part = null } = {}) {
+    const { rec } = desk, all = !part, [a, b] = part || [0, rec.x.length], kind = rec.sound ? 'wav' : 'csv';
+    const name = `${rec.name.replace(/\.[^.]+$/, '')}${all ? '' : ', part'}${filtered ? ', filtered' : ''}`, [path] = [].concat((await showSaveFileDialogAsync(rec.sound ? 'Sound|wav' : 'Table|csv', `${name}.${kind}`)) || []);
+    if (!path) return;
+    // A filter is run over what lies before the part too, so that it has settled.
+    const from = filtered ? Math.max(0, a - Math.min(65536, Math.ceil(2 * wanted.filter.ringing * rec.rate))) : a, y = filtered ? filteredPart(from, Math.min(rec.x.length, b + a - from)).subarray(a - from, b - from) : rec.x.subarray(a, b), saved = store(path, y);
+    recent.add(saved);
+    if (all && !filtered && rec.unsaved) { rec.unsaved = false; rec.name = saved.split(/[\\/]/).pop(); named(); }
+    app.status.ok(`Saved ${saved}`);
+}
+$('#keep-filtered').onclick = () => attempt(() => keep({ filtered: true }));
+$('#save').onclick = () => {
+    const part = view.select && samplesOf(view.select), long = view.select && sayTime(view.select[1] - view.select[0]), f = !!wanted.filter, entry = (title, o) => ({ title, run: () => attempt(() => keep(o)) });
+    menu($('#save'), [entry('All of it…', {}), ...(part ? [entry(`The selection, ${long}…`, { part })] : []), ...(f ? [null, entry('All of it, filtered…', { filtered: true }), ...(part ? [entry(`The selection, ${long}, filtered…`, { filtered: true, part })] : [])] : [])]);
+};
 function store(path, y) {
     const { rec } = desk;
     if (rec.sound) { const p = saveWav(Float32Array.from(y), rec.rate, { path }); if (!p) throw new Error(`${path} could not be written`); return p; }
@@ -288,14 +305,33 @@ $('#report-close').onclick = () => { $('#paper').hidden = true; clear($('#sheet'
 $('#report-save').onclick = () => attempt(async () => { const [path] = [].concat((await showSaveFileDialogAsync('Report|pdf;html', `${$('#report-title').value.trim() || 'report'}.pdf`)) || []); if (path) app.status.ok(`Saved ${desk.report.save(path)}`); });
 
 // --- where it comes from -----------------------------------------------------------------------------------------------------------------
-async function open(path) { const rec = await openFile(path); show(rec); app.status.ok(`Opened ${rec.name}`); return rec; }
-$('#open').onclick = () => attempt(async () => { const [path] = [].concat((await showOpenFileDialogAsync(`Recordings and tables|${SOUNDS};${TABLES}`)) || []); if (path) await open(path); });
+const recent = recentFiles('scope');
+async function open(path) { const rec = await openFile(path); show(rec); recent.add(path); app.status.ok(`Opened ${rec.name}`); return rec; }
+/** Opens a file or an example in place of what is open, if that may go. */
+const go = (fn) => attempt(() => (mayGo() ? fn() : undefined));
+const pick = () => go(async () => { const [path] = [].concat((await showOpenFileDialogAsync(`Recordings and tables|${SOUNDS};${TABLES}`)) || []); if (path) await open(path); });
+$('#open').onclick = () => {
+    const last = recent.files, line = (title, run, key) => ({ title, run, key });
+    menu($('#open'), [line('Open a file…', pick, 'Ctrl+O'), ...(last.length ? [null, ...last.map((f) => line(f.split(/[\\/]/).pop(), () => go(() => open(f))))] : []), null, { title: 'Examples', more: SAMPLES.map((s) => line(s.title, () => go(() => sample(s.id)))) }]);
+};
+document.addEventListener('keydown', (e) => {
+    const key = e.key.toLowerCase(), typing = e.target.closest?.('input, select, textarea, button, summary, #dialog');
+    if ((e.ctrlKey || e.metaKey) && key === 'o') { e.preventDefault(); pick(); }
+    else if ((e.ctrlKey || e.metaKey) && key === 's' && desk.rec && !desk.recording) { e.preventDefault(); attempt(() => keep()); }
+    else if (key === ' ' && !typing && desk.rec && !desk.recording && $('#paper').hidden) { e.preventDefault(); if (desk.playing) hush(); else attempt(() => play(false)); }
+});
+function begin() {
+    startScreen('#start', {
+        begin: [['Open a file…', pick], ['Record', () => attempt(record)], ['Tune a controller', () => { document.body.classList.add('tuning'); tabs.select('loop'); }]],
+        recent: recent.files, open: (f) => attempt(() => open(f)), examples: SAMPLES.map((s) => [s.title, () => attempt(() => sample(s.id))]),
+    });
+    $('#start').prepend(h('h1', null, 'Scope'), h('p', null, 'See what is in a sound or a measurement'));
+    app.status.ok('');
+}
 document.addEventListener('dragover', (e) => e.preventDefault());
-document.addEventListener('drop', (e) => { const f = e.dataTransfer && [...e.dataTransfer.files].map((q) => q.path).find(Boolean); if (f) { e.preventDefault(); attempt(() => open(f)); } });
+document.addEventListener('drop', (e) => { const f = e.dataTransfer && [...e.dataTransfer.files].map((q) => q.path).find(Boolean); if (f) { e.preventDefault(); go(() => open(f)); } });
 $('#column').onchange = () => attempt(() => show(desk.rec.pick($('#column').value)));
 function sample(id) { show(SAMPLES.find((s) => s.id === id).make()); app.status.ok('An example'); }
-$('#samples').onclick = () => menu($('#samples'), SAMPLES.map((s) => ({ title: s.title, run: () => attempt(() => sample(s.id)) })));
-
 const RATE = 48000, SEEN = 4;
 /** While recording, the last few seconds are shown ten times a second. `live: false` opens no device, for tests. */
 function record(options) {
@@ -303,18 +339,18 @@ function record(options) {
     const last = new Float32Array(RATE * SEEN), mic = micRecorder({ rate: RATE, chunkFrames: 480, onChunk: (c) => { if (c.samples) { last.copyWithin(0, c.samples.length); last.set(c.samples, last.length - c.samples.length); } } });
     mic.start(options);
     desk.recording = { mic, timer: setInterval(() => attempt(() => { show(new Recording({ name: 'microphone', x: last.slice(), rate: RATE, sound: true }), { live: true }); $('#shape').textContent = `recording, ${sayTime(mic.seconds)}`; }), 100) };
-    $('#mic').textContent = 'Stop recording'; $('#mic').classList.add('danger'); app.status.ok('Recording');
+    $('#mic').textContent = 'Stop recording'; $('#mic').classList.add('danger'); $('#open').disabled = $('#save').disabled = true; app.status.ok('Recording');
 }
 function stopRecording() {
     const { mic, timer } = desk.recording, pcm = mic.stop();
-    clearInterval(timer); desk.recording = null; $('#mic').textContent = 'Record'; $('#mic').classList.remove('danger');
-    if (pcm) { show(new Recording({ name: 'microphone', x: pcm, rate: RATE, sound: true })); app.status.ok('Recorded'); } else app.status.error('Nothing came from the microphone');
+    clearInterval(timer); desk.recording = null; $('#mic').textContent = 'Record'; $('#mic').classList.remove('danger'); $('#open').disabled = $('#save').disabled = false;
+    if (pcm) { const rec = new Recording({ name: 'Recording', x: pcm, rate: RATE, sound: true }); rec.unsaved = true; show(rec); app.status.ok('Recorded'); } else app.status.error('Nothing came from the microphone');
 }
-$('#mic').onclick = () => attempt(() => (desk.recording ? stopRecording() : record()));
+$('#mic').onclick = () => attempt(() => { if (desk.recording) stopRecording(); else if (mayGo()) record(); });
 
 /** The page for programs and agents that drive it (agent.js). */
 globalThis.scope = agentOf({ desk, view, wanted, loop, open, sample, look, select, askNow, findPlant, filterChanged, looped, store, filteredPart, openBeside, compareWith, byOrders, makeReport });
 /** For the tests. */
-globalThis.__scope = { desk, view, wanted, loop, curve, plane, tabs, show, sample, open, look, select, askNow, findPlant, heard, store, filteredPart, record, stopRecording, openBeside, compareWith, byOrders, makeReport };
+globalThis.__scope = { recent, desk, view, wanted, loop, curve, plane, tabs, show, sample, open, look, select, askNow, findPlant, heard, store, filteredPart, record, stopRecording, openBeside, compareWith, byOrders, makeReport };
 loopSays();
-attempt(() => sample('string'));
+begin();

@@ -60,12 +60,13 @@ export class Desk {
         const g = tailor(block, b, { ...(options || {}), fabric, words: rest });
         return this.take(g, `${block === 'trousers' ? '' : /^[aeiou]/i.test(block) ? 'an ' : 'a '}${block}${b ? ` for ${b.name || { woman: 'a woman', man: 'a man', child: 'a child' }[b.kind]}` : ''}, ${metres(g)}`);
     }
-    /** Cloth, colour or print; what is not named stays, but a colour that only came with the cloth. */
-    look({ cloth, color, print } = {}) {
+    /** Cloth, colour, print or how wide it lies, in cm (null: as it is usually sold); what is not named stays, but a colour that only came with the cloth, and its width. */
+    look({ cloth, color, print, width } = {}) {
+        if (width && !(width >= 30 && width <= 400)) throw new RangeError('Cloth is from 30 to 400 cm wide');
         const g = this.need(), had = lookOf(g.plan.fabric), to = cloth || had.name, own = /striped|gingham/.test(had.name) || /striped|gingham/.test(to);
-        return this.take(g.change('', { fabric: this.dressed(g, { cloth, color, print, own }) }), [cloth && `it is made of ${cloth}`, color && 'it has another colour', print && (print === 'plain' ? 'it has no print' : `it has ${print}`)].filter(Boolean).join(', '));
+        return this.take(g.change('', { fabric: this.dressed(g, { cloth, color, print, width, own }) }), [cloth && `it is made of ${cloth}`, width !== undefined && (width ? `the cloth is ${cm(width)} cm wide` : 'the cloth is as wide as usual'), color && 'it has another colour', print && (print === 'plain' ? 'it has no print' : `it has ${print}`)].filter(Boolean).join(', '));
     }
-    dressed(g, { cloth, color, print, own = false }) { const had = lookOf(g.plan.fabric), to = cloth || had.name; return clothOf(to, { color: color || (had.chosen || to === had.name ? had.color : null), chosen: !!color || !!had.chosen, print: print || (cloth && cloth !== had.name && own ? null : had.print) }); }
+    dressed(g, { cloth, color, print, width, own = false }) { const had = lookOf(g.plan.fabric), to = cloth || had.name; return clothOf(to, { width: width !== undefined ? width : to === had.name ? had.width : null, color: color || (had.chosen || to === had.name ? had.color : null), chosen: !!color || !!had.chosen, print: print || (cloth && cloth !== had.name && own ? null : had.print) }); }
     /** Measures by name, in cm; null for one that is to be worked out again. */
     measure(what) {
         const g = this.need();

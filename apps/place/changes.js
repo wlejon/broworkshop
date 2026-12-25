@@ -77,6 +77,23 @@ const keyOf = ([a, b]) => `${Math.round(a * 1e7)},${Math.round(b * 1e7)}`;
 const layerOf = (features) => bro.geo.from({ type: 'FeatureCollection', features });
 const feature = (type, coordinates, properties) => ({ type: 'Feature', properties, geometry: { type, coordinates } });
 
+const crossed = new WeakMap();
+// Every segment of the lines, and by each point the segments that end there. Kept.
+function crossingsOf(lines) {
+    if (!crossed.has(lines)) {
+        const meet = new Map(), segs = [];
+        lines.forEach(({ line }, f) => {
+            for (let i = 1; i < line.length; i++) {
+                const seg = { f, i };
+                segs.push(seg);
+                for (const p of [line[i - 1], line[i]]) { const k = keyOf(p); if (meet.has(k)) meet.get(k).push(seg); else meet.set(k, [seg]); }
+            }
+        });
+        crossed.set(lines, { meet, segs });
+    }
+    return crossed.get(lines);
+}
+
 /**
  * The stretch of street at a place, from one crossing to the next, or all of a street by its
  * name: { segments: [[from, to]], name }, or null when there is none within 25 m.
@@ -87,16 +104,15 @@ export function stretch(layer, at, name) {
         const segments = lines.filter((l) => l.tags.name === name).flatMap((l) => l.line.slice(1).map((p, i) => [l.line[i], p]));
         return segments.length ? { segments, name } : null;
     }
-    const { to } = plane(at), meet = new Map();
+    const { to } = plane(at), { meet, segs } = crossingsOf(lines);
     let best = null;
-    lines.forEach(({ line }, f) => {
-        for (let i = 1; i < line.length; i++) {
-            const seg = { f, i };
-            for (const p of [line[i - 1], line[i]]) { const k = keyOf(p); if (meet.has(k)) meet.get(k).push(seg); else meet.set(k, [seg]); }
-            const [, away] = onSegment([0, 0], to(line[i - 1]), to(line[i]));
-            if (away < 25 && (!best || away < best.away)) best = { ...seg, away, seg };
-        }
-    });
+    for (const seg of segs) {
+        const { line } = lines[seg.f], a = line[seg.i - 1], b = line[seg.i];
+        // Farther off than some 100 m to one side, both ends: not worth a sum.
+        if ((a[1] - at[1] > 1e-3 && b[1] - at[1] > 1e-3) || (at[1] - a[1] > 1e-3 && at[1] - b[1] > 1e-3)) continue;
+        const [, away] = onSegment([0, 0], to(a), to(b));
+        if (away < 25 && (!best || away < best.away)) best = { ...seg, away, seg };
+    }
     if (!best) return null;
     const ends = ({ f, i }) => [lines[f].line[i - 1], lines[f].line[i]], out = new Set([best.seg]), street = lines[best.f].tags.name || '';
     for (const end of ends(best.seg)) {
@@ -109,6 +125,12 @@ export function stretch(layer, at, name) {
         }
     }
     return { segments: [...out].map(ends), name: street };
+}
+
+/** Whether changes close all of a stretch already, to cars or to all. */
+export function isClosed(changes, { segments }, to) {
+    const key = (s) => s.map(keyOf).sort().join(), shut = new Set(changes.filter((c) => c.kind === 'close' && (c.to === 'all' || c.to === to)).flatMap((c) => c.segments.map(key)));
+    return segments.every((s) => shut.has(key(s)));
 }
 
 /** A change that was given as data, made whole; `layer` are the streets there are. Throws when something in it is missing. */
