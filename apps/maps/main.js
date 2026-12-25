@@ -12,7 +12,7 @@ import { Fly } from './fly.js';
 import { Journey } from './journey.js';
 import { LayerList } from './layers.js';
 import { isMap, readMap, written } from './mapfile.js';
-import { selectWhole } from './places.js';
+import { offerNames } from '/lib/kit/names.js';
 import { Printer } from './print.js';
 import { Route } from './route.js';
 import { COLOURS, entryOf } from './styles.js';
@@ -24,7 +24,7 @@ const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 class App {
     constructor() {
-        this.el = ids('side', 'open', 'save', 'more', 'address-form', 'url', 'layers', 'stage', 'map', 'over', 'marks', 'land', 'tools', 'terrain', 'print', 'find', 'found', 'measure', 'route', 'journey', 'fly', 'card', 'scale', 'where', 'note', 'printer');
+        this.el = ids('side', 'open', 'save', 'more', 'address-form', 'url', 'layers', 'stage', 'map', 'over', 'marks', 'land', 'tools', 'terrain', 'print', 'find', 'measure', 'route', 'journey', 'fly', 'card', 'scale', 'where', 'note', 'printer');
         this.prefs = prefStore('maps.v1', { paper: 'A4' });
         this.recent = recentFiles('maps');
         this.file = null;         // the .map it is kept as
@@ -334,7 +334,7 @@ class App {
                 const name = item.names[i], at = name.toLowerCase().indexOf(want);
                 if (at < 0 || said.has(name)) continue;
                 said.add(name);
-                (at === 0 ? first : later).push({ item, index: i, name });
+                (at === 0 ? first : later).push({ item, index: i, name, kind: item.name });
             }
         }
         return [...first, ...later].slice(0, 8);
@@ -350,14 +350,6 @@ class App {
         this.setExtra('look', [{ layer: found, stroke: '#d8432b', width: 3, radius: 9 }]);
         this.el.find.value = name;
         this.el.find.blur();
-        this.el.found.hidden = true;
-    }
-    showFound() {
-        const list = this.search(this.el.find.value), { found } = this.el;
-        this.picked = 0;
-        clear(found).append(...list.map((f, i) => h('div', { role: 'option', class: i ? '' : 'on', onmousedown: (e) => { e.preventDefault(); this.goTo(f); } }, f.name, h('span', null, f.item.name))));
-        found.hidden = !list.length;
-        return list;
     }
 
     // ---- hands on it ---------------------------------------------------------------------------------
@@ -407,20 +399,10 @@ class App {
         for (const b of el.tools.querySelectorAll('[data-tool]')) b.addEventListener('click', () => this.use(b.dataset.tool));
         el.terrain.addEventListener('click', () => this.fly.toggle());
         el.print.addEventListener('click', () => this.printer.toggle());
-        el.find.addEventListener('input', () => this.showFound());
-        selectWhole(el.find);
-        el.find.addEventListener('blur', () => { el.found.hidden = true; });
-        el.find.addEventListener('keydown', (e) => {
-            const by = { ArrowDown: 1, ArrowUp: -1 }[e.key], rows = [...el.found.children];
-            if (by && rows.length) {
-                e.preventDefault();
-                this.picked = Math.max(0, Math.min(rows.length - 1, (this.picked || 0) + by));
-                rows.forEach((r, i) => r.classList.toggle('on', i === this.picked));
-            }
-            if (e.key !== 'Enter') return;
-            const list = this.search(el.find.value), f = list[this.picked] || list[0];
-            if (f) this.goTo(f);
-        });
+        el.find.parentNode.append(offerNames(el.find, {
+            find: (text) => this.search(text), take: (f) => this.goTo(f),
+            none: (text) => { if (text) this.note(`No place here is called “${text}”.`, 'bad'); },
+        }));
         rowKeys(el.layers, '.layer > .row');
         rowKeys(el.route, '.step');
         rowKeys(el.journey, '.choice, .leg');

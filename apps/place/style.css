@@ -41,13 +41,7 @@ input[type=range] { border: 0; padding: 0; background: none; height: 20px; }
 #answer > .choice { margin-bottom: 8px; }
 .set { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .set > span { flex: none; width: 46px; color: var(--muted); }
-.set > input[type=range], .set > select, .set > .field { flex: 1; }
-.field { position: relative; }
-.field input { width: 100%; text-overflow: ellipsis; }
-.names { position: absolute; left: 0; right: 0; top: 32px; z-index: 8; background: var(--card); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px rgba(40,30,20,0.2); padding: 4px; }
-.names div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 4px; cursor: pointer; }
-.names div:hover, .names div.on { background: var(--on); }
-.names small { color: var(--muted); }
+.set > input[type=range], .set > select, .set > .k-name { flex: 1; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .chips button { border: 1px solid var(--line); background: var(--card); padding: 3px 9px; border-radius: 13px; font-size: 13px; }
 

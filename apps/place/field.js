@@ -1,6 +1,6 @@
 // field.js: a field to type a place in, by the names that are on the map.
 
-import { h } from '/lib/kit/dom.js';
+import { nameField } from '/lib/kit/names.js';
 import { capital } from '/lib/place/words.js';
 import { placeIn } from './ask.js';
 
@@ -18,40 +18,13 @@ export function namesIn(here, text, most = 7) {
 }
 
 /** `value` is what it says now, `take(at)` is told what was chosen. `app` has the desk, and `note` for what is not there. */
-export function placeField(app, { id, title, value, placeholder, take }) {
-    const input = h('input', { id, 'aria-label': title, placeholder, spellcheck: 'false', autocomplete: 'off' }), list = h('div.names', { role: 'listbox', 'aria-label': `Places for ${title}`, hidden: true });
-    let found = [], picked = 0, fresh = false;
-    input.value = value || '';
-    const choose = (name) => {
+export function placeField(app, { take, ...field }) {
+    // What is typed can also be a spot in words that is on no list.
+    const go = (words) => {
         const { here, marks } = app.desk;
-        try {
-            const { at } = placeIn(name, { here, marks });
-            list.hidden = true;
-            take(at);
-        } catch { app.note(`Nothing here is called “${name}”`, 'bad'); }
+        let at;
+        try { ({ at } = placeIn(words, { here, marks })); } catch { return app.note(`Nothing here is called “${words}”`, 'bad'); }
+        take(at);
     };
-    const rows = () => list.replaceChildren(...found.map((f, i) => h('div', { role: 'option', class: i === picked ? 'on' : '', onmousedown: (e) => { e.preventDefault(); choose(f.name); } }, capital(f.name), h('small', null, f.kind))));
-    const look = (text) => {
-        found = namesIn(app.desk.here, text);
-        picked = text ? 0 : -1;
-        rows();
-        list.hidden = !found.length;
-    };
-    // The first click chooses all that is in it, so that typing replaces it.
-    input.addEventListener('focus', () => { fresh = true; input.select(); look(''); });
-    input.addEventListener('click', () => { if (fresh && input.selectionStart === input.selectionEnd) input.select(); fresh = false; });
-    input.addEventListener('input', () => look(input.value));
-    input.addEventListener('blur', () => { list.hidden = true; input.value = value || ''; });
-    input.addEventListener('keydown', (e) => {
-        const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-        if (by && found.length) {
-            picked = Math.max(0, Math.min(found.length - 1, picked + by));
-            rows();
-        } else if (e.key === 'Enter') {
-            if (picked < 0 && input.value === (value || '')) return;
-            choose(!list.hidden && found[picked] ? found[picked].name : input.value.trim());
-        } else return;
-        e.preventDefault();
-    });
-    return h('div.field', null, input, list);
+    return nameField({ ...field, find: (text) => namesIn(app.desk.here, text).map((n) => ({ name: capital(n.name), kind: n.kind, words: n.name })), take: (f) => go(f.words), none: go });
 }

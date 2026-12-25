@@ -114,16 +114,12 @@ input[type=checkbox] { width: 14px; height: 14px; margin: 0; }
 /* No room beside the tools: the field goes under them, and the cards under it. */
 .narrow #find-box { left: 12px; right: auto; top: 52px; z-index: 5; }
 .narrow > :is(#measure, #route, #journey, #fly) { top: 92px; }
-.found { margin-top: 4px; padding: 4px; border-radius: 8px; background: var(--card); box-shadow: 0 1px 6px rgba(40,30,20,0.25); }
-.found div { display: flex; gap: 8px; justify-content: space-between; padding: 4px 7px; border-radius: 4px; cursor: pointer; }
-.found div.on, .found div:hover { background: var(--hover); }
-.found span { color: var(--muted); font-size: 12px; }
 .ends { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
 .ends > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .end { display: flex; align-items: flex-start; gap: 7px; }
 .end .letter { flex: none; width: 20px; height: 20px; margin-top: 3px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 11px; line-height: 20px; text-align: center; }
-.place { flex: 1; min-width: 0; }
-.place input { width: 100%; }
+.k-name { flex: 1; min-width: 0; }
+.card .k-names { position: static; }   /* the card grows with it, and would cut it off */
 .ends .turn { flex: none; padding: 6px 8px; font-size: 15px; }
 .trouble { margin-top: 8px; color: #8a2a1a; }
 .keep { float: right; font-size: 13px; font-weight: 400; border: 1px solid var(--line); padding: 3px 9px; }

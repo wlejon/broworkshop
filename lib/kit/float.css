@@ -20,6 +20,16 @@
 #dialog .says { margin-right: auto; color: #b3261e; max-width: 340px; }
 button.main { background: var(--accent, #0a66c2); color: #fff; }
 
+/* names.js: a field to choose in by name, and what is found under it. */
+.k-name { position: relative; }
+.k-name input { width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
+.k-names { margin-top: 4px; padding: 4px; border: 1px solid var(--line, #d5d5da); border-radius: 6px; background: var(--card, var(--panel, #fff)); box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.12)); }
+.k-names[hidden] { display: none; }
+.k-name .k-names { position: absolute; left: 0; right: 0; top: 100%; z-index: 8; }
+.k-names div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 7px; border-radius: 4px; cursor: pointer; }
+.k-names div:hover, .k-names div.on { background: var(--hover, var(--on, #d6e4f4)); }
+.k-names small { color: var(--muted, var(--dim, #6e6e73)); font-size: 12px; }
+
 /* cells.js: a small table to type in. */
 .k-cells { max-height: 220px; overflow: auto; border: 1px solid var(--line, #d5d5da); border-radius: 5px; }
 .k-cells table { border-collapse: collapse; width: 100%; }
