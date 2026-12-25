@@ -8,6 +8,11 @@ saved or not.
 Drop videos, pictures, sound, `.html` pages and `.srt` or `.vtt` captions on it. The first video
 sets the size and the frame rate.
 
+Over the picture are the film's name, whose menu has the files, undo and redo, Check and Export. Over the tracks are
+the tools: Add, Split, Delete, Title, Transition, and "⋯" for every command. Beside the picture is what is chosen:
+a clip, a track, or with nothing chosen the film's own size and loudness (I hides it).
+Leaving a film that is not saved asks first.
+
 ## Cutting
 
 | With the mouse | What |
@@ -16,7 +21,7 @@ sets the size and the frame rate.
 | drag an edge | trim; with Ctrl everything after goes along |
 | drag the cut between two clips | roll it |
 | wheel, with Shift, with Ctrl | up and down, along, zoom |
-| `H` or `M`, `L`, the name of a track | hide or mute, lock, its level and what it gives way to |
+| the eye or speaker, the lock, the name of a track | hide or mute, lock, its level and what it gives way to |
 
 While an edge moves, the viewer shows the frame at it. Escape takes a drag back.
 
@@ -24,13 +29,13 @@ While an edge moves, the viewer shows the frame at it. Escape takes a drag back.
 |-----|------|
 | Space, J K L | play; backwards, stop, faster |
 | arrows, with Shift | a frame, a second; up and down to the cuts |
-| S, Q, W | cut here; trim the start, or the end, to here and close up |
+| S, Q, W | split what is chosen, or else the pictures, here; trim the start, or the end, to here and close up |
 | Delete, Shift+Delete | leave a gap, close it |
 | D, Shift+D, T | dissolve at the nearest cut, another transition, a title |
 | B, Shift+B | mark the beats of the music, move the cuts to them |
 | Ctrl+P | every command with its key |
 
-A chosen clip has its properties beside it: drag a name to change its number, the diamond puts
+A chosen clip has its properties beside the picture: drag a name to change its number, the diamond puts
 a key at the playhead (right-click a row with a key for the way to the next). In the viewer it is moved, sized
 and turned by hand, and cropped by the bars at its edges. Its Colour tab has wheels, a curve for all
 colours and one for each, and a `.cube` table with how much of it.
