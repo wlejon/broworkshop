@@ -19,7 +19,8 @@ A body is a name (`'moon'`, `'mars'`, `'Vega'`, `'α Lyr'`) or `{ ra, dec }` for
 ## In words
 
 `tonight(place, day)` gives `{ text, items, sunset, sunrise, darkFrom, darkTo, moon }` for the night that begins on that day. An item has a `kind`
-(moon, planet, meeting, eclipse, meteors, stars, milky way), a `sentence`, its times and a `score`. It is for the naked eye, knows no weather
+(moon, planet, meeting, eclipse, meteors, stars, milky way), a `sentence`, its times and a `score`;
+beside them `alt` and `az` when it is best (moon, planet, meeting), `lit` (moon), `constellation` and, near it, `opposition` (planet), `separation` (meeting), `rate` (meteors). It is for the naked eye, knows no weather
 and no mountains, and its numbers of meteors are rough. `nextNight(place, kind)` looks for the next night with such an item.
 
 `when(question, { place, now })` answers by patterns of words, not by understanding: phases, supermoon, eclipses (of a kind, seen from a town or from `here`), rising and

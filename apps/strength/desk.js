@@ -52,12 +52,12 @@ export class Desk {
         if (error) w.reject(new Error(say.cap(error.replace(/^(?:strength|bro\.cad): /, '')))); else w.resolve(all);
     }
     /** Gives up what is being worked out. The Worker goes with it, and makes its parts again from their sources. */
-    giveUp() {
+    giveUp(byHand = false) {
         if (!this.waits) return false;
         const w = this.waits;
         this.worker.terminate(); this.worker = null; this.waits = null; this.doing = null;
         this.tell('busy');
-        const e = new Error('Given up, as something else was wanted'); e.given = true;
+        const e = new Error('Given up, as something else was wanted'); e.given = true; e.byHand = byHand;
         w.reject(e);
         return true;
     }

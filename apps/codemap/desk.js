@@ -95,7 +95,7 @@ export class Desk {
         return { view, kind: view.kind, book: atlas, spec: dressed(spec, { atlas, view, colour, size, history, chosen: files, theme }) };
     }
     /** A picture's diagram. All links and all things are in the facts of its spec too: the page needs none of them. */
-    _drawn({ spec: { facts = {}, ...spec } }, options) { return diagram({ ...spec, facts: { total: facts.total, name: facts.name, file: facts.file, found: facts.found } }, options); }
+    _drawn({ spec: { facts = {}, ...spec } }, options) { return diagram({ fold: 0.6, ...spec, facts: { total: facts.total, name: facts.name, file: facts.file, found: facts.found } }, options); }
     /**
      * The picture of a view: `{ at, view, kind, laid, places }`, `at` its number, `laid` its diagram laid out, `places` where the code
      * of a node is. `look` is { colour, size, tests }, `chosen` the nodes that a colour is about, `near` how the diagram stands that

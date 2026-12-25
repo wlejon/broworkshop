@@ -10,7 +10,6 @@ export class Pane {
     constructor(prefs, closed) {
         this.el = ids('code', 'code-grip', 'code-name', 'code-note', 'editor', 'code-close');
         this.prefs = prefs; this.editor = this.diff = null; this.file = ''; this.line = 0;
-        this.el.code.style.width = `${prefs.data.codeWidth}px`;
         this.el.codeClose.addEventListener('click', () => { this.show(false); closed(); });
         this.el.codeGrip.addEventListener('mousedown', (e) => {
             const w = this.el.code.offsetWidth, x = e.clientX;
@@ -20,7 +19,8 @@ export class Pane {
         this.show(false);
     }
     get shown() { return !this.el.code.hidden; }
-    show(on) { this.el.code.hidden = !on; this.el.codeGrip.hidden = !on; }
+    /** No more than two fifths of the window, so that the picture keeps the larger part, when it opens. */
+    show(on) { if (on && !this.shown) this.el.code.style.width = `${Math.min(this.prefs.data.codeWidth, Math.max(300, Math.round(0.4 * window.innerWidth)))}px`; this.el.code.hidden = !on; this.el.codeGrip.hidden = !on; }
 
     /** A file's text with a line in the middle. */
     open(file, text, line = 1, note = '') {

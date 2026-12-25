@@ -2,10 +2,10 @@
   "title": "Sky",
   "id": "sky",
   "name": "Sky",
-  "description": "The sky over a place and a time, turned and zoomed like looking up: ask what can be seen tonight or when the next eclipse is, follow a planet over months, make a sundial for a wall, save a year of events for a calendar",
+  "description": "What is up tonight, when the next eclipse is, and a sundial",
   "width": 1520,
   "height": 960,
-  "minWidth": 1120,
+  "minWidth": 1100,
   "minHeight": 700,
   "lib": "../../lib",
   "permissions": ["files"]

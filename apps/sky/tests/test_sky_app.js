@@ -5,14 +5,16 @@
 import { check, clickOn, done, eq, frames, near, press, setValue, shot, test, text, throws, typeInto, waitFor } from '/lib/kit/test.js';
 import { DAY, observe, townNamed } from '/lib/sky/index.js';
 import { anglesOf, vecOf } from '/app/dome.js';
+import { spanOf } from '/app/night.js';
 import { momentIn, nextDay, understand, wallTo } from '/app/words.js';
 
 const { desk, dome, open } = globalThis.__sky, { sky } = globalThis;
 const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-sky-'));
 // What a person keeps here is put back at the end.
 const kept = localStorage.getItem('sky');
-const OSLO = townNamed('Oslo'), reply = () => text('#log > div:first-child');
-function tell(s) { typeInto('#words', s); clickOn('#doit'); waitFor(() => document.querySelectorAll('#log > div:first-child p').length > 1 && reply().startsWith(s), s, 120000); frames(45); return reply(); }
+const OSLO = townNamed('Oslo'), reply = () => text(document.querySelector('#answer').hidden ? '#status' : '#answer');
+function tell(s) { typeInto('#words', s); press('Enter'); waitFor(() => !/^Looking it up/.test(text('#status')), s, 120000); frames(2); const said = reply(); frames(45); return said; }
+const pick = (button, words) => { clickOn(button); frames(1); clickOn([...document.querySelectorAll('#menu .row')].find((r) => r.textContent.includes(words))); };
 const middle = () => { const r = document.querySelector('#dome').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 const go = (place, t, az, alt, fov = 95) => { desk.playing = false; desk.follow = null; desk.picked = null; desk.way = null; desk.comet = null; sky.goTo({ place, t }); sky.look({ az, alt, fov }); frames(4); };
 /** The mean colour of a part of the sky, as [r, g, b]. */
@@ -41,7 +43,7 @@ await test('a winter night over Oslo: Orion, names, the Milky Way', () => {
     for (const n of ['Sirius', 'Betelgeuse', 'Rigel', 'Aldebaran']) check(names.includes(n), n);
     for (const hit of seen.filter((x) => ['Betelgeuse', 'Rigel'].includes(x.name))) { const o = observe(hit.name, OSLO, desk.t), a = anglesOf(dome.unproject(hit.x, hit.y)); near(a.az, o.az, 0.05, hit.name); near(a.alt, o.seen, 0.05, hit.name); }
     check(!names.includes('Vega') || dome.hits.every((x) => x.y < 2000), 'whole'); shot('winter-night');
-    const n = seen.filter((x) => x.kind === 'star').length; clickOn('#milkyway'); clickOn('#names'); frames(3); shot('winter-plain'); clickOn('#milkyway'); clickOn('#names');
+    const n = seen.filter((x) => x.kind === 'star').length; pick('#view', 'Milky Way'); pick('#view', 'Names'); frames(3); check(!desk.show.milkyway && !desk.show.names, 'put away'); shot('winter-plain'); pick('#view', 'Milky Way'); pick('#view', 'Names'); check(desk.show.milkyway && desk.show.names, 'back');
     sky.look('Orion', { fov: 24 }); frames(4); const close = dome.hits.filter((x) => x.kind === 'star' && x.magnitude > 4.5).length; check(close > 0 && n > 60, `${n} stars, ${close} faint ones near by`); shot('orion');
 });
 await test('the summer Milky Way with its dark lane', () => { go('Athens', '2026-08-12T20:30Z', 190, 35, 110); shot('milky-way'); const a = dome.kept.galactic[0], p = dome.project(a); check(p, 'the middle of the Milky Way'); go('Sydney', '2026-07-14T12:00Z', 180, 60, 120); shot('sydney'); check(dome.hits.some((x) => x.name === 'Acrux'), 'the Southern Cross'); });
@@ -60,16 +62,19 @@ await test('dragged, zoomed, pointed at', () => {
 });
 await test('time runs, fast, slow and backwards, and by its slider', () => {
     go('Oslo', '2027-01-08T18:00Z', 120, 30); setValue('#rate', '3600'); clickOn('#play'); const t = desk.t; frames(30); check(desk.t > t + 600000, 'it runs'); clickOn('#ways'); const u = desk.t; frames(30); check(desk.t < u, 'backwards'); clickOn('#ways'); clickOn('#play'); const v = desk.t; frames(10); eq(desk.t, v);
-    setValue('#hour', 23 * 60 + 15); eq(text('#clock'), '23:15'); setValue('#date', '2027-07-01'); eq(new Date(desk.t).toISOString(), '2027-07-01T21:15:00.000Z'); check(/slower|a minute|10 minutes/.test(tell('slower')), reply()); tell('a day a second'); const w = desk.t; frames(60); check(desk.t > w && Math.abs(((desk.t - w) / DAY) % 1) < 1e-6, 'by whole days'); tell('stop');
+    setValue('#hour', 23 * 60 + 15); eq(text('#clock'), '23:15'); setValue('#date', '2027-07-01'); eq(new Date(desk.t).toISOString(), '2027-07-01T21:15:00.000Z'); tell('slower'); eq(desk.rate, 600); eq(document.querySelector('#rate').value, '600'); tell('a day a second'); const w = desk.t; frames(60); check(desk.t > w && Math.abs(((desk.t - w) / DAY) % 1) < 1e-6, 'by whole days'); tell('stop');
     sky.goTo({ t: '2027-01-08T20:00Z' }); desk.lookAt({ star: dome.hits.find((h) => h.name === 'Betelgeuse')?.star || observe('Betelgeuse', OSLO, desk.t).body }, { follow: true, atOnce: true }); setValue('#hour', 22 * 60 + 30); frames(3); near(desk.az, observe('Betelgeuse', OSLO, desk.t).az, 0.1, 'followed'); desk.follow = null;
 });
 await test('what can I see tonight?', () => {
     go('Oslo', '2026-12-13T17:00Z', 180, 30); const said = tell('What can I see tonight?'); check(/Oslo, 13 December 2026/.test(said), said); const items = document.querySelectorAll('#night button.item'); check(items.length >= 3 && /Geminids/.test(text('#night')), text('#night')); shot('tonight');
+    for (const row of items) check(row.title.length > 20 && /\d\d:\d\d/.test(row.querySelector('b').textContent), row.textContent);
+    // A bar says what lib/sky says of the time something is up.
+    const [from, to] = spanOf(desk.night), jupiter = desk.night.items.find((i) => i.what === 'jupiter'), up = Array.from(items).find((b) => /^Jupiter/.test(b.textContent.trim())).querySelector('.up').style; near(parseFloat(up.left), (jupiter.from - from) / (to - from) * 100, 0.1); near(parseFloat(up.width), (Math.min(to, jupiter.to) - jupiter.from) / (to - from) * 100, 0.1);
     const planet = Array.from(items).find((b) => /^Jupiter|^Saturn/.test(b.textContent.trim())); clickOn(planet); frames(45); check(/Jupiter|Saturn/.test(desk.picked) && dome.hits.some((h) => h.name === desk.picked), desk.picked); shot('tonight-planet'); clickOn('#back'); frames(3);
-    check(/Tromsø/.test(tell('What can I see tonight in Tromsø?')) && document.querySelectorAll('#log > div:first-child button.try').length > 1 && desk.place.name === 'Oslo', reply());
+    check(/Tromsø/.test(tell('What can I see tonight in Tromsø?')) && document.querySelectorAll('#answer button.item').length > 1 && desk.place.name === 'Oslo', reply());
 });
 await test('when is the next eclipse in Madrid? It goes there', () => {
-    go('Oslo', '2026-08-01T10:00Z', 180, 30); const said = tell('When is the next eclipse in Madrid?'); check(/12 August 2026/.test(said), said); eq(desk.place.name, 'Madrid'); check(dome.hits.some((h) => h.body === 'sun'), 'the Sun is there'); waitFor(() => document.querySelector('#log > div:first-child canvas'), 'the map', 60000); frames(3); shot('eclipse-madrid');
+    go('Oslo', '2026-08-01T10:00Z', 180, 30); const said = tell('When is the next eclipse in Madrid?'); check(/12 August 2026/.test(said), said); eq(desk.place.name, 'Madrid'); check(dome.hits.some((h) => h.body === 'sun'), 'the Sun is there'); waitFor(() => document.querySelector('#answer canvas'), 'the map', 60000); frames(3); shot('eclipse-madrid');
     clickOn('#back'); eq(desk.place.name, 'Oslo');
     // Where it is total the Sun is black and stars are out.
     go('Luxor', '2027-08-02T10:05Z', 180, 60, 60); check(dome.kept.total, 'total at Luxor'); frames(3); sky.look('sun', { fov: 60 }); frames(3); shot('totality'); sky.look('sun', { fov: 6 }); frames(3); shot('corona');
@@ -90,16 +95,18 @@ await test('planets near by: Saturn with its rings, Jupiter with its moons, the 
 });
 await test('a sundial for a wall, to print and to cut', () => {
     go('Oslo', '2027-01-08T12:00Z', 180, 30); const said = tell('A sundial for a wall facing 195'); check(/facing south \(195°\)/.test(said), said); check(!document.querySelector('#dial').hidden && /leaves the plate/.test(text('#dialtext')), text('#dialtext')); shot('sundial');
-    setValue('#kind', 'leaning'); setValue('#tilt', 60); check(!document.querySelector('#tiltrow').hidden && /leaning, 60°/.test(text('#dialtext')), text('#dialtext')); setValue('#width', 20); eq(desk.dialOf.width, 200, 'a plate too small is refused'); eq(document.querySelector('#width').value, '200');
-    sky.dial({ kind: 'table' }); const of = (n) => path.join(dir, n); for (const n of ['dial.svg', 'dial.png', 'dial.dxf', 'dial.stl']) { sky.dial({}, of(n)); check(fs.statSync(of(n)).size > 3000, n); } check(/<svg[^>]*width="[\d.]+mm"/.test(fs.readFileSync(of('dial.svg'), 'utf8')), 'in true size'); throws(() => sky.dial({}, of('dial.doc')), /saved as/);
+    setValue('#kind', 'leaning'); setValue('#tilt', 60); check(!document.querySelector('#tiltrow').hidden && /leaning, 60°/.test(text('#dialtext')), text('#dialtext')); setValue('#width', 20); eq(desk.dialOf.width, 140, 'a plate too small is refused'); eq(document.querySelector('#width').value, '140');
+    sky.dial({ kind: 'table' }); const of = (n) => path.join(dir, n); for (const n of ['dial.pdf', 'dial.svg', 'dial.png', 'dial.dxf', 'dial.stl']) { sky.dial({}, of(n)); check(fs.statSync(of(n)).size > 3000, n); } check(/<svg[^>]*width="[\d.]+mm"/.test(fs.readFileSync(of('dial.svg'), 'utf8')), 'in true size');
+    for (const kind of ['table', 'wall', 'leaning']) { sky.dial({ kind }, of('page.pdf')); const file = bro.pdf.open(of('page.pdf')), page = file.page(1); eq(file.pageCount, 1, kind); check(/true size|sundial/i.test(page.text()), page.text().slice(0, 80)); near(page.width, 595.3, 1, kind); near(page.height, 841.9, 1, kind); } throws(() => sky.dial({}, of('dial.doc')), /saved as/);
 });
 await test('a year of events, listed and saved for a calendar', async () => {
-    go('Oslo', '2027-01-08T12:00Z', 180, 30); open('calendar'); setValue('#year', 2027); clickOn('#yearmake'); waitFor(() => desk.calendar && desk.calendar.done, 'the year', 120000); frames(5); const items = document.querySelectorAll('#events button.item'); check(items.length > 60, `${items.length} events`); check(!document.querySelector('#yearsave').disabled, 'it can be saved'); shot('year');
-    const eclipse = Array.from(items).find((b) => /eclipse of the Sun/.test(b.textContent)); check(/2 Aug/.test(eclipse.textContent), eclipse.textContent); clickOn(eclipse); frames(45); check(dome.hits.some((h) => h.body === 'sun') && /Sun/.test(text('#status')), text('#status'));
+    go('Oslo', '2027-01-08T12:00Z', 180, 30); open('calendar'); setValue('#year', 2027); waitFor(() => desk.calendar && desk.calendar.done, 'the year', 120000); frames(5); const items = document.querySelectorAll('#events button.event'); eq(items.length, desk.calendar.events.length); check(items.length > 60, `${items.length} events`); check(!document.querySelector('#yearsave').disabled, 'it can be saved'); shot('year');
+    const eclipse = Array.from(items).find((b) => /eclipse of the Sun/.test(b.textContent)); eq(eclipse.querySelector('b').textContent, '2'); setValue('#kinds', 'eclipse'); check(document.querySelectorAll('#events button.event').length < 6 && /August/.test(text('#events')), text('#events')); clickOn('#events .event.next'); frames(45); check(dome.hits.some((h) => h.body === 'sun') && /Sun/.test(text('#status')), text('#status'));
     const file = path.join(dir, 'year.ics'), events = await sky.calendar(2027, file); eq(bro.calendar.open(file).events.length, events.length);
 });
 await test('all in red', () => { go('Oslo', '2027-01-08T21:30Z', 165, 32); clickOn('#red'); frames(3); check(document.body.classList.contains('red'), 'the page'); const c = document.querySelector('#dome'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let most = 0; for (let i = 0; i < d.length; i += 4) most = Math.max(most, d[i + 1], d[i + 2]); check(most < 60, `green or blue up to ${most}`); shot('red'); tell('night mode off'); check(!document.body.classList.contains('red'), 'off'); });
-await test('what is not understood is said, with what can be asked', () => { const said = tell('sing a song'); check(document.querySelector('#log > div:first-child .bad') && /can be asked/.test(said), said); });
+await test('what is not understood is said, and stays to be mended', () => { const said = tell('sing a song'); check(/not understood/.test(said) && said.length < 60, said); eq(document.querySelector('#words').value, 'sing a song'); });
+await test('another place is gone to by its name and where it lies', () => { setValue('#place', 'Another place…'); frames(2); typeInto('#ask-at', 'nowhere'); press('Enter'); frames(2); check(/Two numbers/.test(text('#dialog')), text('#dialog')); typeInto('#ask-name', 'The hut'); typeInto('#ask-at', '-41.3, 174.8'); press('Enter'); waitFor(() => desk.place.name === 'The hut', 'the hut'); near(desk.place.lat, -41.3, 1e-9); eq(document.querySelector('#place').value, 'The hut'); });
 await test('an agent says, looks, asks and draws', async () => {
     const { text: said } = await sky.say('go to Madrid'); check(/Madrid/.test(said), said); let wrong = null; try { await sky.say('show the piano'); } catch (e) { wrong = e; } check(wrong && /piano/.test(wrong.message), 'it throws');
     sky.goTo({ place: { lat: 61.2, lon: 10.4, zone: 'Europe/Oslo', name: 'the cabin' }, t: '2027-01-08T21:30Z' }); eq(document.querySelector('#place').value, 'the cabin'); check(/overhead|up in the|below/.test(sky.look('Capella')), 'look'); check(/21 June 2027|June/.test(sky.ask('sunset on 21 june')), 'ask'); check(/It is dark/.test(sky.describe()), sky.describe());

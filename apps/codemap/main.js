@@ -7,7 +7,9 @@
 import { Names } from '/lib/code/names.js';
 import { diagram } from '/lib/diagram/index.js';
 import { LARGEST } from '/lib/diagram/from-code/sources.js';
+import { menu } from '/lib/kit/float.js';
 import { boot, clear, h, ids, prefStore, segmented, tabs } from '/lib/kit/index.js';
+import { recentFiles, startScreen } from '/lib/kit/start.js';
 import { agentOf } from './agent.js';
 import { COLOURS } from './history.js';
 import { ENDINGS, saveTo } from './out.js';
@@ -26,25 +28,25 @@ const SLICE = 16;
 
 class App {
     constructor() {
-        this.prefs = prefStore('codemap.v1', { recent: [], colour: 'kind', size: false, tests: false, codeWidth: 520 });
-        this.el = ids('where', 'open', 'again', 'kinds', 'colour', 'size', 'tests', 'saves', 'find', 'found', 'back', 'forward', 'crumbs', 'fit', 'picture', 'welcome', 'open-first', 'recent', 'nothing', 'git', 'path');
+        this.prefs = prefStore('codemap.v1', { colour: 'kind', size: false, tests: false, codeWidth: 520 });
+        this.el = ids('file', 'title', 'kinds', 'look', 'save', 'find', 'found', 'back', 'forward', 'crumbs', 'fit', 'picture', 'welcome', 'working', 'nothing', 'git', 'path');
         const act = (fn) => () => { this.act(fn); }, ask = act(() => this.askFolder());
-        this.status = boot({ menu: { file: [{ id: 'file.open', label: 'Open a folder...', accel: 'Ctrl+O' }, { id: 'file.again', label: 'Read again', accel: 'F5' }], handlers: { 'file.open': ask, 'file.again': act(() => this.again()) } } }).status;
+        this.status = boot({ title: 'Codemap' }).status;
+        this.recent = recentFiles('codemap');
         this.walk = new Walk(); this.coming = null; this.working = 0; this.reset();
         this.pane = new Pane(this.prefs, () => this.el.picture.querySelector('.diagram')?.focus());
         this.panels = new Panels(this);
         this.kinds = null;
         this.tabs = tabs('#tabs', { onChange: (name) => this.panels[name]() });
-        for (const [v, c] of Object.entries(COLOURS)) this.el.colour.append(h('option', { value: v, title: c.says }, c.label));
-        this.el.colour.value = this.prefs.data.colour; this.el.size.checked = this.prefs.data.size; this.el.tests.checked = this.prefs.data.tests;
-        this.el.open.addEventListener('click', ask); this.el.openFirst.addEventListener('click', ask);
-        this.el.again.addEventListener('click', act(() => this.again()));
-        this.el.colour.addEventListener('change', act(() => this.look({ colour: this.el.colour.value })));
-        this.el.size.addEventListener('change', act(() => this.look({ size: this.el.size.checked })));
-        this.el.tests.addEventListener('change', act(() => this.look({ tests: this.el.tests.checked })));
+        this.el.file.addEventListener('click', () => menu(this.el.file, [{ title: 'Open a folder…', key: 'Ctrl+O', run: ask }, { title: 'Read it again', key: 'F5', off: !this.dir, run: act(() => this.again()) },
+            ...this.others().flatMap((dir, i) => [i ? undefined : null, { title: dir.replace(require('os').homedir(), '~'), run: act(() => this.openFolder(dir)) }]).filter((e) => e !== undefined)]));
+        this.el.look.addEventListener('click', () => {
+            const { colour, size, tests } = this.prefs.data, entry = (title, on, change) => ({ title, on, key: on ? '✓' : '', run: act(() => this.look(change)) });
+            menu(this.el.look, [...Object.entries(COLOURS).map(([v, c]) => entry(`Colour: ${c.label.toLowerCase()}`, v === colour, { colour: v })), null, entry('Larger boxes for more lines', size, { size: !size }), entry('Tests too', tests, { tests: !tests }), null, { title: 'Show all of it', key: '0', run: () => { if (this.d) this.d.fit(); } }]);
+        });
+        this.el.save.addEventListener('click', () => menu(this.el.save, ENDINGS.map(([kind, title]) => ({ title, off: !this.d, run: act(() => this.askSave(kind)) }))));
         this.el.back.addEventListener('click', act(() => this.back())); this.el.forward.addEventListener('click', act(() => this.forward()));
         this.el.fit.addEventListener('click', () => { if (this.d) this.d.fit(); });
-        for (const e of ENDINGS) this.el.saves.append(h('button.small', { dataset: { save: e }, disabled: true, title: e === 'md' ? 'The picture in words, with places in the code' : `The picture as ${e.toUpperCase()}`, onclick: act(() => this.askSave(e)) }, e === 'md' ? 'Words' : e.toUpperCase()));
         this.el.find.addEventListener('input', act(() => this.search(this.el.find.value)));
         this.el.find.addEventListener('focus', act(() => this.search(this.el.find.value)));
         this.el.find.addEventListener('keydown', (e) => this.searchKey(e));
@@ -53,7 +55,8 @@ class App {
         window.addEventListener('keydown', (e) => this.key(e, ask, act), true);
         this.el.picture.addEventListener('keydown', (e) => { if (e.key === 'Enter' && this.chosen.length === 1) { const [id] = this.chosen; this.act(() => this.enter(id)); e.preventDefault(); } });
         this.el.picture.addEventListener('dblclick', act(() => this.twice()));
-        this.recent();
+        document.body.classList.add('none');
+        startScreen(this.el.welcome, { begin: [['Open a folder of code', ask]], recent: this.recent.files, open: (dir) => this.act(() => this.openFolder(dir)) });
         if (bro.app.addEventListener) bro.app.addEventListener('instance', (e) => { const [dir] = this.given(e.argv, e.cwd); if (dir) this.act(() => this.openFolder(dir)); });
     }
 
@@ -89,33 +92,33 @@ class App {
     async openFolder(dir, view = null) {
         dir = path.resolve(dir);
         if (this.coming) this.coming.end();
-        const begun = Date.now(), desk = this.coming = new Remote(({ done, of }) => { if (this.coming === desk) this.status.busy(`reading ${dir}: ${done.toLocaleString('en')} of ${of.toLocaleString('en')} files`); else if (this.desk === desk) this.status.busy(`reading with the repositories beside it: ${done.toLocaleString('en')} of ${of.toLocaleString('en')} files`); });
-        this.status.busy(`reading ${dir}`);
+        const desk = this.coming = new Remote(({ done, of }) => { if (this.coming === desk) this.busy(`Reading ${path.basename(dir)}: ${done.toLocaleString('en')} of ${of.toLocaleString('en')} files`); else if (this.desk === desk) this.status.busy(`reading with the repositories beside it: ${done.toLocaleString('en')} of ${of.toLocaleString('en')} files`); });
+        this.busy(`Reading ${path.basename(dir)}…`);
         let got;
         try { got = await desk.ask('open', dir, { tests: this.prefs.data.tests, cacheDir: bro.app.cacheDir }); } catch (e) {
             desk.end();
             if (this.coming !== desk) return null;
-            this.coming = null;
+            this.coming = null; this.busy('');
             throw e;
         }
         if (this.coming !== desk) { desk.end(); return null; }
         this.coming = null;
         // What was open stays until now: a folder that cannot be read takes nothing away.
         this.reset();
+        this.busy(''); this.el.file.title = dir;
+        document.body.classList.remove('none');
         this.dir = dir; this.desk = desk; this.folder = got;
-        this.el.where.textContent = this.el.where.title = dir;
-        this.el.welcome.hidden = true; this.el.path.hidden = false; this.el.again.disabled = false;
-        for (const b of this.el.saves.children) b.disabled = false;
+        this.el.title.textContent = got.name || path.basename(dir);
+        this.el.welcome.hidden = true; this.el.path.hidden = false;
         clear(this.el.kinds);
         const says = new Map(got.kinds.map((k) => [k.kind, k.says]));
         this.kinds = segmented(this.el.kinds, got.kinds.map((k) => [k.kind, k.label]), { title: (k) => says.get(k), onChange: (kind) => this.act(() => this.go({ kind })) });
-        this.prefs.set({ recent: [dir, ...this.prefs.data.recent.filter((d) => d !== dir)].slice(0, 8) });
+        this.recent.add(dir);
         this.pane.empty(); this.pane.show(false);
         if (got.others.length) { this.names = new Names({ read: (f) => this.read(f) }); this.names.setFiles(got.others); }
         this.learned = this.learn(desk);
         if (view && view.kind !== 'compare' && view.kind !== 'impact') await this.go(view);
         if (this.desk === desk && !this.walk.step) await this.go({ kind: got.kinds[0].kind });
-        if (this.desk === desk) this.status.set(`${this.status.text}, read in ${((Date.now() - begun) / 1000).toFixed(1)} s`);
         return got;
     }
     /** The folder's commits and branches: { refs, commits, recent }, or null. */
@@ -132,7 +135,10 @@ class App {
     }
     async again() { if (!this.dir) return; const { view, chosen } = this; if (await this.openFolder(this.dir, view) && chosen.length) this.select(chosen); }
 
-    recent() { clear(this.el.recent).append(...this.prefs.data.recent.map((dir) => row(path.basename(dir), { sub: dir, onclick: () => this.act(() => this.openFolder(dir).catch((e) => { this.prefs.set({ recent: this.prefs.data.recent.filter((d) => d !== dir) }); this.recent(); throw e; })) }))); }
+    /** The folders opened before, without the one that is open. */
+    others() { return this.recent.files.filter((d) => d !== this.dir); }
+    /** Says over the picture what is being waited for; nothing with ''. */
+    busy(what) { this.el.working.hidden = !what; this.el.working.textContent = what; }
 
     // --- the picture ----------------------------------------------------------------------------------
 
@@ -165,7 +171,7 @@ class App {
 
     /** Asks for the picture of a view and shows it; `move` is done once it is there, `keep` stays where it was looked at, for other colours. */
     async draw(view, { keep = false, move = null, chosen = [] } = {}) {
-        const { desk, walk } = this, mine = this.asked = { view, move, chosen }, begun = Date.now(), slow = setTimeout(() => { if (this.asked === mine) this.status.busy('the picture is being worked out'); }, SLOW);
+        const { desk, walk } = this, mine = this.asked = { view, move, chosen }, slow = setTimeout(() => { if (this.asked === mine) this.busy('Drawing…'); }, SLOW);
         let p;
         try { p = await desk.ask('picture', view, this.looks, { chosen: this.chosen, near: keep && !move && this.d ? this.d.standing() : null }); } catch (e) {
             if (e.gone || this.asked !== mine) return null;
@@ -173,7 +179,7 @@ class App {
             if (!move || !this.spec) this.none(e.message);
             this.status.warn(e.message);
             return false;
-        } finally { clearTimeout(slow); }
+        } finally { clearTimeout(slow); if (this.asked === mine || !this.asked) this.busy(''); }
         if (this.asked !== mine) return null;
         keep &&= !move && !!this.d;
         const d = keep ? null : await this.lay(p, () => this.asked === mine);
@@ -186,7 +192,7 @@ class App {
         if (chosen.length) this.select(chosen);
         this.panels[this.tabs.current]();
         const { spec } = this;
-        this.status.ok(`${spec.nodes.length} boxes${spec.facts.total > spec.nodes.length ? ` of ${spec.facts.total.toLocaleString('en')} things` : ''}, ${spec.edges.length} lines, drawn in ${Date.now() - begun} ms`);
+        this.status.ok(`${spec.nodes.length} boxes${spec.facts.total > spec.nodes.length ? ` of ${spec.facts.total.toLocaleString('en')} things` : ''}, ${spec.edges.length} links`);
         return true;
     }
     /** The same picture as things are now, or the one that is on its way. */
@@ -238,8 +244,7 @@ class App {
     /** Another colour, size or taking in of tests. */
     async look(change) {
         this.prefs.set(change);
-        const { colour, size, tests } = this.prefs.data;
-        this.el.colour.value = colour; this.el.size.checked = size; this.el.tests.checked = tests;
+        const { colour } = this.prefs.data;
         if (!this.desk) return;
         const { desk } = this;
         await this.redraw(!('tests' in change));
@@ -377,9 +382,11 @@ class App {
     }
 
     key(e, ask, act) {
-        if (e.defaultPrevented) return;
+        // An open menu has its own keys.
+        if (e.defaultPrevented || document.getElementById('menu')) return;
         const mod = e.ctrlKey || e.metaKey, at = e.target.closest ? e.target : document.body, code = !!at.closest('#editor'), typing = code || /^(?:INPUT|TEXTAREA|SELECT)$/.test(at.tagName);
         if (mod && e.key.toLowerCase() === 'o') ask();
+        else if (!this.desk) return;
         else if (mod && e.key.toLowerCase() === 'f' && !code) { this.el.find.focus(); this.el.find.select(); } else if (e.key === 'F5') act(() => this.again())();
         else if (e.altKey && e.key === 'ArrowLeft') act(() => this.back())(); else if (e.altKey && e.key === 'ArrowRight') act(() => this.forward())();
         else if (e.key === 'Backspace' && !typing && this.view) { const v = outside(this.view); if (v) act(() => this.go(v))(); } else if (e.key === 'Escape' && !typing && !this.chosen.length && this.pane.shown) this.pane.show(false);
@@ -430,8 +437,8 @@ class App {
         return saveTo(path.resolve(file), { title, words: () => this.words(), drawn: (kind) => desk.ask('file', kind, { scale, ...(theme === 'dark' ? { laid: d.laid() } : { view, look: this.looks, chosen: this.chosen }) }) });
     }
     async askSave(kind) {
-        const name = `${this.folder.name || 'code'}-${this.view.kind}.${kind}`, [file] = [].concat(await showSaveFileDialogAsync(`${kind === 'md' ? 'Markdown' : kind.toUpperCase()}|${kind}`, name) || []);
-        if (file) this.status.ok(`saved ${await this.save(/\.\w+$/.test(file) ? file : `${file}.${kind}`)}`);
+        const name = `${this.folder.name || 'code'}-${this.view.kind}.${kind}`, [file] = [].concat(await showSaveFileDialogAsync(`${kind === 'md' ? 'Text' : kind.toUpperCase()}|${kind}`, name) || []);
+        if (file) this.status.ok(`Saved ${await this.save(/\.\w+$/.test(file) ? file : `${file}.${kind}`)}`);
     }
 }
 

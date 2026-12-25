@@ -3,7 +3,8 @@
 
 const fs = require('fs');
 
-export const ENDINGS = ['svg', 'png', 'pdf', 'md'];
+/** What a picture is saved as, by the file's ending. */
+export const ENDINGS = [['png', 'Picture (PNG)…'], ['svg', 'Drawing (SVG)…'], ['pdf', 'PDF…'], ['md', 'As text…']];
 
 /** One PDF page as large as the picture, its text and lines as such. */
 export function toPDF({ data, width, height }, { title = '', path = '' } = {}) {

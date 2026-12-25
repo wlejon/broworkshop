@@ -32,7 +32,7 @@ it with what is round it. The numbers and names at the left lead to the line whe
 | Escape | nothing chosen; once more, the code away |
 | Ctrl+O, F5 | open a folder, read it again |
 
-**A change touches** goes back along everything that uses a thing and colours it by how far away it is. What is
+**What a change affects** goes back along everything that uses a thing and colours it by how far away it is. What is
 reached need not break; what is not reached is not known to use it. The tests among it are listed first.
 
 **Explain** tells of a folder or file in words: what it says of itself, its parts, where a program begins and where
@@ -41,17 +41,17 @@ others come in, what it gives to the outside, what it leans on, its tests, and w
 **Circles** lists the circles of imports, and under each the import that would end it. Where one is not enough
 there are several, each the one that frees the most files; of two that do the same it is the one that brings in fewer names.
 
-**Versions** compares the folder as it is with a commit, a branch or another folder: new, gone, moved and changed
+**Compare** holds the folder as it is against a commit, a branch or another folder: new, gone, moved and changed
 files, functions and imports, and a picture of both. A click on a file shows what differs in it.
 
-**What it touches**, under Versions, tells of the commit chosen there, or of what is not committed yet, which functions it changed,
+**What it affects**, under Compare, tells of the commit chosen there, or of what is not committed yet, which functions it changed,
 what comes there, which tests to run first, what no test is known to reach, and which documents and other repositories have to do with it.
 See [What a change touches](#what-a-change-touches).
 
-**Colour** goes by git: how long ago a file was changed, how often, or how often together with the chosen one.
-Commits of more than 40 files do not count for that. The newest 3000 commits are read. **Sizes** makes boxes with more lines larger.
+**View** has the colours, which go by git: how long ago a file was changed, how often, or how often together with the chosen one.
+Commits of more than 40 files do not count for that. The newest 3000 commits are read. It also makes boxes with more lines larger, and takes in tests.
 
-**Save** writes the picture as it is, on white, as SVG, PNG or PDF; boxes moved by hand are back in their places. **Words** is the same as text.
+**Save picture** writes the picture as it is, on white, as SVG, PNG or PDF; boxes moved by hand are back in their places. *As text* is the same in words.
 
 Nothing in the folder or its repository is ever changed. Built, hidden, generated and brought-in folders (`build`, `dist`,
 `node_modules`, `third_party`, `.git`, ...), what `.gitignore` names, minified files and files over 1 MB are passed over; the overview says what that was.

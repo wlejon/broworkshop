@@ -4,35 +4,27 @@
   <meta charset="utf-8">
   <title>Codemap</title>
   <link rel="stylesheet" href="/lib/kit/kit.css">
+  <link rel="stylesheet" href="/lib/kit/float.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Codemap</h1>
-    <span id="where" class="k-sub"></span>
+    <button id="file" aria-haspopup="menu" title="Open a folder"><b id="title">Codemap</b> <span aria-hidden="true">▾</span></button>
+    <span id="kinds" role="tablist" aria-label="What the picture shows"></span>
     <span class="k-spacer"></span>
     <div id="search">
-      <input type="search" id="find" placeholder="Find a file, function, class ... (Ctrl+F)" aria-label="Find" autocomplete="off" spellcheck="false">
+      <input type="search" id="find" placeholder="Find a file or function" title="Ctrl+F" aria-label="Find" autocomplete="off" spellcheck="false">
       <div id="found" role="listbox" hidden></div>
     </div>
+    <button id="look" aria-haspopup="menu">View <span aria-hidden="true">▾</span></button>
+    <button id="save" aria-haspopup="menu">Save picture <span aria-hidden="true">▾</span></button>
   </header>
-  <div class="k-toolbar">
-    <button id="open" title="Ctrl+O">Open a folder</button>
-    <button id="again" title="Read the folder again (F5)" disabled>Read again</button>
-    <span id="kinds" role="tablist"></span>
-    <span class="k-sep"></span>
-    <label class="k-field"><span>Colour</span><select id="colour"></select></label>
-    <label class="k-field" title="Larger boxes for more lines"><input type="checkbox" id="size"><span>Sizes</span></label>
-    <label class="k-field" title="Take in tests like other code"><input type="checkbox" id="tests"><span>Tests</span></label>
-    <span class="k-spacer"></span>
-    <span class="k-field"><span>Save</span><span id="saves"></span></span>
-  </div>
   <div class="k-body">
     <aside class="k-side">
       <div class="k-tabs" id="tabs">
-        <button data-tab="here" class="active">Here</button>
-        <button data-tab="circles">Circles</button>
-        <button data-tab="versions">Versions</button>
+        <button data-tab="here" class="active">About</button>
+        <button data-tab="circles" title="Files that import each other in a circle">Circles</button>
+        <button data-tab="versions" title="With an earlier commit, a branch or another folder">Compare</button>
       </div>
       <section data-pane="here" id="here"></section>
       <section data-pane="circles" id="circles"></section>
@@ -40,22 +32,20 @@
     </aside>
     <main class="k-main">
       <nav id="path" aria-label="Where this is" hidden>
-        <button id="back" class="small" title="Back (Alt+Left)" disabled>&lt;</button>
-        <button id="forward" class="small" title="Forward (Alt+Right)" disabled>&gt;</button>
+        <button id="back" class="small" title="Back (Alt+Left)" disabled>‹</button>
+        <button id="forward" class="small" title="Forward (Alt+Right)" disabled>›</button>
         <span id="crumbs"></span>
         <span class="k-spacer"></span>
         <button id="fit" class="small" title="Show all of it (0)">Fit</button>
       </nav>
       <div id="picture"></div>
-      <div id="welcome">
-        <button id="open-first" class="primary">Open a folder</button>
-        <div id="recent"></div>
-      </div>
+      <div id="welcome"></div>
+      <div id="working" role="status" hidden></div>
       <p id="nothing" class="k-note warn" hidden></p>
     </main>
     <div id="code-grip" hidden></div>
     <aside id="code" hidden>
-      <div id="code-head"><b id="code-name"></b><span id="code-note" class="dim"></span><button id="code-close" class="small" title="Close (Escape)">x</button></div>
+      <div id="code-head"><b id="code-name"></b><span id="code-note" class="dim"></span><button id="code-close" class="small" title="Close (Escape)" aria-label="Close">×</button></div>
       <div id="editor"></div>
     </aside>
   </div>
