@@ -1,8 +1,8 @@
 /* float.css: menus, dialogs and what floats near a thing (float.js). An app's
    own --line, --on, --dim, --accent and --shadow are taken when it has them. */
-.float { position: fixed; z-index: 20; background: #fff; border: 1px solid var(--line, #d5d5da); border-radius: 8px; box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.12)); padding: 5px; display: flex; align-items: center; gap: 2px; }
+.float { position: fixed; z-index: 20; background: var(--panel, #fff); border: 1px solid var(--line, #d5d5da); border-radius: 8px; box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.12)); padding: 5px; display: flex; align-items: center; gap: 2px; }
 .float .line { width: 1px; height: 16px; margin: 0 4px; background: var(--line, #d5d5da); }
-#menu { position: fixed; z-index: 30; min-width: 190px; max-height: 80vh; overflow: auto; background: #fff; border: 1px solid var(--line, #d5d5da); border-radius: 8px; box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.12)); padding: 5px; }
+#menu { position: fixed; z-index: 30; min-width: 190px; max-height: 80vh; overflow: auto; background: var(--panel, #fff); border: 1px solid var(--line, #d5d5da); border-radius: 8px; box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.12)); padding: 5px; }
 #menu .row { display: flex; justify-content: space-between; gap: 24px; padding: 5px 10px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
 #menu .row:hover, #menu .row.on { background: var(--on, #d6e4f4); }
 #menu .row.set > :first-child { font-weight: 600; }
@@ -11,7 +11,7 @@
 #menu .swatches { display: flex; gap: 5px; padding: 5px 10px; }
 #menu .swatches button { width: 20px; height: 20px; padding: 0; border: 1px solid rgba(0, 0, 0, 0.18); }
 #dialog { position: fixed; z-index: 40; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.18); }
-#dialog form { background: #fff; border-radius: 10px; box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.12)); padding: 18px 20px; display: grid; grid-template-columns: auto 1fr; gap: 9px 14px; align-items: center; min-width: 380px; }
+#dialog form { background: var(--panel, #fff); border-radius: 10px; box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.12)); padding: 18px 20px; display: grid; grid-template-columns: auto 1fr; gap: 9px 14px; align-items: center; min-width: 380px; }
 #dialog h2 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 15px; }
 #dialog .row { display: flex; gap: 6px; }
 #dialog .row input { width: 64px; }
@@ -19,3 +19,9 @@
 #dialog .acts { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 6px; }
 #dialog .says { margin-right: auto; color: #b3261e; max-width: 340px; }
 button.main { background: var(--accent, #0a66c2); color: #fff; }
+
+/* words.js: what can be said, under the box it is said in. */
+.k-words { position: fixed; z-index: 30; max-height: 60vh; overflow: auto; background: var(--panel, #fff); border: 1px solid var(--line, #d5d5da); border-radius: 8px; box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.12)); padding: 5px; }
+.k-words .row { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; padding: 6px 10px; border-radius: 5px; cursor: pointer; }
+.k-words .row:hover, .k-words .row.on { background: var(--on, #d6e4f4); }
+.k-words small { flex: none; color: var(--dim, #6e6e73); }

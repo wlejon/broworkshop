@@ -29,6 +29,7 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `evidence.js` | an engine's answer beside what the page checked itself (solver-lab, superopt-lab): `verdict` (`.k-verdict`), `checks` (`.k-checks` ✓/✗/• list, `set` returns the pass tally), `legend`, `presetPicker` (chips), `kitColors()` (the tokens for canvas drawing), `alpha(hex, a)` |
 | `params.js` | controls bound to values / objects (`bindControl`, `params`, `logMap`) |
 | `float.js`, `float.css` | what comes up over a page: `menu(anchor, entries)`, `ask(title, fields)` dialogs, `swatches`, `placeNear(el, rect)`, `pointAt(x, y)` |
+| `words.js` | `wordsBox(input, { suggest, run })`: a box that takes a sentence and shows what can be said while it has the focus; styles in `float.css` |
 | `prefs.js` | `prefStore(key, defaults)`: one localStorage JSON record with `set` / `snapshot` / `restore` |
 | `weights.js` | model weight resolution (`BRO_WEIGHTS`, sibling repos, model cache) alongside `bro.models`; no DOM, works in workers |
 | `worker-rpc.js` | request/response over a module worker: `workerClient(url)` (page) + `serveWorker(handlers)` / `emit` (worker) |
@@ -123,6 +124,9 @@ For a full-window 3D canvas use `<canvas>` + a floating `.k-hud` panel
   `button.primary`, `.active` (toggled on), `.danger`, `.small`. What the
   keyboard is on has an outline in `--k-accent`; an app that takes it from
   something puts another sign in its place.
+- **Apps for people:** `<body class="k-app k-people">` has reading type, quiet
+  header buttons with one `.main`, dialogs and menus (`float.css`) in the same
+  colours, and no File/Debug menu unless `boot({ menu })` asks for one.
 - **Layout:** `k-app k-header k-sub k-spacer k-toolbar k-body k-side k-main
   k-viewport k-hud k-statusbar`.
 - **Grouping:** `k-row` (wrapping flex row; `.k-nowrap`), `k-col`, `k-stack`
@@ -181,6 +185,9 @@ Returns `{ status }`.
 - `fpsMeter()` → `tick()` once a frame returns fps
 - `toggleButton(el, { on, labels: [off, on], onChange })` → `on`, `toggle()`
 - `tabs(bar, { onChange })`: `[data-tab=x]` buttons show `[data-pane=x]`
+- `found({ what, detail, value, badge, tone, why, go })`: a finding as a row,
+  what it is about with an amount and a badge (`ok warn err`), leading to `go`;
+  `why` is the whole sentence, shown when one points at it
 - `segmented(el, options, { value, onChange, small = true, title })`: a row
   of exclusive buttons (options: values, `[value, label]` pairs or
   `{ value: label }`); the chosen one is `.active`, each has `data-value`.
