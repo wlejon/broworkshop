@@ -129,6 +129,8 @@ $('#log').onchange = () => { if (desk.rec) { desk.scale = scaleOf(desk.rec.rate,
 window.addEventListener('resize', redraw);
 
 // --- filter -----------------------------------------------------------------------------------------------------------------
+const numbered = (id, facts) => clear($(id)).append(...facts.map(([name, value, title]) => h('div', { title }, h('dt', null, name), h('dd', null, value))));
+const kinds = [...document.querySelectorAll('#type button')];
 /** Samples [a, b) of the recording as the filter gives them. */
 function filteredPart(a, b) { const part = desk.rec.x.subarray(a, b); return $('#both').checked ? wanted.filter.both(part) : wanted.filter.run(part); }
 /** The filtered line over the one that is seen. */
@@ -142,17 +144,20 @@ function overlay() {
 function filterSays() {
     const { filter: f, wrong } = wanted, p = $('#filter-says'), shaped = !['none', 'hum'].includes(wanted.type);
     $('#method').hidden = $('#ripple').parentNode.hidden = !shaped; $('#both').parentNode.hidden = $('#keep-filtered').hidden = wanted.type === 'none';
-    $('#type').value = wanted.type; $('#method').value = wanted.method; $('#ripple').value = String(wanted.ripple); $('#ripple-is').textContent = `${wanted.ripple} dB`;
-    p.className = wrong ? 'warn' : ''; p.textContent = wrong || (f ? wanted.check().text : '');
+    for (const b of kinds) { const on = b.dataset.type === wanted.type; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
+    $('#method').value = wanted.method; $('#ripple').value = String(wanted.ripple); $('#ripple-is').textContent = `${wanted.ripple} dB`;
+    const said = f && (wanted.type === 'hum' ? wanted.check().text : wanted.check().problems.join(' '));
+    p.className = wrong || shaped ? 'warn' : ''; p.textContent = wrong || said || '';
+    numbered('#filter-facts', wanted.facts($('#both').checked));
     $('#curve').title = !f ? '' : shaped ? 'Drag the ring, the square or the curve' : 'Drag the square to where it hums';
     $('#filter-more').hidden = !f; if (f) $('#filter-code').textContent = wanted.code;
-    $('#hear-filtered').disabled = $('#keep-filtered').disabled = !f;
+    $('#hear-filtered').disabled = $('#keep-filtered').disabled = !f; $('#keep-filtered').textContent = `Save the filtered ${desk.rec && !desk.rec.sound ? 'table' : 'sound'}…`;
 }
 function filterChanged(done) {
     if (done) { filterSays(); overlay(); if (desk.playing && desk.playing.filtered) { if (wanted.filter) play(true, headNow()); else hush(); } }
     redraw();
 }
-$('#type').onchange = () => attempt(() => { wanted.kind($('#type').value); filterChanged(true); });
+for (const b of kinds) b.onclick = () => attempt(() => { wanted.kind(b.dataset.type); filterChanged(true); });
 $('#method').onchange = () => attempt(() => { wanted.method = $('#method').value; wanted.make(); filterChanged(true); });
 $('#ripple').oninput = () => attempt(() => { wanted.ripple = Number($('#ripple').value); wanted.make(); filterChanged(true); });
 $('#both').onchange = () => attempt(() => filterChanged(true));
@@ -247,7 +252,8 @@ wordsBox('#words', { suggest: ['Is there mains hum?', 'Which tones are in it?', 
 // --- the loop -------------------------------------------------------------------------------------------------------------------------
 const numbers = (text) => { const v = text.split(/[\s,;]+/).filter(Boolean).map(Number); if (!v.length || v.some((q) => !Number.isFinite(q))) throw new Error(`"${text}" is not a list of numbers`); return v; }, limit = (text, none) => (text.trim() === '' ? none : numbers(text)[0]);
 function loopSays() {
-    $('#loop-says').className = loop.stable ? '' : 'warn'; $('#loop-says').textContent = loop.text; $('#loop-code').textContent = loop.code;
+    numbered('#loop-facts', loop.stable ? loop.facts : []);
+    $('#loop-says').className = 'warn'; $('#loop-says').textContent = loop.stable ? loop.wrong || '' : loop.text; $('#loop-code').textContent = loop.code;
     const put = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; }, n = (v) => String(+v.toPrecision(4));
     put('#num', loop.num.map(n).join(' ')); put('#den', loop.den.map(n).join(' ')); put('#delay', n(loop.delay)); put('#kd', n(loop.kd));
     put('#low', Number.isFinite(loop.low) ? n(loop.low) : ''); put('#high', Number.isFinite(loop.high) ? n(loop.high) : '');

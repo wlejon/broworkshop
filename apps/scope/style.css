@@ -20,6 +20,15 @@ body:not(.at-start) #start, .at-start .stage, .at-start .k-header, .at-start:not
 .pane .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .pane .facts { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; align-items: center; }
 .pane .facts label { color: var(--k-muted); }
+#type { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#type button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; }
+#type svg { width: 48px; height: 22px; fill: none; stroke: var(--k-muted); stroke-width: 2; stroke-linejoin: round; }
+#type .active svg { stroke: var(--k-text); }
+.numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 12px; margin: 0; }
+.numbers div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.numbers dt { font-size: 12px; color: var(--k-muted); }
+.numbers dd { margin: 0; font-size: 18px; }
+.numbers:empty, #loop-says:empty, #filter-says:empty { display: none; }
 #words { flex: 1; min-width: 0; }
 #answer { color: var(--k-muted); }
 #answer:empty { display: none; }
