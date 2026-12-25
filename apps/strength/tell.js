@@ -44,6 +44,16 @@ export function weakest(s) {
     const why = w && w.sharp ? ` (${w.sharp === 'held' ? 'At the edge of what is held' : 'In a sharp inner corner'} the stress has no greatest value; this is the one straightened out through the wall.)` : '';
     return `${bends ? 'It buckles as a whole first. ' : ''}${spot}${why}`;
 }
+/** The same for who asks where it gives: the picture shows the point. */
+export function givesFirst(s) {
+    const w = s.spots[0], m = s.material, bends = !s.waits && s.buckling !== null && s.buckling < (s.safety === null ? Infinity : s.safety);
+    if (bends) return 'It buckles as a whole before any place of it gives.';
+    if (!w) return 'No place of it is strained.';
+    const spot = spotOf(w);
+    return `${spot}: ${three(w.stress)} N/mm² there${m.yield ? `, and ${m.name} stands ${m.yield}` : ''}.`;
+}
+/** A force as the weight that presses so, to two figures. */
+export const weight = (n) => { const kg = n / G, two = (v) => (v >= 100 ? Math.round(Number(v.toPrecision(2))).toLocaleString('en-US') : String(+v.toPrecision(2))); return kg >= 1000 ? `${two(kg / 1000)} t` : `${two(kg)} kg`; };
 export const movement = (s) => `It moves ${sayMove(s.displacement.max)} at most, ${sayWay(s.displacement.vector)}.`;
 export function buckling(s) {
     if (s.waits) return 'Whether it buckles is still being worked out.';

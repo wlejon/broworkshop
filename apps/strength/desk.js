@@ -176,7 +176,7 @@ export class Desk {
         if (t.do === 'part') {
             const { part } = t; this.choices = null;
             await this.openShape(part, `a ${sayShape(part)} was made`);
-            return found(`${say.cap(sayShape(part))}, of ${part.material}, ${SHAPES[part.shape].about}.${part.guessed.length ? ` Taken for granted: ${say.listed(part.guessed)}.` : ''}`);
+            return found(`${say.cap(SHAPES[part.shape].about)}.${part.guessed.length ? ` Taken for granted: ${say.listed(part.guessed)}.` : ''}`);
         }
         if (t.do === 'measures') { await this.measures(t.params, t.material); return found(`${say.cap(this.now.name)}.`); }
         if (t.do === 'material') { this.change({ material: t.material }, `it is made of ${t.material}`); return found(`It is made of ${t.material} now.`); }
@@ -197,18 +197,21 @@ export class Desk {
     found(s) { return [say.verdict(s), say.weakest(s), `${say.movement(s)} ${say.buckling(s)}`, s.ok ? '' : say.mending(s, this.now.source), s.settled && !s.settled.ok ? s.settled.why : '']; }
     rings(r) {
         const free = r.modes.filter((m) => m.rigid).length, own = r.modes.filter((m) => !m.rigid);
-        return `It swings by itself at ${say.listed(own.slice(0, 4).map((m) => say.sayHz(m.frequency)))}. ${free ? `${free} more ways are the part moving as a whole, as nothing holds it there. ` : ''}What shakes it that often makes it swing far; keep motors and steps away from these.${r.change === null ? '' : ` Larger elements put the first one ${(100 * r.change).toFixed(1)} % off.`}`;
+        return `It swings by itself at ${say.listed(own.slice(0, 4).map((m) => say.sayHz(m.frequency)))}. ${free ? `${free} more ways are the part moving as a whole, as nothing holds it there. ` : ''}Keep motors and footsteps away from these.`;
     }
     async answer(about) {
         const s = this.now, how = `It is ${this.size()}, of ${typeof s.material === 'string' ? s.material : s.material.name}. ${s.holds.length ? `${say.cap(say.listed(s.holds.map(say.sayHold)))}.` : ''} ${s.loads.length ? `It bears ${say.listed(s.loads.map(say.sayLoad))}.` : ''}`.trim();
         if (about === 'how') return { text: how, see: 'part' };
         if (about === 'mass') return { text: `It weighs ${say.sayMass((s.view.volume * materialOf(s.material).density) * 1e-9)}.`, see: null };
+        if (about === 'material') return { text: `It is made of ${(typeof s.material === 'string' ? s.material : s.material.name).replace(/^(?=[SC]\d|\d+Cr)/, 'steel ')}.`, see: null };
+        if (about === 'size') return { text: `It is ${s.source.kind === 'shape' ? s.name.split(', ').slice(1).join(', ') : this.size()}.`, see: null };
         this.need();
         const f = await this.study();
+        if (about === 'holds') return { text: say.brief(f, s.source), see: 'stress' };
         if (about === 'buckling') return { text: say.buckling(f), see: f.buckle ? 'buckle' : 'stress' };
         if (about === 'movement') return { text: say.movement(f), see: 'movement' };
-        if (about === 'weakest') return { text: say.weakest(f), see: 'stress' };
-        if (about === 'safety') { const own = s.loads.filter((l) => l.force), least = Math.min(f.safety ?? Infinity, f.buckling ?? Infinity), n = own.length === 1 && s.loads.length === 1 ? Math.hypot(...own[0].force) : 0; return { text: `${say.verdict(f)}${n && Number.isFinite(least) ? ` That is ${say.sayForce(n * least)} until it gives, and ${say.three((n * least) / f.target / G)} kg with ${say.three(f.target)} times over.` : ''}`, see: 'stress' }; }
+        if (about === 'weakest') return { text: say.givesFirst(f), see: 'stress' };
+        if (about === 'safety') { const own = s.loads.filter((l) => l.force), least = Math.min(f.safety ?? Infinity, f.buckling ?? Infinity), n = own.length === 1 && s.loads.length === 1 ? Math.hypot(...own[0].force) : 0; return { text: n && Number.isFinite(least) ? `It gives at ${say.weight(n * least)}.${f.target > 1 ? ` To hold ${say.three(f.target)} times over, load it with ${say.weight((n * least) / f.target)} at most.` : ''}` : say.verdict(f), see: 'stress' }; }
         return { text: [how, ...this.found(f)].filter(Boolean).join('\n'), see: 'stress' };
     }
 }

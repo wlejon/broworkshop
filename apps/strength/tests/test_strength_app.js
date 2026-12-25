@@ -57,6 +57,8 @@ await test('sentences are taken apart, or refused', () => {
     const now = { source: { kind: 'shape', shape: 'bracket', params: b.params } }, does = (t) => understand(t, now).do;
     eq(['make it hold 40 kg', 'it must hold 40 kg', 'will it hold 40 kg?', 'make it lighter', '40 kg down on the top', 'held at the bottom', 'made of aluminium', 'three times over', 'how sure is that?', 'how does it swing?', 'undo', 'how much can it hold?'].map(does), ['hold', 'hold', 'try', 'lighter', 'how', 'how', 'material', 'target', 'settle', 'ring', 'undo', 'ask']);
     eq(understand('make it 5 mm thick', now).params.thick, 5); eq(understand('with a rib', now).params.rib, 3); eq(understand('a force of 500 N down on the beam', now).do, 'how');
+    eq([understand('what if it were aluminium?', now), understand('what about stainless steel', now).do, understand('what if it were 6 mm thick?', now).params.thick, does('what if it had to hold 60 kg?')], [{ do: 'material', material: 'aluminium 6061-T6' }, 'material', 6, 'try']);
+    eq(['is it safe?', 'is it strong enough?', 'what is it made of?', 'how big is it?', 'how strong is it?', 'where will it break?', 'describe it'].map((s) => understand(s, now).about), ['holds', 'holds', 'material', 'size', 'safety', 'weakest', 'all']); throws(() => understand('what is the weather?', now), /Not understood\. Try/);
     throws(() => understand('dance', now), /Not understood/); throws(() => understand('make it lighter', null), /no part yet/); throws(() => shapeIn('a shaft for 20 kg'), /turned/);
 });
 await test('every shape is one closed piece with faces to hold and load', () => {
