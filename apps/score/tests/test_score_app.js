@@ -1,5 +1,6 @@
 // The app by its keys, mouse and files. Nothing is played: app.player is silent.
 import { check, clickOn, done, eq, frames, press, setValue, shot, test, text, waitFor } from '/lib/kit/test.js';
+import { Edit } from '/app/edit.js';
 import { app, started } from '/app/main.js';
 
 app.player.silent = true;
@@ -124,7 +125,7 @@ try {
         textInput('ri');
         press(' ');
         textInput('a');
-        press('Enter');
+        press('Escape');
         eq([...app.edit.score.events(0)].map((x) => (x.event.lyrics || []).map((l) => l.text + (l.hyphen ? '-' : '')).join()), ['Glo-', 'ri', 'a', '']);
         check(!document.getElementById('typing'), 'the field is gone');
     });
@@ -184,6 +185,16 @@ try {
         check(fs.readFileSync(file).subarray(0, 5).toString() === '%PDF-', 'a PDF');
         check(app.print(null, 0).length > 1000, 'one part as bytes');
         check(!document.getElementById('print-sheets'), 'nothing is left on the page');
+        const pages = (score) => { app.use(score); return bro.pdf.open(new Uint8Array(app.print(null, null))).pageSizes.length; }, long = (more) => { const s = S.create({ title: 'Long', parts: ['Violin', 'Piano'], bars: 90 }); more(new Edit(s)); return s; };
+        const all = pages(long(() => {})); check(all > 1, 'music paper is printed whole');
+        eq(pages(long((e) => e.enter({ part: 0, bar: 1, at: 0 }, { notes: ['D5'], base: 4 }))), 1, 'the empty bars at the end are not');
+        eq(app.edit.score.bars.length, 90, 'they are still in the score');
+        eq(pages(long((e) => e.enter({ part: 0, bar: 89, at: 0 }, { notes: ['D5'], base: 4 }))), all);
+    });
+    test('the title is typed while one writes', () => {
+        app.newScore(); frames(2);
+        const r = app.page.view.pages[0].getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height * 0.06;
+        mouseMove(x, y); click(x, y); frames(1); check(app.tools.field, 'a field'); textInput('Lullaby'); press('Enter'); eq(app.edit.score.title, 'Lullaby'); check(app.entry, 'the pen is still there');
     });
 
     const DUET = '@title Duet\n@tempo 90\n@part Violin\nC5:4 E5 G5 E5 | A5:2 G5 | F5:4 E5 D5 F5 | E5:1 |]\n@part Cello\nC3:2 G3 | F3 C3 | D3 G2 | C3:1 |]';

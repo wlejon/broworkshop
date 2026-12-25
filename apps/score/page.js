@@ -122,7 +122,8 @@ export class Page {
         e.preventDefault();
         this.desk.focus();
         const en = this.view.engraving, hit = en.hit(at.page, at.x, at.y);
-        if (app.entry) { if (hit) app.enterAt(hit, e.shiftKey); return; }
+        const heading = () => { if (at.page === 0 && en.staves[0] && at.y < en.staves[0].y) app.tools.heading(at.x > en.pages[0].width * 0.68 ? 'composer' : 'title'); };
+        if (app.entry) { if (hit) app.enterAt(hit, e.shiftKey); else heading(); return; }
         const under = en.noteAt(at.page, at.x, at.y);
         if (under) {
             const place = this.placeOf(under.id, under.note), extend = e.shiftKey ? 'range' : e.ctrlKey || e.metaKey ? 'toggle' : '';
@@ -149,7 +150,7 @@ export class Page {
             frame.remove();
             if (to) app.choose(en.notesIn(at.page, at.x, at.y, to.x, to.y).map((id) => this.placeOf(id)), e.ctrlKey ? 'toggle' : '');
             else if (hit) app.chooseBars(hit.bar, hit.part, e.shiftKey);
-            else { app.choose([]); if (at.page === 0 && en.staves[0] && at.y < en.staves[0].y) app.tools.heading(at.x > en.pages[0].width * 0.68 ? 'composer' : 'title'); }
+            else { app.choose([]); heading(); }
         });
     }
 }
