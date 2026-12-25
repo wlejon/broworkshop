@@ -62,7 +62,7 @@ function repeatedIds(table) {
         if (!k || k.unique || k.there < 10 || k.values.size < k.there * 0.9) continue;
         const g = groupRows([c], table.rowCount), rows = [];
         for (let i = 0; i < table.rowCount && rows.length < 5; i++) if (!c.isNull(i) && g.first[g.codes[i]] !== i) rows.push(i);
-        out.push(finding('repeated key', name, 'high', `nearly every row has its own, but ${plural(k.there - k.values.size, 'row')} ${k.there - k.values.size === 1 ? 'repeats' : 'repeat'} one that was there: a join by it counts those twice`, { rows }));
+        out.push(finding('repeated key', name, 'high', `${plural(k.there - k.values.size, 'row')} ${k.there - k.values.size === 1 ? 'repeats' : 'repeat'} an earlier ${name}, so a join by ${name} counts ${k.there - k.values.size === 1 ? 'it' : 'them'} twice`, { rows }));
     }
     return out;
 }
@@ -111,7 +111,7 @@ function ofJoin(j, item, alone, at) {
     if (j.how === 'cross') return out;
     if (j.leftOnly && j.how !== 'anti') {
         const gone = j.how === 'inner' || j.how === 'right' || j.how === 'semi';
-        say_('unmatched', j.leftOnly > left * 0.1 ? 'high' : 'note', `${where}${say(j.leftOnly)} of ${plural(left, 'row')} (${percent(j.leftOnly, left)}) found nothing to join${gone ? ' and are gone' : ''}`);
+        say_('unmatched', j.leftOnly > left * 0.1 ? 'high' : 'note', `${where}${say(j.leftOnly)} of ${plural(left, 'row')} (${percent(j.leftOnly, left)}) found no match${gone ? ' and are gone' : ''}`);
         // Were it only the way the keys are written, that can be said.
         const [a, b] = inputs;
         if (alone && a && b) for (const [x, y] of keyPairsIn(item.code, a.table, b.table)) {

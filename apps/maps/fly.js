@@ -299,11 +299,11 @@ export class Fly {
             el.append(h('div.line', null, h('b', null, `${Math.round(spot.metres).toLocaleString('en-US')} m`),
                 s && !here && h('span', null, `${metres(s.metres)} away, ${s.seen ? 'seen' : `hidden ${metres(s.blocked.metres)} from the viewpoint, by ${metres(Math.max(1, s.short))}`}`),
                 !here && h('button', { id: 'fly-look', onclick: () => this.look() }, 'What is seen from here')));
-        } else el.append(h('div.quiet.line', null, 'Click the ground for its height and what is seen from there.'));
+        }
         if (seen) el.append(h('div.line', null, h('span', null, `${Math.round(seen.share * 100)} % of the ground within ${metres(seen.reach)} is seen`), h('button', { onclick: () => { land.hideSeen(); if (this.spot) this.spot.sight = null; this.render(); } }, 'Clear')));
         el.append(
             h('div.line', null, h('button', { id: 'fly-play', class: this.flight ? 'on' : '', onclick: () => this.play() }, this.flight ? 'Stop' : wayOf(app) ? 'Fly along the way' : 'Fly around it'),
                 h('button', { id: 'fly-film', onclick: () => this.saveFilm() }, this.filming ? 'Stop filming' : 'Film…'), h('button', { id: 'fly-picture', onclick: () => this.savePicture() }, 'Picture…')),
-            h('div.quiet', null, 'Drag to look, W A S D to fly, Space and C for up and down, wheel to come nearer.'));
+            h('div.quiet', { title: 'Space and C fly up and down' }, 'Drag to look, W A S D to fly, wheel to zoom, click for the height.'));
     }
 }

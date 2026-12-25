@@ -11,6 +11,15 @@ import { Tools } from './tools.js';
 
 const path = require('path');
 
+const HOW = {
+    note: 'Click where the note goes',
+    text: 'Click where the text begins',
+    ink: 'Draw on the page',
+    rectangle: 'Drag out the box',
+    redact: 'Drag over what is to go',
+    sign: 'Drag out where the signature goes',
+};
+
 class App {
     constructor() {
         this.prefs = prefStore('pdf.v1', { recent: [], author: '', certificate: '' });
@@ -302,6 +311,12 @@ class App {
         }
         $('#desk').classList.toggle('placing', !!tool);
         if (this.view) this.view.selectable = !tool;
+        // How it is used, for as long as it is in hand.
+        const how = HOW[tool] || '', el = $('#st-note');
+        if (how) {
+            this.note(how);
+            clearTimeout(this.noting);
+        } else if (Object.values(HOW).includes(el.textContent)) el.textContent = '';
     }
 
     // ── Finding ──

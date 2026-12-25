@@ -257,8 +257,8 @@ const keep = () => (desk.path ? attempt(() => store(desk.path)) : keepAs());
 const saveAs = (name, kind) => attempt(async () => { const to = await where(`${name}|${kind}`, `${called()}.${kind}`); if (to) store(to); });
 $('file').onclick = () => menu($('file'), [
     { title: 'New project…', run: () => fresh(projectForm) }, { title: 'New roster…', run: () => fresh(rosterForm) }, { title: 'Open…', key: 'Ctrl+O', run: open }, null,
-    { title: 'Save', key: 'Ctrl+S', run: keep }, { title: 'Save as…', run: keepAs }, null,
-    { title: 'Look 10 s for a better plan', run: () => attempt(() => { typed(); return change(latest(), { keep: now().answer, said: 'Planned again', time: 10 }); }) }, { title: 'Plan again from nothing', run: () => again(3) }, { title: $('code').hidden ? 'Show as text' : 'Hide the text', run: () => showText() }, null,
+    ...(now().problem ? [{ title: 'Save', key: 'Ctrl+S', run: keep }, { title: 'Save as…', run: keepAs }, null,
+    { title: 'Look 10 s for a better plan', run: () => attempt(() => { typed(); return change(latest(), { keep: now().answer, said: 'Planned again', time: 10 }); }) }, { title: 'Plan again from nothing', run: () => again(3) }, { title: $('code').hidden ? 'Show as text' : 'Hide the text', run: () => showText() }, null] : []),
     ...Object.keys(PROBLEMS).map((name) => ({ title: `Example: ${PROBLEMS[name].name}`, run: () => attempt(() => sample(name)) })),
 ]);
 $('export').onclick = () => { const { answer } = now(); menu($('export'), [['PDF', 'pdf'], ['Excel', 'xlsx'], ...(answer && ['project', 'roster', 'meetings'].includes(answer.kind) ? [['Calendar', 'ics']] : []), ['Picture', 'png'], ['Web page', 'html']].map(([title, kind]) => ({ title, run: () => saveAs(title, kind) }))); };
