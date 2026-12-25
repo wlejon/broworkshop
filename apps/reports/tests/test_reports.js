@@ -47,7 +47,7 @@ test('questions are added, changed, moved and removed, and all of it undone', ()
     clickOn('#ask'); setValue('#q-by', 'left'); setValue('#q-of', 'median'); clickOn('#dialog .main'); frames(2);
     eq(state.report.findings.length, 5); check(/where left is yes than where it is no$/.test(state.report.findings[4].headline), state.report.findings[4].headline);
     // The same once more is no other question.
-    clickOn('#ask'); setValue('#q-by', 'left'); setValue('#q-of', 'median'); clickOn('#dialog .main'); frames(2);
+    clickOn('#ask'); setValue('#q-about', 'wait'); setValue('#q-by', 'left'); setValue('#q-of', 'median'); clickOn('#dialog .main'); frames(2);
     check($('#dialog') && /already/.test($('#dialog').textContent), 'the form says so'); eq(state.report.findings.length, 5);
     clickOn(all('#dialog button').find((b) => b.textContent === 'Cancel')); frames(2);
     clickOn(all('.q')[0].querySelector('[title="Change"]')); eq($('#q-by').value, 'clinic'); setValue('#q-by', 'ahead');
@@ -72,6 +72,18 @@ test('a table of one\'s own becomes a report, is saved and opened again', () => 
     const file = path.join(dir, 'shop.report'); write(file); check($('#dot').hidden); eq(text('#name'), 'shop.report');
     const saved = JSON.stringify(state.doc); example('meter'); openPath(file); waitFor(() => state.path === file, 'it to open', 8000); eq(JSON.stringify(state.doc), saved);
     state.report.save(path.join(dir, 'shop.pdf')); check(fs.statSync(path.join(dir, 'shop.pdf')).size > 5000);
+});
+
+test('names written in several ways are one group, and the page says so', () => {
+    const csv = path.join(dir, 'visits.csv');
+    fs.writeFileSync(csv, 'Date,Site,Visitors,Takings\n2026-07-01,North pier,120,1240\n2026-07-01,Old mill,45,310\n2026-07-02,north pier,98,990\n02/07/2026,Old mill ,,0\n2026-07-03,North pier,143,1502\n2026-07-03,Old mill,61,402\n2026-07-03,Old mill,61,402\n');
+    openPath(csv); waitFor(() => $('#dialog'), 'the form', 8000); clickOn('#dialog .main'); waitFor(() => state.table.names.includes('Visitors') && !$('#dialog'), 'the report', 8000); frames(3);
+    check(state.doc.questions.some((q) => q.by === 'Site'), JSON.stringify(state.doc.questions));
+    check(/"north pier" \(1\) is counted as "North pier"/.test(text('#sheet')), text('#sheet'));
+    eq(roleOf(state.table, 'Date'), 'date'); check(/"02\/07\/2026" is read as 2 July 2026/.test(text('#sheet')), 'the day is told');
+    // A new question begins as one that has an answer and is not there yet.
+    const n = state.doc.questions.length; clickOn('#ask'); clickOn('#dialog .main'); frames(3);
+    check(!$('#dialog'), 'it is taken as it stands'); eq(state.doc.questions.length, n + 1);
 });
 
 done('reports');
