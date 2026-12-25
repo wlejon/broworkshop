@@ -33,5 +33,5 @@ window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !open) return;
     e.preventDefault();
     e.stopPropagation();
-    closeFloat(true);
+    closeFloat();   // (What was written is kept: undo takes it away.)
 }, true);

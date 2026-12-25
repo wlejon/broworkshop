@@ -110,6 +110,29 @@ try {
         shot('written');
     });
 
+    test('Escape keeps what was written, and a menu does things to a page', () => {
+        fresh();
+        app.setTool('text');
+        click(...point(1, 60, 150));
+        textInput('Seen');
+        press('Escape');
+        eq(app.doc.page(1).annotations().filter((a) => a.type === 'text').map((a) => a.text), ['Seen']);
+        const entry = (n, title) => {
+            const r = $$('.thumb')[n].getBoundingClientRect();
+            click(r.left + 40, r.top + 30, 2);
+            frames(1);
+            clickOn($$('#menu .row').find((e) => e.textContent.startsWith(title)));
+            frames(1);
+        };
+        entry(1, 'Delete page');
+        eq(said(), [words[0], words[2]]);
+        entry(0, 'Turn left');
+        eq(app.doc.page(1).rotation, 270);
+        app.undo();
+        app.undo();
+        eq(said(), words);
+    });
+
     test('fills in a form', () => {
         fresh();
         clickOn('.field');
