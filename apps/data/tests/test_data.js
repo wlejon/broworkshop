@@ -10,7 +10,7 @@ import { parquetSchema } from '/lib/frame/parquet.js';
 import { findKeys, nearMisses, profileOf } from '/app/about.js';
 import { boxOf, readCentres } from '/lib/frame/geoparquet.js';
 import { hashFile, remake } from '/app/provenance.js';
-import { figureOf, figureText, questionOf, questionText, remedyFor, statement, withRemedy } from '/app/remedies.js';
+import { columnsFor, figureOf, figureText, questionOf, questionText, remedyFor, statement, withRemedy } from '/app/remedies.js';
 import { firstStep, STEPS } from '/app/forms.js';
 import { SAMPLES, sampleFiles } from '/app/samples.js';
 import { append, insertAfter, instrument, mask, nameFor, scan } from '/app/scan.js';
@@ -174,6 +174,12 @@ test('the chosen columns make a question', () => {
     eq(q('compare', 'storehouse', 'amount'), "data.compare('amount by storehouse', orders, 'amount ~ storehouse');"); eq(q('compare', 'status', 'storehouse'), "data.compare('status by storehouse', orders, 'status ~ storehouse');"); eq(q('compare', 'amount', 'weight'), "data.model('amount by weight', orders, 'amount ~ weight');");
     eq(q('related', 'amount'), "data.related('What goes with amount', orders, 'amount');"); eq([q('compare', 'amount'), q('compare', 'amount', 'day')], [null, null]);
     for (const text of [q('compare', 'storehouse', 'amount'), q('compare', 'status', 'storehouse'), q('related', 'amount'), q('together')]) { d.run(append(SAMPLES[0].code, text)); eq(d.error, null, text); const f = d.figures[d.figures.length - 1]; check(f.fig, `${text}: ${f.answer.sentence}`); }
+});
+
+test('a short table has its numbers offered, and a summary is drawn as bars of its figure', () => {
+    const d = given({ 'v.csv': 'no,site,visitors,takings\n1,North,120,10.5\n2,Old,45,3\n3,North,98,9\n4,Old,143,15\n' }, "const v = data.open('v.csv');\nconst s = data.step('Sums', v, (t) => t.groupBy('site').agg({ rows: 'count()', takings: 'sum(takings)' }));"); eq(d.error, null);
+    eq(columnsFor(d.item('v').table).numbers, ['visitors', 'takings']); const f = figureOf(d.item('Sums'), ['site']); eq(f.title, 'takings by site'); check(/mark: 'bar'/.test(f.spec) && f.prepare === '', f.spec);
+    eq(figureOf(d.item('v'), ['site']).title, 'Rows of each site');
 });
 
 // --- where a table is from ---
