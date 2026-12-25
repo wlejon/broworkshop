@@ -23,15 +23,15 @@ const open = new Map();     // the accounts signed in, by id
 let here = null;            // { account, path, search, threads, chosen, many, more }; path '' is all that is kept
 const STEP = 150;           // messages of a folder that the list has at first, and that "Older mail" adds
 
-/** Says something over the mail. `undo` takes back what was done; such a line goes by itself after a while. */
-function tell(text, undo = null) {
+/** Says something over the mail. `undo` takes back what was done. What is `good` to hear goes by itself after a while. */
+function tell(text, undo = null, good = !!undo) {
     ui.noticeText.textContent = text;
     ui.notice.hidden = !text;
-    ui.notice.classList.toggle('done', !!undo);
+    ui.notice.classList.toggle('done', good);
     ui.noticeUndo.hidden = !undo;
     clearTimeout(tell.going);
     tell.undo = undo;
-    if (undo) tell.going = setTimeout(() => tell(''), 15000);
+    if (good && text) tell.going = setTimeout(() => tell(''), 15000);
 }
 function takeBack() {
     const { undo } = tell;
@@ -102,6 +102,7 @@ async function signIn(options, pass) {
     // The list first; then all that is not kept yet.
     Promise.resolve(listed).then(() => account.fill()).then(() => { if (here && here.account === account) refresh(); });
     if (outbox) outbox.tick();
+    goOn(account);
 }
 
 // Something came or changed in the folder an account shows.
@@ -314,13 +315,48 @@ const preview = new Preview(ui.preview, { save: (part) => save(part, tell), tell
 const compose = new Compose(ui.compose, {
     accounts: () => Array.from(open.values()),
     later: outbox && ((account, message, about) => outbox.add(account, message, about)),
-    done(text, waited) {
+    typed(now) {
+        clearTimeout(unfinished.asked);
+        unfinished.now = now;
+        if (now) unfinished.asked = setTimeout(keepUnfinished, 1500);
+        else if (unfinished.id) {
+            outbox.store.unqueue(unfinished.id);
+            unfinished.id = 0;
+        }
+    },
+    done(text, waited, draft) {
         if (waited) outbox.drop(waited);
-        tell(text);
+        // A draft that went, or was written anew, is not to be gone on with again.
+        if (draft && thread.shown && thread.shown.thread.messages.some((m) => m.key === draft.key)) thread.clear();
+        if (text.good) tell(text.good, null, true);
+        else tell(text);
         week.show();
         if (here) refresh();
     },
 });
+
+// The mail being written, kept as it is typed: Mail may be closed, or the machine stop.
+const unfinished = { id: 0, now: null, asked: 0 };
+function keepUnfinished() {
+    clearTimeout(unfinished.asked);
+    if (!outbox || !unfinished.now) return;
+    const mail = unfinished.now();
+    unfinished.now = null;
+    if (mail) unfinished.id = outbox.keepUnfinished(mail, unfinished.id);
+    else if (unfinished.id) {
+        outbox.store.unqueue(unfinished.id);
+        unfinished.id = 0;
+    }
+}
+
+// What was being written in this account when Mail ended is there again.
+function goOn(account) {
+    const mail = outbox && !compose.shown && outbox.unfinished(account.options.id);
+    if (!mail) return;
+    unfinished.id = mail.id;
+    write(mail.options, { ...mail.about, account, unsaved: true });
+    tell('This is the mail you were writing.', null, true);
+}
 
 function write(options, about) {
     if (!about.account || !open.has(about.account.id)) return tell('Sign in to this account first.');
@@ -348,7 +384,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     takeBack();
 });
-window.addEventListener('beforeunload', () => { for (const account of open.values()) account.close(); });
+window.addEventListener('beforeunload', () => { keepUnfinished(); for (const account of open.values()) account.close(); });
 
 if (bro.menu) bro.menu.hide();
 const known = savedAccounts();
@@ -369,4 +405,4 @@ globalThis.mail = agentOf({
 });
 
 /** For the page's test. */
-export const app = { open, choose, compose, store, outbox, boxes, forget: (id) => { form.hooks.forget(id); boxes(); } };
+export const app = { open, choose, compose, store, outbox, boxes, goOn, forget: (id) => { form.hooks.forget(id); boxes(); } };

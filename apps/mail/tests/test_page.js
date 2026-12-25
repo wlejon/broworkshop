@@ -142,6 +142,25 @@ function drafting() {
     until(() => q('#compose').hidden, 'a draft is saved');
     const [draft] = servers.folders.get('Drafts');
     eq([draft.parsed.subject, draft.parsed.bcc.map((a) => a.address)], ['Later', ['fay@example.com']], 'all of it');
+    eq(text('#notice-text'), 'Saved among the drafts.');
+    check(q('#notice').classList.contains('done'), 'which is no warning');
+}
+
+// Mail closed with a mail half written: it is there again, and gone once it is discarded.
+function unfinished(added) {
+    clickOn('#write');
+    setValue('#c-to', 'eve@');
+    setValue('#c-text', 'Half a letter');
+    app.compose.files.push({ filename: 'a.txt', content: new TextEncoder().encode('x') });
+    until(() => app.outbox.unfinished(added.id), 'it is kept as it is written');
+    eq(app.outbox.items.filter((i) => i.account === added.id).length, 0, 'not among the mail that waits');
+    q('#compose').hidden = true;     // (as after a start)
+    app.goOn(app.open.get(added.id));
+    eq([q('#compose').hidden, q('#c-to').value, q('#c-text').value, app.compose.files.map((a) => a.filename)], [false, 'eve@', 'Half a letter', ['a.txt']]);
+    clickOn('#c-discard');
+    check(!q('#compose').hidden, 'one click does not lose it');
+    clickOn('#c-discard');
+    eq([q('#compose').hidden, app.outbox.unfinished(added.id)], [true, null]);
 }
 
 function arriving() {
@@ -385,6 +404,7 @@ try {
     answering();
     invitation();
     drafting();
+    unfinished(added);
     arriving();
     following();
     attachments();

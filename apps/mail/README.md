@@ -28,7 +28,7 @@ The mail waits on this machine, under **Waiting to be sent**, where it can be st
 
 ## What is kept on this machine
 
-`mail.db`, in the app's own data folder, has the text of your mail (not of junk, deleted mail and drafts), the names of attachments, and the mail that waits, with its attachments. It is not encrypted. It is filled while Mail is open, the newest mail first, at most 200,000 characters of each message. **Mail kept here** reads and searches it before you sign in. Remove account deletes what is kept of that account.
+`mail.db`, in the app's own data folder, has the text of your mail (not of junk, deleted mail and drafts), the names of attachments, and the mail that waits or is being written, with its attachments: a letter half written when Mail ends is there again after signing in. It is not encrypted. It is filled while Mail is open, the newest mail first, at most 200,000 characters of each message. **Mail kept here** reads and searches it before you sign in. Remove account deletes what is kept of that account.
 
 It needs an SQLite with FTS5. Without that, the search asks the server about the folder shown.
 

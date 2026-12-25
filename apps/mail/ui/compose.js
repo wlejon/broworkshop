@@ -11,13 +11,17 @@ const pad = (n) => String(n).padStart(2, '0');
 export class Compose {
     /**
      * hooks: accounts() gives those signed in; done(text, waiting) once it is
-     * sent or kept, `waiting` the id it had among the mail that waits;
-     * later(account, message, { due, options, about }), or null without it.
+     * sent or kept, `waiting` the id it had among the mail that waits, and a
+     * third, the draft it was;
+     * later(account, message, { due, options, about }), or null without it;
+     * typed(now) when something was written, now() giving what there is of it
+     * (`unfinished`), and typed(null) when that is sent, kept or discarded.
      */
     constructor(root, hooks) {
         this.root = root;
         this.hooks = hooks;
         this.busy = false;
+        root.addEventListener('input', () => this.hooks.typed(() => this.unfinished()));
     }
 
     get shown() { return !this.root.hidden; }
@@ -26,9 +30,10 @@ export class Compose {
      * `options` as mail.build takes them. about: the account, the item it
      * answers, the draft it goes on with, the `event` whose invitation it
      * answers (Account.send), the id of the waiting mail it changes, and
-     * `prepared` when an agent wrote it. False while another is being written.
+     * `prepared` when an agent wrote it, `unsaved` when it was being written
+     * when Mail ended. False while another is being written.
      */
-    open(options, { account, answered = null, draft = null, event = null, waiting = null, prepared = false }) {
+    open(options, { account, answered = null, draft = null, event = null, waiting = null, prepared = false, unsaved = false }) {
         if (this.shown && (this.busy || this.written() !== this.first)) return false;
         this.answered = answered;
         this.draft = draft;
@@ -70,7 +75,7 @@ export class Compose {
                 h('button', { type: 'button', onclick: () => this.attach() }, 'Attach'), this.draftButton, this.says, this.discardButton));
         this.root.hidden = false;
         this.showFiles();
-        this.first = prepared ? '' : this.written();     // (what an agent wrote is not lost by one click either)
+        this.first = prepared || unsaved ? '' : this.written();     // (what an agent wrote is not lost by one click either)
         if (this.to.value) {
             this.text.focus();
             this.text.setSelectionRange(0, 0);
@@ -93,7 +98,19 @@ export class Compose {
     close() {
         this.root.hidden = true;
         clear(this.root);
+        this.hooks.typed(null);
     }
+
+    /** All there is of it, to go on with another time: { account, bytes, options, about }, or null. */
+    unfinished() {
+        const account = this.shown && this.written() !== this.first ? this.account() : null;
+        if (!account) return null;
+        // Its bytes are for the files: an address may be half written.
+        const { bytes } = mail.build({ from: account.me, subject: this.subject.value, text: this.text.value, attachments: this.files });
+        return { account: account.options.id, bytes, options: this.options, about: { ...this.about, waiting: this.waiting, prepared: this.prepared } };
+    }
+
+    get options() { return { ...this.rest, to: this.to.value, cc: this.cc.value, bcc: this.bcc.value, subject: this.subject.value, text: this.text.value }; }
 
     written() { return JSON.stringify([this.to.value, this.cc.value, this.bcc.value, this.subject.value, this.text.value, this.files.length]); }
 
@@ -120,6 +137,7 @@ export class Compose {
                 const file = await handle.getFile();
                 this.files.push({ filename: file.name, type: file.type || undefined, content: new Uint8Array(await file.arrayBuffer()) });
             }
+            this.hooks.typed(() => this.unfinished());
         } catch (_) { this.say('A file could not be read.'); }
         this.showFiles();
     }
@@ -159,8 +177,9 @@ export class Compose {
         button.textContent = label;
         try {
             const text = await task(account);
+            const { draft } = this;
             this.close();
-            this.hooks.done(text, this.waiting);
+            this.hooks.done(text, this.waiting, draft);
         } catch (e) {
             this.say(e.said || reason(e));
         }
@@ -171,7 +190,7 @@ export class Compose {
     keep() {
         return this.run(this.draftButton, 'Saving', async (account) => {
             await account.keepDraft(this.build(account, { keepBcc: true }), this.draft);
-            return 'Saved among the drafts.';
+            return { good: 'Saved among the drafts.' };
         });
     }
 
@@ -190,9 +209,8 @@ export class Compose {
         return this.run(this.waitButton, 'Keeping it', async (account) => {
             const due = new Date(`${this.day.value}T${this.time.value}`);
             if (!(due > new Date())) throw new Error('Choose a time that is still to come.');
-            const options = { ...this.rest, to: this.to.value, cc: this.cc.value, bcc: this.bcc.value, subject: this.subject.value, text: this.text.value };
-            this.hooks.later(account, this.ready(account, { date: due }), { due, options, about: this.about });
-            return `It goes ${whenFully(due)}. Until then it is under Waiting to be sent.`;
+            this.hooks.later(account, this.ready(account, { date: due }), { due, options: this.options, about: this.about });
+            return { good: `It goes ${whenFully(due)}. Until then it is under Waiting to be sent.` };
         });
     }
 
@@ -207,7 +225,7 @@ export class Compose {
                 else e.said = 'Not sent. ' + reason(e);
                 throw e;
             }
-            return sent.said;
+            return sent.said || { good: `Sent to ${message.envelope.to.join(', ')}.` };
         });
     }
 }
