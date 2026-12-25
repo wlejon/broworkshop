@@ -4,41 +4,55 @@
 <meta charset="utf-8">
 <title>Figures</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people at-wall">
   <header class="k-header">
-    <h1>Figures</h1>
-    <span class="k-sub">lib/figure; the data here is made up</span>
+    <button id="wall-button" class="here" title="All examples">‹ Examples</button>
+    <button id="file" class="here" aria-haspopup="menu"><b id="name"></b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" class="here" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+    <button id="redo" class="here" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
+    <div class="k-spacer"></div>
+    <button id="new">New table</button>
+    <button id="open" title="A table (CSV, Excel, JSON, Parquet) or a saved figure (Ctrl+O)">Open</button>
+    <button id="export" class="main here" aria-haspopup="menu">Export ▾</button>
   </header>
-  <div class="k-body">
-    <nav class="list" id="list" aria-label="Examples"></nav>
-    <main class="k-main stage">
-      <div class="k-toolbar">
-        <label class="k-field">theme
-          <select id="theme"><option value="light">light</option><option value="dark">dark</option></select>
-        </label>
-        <label class="k-field">size
-          <select id="size"><option value="screen">screen</option><option value="page">page</option><option value="column">column</option><option value="slide">slide</option></select>
-        </label>
-        <div class="k-spacer"></div>
-        <button id="png">PNG</button>
-        <button id="svg">SVG</button>
-        <button id="pdf">PDF</button>
-      </div>
-      <div class="sheet" id="sheet"></div>
-    </main>
+  <main class="wall" id="wall"></main>
+  <div class="k-body here">
+    <main class="k-main sheet" id="sheet" aria-label="The figure"><div class="on" id="on"></div></main>
     <aside class="side">
-      <div class="editor" id="code"></div>
       <div class="k-tabs" id="tabs">
-        <button data-tab="check" class="active">Check</button>
-        <button data-tab="describe">Describe</button>
+        <button data-tab="chart" class="active">Chart</button>
+        <button data-tab="data">Data</button>
+        <button data-tab="check" id="check-tab">Check</button>
+        <button data-tab="code">Code</button>
       </div>
-      <pre class="said" id="check" data-pane="check"></pre>
-      <pre class="said" id="describe" data-pane="describe"></pre>
+      <section class="pane" data-pane="chart">
+        <div class="kinds simple" id="kinds"></div>
+        <div class="form simple" id="fields"></div>
+        <div class="form simple" id="options"></div>
+        <button id="by-hand" hidden>Change it in its code</button>
+        <div class="form" id="texts"></div>
+        <div class="form">
+          <label for="size">For</label>
+          <select id="size"><option value="screen">Screen</option><option value="page">Page</option><option value="column">Column of a page</option><option value="slide">Slide</option></select>
+          <label for="theme">Background</label>
+          <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select>
+        </div>
+      </section>
+      <section class="pane data" data-pane="data">
+        <div class="k-toolbar" id="data-tools"><button id="add-row">+ Row</button><button id="add-column">+ Column</button><button id="rename">Rename column</button><div class="k-spacer"></div><span class="k-sub" id="shape"></span></div>
+        <div class="grid" id="grid"></div>
+      </section>
+      <section class="pane" data-pane="check">
+        <div id="faults"></div>
+        <details><summary>In words, for screen readers</summary><p id="describe"></p></details>
+      </section>
+      <section class="pane code" data-pane="code"><div class="editor" id="code"></div><p id="wrong" role="alert" hidden></p></section>
     </aside>
   </div>
-  <footer class="k-statusbar"><span id="status">starting</span></footer>
+  <footer class="k-statusbar"><span id="status"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>
