@@ -3,6 +3,7 @@
 
 import { clear, h } from '/lib/kit/dom.js';
 import { ask, form, menu } from '/lib/kit/float.js';
+import { design } from '/lib/site/design.js';
 import { isText } from './text.js';
 import { FORMS, change, fieldOf, headOf, insert, put, read, remove, setHead, take, titleOf, turn } from './blocks.js';
 
@@ -208,11 +209,12 @@ export class Side {
     design() {
         const o = this.options, { act, box } = this;
         if (!o) { box.append(h('p.quiet', null, 'site.json cannot be read. Mend it in Text.')); return; }
-        const d = o.design || {}, look = d.look || 'plain', hue = d.hue ?? LOOKS.find(([n]) => n === look)[2], looks = h('div.looks'), dot = h('i.dot', { style: { background: `hsl(${hue}, 60%, 45%)` } });
+        const d = o.design || {}, look = d.look || 'plain', hue = d.hue ?? LOOKS.find(([n]) => n === look)[2], looks = h('div.looks'), dot = h('i.dot'), colour = (v) => { dot.style.background = design({ ...d, look, hue: v }).light.accent; };
+        colour(hue);
         for (const [name, title] of LOOKS) looks.append(h(`button${name === look ? '.on' : ''}`, { type: 'button', onclick: () => { this.setSite((s) => { const { hue: _, corners: __, ...rest } = s.design || {}; s.design = { ...rest, look: name }; }); act.settle(); this.show(); } }, title));
         const range = (value, max, set) => h('input', { type: 'range', min: '0', max: String(max), step: '1', value: String(value), oninput: (e) => set(Number(e.target.value)) });
         box.append(h('h2', null, 'Look'), looks,
-            this.field('Colour', h('div.colour', null, range(hue, 360, (v) => { dot.style.background = `hsl(${v}, 60%, 45%)`; this.setSite((s) => { s.design = { ...s.design, hue: v }; }); }), dot)),
+            this.field('Colour', h('div.colour', null, range(hue, 360, (v) => { colour(v); this.setSite((s) => { s.design = { ...s.design, hue: v }; }); }), dot)),
             this.field('Round corners', range(d.corners ?? CORNERS[look], 24, (v) => this.setSite((s) => { s.design = { ...s.design, corners: v }; }))),
             this.field('Room between things', this.choice(String(d.air ?? 1), [['0.75', 'Close'], ['1', 'Usual'], ['1.5', 'Wide']], (v) => this.setSite((s) => { s.design = { ...s.design, air: Number(v) }; }))),
             h('h2', null, 'The whole site'),

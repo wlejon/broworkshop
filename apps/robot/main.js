@@ -91,7 +91,7 @@ function pose() {
         const now = performance.now();
         if (map !== drawn.map || (take && take.since && Math.abs(take.t - drawn.t) > 1e-9 && (now - drawn.when > 500 || !take.playing))) { space.drawMap(take ? take.mapAt() : map); drawn = { map, t: take ? take.t : -1, when: now }; }
     }
-    if (take) { el.along.value = String(take.t); el.play.textContent = take.playing ? 'Stop' : 'Play'; el.clock.textContent = `${take.t.toFixed(take.duration > 90 ? 0 : 1)} of ${take.duration.toFixed(take.duration > 90 ? 0 : 1)} s`; note(s.arms ? '' : take.mark()); strips.draw(); }
+    if (take) { el.verdict.querySelector('b').textContent = outcome(take); el.along.value = String(take.t); el.play.textContent = take.playing ? 'Stop' : 'Play'; el.clock.textContent = `${take.t.toFixed(take.duration > 90 ? 0 : 1)} of ${take.duration.toFixed(take.duration > 90 ? 0 : 1)} s`; note(s.arms ? '' : take.mark()); strips.draw(); }
 }
 /** The cart while it maps, as the Worker tells of it. */
 function watching() {
@@ -100,6 +100,8 @@ function watching() {
     if (!(performance.now() - (watching.when || 0) < 300)) { watching.when = performance.now(); space.drawMap(mapFrom(f.map)); drawn = { map: undefined, t: -1, when: 0 }; }
     el.doing.textContent = `Mapping: ${number(f.known)} m² known after ${Math.round(f.time)} s`;
 }
+/** What came of the motion: it is done once it has been seen to its end. */
+function outcome(take) { return !take.ok ? 'Not possible' : take.asked ? 'It can' : take.ended ? 'Done' : take.playing ? 'Moving' : 'Halted'; }
 /** The bar, the sentence and the strips of the motion that is shown. */
 function motion() {
     const { take } = desk;
@@ -108,8 +110,7 @@ function motion() {
     motion.take = take; drawn.t = -1;
     if (!take) { note(''); return; }
     el.along.max = String(take.duration); el.rate.value = String(take.rate);
-    const [word, more] = [el.verdict.querySelector('b'), el.verdict.querySelector('span')];
-    word.textContent = take.ok ? (take.asked ? 'It can' : 'Done') : 'Not possible';
+    const more = el.verdict.querySelector('span');
     more.textContent = take.ok ? (take.margin ? `${Math.round(100 * take.margin.left)} % of ${take.margin.what === 'the goal' ? 'the room there' : take.margin.what} left` : '') : `Stopped by ${take.stops}. ${short(take.text)}`;
     el.verdict.title = take.text; el.verdict.classList.toggle('bad', !take.ok);
     strips.show(take);

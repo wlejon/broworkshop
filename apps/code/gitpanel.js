@@ -219,10 +219,11 @@ export class GitPanel {
         this.commits.forEach((c, i) => {
             const open = this.open.get(c.hash);
             this.log.append(h('div.row' + (open ? '.on' : ''), { dataset: { commit: String(i) }, title: `${c.hash.slice(0, 10)}  ${c.author}, ${new Date(c.time).toLocaleString()}\n${c.subject}` },
-                h('span.name', null, ...c.refs.map((r) => h('span.ref', null, r.replace(/^HEAD -> /, ''))), c.subject), h('span.more', null, `${c.author.split(' ')[0]} ${day(c.time)}`)));
+                h('span.name', null, ...c.refs.map((r) => h('span.ref', null, r.replace(/^HEAD -> /, ''))), c.subject)));
             if (!open) return;
+            // Who and when are told of the one that is open: a row has room for what it did.
             const rest = open.about.split('\n').slice(1).join('\n').trim();
-            if (rest) this.log.append(h('div.about', null, rest));
+            this.log.append(h('div.about', null, `${c.author}, ${day(c.time)}${rest ? `\n${rest}` : ''}`));
             open.files.slice(0, ROWS).forEach((f, k) => this.log.append(h('div.row', { dataset: { commit: String(i), file: String(k) }, title: f.path, style: 'padding-left:20px' },
                 h('span.name.' + (COLOURS[f.status] || 'info'), null, nameOf(f.path)), h('span.more', null, path.dirname(f.path) === '.' ? '' : slashes(path.dirname(f.path))), h('span.code', null, f.status))));
         });
