@@ -86,6 +86,43 @@ page.destroy();
     p.destroy();
 }
 
+// Rice paper drinks: a stroke's edge feathers and has no rim, and a brush nearly dry goes in streaks.
+{
+    const at = {};
+    for (const surface of ['paper', 'rice']) {
+        const p = await createPaper({ width: 400, height: 200, surface }); p.load('black');
+        const blank = light(mean(p.image(), 300, 20, 380, 60));
+        p.area(box(40, 40, 200, 160), { black: 0.12 }, { ragged: 0, uneven: 0 }); p.dry();
+        const s = p.image(), col = (x) => light(mean(s, x, 70, x + 1, 130)), mid = light(mean(s, 90, 70, 150, 130));
+        let rim = 255, wide = 0;
+        for (let x = 180; x < 215; x++) rim = Math.min(rim, col(x));
+        for (let x = 170; x < 260; x++) if (col(x) > mid + (blank - mid) * 0.1 && col(x) < blank - (blank - mid) * 0.1) wide++;
+        at[surface] = { rim: mid - rim, wide, mid, blank }; p.destroy();
+    }
+    check(at.rice.rim < at.paper.rim / 2, 'a wash on rice paper dries with no rim', at);
+    check(at.rice.wide > at.paper.wide + 2, 'and its edge feathers', at);
+
+    const p = await createPaper({ width: 500, height: 200, surface: 'rice' }); p.load('black');
+    const blank = light(mean(p.image(), 0, 0, 60, 30)), line = [[40, 100, 0.8], [250, 100, 0.65], [470, 100, 0.45]];
+    p.draw(line, { black: 0.6 }, { medium: 'ink', brush: 'wolf', size: 90, load: 0.7, reach: 130, seed: 3 }); p.dry();
+    const s = p.image(), px = (x, y) => light(mean(s, x, y, x + 1, y + 1));
+    // How much of the paper is left bare inside the stroke, and how unlike neighbours are along it and across it.
+    const bare = (x0, x1) => { let n = 0, all = 0; for (let y = 80; y < 120; y++) for (let x = x0; x < x1; x++, all++) if (px(x, y) > blank - 14) n++; return n / all; };
+    let along = 0, across = 0;
+    for (let y = 75; y < 120; y++) for (let x = 150; x < 300; x++) { along += Math.abs(px(x, y) - px(x + 5, y)); across += Math.abs(px(x, y) - px(x, y + 5)); }
+    check(bare(60, 120) < 0.05 && bare(380, 440) > bare(60, 120) + 0.2, 'a brush running dry leaves the paper bare in places', [bare(60, 120), bare(380, 440)]);
+    check(across > along * 1.15, 'in streaks the way it went', [along, across]);
+    p.destroy();
+
+    // Where a stroke bends its pieces meet without gaps.
+    const q = await createPaper({ width: 300, height: 300 }); q.load('black');
+    const arc = Array.from({ length: 25 }, (_, i) => { const a = Math.PI * (0.5 + i / 24); return [220 + 130 * Math.cos(a), 150 + 130 * Math.sin(a), 0.8]; });
+    q.draw(arc, { black: 1 }, { medium: 'gouache', brush: 'round', size: 60, tooth: 0, thirst: 0 });
+    const im3 = q.image(), dark = []; for (let i = 0; i < 200; i++) { const a = Math.PI * (0.6 + 0.8 * i / 200), x = Math.round(220 + 145 * Math.cos(a)), y = Math.round(150 + 145 * Math.sin(a)); dark.push(light(mean(im3, x, y, x + 1, y + 1))); }
+    check(Math.max(...dark) - Math.min(...dark) < 45, 'a bend has no gaps on its outside', [Math.min(...dark), Math.max(...dark)]);
+    q.destroy();
+}
+
 const skin = rounded(disc(0, 0, 50)), n0 = skin(0, 0), n1 = skin(35, 0), n2 = skin(0, -30);
 check(n0[2] > 0.99 && Math.abs(n1[0] - 0.7) < 0.08 && Math.abs(n1[1]) < 0.05 && Math.abs(n2[1] + 0.6) < 0.08 && skin(70, 0) === null, 'a disc is round as a ball is', [n0, n1, n2]);
 

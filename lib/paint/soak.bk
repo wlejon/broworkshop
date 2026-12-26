@@ -1,0 +1,111 @@
+// Ink on paper that drinks. Rice paper has no size in it: a stroke does not lie on
+// the sheet and pool there (water.bk), its water goes into the fibres and creeps
+// along them, quick where it is wet and hardly at all where it is nearly dry. So a
+// stroke's edge is feathered and stands still in the end, the water gets farther
+// than the ink in it, no rim gathers, and what has gone in does not come up again:
+// two strokes laid over each other are both still there.
+//
+// The cells are water.bk's: water, eight pigments in it, eight laid down.
+
+import std::math::*;
+
+@knob const CREEP: f32 = 0.2;       // how fast water goes from fibre to fibre where the sheet is full
+@knob const FRONT: f32 = 0.05;      // how wet a place must be before dry paper beside it drinks
+@knob const STRAIN: f32 = 0.8;      // how much of the pigment goes along with the water
+@knob const MINGLE: f32 = 0.09;     // pigment spreading by itself in wet paper, a step
+@knob const HOLD: f32 = 0.0022;     // pigment caught by the fibres, a step
+
+const DRY: f32 = 0.004;
+
+struct Gone {
+    water: f32,
+    a: vec4<f32>,
+    b: vec4<f32>,
+}
+
+// What creeps from cell p to q in a step. `gp`, `gq`: how much pigment holds the fibres shut there.
+fn creeping(wp: f32, wq: f32, pp: vec4<f32>, pq: vec4<f32>, ap: vec4<f32>, aq: vec4<f32>, bp: vec4<f32>, bq: vec4<f32>, gp: f32, gq: f32) -> Gone {
+    var out: Gone;
+    out.water = 0.0;
+    out.a = vec4<f32>(0.0);
+    out.b = vec4<f32>(0.0);
+    if (max(pp.w, pq.w) > 0.5 || max(wp, wq) <= DRY) { return out; }
+    let least = min(wp, wq);
+    let most = max(wp, wq);
+    let ways = pp.y * pq.y;
+    let quick = (0.03 + 1.9 * ways * sqrt(ways)) / (1.0 + 1.5 * (gp + gq));
+    if (least <= DRY && most < FRONT * (0.6 + 1.6 * (1.0 - select(wp > wq, pq.y, pp.y)))) { return out; }
+    // The fuller the fibres the easier it goes: a front that is steep, and that stops.
+    let full = min(0.5 * (wp + wq) * 2.2, 1.0);
+    let q = clamp((wp - wq) * CREEP * quick * full, -0.2 * wq, 0.2 * wp);
+    out.water = q;
+    let along = STRAIN * smoothstep(0.02, 0.35, most);
+    if (q > 0.0) {
+        out.a = ap * (q / max(wp, DRY) * along);
+        out.b = bp * (q / max(wp, DRY) * along);
+    } else {
+        out.a = aq * (q / max(wq, DRY) * along);
+        out.b = bq * (q / max(wq, DRY) * along);
+    }
+    if (least > DRY) {
+        let still = min(MINGLE * quick * smoothstep(0.1, 0.8, least), 0.2) * least;
+        out.a += (ap / wp - aq / wq) * still;
+        out.b += (bp / wp - bq / wq) * still;
+    }
+    return out;
+}
+
+// One step over a box of the page. `far`: how many cells away (across, down) the place is that gives and takes
+// in this one, with the three a quarter turn from it, so that nothing runs along the rows; steps near and far by turns carry a stroke's water as far as it goes in life in a tenth of the time.
+@kernel @grid(2)
+fn k_soak(g: grid<2>, paper: read_store<vec4<f32>, 1>, wIn: read_store<f32, 1>, aIn: read_store<vec4<f32>, 1>, bIn: read_store<vec4<f32>, 1>,
+          da: read_store<vec4<f32>, 1>, db: read_store<vec4<f32>, 1>,
+          wOut: write_store<f32, 1>, aOut: write_store<vec4<f32>, 1>, bOut: write_store<vec4<f32>, 1>, far: vec2<i32>, box: vec2<i32>, size: vec2<i32>) {
+    let x = g.x() + box.x;
+    let y = g.y() + box.y;
+    let i = y * size.x + x;
+    let one = vec4<f32>(1.0);
+    var dw = 0.0;
+    var gone_a = vec4<f32>(0.0);
+    var gone_b = vec4<f32>(0.0);
+    for (var k: i32 = 0; k < 4; k += 1) {
+        let nx = x + select(k == 0, far.x, select(k == 1, -far.x, select(k == 2, -far.y, far.y)));
+        let ny = y + select(k == 0, far.y, select(k == 1, -far.y, select(k == 2, far.x, -far.x)));
+        if (nx < 0 || ny < 0 || nx >= size.x || ny >= size.y) { continue; }
+        let j = ny * size.x + nx;
+        if (wIn[i] <= DRY && wIn[j] <= DRY) { continue; }
+        let f = creeping(wIn[i], wIn[j], paper[i], paper[j], aIn[i], aIn[j], bIn[i], bIn[j], dot(da[i] + db[i], one), dot(da[j] + db[j], one));
+        dw += f.water;
+        gone_a += f.a;
+        gone_b += f.b;
+    }
+    wOut[i] = max(wIn[i] - dw, 0.0);
+    aOut[i] = max(aIn[i] - gone_a, vec4<f32>(0.0));
+    bOut[i] = max(bIn[i] - gone_b, vec4<f32>(0.0));
+}
+
+// Drying, and the fibres taking hold of the pigment: the sooner the less water there is about it.
+@kernel @grid(2)
+fn k_drink(g: grid<2>, paper: read_store<vec4<f32>, 1>, water: rw_store<f32, 1>, a: rw_store<vec4<f32>, 1>, b: rw_store<vec4<f32>, 1>,
+           da: rw_store<vec4<f32>, 1>, db: rw_store<vec4<f32>, 1>, weightA: vec4<f32>, weightB: vec4<f32>, drying: f32, box: vec2<i32>, size: vec2<i32>) {
+    let i = (g.y() + box.y) * size.x + g.x() + box.x;
+    let w0 = water[i];
+    if (w0 <= 0.0) { return; }
+    let w = w0 - drying;
+    if (w <= DRY) {
+        da[i] = da[i] + a[i];
+        db[i] = db[i] + b[i];
+        a[i] = vec4<f32>(0.0);
+        b[i] = vec4<f32>(0.0);
+        water[i] = 0.0;
+        return;
+    }
+    let hold = HOLD * (0.6 + 0.8 * paper[i].z) / (0.06 + w);
+    let downA = min(weightA * hold, vec4<f32>(0.5)) * a[i];
+    let downB = min(weightB * hold, vec4<f32>(0.5)) * b[i];
+    a[i] = a[i] - downA;
+    b[i] = b[i] - downB;
+    da[i] = da[i] + downA;
+    db[i] = db[i] + downB;
+    water[i] = w;
+}

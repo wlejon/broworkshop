@@ -2,10 +2,13 @@
 
 import { h, clear } from '/lib/kit/dom.js';
 import { guess, look, server } from '../settings.js';
-import { reason } from '../format.js';
+import { barred, reason } from '../format.js';
 
 export class AccountForm {
-    /** signIn(options, pass) answers a promise; forget(id); closed(); first() is whether there is no account yet. */
+    /**
+     * signIn(options, pass) answers a promise; forget(id); closed(); first() is whether there is no account yet;
+     * barred(error): the network is not allowed.
+     */
     constructor(root, hooks) {
         this.root = root;
         this.hooks = hooks;
@@ -27,6 +30,7 @@ export class AccountForm {
             return [h('label', { for: id }, label), input];
         };
         const pass = () => field('password', 'Password', { type: 'password' });
+        this.known = known;
         this.servers = this.found = null;
         this.wrong = h('p.wrong', { role: 'alert' });
         this.go = h('button#sign-in.main', { type: 'submit' }, 'Sign in');
@@ -86,7 +90,8 @@ export class AccountForm {
             await this.hooks.signIn(options, pass);
             this.close();
         } catch (e) {
-            this.wrong.textContent = reason(e);
+            if (barred(e)) this.hooks.barred(e);
+            else this.wrong.textContent = reason(e);
             // Another password mends nothing when it is the server that is wrong.
             if (this.servers && ['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT'].includes(e.code)) this.servers.open = true;
         }

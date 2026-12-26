@@ -52,10 +52,27 @@ fn fbm2(p: vec2<f32>, octaves: i32) -> f32 {
 // readily it takes water, patchy as sizing is; z: where fine grains clump; w: 1
 // where it is masked and takes nothing.
 // `corner` is where the picture begins on the sheet (px): a study of a part of a page has that part's grain.
-// `weave` 1 is primed canvas, over and under, in place of felt.
+// `weave` 1 is primed canvas, over and under, in place of felt; 2 is rice paper, long fibres lying every way.
 @kernel @grid(2)
 fn k_paper(g: grid<2>, paper: write_store<vec4<f32>, 1>, width: i32, seed: f32, grain: f32, tooth: f32, corner: vec2<f32>, weave: f32) {
     let p = vec2<f32>(g.x() as f32, g.y() as f32) + corner + seed * 131.7;
+    if (weave > 1.5) {
+        // Fibres: ridges of a noise drawn out long, in five directions, each bent a little.
+        var net = 0.0;
+        let bent = p + (vec2<f32>(noise2(p / 41.0), noise2(p / 41.0 + 50.0)) - 0.5) * 34.0;
+        for (var k: i32 = 0; k < 5; k += 1) {
+            let turn = (k as f32) * 0.628 + 0.3;
+            let c = cos(turn);
+            let s = sin(turn);
+            let n = noise2(vec2<f32>((bent.x * c + bent.y * s) / (grain * 9.0), (bent.y * c - bent.x * s) / (grain * 0.75)) + (k as f32) * 57.0);
+            net = max(net, 1.0 - abs(2.0 * n - 1.0) * 3.0);
+        }
+        let felted = fbm2(p / (grain * 0.55), 2) * 0.6 + fbm2(p / (grain * 2.6) + 31.0, 2) * 0.4;
+        let h = clamp((felted - 0.5) * 2.2 * tooth + 0.5 + (net - 0.45) * 0.22, 0.0, 1.0);
+        let drinks = clamp(0.62 * net + 0.75 * (fbm2(p / (grain * 7.0) + 3.0, 3) - 0.5) + 0.22, 0.0, 1.0);
+        paper[g.y() * width + g.x()] = vec4<f32>(h, drinks, fbm2(p / 2.6 + 77.0, 2), 0.0);
+        return;
+    }
     if (weave > 0.5) {
         let q = p / grain + (noise2(p / (grain * 9.0)) - 0.5) * 0.7;
         let cell = floor(q);

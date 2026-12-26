@@ -6,7 +6,7 @@ import { Account, conversations } from './account.js';
 import { Outbox } from './outbox.js';
 import { Store } from './store.js';
 import { savedAccounts, keepAccount, forgetAccount, rulesOf, keepRules } from './settings.js';
-import { reason } from './format.js';
+import { barred, reason } from './format.js';
 import { AccountForm } from './ui/accounts.js';
 import { boxName, showBoxes, showThreads } from './ui/list.js';
 import { ThreadView, save } from './ui/thread.js';
@@ -17,7 +17,7 @@ import { Week } from './ui/week.js';
 import { agentOf } from './agent.js';
 
 const ui = ids('write', 'boxes', 'add', 'find', 'words', 'filling', 'threads', 'account', 'panel', 'thread', 'preview', 'compose', 'week',
-    'notice', 'notice-text', 'notice-undo', 'notice-close');
+    'notice', 'notice-text', 'notice-undo', 'notice-allow', 'notice-close');
 
 const open = new Map();     // the accounts signed in, by id
 let here = null;            // { account, path, search, threads, chosen, many, more }; path '' is all that is kept
@@ -29,10 +29,30 @@ function tell(text, undo = null, good = !!undo) {
     ui.notice.hidden = !text;
     ui.notice.classList.toggle('done', good);
     ui.noticeUndo.hidden = !undo;
+    ui.noticeAllow.hidden = true;
     clearTimeout(tell.going);
+    clearInterval(tell.awaiting);
     tell.undo = undo;
     if (good && text) tell.going = setTimeout(() => tell(''), 15000);
 }
+/** Says what went wrong. That Mail may not use the network stays there with a way to allow it; allowed, `again` goes on. */
+function fail(e, again = null) {
+    tell(reason(e));
+    if (!barred(e)) return;
+    ui.noticeAllow.hidden = false;
+    tell.awaiting = setInterval(() => {
+        if (!bro.app.permissions.granted.includes('net')) return;
+        tell('');
+        if (again) again();
+    }, 300);
+}
+
+/** A "no" is kept, and only its owner changes it, in Preferences; a question never answered is asked again. */
+function allow() {
+    if (bro.app.permissions.denied.includes('net')) bro.settings.openPreferences('privacy');
+    else bro.app.requestPermission('net');
+}
+
 function takeBack() {
     const { undo } = tell;
     tell('');
@@ -57,6 +77,7 @@ try {
 
 const form = new AccountForm(ui.account, {
     signIn,
+    barred: (e) => fail(e, () => { if (form.shown) form.submit(form.known); }),
     forget(id) {
         const account = open.get(id);
         if (account) account.close();
@@ -241,7 +262,7 @@ async function refresh() {
         if (!at.threads.length) at.threads = search ? 'Nothing found' : 'Nothing here';
     } catch (e) {
         if (here !== at) return;
-        tell(reason(e));
+        fail(e, refresh);
         if (at.threads === 'Loading') at.threads = 'This folder could not be read.';
     }
     list();
@@ -380,6 +401,7 @@ ui.find.addEventListener('submit', (e) => {
 });
 ui.noticeClose.addEventListener('click', () => tell(''));
 ui.noticeUndo.addEventListener('click', takeBack);
+ui.noticeAllow.addEventListener('click', allow);
 document.addEventListener('keydown', (e) => {
     if (!tell.undo || e.key !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.target.closest?.('input, textarea')) return;
     e.preventDefault();
