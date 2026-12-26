@@ -1,172 +1,120 @@
-// hud.js — the Machine, Motion, Clips and Rig tabs, the status bar, and the
-// per-frame readout. Controls call actions.js; after every action onSync()
-// brings the controls back in line with `state`. The readout is the exception
-// and deliberately polls the ENGINE, because during a crossfade or a suspended
-// machine what was asked for and what is driving the bones are different.
+// hud.js — the page about the figure: four topics, each a row of controls, the
+// view, and one line saying what it is doing. Controls call actions.js; the
+// line reads the ENGINE, because during a change-over what was asked for and
+// what drives the bones are different.
 
-import { $, h, segmented, bindControl, stats, logView, tabs } from "/lib/kit/index.js";
-import { character, player, machine, cameras, motion, MARKER_COUNT } from "/app/lab.js";
+import { $, $$ } from "/lib/kit/dom.js";
+import { segmented } from "/lib/kit/ui.js";
+import { bindControl } from "/lib/kit/params.js";
+import { menu } from "/lib/kit/float.js";
+import { player, machine, motion } from "/app/lab.js";
 import * as act from "/app/actions.js";
-import { state } from "/app/actions.js";
-import { bindBlendHud, renderBlendMix } from "/app/hud-blend.js";
+import { state, LAYER_ROWS } from "/app/actions.js";
+import { bindSteer, bindLayers, renderMix } from "/app/hud-blend.js";
+import { MOVES, moveName } from "/app/names.js";
 
-const STATE_BLURB = {
-    idle:       'clip · the neutral state',
-    move:       'blend space · speed axis',
-    moveCrouch: 'blend space · crouched, phase-synced with move',
-    jump:       'one-shot · autoAdvance → move',
-    wave:       'one-shot · autoAdvance, returns to the previous state',
+const TOPICS = {
+    go: { title: 'Go', say: sayGo },
+    moves: { title: 'Moves', say: sayMoves, enter: () => act.crossfade('walk'), leave: () => act.steady() },
+    any: { title: 'Any direction', say: () => 'Drag the dot: every way between is a mix of these', enter: () => act.selectSpace('directional') },
+    two: {
+        title: 'Two at once', say: sayTwo,
+        enter() { act.handBack(); act.setLayerEnabled(1, true); if (state.stateSpeed < 1) act.setStateSpeed(1.6); },
+        leave() { for (const r of LAYER_ROWS) if (r.enabled) act.setLayerEnabled(r.slot, false); },
+    },
 };
 
-const ctl = {};          // bound controls, by state key
-let clipSeg, stateSeg, cameraSeg, log, bar;
-let scrubbing = false;   // the playhead must not fight a dragged scrub slider
+let topic = 'go', choose = null, clipSeg = null, speed = null, crouch = null, pace = null;
+let scrubbing = false;   // the playhead must not fight a dragged slider
 
 export function bindHud() {
-    tabs('#tabs');
-    bar = stats('.k-statusbar .k-stats');
+    choose = segmented('#topics', Object.entries(TOPICS).map(([k, t]) => [k, t.title]), { value: topic, small: false, onChange: showTopic });
 
-    // --- machine -------------------------------------------------------------
-    stateSeg = segmented('#stateNodes', machine.names, {
-        value: '', title: (n) => `travel('${n}') — ${STATE_BLURB[n] || ''}`,
-        onChange: (n) => act.travelTo(n),
-    });
-    for (const b of stateSeg.buttons) { b.classList.add('stateNode'); b.dataset.state = b.dataset.value; }
-
-    // Rendered from the machine's own transitions, so a graph edit shows up here.
-    const edges = $('#stateEdges');
-    for (const t of machine.transitions) {
-        const tags = [];
-        if (t.fade) tags.push(`${t.fade.toFixed(2)}s`);
-        if (t.syncPhase) tags.push('sync');
-        if (t.autoAdvance) tags.push('auto');
-        edges.appendChild(h('div.edge', { class: t.autoAdvance ? 'auto' : null, dataset: { from: t.from, to: t.to } },
-            `${t.from} → ${t.to}` + (tags.length ? `  ${tags.join(' · ')}` : '')));
-    }
-
-    ctl.stateSpeed = bindControl('#stateSpeed', { out: '#stateSpeedV', fmt: (v) => v.toFixed(2) + ' m/s',
-        onChange: (v) => act.setStateSpeed(v) });
-    ctl.crouch = bindControl('#crouchOn', { onChange: (v) => act.setCrouch(v) });
+    speed = bindControl('#stateSpeed', { onChange: act.setStateSpeed });
+    crouch = bindControl('#crouchOn', { onChange: act.setCrouch });
     $('#btnJump').onclick = () => act.trigger('jump');
     $('#btnWave').onclick = () => act.trigger('wave');
-    $('#btnClearLog').onclick = () => act.clearLog();
-
-    log = logView('#stateLog', { max: 24, time: false });
-    machine.onChange((from, to) => {
-        const t = machine.lastChange.at;
-        log.add(`${t.toFixed(2)}s  ${from === null ? '(resumed)' : from} → ${to}`);
+    bindControl('#rootMotionOn', {
+        onChange: (on) => {
+            act.setRootMotion(on);
+            $('#btnResetPos').hidden = !on;
+            view(on ? 'follow' : 'orbit');
+        },
     });
-
-    // --- root motion + cameras ----------------------------------------------
-    ctl.rootMotion = bindControl('#rootMotionOn', { onChange: (v) => act.setRootMotion(v) });
     $('#btnResetPos').onclick = () => act.resetJourney();
-    cameraSeg = segmented('#cameraRow', cameras.names, { value: state.camera, onChange: (k) => act.selectCamera(k) });
-    for (const b of cameraSeg.buttons) b.dataset.camera = b.dataset.value;
-    ctl.cinematic = bindControl('#cineOn', { onChange: (v) => act.setCinematic(v) });
 
-    // --- clips, transport, crossfade ----------------------------------------
-    $('#clipCount').textContent = `${player.names.length} clips`;
-    clipSeg = segmented('#clipGrid', player.names, { value: state.clip, onChange: (n) => act.selectClip(n) });
-    for (const b of clipSeg.buttons) b.dataset.clip = b.dataset.value;
-    $('#btnPlay').onclick = () => act.play();
-    $('#btnPause').onclick = () => act.pause();
-    $('#btnStop').onclick = () => act.stop();
-    ctl.loop = bindControl('#loopOn', { onChange: (v) => act.setLoop(v) });
-    ctl.speed = bindControl('#speed', { out: '#speedV', fmt: (v) => v.toFixed(2) + '×', onChange: (v) => act.setSpeed(v) });
+    clipSeg = segmented('#clipGrid', MOVES, { value: '', small: false, onChange: (n) => act.crossfade(n) });
+    $('#btnPlay').onclick = () => act.togglePlay();
+    pace = bindControl('#speed', { onChange: act.setSpeed });
+    bindControl('#fade', { onChange: act.setFade });
     const scrub = $('#scrub');
-    bindControl(scrub, { out: '#scrubV', fmt: (v) => v.toFixed(3), onChange: (v) => { scrubbing = true; act.scrub(v); } });
+    bindControl(scrub, { onChange: (v) => { scrubbing = true; if (player.playing) act.pause(); act.scrub(v); } });
     scrub.addEventListener('change', () => { scrubbing = false; });
 
-    ctl.fade = bindControl('#fade', { out: '#fadeV', fmt: (v) => v.toFixed(2) + ' s', onChange: (v) => act.setFade(v) });
-    const target = $('#fadeTarget');
-    for (const n of player.names) target.appendChild(h('option', { value: n, selected: n === state.fadeTarget }, n));
-    ctl.fadeTarget = bindControl(target, { onChange: (v) => act.setFadeTarget(v) });
-    $('#btnFade').onclick = () => act.crossfade(state.fadeTarget);
+    $('#view').addEventListener('change', (e) => view(e.target.value));
+    $('#btnShow').addEventListener('click', (e) => menu(e.currentTarget, [
+        { title: 'Skeleton', on: state.showBones, run: () => act.setBones(!state.showBones) },
+        { title: 'Body', on: state.showSkin, run: () => act.setSkin(!state.showSkin) },
+    ]));
 
-    // --- rig -----------------------------------------------------------------
-    $('#boneCount').textContent = `${character.boneCount} bones`;
-    ctl.showBones = bindControl('#bonesOn', { onChange: (v) => act.setBones(v) });
-    ctl.showSkin = bindControl('#skinOn', { onChange: (v) => act.setSkin(v) });
-
-    bindBlendHud();
-    act.onSync(sync);
-    for (const k in ctl) ctl[k].value = state[k];
-    // Push the panel's defaults so the first frame already matches it.
-    act.setLoop(state.loop);
-    act.setSpeed(state.speed);
-    act.setBones(state.showBones);
-    act.setSkin(state.showSkin);
-}
-
-/** Pull the controls back in line with `state` after an action. */
-function sync(what) {
-    switch (what) {
-        case 'base':
-            clipSeg.value = player.names.includes(state.base) ? state.base : '';
-            break;
-        case 'machine':
-            ctl.stateSpeed.value = state.stateSpeed;
-            ctl.crouch.value = state.crouch;
-            break;
-        case 'log':
-            log.clear();
-            break;
-        case 'motion':
-            ctl.rootMotion.value = state.rootMotion;
-            break;
-        case 'camera':
-            ctl.cinematic.value = state.cinematic;
-            break;
-        case 'transport':
-            ctl.loop.value = state.loop;
-            ctl.speed.value = state.speed;
-            break;
-        case 'fade':
-            ctl.fade.value = state.fade;
-            ctl.fadeTarget.value = state.fadeTarget;
-            break;
-        case 'rig':
-            ctl.showBones.value = state.showBones;
-            ctl.showSkin.value = state.showSkin;
-            break;
-    }
-}
-
-/** Refresh the live panel from the engine. Call a few times a second. */
-export function updateReadout(fps) {
-    const clip = player.currentClip;
-    const cur = machine.state;
-    const last = machine.lastChange;
-    const active = cameras.active;       // scene.activeCamera, not the last click
-    bar.set({
-        stClip: clip || '(stopped)',
-        stTime: player.duration > 0 ? `${player.currentTime.toFixed(2)} / ${player.duration.toFixed(2)}s` : '—',
-        stPlaying: player.playing ? 'yes' : 'no',
-        stState: cur === null ? '(suspended)' : cur,
-        stLast: last.to ? `${last.from === null ? '(resumed)' : last.from} → ${last.to}` : '—',
-        stCamera: active || '(imperative view)',
+    bindSteer();
+    bindLayers();
+    act.onSync((what) => {
+        if (what === 'machine') { speed.value = state.stateSpeed; crouch.value = state.crouch; }
+        if (what === 'transport') pace.value = state.speed;
+        if (what === 'camera') $('#view').value = state.cinematic ? 'fly' : state.camera;
     });
-    if (fps !== undefined) bar.set('fps', fps.toFixed(0));
+    updateReadout();
+}
 
-    if (!scrubbing) {
-        const n = player.normalizedTime;
-        $('#scrub').value = String(n);
-        $('#scrubV').textContent = n.toFixed(3);
+export function showTopic(name) {
+    if (name === topic) return;
+    if (TOPICS[topic].leave) TOPICS[topic].leave();
+    topic = name;
+    choose.value = name;
+    for (const row of $$('[data-topic]')) row.hidden = row.dataset.topic !== name;
+    $('#steer').hidden = name !== 'any';
+    if (TOPICS[name].enter) TOPICS[name].enter();
+    else act.handBack();
+    updateReadout();
+}
+
+export const currentTopic = () => topic;
+
+function view(key) {
+    if (key === 'fly') { act.setCinematic(true); return; }
+    if (state.cinematic) act.setCinematic(false);
+    act.selectCamera(key);
+}
+
+/** Refresh the live page from the engine. Call a few times a second. */
+export function updateReadout() {
+    $('#say').textContent = TOPICS[topic].say();
+    if (topic === 'moves') {
+        clipSeg.value = player.currentClip;
+        $('#btnPlay').textContent = player.playing ? 'Pause' : 'Play';
+        if (!scrubbing) $('#scrub').value = String(player.normalizedTime);
     }
+    if (topic === 'any') renderMix();
+}
 
-    // The graph: the live node lit, and the EDGE that fired last called out.
-    stateSeg.value = cur === null ? '' : cur;
-    for (const e of $('#stateEdges').children) {
-        e.classList.toggle('fired', e.dataset.from === last.from && e.dataset.to === last.to);
-    }
+function sayGo() {
+    const v = state.stateSpeed, at = ` at ${v.toFixed(1)} m/s`;
+    const doing = {
+        idle: 'Standing', jump: 'Jumping', wave: 'Waving',
+        move: (v < 3.3 ? 'Walking' : 'Running') + at,
+        moveCrouch: v < 0.05 ? 'Crouching' : 'Creeping' + at,
+    }[machine.state] || '';
+    return doing + (state.rootMotion ? ` · ${motion.distance.toFixed(1)} m along` : '');
+}
 
-    $('#rmDist').textContent = `${motion.distance.toFixed(2)} m`;
-    $('#rmMarkers').textContent = `${motion.markers}/${MARKER_COUNT} markers`;
-    $('#rmZ').textContent = motion.z.toFixed(2);
+function sayMoves() {
+    if (!player.duration) return '';
+    const pace = state.speed === 1 ? '' : state.speed < 0 ? ` · backwards, ${-state.speed}×` : ` · ${state.speed}×`;
+    return `${moveName(player.currentClip)} · ${player.currentTime.toFixed(2)} of ${player.duration.toFixed(2)} s${pace}`;
+}
 
-    cameraSeg.value = active;
-    const p = cameras.activePosition();
-    $('#camPos').textContent = p ? `[${p.map((v) => v.toFixed(1)).join(', ')}]` : '—';
-
-    renderBlendMix();
+function sayTwo() {
+    const on = LAYER_ROWS.filter((r) => r.enabled).length;
+    return on ? 'The rest of the body goes on walking' : 'Tick one to lay it over the walk';
 }

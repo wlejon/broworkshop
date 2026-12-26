@@ -1,67 +1,37 @@
-/* anim-lab — only what lib/kit/kit.css does not cover. */
+/* Mannequin — only what lib/kit/kit.css does not cover. */
+.k-toolbar { min-height: 50px; box-sizing: border-box; }
+.k-toolbar .k-field { flex-wrap: nowrap; white-space: nowrap; }
+.k-toolbar input[type=range] { width: 110px; }
+#stateSpeed { width: 260px; }
+#clipGrid { gap: 6px; }
+#clipGrid button { padding: 5px 10px; }
 
-:root { --k-side-w: 340px; }
+/* The scene has no sky of its own: a studio wall that meets the floor. */
+#stage { background: linear-gradient(#0d0f14, #2b3038 36%, #3a4048 48%); }
 
-.hint { color: var(--k-dim); font-size: 11px; line-height: 1.4; margin: 0; }
-code {
-    font: 10px ui-monospace, Consolas, monospace; color: #9fd6ff;
-    background: rgba(159, 214, 255, 0.10); padding: 0 3px; border-radius: 2px;
-}
-.k-row.tight { gap: 3px; }
-#tabs > button { padding: 8px 7px; }       /* six tabs fit the side panel */
-
-/* State graph: a chip per state, the live one lit. */
-.stateNode { border-radius: 10px; }
-.edges {
-    padding: 4px 6px; background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 4px;
-}
-.edge {
-    font: 10px ui-monospace, Consolas, monospace; color: #7d8a99; padding: 1px 0;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.edge.auto { color: #c8a0e8; }
-.edge.fired { color: #ffe08a; background: rgba(255, 224, 138, 0.10); border-radius: 2px; }
-
-/* The transition log is a tail: fixed height, newest at the bottom. */
-.statelog {
-    flex: none; height: 110px; background: rgba(0, 0, 0, 0.30);
-    border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 4px;
-    font: 10px ui-monospace, Consolas, monospace; color: #9fd6ff;
-}
-
-/* Blend mix: one bar per contributing clip, so weight visibly moves between them. */
-.mix { display: flex; align-items: center; gap: 5px; margin: 2px 0; }
-.mixName { width: 86px; flex: none; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mixTrack { flex: 1; height: 7px; background: rgba(255, 255, 255, 0.07); border-radius: 3px; overflow: hidden; }
-.mixFill { height: 100%; width: 0; background: linear-gradient(90deg, #2f7d5a, #7bed9f); }
-.mixVal { width: 30px; flex: none; color: var(--k-value); font-size: 10px; text-align: right; }
-
-/* The 2D direction pad. */
-.padWrap { display: flex; gap: 8px; align-items: flex-start; }
+/* Any direction: the pad to drag on, and what the pose is mixed from. */
+#steer { position: absolute; right: 16px; bottom: 16px; width: 190px; display: flex; flex-direction: column; gap: 10px; }
+#steer[hidden] { display: none; }
 .pad {
-    position: relative; width: 132px; height: 132px; flex: none;
-    background: rgba(255, 255, 255, 0.05); border: 1px solid var(--k-border-hi);
-    border-radius: 5px; cursor: crosshair; touch-action: none;
+    position: relative; width: 190px; height: 190px; box-sizing: border-box;
+    background: rgba(12, 14, 18, 0.72); border: 1px solid var(--k-border-hi);
+    border-radius: 50%; cursor: crosshair; touch-action: none;
 }
 .padAxis { position: absolute; background: rgba(159, 214, 255, 0.18); }
 .padAxisH { left: 0; right: 0; top: 50%; height: 1px; }
 .padAxisV { top: 0; bottom: 0; left: 50%; width: 1px; }
 .padDot {
-    position: absolute; width: 11px; height: 11px; margin: -6px 0 0 -6px; border-radius: 50%;
-    background: #7bed9f; box-shadow: 0 0 7px rgba(123, 237, 159, 0.85); pointer-events: none;
+    position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+    background: var(--accent); pointer-events: none;
 }
-.padPresets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; flex: 1; }
+#baseMix { min-height: 84px; }
+.mix { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
+.mix > span { width: 92px; flex: none; }
+.mixTrack { flex: 1; height: 6px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; }
+.mixFill { height: 100%; width: 0; background: var(--accent); }
 
-/* Layer rows. */
-.layer {
-    display: flex; flex-direction: column; gap: 3px; padding: 4px 6px;
-    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.07);
-    border-left: 2px solid var(--k-border-hi); border-radius: 4px;
-}
-.layer.on { border-left-color: #7bed9f; background: rgba(123, 237, 159, 0.06); }
-.layerHead { color: #9fd6ff; font-weight: 600; }
-.layer .bones {
-    color: #6f7d8c; font: 10px ui-monospace, Consolas, monospace;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+/* Two at once: a move for a part of the body, how much of it. */
+#layerRows { gap: 28px; }
+.layer { display: flex; align-items: center; gap: 8px; }
+.layer input[type=range] { width: 70px; }
+.layer:not(.on) select, .layer:not(.on) input[type=range] { opacity: 0.5; }

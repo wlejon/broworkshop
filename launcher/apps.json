@@ -90,7 +90,7 @@
 
         { "dir": "demos/aether-duel", "title": "Aether Duel", "about": "Two teams of drones, one steered by a network" },
         { "dir": "demos/ai-arena", "about": "Game characters that find their way and plan" },
-        { "dir": "demos/anim-lab", "about": "One character, walking, turning and reaching" },
+        { "dir": "demos/anim-lab", "title": "Mannequin", "about": "One figure that walks, runs, jumps and waves", "words": "animation character skeleton" },
         { "dir": "demos/apprentice", "about": "Teach a fighter by playing yourself" },
         { "dir": "demos/bonfire", "about": "Lay a fire at night and light it" },
         { "dir": "demos/caustic-atelier", "title": "Caustic Atelier", "about": "Paint with light; the glass that casts it is found" },

@@ -1,150 +1,132 @@
-// The panel, driven by real clicks: tabs, the clip grid, the state graph,
-// space buttons, the 2D pad presets, layer rows, cameras, keyboard shortcuts,
-// and the readout reporting what the ENGINE is doing.
+// The page, driven by real clicks: going by speed, the moves, any direction,
+// two at once, the views and the Show menu.
 
-import { check, eq, frames, test, done, q, text, clickOn, setValue, press, shot } from "/lib/kit/test.js";
-import { player, machine, cameras, character, overlay } from "/app/lab.js";
+import { check, eq, near, frames, test, done, q, text, clickOn, setValue, press, shot } from "/lib/kit/test.js";
+import { player, machine, cameras, character, overlay, motion } from "/app/lab.js";
 import { state, LAYER_ROWS } from "/app/actions.js";
 
 frames(10);
+const turnTo = (name) => clickOn(`#topics [data-value="${name}"]`);
 
-const tab = (name) => {
-    const r = q(`#tabs [data-tab="${name}"]`).getBoundingClientRect();
-    check(r.right <= innerWidth, `tab ${name} is on screen`);
-    clickOn(`#tabs [data-tab="${name}"]`);
-    check(!q(`[data-pane="${name}"]`).hidden, `pane ${name} shown`);
-};
-const pane = (name) => q(`[data-pane="${name}"]`);
-
-test('layout: side panel beside a sized viewport, status bar filled', () => {
-    const vp = q('.k-viewport').getBoundingClientRect();
-    const side = q('.k-side').getBoundingClientRect();
-    check(vp.width > 1000 && vp.height > 600, 'viewport sized');
-    check(side.left >= vp.right - 1, 'side panel on the right');
-    eq(text('#stState'), 'idle', 'machine enters idle at boot');
-    eq(text('#stCamera'), 'orbit');
-    check(/^\d+$/.test(text('#fps')), 'fps readout: ' + text('#fps'));
-});
-
-test('tabs show one pane at a time', () => {
-    check(!pane('machine').hidden && pane('clips').hidden, 'machine first');
-    tab('clips');
-    check(pane('machine').hidden && !pane('clips').hidden, 'clips shown');
-    eq(q('#clipGrid').children.length, 14, 'a button per clip');
-    eq(text('#clipCount'), '14 clips');
-});
-
-test('clip grid: a click plays the clip and suspends the machine', () => {
-    clickOn('#clipGrid [data-clip="run"]');
-    frames(10);
-    eq(player.currentClip, 'run');
-    check(q('#clipGrid [data-clip="run"]').classList.contains('active'), 'grid highlights it');
-    eq(text('#stClip'), 'run', 'readout');
-    eq(text('#stState'), '(suspended)');
-    clickOn('#btnPause');
-    frames(5);
-    eq(text('#stPlaying'), 'no');
-    press(' ');                       // Space resumes
-    frames(5);
-    eq(text('#stPlaying'), 'yes');
-    setValue('#speed', 2);
-    eq(player.speed, 2, 'speed slider');
-    eq(text('#speedV'), '2.00×');
-    setValue('#speed', 1);
-});
-
-test('crossfade panel blends into the chosen target', () => {
-    setValue('#fadeTarget', 'walk');
-    setValue('#fade', 0.5);
-    eq(state.fadeTarget, 'walk');
-    clickOn('#btnFade');
-    frames(5);
-    check(player.blendState().clips.length >= 2, 'mid-fade');
-    frames(60);
-    eq(player.currentClip, 'walk');
-});
-
-test('state graph: clicking a state travels; edges render from the machine', () => {
-    tab('machine');
-    eq(q('#stateEdges').children.length, machine.transitions.length, 'an edge per transition');
-    clickOn('#stateNodes [data-state="idle"]');
-    frames(10);
-    eq(machine.state, 'idle');
-    setValue('#stateSpeed', 2);
-    frames(20);
-    eq(machine.state, 'move', 'the speed slider drives the machine');
-    check(q('#stateNodes [data-state="move"]').classList.contains('active'), 'graph lights move');
-    check(q('#stateEdges .edge.fired') !== null, 'the fired edge is marked');
-    check(q('#stateLog').children.length >= 1, 'transition logged');
-    clickOn('#btnJump');
-    frames(5);
-    eq(machine.state, 'jump');
-    clickOn('#btnClearLog');
-    eq(q('#stateLog').children.length, 0, 'log cleared');
-    setValue('#stateSpeed', 0);
-    frames(150);
-});
-
-test('blend tab: space buttons, the speed axis and the pad presets', () => {
-    tab('blend');
-    clickOn('#spaceRow [data-space="locomotion"]');
-    setValue('#speedAxis', 3);
-    frames(40);                                      // past the 0.35 s fade in
-    eq(state.base, 'locomotion');
-    eq(q('#baseMix').children.length, 2, 'two mix bars mid-range');
-    check(/Σ 1\.00/.test(text('#mixSum')), 'sum readout: ' + text('#mixSum'));
-    check(/^pos \[3\.00\]/.test(text('#mixPhase')), 'pos readout: ' + text('#mixPhase'));
-
-    clickOn('#spaceRow [data-space="directional"]');
-    clickOn('#padPresets button:nth-child(3)');      // ↗
-    frames(40);
-    eq(text('#dirV'), '0.70, 0.70');
-    eq(q('#baseMix').children.length, 3, 'a three-way mix');
-    check(q('#padDot').style.left === '85%', 'dot follows: ' + q('#padDot').style.left);
-});
-
-test('layers tab: a row toggles a masked layer', () => {
-    tab('layers');
-    eq(q('#layerRows').children.length, 3);
-    clickOn('#layerRows [data-slot="1"] input[type=checkbox]');
-    frames(20);
-    check(LAYER_ROWS[0].enabled, 'row enabled');
-    eq(player.activeLayers().map((l) => l.slot).join(','), '1');
-    eq(text('#layerSlots'), '1/3');
-    check(/^3 bones/.test(text('#layerRows [data-slot="1"] .bones')), 'bone list');
-    setValue('#layerRows [data-slot="1"] select:nth-of-type(1)', 'nod');
-    eq(LAYER_ROWS[0].clip, 'nod', 'clip select');
-});
-
-test('motion + rig tabs: cameras, keys, overlay and skin toggles', () => {
-    tab('motion');
-    clickOn('#cameraRow [data-camera="follow"]');
-    frames(5);
-    eq(cameras.active, 'follow');
-    press('3');
-    frames(5);
-    eq(text('#stCamera'), 'wide', 'key 3 cuts to wide');
-    check(/^\[/.test(text('#camPos')), 'camera position readout');
-    press('1');
-    frames(5);
+test('begins standing, with one row of controls', () => {
+    eq(text('#say'), 'Standing');
+    eq([...document.querySelectorAll('[data-topic]')].filter((r) => !r.hidden).length, 1, 'rows');
     eq(cameras.active, 'orbit');
-
-    tab('rig');
-    eq(text('#boneCount'), '20 bones');
-    clickOn('#bonesOn');
-    check(overlay.enabled, 'overlay on');
-    clickOn('#skinOn');
-    check(character.node.visible === false, 'skin hidden');
-    clickOn('#skinOn');
 });
 
-test('screenshot: walking with the bone overlay and a wave layer', () => {
-    tab('machine');
-    clickOn('#stateNodes [data-state="idle"]');     // re-enter the suspended machine
-    setValue('#stateSpeed', 1.8);
-    frames(60);
-    eq(text('#stState'), 'move');
+test('speed walks it, then runs it; crouch, jump and wave', () => {
+    setValue('#stateSpeed', 1.6);
+    frames(40);
+    eq(text('#say'), 'Walking at 1.6 m/s');
     shot('walking');
+    setValue('#stateSpeed', 5);
+    frames(40);
+    eq(text('#say'), 'Running at 5.0 m/s');
+    setValue('#crouchOn', true);
+    frames(40);
+    eq(machine.state, 'moveCrouch');
+    setValue('#crouchOn', false);
+    setValue('#stateSpeed', 0);
+    frames(40);
+    clickOn('#btnJump');
+    frames(10);
+    eq(text('#say'), 'Jumping');
+    frames(150);
+    clickOn('#btnWave');
+    frames(10);
+    eq(text('#say'), 'Waving');
+    frames(180);
+    eq(text('#say'), 'Standing', 'and back by itself');
+});
+
+test('across the floor: it leaves its place, watched from behind', () => {
+    setValue('#stateSpeed', 1.6);
+    clickOn('#rootMotionOn');
+    frames(150);
+    check(motion.distance > 1 && /m along$/.test(text('#say')), text('#say'));
+    eq(cameras.active, 'follow');
+    shot('across');
+    clickOn('#btnResetPos');
+    check(motion.distance < 0.1, 'back');
+    clickOn('#rootMotionOn');
+    eq(cameras.active, 'orbit');
+    check(q('#btnResetPos').hidden, 'nothing to go back from');
+    setValue('#stateSpeed', 0);
+});
+
+test('moves: one turns into the next; paused, scrubbed, backwards', () => {
+    turnTo('moves');
+    frames(30);
+    eq(player.currentClip, 'walk');
+    check(machine.state === null, 'the machine steps aside');
+    clickOn('#clipGrid [data-value="run"]');
+    frames(5);
+    check(player.blendState().clips.length >= 2, 'on the way from one to the other');
+    frames(60);
+    eq(player.currentClip, 'run');
+    check(/^Run · /.test(text('#say')), text('#say'));
+    press(' ');
+    frames(10);
+    check(!player.playing && text('#btnPlay') === 'Play', 'paused');
+    setValue('#scrub', 0.5);
+    near(player.normalizedTime, 0.5, 0.02, 'scrubbed');
+    clickOn('#btnPlay');
+    setValue('#speed', -1);
+    eq(player.speed, -1, 'backwards');
+    shot('moves');
+    turnTo('go');
+    frames(40);
+    check(player.speed === 1 && player.playing && machine.state === 'idle', 'all as it was');
+});
+
+test('any direction: the pad mixes the ways', () => {
+    turnTo('any');
+    frames(40);
+    eq(state.base, 'directional');
+    const r = q('#pad').getBoundingClientRect();
+    click(r.left + r.width * 0.85, r.top + r.height * 0.15, 0);
+    frames(40);
+    near(state.dirX, 0.7, 0.02, 'to the right');
+    near(state.dirY, 0.7, 0.02, 'and forward');
+    eq(q('#baseMix').children.length, 3, 'three moves mixed');
+    check(/Walk/.test(text('#baseMix')) && /Right/.test(text('#baseMix')), text('#baseMix'));
+    shot('any');
+    turnTo('go');
+    frames(10);
+    check(q('#steer').hidden && machine.state === 'idle', 'put away');
+});
+
+test('two at once: it waves as it walks', () => {
+    turnTo('two');
+    frames(60);
+    eq(player.activeLayers().map((l) => l.slot).join(','), '1');
+    eq(machine.state, 'move', 'walking');
+    clickOn('#layerRows [data-slot="3"] input[type=checkbox]');
+    eq(player.activeLayers().length, 2, 'nodding too');
+    setValue('#layerRows [data-slot="1"] select:nth-of-type(2)', 'arms only');
+    eq(LAYER_ROWS[0].mask, 'arms only', 'with both arms');
+    setValue('#layerRows [data-slot="1"] select:nth-of-type(2)', 'right arm');
+    frames(20);
+    shot('two');
+    turnTo('go');
+    frames(40);
+    eq(player.activeLayers().length, 0, 'only the walk is left');
+    setValue('#stateSpeed', 0);
+});
+
+test('views and the Show menu', () => {
+    setValue('#view', 'fly');
+    check(cameras.active === 'wide' && cameras.cinematic, 'flying');
+    setValue('#view', 'orbit');
+    check(cameras.active === 'orbit' && !cameras.cinematic, 'back');
+    const pick = (title) => { clickOn('#btnShow'); clickOn([...document.querySelectorAll('#menu *')].find((e) => e.textContent === title)); };
+    pick('Skeleton');
+    check(overlay.enabled, 'the skeleton');
+    pick('Body');
+    check(character.node.visible === false, 'without the body');
+    pick('Body');
+    pick('Skeleton');
+    check(character.node.visible && !overlay.enabled, 'as it was');
 });
 
 done('anim-lab ui');

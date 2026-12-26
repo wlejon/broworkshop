@@ -1,14 +1,14 @@
-// Animation Lab — bro's skeletal animation tower, on one character.
+// Mannequin — bro's skeletal animation, on one figure.
 //
 // The entry module stays thin on purpose: lab.js builds the scene and the
 // animation tower, actions.js is every operation, hud.js / hud-blend.js are
-// the panel. Tests import lab.js and actions.js directly.
+// the page. Tests import lab.js and actions.js directly.
 
-import { boot, fpsMeter } from "/lib/kit/index.js";
+import { boot } from "/lib/kit/app.js";
 import { orbitControls } from "/lib/kit/viewport3d.js";
 import { canvas, cam, tick } from "/app/lab.js";
-import { togglePlay, trigger, selectCamera } from "/app/actions.js";
-import { bindHud, updateReadout } from "/app/hud.js";
+import { togglePlay, trigger } from "/app/actions.js";
+import { bindHud, updateReadout, currentTopic } from "/app/hud.js";
 
 boot();
 bindHud();
@@ -17,30 +17,24 @@ bindHud();
 // never calls scene.setCamera — that would deactivate the selected node.
 orbitControls(canvas, cam, { minDist: 0.8 });
 
-// Shortcuts for what you reach for while watching rather than reading.
 document.addEventListener('keydown', (ev) => {
-    switch (ev.key) {
-        case ' ': ev.preventDefault(); togglePlay(); break;
-        case 'j': case 'J': trigger('jump'); break;
-        case 'v': case 'V': trigger('wave'); break;
-        case '1': selectCamera('orbit'); break;
-        case '2': selectCamera('follow'); break;
-        case '3': selectCamera('wide'); break;
-    }
+    if (ev.target.closest('input, select, button') && ev.key !== ' ') return;
+    if (ev.key === ' ' && currentTopic() === 'moves') { ev.preventDefault(); togglePlay(); }
+    if (currentTopic() !== 'go') return;
+    if (ev.key === 'j' || ev.key === 'J') trigger('jump');
+    if (ev.key === 'v' || ev.key === 'V') trigger('wave');
 });
 
 // bro.time.now is the SCALED clock (ms): it stops when the engine is paused,
 // which is the clock a state machine should age on. The pose itself is never
 // touched here — the engine advances, blends and skins on its own tick.
-const fps = fpsMeter();
 let lastClock = bro.time.now;
 let n = 0;
 function frame() {
     const clock = bro.time.now;
     tick(Math.max(0, (clock - lastClock) / 1000));
     lastClock = clock;
-    fps.tick();
-    if (++n % 5 === 0) updateReadout(fps.fps);     // a 60 Hz readout is unreadable
+    if (++n % 5 === 0) updateReadout();     // a 60 Hz readout is unreadable
     requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

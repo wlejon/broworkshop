@@ -13,7 +13,6 @@ export const state = {
     loop: true,
     speed: 1.0,
     fade: 0.35,
-    fadeTarget: 'walk',
     showBones: false,
     showSkin: true,
 
@@ -80,8 +79,10 @@ export function setSpeed(v) { state.speed = v; player.speed = v; sync('transport
 /** Scrub by normalized position; re-poses immediately, even while paused. */
 export function scrub(t) { player.seekNormalized(t); }
 
-export function setFade(v) { state.fade = v; sync('fade'); }
-export function setFadeTarget(name) { state.fadeTarget = name; sync('fade'); }
+export function setFade(v) { state.fade = v; }
+
+/** Playing on, at its own pace: what pausing and scrubbing left behind is undone. */
+export function steady() { setSpeed(1); player.resume(); sync('transport'); }
 
 // A one-shot clip played MANUALLY would strand the character in its final
 // pose, so anything non-looping falls back to idle. State-machine one-shots
@@ -177,7 +178,8 @@ export function setCrouch(on) {
     return state.crouch;
 }
 
-export function clearLog() { machine.log.length = 0; sync('log'); }
+/** Let the machine drive the figure again after a move was played by hand. */
+export function handBack() { machine.resume(); sync('machine'); }
 
 // --- root motion -----------------------------------------------------------------
 
