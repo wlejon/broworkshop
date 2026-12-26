@@ -151,6 +151,77 @@ fn k_lay(g: grid<2>, lays: read_store<Lay, 1>, points: read_store<vec4<f32>, 1>,
     b[i] = b[i] + give * strong * mix(lay.b0, lay.b1, u);
 }
 
+// ── A shape of body paint laid whole ─────────────────────────────────────────
+
+struct Flat {
+    a: vec4<f32>,          // the paint
+    b: vec4<f32>,
+    how: vec4<f32>,        // points; softness of the edge (px); how far the edge wanders (px); seed
+    brush: vec4<f32>,      // the way it was brushed: x, y; how unevenly it lies along that way; how dry the brush was
+    film: vec4<f32>,       // thickness of a unit of it; how far it can still be moved; shine; rows of `tones`, none for all of the outline
+    tone: vec4<f32>,       // where `tones` begins (px), its cells to a px, how many across
+    page: vec4<f32>,       // where on the page the picture begins, the page's px to one of the picture's; 1 where `tones` is a half is an edge, 0 it is how much there is
+}
+
+// Gouache mixed to one colour and filled in: it hides what is under it, set or open, and mixes with none of it.
+@kernel @grid(2)
+fn k_flat(g: grid<2>, flats: read_store<Flat, 1>, points: read_store<vec4<f32>, 1>, tones: read_store<f32, 1>,
+          oa: rw_store<vec4<f32>, 1>, ob: rw_store<vec4<f32>, 1>, film: rw_store<vec4<f32>, 1>, paper: read_store<vec4<f32>, 1>, box: vec2<i32>, size: vec2<i32>) {
+    let x = g.x() + box.x;
+    let y = g.y() + box.y;
+    let i = y * size.x + x;
+    let f = flats[0];
+    let here = vec2<f32>(x as f32 + 0.5, y as f32 + 0.5);
+    let on = here * f.page.z + f.page.xy;
+    let s = on + vec2<f32>(fract(f.how.w * 0.1373), fract(f.how.w * 0.2917)) * 3000.0;
+    // A hand's edge: it goes a little out of the way, slowly.
+    let off = (vec2<f32>(noise2(s / 37.0), noise2(s / 37.0 + 53.0)) - 0.5) * 1.7 + (vec2<f32>(noise2(s / 9.0 + 5.0), noise2(s / 9.0 + 71.0)) - 0.5) * 0.7;
+    let at = here + off * f.how.z;
+
+    let n = f.how.x as i32;
+    var near = 1.0e9;
+    var inside = false;
+    for (var k: i32 = 0; k < n; k += 1) {
+        let p = points[k].xy;
+        let q = points[select(k + 1 < n, k + 1, 0)].xy;
+        let d = q - p;
+        near = min(near, length(at - p - d * clamp(dot(at - p, d) / max(dot(d, d), 1.0e-6), 0.0, 1.0)));
+        if ((p.y > at.y) != (q.y > at.y)) {
+            let cut = p.x + (at.y - p.y) / (q.y - p.y) * d.x;
+            if (at.x < cut) { inside = !inside; }
+        }
+    }
+    let depth = select(inside, near, -near);
+    var c = smoothstep(-0.5 * f.how.y, 0.5 * f.how.y, depth);
+    if (f.film.w > 0.5) {
+        let v = toned(tones, f.tone, f.film.w, at);
+        if (f.page.w > 0.5) {
+            // (As sharp as the page can show it, however slowly the numbers go through a half.)
+            let wide = abs(toned(tones, f.tone, f.film.w, at + vec2<f32>(1.0, 0.0)) - v) + abs(toned(tones, f.tone, f.film.w, at + vec2<f32>(0.0, 1.0)) - v);
+            let w = max(wide * 0.6 * max(f.how.y, 1.0), 1.0e-4);
+            c *= smoothstep(0.5 - w, 0.5 + w, v);
+        } else { c *= clamp(v, 0.0, 1.0); }
+    }
+    c *= 1.0 - paper[i].w;
+    if (c <= 0.002) { return; }
+    // The brush's own way: hairs' width across it, a hand's length along it.
+    let way = f.brush.xy;
+    let u = dot(s, way);
+    let v = s.y * way.x - s.x * way.y;
+    let hair = noise2(vec2<f32>(v / 2.6, u / 90.0)) * 0.55 + noise2(vec2<f32>(v / 9.0 + 31.0, u / 210.0)) * 0.45;
+    let dry = f.brush.w;
+    if (dry > 0.0) {
+        c *= smoothstep(-0.05, 0.08, paper[i].x * 0.55 + hair * 0.95 - dry * 1.2 + 0.15);
+        if (c <= 0.002) { return; }
+    }
+    let much = max(1.0 + f.brush.z * ((hair - 0.5) * 1.6 + (patchy(s, 120.0) - 0.5) * 0.8), 0.2);
+    let old = film[i];
+    let there = dot(f.a + f.b, vec4<f32>(1.0)) * much * f.film.x;
+    oa[i] = mix(oa[i], f.a * much, c);
+    ob[i] = mix(ob[i], f.b * much, c);
+    film[i] = vec4<f32>(mix(old.x, there, c), mix(old.y, f.film.y, c), mix(old.z, f.film.z, c), old.w);
+}
+
 // ── What it looks like ───────────────────────────────────────────────────────
 //
 // Kubelka and Munk's layer: light through paint is taken up and thrown back, by

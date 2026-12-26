@@ -26,10 +26,14 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 | `plan.js` | Big shapes by value and colour, guides, `vanishing` and `camera` for perspective, the pencil sketch. |
 | `commission.js` | From a sentence: `commission` (what has to be said first), `tryPlan` (where the eye will go), `repaint` (what to do again, in order). |
 | `passage.js` | Many strokes at a time: `underpaint`, `blockIn`, `grade`, `model`, `shade`, `scumble`, `glaze`, `dabs`, `glints`, `rim`, `lose`, `find`, `tape`, `backrun`, `spatter`. `grouped` says where texture is. |
+| `flat.js` | `flats`: a picture given as a function of light, laid as a few flat shapes, each one mixture, once. `light`, `shown`. |
+| `wet.js` | A place in the rain: `standing` things in wet air, `wetPlace`, and the ground that shows them again (`shone`), a lamp drawn out long. |
 | `look.js` | `changed`, `sheet`, `crop`, `views`, `values`, `compare`, `faults`. |
 | `palette.js` | `mixer(names)`: the nearest mixture to a colour and its recipe, a colour from dark to light. `between(colors, t)`. |
 | `form.js`, `figure.js` | Outlines from circles and limbs, fur, `branches` of a tree, `broken` lines; a figure of `lib/draw` painted. |
-| `solid.js` | Things in the round, of balls and limbs, turned any way: outlines as seen, facing, shadow. `paintParts`. |
+| `solid.js` | Things in the round, of balls and limbs, turned any way: outlines as seen, facing, shadow. `paintParts`. `crease` presses a line into them, `curved` smooths a line, `meeting` finds where a ray lands on them. |
+| `bust.js` | A head and neck to draw a portrait from: `bust({ age, jaw, hook, lined, gaze, beard, ... })`, with bones, lids over the eyes, creases by age, and `iris` for what is seen in an eye. |
+| `pencil.js` | Drawing with a pencil: `lit` (how dark a solid is where), `shadeIn` (lines laid until the page is that dark), `hoops` (lines round a form), `contour`, `locks` of hair, `lead` by grade. |
 | `head.js` | A head by age and build: `head`, `paintFace`, and hair as masses, `paintHair`. |
 | `people.js` | `hand` and `handAt`, `arm`, `trunk`, `collar`, `reach` for an elbow, `paintHand`, `folds`, `bendFolds`. |
 | `posture.js` | `postureOf('leaning on the counter, tired')`: the numbers a body is bent by, and the words that were not known. |
@@ -86,6 +90,35 @@ a few strokes, each left to be seen, and most of the sheet bare. Black runs from
 - *Two sides*: `two: { black: 0.7 }` over pale ink is a ridge in one stroke, dark on one side and gone on the other. Which side is dark goes by the way the line runs.
 - *Dry*: `load: 0.55` and `reach` of a few hundred px, dragged: the hairs part into streaks and break up over the grain. `reach` is how far it goes before it is spent.
 - *Weight*: a third number at each point of a `gesture` and `corners: true`, heavy at the corners and light between, makes rock of a line.
+
+**A pencil drawing** is lines on `createPaper({ surface: 'drawing' })`, a sheet with a fine tooth. A pencil gives by how hard it is pressed,
+and `grade` is its lead, from -1 (hard and grey) to 1 (soft and black). To shade something in the round:
+
+```js
+const s = solid(parts, { at, scale, cells: 700 }), light = [-0.7, -0.45, 0.6];
+contour(page, s.outlines('skin')[0], { light });                 // hard away from the light, lifted toward it
+shadeIn(page, lit(s, { light }), { way: hoops(s, [0.2, 1, 0]) }); // round the form, as dark as the light says
+```
+
+- `shadeIn` looks at the page after each of its goings over and draws only where it is still too light. Its `dark` is any (x, y) => 0 to 1, or
+  null for bare paper, so a drawing is finished in one place and let go in another by multiplying it.
+- *Small things*, such as eyes: a second `solid` with `within` round them, and `shadeIn` with `fine: 0.55`. Give both passes a `where`, one the
+  other's opposite, and there is no seam.
+- *An eye* wants less shade than its socket (`shades: { eye: 0.55 }` in `lit`), and a light left bare in it.
+- *Hair* is not shaded but drawn: `locks` along `s.combed(...)`, over a weak tone.
+
+**Flat gouache** is shapes, not strokes: `p.flat(outline, color)` lays one whole, in one mixture, and hides what is under it. `flats` finds the shapes:
+
+```js
+const at = wetPlace(cam, [standing({ z: 11.5, outline: house, color: '#6a5a50' }), ...], { sky: '#6f7f92', lamps: [{ at: [2.7, 3.9, 8.6], color: '#ffd9a0' }], clear: 24 });
+flats(p, at.shone, [0, 611, W, H - 611], { n: 15, smooth: 6, angle: 1.55 });                           // the wet ground, up under everything's feet
+flats(p, (x, y) => (at.stands(x, y) || y < 611 ? at.seen(x, y) : null), [0, 0, W, 960], { n: 17 });     // what stands on it, and the sky
+```
+
+- Give each part of the picture its own `flats`: many mixtures and a small `smooth` where one is to look, few and a large one where edges are to be lost.
+  With one for all, a small bright place gets hardly a colour of its own.
+- `rough` says where the wet lies still (0.005, a mirror) and where it is stirred (0.1, lights stand long). Pools of the one in the other make it a road and not a lake.
+- Rain itself is a few strokes, and only where there is light to see it by. A crown at every splash is a lawn, a ring at every drop a pattern.
 
 **4. Look after each passage, not at the end.** `look.mark()` before it and `look.sheet()` after. If a passage is
 wrong, `p.undo('passage')` and do it again: paint laid over a mistake shows it. For something small,
@@ -316,4 +349,4 @@ look.write(seenAgain(made, 'Nell'), 'nell.png');  writeFile('book.pdf', printed(
 - `sheet()`, `crop()` and `views()` make pictures within what an agent's eye takes whole, with what is
   compared side by side at one scale. Repetition, and marks that read as something else, only looking finds.
 
-Tests: `lib-tests/test_paint.js` (washes), `lib-tests/test_people.js` (forms in the round, people, animals, commissions), `lib-tests/test_figures.js` (posture, clothes, rooms, groups), `lib-tests/test_scenes.js` (six sentences painted, five compositions, five styles), `lib-tests/test_book.js` (moods, characters, a book), `lib-tests/test_places.js` (every place, season and weather), `lib-tests/test_doing.js` (verbs, animals, things, relations; `test_doing_sheets.js` paints them), `lib-tests/test_painting.js` (the rest). Used by `apps/painting`.
+Tests: `lib-tests/test_paint.js` (washes), `lib-tests/test_pencil.js` (pencil, shading, a head to draw), `lib-tests/test_flat.js` (flat shapes, a wet street), `lib-tests/test_people.js` (forms in the round, people, animals, commissions), `lib-tests/test_figures.js` (posture, clothes, rooms, groups), `lib-tests/test_scenes.js` (six sentences painted, five compositions, five styles), `lib-tests/test_book.js` (moods, characters, a book), `lib-tests/test_places.js` (every place, season and weather), `lib-tests/test_doing.js` (verbs, animals, things, relations; `test_doing_sheets.js` paints them), `lib-tests/test_painting.js` (the rest). Used by `apps/painting`.

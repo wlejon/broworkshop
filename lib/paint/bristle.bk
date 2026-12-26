@@ -26,6 +26,7 @@ struct Kind {
     give: vec4<f32>,     // how much it lays; how much it takes up; how far what it lays can be moved; shine
     hold: vec4<f32>,     // the thickest film it leaves (0 no end); how ridged; how far a load goes (px); thickness of a unit of paint
     more: vec4<f32>,     // how soon it is dirtied (px); 1 it never keeps what it takes; depth of water; how well it covers paint still open
+    rub: vec4<f32>,      // how far it is, in the grain's height, from where it hardly touches to where it gives all: little for a brush, much for a lead
 }
 
 struct Touch {
@@ -97,7 +98,7 @@ fn touched(here: vec2<f32>, p: Piece, kind: Kind, hairs: read_store<vec4<f32>, 1
         // (Lengths of about its own width by twelve, some hairs up and their neighbours down.)
         let skips = kind.touch.z;
         let stays = down((p.gone.x + p.gone.y * u) / (kind.shape.z * 12.0), h.x * 5.0 + h.y * 11.0 + (k as f32));
-        let gate = smoothstep(-0.16, 0.16, mix(peak, stays * 0.75 + peak * 0.35, skips) - (1.02 - 0.75 * press * force - 0.2 * min(runs, 1.0)));
+        let gate = smoothstep(-kind.rub.x, kind.rub.x, mix(peak, stays * 0.75 + peak * 0.35, skips) - (1.02 - 0.75 * press * force - 0.2 * min(runs, 1.0)));
         // (A dry stick gives by how hard it is pressed; a wet brush by touching at all.)
         let c = (1.0 - smoothstep(max(r - soft, 0.0), r + 0.5, dist)) * force * mix(1.0, gate, thirst) * mix(1.0, min(press * 1.4, 1.2), kind.touch.x);
         if (c <= 0.0) { continue; }
