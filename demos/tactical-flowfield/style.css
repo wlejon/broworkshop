@@ -1,9 +1,7 @@
-/* Tactical Flow Field — only what the kit does not cover. */
-:root { --k-side-w: 300px; }
-
-.kv { display: flex; justify-content: space-between; gap: 8px; color: var(--k-dim); }
-.kv > b { color: var(--k-warn); font-weight: 600; }
-.hint { margin: 0; color: var(--k-dim); font-family: var(--k-font-ui); font-size: 11px; line-height: 1.4; }
-code { color: var(--k-value); font-size: 11px; }
-#tools, #formations { gap: 4px; }
+/* Lead a Swarm — only what the kit does not cover. */
+#tools { gap: 4px; }
+#tools button { padding: 6px 12px; }
+#unit-count-val { min-width: 42px; font-variant-numeric: tabular-nums; }
+.k-header label { flex-wrap: nowrap; gap: 8px; }
+.k-header input[type=range] { width: 120px; }
 .k-viewport canvas { cursor: crosshair; }

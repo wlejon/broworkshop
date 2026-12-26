@@ -148,7 +148,7 @@
         { "dir": "demos/supertonic-lab", "about": "Text read aloud, fast", "words": "voice speech" },
         { "dir": "demos/sylvan", "about": "A garden with a koi pond", "words": "fish nature" },
         { "dir": "demos/table-lab", "about": "A city's traffic, asked and answered as tables" },
-        { "dir": "demos/tactical-flowfield", "about": "Squads that find cover and flank" },
+        { "dir": "demos/tactical-flowfield", "title": "Lead a Swarm", "about": "Take thousands round walls, mud and danger", "words": "tactical flow field path crowd" },
         { "dir": "demos/tensor-lab", "about": "Build a neural network from boxes" },
         { "dir": "demos/terrain", "about": "Shape hills and valleys" },
         { "dir": "demos/text-lab", "about": "How letters are set: ligatures, spacing, scripts", "words": "fonts" },

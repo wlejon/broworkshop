@@ -2,82 +2,35 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Tactical Flow Field</title>
+    <title>Lead a Swarm</title>
     <link rel="stylesheet" href="/lib/kit/kit.css">
+    <link rel="stylesheet" href="/lib/kit/float.css">
     <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
     <header class="k-header">
-        <h1>Tactical Flow Field</h1>
-        <span class="k-sub">one flow field steers thousands of units in formation; a bro.ai.game NavGrid mirrors the terrain for line-of-sight threat, cover and a one-unit A* comparison</span>
+        <span id="tools" class="k-row"></span>
+        <label class="k-row" id="brush" hidden><input type="range" id="brush-size-slider" min="1" max="6" step="0.2" value="2.4" title="How wide"></label>
+        <span class="k-sep"></span>
+        <select id="formation" title="How they stand"></select>
+        <label class="k-row"><input type="range" id="unit-count-slider" min="100" max="5000" step="100" value="1000" title="How many"><span id="unit-count-val"></span></label>
+        <span class="k-spacer"></span>
+        <select id="map" title="Map">
+            <option value="choke">A gap in a wall</option>
+            <option value="river">Two bridges</option>
+            <option value="clear">Open ground</option>
+        </select>
+        <button id="btn-show">Show</button>
     </header>
 
-    <div class="k-toolbar">
-        <span class="dim">tool</span>
-        <span id="tools" class="k-row"></span>
-        <span class="k-sep"></span>
-        <span class="dim">formation</span>
-        <span id="formations" class="k-row"></span>
-        <span class="k-spacer"></span>
-        <button id="btn-scenario-choke" class="small">Choke defense</button>
-        <button id="btn-scenario-river" class="small">River bridges</button>
-        <button id="btn-clear-all" class="small">Clear all</button>
-    </div>
-
-    <div class="k-body">
-        <aside class="k-side" id="side">
-            <div class="k-panel">
-                <h2>Swarm</h2>
-                <label class="k-field"><span>Units</span><input type="range" id="unit-count-slider" min="100" max="5000" step="100" value="1000"><span class="k-val" id="unit-count-val"></span></label>
-                <label class="k-field"><span>Brush</span><input type="range" id="brush-size-slider" min="1" max="6" step="0.2" value="2.4"><span class="k-val" id="brush-size-val"></span></label>
-                <p class="hint">Left-click with the tool; drag to paint (or, with the goal tool, to turn the formation). Right-click moves the goal. Erase also removes threats.</p>
-            </div>
-
-            <div class="k-panel">
-                <h2>Overlays</h2>
-                <label class="k-field"><input type="checkbox" id="toggle-flow" checked> flow vectors</label>
-                <label class="k-field"><input type="checkbox" id="toggle-integration"> integration wave (cost to goal)</label>
-                <label class="k-field"><input type="checkbox" id="toggle-influence"> threat + influence</label>
-                <label class="k-field"><input type="checkbox" id="toggle-choke" checked> choke points + cover</label>
-                <label class="k-field"><input type="checkbox" id="toggle-leader" checked> NavGrid A* (one unit)</label>
-            </div>
-
-            <div class="k-panel">
-                <h2>Flow field</h2>
-                <div class="kv"><span>wave</span><b id="stat-wave-ms">—</b></div>
-                <div class="kv"><span>cells reached</span><b id="stat-reached">—</b></div>
-                <div class="kv"><span>units</span><b id="stat-units">—</b></div>
-                <div class="kv"><span>mean slot error</span><b id="stat-slot">—</b></div>
-                <p class="hint">One fast-marching wave out from the goal prices every cell (terrain cost plus danger); each unit reads a direction from it. The wave is the engine's NavGrid.field.</p>
-            </div>
-
-            <div class="k-panel">
-                <h2>NavGrid, for comparison</h2>
-                <div class="kv"><span>A* waypoints</span><b id="stat-astar-wp">—</b></div>
-                <div class="kv"><span>A* length</span><b id="stat-astar-len">—</b></div>
-                <div class="kv"><span>A* time (one unit)</span><b id="stat-astar-ms">—</b></div>
-                <p class="hint" id="astarHint">The dashed orange line is <code>NavGrid.findPath</code> from the swarm's centre: one engine A* per unit would be one search per unit, the flow field is one search for all of them. The same grid's <code>hasLineOfSight</code> casts the threat shadows.</p>
-            </div>
-
-            <div class="k-panel">
-                <h2>Tactics</h2>
-                <div class="kv"><span>choke points</span><b id="stat-choke-count">—</b></div>
-                <div class="kv"><span>cover cells</span><b id="stat-cover">—</b></div>
-                <div class="kv"><span>threats</span><b id="stat-threats">—</b></div>
-                <p class="hint">A choke is open ground whose span across one axis is at most 12 cells while the other runs three times longer (a gap in a wall, a bridge). Cover is open ground beside a wall, within a threat's reach, that no threat can see.</p>
-            </div>
-        </aside>
-
-        <main class="k-main">
-            <div class="k-viewport"><canvas id="stage"></canvas></div>
-        </main>
-    </div>
+    <main class="k-main">
+        <div class="k-viewport"><canvas id="stage"></canvas></div>
+    </main>
 
     <footer class="k-statusbar">
-        <span id="status">booting</span>
+        <span id="status"></span>
         <span class="k-spacer"></span>
-        <span>fps <b id="stat-fps">—</b></span>
-        <span class="dim">left: tool · drag: paint / turn · right: goal</span>
+        <span id="found" class="dim"></span>
     </footer>
 
     <script type="module" src="/app/main.js"></script>

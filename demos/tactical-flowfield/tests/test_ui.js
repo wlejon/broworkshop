@@ -1,13 +1,13 @@
-// The live app: tools painted by real mouse input on the canvas, formation
-// and scenario buttons, overlay toggles, sliders, readouts, screenshots.
+// The page: tools used on the map by the mouse, the shape and the number, the
+// maps, what is drawn over them, and what it says.
 //
 //   scripts/validate.sh demos/tactical-flowfield
-import { check, test, done, frames, text, q, clickOn, setValue, shot } from "/lib/kit/test.js";
+import { check, eq, test, done, frames, text, q, clickOn, setValue, shot } from "/lib/kit/test.js";
 import { COLS, ROWS, TERRAIN, field, getCost } from "/app/field.js";
 import { tactics } from "/app/tactics.js";
 import { swarm } from "/app/units.js";
 import { show, toCanvas } from "/app/render.js";
-import { lab, loadScenario } from "/app/lab.js";
+import { lab } from "/app/lab.js";
 
 frames(30);
 
@@ -26,20 +26,16 @@ function dragWorld(points) {
     flush();
 }
 
-test('boots into the choke scenario with live readouts', () => {
-    check(lab.scenario === 'choke' && /^choke/.test(text('#status')), text('#status'));
-    check(+text('#stat-units') === 1000 && text('#unit-count-val') === '1000', 'units');
-    check(/ms$/.test(text('#stat-wave-ms')) && +text('#stat-reached') > 8000, text('#stat-reached'));
-    check(+text('#stat-choke-count') === 1 && +text('#stat-threats') === 1, 'tactics readouts');
-    check(+text('#stat-cover') > 0, 'cover ' + text('#stat-cover'));
-    check(+text('#stat-astar-wp') >= 2 && /cells$/.test(text('#stat-astar-len')), text('#stat-astar-wp'));
-    check(q('#tools').children.length === 5 && q('#formations').children.length === 4, 'segmented bars');
-    check(q('[data-tool=goal]').classList.contains('active') && q('[data-formation=Box]').classList.contains('active'), 'defaults');
-    check(+text('#stat-fps') >= 0, 'fps readout');
+test('begins with a swarm on its way through a gap', () => {
+    eq(q('#map').value, 'choke', 'the first map');
+    eq(text('#unit-count-val'), '1,000', 'how many');
+    eq(text('#status'), 'On their way', 'what they do');
+    check(/^The way for all 1,000 found in \d+ ms$/.test(text('#found')), text('#found'));
+    check(q('[data-tool=goal]').classList.contains('active') && q('#brush').hidden, 'ready to lead');
 });
 shot('boot');
 
-test('goal tool: click places the goal, drag turns the formation', () => {
+test('lead: a click places the goal, a drag turns them', () => {
     clickWorld(100, 20);
     check(Math.abs(field.goal.x - 100) < 0.6 && Math.abs(field.goal.y - 20) < 0.6, `goal ${field.goal.x.toFixed(1)},${field.goal.y.toFixed(1)}`);
     check(!field.dirty, 'wave re-ran');
@@ -49,13 +45,20 @@ test('goal tool: click places the goal, drag turns the formation', () => {
     check(Math.abs(field.goal.x - 90) < 0.6 && Math.abs(field.goal.y - 50) < 0.6, 'right-click moves the goal');
 });
 
-test('wall, mud and erase tools paint by dragging', () => {
+test('nowhere to go: said', () => {
+    clickWorld(COLS / 2, 5);
+    frames(20);
+    eq(text('#status'), 'There is no way there', 'on a wall');
+    clickWorld(100, 35);
+    frames(20);
+    eq(text('#status'), 'On their way', 'and off it');
+});
+
+test('wall, mud and erase are drawn by dragging, as wide as asked', () => {
     clickOn('[data-tool=wall]');
-    check(lab.tool === 'wall' && q('[data-tool=wall]').classList.contains('active'), 'wall tool');
-    const v = field.version;
+    check(!q('#brush').hidden && /wall/.test(text('#status')), text('#status'));
     dragWorld([[20, 10], [20, 15], [20, 20]]);
-    check(getCost(20, 15) === TERRAIN.WALL && field.version > v, 'painted wall');
-    check(!field.grid.isWalkable(20.5, 15.5), 'NavGrid follows');
+    check(getCost(20, 15) === TERRAIN.WALL && !field.grid.isWalkable(20.5, 15.5), 'a wall');
     clickOn('[data-tool=rough]');
     clickWorld(30, 60);
     check(getCost(30, 60) === TERRAIN.ROUGH, 'mud');
@@ -63,77 +66,56 @@ test('wall, mud and erase tools paint by dragging', () => {
     dragWorld([[20, 10], [20, 15], [20, 20]]);
     clickWorld(30, 60);
     check(getCost(20, 15) === TERRAIN.OPEN && getCost(30, 60) === TERRAIN.OPEN, 'erased');
-    frames(20);
-    check(/erase tool/.test(text('#status')), text('#status'));
-});
-
-test('brush slider sizes the brush', () => {
     setValue('#brush-size-slider', 5);
-    check(lab.brush === 5 && text('#brush-size-val') === '5.0 cells', text('#brush-size-val'));
     clickOn('[data-tool=wall]');
     clickWorld(40, 40);
-    check(getCost(44, 40) === TERRAIN.WALL && getCost(36, 40) === TERRAIN.WALL, 'wide brush');
+    check(getCost(44, 40) === TERRAIN.WALL && getCost(36, 40) === TERRAIN.WALL, 'wide');
     setValue('#brush-size-slider', 2.4);
 });
 
-test('threat tool drops a threat; erase removes it', () => {
+test('danger is put down and erased', () => {
     const n = tactics.threats.length;
     clickOn('[data-tool=threat]');
     clickWorld(100, 60);
-    check(tactics.threats.length === n + 1, 'added');
-    frames(20);
-    check(+text('#stat-threats') === n + 1, text('#stat-threats'));
+    eq(tactics.threats.length, n + 1, 'put down');
     clickOn('[data-tool=erase]');
     clickWorld(100, 60);
-    check(tactics.threats.length === n, 'erased');
+    eq(tactics.threats.length, n, 'erased');
     clickOn('[data-tool=goal]');
 });
 
-test('formation buttons', () => {
-    for (const f of ['Wedge', 'Circle', 'Flank', 'Box']) {
-        clickOn(`[data-formation=${f}]`);
-        check(swarm.formation === f && q(`[data-formation=${f}]`).classList.contains('active'), f);
-    }
-});
-
-test('overlay toggles', () => {
-    setValue('#toggle-integration', true);
-    setValue('#toggle-influence', true);
-    check(show.integration && show.influence, 'on');
-    frames(40);
-    shot('overlays');
-    setValue('#toggle-flow', false);
-    setValue('#toggle-choke', false);
-    setValue('#toggle-leader', false);
-    check(!show.flow && !show.chokes && !show.cover && !show.leader, 'off');
-    frames(5);
-    for (const [id, on] of [['#toggle-flow', true], ['#toggle-choke', true], ['#toggle-leader', true], ['#toggle-integration', false], ['#toggle-influence', false]]) setValue(id, on);
-    check(show.flow && show.chokes && show.leader && !show.integration, 'restored');
-});
-
-test('unit slider', () => {
+test('the shape and the number', () => {
+    for (const f of ['Wedge', 'Circle', 'Flank', 'Box']) { setValue('#formation', f); eq(swarm.formation, f, f); }
     setValue('#unit-count-slider', 2000);
-    check(swarm.n === 2000 && text('#unit-count-val') === '2000', 'n ' + swarm.n);
-    frames(20);
-    check(+text('#stat-units') === 2000, text('#stat-units'));
+    check(swarm.n === 2000 && text('#unit-count-val') === '2,000', 'n ' + swarm.n);
     setValue('#unit-count-slider', 1000);
 });
 
-test('scenario buttons', () => {
-    clickOn('#btn-scenario-river');
-    check(lab.scenario === 'river' && tactics.chokes.length === 2 && tactics.threats.length === 0, 'river');
-    frames(20);
-    check(+text('#stat-choke-count') === 2, text('#stat-choke-count'));
+test('what is drawn over the map', () => {
+    const pick = (title) => { clickOn('#btn-show'); clickOn([...document.querySelectorAll('#menu *')].find((e) => e.textContent === title)); };
+    const each = { 'How far each place is': 'integration', 'Danger, and where they are': 'influence', 'Narrow ways and cover': 'chokes', 'The way one alone would take': 'leader' };
+    for (const [title, key] of Object.entries(each)) { pick(title); check(show[key], title); }
+    check(show.cover, 'cover with the narrow ways');
+    frames(40);
+    shot('overlays');
+    for (const title of Object.keys(each)) pick(title);
+    check(!show.integration && !show.influence && !show.chokes && !show.cover && !show.leader && show.flow, 'and taken away');
+});
+
+test('the maps, and arriving', () => {
+    setValue('#map', 'river');
+    check(lab.scenario === 'river' && tactics.chokes.length === 2 && tactics.threats.length === 0, 'two bridges');
     frames(240);
     shot('river');
-    clickOn('#btn-clear-all');
-    check(lab.scenario === 'clear' && tactics.chokes.length === 0, 'clear');
+    setValue('#map', 'clear');
     let walls = 0;
     for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) if (getCost(x, y) !== TERRAIN.OPEN) walls++;
-    check(walls === 0, 'open map');
-    clickOn('#btn-scenario-choke');
-    check(lab.scenario === 'choke' && tactics.chokes.length === 1, 'choke again');
-    frames(600);
+    eq(walls, 0, 'open ground');
+    setValue('#map', 'choke');
+    frames(300);
+    shot('gap');
+    frames(700);
+    check(/^Click where/.test(text('#status')), 'there: ' + text('#status'));
     shot('choke-arrived');
 });
 

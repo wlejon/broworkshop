@@ -9,7 +9,7 @@ import { COLS, ROWS, TERRAIN, field, idx } from "/app/field.js";
 import { tactics } from "/app/tactics.js";
 import { swarm } from "/app/units.js";
 
-export const show = { flow: true, influence: false, integration: false, chokes: true, cover: true, leader: true };
+export const show = { flow: true, influence: false, integration: false, chokes: false, cover: false, leader: false };
 
 export const viewport = { scale: 1, ox: 0, oy: 0 };
 
@@ -116,8 +116,6 @@ export function draw(ui) {
             ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
         }
         ctx.fill();
-        ctx.font = '11px monospace';
-        for (const c of tactics.chokes) ctx.fillText(`choke ${c.width}`, W(c.x) + 9, H(c.y) - 7);
     }
 
     for (const t of tactics.threats) {

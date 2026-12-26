@@ -1,4 +1,4 @@
-// lab.js — Tactical Flow Field: scenarios, tools, pointer input, frame loop.
+// lab.js — Lead a Swarm: scenarios, tools, pointer input, frame loop.
 // hud.js wires the DOM; tests import this directly.
 //
 //   field.js    terrain + its NavGrid mirror, the flow-field wave, leader A*
@@ -12,7 +12,7 @@ import { tactics, addThreat, removeThreatsNear, clearThreats, projectThreat, ana
 import { swarm, deploy, setFacing, updateSlots, tickUnits, centroid } from "/app/units.js";
 import { bindCanvas, resize, draw, toWorld } from "/app/render.js";
 
-export const TOOLS = ['goal', 'wall', 'rough', 'erase', 'threat'];
+export const TOOLS = ['goal', 'wall', 'rough', 'threat', 'erase'];
 const PAINT = { wall: TERRAIN.WALL, rough: TERRAIN.ROUGH, erase: TERRAIN.OPEN };
 const BRUSH_COLOR = { wall: '#ffaa33', rough: '#d48800', erase: '#ffffff' };
 
