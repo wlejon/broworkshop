@@ -79,6 +79,10 @@ while (Date.now() - live < SECONDS * 1000) {
 let playing = null;
 them().peer.pc.getStats().then((all) => { playing = Array.from(all.values()); });
 until(() => playing, 'the numbers');
+// Both have heard all by then. The search below stands still for seconds, which
+// the other end would take for a lost connection.
+until(() => Date.now() - live > SECONDS * 1000 + 4000, 'the other one ends');
+mesh.close();
 const lags = heard.map(find).filter((f) => f.like > 0.6).map((f) => f.at / RATE * 1000).sort((a, b) => a - b);
 const part = (p) => lags.length ? lags[Math.min(lags.length - 1, Math.floor(p * lags.length))].toFixed(1) : '-';
 console.log(`LAG ${END} ${one ? 'there and back' : 'one way (one machine only)'}: median ${part(0.5)} ms, least ${part(0)}, nine in ten under ${part(0.9)}; heard ${lags.length} of ${heard.length}`);
@@ -88,5 +92,3 @@ for (const s of playing) {
     }
     if (s.type === 'media-playout') console.log(`LAG ${END} to the speakers after it ${(1000 * s.totalPlayoutDelay / s.totalSamplesCount).toFixed(1)} ms, ${s.synthesizedSamplesEvents} gaps`);
 }
-until(() => Date.now() - live > SECONDS * 1000 + 4000, 'the other one ends');
-mesh.close();
