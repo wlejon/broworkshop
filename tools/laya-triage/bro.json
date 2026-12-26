@@ -1,6 +1,6 @@
 {
     "app": ".",
-    "title": "Laya Decision Triage",
+    "title": "Triage",
     "width": 1400,
     "height": 840,
     "lib": "../../lib",

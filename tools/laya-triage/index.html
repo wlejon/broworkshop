@@ -1,69 +1,37 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Laya Decision Triage</title>
+<title>Triage</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Laya triage</h1>
-    <span class="k-sub" id="brand-sub">decision model · bro.lm.loadLaya</span>
+    <h1>Triage</h1>
+    <button id="open" title="A table (CSV), or a text file with a message on each line">Open messages…</button>
+    <button id="save" disabled>Save as table…</button>
+    <button id="empty" disabled>Clear</button>
   </header>
-  <div class="k-toolbar">
-    <label class="k-field">checkpoint
-      <select id="ckpt-select" title="Members of the Laya family found beside the checkpoint folder"></select>
-    </label>
-    <input id="model-dir" type="text" class="k-grow" spellcheck="false" placeholder="folder holding model.safetensors">
-    <button id="btn-browse">Browse…</button>
-    <button id="btn-load" class="primary">Load</button>
-  </div>
-  <p id="unavailable" class="k-note warn" hidden></p>
-
   <div class="k-body">
-    <main class="k-main pad lt-cols">
-      <section class="k-panel" id="single">
-        <h2>One request <span class="dim">sent at priority 10, so it cuts ahead of the background traffic</span></h2>
-        <div id="presets" class="k-row presets"></div>
-        <p id="presets-note" class="k-note"></p>
-        <textarea id="state" spellcheck="false"></textarea>
-        <div class="k-row">
-          <button id="btn-run" class="primary" disabled>Decide</button>
-          <label class="k-field">act when routing confidence ≥
-            <input id="threshold" type="range" min="0.05" max="0.95" step="0.05" value="0.45"><span class="k-val" id="threshold-val"></span></label>
-        </div>
-        <div id="decision" class="decision">
-          <div id="decision-head" class="decision-head">No decision yet</div>
-          <div id="decision-sub" class="decision-sub">Escalation comes from the calibrated confidence of the routing answer.
-            Five-way routing with short option descriptions is harder for Laya than the benchmarks it is strong on, so expect escalations.
-            The checkpoint's act/escalate head is saturated (about 1.0 for every input), so it is shown but never used.</div>
-        </div>
-        <div id="answers" class="k-col"></div>
-        <div id="single-timing" class="timing"></div>
-      </section>
-
-      <section class="k-panel" id="live">
-        <h2>Many requests at once <span class="dim" id="replicas"></span></h2>
-        <div class="k-row">
-          <button id="btn-traffic" disabled>Start traffic</button>
-          <label class="k-field">arrival rate <input id="rate" type="range" min="10" max="600" step="10" value="100"><span class="k-val" id="rate-val"></span></label>
-          <button id="btn-burst" disabled>Burst 64</button>
-          <button id="btn-reset" disabled>Reset stats</button>
-        </div>
-        <div class="metrics" id="metrics"></div>
-        <div class="k-caption">Per-request latency <span class="dim">submit → answer ready, 5 questions each; colour = GPU, red = missed the deadline</span></div>
-        <canvas id="latency" class="chart"></canvas>
-        <div class="k-caption">Forwards</div>
-        <canvas id="batches" class="chart short"></canvas>
-        <div id="devices" class="k-col"></div>
-        <div id="cost-model" class="timing"></div>
-        <p class="k-note">p50 / p99 / done per second cover the last 3 s. Latency is measured in the engine; "frame delivery"
-          is the extra wait until the page's next frame received the answer.</p>
-      </section>
+    <main class="k-main tr-main">
+      <div class="tr-new">
+        <textarea id="text" rows="3" placeholder="Paste a message" aria-label="A message"></textarea>
+        <button id="sort" class="main" title="Ctrl+Enter">Sort</button>
+      </div>
+      <div class="tr-bar">
+        <span class="dim">Marks</span>
+        <div id="tags" class="k-row"></div>
+        <span class="k-spacer"></span>
+        <label class="k-field" title="A message it is less sure of waits for you"><span>Sure enough at</span><input id="sure" type="range" min="0.3" max="0.95" step="0.05"><span class="k-val" id="sure-val"></span></label>
+      </div>
+      <div id="piles"></div>
+      <div id="start"><button id="samples">Try some samples</button></div>
     </main>
+    <aside class="k-side right" id="detail" hidden></aside>
   </div>
-  <footer class="k-statusbar"><span id="status">starting…</span></footer>
+  <footer class="k-statusbar"><span id="status"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>
