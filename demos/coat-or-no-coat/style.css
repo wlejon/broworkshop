@@ -1,0 +1,40 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #e8dcc2; font-family: Hearth, Georgia, serif; }
+main { position: relative; width: 100vw; height: 100vh; }
+#road { display: block; position: absolute; left: 0; top: 0; }
+
+#words { position: absolute; left: calc(var(--u) * 4); right: calc(var(--u) * 3); top: calc(var(--u) * 3.6); }
+#words p, #words h1 { margin: 0; font-weight: normal; }
+.where { font-size: calc(var(--u) * 2.1); opacity: 0.82; }
+h1 { font-size: calc(var(--u) * 7.2); line-height: 1.02; letter-spacing: -0.015em; padding-top: calc(var(--u) * 0.6); }
+.then { font-size: calc(var(--u) * 3.5); line-height: 1.16; padding-top: calc(var(--u) * 0.9); }
+.then span { display: inline-block; }
+.wide h1 { font-size: calc(var(--u) * 10.5); }
+.wide .then { font-size: calc(var(--u) * 4.6); }
+.wide .where { font-size: calc(var(--u) * 2.5); }
+
+.mark { position: absolute; transform: translateX(-50%); text-align: center; line-height: 1; white-space: nowrap; }
+.mark b { display: block; font-weight: normal; font-size: calc(var(--u) * 3.3); padding-left: 0.2em; }
+.mark span { display: block; font-size: calc(var(--u) * 1.9); padding-top: calc(var(--u) * 0.3); opacity: 0.85; }
+.wide ~ #marks .mark b { font-size: calc(var(--u) * 4.2); }
+.wide ~ #marks .mark span { font-size: calc(var(--u) * 2.5); }
+.wide ~ #marks .mark.now b { font-size: calc(var(--u) * 5.6); }
+.mark.now b { font-size: calc(var(--u) * 5); }
+.mark.now { margin-top: calc(var(--u) * -1.2); }
+
+#pegs { position: absolute; left: 0; right: 0; bottom: 0; display: flex; background: #eadfc6; color: #2d2430; }
+#pegs::before { content: ''; position: absolute; left: 0; right: 0; top: 7.5%; height: 6%; background: #c79a68; }
+.peg { position: relative; flex: 1; border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.peg canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.peg .day, .peg .temp { position: absolute; left: 0; width: 88%; text-align: center; line-height: 1; white-space: nowrap; }
+.peg .day { bottom: 17%; font-size: calc(var(--u) * 2.15); }
+.peg .temp { bottom: 4.5%; font-size: calc(var(--u) * 1.95); opacity: 0.9; }
+/* Where there is room the words stand beside what hangs there, large enough for the other end of a room. */
+.wide ~ #pegs .day, .wide ~ #pegs .temp { left: 47%; width: auto; text-align: left; }
+.wide ~ #pegs .day { bottom: 46%; font-size: calc(var(--u) * 3.1); }
+.wide ~ #pegs .temp { bottom: 23%; font-size: calc(var(--u) * 3.1); }
+.peg b { font-weight: normal; }
+.peg:hover { background: rgba(255, 255, 255, 0.28); }
+.peg:focus-visible { outline: 3px solid #d8492f; outline-offset: -4px; }
+.late #pegs { background: #40352f; color: #f2e4c8; }
+.late #pegs::before { background: #6f5138; }
+.late .peg:hover { background: rgba(255, 255, 255, 0.07); }
