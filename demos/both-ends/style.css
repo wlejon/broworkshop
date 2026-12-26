@@ -1,0 +1,14 @@
+@font-face { font-family: Hearth; src: url('/lib/type/hearth/Hearth-Regular.ttf'); }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #35564d; }
+body { font: 19px Hearth, Georgia, serif; color: #f7f0e1; user-select: none; }
+#table { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; outline: none; touch-action: none; }
+#say { position: fixed; left: 0; right: 0; top: 30px; text-align: center; font-size: 27px; line-height: 1.35; pointer-events: none; min-height: 1.4em; transition: opacity .25s; }
+#say small { display: block; font-size: 19px; color: #e6cf9a; }
+nav { position: fixed; left: 22px; right: 22px; bottom: 16px; display: flex; gap: 10px; align-items: center; }
+nav i { flex: 1; }
+button { font: inherit; color: #f7f0e1; background: #22393366; border: 1.5px solid #f7f0e133; border-radius: 9px; padding: 7px 16px 8px; cursor: pointer; }
+button:hover { background: #223933; border-color: #f7f0e1aa; }
+button:focus-visible { outline: 3px solid #e9a93a; outline-offset: 2px; }
+button[aria-pressed="true"] { background: #f7f0e1; color: #22344f; }
+button[hidden] { display: none; }
