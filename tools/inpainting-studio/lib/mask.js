@@ -1,116 +1,103 @@
-// mask.js — the painted mask over the base image: brush / eraser with size
-// and hardness, invert / clear / fill, and outpaint expansion (grows the base
-// and mask canvases, masking the new border).
+// mask.js — painting what is to be repainted: a brush and an eraser on the mask
+// canvas that lies over the picture.
 
 import { trackDrag } from "/lib/kit/dom.js";
 import { MASK_ALPHA } from "./pixels.js";
 
-const PAINT = 'rgba(247, 37, 133, 0.85)';
-export const MAX_SIDE = 1024;
+const RGB = [247, 37, 133], ALPHA = 217, HARD = 0.8;
+const PAINT = `rgba(${RGB}, 0.85)`, CLEAR = `rgba(${RGB}, 0)`;
 
 export class MaskPainter {
-    /** base, mask: same-size canvases stacked; onChange() after every edit. */
-    constructor(base, mask, onChange) {
-        this.base = base;
-        this.mask = mask;
-        this.bctx = base.getContext('2d');
-        this.mctx = mask.getContext('2d');
-        this.onChange = onChange || (() => {});
+    /**
+     * canvas: the mask. opts: onBegin() before a stroke or a change to the whole
+     * mask, onEnd(label) after it, allowed() may one begin now?
+     */
+    constructor(canvas, opts) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.opts = opts;
         this.tool = 'brush';           // brush | eraser
-        this.size = 32;
-        this.hardness = 0.8;
-        mask.addEventListener('mousedown', (e) => this.begin(e));
+        this.size = 48;                // across, in CSS pixels
+        canvas.addEventListener('mousedown', (e) => this.begin(e));
     }
 
-    get width() { return this.base.width; }
-    get height() { return this.base.height; }
+    get width() { return this.canvas.width; }
+    get height() { return this.canvas.height; }
 
-    /** Canvas pixel under a mouse event (the stage may be scaled). */
-    toCanvas(e) {
-        const r = this.mask.getBoundingClientRect();
-        return { x: (e.clientX - r.left) * this.mask.width / r.width, y: (e.clientY - r.top) * this.mask.height / r.height };
+    /** Picture pixels per CSS pixel. */
+    get scale() { return this.width / (this.canvas.getBoundingClientRect().width || this.width); }
+
+    /** Picture pixel under a mouse event. */
+    toPicture(e) {
+        const r = this.canvas.getBoundingClientRect();
+        return { x: (e.clientX - r.left) * this.width / r.width, y: (e.clientY - r.top) * this.height / r.height };
     }
 
     begin(e) {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || !this.opts.allowed()) return;
         e.preventDefault();
-        let last = this.toCanvas(e);
-        this.dab(last.x, last.y);
+        this.opts.onBegin();
+        const radius = this.size * this.scale / 2;
+        let last = this.toPicture(e);
+        this.dab(last.x, last.y, radius);
         trackDrag((ev) => {
-            const p = this.toCanvas(ev);
-            this.line(last.x, last.y, p.x, p.y);
+            const p = this.toPicture(ev);
+            this.line(last, p, radius);
             last = p;
-        }, () => this.onChange());
+        }, () => this.opts.onEnd(this.tool === 'eraser' ? 'Rub out' : 'Paint'));
     }
 
-    dab(x, y) {
-        const c = this.mctx, rad = this.size * 0.5;
+    dab(x, y, radius) {
+        const c = this.ctx;
         c.save();
         c.beginPath();
-        c.arc(x, y, rad, 0, Math.PI * 2);
+        c.arc(x, y, radius, 0, Math.PI * 2);
         if (this.tool === 'eraser') {
             c.globalCompositeOperation = 'destination-out';
             c.fillStyle = '#000';
         } else {
-            // Hard core out to `hardness` of the radius, feathered beyond it.
-            const g = c.createRadialGradient(x, y, rad * this.hardness * 0.8, x, y, rad);
+            const g = c.createRadialGradient(x, y, radius * HARD, x, y, radius);
             g.addColorStop(0, PAINT);
-            g.addColorStop(1, 'rgba(247, 37, 133, 0)');
+            g.addColorStop(1, CLEAR);
             c.fillStyle = g;
         }
         c.fill();
         c.restore();
     }
 
-    line(x1, y1, x2, y2) {
-        const step = Math.max(1, this.size * 0.2);
-        const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / step);
-        for (let i = 1; i <= n; i++) this.dab(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n);
+    line(a, b, radius) {
+        const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, radius * 0.4));
+        for (let i = 1; i <= n; i++) this.dab(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n, radius);
     }
 
-    clear() { this.mctx.clearRect(0, 0, this.width, this.height); this.onChange(); }
-
-    fill() {
-        this.mctx.fillStyle = PAINT;
-        this.mctx.fillRect(0, 0, this.width, this.height);
-        this.onChange();
+    change(label, fn) {
+        if (!this.opts.allowed()) return;
+        this.opts.onBegin();
+        fn();
+        this.opts.onEnd(label);
     }
+
+    clear() { this.change('Clear', () => this.ctx.clearRect(0, 0, this.width, this.height)); }
 
     invert() {
-        const img = this.mctx.getImageData(0, 0, this.width, this.height), d = img.data;
-        for (let i = 0; i < d.length; i += 4) {
-            const on = d[i + 3] > MASK_ALPHA;
-            d[i] = 247; d[i + 1] = 37; d[i + 2] = 133; d[i + 3] = on ? 0 : 217;
+        this.change('Swap', () => this.setAlpha(this.alpha().map((a) => (a > MASK_ALPHA ? 0 : ALPHA))));
+    }
+
+    /** Mark a rectangle (the border a grown picture gets). */
+    mark(x, y, w, h) { this.ctx.fillStyle = PAINT; this.ctx.fillRect(x, y, w, h); }
+
+    /** The mask as one byte a pixel, and back: what an undo step keeps. */
+    alpha() {
+        const d = this.ctx.getImageData(0, 0, this.width, this.height).data, out = new Uint8Array(d.length / 4);
+        for (let i = 0; i < out.length; i++) out[i] = d[i * 4 + 3];
+        return out;
+    }
+
+    setAlpha(alpha) {
+        const img = new ImageData(this.width, this.height), d = img.data;
+        for (let i = 0; i < alpha.length; i++) {
+            d[i * 4] = RGB[0]; d[i * 4 + 1] = RGB[1]; d[i * 4 + 2] = RGB[2]; d[i * 4 + 3] = alpha[i];
         }
-        this.mctx.putImageData(img, 0, 0);
-        this.onChange();
-    }
-
-    /** Resize both canvases to w x h (a scene or an upload), clearing the mask. */
-    resize(w, h) {
-        for (const c of [this.base, this.mask]) { c.width = w; c.height = h; }
-    }
-
-    /**
-     * Outpaint: grow by |dx| / |dy| on that side (negative = left / top), up
-     * to MAX_SIDE. The new border is masked; the old mask is kept.
-     * Returns false when already at the limit.
-     */
-    expand(dx, dy) {
-        const ow = this.width, oh = this.height;
-        const nw = Math.min(MAX_SIDE, ow + Math.abs(dx)), nh = Math.min(MAX_SIDE, oh + Math.abs(dy));
-        if (nw === ow && nh === oh) return false;
-        const ox = dx < 0 ? nw - ow : 0, oy = dy < 0 ? nh - oh : 0;
-        const oldBase = this.bctx.getImageData(0, 0, ow, oh), oldMask = this.mctx.getImageData(0, 0, ow, oh);
-        this.resize(nw, nh);
-        this.bctx.fillStyle = '#101216';
-        this.bctx.fillRect(0, 0, nw, nh);
-        this.bctx.putImageData(oldBase, ox, oy);
-        this.mctx.fillStyle = PAINT;
-        this.mctx.fillRect(0, 0, nw, nh);
-        this.mctx.clearRect(ox, oy, ow, oh);
-        this.mctx.putImageData(oldMask, ox, oy);
-        this.onChange();
-        return true;
+        this.ctx.putImageData(img, 0, 0);
     }
 }

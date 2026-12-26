@@ -84,8 +84,8 @@ t('serializeScene captures all primitive state', () => {
     cyl.color = '#123456';
     reg.setActive(cyl.id);
     const state = E.serializeScene();
-    eq(state.primitives.length, 2);
-    const cylState = state.primitives.find(p => p.id === cyl.id);
+    eq(state.tree.children.length, 2);
+    const cylState = state.tree.children.find(p => p.id === cyl.id);
     truthy(cylState, 'cylinder present');
     eq(cylState.color, '#123456');
     eq(Array.isArray(cylState.positions), true);

@@ -1,12 +1,11 @@
 import { Mat4Lib } from "./mat4.js";
-import { Primitive } from "./primitive.js";
 // =============================================================================
 // SceneObject — base for the scene-editor's object hierarchy.
 //
 // Every entity the user can select, transform, or organize is a SceneObject:
 //   - Primitive        (leaf, geometry; defined in primitive.js)
 //   - Group            (container, children)
-//   - ComponentInstance (leaf, references a ComponentDefinition)
+//   - EdgePrimitive    (leaf, a polyline; defined in edge-primitive.js)
 //
 // Each object owns a local TRS (translation + quaternion rotation + scale) and
 // a parent pointer. World matrices are computed lazily from the parent chain
@@ -175,16 +174,34 @@ SceneObject.prototype.reparentPreservingWorld = function (newParent) {
     this._invalidateWorld();
 };
 
-// Visit every Primitive in the subtree (recursive, depth-first). Groups
-// and ComponentInstances are container nodes — we descend into them and
-// yield their primitive descendants (for an instance, those are the
-// shadow primitives that mirror its definition). Used by picking +
+// Is this `other`, or somewhere inside it?
+SceneObject.prototype.isWithin = function (other) {
+    for (let n = this; n; n = n.parent) if (n === other) return true;
+    return false;
+};
+
+// Visit every leaf in the subtree (recursive, depth-first). Used by picking +
 // inference to flatten the tree into the set of geometry it can hit.
 SceneObject.prototype.traverseLeaves = function (fn) {
     if (this.kind === 'primitive' || this.kind === 'edge-primitive') {
         fn(this); return;
     }
     for (const c of this.children) c.traverseLeaves(fn);
+};
+
+// The box around everything in the subtree along this object's own axes, before
+// its own scale: [min, max], or null for an empty group.
+SceneObject.prototype.localBox = function () {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    const inv = this.getWorldInverse();
+    this.traverseLeaves((leaf) => {
+        const at = leaf.getWorldInferenceGeo().positions;
+        for (let i = 0; i < at.length; i += 3) {
+            const p = M.transformPoint(inv, [at[i], at[i + 1], at[i + 2]]);
+            for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+        }
+    });
+    return lo[0] <= hi[0] ? [lo, hi] : null;
 };
 
 // Visit every object in the subtree (inclusive), pre-order.
@@ -197,23 +214,30 @@ SceneObject.prototype.setVisible = function (v) {
     v = !!v;
     if (this.visible === v) return;
     this.visible = v;
-    if (this._onVisibilityChanged) this._onVisibilityChanged();
-    for (const c of this.children) {
-        // Propagate a visibility refresh — children keep their own flag
-        // but their effective (rendered) visibility depends on the chain.
-        if (c._onVisibilityChanged) c._onVisibilityChanged();
-    }
+    this._refreshVisibility();
+};
+
+// Everything below keeps its own flag, but whether it is drawn depends on the
+// chain above it.
+SceneObject.prototype._refreshVisibility = function () {
+    this.traverse(n => { if (n._onVisibilityChanged) n._onVisibilityChanged(); });
+};
+
+// Out of the tree, and so not drawn, until it is put back.
+SceneObject.prototype.setAway = function (away) {
+    this.away = away;
+    this._refreshVisibility();
 };
 
 SceneObject.prototype.setName = function (name) {
     this.name = name;
 };
 
-// Effective visibility: any ancestor hidden ⇒ hidden.
+// Effective visibility: any ancestor hidden or away ⇒ hidden.
 SceneObject.prototype.isEffectivelyVisible = function () {
     let n = this;
     while (n) {
-        if (!n.visible) return false;
+        if (!n.visible || n.away) return false;
         n = n.parent;
     }
     return true;
@@ -221,7 +245,7 @@ SceneObject.prototype.isEffectivelyVisible = function () {
 
 // Root-most ancestor, distinct from scene root. Useful for picking in a
 // given edit context — we promote a picked leaf to the outermost wrapper
-// (group or component) within the context.
+// within the context.
 SceneObject.prototype.ancestorInContext = function (context) {
     let n = this;
     while (n && n.parent && n.parent !== context) n = n.parent;
@@ -251,117 +275,4 @@ Group.prototype.destroy = function () {
     if (this.parent) this.parent.removeChild(this);
 };
 
-// --- ComponentDefinition ---------------------------------------------
-//
-// Named subtree that one or more ComponentInstance objects share. The
-// definition is effectively a "prefab": editing any instance of the
-// component (via enter-edit) mutates the definition, and all other
-// instances re-render from the shared buffers. Not a SceneObject itself
-// (it isn't placed in the world); it holds a root SceneObject subtree.
-
-function ComponentDefinition(opts) {
-    opts = opts || {};
-    this.id   = opts.id != null ? opts.id : 0;
-    this.name = opts.name || ('component-' + this.id);
-    // Root SceneObject for the definition's subtree. Transforms relative
-    // to this root are the "component-local" transforms — instances
-    // compose their own transform on top.
-    this.root = new Group({ id: -this.id, name: this.name + ' (def)' });
-    this.instances = [];      // back-ref for edit propagation
-}
-
-ComponentDefinition.prototype.addInstance = function (inst) {
-    this.instances.push(inst);
-};
-ComponentDefinition.prototype.removeInstance = function (inst) {
-    const i = this.instances.indexOf(inst);
-    if (i >= 0) this.instances.splice(i, 1);
-};
-
-// Notify every instance that the definition's subtree changed. Instances
-// rebuild their rendered scene nodes from the definition.
-ComponentDefinition.prototype.markDefinitionDirty = function () {
-    for (const inst of this.instances) inst._rebuildFromDefinition();
-};
-
-// --- ComponentInstance ------------------------------------------------
-//
-// A leaf SceneObject that, when rendered, instantiates the definition's
-// subtree under its transform. Internally it keeps a mirrored subtree of
-// "shadow" Primitives that share the definition's mesh data but track
-// their own scene node and combined world transform.
-
-function ComponentInstance(opts) {
-    opts = opts || {};
-    opts.kind = 'component-instance';
-    SceneObject.call(this, opts);
-    this.definition = opts.definition;   // ComponentDefinition
-    this.scene      = opts.scene;        // bro SceneGraph (for nodes)
-    this._shadows   = [];                // mirror Primitives (non-editable)
-    if (this.definition) {
-        this.definition.addInstance(this);
-        this._rebuildFromDefinition();
-    }
-}
-ComponentInstance.prototype = Object.create(SceneObject.prototype);
-ComponentInstance.prototype.constructor = ComponentInstance;
-
-ComponentInstance.prototype._clearShadows = function () {
-    for (const sh of this._shadows) sh.destroy();
-    this._shadows.length = 0;
-    // The Groups mirroring nested definition groups hang here too.
-    for (const c of this.children.slice()) {
-        if (c.destroy) c.destroy();
-        else this.removeChild(c);
-    }
-};
-
-// Walk the definition subtree and build a parallel "shadow" tree rooted
-// under this instance. Shadow objects mirror structure but have no
-// independent geometry — they re-use the definition primitives' mesh
-// buffers directly (buffers are copied into each shadow's render node to
-// keep lifetime simple; copies are cheap for the scene sizes we target).
-ComponentInstance.prototype._rebuildFromDefinition = function () {
-    this._clearShadows();
-    if (!this.definition || !this.scene) return;
-    const self = this;
-    const defRoot = this.definition.root;
-    // For each definition-primitive leaf, create a shadow Primitive whose
-    // local transform = product of (this instance world) ∘ (definition
-    // chain local transforms). Simpler: build shadow's parent chain as
-    // Groups mirroring the definition's chain, parented under this.
-    function mirror(defNode, parentMirror) {
-        if (defNode.kind === 'primitive') {
-            // Build a shadow primitive sharing the mesh buffers.
-            const ShadowPrim = Primitive;
-            const shadow = ShadowPrim.createShadow({
-                source: defNode,
-                scene:  self.scene,
-            });
-            shadow.translation = defNode.translation.slice();
-            shadow.rotation    = defNode.rotation.slice();
-            shadow.scale       = defNode.scale.slice();
-            parentMirror.addChild(shadow);
-            self._shadows.push(shadow);
-        } else {
-            const g = new Group({
-                id:   -(self.id * 1000 + self._shadows.length),
-                name: defNode.name,
-            });
-            g.translation = defNode.translation.slice();
-            g.rotation    = defNode.rotation.slice();
-            g.scale       = defNode.scale.slice();
-            parentMirror.addChild(g);
-            for (const c of defNode.children) mirror(c, g);
-        }
-    }
-    for (const c of defRoot.children) mirror(c, this);
-};
-
-ComponentInstance.prototype.destroy = function () {
-    this._clearShadows();
-    if (this.definition) this.definition.removeInstance(this);
-    if (this.parent) this.parent.removeChild(this);
-};
-
-export { SceneObject, Group, ComponentDefinition, ComponentInstance };
+export { SceneObject, Group };

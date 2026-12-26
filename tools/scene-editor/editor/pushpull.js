@@ -15,6 +15,8 @@ import { pushPullSurgery, rayVsAxisDistance } from "../model/pushpull-surgery.js
 import { captureMesh, applyMesh, meshChanged } from "../model/snapshots.js";
 import { worldRayToLocal } from "../model/mesh-ops.js";
 import { snapAxisDistance } from "./snap.js";
+import { hoverFace } from "./overlays.js";
+import { num } from "./words.js";
 
 const SNAP_EXCLUDE = ['on-edge'];   // edge snaps project badly onto the axis
 
@@ -43,9 +45,8 @@ export function pushPullTool(ed) {
     };
 
     // Stop the drag without keeping anything: revert the preview.
-    const abandon = (message) => {
+    const abandon = () => {
         pp.primitive.revertMesh();
-        ed.status(message);
         reset();
         ed.snap.clear();
         ed.highlight.clear();
@@ -55,7 +56,7 @@ export function pushPullTool(ed) {
     const tool = {
         state: pp,
         busy: () => pp.active,
-        cancel() { if (pp.active) abandon('push/pull cancelled'); },
+        cancel() { if (pp.active) abandon(); },
         release(obj) { if (pp.active && obj && pp.primitive.id === obj.id) tool.cancel(); },
 
         /** Start on the face group under `hit` (hit.triangleIndex). */
@@ -94,7 +95,7 @@ export function pushPullTool(ed) {
             pp.working = out;
             pp.primitive.previewMesh(out.positions, out.indices, out.normals);
             ed.highlight.triangles(pp.primitive, out.faceTris, pp.axis, out.positions, out.indices);
-            ed.status(`push/pull  ${t.toFixed(3)}`);
+            ed.vcb.measure(num(t));
         },
 
         commit() {
@@ -102,7 +103,7 @@ export function pushPullTool(ed) {
             const prim = pp.primitive, prevMesh = pp.prevMesh, distance = pp.distance;
             // Zero distance would leave zero-length bridges and duplicate
             // boundary vertices: revert instead.
-            if (distance === 0) { abandon('push/pull cancelled (zero distance)'); return; }
+            if (distance === 0) { abandon(); return; }
 
             // The re-apply offer is kept in WORLD space: the pushed face is
             // found again by normal + centroid on the committed geometry.
@@ -120,7 +121,6 @@ export function pushPullTool(ed) {
                 const nextMesh = captureMesh(prim);
                 ed.history.record('Push/pull', () => applyMesh(prim, nextMesh), () => applyMesh(prim, prevMesh));
             }
-            ed.status(`extruded ${distance.toFixed(3)}`);
             reset();
             ed.snap.clear();
             ed.highlight.clear();
@@ -144,7 +144,7 @@ export function pushPullTool(ed) {
         },
 
         down(p) {
-            if (!p.pick) { ed.highlight.clear(); return; }
+            if (!p.pick) return;
             // Push/pull edits primitive geometry, so it works on the leaf even
             // inside a group (SketchUp enters the group implicitly).
             ed.registry.setActive(p.pick.object.id);
@@ -152,7 +152,7 @@ export function pushPullTool(ed) {
         },
 
         move(p) {
-            if (!pp.active) return false;
+            if (!pp.active) return hoverFace(ed, p);
             const prim = pp.primitive;
             const snap = ed.snap.resolve(p.cx, p.cy, p.ray, false, SNAP_EXCLUDE, prim.id);
             if (ed.vcb.value() !== null) {         // a typed distance wins

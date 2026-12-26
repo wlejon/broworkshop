@@ -3,6 +3,8 @@
 // 3D sphere at the snapped point.
 
 import { Inference } from "../model/inference.js";
+import { groundPlane, sketchPlaneFromRay } from "../model/mesh-ops.js";
+import { Sketch } from "../model/sketch.js";
 
 // Marker glyphs per snap type (18x18 SVG).
 const SHAPES = {
@@ -11,13 +13,15 @@ const SHAPES = {
     'on-edge':  '<rect x="3" y="3" width="12" height="12" fill="none" stroke="#e74c3c" stroke-width="2"/>',
     'on-face':  '<polygon points="9,3 15,9 9,15 3,9" fill="#3498db" fill-opacity="0.4" stroke="#3498db" stroke-width="1.5"/>',
 };
+const NAMES = { 'endpoint': 'corner', 'midpoint': 'middle', 'on-edge': 'edge', 'on-face': 'face' };
 const SPHERE_RADIUS = 0.04;
 
 /**
- * ed: { registry, viewport }. markerEl sits over the canvas (same origin);
- * infoEl gets the snap label.
+ * ed: { registry, viewport }. markerEl sits over the canvas (same origin) and
+ * holds the shape and the name of the snap.
  */
-export function createSnap(ed, markerEl, infoEl) {
+export function createSnap(ed, markerEl) {
+    const [shapeEl, infoEl] = markerEl.children;
     const sphereMesh = Mesh.sphere(SPHERE_RADIUS, 12, 8);
     const spheres = {};
     for (const [type, color] of Object.entries(Inference._COLOR)) {
@@ -44,13 +48,48 @@ export function createSnap(ed, markerEl, infoEl) {
             markerEl.style.display = 'block';
             markerEl.style.left = snap.screen.x + 'px';
             markerEl.style.top = snap.screen.y + 'px';
-            markerEl.innerHTML = '<svg width="18" height="18">' + (SHAPES[snap.type] || '') + '</svg>';
-            infoEl.innerHTML = 'snap: <b style="color:' + snap.color + '">' + snap.label + '</b>';
+            shapeEl.innerHTML = '<svg width="18" height="18">' + (SHAPES[snap.type] || '') + '</svg>';
+            infoEl.textContent = NAMES[snap.type] || '';
+            infoEl.style.color = snap.color;
             const s = spheres[snap.type];
             if (s) { s.x = snap.position[0]; s.y = snap.position[1]; s.z = snap.position[2]; s.visible = true; }
         },
 
         clear() { this.show(null); },
+
+        /**
+         * The plane a drawing tool starts on at pointer `p`: the face under it,
+         * else the ground. Near a corner or an edge the pointer may be just off
+         * the face it belongs to, so the pixels around it are asked as well.
+         */
+        planeAt(p) {
+            const here = sketchPlaneFromRay(ed.registry, p.ray);
+            const snap = this.resolve(p.cx, p.cy, p.ray, false);
+            if (!snap) return here;
+            const holds = (plane) => Math.abs(snapAxisDistance(snap, plane.origin, plane.normal)) < 1e-3;
+            if (holds(here)) return here;
+            for (let i = 0; i < 8; i++) {
+                const a = i * Math.PI / 4;
+                const near = sketchPlaneFromRay(ed.registry, ed.viewport.ray(p.cx + 12 * Math.cos(a), p.cy + 12 * Math.sin(a)));
+                if (holds(near)) return near;
+            }
+            return { ...groundPlane(), origin: snap.position.slice() };
+        },
+
+        /**
+         * Where a drawing tool's pointer `p` is on `plane`: the corner, middle
+         * or edge it is near that lies on the plane, else straight under it.
+         * Shows the snap. Null when the plane is not under the pointer.
+         */
+        onPlane(p, plane) {
+            const snap = this.resolve(p.cx, p.cy, p.ray, false);
+            if (snap) {
+                const off = snapAxisDistance(snap, plane.origin, plane.normal);
+                if (Math.abs(off) < 1e-3) { this.show(snap); return snap.position.slice(); }
+            }
+            this.show(null);
+            return Sketch.rayToPlane(p.ray, plane.origin, plane.normal);
+        },
 
         /**
          * Best snap at canvas (cx, cy) for world `ray`. `face` adds the

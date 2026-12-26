@@ -1,91 +1,67 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="utf-8">
     <title>Scene Editor</title>
     <link rel="stylesheet" href="/lib/kit/kit.css">
+    <link rel="stylesheet" href="/lib/kit/float.css">
     <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
     <header class="k-header">
-        <h1>Scene Editor</h1>
-        <span class="k-sub" id="project-title">Untitled</span>
+        <button id="project-title" aria-haspopup="menu">Untitled</button>
         <span class="k-spacer"></span>
-        <span class="k-sub"><b>right-drag</b> orbit · <b>middle-drag</b> pan · <b>wheel</b> zoom · <b>Esc</b> cancel / leave group</span>
+        <button id="undo" title="Ctrl+Z">Undo</button>
+        <button id="redo" title="Ctrl+Shift+Z">Redo</button>
+        <button id="save" class="main" title="Ctrl+S">Save</button>
     </header>
 
     <div class="k-toolbar" id="toolbar">
-        <div class="tool-group">
-            <button data-tool="select" title="Select"><span class="ico">&#x2B1A;</span>Select</button>
-            <button data-tool="move" title="Move (drag, or use the gizmo)"><span class="ico">&#x271B;</span>Move</button>
-            <button data-tool="rotate" title="Rotate (gizmo)"><span class="ico">&#x21BB;</span>Rotate</button>
-            <button data-tool="scale" title="Scale (gizmo)"><span class="ico">&#x2922;</span>Scale</button>
-            <button data-tool="pushpull" title="Push/Pull a face"><span class="ico">&#x21F9;</span>Push/Pull</button>
-        </div>
+        <button data-tool="select" title="Space"><i>&#x2B1A;</i>Select</button>
+        <button data-tool="move" title="M"><i>&#x271B;</i>Move</button>
+        <button data-tool="rotate" title="Q"><i>&#x21BB;</i>Turn</button>
+        <button data-tool="scale" title="S"><i>&#x2922;</i>Resize</button>
+        <button data-tool="pushpull" title="P"><i>&#x21F9;</i>Push/Pull</button>
         <span class="k-sep"></span>
-        <div class="tool-group">
-            <button data-tool="line" title="Line: click points, close the loop for a face"><span class="ico">&#x2571;</span>Line</button>
-            <button data-tool="rectangle" title="Rectangle: two corners (type W,H)"><span class="ico">&#x25AD;</span>Rect</button>
-            <button data-tool="circle" title="Circle: center, then radius"><span class="ico">&#x25CB;</span>Circle</button>
-            <button data-tool="arc" title="Arc: start, end, bulge"><span class="ico">&#x25DC;</span>Arc</button>
-            <button data-tool="offset" title="Offset a face"><span class="ico">&#x29C7;</span>Offset</button>
-            <button data-tool="followme" title="Follow Me: select a path in the outliner, click a profile face"><span class="ico">&#x21AA;</span>Follow</button>
-        </div>
+        <button data-tool="line" title="L"><i>&#x2571;</i>Line</button>
+        <button data-tool="rectangle" title="R"><i>&#x25AD;</i>Rectangle</button>
+        <button data-tool="circle" title="C"><i>&#x25CB;</i>Circle</button>
+        <button data-tool="arc" title="A"><i>&#x25DC;</i>Arc</button>
+        <button data-tool="offset" title="F"><i>&#x29C7;</i>Inset</button>
+        <button data-tool="followme" title="W"><i>&#x21AA;</i>Sweep</button>
         <span class="k-sep"></span>
-        <div class="tool-group">
-            <button data-tool="erase" title="Erase a face"><span class="ico">&#x2715;</span>Erase</button>
-            <button data-tool="tape" title="Tape measure"><span class="ico">&#x21D4;</span>Tape</button>
-        </div>
-        <span class="k-sep"></span>
-        <div class="tool-group">
-            <button data-action="group" title="Group selection (Ctrl+G)">Group</button>
-            <button data-action="ungroup" title="Ungroup (Ctrl+Shift+G)">Ungroup</button>
-            <button data-action="make-component" title="Make component">Component</button>
-        </div>
-        <span class="k-spacer"></span>
-        <div class="tool-group">
-            <button id="undo" title="Undo (Ctrl+Z)">&#x21B6; Undo</button>
-            <button id="redo" title="Redo (Ctrl+Shift+Z)">&#x21B7; Redo</button>
-        </div>
+        <button data-tool="erase" title="E"><i>&#x2715;</i>Erase</button>
+        <button data-tool="tape" title="T"><i>&#x21D4;</i>Measure</button>
     </div>
 
     <div class="k-body">
-        <aside class="k-side">
-            <div class="k-panel" id="outliner">
-                <h2>Outliner</h2>
-                <div class="k-row ol-add" id="outliner-add">
-                    <button class="small" data-type="box">+ Box</button>
-                    <button class="small" data-type="sphere">+ Sphere</button>
-                    <button class="small" data-type="cylinder">+ Cyl</button>
-                    <button class="small" data-type="plane">+ Plane</button>
-                </div>
-                <div id="context-breadcrumb" hidden></div>
-                <div id="outliner-list"></div>
-                <div class="hint">click: select · &#x25CF; visibility · &times; delete · double-click: rename, or edit inside a group</div>
-            </div>
-            <div class="k-panel" id="inspector">
-                <h2>Object</h2>
-            </div>
-            <div class="k-panel hint">
-                <h2>Precision</h2>
-                <div>While drawing or pushing, type a distance (or <b>W,H</b> for a rectangle) and press <b>Enter</b>. After a push/pull, type a distance to redo it.</div>
-                <div><b>Ctrl+S</b> save · <b>Ctrl+O</b> open · <b>Ctrl+N</b> new</div>
-            </div>
-        </aside>
         <main class="k-main">
             <div class="k-viewport" id="viewport">
                 <canvas id="canvas"></canvas>
-                <div id="snap-marker"></div>
+                <div id="snap-marker"><div id="snap-shape"></div><span id="snap-info"></span></div>
+                <button id="context-breadcrumb" hidden></button>
+                <button id="fit" class="small" title="Home">See everything</button>
                 <div id="measure-box" hidden></div>
             </div>
         </main>
+        <aside class="k-side right">
+            <div class="k-panel" id="outliner">
+                <div id="outliner-add">
+                    <button class="small" data-type="box">+ Box</button>
+                    <button class="small" data-type="sphere">+ Ball</button>
+                    <button class="small" data-type="cylinder">+ Cylinder</button>
+                    <button class="small" data-type="plane">+ Sheet</button>
+                </div>
+                <div id="outliner-list"></div>
+            </div>
+            <div class="k-panel" id="inspector" hidden></div>
+        </aside>
     </div>
 
     <footer class="k-statusbar">
-        <span>tool: <b id="tool-name">select</b></span>
-        <span id="pick-info">no pick</span>
-        <span id="snap-info"></span>
+        <span id="status"></span>
         <span class="k-spacer"></span>
-        <span id="history-info"></span>
+        <span class="dim">right-drag turns · middle-drag moves · wheel zooms</span>
     </footer>
     <script type="module" src="/app/main.js"></script>
 </body>

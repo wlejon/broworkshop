@@ -14,7 +14,7 @@ import { Chat } from './ui/chat.js';
 import { Setup } from './ui/setup.js';
 
 const ui = ids('hello', 'there', 'come', 'name', 'join', 'home', 'people', 'log', 'write', 'to', 'words', 'attach', 'files', 'send', 'setup', 'setup-body',
-    'setup-close', 'notice', 'notice-text', 'notice-close', 'sign', 'sign-title', 'sign-more', 'own-level', 'mute', 'deaf',
+    'setup-close', 'notice', 'notice-text', 'notice-allow', 'notice-close', 'sign', 'sign-title', 'sign-more', 'own-level', 'mute', 'deaf',
     'camera', 'settings', 'leave');
 
 let listen = null;       // made when joining: nothing plays before
@@ -32,9 +32,33 @@ let toldFor = 0;
 /** Says something in the line above the microphone's; it goes by itself. */
 function tell(message) {
     clearTimeout(toldFor);
+    clearInterval(awaiting);
     if (message) toldFor = setTimeout(() => tell(''), 15000);
     ui.noticeText.textContent = message;
     ui.notice.hidden = !message;
+    ui.noticeAllow.hidden = true;
+}
+
+const REFUSED = {
+    net: 'Talk may not use the network, and without it nobody can be found.',
+    mic: 'Talk is not allowed to use the microphone.',
+    camera: 'Talk is not allowed to use the camera.',
+};
+let lacks = '';          // the permission the line above is about
+let awaiting = 0;
+/** Says what Talk may not use, with the way to allow it; it stays until that is done or closed. */
+function refused(cap) {
+    tell(REFUSED[cap]);
+    clearTimeout(toldFor);
+    lacks = cap;
+    ui.noticeAllow.hidden = false;
+    awaiting = setInterval(() => { if (bro.app.permissions.granted.includes(cap)) tell(''); }, 300);
+}
+
+/** A "no" is kept, and only its owner changes it, in Preferences; a question never answered is asked again. */
+function allow() {
+    if (bro.app.permissions.denied.includes(lacks)) bro.settings.openPreferences('privacy');
+    else bro.app.requestPermission(lacks);
 }
 
 let unread = 0;
@@ -97,7 +121,8 @@ const mic = new Mic({
     lost(message) {
         lacking = !mic.all.length;
         stopTalking();
-        tell(message);
+        if (bro.app.permissions.granted.includes('mic')) tell(message);
+        else refused('mic');
     },
     track: (track) => mesh.setVoice(track),
     trouble: (message) => tell(message),
@@ -155,7 +180,7 @@ async function join() {
     ui.join.disabled = true;
     if (!(await bro.app.requestPermission('net'))) {
         ui.join.disabled = false;
-        return tell('Talk may not use the network, and without it nobody can be found.');
+        return refused('net');
     }
     listen = listen || new Listen(volumeOf);
     useOutput();
@@ -222,7 +247,8 @@ async function talk(id) {
             lacking = !mic.all.length;
             if (wish) {
                 stopTalking();
-                tell(e.name === 'NotAllowedError' ? 'Talk is not allowed to use the microphone.' : mic.all.length ? 'The microphone could not be opened.' : 'No microphone is connected.');
+                if (e.name === 'NotAllowedError') refused('mic');
+                else tell(mic.all.length ? 'The microphone could not be opened.' : 'No microphone is connected.');
             }
             return;
         } finally { opening = false; }
@@ -304,7 +330,8 @@ async function toggleCamera() {
         if (track && mesh.target) mesh.setPicture(track);
         else camera.close();
     } catch (e) {
-        tell(e.code === 'EACCES' || e.name === 'NotAllowedError' ? 'Talk is not allowed to use the camera.' : 'No camera could be opened.');
+        if (e.code === 'EACCES' || e.name === 'NotAllowedError') refused('camera');
+        else tell('No camera could be opened.');
     }
     later();
 }
@@ -481,6 +508,7 @@ ui.settings.addEventListener('click', () => showSetup(!setup.shown));
 ui.setupClose.addEventListener('click', () => showSetup(false));
 ui.leave.addEventListener('click', leave);
 ui.noticeClose.addEventListener('click', () => tell(''));
+ui.noticeAllow.addEventListener('click', allow);
 // A file let go beside the cards is not opened by the page.
 for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
 window.addEventListener('beforeunload', () => mesh.close());

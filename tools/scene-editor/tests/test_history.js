@@ -91,11 +91,7 @@ t('delete records an entry; undo restores mesh state', () => {
     const name = cyl.name;
     h.clear();  // isolate: only measure the delete
 
-    // Simulate the delete click path: snapshot + record, then remove.
-    const snap = reg.snapshotPrimitive(cyl);
-    h.do('Delete ' + cyl.name,
-        () => reg.remove(snap.id),
-        () => reg.restoreFromSnapshot(snap));
+    E.deletePrimitive(cyl);
 
     eq(reg.getById(id), null);
     eq(h.size(), 1);
@@ -114,10 +110,7 @@ t('redo delete removes again', () => {
     const cyl = E.outlinerAddPrimitive('cylinder');
     const id = cyl.id;
     h.clear();
-    const snap = reg.snapshotPrimitive(cyl);
-    h.do('Delete',
-        () => reg.remove(snap.id),
-        () => reg.restoreFromSnapshot(snap));
+    E.deletePrimitive(cyl);
     h.undo();
     truthy(reg.getById(id));
     h.redo();
@@ -140,10 +133,7 @@ t('delete preserves edits made before deletion', () => {
         cyl.normals ? new Float32Array(cyl.normals) : null);
     const editedSample = Array.from(cyl.positions.slice(0, 9));
 
-    const snap = reg.snapshotPrimitive(cyl);
-    h.do('Delete',
-        () => reg.remove(snap.id),
-        () => reg.restoreFromSnapshot(snap));
+    E.deletePrimitive(cyl);
     h.undo();
 
     const back = reg.getById(id);

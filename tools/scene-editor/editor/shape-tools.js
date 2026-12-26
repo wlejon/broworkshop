@@ -4,14 +4,15 @@
 // The first click locks the sketch plane (the face under the cursor, else
 // the ground) and later clicks stay on it. While drawing, the VCB takes an
 // exact size: "W,H" for a rectangle, a radius for a circle; the sign / bearing
-// follow the cursor. Tools stay selected after a commit, so the next shape
-// can start right away.
+// follow the cursor. Clicks land on corners, middles and edges that are on the
+// plane. Tools stay selected after a commit, so the next shape can start right
+// away.
 
-import { Sketch } from "../model/sketch.js";
 import { RectangleTool } from "../tools/rectangle-tool.js";
 import { CircleTool } from "../tools/circle-tool.js";
-import { groundPlane, sketchPlaneFromRay } from "../model/mesh-ops.js";
+import { groundPlane } from "../model/mesh-ops.js";
 import { Preview } from "./overlays.js";
+import { num } from "./words.js";
 
 const meshData = (mesh) => ({
     positions: new Float32Array(mesh.positions),
@@ -21,8 +22,8 @@ const meshData = (mesh) => ({
 
 // Shared click routing: the plane is resolved on the first click, then locked.
 function planeHit(ed, st, p) {
-    const plane = st.active ? st.plane : sketchPlaneFromRay(ed.registry, p.ray);
-    const hit = Sketch.rayToPlane(p.ray, plane.origin, plane.normal);
+    const plane = st.active ? st.plane : ed.snap.planeAt(p);
+    const hit = ed.snap.onPlane(p, plane);
     return hit ? { plane, hit } : null;
 }
 
@@ -37,7 +38,6 @@ export function rectangleTool(ed) {
 
         begin(pos, plane) {
             RectangleTool.begin(st, plane || groundPlane(), pos);
-            ed.status('rectangle  [corner 1 set — click for corner 2]');
             ed.vcb.open(true);
         },
 
@@ -46,7 +46,7 @@ export function rectangleTool(ed) {
             RectangleTool.update(st, pos);
             redraw();
             const sz = RectangleTool.size(st);
-            if (sz) ed.status(`rectangle  ${sz.w.toFixed(3)} × ${sz.h.toFixed(3)}`);
+            if (sz) ed.vcb.measure(`${num(sz.w)} × ${num(sz.h)}`);
         },
 
         /** Snap the live corner to exactly w x h in the plane's (u, v) axes. */
@@ -70,8 +70,7 @@ export function rectangleTool(ed) {
             const mesh = RectangleTool.commit(st);
             preview.clear();
             ed.vcb.close();
-            if (!mesh) { ed.status('rectangle cancelled (zero area)'); return; }
-            ed.cmd.addMesh('Rectangle', meshData(mesh));
+            if (mesh) ed.cmd.addMesh('Rectangle', meshData(mesh));
         },
 
         cancel() {
@@ -79,7 +78,6 @@ export function rectangleTool(ed) {
             RectangleTool.cancel(st);
             preview.clear();
             ed.vcb.close();
-            ed.status('rectangle cancelled');
         },
 
         down(p) {
@@ -91,7 +89,7 @@ export function rectangleTool(ed) {
 
         move(p) {
             if (!st.active) return false;
-            const hit = Sketch.rayToPlane(p.ray, st.plane.origin, st.plane.normal);
+            const hit = ed.snap.onPlane(p, st.plane);
             if (hit) tool.update(hit);
             return true;
         },
@@ -116,7 +114,6 @@ export function circleTool(ed) {
 
         begin(pos, plane) {
             CircleTool.begin(st, plane || groundPlane(), pos);
-            ed.status('circle  [center set — move + click for radius]');
             ed.vcb.open(false);
         },
 
@@ -124,7 +121,7 @@ export function circleTool(ed) {
             if (!st.active) return;
             CircleTool.update(st, pos);
             redraw();
-            ed.status(`circle  r = ${CircleTool.radius(st).toFixed(3)}`);
+            ed.vcb.measure(num(CircleTool.radius(st)));
         },
 
         /** Exact radius along the cursor's bearing from the center (plane u if none yet). */
@@ -145,8 +142,7 @@ export function circleTool(ed) {
             const mesh = CircleTool.commit(st);
             preview.clear();
             ed.vcb.close();
-            if (!mesh) { ed.status('circle cancelled (zero radius)'); return; }
-            ed.cmd.addMesh('Circle', meshData(mesh));
+            if (mesh) ed.cmd.addMesh('Circle', meshData(mesh));
         },
 
         cancel() {
@@ -154,7 +150,6 @@ export function circleTool(ed) {
             CircleTool.cancel(st);
             preview.clear();
             ed.vcb.close();
-            ed.status('circle cancelled');
         },
 
         down(p) {
@@ -166,7 +161,7 @@ export function circleTool(ed) {
 
         move(p) {
             if (!st.active) return false;
-            const hit = Sketch.rayToPlane(p.ray, st.plane.origin, st.plane.normal);
+            const hit = ed.snap.onPlane(p, st.plane);
             if (hit) tool.update(hit);
             return true;
         },

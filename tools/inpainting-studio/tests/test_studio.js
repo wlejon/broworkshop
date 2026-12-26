@@ -1,15 +1,18 @@
-// Inpainting Studio without a model: the pixel helpers (mask bits, fill
-// modes, the canny annotator), painting the mask with real mouse input,
-// mask ops, outpaint expansion, scenes, view modes, the canny control map
-// and the inpaint options a Generate would send. Generation is test_generate.js (ml).
+// Repaint without a model: the pixel helpers (mask bits, soft edge, fill modes,
+// outlines), the part of the picture the model is given, and the page: opening
+// a picture, painting with the mouse, undo, more picture at an edge, tries laid
+// over the picture, keeping one, and saving. The model's own work is
+// test_generate.js (ml).
 // Run: scripts/validate.sh tools/inpainting-studio
 
-import { check, eq, test, done, frames, clickOn, setValue, text, q, shot } from "/lib/kit/test.js";
-import { studio, prefs, buildOpts, setView, loadScene, expand } from "/app/lib/app.js";
-import { maskBits, coverage, maskToRgba, fillMasked, edgeMap, FILL_MODES } from "/app/lib/pixels.js";
-import { MAX_SIDE } from "/app/lib/mask.js";
+import { check, eq, near, test, done, frames, clickOn, press, setValue, text, q, shot } from "/lib/kit/test.js";
+import { appPath, imageDataFromFile } from "/lib/kit/ml.js";
+import { studio, prefs, open, buildOpts } from "/app/lib/app.js";
+import { maskBits, coverage, maskToRgba, fillMasked, edgeMap, softAlpha, FILL_MODES } from "/app/lib/pixels.js";
+import { MAX_SIDE, maskBox, workArea } from "/app/lib/stage.js";
 
-const fs = require('fs');
+const fs = require('fs'), os = require('os');
+const CTRL = 0x0040;
 const saved = prefs.snapshot();
 const img = (w, h, f) => {
     const d = new Uint8ClampedArray(w * h * 4);
@@ -20,27 +23,49 @@ const img = (w, h, f) => {
     return { width: w, height: h, data: d };
 };
 const stage = () => studio.stage;
-const cov = () => coverage(stage().maskBits());
+const cov = () => coverage(stage().mask.alpha().map((a) => (a > 30 ? 1 : 0)));
+const at = (p, x, y) => Array.from(p.data.slice((y * p.width + x) * 4, (y * p.width + x) * 4 + 3));
+/** A stroke between two points given as parts of the picture. */
+function stroke(x0, y0, x1, y1) {
+    const r = q('#mask').getBoundingClientRect(), X = (u) => r.left + r.width * u, Y = (v) => r.top + r.height * v;
+    mouseMove(X(x0), Y(y0));
+    mouseDown(X(x0), Y(y0), 0);
+    for (let i = 1; i <= 8; i++) mouseMove(X(x0 + (x1 - x0) * i / 8), Y(y0 + (y1 - y0) * i / 8));
+    mouseUp(X(x1), Y(y1), 0);
+    flush();
+}
+/** What the model would give back: one colour all over. */
+async function fakeTry(work, r, g, b) {
+    const { width, height } = work.area;
+    stage().addTry(work, await createImageBitmap(new ImageData(img(width, height, () => [r, g, b]).data, width, height)));
+    flush();
+}
 
 try {
     frames(3);
 
     test('mask bits, coverage and the white-on-black mask', () => {
-        const m = img(4, 4, (x) => [0, 0, 0, x < 2 ? 200 : 10]);
-        const bits = maskBits(m);
+        const bits = maskBits(img(4, 4, (x) => [0, 0, 0, x < 2 ? 200 : 10]));
         eq(Array.from(bits.slice(0, 4)), [1, 1, 0, 0], 'row 0');
         eq(coverage(bits), 0.5, 'coverage');
         const rgba = maskToRgba(bits, 4, 4);
         eq([rgba[0], rgba[3], rgba[8], rgba[11]], [255, 255, 0, 255], 'white repaint, black keep, opaque');
     });
 
+    test('the soft edge is whole where marked and nothing further off', () => {
+        const bits = new Uint8Array(32 * 32);
+        for (let y = 10; y < 22; y++) for (let x = 10; x < 22; x++) bits[y * 32 + x] = 1;
+        const a = softAlpha(bits, 32, 32, 3).data, get = (x, y) => a[(y * 32 + x) * 4 + 3];
+        eq([get(16, 16), get(11, 16), get(2, 16)], [255, 255, 0]);
+        check(get(8, 16) > 0 && get(8, 16) < 255, 'falling off outside: ' + get(8, 16));
+    });
+
     test('fill modes only touch masked pixels', () => {
         const src = img(16, 16, (x) => (x < 8 ? [200, 40, 40] : [40, 40, 200]));
         const bits = new Uint8Array(256);
         for (let y = 4; y < 12; y++) for (let x = 6; x < 10; x++) bits[y * 16 + x] = 1;
-        eq(Object.keys(FILL_MODES), ['original', 'blur', 'noise', 'color'], 'modes');
         eq(Array.from(fillMasked(src, bits, 'original').data), Array.from(src.data), 'original is a copy');
-        for (const mode of ['blur', 'noise', 'color']) {
+        for (const mode of Object.keys(FILL_MODES).filter((m) => m !== 'original')) {
             const out = fillMasked(src, bits, mode, 3).data;
             eq([out[0], out[2]], [200, 40], mode + ': unmasked kept');
             const i = (8 * 16 + 7) * 4;
@@ -51,131 +76,159 @@ try {
         check(Math.abs(c[i] - 120) < 2 && Math.abs(c[i + 2] - 120) < 2, 'color = mean of the border ring: ' + c[i] + ',' + c[i + 2]);
     });
 
-    test('canny annotator marks the step edge only', () => {
+    test('outlines mark the step edge only', () => {
         const e = edgeMap(img(16, 16, (x) => (x < 8 ? [0, 0, 0] : [255, 255, 255]))).data;
         eq(e[(8 * 16 + 7) * 4], 255, 'edge column lit');
         eq(e[(8 * 16 + 2) * 4], 0, 'flat area dark');
-        eq(e[3], 255, 'opaque');
     });
 
-    test('the page boots with the portrait scene and Generate disabled', () => {
-        eq([stage().width, stage().height], [512, 512], 'canvas size');
-        eq(q('#presetSelect').value, 'portrait', 'scene select');
-        eq(q('#presetSelect').options.length, 3, 'three scenes');
-        check(studio.panel.generate.disabled, 'Generate off until a model loads');
-        check(q('#views .active') && q('#views .active').dataset.value === 'composite', 'composite view active');
-        check(!q('#baseCanvas').hidden && !q('#maskCanvas').hidden && q('#resultCanvas').hidden, 'composite shows base + mask');
-        check(/SD 1.5/.test(text('#model')), 'model picker built');
+    test('the model is given the part around the mask', () => {
+        const alpha = new Uint8Array(20 * 10);
+        alpha[3 * 20 + 4] = alpha[6 * 20 + 9] = 200;
+        eq(maskBox(alpha, 20, 10, 30), { x: 4, y: 3, w: 6, h: 4 });
+        eq(maskBox(new Uint8Array(200), 20, 10, 30), null, 'nothing marked');
+        const small = workArea({ x: 900, y: 500, w: 60, h: 60 }, 2000, 1500);
+        eq([small.w, small.h, small.width, small.height], [512, 512, 512, 512], 'one to one for a small place');
+        check(small.x <= 900 && small.x + small.w >= 960 && small.y <= 500 && small.y + small.h >= 560, 'it is inside');
+        const corner = workArea({ x: 0, y: 0, w: 60, h: 60 }, 2000, 1500);
+        eq([corner.x, corner.y], [0, 0], 'never over the edge');
+        const wide = workArea({ x: 0, y: 700, w: 2000, h: 40 }, 2000, 1500);
+        eq([wide.x, wide.w], [0, 2000], 'all of a wide place');
+        check(wide.width % 64 === 0 && wide.height % 64 === 0 && Math.abs(wide.width * wide.height - 262144) < 40000, 'as many pixels as the model is used to: ' + wide.width + 'x' + wide.height);
+        near(wide.width / wide.height, wide.w / wide.h, 0.05, 'in shape');
+    });
+
+    test('starts with nothing but a picture to open', () => {
+        check(q('#work').hidden && q('#save').hidden, 'no tools yet');
+        check(/Open a picture/.test(text('#start')), 'the way in');
+    });
+    shot('start');
+
+    const street = appPath('../../demos/vision-lab/assets/street.jpg');
+    const original = imageDataFromFile(street);
+    open(street);
+    frames(2);
+
+    test('a picture opens at its own size', () => {
+        eq([stage().width, stage().height], [1024, 768]);
+        eq(text('#name'), 'street.jpg');
+        check(q('#go').disabled, 'nothing painted, nothing to do');
         const r = q('#stage').getBoundingClientRect(), v = q('#viewport').getBoundingClientRect();
-        check(r.width > 200 && r.right <= v.right + 1 && r.bottom <= v.bottom + 1, 'stage fits the viewport: ' + r.width + 'x' + r.height);
+        check(r.width > 200 && r.left >= v.left && r.right <= v.right && r.top >= v.top && r.bottom <= v.bottom, 'it fits');
+        near(r.width / r.height, 1024 / 768, 0.01, 'in shape');
     });
-    shot('boot');
 
-    test('painting with the mouse masks pixels; the eraser removes them', () => {
-        stage().mask.clear();
-        eq(cov(), 0, 'starts empty');
-        const r = q('#maskCanvas').getBoundingClientRect();
-        const y = r.top + r.height * 0.5;
-        mouseDown(r.left + r.width * 0.3, y, 0);
-        for (let i = 1; i <= 8; i++) mouseMove(r.left + r.width * (0.3 + 0.05 * i), y);
-        mouseUp(r.left + r.width * 0.7, y, 0);
-        flush();
+    test('painting, rubbing out and undo', () => {
+        stroke(0.35, 0.5, 0.6, 0.5);
         const painted = cov();
-        check(painted > 0.01 && painted < 0.2, 'a stroke of coverage ' + painted.toFixed(3));
+        check(painted > 0.005 && painted < 0.2, 'a stroke of ' + painted.toFixed(3));
+        check(!q('#undo').disabled, 'one step');
         clickOn('#tool [data-value=eraser]');
-        eq(stage().mask.tool, 'eraser', 'eraser selected');
-        mouseDown(r.left + r.width * 0.5, y, 0);
-        mouseUp(r.left + r.width * 0.5, y, 0);
-        flush();
-        check(cov() < painted, 'eraser dab removed some: ' + cov().toFixed(3));
+        stroke(0.45, 0.5, 0.46, 0.5);
+        const rubbed = cov();
+        check(rubbed < painted, 'rubbed out some');
         clickOn('#tool [data-value=brush]');
+        clickOn('#mask-invert');
+        near(cov(), 1 - rubbed, 0.02, 'the rest instead');
+        press('z', CTRL);
+        press('z', CTRL);
+        near(cov(), painted, 1e-6, 'two steps back');
+        clickOn('#mask-clear');
+        eq(cov(), 0, 'cleared');
+        press('z', CTRL);
+        near(cov(), painted, 1e-6, 'and back');
     });
 
-    test('brush size + hardness controls drive the painter', () => {
-        setValue('#brushSize', 64);
-        eq(stage().mask.size, 64, 'size');
-        eq(text('#brushSizeVal'), '64px', 'size readout');
-        setValue('#brushHardness', 40);
-        eq(stage().mask.hardness, 0.4, 'hardness');
+    test('the brush is as wide as it looks', () => {
+        setValue('#brush-size', 96);
+        eq(stage().mask.size, 96);
+        press(']');
+        eq(stage().mask.size, 104, 'the ] key');
+        press('[');
+        near(stage().mask.scale, 1024 / q('#mask').getBoundingClientRect().width, 1e-6);
     });
-    shot('mask');
+    shot('painted');
 
-    test('invert / fill / clear', () => {
-        const before = cov();
-        clickOn('#invertMaskBtn');
-        check(Math.abs(cov() - (1 - before)) < 0.01, 'invert: ' + before.toFixed(3) + ' -> ' + cov().toFixed(3));
-        clickOn('#fillMaskBtn');
-        eq(cov(), 1, 'fill all');
-        clickOn('#clearMaskBtn');
-        eq(cov(), 0, 'clear');
+    const work = stage().work();
+    await fakeTry(work, 200, 0, 0);
+    await fakeTry(work, 0, 0, 200);
+    const mid = [Math.round(1024 * 0.47), Math.round(768 * 0.5)];
+
+    test('tries lie over the picture, and nothing else in it changes', () => {
+        eq(document.querySelectorAll('#tries button').length, 2);
+        eq(stage().at, 1, 'the newest is shown');
+        const p = stage().pixels();
+        eq(at(p, ...mid), [0, 0, 200], 'the try, where it was painted');
+        eq(at(p, 5, 5), at(original, 5, 5), 'a corner');
+        eq(at(p, work.area.x + 2, work.area.y + 2), at(original, work.area.x + 2, work.area.y + 2), 'the part the model saw but was not asked for');
+        clickOn('#tries button');
+        eq(at(stage().pixels(), ...mid), [200, 0, 0], 'the first one, by a click');
     });
+    shot('tries');
 
-    test('outpaint grows the canvas and masks only the new border', () => {
-        clickOn('[data-expand=e]');
-        eq([stage().width, stage().height], [576, 512], 'east +64');
-        const bits = stage().maskBits();
-        eq([bits[575], bits[0]], [1, 0], 'new east column masked, old image kept');
-        check(Math.abs(coverage(bits) - 64 / 576) < 0.01, 'coverage = border share');
-        clickOn('[data-expand=n]');
-        eq([stage().width, stage().height], [576, 576], 'north +64');
-        eq(stage().maskBits()[0], 1, 'new top-left masked');
-        eq([q('#resultCanvas').width, q('#controlCanvas').width], [576, 576], 'result + control follow');
-        while (stage().width < MAX_SIDE) expand(64, 0);
-        check(!expand(64, 0), 'stops at ' + MAX_SIDE);
-        check(/limit/.test(text('#status')), 'says so: ' + text('#status'));
-    });
-
-    test('scene switch resets size and mask', () => {
-        setValue('#presetSelect', 'room');
-        eq([stage().width, stage().height], [512, 512], 'back to 512');
-        eq(cov(), 0, 'mask cleared');
-        const px = stage().pixels().data;
-        check(px[4 * (256 * 512 + 256) + 3] === 255, 'scene drawn');
+    test('Before shows the picture while it is held', () => {
+        const b = q('#before').getBoundingClientRect();
+        mouseDown(b.left + 5, b.top + 5, 0);
+        check(q('#shown').hidden, 'held');
+        mouseUp(b.left + 5, b.top + 5, 0);
+        check(!q('#shown').hidden, 'let go');
     });
 
-    test('view modes show the right canvases', () => {
-        clickOn('#views [data-value=mask]');
-        check(q('#baseCanvas').hidden && !q('#maskCanvas').hidden, 'mask only');
-        clickOn('#views [data-value=control]');
-        check(!q('#controlCanvas').hidden && q('#maskCanvas').hidden, 'control map');
-        clickOn('#views [data-value=result]');
-        check(!q('#result-hint').hidden, 'empty result shows the hint');
-        check(q('#btn-adopt').disabled, 'nothing to adopt yet');
-        setView('composite');
+    test('painting on keeps the try that is shown; undo gives the choice back', () => {
+        stroke(0.1, 0.2, 0.15, 0.2);
+        eq(stage().tries.length, 0);
+        eq(at(stage().pixels(), ...mid), [200, 0, 0], 'it is the picture now');
+        check(cov() < 0.05, 'with only the new stroke painted');
+        press('z', CTRL);
+        eq([stage().tries.length, stage().at], [2, 0], 'both tries are back');
+        press('z', CTRL);
+        press('z', CTRL);
+        eq(at(stage().pixels(), ...mid), at(original, ...mid), 'and the picture as it was');
     });
 
-    test('canny guide draws an edge map; none draws black', () => {
-        setValue('#controlnetMode', 'canny');
-        const e = stage().pixels(stage().control).data;
-        let lit = 0;
-        for (let i = 0; i < e.length; i += 4) lit += e[i] === 255 ? 1 : 0;
-        check(lit > 500 && lit < e.length / 8, 'edge pixels: ' + lit);
-        check(/until a model/.test(text('#control-note')), 'note: ' + text('#control-note'));
-        setValue('#controlnetMode', 'none');
-        const n = stage().pixels(stage().control).data;
-        eq([n[0], n[n.length - 4]], [0, 0], 'black');
-        check(q('#control-note').hidden, 'no note for none');
-        setValue('#controlnetMode', 'canny');
-    });
-    setView('control');
-    shot('control');
-    setView('composite');
-
-    test('buildOpts writes init / mask PNGs and carries strength + size', () => {
-        loadScene('landscape');
-        stage().mask.fill();
-        setValue('#fillModeSelect', 'noise');
-        setValue('[data-field=strength] input', '0.6');
-        const { opts, coverage: c } = buildOpts();
-        eq(c, 1, 'full coverage');
-        eq([opts.width, opts.height, opts.strength], [512, 512, 0.6], 'size + strength');
-        check(fs.existsSync(opts.initImagePath) && fs.existsSync(opts.maskImagePath), 'PNGs written');
-        check(opts.controls === undefined, 'no controls before a model registers nets');
-        eq(prefs.data.fill, 'noise', 'fill mode persisted');
+    test('more picture at an edge', () => {
+        clickOn('#mask-clear');
+        clickOn('[data-grow=e]');
+        eq([stage().width, stage().height], [1280, 768], 'a quarter as much again');
+        const p = stage().pixels();
+        eq(at(p, 10, 300), at(original, 10, 300), 'the old part is where it was');
+        const mirror = at(p, 1024 + 20, 300), from = at(original, 1023 - 20, 300);
+        check(mirror.every((v, i) => Math.abs(v - from[i]) < 12), 'the new part mirrors it: ' + mirror + ' / ' + from);
+        near(cov(), 256 / 1280, 0.03, 'and is marked');
+        clickOn('[data-grow=n]');
+        eq(stage().height, 960);
+        eq(at(stage().pixels(), 10, 192 + 300), at(original, 10, 300), 'moved down');
+        press('z', CTRL);
+        press('z', CTRL);
+        eq([stage().width, stage().height], [1024, 768], 'undone');
+        for (let i = 0; i < 8; i++) stage().grow('e');
+        eq(stage().width, MAX_SIDE, 'as large as it gets');
+        clickOn('[data-grow=e]');
+        check(/2048/.test(text('#status')), 'and says so: ' + text('#status'));
     });
 
-    test('Generate without a model does nothing', () => {
-        check(!studio.run && !studio.loaded, 'idle');
+    open(street);
+    stroke(0.4, 0.5, 0.5, 0.5);
+    setValue('#from', 'noise');
+    setValue('#change', 0.6);
+    const opts = await buildOpts(stage().work());
+    test('what a Repaint sends', () => {
+        eq(opts.strength, 0.6);
+        eq(prefs.data.from, 'noise', 'kept for next time');
+        const init = imageDataFromFile(opts.initImagePath), mask = imageDataFromFile(opts.maskImagePath);
+        eq([init.width, init.height, mask.width, mask.height], [opts.width, opts.height, opts.width, opts.height]);
+        check(opts.controls === undefined, 'nothing to follow before a model has it');
+    });
+
+    test('saving writes the picture as it is seen', () => {
+        const file = os.tmpdir() + '/bro-repaint-test-' + Date.now() + '.png';
+        setPickedFiles(file);
+        clickOn('#save');
+        const back = imageDataFromFile(file);
+        eq([back.width, back.height], [1024, 768]);
+        eq(at(back, 700, 300), at(original, 700, 300));
+        check(!studio.changed && /Saved/.test(text('#status')), text('#status'));
+        fs.unlinkSync(file);
     });
 } finally {
     prefs.restore(saved);

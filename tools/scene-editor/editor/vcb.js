@@ -11,8 +11,13 @@
 //          commit(value) }       // Enter with a valid buffer
 //
 // consulted only while that tool is busy(). Esc cancels its gesture.
+//
+// The panel shows how large what is being drawn is, as the tool says with
+// measure(); a typed number takes its place.
 
 import { MeasureBox } from "../tools/measure-box.js";
+import { h } from "/lib/kit/dom.js";
+import { num } from "./words.js";
 
 /** ed: { tools, redoLast(distance) }. el: the panel element. */
 export function createVcb(ed, el) {
@@ -29,22 +34,27 @@ export function createVcb(ed, el) {
     };
     const parse = (pair) => pair ? MeasureBox.parseValuePair(st.buffer) : MeasureBox.parseValue(st.buffer);
 
+    let measured = '';
+    const value = h('div.vcb-value'), hint = h('div.vcb-hint');
+    el.append(value, hint);
+
     const vcb = {
         state: st,
 
         render() {
-            if (!st.active) { el.hidden = true; return; }
-            el.hidden = false;
-            const pair = !!st.pairMode;
-            let hint;
-            if (pair) hint = 'Type <b>W,H</b> + Enter for exact size · Esc cancel';
-            else if (st.lastOp && !target()) hint = 'Type distance + Enter to re-extrude · Esc to dismiss';
-            else hint = 'Type exact distance + Enter · Esc cancel';
-            el.innerHTML =
-                '<div class="vcb-label">' + (pair ? 'Dimensions' : 'Distance') + '</div>' +
-                '<div><span class="vcb-value">' + (st.buffer || '&mdash;') + '</span>' +
-                '<span class="vcb-caret"></span></div>' +
-                '<div class="vcb-hint">' + hint + '</div>';
+            el.hidden = !st.active && !measured;
+            value.textContent = st.buffer || measured;
+            value.classList.toggle('typed', !!st.buffer);
+            value.hidden = !value.textContent;
+            hint.hidden = !st.active;
+            hint.textContent = st.buffer ? 'Enter' : st.pairMode ? 'or type a size, like 2,3' : 'or type a number';
+        },
+
+        /** What the panel says while nothing is typed; '' for nothing. */
+        measure(text) {
+            if (measured === text) return;
+            measured = text;
+            vcb.render();
         },
 
         /** Arm for a new gesture (single number, or "W,H" with pair). */
@@ -53,6 +63,7 @@ export function createVcb(ed, el) {
             MeasureBox.clear(st);
             MeasureBox.setPairMode(st, !!pair);
             MeasureBox.setActive(st, true);
+            measured = '';
             vcb.render();
         },
 
@@ -61,6 +72,7 @@ export function createVcb(ed, el) {
             MeasureBox.clear(st);
             MeasureBox.setPairMode(st, false);
             MeasureBox.setActive(st, false);
+            measured = '';
             vcb.render();
         },
 
@@ -76,6 +88,7 @@ export function createVcb(ed, el) {
             MeasureBox.setPairMode(st, false);
             MeasureBox.setLastOp(st, op);
             MeasureBox.setActive(st, true);
+            measured = num(op.distance);
             vcb.render();
         },
 

@@ -1,10 +1,10 @@
-// tests/test_luthiery.js — End-to-end headless verification of Acoustic Luthiery:
+// tests/test_luthiery.js — End-to-end headless verification of Instrument Maker:
 // compiler formal proofs, zero-recompile runtimeKnobs autodiff, modal tuning,
 // Bianzhong dual-strike splitting, bro.ear acoustic partial verification,
 // inverse room baffle diffraction, CSG carving + undo/redo + STL/WAV roundtrip,
 // and bro.eye UI/sculpture audits.
 
-import { check, eq, test, done, frames } from "/lib/kit/test.js";
+import { check, clickOn, eq, test, done, frames, q, setValue, shot, text, waitFor } from "/lib/kit/test.js";
 import { studio } from "/app/app.js";
 
 const fs = require('fs');
@@ -97,7 +97,7 @@ test('bro.ear verification: deterministic SynthGraph render matches solved parti
 });
 
 test('inverse room baffle diffraction: autodiff carves Quiet Zone shadow & Focus Zone beam', () => {
-  studio.setFieldMode('chamber');
+  studio.setView('room');
   const before = studio.chamberKernel.measureZones(studio.state.quietZone, studio.state.focusZone, studio.state.modalHz[0]);
   const after = studio.solveBafflesSync(100, 0.055);
   check(studio.chamberKernel.codeHashInvariant, 'chamber runtimeKnobs stayed in-place (0 recompiles)');
@@ -169,10 +169,70 @@ test('audio cleanliness & playable consort: zero clipping, warm tonal balance & 
   check(Math.abs(ratio - Math.pow(2, 7 / 12)) < 0.03, `consort +7 semitones ratio=${ratio.toFixed(3)} (expected 1.498)`);
 });
 
-test('bro.eye: UI audit passes cleanly & 3D sculpture form critic succeeds', () => {
-  studio.setFamily('bell');
-  studio.setFieldMode('chladni');
+test('a bar is put out of tune, tuned, cut, undone, and there again after the bowl', () => {
+  studio.setView('instrument');
+  clickOn('#seg-family button[data-value="bar"]');
   frames(4);
+  // (The tests above left one of their own.)
+  clickOn('#btn-blank');
+  frames(2);
+  eq(text('#tuned') === 'In tune', false, 'a plain blank is not in tune');
+  clickOn('#btn-tune');
+  waitFor(() => text('#tuned') === 'In tune', 'it is tuned');
+  eq([text('#seg-family .active'), text('#rings')], ['Marimba bar', 'A3']);
+  shot('bar');
+  setValue('#knobs input', 0.3);
+  frames(2);
+  eq(text('#tuned'), 'Much too high', 'a shorter one rings higher');
+  clickOn('#btn-tune');
+  waitFor(() => text('#tuned') === 'In tune', 'tuned again');
+  eq(text('#rings'), 'A3');
+  setValue('#note', 60);
+  waitFor(() => text('#tuned') === 'In tune' && text('#rings') === 'C4', 'another note chosen, it is reshaped for it');
+  eq(text('#keys button'), 'C4A', 'and the keys begin there');
+  clickOn('#btn-undo');
+  frames(2);
+  eq([text('#rings'), text('#note-val')], ['A3', 'A3'], 'undone');
+
+  clickOn('#cutting summary');
+  clickOn('#btn-cut');
+  frames(2);
+  check(!q('#btn-uncut').disabled && studio.state.csgOps.length === 1, 'a hole is cut');
+  shot('cut');
+  clickOn('#btn-uncut');
+  frames(2);
+  eq(studio.state.csgOps.length, 0, 'and filled');
+  clickOn('#cutting summary');
+
+  const long = studio.modalKernel.values.SCALE_LEN;
+  clickOn('#seg-family button[data-value="vessel"]');
+  frames(4);
+  eq([text('#seg-family .active'), text('#tuned')], ['Bowl', 'In tune'], 'a new one comes tuned');
+  shot('bowl');
+  clickOn('#seg-family button[data-value="bar"]');
+  frames(2);
+  check(Math.abs(studio.modalKernel.values.SCALE_LEN - long) < 1e-5, 'the bar is as it was left');
+  clickOn('#btn-melody');
+  waitFor(() => document.querySelector('#keys button.lit'), 'a melody plays on the keys');
+  clickOn('#btn-melody');
+});
+
+test('the room: its panels turned by a button', () => {
+  clickOn('#seg-view button[data-value="room"]');
+  frames(4);
+  check(q('#shape-side').hidden && !q('#map').hidden, 'the room is shown');
+  clickOn('#btn-aim');
+  waitFor(() => !q('#btn-aim').disabled, 'the panels are turned');
+  check(parseInt(text('#room-db'), 10) >= 10, `Loud is louder than Quiet (${text('#room-db')})`);
+  frames(4);
+  shot('room');
+  clickOn('#seg-view button[data-value="instrument"]');
+});
+
+test('bro.eye: UI audit passes cleanly & 3D sculpture form critic succeeds', () => {
+  clickOn('#seg-family button[data-value="bell"]');
+  frames(4);
+  shot('bell');
   const audit = bro.eye.audit();
   check(audit.ok, 'bro.eye.audit() passed: ' + JSON.stringify(audit.issues || audit.summary || []));
   const form = bro.eye.form(studio.getMesh());

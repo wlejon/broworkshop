@@ -1,114 +1,145 @@
 // Document edits: every change to the scene tree that is not a tool drag
 // goes through here, and each one is a single undoable history entry.
-// Tools call addMesh / addEdges to create what they drew; the outliner,
-// toolbar and keyboard call the rest.
+// Tools call addMesh / addEdges to create what they drew; the panels and the
+// keyboard call the rest.
 
-import { Group } from "../model/scene-object.js";
+import { Mat4Lib } from "../model/mat4.js";
 import { polylineData, withoutFaceGroup } from "../model/mesh-ops.js";
 
-// Colours for new objects, cycled. One entry today: every object starts in
-// the same neutral grey, like SketchUp's default material.
-const PALETTE = ['#b8bcc2'];
+/** The colours an object can have; the first is what everything starts in. */
+export const COLORS = [
+    ['#b8bcc2', 'Grey'], ['#f2efe8', 'White'], ['#4a4f57', 'Charcoal'], ['#c0563b', 'Brick'], ['#d9a441', 'Ochre'],
+    ['#6f8f4e', 'Moss'], ['#3f7fa6', 'Blue'], ['#8a5a3c', 'Wood'],
+];
 
-// Default parameters for the outliner's + buttons.
-const PRIMITIVE_PARAMS = {
-    box:      { sx: 1, sy: 1, sz: 1 },
-    sphere:   { r: 1, seg: 24, rings: 16 },
-    cylinder: { r: 0.8, h: 2, seg: 24 },
-    plane:    { w: 2, d: 2, sx: 1, sz: 1 },
+// The plain shapes that can be added: what each is made with, its name, and
+// how far its middle is above what it stands on.
+const SHAPES = {
+    box:      { name: 'Box',      lift: 1, params: { sx: 1, sy: 1, sz: 1 } },
+    sphere:   { name: 'Ball',     lift: 1, params: { r: 1, seg: 24, rings: 16 } },
+    cylinder: { name: 'Cylinder', lift: 1, params: { r: 0.8, h: 1, seg: 24 } },
+    plane:    { name: 'Sheet',    lift: 0, params: { w: 2, d: 2, sx: 1, sz: 1 } },
 };
 
 const trsOf = (o) => ({ t: o.translation.slice(), r: o.rotation.slice(), s: o.scale.slice() });
 
-/** ed: { registry, history, status(text), release(obj) }. */
+/** ed: { registry, history, release(obj), viewport }. */
 export function createCommands(ed) {
     const reg = ed.registry;
-    // New primitives from the outliner spawn along +X so they don't stack on
-    // the default box. Deletions don't reclaim slots: each add lands in fresh
-    // space. Saved with the project.
+    // Added shapes stand in a row along +X so they don't stack on the first
+    // box. Deletions don't reclaim slots: each add lands in fresh space.
+    // Saved with the project.
     let nextAddX = 3;
 
-    const colorAt = (i) => PALETTE[i % PALETTE.length];
-
-    // Create inside history. The id is reserved up front so redo recreates
-    // the same object and outside references (VCB re-apply, outliner) hold.
-    const addRecorded = (label, create) => {
-        const id = reg.nextId();
-        let created = null;
-        ed.history.do(label, () => { created = create(id); }, () => { reg.remove(id); });
-        return created;
+    // "Box", then "Box 2": the base name, with a number once it is taken.
+    const freshName = (base) => {
+        const taken = new Set();
+        reg.root.traverse((n) => taken.add(n.name));
+        if (!taken.has(base)) return base;
+        let i = 2;
+        while (taken.has(base + ' ' + i)) i++;
+        return base + ' ' + i;
     };
+
+    // What is drawn is in world space; inside a group that has been moved, the
+    // new object undoes the group's place so that it stays where it was drawn.
+    const asDrawn = () => {
+        if (reg.editContext === reg.root) return {};
+        return Mat4Lib.decomposeTRS(reg.editContext.getWorldInverse());
+    };
+
+    // Make an object as one step. Undo takes it out of the tree and redo puts
+    // the same one back, so later steps about it still mean it.
+    const addRecorded = (label, create) => {
+        const before = reg.active, made = create();
+        reg.setActive(made.id);
+        ed.history.record(label, () => reg.putBack(made), () => {
+            ed.release(made);
+            reg.remove(made.id);
+            if (before) reg.setActive(before.id);
+        });
+        ed.viewport.keepInSight(made, reg.root);
+        return made;
+    };
+
+    const leavesOf = (obj) => { const out = []; obj.traverseLeaves((l) => out.push(l)); return out; };
 
     const cmd = {
         get nextAddX() { return nextAddX; },
         set nextAddX(x) { nextAddX = x; },
 
-        /** Reset to a new document: one box at the origin. */
-        resetScene() {
+        /** A new document: one box standing on the ground, or centred on the origin. */
+        resetScene(centred = false) {
             reg.clear();
-            reg.create({ type: 'box', name: 'Box', color: colorAt(0), params: PRIMITIVE_PARAMS.box });
+            nextAddX = 3;
+            reg.create({ type: 'box', name: 'Box', color: COLORS[0][0], params: SHAPES.box.params, position: [0, centred ? 0 : SHAPES.box.lift, 0] });
         },
 
-        /** Outliner "+ Box" etc. */
+        /** One of the plain shapes. */
         addPrimitive(type) {
-            const i = reg.primitives.length;
-            const spec = {
-                type,
-                name: type[0].toUpperCase() + type.slice(1) + ' ' + (i + 1),
-                color: colorAt(i),
-                position: [nextAddX, 0, 0],
-                params: PRIMITIVE_PARAMS[type],
-            };
+            const { name, lift, params } = SHAPES[type];
+            const spec = { type, name: freshName(name), color: COLORS[0][0], position: [nextAddX, lift, 0], params };
             nextAddX += 2.5;
-            return addRecorded('Add ' + spec.name, (id) => reg.createWithId(spec, id));
+            return addRecorded('Add ' + spec.name, () => reg.create(spec));
         },
 
-        /** A face primitive from local mesh buffers ("Rectangle 3"). Returns it. */
+        /** A face primitive from world-space mesh buffers ("Rectangle 2"). Returns it. */
         addMesh(baseName, data) {
-            const i = reg.primitives.length;
-            const spec = { name: baseName + ' ' + (i + 1), color: colorAt(i) };
-            const prim = addRecorded('Add ' + spec.name, (id) => reg.createFromMesh(spec, data, id));
-            ed.status('added ' + spec.name);
-            return prim;
+            const spec = { name: freshName(baseName), color: COLORS[0][0], ...asDrawn() };
+            return addRecorded('Add ' + spec.name, () => reg.createFromMesh(spec, data));
         },
 
         /** A free-standing polyline (EdgePrimitive) through world points. */
         addEdges(points, baseName) {
-            if (!points || points.length < 2) { ed.status('line chain ended'); return null; }
+            if (!points || points.length < 2) return null;
             const data = polylineData(points, false);
-            const i = reg.primitives.length +
-                reg.root.children.filter(c => c.kind === 'edge-primitive').length;
-            const spec = { name: (baseName || 'Edges') + ' ' + (i + 1), color: colorAt(i) };
-            addRecorded('Add ' + spec.name, (id) => reg.createEdgePrimitive(spec, data, id));
-            const n = data.edges.length;
-            ed.status('added ' + spec.name + ' (' + n + ' edge' + (n === 1 ? '' : 's') + ')');
+            const spec = { name: freshName(baseName || 'Line'), color: COLORS[0][0], ...asDrawn() };
+            addRecorded('Add ' + spec.name, () => reg.createEdgePrimitive(spec, data));
             return spec.name;
         },
 
-        /**
-         * Delete a primitive, edge primitive, group, or component instance (undoable).
-         */
+        /** Delete an object and what is in it. */
         deleteObject(obj) {
-            if (!obj) return;
-            ed.release(obj);
-            if (obj.kind === 'edge-primitive') {
-                const snap = reg.snapshotEdgePrimitive(obj);
-                ed.history.do('Delete ' + obj.name,
-                    () => reg.remove(snap.id),
-                    () => { reg.active = reg.restoreEdgePrimitiveFromSnapshot(snap); reg._emit(); });
-            } else if (obj.kind === 'primitive') {
-                const snap = reg.snapshotPrimitive(obj);
-                ed.history.do('Delete ' + obj.name,
-                    () => reg.remove(snap.id),
-                    () => { reg.active = reg.restoreFromSnapshot(snap); reg._emit(); });
-            } else if (obj.kind === 'group' || obj.kind === 'component-instance') {
-                const snap = reg.snapshotNode(obj);
-                ed.history.do('Delete ' + obj.name,
-                    () => reg.remove(snap.id),
-                    () => { reg.active = reg.restoreNodeFromSnapshot(snap); reg._emit(); });
-            } else {
-                reg.remove(obj.id);
-            }
+            if (!obj || !obj.parent) return;
+            ed.history.do('Delete ' + obj.name,
+                () => { ed.release(obj); reg.remove(obj.id); },
+                () => reg.putBack(obj));
+        },
+
+        /** Delete everything that is chosen, as one step. */
+        deleteChosen() {
+            ed.history.transaction('Delete', () => { for (const o of reg.chosen()) cmd.deleteObject(o); });
+        },
+
+        /** The same again, beside it. */
+        duplicate(obj = reg.active) {
+            if (!obj || !obj.parent) return null;
+            const snap = reg.snapshotNode(obj);
+            const fresh = (s, parentId) => {
+                s.id = reg.nextId();
+                s.parentId = parentId;
+                for (const c of s.children || []) fresh(c, s.id);
+            };
+            fresh(snap, snap.parentId);
+            snap.name = freshName(obj.name.replace(/ \d+$/, ''));
+            snap.index += 1;
+            const [lo, hi] = ed.viewport.boundsOf(obj) || [[0, 0, 0], [1, 0, 0]];
+            const step = obj.parent.worldToLocalDir([hi[0] - lo[0] + 0.5, 0, 0]);
+            snap.translation = snap.translation.map((v, i) => v + step[i]);
+            return addRecorded('Duplicate ' + obj.name, () => reg.restoreNodeFromSnapshot(snap));
+        },
+
+        /** The one colour of everything in it, or '' when they differ. */
+        colorOf(obj) {
+            const all = new Set(leavesOf(obj).map((l) => l.color));
+            return all.size === 1 ? [...all][0] : '';
+        },
+
+        setColor(obj, color) {
+            if (!obj || cmd.colorOf(obj) === color) return;
+            const before = leavesOf(obj).map((l) => [l.id, l.color]);
+            const paint = (pairs) => { for (const [id, c] of pairs) reg.getById(id)?.setColor(c); reg._emit(); };
+            ed.history.do('Colour ' + obj.name, () => paint(before.map(([id]) => [id, color])), () => paint(before));
         },
 
         /** Erase one face group; erasing the last face deletes the primitive. */
@@ -134,73 +165,37 @@ export function createCommands(ed) {
             return true;
         },
 
-        /** Wrap the selection in a new Group (Ctrl+G). */
-        group(name = 'Group') {
-            const obj = reg.active;
-            if (!obj) { ed.status('group: nothing selected'); return null; }
-            const groupId = reg.nextId();
-            // Undo restores parent, index and local TRS: createGroup reparents
-            // preserving world transform, which rewrites the local one.
-            const prev = {
-                parent: obj.parent || reg.root,
-                index: obj.parent ? obj.parent.children.indexOf(obj) : -1,
-                trs: trsOf(obj),
-            };
-            let created = null;
+        /** Put what is chosen in a new Group (Ctrl+G). */
+        group(name = freshName('Group')) {
+            const members = reg.chosen();
+            if (!members.length) return null;
+            // Going in and out of a group keeps world transforms and rewrites
+            // the local ones; undo gives back the local ones and the order.
+            const { parent } = members[0], order = parent.children.slice(), places = members.map(trsOf);
+            let group = null;
             ed.history.do('Group',
-                () => { created = reg.createGroup([obj], { id: groupId, name }); },
+                () => { group = reg.createGroup(members, { name, group }); },
                 () => {
-                    if (created) reg.explodeGroup(created);
-                    const curIdx = prev.parent.children.indexOf(obj);
-                    if (curIdx >= 0) prev.parent.children.splice(curIdx, 1);
-                    const targetIdx = prev.index >= 0
-                        ? Math.min(prev.index, prev.parent.children.length)
-                        : prev.parent.children.length;
-                    prev.parent.children.splice(targetIdx, 0, obj);
-                    obj.parent = prev.parent;
-                    obj.setTRS(prev.trs.t, prev.trs.r, prev.trs.s);
-                    reg.active = obj;
-                    created = null;
+                    reg.explodeGroup(group);
+                    parent.children.splice(0, order.length, ...order);
+                    members.forEach((m, i) => m.setTRS(places[i].t, places[i].r, places[i].s));
                     reg._emit();
                 });
-            return created;
+            return group;
         },
 
-        /** Dissolve the selected Group into its parent (Ctrl+Shift+G). */
+        /** Dissolve the chosen Group into its parent (Ctrl+Shift+G). */
         ungroup() {
-            const g = reg.active;
-            if (!g || g.kind !== 'group') { ed.status('ungroup: no group selected'); return; }
-            const parent = g.parent, index = parent.children.indexOf(g);
-            const members = g.children.map(m => ({ obj: m, trs: trsOf(m) }));
-            const groupTRS = trsOf(g), groupId = g.id, groupName = g.name;
+            const group = reg.active;
+            if (!group || group.kind !== 'group') return;
+            const members = group.children.slice(), places = members.map(trsOf);
             ed.history.do('Ungroup',
-                () => reg.explodeGroup(reg.getById(groupId)),
+                () => reg.explodeGroup(group),
                 () => {
-                    // Rebuild the group at its old slot with the members'
-                    // pre-ungroup local transforms.
-                    const ng = new Group({ id: groupId, name: groupName,
-                        translation: groupTRS.t, rotation: groupTRS.r, scale: groupTRS.s });
-                    parent.children.splice(index, 0, ng);
-                    ng.parent = parent;
-                    for (const m of members) {
-                        if (m.obj.parent) m.obj.parent.removeChild(m.obj);
-                        ng.addChild(m.obj);
-                        m.obj.setTRS(m.trs.t, m.trs.r, m.trs.s);
-                    }
-                    ng._invalidateWorld();
-                    reg.active = ng;
+                    reg.createGroup(members, { group });
+                    members.forEach((m, i) => m.setTRS(places[i].t, places[i].r, places[i].s));
                     reg._emit();
                 });
-        },
-
-        /**
-         * Turn the selection into a component definition plus one instance in
-         * its place. Not undoable yet: moving the subtree into and out of a
-         * definition needs the same scaffolding as group/ungroup.
-         */
-        makeComponent() {
-            if (!reg.active) { ed.status('make-component: nothing selected'); return; }
-            if (reg.makeComponent([reg.active], { name: 'Component' })) ed.status('made component');
         },
     };
     return cmd;

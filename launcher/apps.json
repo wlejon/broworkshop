@@ -77,7 +77,7 @@
         { "dir": "tools/shader-lab", "about": "Write GPU programs and see them run" },
         { "dir": "tools/inpainting-studio", "about": "Paint over part of a picture and have it filled in", "words": "photo retouch remove" },
         { "dir": "tools/csg-sculptor", "about": "Add and cut solid shapes", "words": "3d model" },
-        { "dir": "tools/acoustic-luthiery", "title": "Acoustic Luthiery", "about": "Design an instrument and hear it", "words": "guitar violin music" },
+        { "dir": "tools/acoustic-luthiery", "title": "Instrument Maker", "about": "Shape a bell, a marimba bar or a bowl, tune it and play it", "words": "acoustic luthiery music" },
         { "dir": "tools/desktop-notebook", "about": "Write notes and see them laid out as you type", "words": "markdown" },
         { "dir": "tools/neural-playground", "about": "Build a small neural network and train it", "words": "learn ai" },
         { "dir": "tools/laya-triage", "about": "Support requests sorted by a model" },

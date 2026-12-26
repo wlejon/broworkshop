@@ -4,8 +4,7 @@
 //   const prev = captureTransform(obj);  ...drag...  const next = captureTransform(obj);
 //   history.record('Move', () => applyTransform(obj, next), () => applyTransform(obj, prev));
 //
-// Transform snapshots cover move / rotate / scale on any SceneObject (group,
-// primitive, component instance). Mesh snapshots add the local buffers for
+// Transform snapshots cover move / rotate / scale on any SceneObject. Mesh snapshots add the local buffers for
 // edits that rewrite geometry (push/pull); applyMesh routes through
 // Primitive.updateGeometry so BVH, face groups, inference and edges rebuild.
 

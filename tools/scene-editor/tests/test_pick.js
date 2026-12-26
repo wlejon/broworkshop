@@ -1,10 +1,12 @@
 // Picking through real clicks: a click on the default box hits it and
-// highlights the face group, a click off it misses and clears the highlight.
+// chooses it, a click off it misses and chooses nothing.
 import { check, frames, shot } from "/lib/kit/test.js";
 import { worldToScreen } from "/lib/kit/viewport3d.js";
 
 frames(6);
 const E = window.__editor;
+E.setupDefaultScene();
+frames(2);
 const rect = document.getElementById('canvas').getBoundingClientRect();
 shot('pick-before');
 
@@ -24,8 +26,9 @@ const p = hit.position, EPS = 0.01;
 for (let a = 0; a < 3; a++) {
     check(p[a] >= -1 - EPS && p[a] <= 1 + EPS, `hit ${'xyz'[a]} in bbox (got ${p[a]})`);
 }
-check(E.highlightNode, 'highlight node after pick');
-check(/\[Box\] tri/.test(document.getElementById('pick-info').textContent), 'status line shows the hit');
+const box = E.registry.primitives[0];
+const marked = () => box.edgeColor[0] === 1;
+check(E.registry.active === box && marked(), 'the box is chosen, and its edges show it');
 
 // Six face groups of 2 coplanar triangles, one per axis direction.
 const fg = E.faceGroups;
@@ -44,10 +47,10 @@ const missRay = E.screenToRay(missX - rect.left, missY - rect.top);
 check(!E.boxBVH.raycast(E.boxMesh, missRay.origin, missRay.dir, 0), 'right-edge pixel misses the box');
 click(missX, missY);
 advanceTime(50);
-check(!E.highlightNode, 'highlight clears on a miss');
+check(!E.registry.active && !marked(), 'a miss chooses nothing');
 
 click(hitX, hitY);
 advanceTime(50);
-check(E.highlightNode, 'highlight back on a second box click');
+check(marked(), 'chosen again on a second box click');
 shot('pick-after');
 console.log(`OK — picked tri ${hit.triangleIndex} at [${p.map(v => v.toFixed(3)).join(', ')}]`);

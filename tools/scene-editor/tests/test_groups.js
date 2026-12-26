@@ -1,12 +1,10 @@
-// Headless tests for the SceneObject hierarchy: Group + ComponentDefinition
-// + ComponentInstance. Verifies:
+// Headless tests for the SceneObject hierarchy. Verifies:
 //   - createGroup wraps members, preserves world transforms
 //   - explodeGroup unwraps, preserves world transforms
 //   - pickAt promotes to outermost-in-context (group), and innermost inside
 //     an edit context
-//   - makeComponent creates a shared definition + one instance
-//   - inserting a second instance yields two positions for the same geometry
-//   - serialize / deserialize round-trips the tree + components
+//   - serialize / deserialize round-trips the tree
+//   - group, rename and delete undo and redo
 //
 // Run: scripts/validate.sh tools/scene-editor
 
@@ -86,33 +84,7 @@ reg.enterContext(g);
 reg.exitContext();
 assert(reg.editContext === reg.root, 'exitContext returns to root');
 
-// --- makeComponent + insertComponent ---------------------------------------
-
-reg.clear();
-reg._nextId = 1;
-const src = reg.create({ type: 'box', name: 'Widget',
-                         position: [0, 0, 0], params: { sx: 1, sy: 1, sz: 1 } });
-const { definition, instance } = reg.makeComponent([src], { name: 'WidgetComp' });
-assert(definition, 'definition created');
-assert(instance, 'instance created');
-assert(instance.kind === 'component-instance', 'instance is component-instance');
-// The definition now owns `src` (it was moved into definition.root).
-assert(src.parent === definition.root, 'source primitive under definition root');
-
-// Insert a second instance at +5 X.
-const inst2 = reg.insertComponent(definition, { translation: [5, 0, 0] });
-assert(inst2 && inst2.definition === definition, 'second instance shares def');
-
-// Picking hits the second instance's shadow primitive at its offset.
-{
-    const pick = reg.pickAt([5, 5, 0], [0, -1, 0]);
-    assert(pick, 'pick hits shadow of instance 2');
-    // The shadow is parented under the instance, so outermost-in-root is
-    // the instance.
-    assert(pick.object === inst2, 'pick.object is the instance');
-}
-
-// --- Serialize / deserialize round-trips tree + components -----------------
+// --- Serialize / deserialize round-trips the tree --------------------------
 
 reg.clear();
 reg._nextId = 1;
@@ -196,4 +168,4 @@ E.history.redo();
 assert(!reg.getById(grpId), 'redo deleteObject removed group again');
 
 console.log('OK — groups: create/explode preserve world, context-aware pick, ' +
-            'component instances share definition, serialize round-trip, undoable group & delete');
+            'serialize round-trip, undoable group & delete');

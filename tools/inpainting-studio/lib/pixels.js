@@ -31,13 +31,23 @@ export function maskToRgba(bits, w, h) {
     return out;
 }
 
+/** The marked pixels as ImageData whose alpha falls off over about `r` pixels at the edge. */
+export function softAlpha(bits, w, h, r) {
+    const on = new Float32Array(w * h * 3), out = new ImageData(w, h);
+    for (let i = 0; i < w * h; i++) on[i * 3] = bits[i] * 255;
+    const soft = boxBlur(on, w, h, r);
+    // Twice as steep, so that what is marked is whole and the fall is outside it.
+    for (let i = 0; i < w * h; i++) out.data[i * 4 + 3] = Math.min(255, soft[i * 3] * 2);
+    return out;
+}
+
 // ── fill modes ───────────────────────────────────────────────────────────────
 
 export const FILL_MODES = {
-    original: 'Original content',
-    blur: 'Blurred surroundings',
-    noise: 'Gaussian noise',
-    color: 'Mean border colour',
+    original: 'What is there',
+    blur: 'What is around it',
+    color: 'One plain colour',
+    noise: 'Nothing (noise)',
 };
 
 // One 1D box pass of radius r over `len` samples starting at `base`, `step`

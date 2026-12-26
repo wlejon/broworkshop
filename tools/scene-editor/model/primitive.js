@@ -24,6 +24,7 @@ import { EdgeMesh } from "./edge-mesh.js";
 // buffer mutation at all.
 // =============================================================================
 
+const FLAT_LIFT      = 0.001;     // less than a highlight's, which goes over it
 const EDGE_THICKNESS = 0.01;
 const EDGE_COLOR     = [0.17, 0.24, 0.31, 1.0];
 
@@ -188,13 +189,6 @@ function Primitive(opts) {
     this._worldInferenceGeo = null;
     this._worldInferenceDirty = true;
 
-    // Shared-mesh mode: ComponentInstance mirror primitives point at a
-    // source primitive's buffers rather than owning their own. They
-    // re-use the source's faceGroups/editMesh/polyMesh/inferenceGeo
-    // reference for queries; their meshNode is still independent (each
-    // instance has its own transform on-screen).
-    this._sharedSource = null;
-
     if (opts.mesh) this._install(opts.mesh);
 }
 Primitive.prototype = Object.create(SceneObject.prototype);
@@ -242,6 +236,8 @@ Primitive.prototype._install = function (mesh) {
     this._rebuildEdges();
 };
 
+Primitive.prototype.isFlat = function () { return this.faceGroups.groups.length === 1; };
+
 // Apply the composed world matrix to our render + edges scene nodes.
 // Decomposes to TRS + Euler so bro's engine builds the same matrix back.
 Primitive.prototype._applyTransformToNode = function () {
@@ -250,7 +246,9 @@ Primitive.prototype._applyTransformToNode = function () {
     const dec = Mat4Lib.decomposeTRS(w);
     const eul = Mat4Lib.quatToEuler(dec.rotation);
     const n = this.meshNode;
-    n.x = dec.translation[0]; n.y = dec.translation[1]; n.z = dec.translation[2];
+    // A flat shape is drawn a hair in front of the face it was drawn on.
+    const lift = this.isFlat() ? this.localToWorldNormal(this.faceGroups.groups[0].normal).map((v) => v * FLAT_LIFT) : [0, 0, 0];
+    n.x = dec.translation[0] + lift[0]; n.y = dec.translation[1] + lift[1]; n.z = dec.translation[2] + lift[2];
     n.rotationX = eul[0]; n.rotationY = eul[1]; n.rotationZ = eul[2];
     n.scaleX = dec.scale[0]; n.scaleY = dec.scale[1]; n.scaleZ = dec.scale[2];
     if (this.edgesNode) {
@@ -414,9 +412,12 @@ Primitive.prototype._rebuildEdges = function () {
         this.edgesNode.destroy();
         this.edgesNode = null;
     }
-    if (!this.inferenceGeo.edges.length) return;
+    // A round surface shows no lines, but a ball has to show that it is chosen.
+    let edges = this.inferenceGeo.edges.filter((e) => !e.soft);
+    if (!edges.length && this.edgeColor !== EDGE_COLOR) edges = this.inferenceGeo.edges;
+    if (!edges.length) return;
     const data = EdgeMesh.buildEdgeMesh(
-        this.inferenceGeo.positions, this.inferenceGeo.edges,
+        this.inferenceGeo.positions, edges,
         { thickness: this.edgeThickness, color: this.edgeColor });
     this.edgesNode = this.scene.createMesh({
         positions: data.positions,
@@ -430,8 +431,15 @@ Primitive.prototype._rebuildEdges = function () {
     this._applyTransformToNode();
 };
 
-Primitive.prototype.setName = function (name) {
-    SceneObject.prototype.setName.call(this, name);
+Primitive.prototype.setColor = function (color) {
+    this.color = color;
+    this.meshNode.color = color;
+};
+
+// Draw the edges in another colour, or null for their own.
+Primitive.prototype.markEdges = function (color) {
+    this.edgeColor = color || EDGE_COLOR;
+    this._rebuildEdges();
 };
 
 Primitive.prototype.destroy = function () {
@@ -594,46 +602,6 @@ Primitive.prototype.findFaceGroupByNormal = function (n, ref) {
         if (d < bestDist) { bestDist = d; bestIdx = i; }
     }
     return bestIdx;
-};
-
-// --- Shared (component-instance) primitive factory -------------------
-//
-// A "shadow" primitive mirrors another primitive's mesh + BVH + groups +
-// editMesh + inferenceGeo — the data is shared, not copied — but the
-// scene node and transform are independent. Useful for component
-// instances where editing the definition auto-propagates to instances.
-Primitive.createShadow = function (opts) {
-    const src = opts.source;
-    const p = new Primitive({
-        id:     opts.id != null ? opts.id : -src.id,
-        name:   src.name,
-        color:  src.color,
-        scene:  opts.scene,
-        translation: opts.translation,
-        rotation:    opts.rotation,
-        scale:       opts.scale,
-    });
-    p._sharedSource = src;
-    p.mesh         = src.mesh;
-    p.positions    = src.positions;
-    p.indices      = src.indices;
-    p.normals      = src.normals;
-    p.bvh          = src.bvh;
-    p.faceGroups   = src.faceGroups;
-    p.editMesh     = src.editMesh;
-    p.polyMesh     = src.polyMesh;
-    p.triToFace    = src.triToFace;
-    p.inferenceGeo = src.inferenceGeo;
-
-    p.meshNode = p.scene.createMesh({
-        data:  src.mesh,
-        color: src.color,
-        name:  src.name + '(shadow)',
-    });
-    p.meshNode.visible = p.isEffectivelyVisible();
-    p._applyTransformToNode();
-    p._rebuildEdges();
-    return p;
 };
 
 Primitive.computeFaceGroups = computeFaceGroups;

@@ -1,16 +1,35 @@
-/* Inpainting Studio — kit layout; only the stage and a few panels are local. */
-:root { --k-side-w: 300px; --k-accent: #f72585; }
-.k-side.right { width: 360px; }
-.k-side .k-panel > button { width: 100%; }
+/* Repaint: kit layout; only the picture, its edges and the tries are local. */
+:root { --k-side-w: 300px; }
+#name { max-width: 40ch; overflow: hidden; text-overflow: ellipsis; }
+#start.drop, #viewport.drop { outline: 2px dashed var(--accent); outline-offset: -10px; }
 
-.k-viewport { background: #07090d; display: flex; align-items: center; justify-content: center; }
+#tools { gap: 8px; flex-wrap: nowrap; }
+#tools .size { display: flex; align-items: center; gap: 8px; color: var(--k-muted); }
+#tools .size input { width: 130px; }
 
-/* The four same-size canvases stack; the stage box is sized by Stage.fit(). */
-#stage { position: relative; width: 512px; height: 512px; flex: none;
-         background: #101216; border: 1px solid var(--k-border); }
+#viewport { background: #0b0d12; display: flex; align-items: center; justify-content: center; }
+
+/* The three same-size canvases stack; the box is sized by Stage.fit(). */
+#stage { position: relative; flex: none; }
 #stage > canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
-#maskCanvas { opacity: 0.6; cursor: crosshair; }
+#stage > canvas[hidden] { display: none; }
+#mask { opacity: 0.6; }
+#shown { pointer-events: none; }
+#stage { cursor: none; }
+#ring { position: absolute; box-sizing: border-box; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); pointer-events: none; }
 
-/* ▲ over ◀ ▶ over ▼ */
-.expand { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.expand .n, .expand .s { grid-column: 1 / 3; justify-self: center; width: 50%; }
+.grow { position: absolute; box-sizing: border-box; width: 26px; height: 26px; padding: 0; border-radius: 13px; font-size: 16px; line-height: 22px; text-align: center; cursor: pointer; }
+.grow.n { left: 50%; top: -31px; margin-left: -13px; }
+.grow.s { left: 50%; bottom: -31px; margin-left: -13px; }
+.grow.w { top: 50%; left: -31px; margin-top: -13px; }
+.grow.e { top: 50%; right: -31px; margin-top: -13px; }
+
+.k-side h2 { text-transform: none; }
+#go, #stop { width: 100%; padding: 9px; font-size: 15px; }
+#tries { display: flex; flex-wrap: wrap; gap: 8px; }
+#tries button { padding: 2px; border-width: 2px; }
+#tries button.active { border-color: var(--accent); }
+#tries canvas { display: block; border-radius: 3px; }
+#more > * + * { margin-top: 8px; }
+#no-model p { margin: 0 0 8px; }
+#model-name { color: var(--k-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
