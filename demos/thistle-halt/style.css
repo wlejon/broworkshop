@@ -1,0 +1,9 @@
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { display: flex; align-items: center; justify-content: center; gap: 7vw; background: #6f8f86; }
+#wall { box-shadow: 0 0 0 0.9vh #1c2230, 0 1.2vh 3vh rgb(0 0 0 / 0.35); cursor: crosshair; }
+#phone { border-radius: 3.4vh; box-shadow: 0 0 0 1.1vh #11151f, 0 1.6vh 4vh rgb(0 0 0 / 0.45); cursor: pointer; }
+/* On a telephone it is the telephone; S turns it over. */
+.pocket, .sheet { background: #1c2230; }
+.pocket #wall, .sheet #phone { display: none; }
+.pocket #phone, .sheet #wall { border-radius: 0; box-shadow: none; }
+#said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
