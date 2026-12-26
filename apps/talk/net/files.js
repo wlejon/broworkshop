@@ -18,6 +18,7 @@ const HEAD = 8;
 const WAITING = 2 * 1024 * 1024;      // in the channel
 const AHEAD = 8 * 1024 * 1024;        // sent and not yet written there
 const SAY_EVERY = 512 * 1024;
+const OPENS_MS = 10000;               // the other end may be connected again a moment before this one
 
 const over = (f) => f.state === 'done' || f.state === 'gone';
 const isNumber = (n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
@@ -72,10 +73,17 @@ export class Files {
 
     async pump(f, run) {
         const live = () => f.state === 'moving' && f.run === run;
+        let shut = 0;
         try {
             while (live() && f.sent < f.size) {
                 const channel = this.channel(f.id);
-                if (!channel) return this.change(f, 'stopped');
+                if (!channel) {
+                    shut = shut || Date.now();
+                    if (Date.now() - shut > OPENS_MS) throw new Error('no connection');
+                    await this.pause(f);
+                    continue;
+                }
+                shut = 0;
                 if (channel.bufferedAmount > WAITING || f.sent - f.at > AHEAD) { await this.pause(f); continue; }
                 const bytes = new Uint8Array(await f.file.slice(f.sent, Math.min(f.size, f.sent + READ)).arrayBuffer());
                 if (!live()) return;
@@ -94,9 +102,7 @@ export class Files {
             const channel = live() && this.channel(f.id);
             if (channel) channel.send(JSON.stringify({ f: f.num, run }));
         } catch (_) {
-            if (!live()) return;
-            this.say(f.id, { t: 'file-stop', f: f.num });
-            this.change(f, 'stopped');
+            if (live()) this.halt(f, 'stopped', true);
         }
     }
 
@@ -110,10 +116,19 @@ export class Files {
         const f = this.all.get(key);
         if (!f || f.mine || (f.state !== 'offered' && f.state !== 'stopped')) return false;
         f.run++;
-        if (!this.say(f.id, { t: 'file-yes', f: f.num, run: f.run })) return false;
         Object.assign(f, { writer, at: 0, came: 0, told: 0, writes: Promise.resolve() });
         this.change(f, 'moving');
+        this.ask(f, f.run);
         return true;
+    }
+
+    /** Says yes to a file: at once, or when the person is connected again. */
+    async ask(f, run) {
+        const from = Date.now();
+        while (f.state === 'moving' && f.run === run && !this.say(f.id, { t: 'file-yes', f: f.num, run })) {
+            if (Date.now() - from > OPENS_MS) return this.halt(f, 'stopped', false);
+            await this.pause(f);
+        }
     }
 
     /** Runs `work` after what is still being written; a disk that is full ends the try. */
@@ -167,7 +182,7 @@ export class Files {
         const writer = f.writer;
         f.writer = null;
         if (writer) Promise.resolve(writer.abort()).catch(() => {});
-        if (tell) this.say(f.id, { t: 'file-stop', f: f.num });
+        if (tell) this.say(f.id, { t: 'file-stop', f: f.num, run: f.run });
         this.change(f, state);
         if (f.wake) f.wake();
     }
@@ -199,6 +214,8 @@ export class Files {
         if (m.t === 'file-stop') {
             for (const mine of [true, false]) {
                 const f = this.all.get(Files.key(id, mine, m.f));
+                // Of a try before this one: it goes on.
+                if (f && m.gone !== true && isNumber(m.run) && m.run !== f.run) continue;
                 if (f && !over(f) && m.gone === true) f.why = mine ? 'no' : 'back';
                 if (f) this.halt(f, m.gone === true ? 'gone' : 'stopped', false);
             }
@@ -230,7 +247,7 @@ export class Files {
         for (const f of this.all.values()) {
             if (f.id !== id) continue;
             if (gone) this.halt(f, 'gone', false);
-            else if (f.state === 'moving') this.halt(f, 'stopped', false);
+            else if (f.state === 'moving') this.halt(f, 'stopped', f.mine);
         }
     }
 }
