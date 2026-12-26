@@ -1,84 +1,81 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<meta charset="utf-8">
-<title>Inpainting Studio</title>
-<link rel="stylesheet" href="/lib/kit/kit.css">
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <title>Repaint</title>
+  <link rel="stylesheet" href="/lib/kit/kit.css">
+  <link rel="stylesheet" href="/lib/kit/float.css">
+  <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Inpainting Studio</h1>
-    <span class="k-sub">mask · outpaint · ControlNet over Stable Diffusion 1.5</span>
+    <h1 id="name">Repaint</h1>
+    <button id="open" title="Ctrl+O" hidden>Open…</button>
     <span class="k-spacer"></span>
-    <span id="backend"></span>
+    <button id="undo" title="Ctrl+Z" hidden>Undo</button>
+    <button id="redo" title="Ctrl+Y" hidden>Redo</button>
+    <button id="save" title="Ctrl+S" hidden>Save picture…</button>
   </header>
-  <div class="k-body">
-    <aside class="k-side">
-      <div class="k-panel">
-        <h2>image</h2>
-        <label class="k-field"><span>scene</span><select id="presetSelect"></select></label>
-        <button id="uploadImgBtn">Open image…</button>
-        <button id="btn-adopt" disabled title="make the result the new base image">Use result as base</button>
-      </div>
-      <div class="k-panel">
-        <h2>mask brush</h2>
-        <div class="k-row" id="tool"></div>
-        <label class="k-field"><span>size</span><input type="range" id="brushSize" min="4" max="128" value="32"><span class="k-val" id="brushSizeVal">32px</span></label>
-        <label class="k-field"><span>hardness</span><input type="range" id="brushHardness" min="0" max="100" value="80"><span class="k-val" id="brushHardnessVal">80%</span></label>
-        <div class="k-row">
-          <button class="small" id="invertMaskBtn">Invert</button>
-          <button class="small" id="clearMaskBtn">Clear</button>
-          <button class="small" id="fillMaskBtn">Fill all</button>
-        </div>
-      </div>
-      <div class="k-panel">
-        <h2>outpaint</h2>
-        <div class="expand">
-          <button class="small n" data-expand="n">▲ 64</button>
-          <button class="small w" data-expand="w">◀ 64</button>
-          <button class="small e" data-expand="e">64 ▶</button>
-          <button class="small s" data-expand="s">▼ 64</button>
-        </div>
-        <p class="k-note">Grows the canvas; the new border is masked for repaint.</p>
-      </div>
-    </aside>
+
+  <div id="start"></div>
+
+  <div class="k-body" id="work" hidden>
     <main class="k-main">
-      <div class="k-toolbar"><span class="k-cap">view</span><div class="k-row" id="views"></div></div>
+      <div class="k-toolbar" id="tools">
+        <div class="seg" id="tool" role="group" aria-label="Brush"></div>
+        <label class="size" title="[ and ]"><span>Size</span><input type="range" id="brush-size" min="8" max="160" value="48"></label>
+        <button class="small" id="mask-invert" title="Repaint everything but this">Swap</button>
+        <button class="small" id="mask-clear">Clear</button>
+        <span class="k-spacer"></span>
+        <button class="small" id="before" title="Hold to see the picture before" hidden>Before</button>
+      </div>
       <div class="k-viewport" id="viewport">
         <div id="stage">
-          <canvas id="baseCanvas" width="512" height="512"></canvas>
-          <canvas id="maskCanvas" width="512" height="512"></canvas>
-          <canvas id="controlCanvas" width="512" height="512"></canvas>
-          <canvas id="resultCanvas" width="512" height="512"></canvas>
+          <canvas id="base"></canvas>
+          <canvas id="mask"></canvas>
+          <canvas id="shown"></canvas>
+          <div id="ring" hidden></div>
+          <button class="grow n" data-grow="n" title="More picture above" aria-label="More picture above">+</button>
+          <button class="grow s" data-grow="s" title="More picture below" aria-label="More picture below">+</button>
+          <button class="grow w" data-grow="w" title="More picture on the left" aria-label="More picture on the left">+</button>
+          <button class="grow e" data-grow="e" title="More picture on the right" aria-label="More picture on the right">+</button>
         </div>
-        <div class="k-hint" id="result-hint" hidden>No result yet: load a model, then Generate.</div>
       </div>
-      <div class="k-toolbar" id="run"></div>
-      <div class="k-toolbar bare" id="gallery"></div>
     </main>
     <aside class="k-side right">
       <div class="k-panel">
-        <h2>model</h2>
-        <div id="model"></div>
-        <p class="k-note" id="model-meta"></p>
+        <h2>What should be there?</h2>
+        <label class="k-stack">
+          <textarea aria-label="What should be there?" id="ask" rows="4" maxlength="1000" placeholder="an empty cobbled street"></textarea></label>
+        <button id="go" class="main" title="Ctrl+Enter">Repaint</button>
+        <button id="stop" hidden>Stop</button>
+        <div class="k-progress" id="progress" hidden></div>
+        <div id="no-model" hidden>
+          <p>This needs a Stable Diffusion 1.5 model.</p>
+          <button id="find-model">Choose its folder…</button>
+        </div>
+      </div>
+      <div class="k-panel" id="tries-panel" hidden>
+        <h2>Tries</h2>
+        <div id="tries"></div>
       </div>
       <div class="k-panel">
-        <h2>inpaint</h2>
-        <div id="gen"></div>
-        <label class="k-field"><span>masked content</span><select id="fillModeSelect"></select></label>
-      </div>
-      <div class="k-panel">
-        <h2>ControlNet</h2>
-        <label class="k-field"><span>guide</span><select id="controlnetMode"></select></label>
-        <label class="k-field"><span>weight</span><input type="range" id="controlWeight" min="0" max="1.5" step="0.05" value="0.8"><span class="k-val" id="controlWeightVal">0.80</span></label>
-        <p class="k-note warn" id="control-note" hidden></p>
+        <details id="more">
+          <summary>More</summary>
+          <label class="k-field" title="How far it may go from what was there"><span>Change</span><input type="range" id="change" min="0.1" max="1" step="0.05"><span class="k-val" id="change-val"></span></label>
+          <label class="k-field" id="follow-row"><span>Follow</span><select id="follow"></select></label>
+          <label class="k-field" id="follow-weight-row"><span>How closely</span><input type="range" id="follow-weight" min="0.1" max="1.5" step="0.05"><span class="k-val" id="follow-weight-val"></span></label>
+          <label class="k-field"><span>Start from</span><select id="from"></select></label>
+          <label class="k-field" title="How strictly it keeps to your words"><span>Words</span><input type="range" id="guidance" min="1" max="15" step="0.5"><span class="k-val" id="guidance-val"></span></label>
+          <label class="k-field" title="More is slower and finer"><span>Steps</span><input type="range" id="steps" min="4" max="50" step="1"><span class="k-val" id="steps-val"></span></label>
+          <label class="k-stack"><span>Leave out</span><textarea id="avoid" rows="2" maxlength="1000" placeholder="blurry, text"></textarea></label>
+          <div class="k-row k-nowrap" id="model-row"><span id="model-name" class="k-grow"></span><button class="small" id="change-model">Other model…</button></div>
+        </details>
       </div>
     </aside>
   </div>
-  <footer class="k-statusbar">
-    <span id="status">starting…</span>
-  </footer>
+
+  <footer class="k-statusbar"><span id="status"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

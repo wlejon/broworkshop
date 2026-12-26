@@ -1,102 +1,65 @@
-// Inpainting Studio on the real pipeline (GPU): load an SD 1.5 checkpoint
-// (the canny ControlNet registers when its weights are present), inpaint a
-// masked region step-wise, outpaint a grown border with the canny guide, adopt
-// a result as the new base, and estimate a depth map with Depth-Anything.
-// Asserts on DOM and state; the images are for the user to judge.
+// Repaint on the real model (GPU): paint over the cyclist in the street picture
+// and ask for an empty street, twice, keep one, and add picture at an edge that
+// follows the outlines. Asserts on the page and its state; the pictures are to
+// be looked at.
 // Run: scripts/validate.sh --ml tools/inpainting-studio
 
 import { check, eq, test, done, waitFor, clickOn, setValue, text, q, shot, skip } from "/lib/kit/test.js";
 import { findWeights } from "/lib/kit/weights.js";
-import { gpuAvailable } from "/lib/kit/ml.js";
-import { studio, prefs, SD15_CANDIDATES, DEPTH_ANNOTATOR, loadScene, expand, setControl } from "/app/lib/app.js";
-import { coverage } from "/app/lib/pixels.js";
+import { appPath, gpuAvailable, imageDataFromFile } from "/lib/kit/ml.js";
+import { studio, prefs, open, SD15_CANDIDATES } from "/app/lib/app.js";
 
 if (!bro.diffusion || bro.diffusion.available === false || !gpuAvailable()) skip('needs bro.diffusion and a GPU');
 if (!findWeights(SD15_CANDIDATES, { probe: 'tokenizer/vocab.json' })) skip('no SD 1.5 weights (' + SD15_CANDIDATES.join(', ') + ')');
 
 const saved = prefs.snapshot();
 const stage = () => studio.stage;
-const idle = () => !studio.loading && !studio.run && !studio.depthBusy;
+const idle = () => !studio.loading && !studio.run && !q('#go').disabled;
+function repaint(ask, seed, ms) {
+    studio.seed = seed;
+    q('#ask').value = ask;
+    clickOn('#go');
+    waitFor(() => idle() || studio.error, 'repaint', ms);
+    if (studio.error) throw new Error(studio.error);
+}
 
 try {
     waitFor(() => studio.rpc.isReady, 'worker ready', 30000);
-    waitFor(() => !studio.loading, 'auto-load settles', 600000);
-    if (!studio.loaded) {
-        clickOn(studio.picker.button);
-        waitFor(() => !studio.loading, 'model load', 600000);
-    }
-    test('model loaded', () => {
-        check(studio.loaded, 'loaded (error: ' + studio.error + ')');
-        check(/CUDA|CPU|METAL|GPU/.test(text('#backend')), 'badge ' + text('#backend'));
-        check(/scheduler/.test(text('#model-meta')), 'meta ' + text('#model-meta'));
-        check(!studio.panel.generate.disabled, 'Generate enabled');
+    const street = appPath('../../demos/vision-lab/assets/street.jpg'), original = imageDataFromFile(street);
+    open(street);
+    setValue('#change', 1);
+    setValue('#steps', 20);
+    setValue('#from', 'blur');
+    setValue('#follow', 'none');
+    // The cyclist and the shadow.
+    const m = stage().mask, C = [[545, 260], [560, 400], [500, 560], [420, 600], [600, 600], [450, 440], [480, 690]];
+    m.change('Paint', () => { for (const [x, y] of C) m.dab(x, y, 90); });
+    repaint('an empty cobbled street with cafe tables at sunset, photograph', 11, 600000);
+    test('the first Repaint loads the model and shows a try', () => {
+        check(studio.loaded, 'loaded');
+        eq(document.querySelectorAll('#tries button').length, 1);
+        check(!q('#shown').hidden, 'shown');
+        const p = stage().pixels(), i = (100 * 1024 + 900) * 4;
+        eq(Array.from(p.data.slice(i, i + 3)), Array.from(original.data.slice(i, i + 3)), 'the rest is untouched');
+        check(!(studio.lastParams.opts.controls || []).some((c) => c.scale > 0), 'following nothing');
     });
-    const hasCanny = studio.controlnets.indexOf('canny') >= 0;
+    shot('empty-street');
+    repaint('a red bicycle leaning on a lamp post, photograph', 12, 600000);
+    test('another try beside it', () => eq(document.querySelectorAll('#tries button').length, 2));
+    shot('second-try');
 
-    // A small square mask over the face, plain inpaint, few steps.
-    setControl('none');
-    loadScene('portrait');
-    const m = stage().mask;
-    m.size = 120;
-    m.tool = 'brush';
-    m.dab(256, 230);
-    setValue('[data-field=seed] input', '11');
-    setValue('[data-field=steps] input', studio.scheduler === 'lcm' ? '4' : '12');
-    setValue('#fillModeSelect', 'original');
-    studio.panel.prompt = 'a silver robot face, studio lighting';
-    if (!studio.loaded) throw new Error('no model: ' + studio.error);
-    clickOn(studio.panel.generate);
-    check(!!studio.run, 'run started');
-    waitFor(() => !studio.run, 'inpaint', 600000);
-    test('inpaint lands in the result view and the gallery', () => {
-        check(/^done/.test(text('#status')), 'status ' + text('#status'));
-        eq(studio.strip.entries.length, 1, 'gallery');
-        eq(studio.stage.view, 'result', 'result view');
-        check(!q('#resultCanvas').hidden && q('#result-hint').hidden, 'result shown');
-        eq([q('#resultCanvas').width, q('#resultCanvas').height], [512, 512], 'result size');
-        check(!q('#btn-adopt').disabled, 'adopt enabled');
-        const p = studio.lastParams;
-        check(p.coverage > 0.03 && p.coverage < 0.2, 'coverage ' + p.coverage);
-        check(!p.opts.controls || p.opts.controls.every((c) => c.scale === 0), 'guide none: every net at scale 0');
-    });
-    shot('inpaint');
-
-    // Adopt, then outpaint east with the canny guide.
-    clickOn('#btn-adopt');
-    test('the result becomes the base', () => {
-        eq(studio.stage.view, 'composite', 'back to composite');
-        eq(coverage(stage().maskBits()), 0, 'mask cleared');
-    });
-    setControl('canny');
-    expand(64, 0);
-    setValue('#fillModeSelect', 'blur');
-    studio.panel.prompt = 'a neon city skyline at night';
-    clickOn(studio.panel.generate);
-    waitFor(() => !studio.run, 'outpaint', 600000);
-    test('outpaint with the canny guide', () => {
-        check(/^done/.test(text('#status')), 'status ' + text('#status'));
-        eq([q('#resultCanvas').width, q('#resultCanvas').height], [576, 512], 'grown result');
-        eq(studio.strip.entries.length, 2, 'gallery');
+    clickOn('#tries button');
+    clickOn('[data-grow=w]');
+    test('more picture keeps the try that was shown', () => eq([stage().width, stage().tries.length], [1280, 0]));
+    if (studio.controlnets.includes('canny')) setValue('#follow', 'canny');
+    repaint('cafe terrace under a dark awning at sunset, photograph', 13, 600000);
+    test('the new edge is painted', () => {
+        eq(stage().tries.length, 1);
         const c = studio.lastParams.opts.controls;
-        if (hasCanny) check(c && c[studio.controlnets.indexOf('canny')].scale > 0, 'canny net weighted');
-        else check(/no canny/.test(text('#control-note')), 'no canny weights: note ' + text('#control-note'));
+        if (studio.controlnets.includes('canny')) check(c[studio.controlnets.indexOf('canny')].scale > 0, 'following the outlines');
+        check(/^Repaint again/.test(text('#status')), text('#status'));
     });
-    shot('outpaint');
-
-    if (findWeights(DEPTH_ANNOTATOR, { probe: 'config.json' })) {
-        setControl('depth');
-        waitFor(idle, 'depth map', 300000);
-        test('depth guide estimates a depth map', () => {
-            check(studio.depth && studio.depth.width > 0, 'depth map (status: ' + text('#status') + ')');
-            const d = stage().pixels(stage().control).data;
-            let lo = 255, hi = 0;
-            for (let i = 0; i < d.length; i += 64) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); }
-            check(hi - lo > 40, 'depth map has range ' + lo + '..' + hi);
-            if (studio.controlnets.indexOf('depth') < 0) check(/no depth/.test(text('#control-note')), 'note ' + text('#control-note'));
-        });
-        clickOn('#views [data-value=control]');
-        shot('depth');
-    }
+    shot('wider');
 } finally {
     prefs.restore(saved);
 }
