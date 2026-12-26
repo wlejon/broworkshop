@@ -1,8 +1,8 @@
 {
   "app": ".",
-  "title": "Heap Debugger",
-  "width": 1440,
-  "height": 900,
+  "title": "Memory",
+  "width": 1360,
+  "height": 860,
   "lib": "../../lib",
-  "permissions": ["files"]
+  "permissions": ["files", "spawn", "net"]
 }

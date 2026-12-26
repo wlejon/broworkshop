@@ -1,135 +1,41 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <title>Heap Debugger</title>
-  <link rel="stylesheet" href="/lib/kit/kit.css">
-  <link rel="stylesheet" href="/lib/sci-atlas/sci.css">
-  <link rel="stylesheet" href="/app/style.css">
+<meta charset="utf-8">
+<title>Memory</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
+<link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Heap Debugger</h1>
-    <span class="k-sub">the live bronze heap: growth between snapshots, dominators and retainers in 3D</span>
-    <span class="k-spacer"></span>
-    <span id="preset-badge" class="k-badge ok">LIVE HEAP</span>
-    <span id="status" class="dim">initializing…</span>
+    <h1 id="title">Memory</h1>
+    <button id="look" class="main" hidden>Look again</button>
+    <button id="stop" hidden>Close it</button>
+    <button id="open-app">Open an app…</button>
+    <button id="open-file">Open a snapshot…</button>
+    <button id="save" hidden>Save snapshot…</button>
   </header>
-
-  <div class="k-toolbar">
-    <label class="k-inline"><span>Mode</span>
-      <select id="sel-mode" class="small">
-        <option value="live" selected>Live Bronze Heap</option>
-        <option value="sim">Simulated Scenarios</option>
-      </select>
-    </label>
-    <span class="k-sep"></span>
-
-    <div id="live-controls" class="dbg-ctrl-group">
-      <button id="btn-snap-gc" class="primary small">Capture (GC)</button>
-      <button id="btn-snap-nogc" class="small">Capture (No GC)</button>
-      <button id="btn-pin-base" class="small">Pin Baseline</button>
-      <button id="btn-alloc-leak" class="small">Alloc Real Leak</button>
-      <button id="btn-release-leak" class="small">Release + GC</button>
-      <label class="k-inline"><input type="checkbox" id="chk-collapse" checked><span>Collapse Slots</span></label>
-      <label class="k-inline"><input type="checkbox" id="chk-only-new"><span>New Only</span></label>
-      <input type="text" id="txt-filter" class="dbg-search" placeholder="Filter type/label">
-    </div>
-
-    <div id="sim-controls" class="dbg-ctrl-group hidden">
-      <label class="k-inline"><span>Scenario</span>
-        <select id="sel-preset" class="small">
-          <option value="closure_leak">1. Closure Leak (Unbounded EventBus)</option>
-          <option value="cyclic_cache">2. Cyclic Cache (Refcount Leak Rings)</option>
-          <option value="gc_thrash">3. GC Thrash (Ephemeral Nursery Churn)</option>
-          <option value="tree_churn">4. Balanced AST Tree (Healthy Heap)</option>
-        </select>
-      </label>
-      <button id="btn-step" class="primary small">Step Tick (+1)</button>
-      <button id="btn-burst" class="small">Run +12 Ticks</button>
-      <button id="btn-play" class="small">Play</button>
-      <button id="btn-diff" class="small">Diff Window</button>
-      <button id="btn-save-tl" class="small">Save &amp; Reload .brtl</button>
-    </div>
-
-    <span class="k-sep"></span>
-    <button id="btn-autorotate" class="small">Auto-Orbit: On</button>
-    <button id="btn-reframe" class="small">Reframe</button>
-  </div>
-
   <div class="k-body">
-    <aside class="k-side">
-      <div class="k-panel">
-        <h2>Automatic Heap Diagnosis</h2>
-        <div id="verdict-box" class="dbg-verdict ok">Capturing live Bronze heap snapshot…</div>
+    <main class="k-main" id="start"></main>
+    <main class="k-main mm-main" id="desk" hidden>
+      <div class="mm-bar">
+        <div id="looks"></div>
+        <label class="k-field" id="base-row" hidden><span>Compare with</span><select id="base"></select></label>
       </div>
-
-      <div class="k-panel">
-        <h2 id="timeline-panel-title">Snapshots &amp; Baseline</h2>
-        <label class="k-field"><span id="slider-lbl">Snapshot</span>
-          <input type="range" id="opt-tick" min="0" max="0" step="1" value="0">
-          <output class="k-val" id="opt-tick-val">t=0</output>
-        </label>
-        <div class="dbg-btn-row">
-          <button id="btn-live" class="small">Latest Snapshot</button>
-          <button id="btn-reset" class="small">Reset Session</button>
-        </div>
-        <div class="dbg-kv" id="diff-vitals"></div>
+      <div class="mm-bar">
+        <div id="views" class="k-row"></div>
+        <input id="find" type="search" placeholder="Find" aria-label="Find">
+        <span class="k-spacer"></span>
+        <div id="crumbs" class="k-row" hidden></div>
+        <div id="legend" class="k-row dim small" hidden></div>
       </div>
-
-      <div class="k-panel">
-        <div class="dbg-tabs" id="explorer-tabs">
-          <button class="dbg-tab active" data-tab="retainers">Retainers</button>
-          <button class="dbg-tab" data-tab="growth">Growth Δ</button>
-          <button class="dbg-tab" data-tab="children">Children</button>
-          <button class="dbg-tab" data-tab="cycles">Cycles</button>
-        </div>
-        <div id="top-retainers" class="dbg-retainers"></div>
-      </div>
-
-      <div class="k-panel">
-        <h2>Selected Object &amp; Why Alive</h2>
-        <div id="probe-box" class="sci-probe-box">Click an item above or in 3D to inspect retained memory and retainer chains.</div>
-        <div class="dbg-btn-row" id="live-drill-actions">
-          <button id="btn-focus-sub" class="small">Drill Into Subtree</button>
-          <button id="btn-drill-root" class="small">Zoom to GC Root</button>
-        </div>
-        <div id="retainer-chain" class="dbg-chain"></div>
-      </div>
-    </aside>
-
-    <main class="k-main">
-      <div class="sci-viewport-wrap" id="viewport-wrap">
-        <canvas id="gpu-canvas" class="sci-gpu"></canvas>
-        <canvas id="overlay-canvas" class="sci-overlay"></canvas>
-        <div class="sci-hud-top">
-          <div class="dbg-hud-left">
-            <div class="sci-pill" id="hud-guide">
-              <b>3D Dominators:</b> Gold = focus apex · Coral = new vs baseline · Magenta = cycle · Cyan = retainer chain
-            </div>
-            <div class="dbg-breadcrumbs" id="breadcrumb-bar"></div>
-          </div>
-          <div class="sci-pill sci-pill-perf" id="hud-metrics">
-            <b>Snap</b> <span id="hud-tick">0</span> · <b>Shown</b> <span id="hud-nodes">0</span> · <b>Heap</b> <span id="hud-heap">0 KB</span> · <b>Dom</b> <span id="hud-dom">0.0 ms</span>
-          </div>
-        </div>
-        <div class="sci-legend-bar" id="kind-legend"></div>
-        <div class="sci-hint-bar">Click sphere: inspect · Double-click sphere / Retainer row: drill subtree · Right-drag: orbit · Middle-drag: pan · Scroll: zoom · R: reframe</div>
-      </div>
-
-      <div class="sci-chart-strip">
-        <div class="sci-chart-box">
-          <canvas id="chart-retained"></canvas>
-          <div class="sci-chart-title" id="title-chart-left">Total Live Heap vs External Buffers (Query.window)</div>
-        </div>
-        <div class="sci-chart-box">
-          <canvas id="chart-kinds"></canvas>
-          <div class="sci-chart-title" id="title-chart-right">Heap Breakdown by Object Kind (Self + External)</div>
-        </div>
-      </div>
+      <div id="table"><table><thead></thead><tbody></tbody></table></div>
+      <canvas id="map" hidden></canvas>
     </main>
+    <aside class="k-side right" id="detail" hidden></aside>
   </div>
-
+  <footer class="k-statusbar"><span id="status"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<title>Leaky</title>
+<p id="n">0</p>
+<script>
+class Track { constructor(i) { this.samples = new Float32Array(1024); this.i = i; } }
+class Listener { constructor(track) { this.track = track; } }
+const player = globalThis.player = { cache: new Map(), listeners: [], shown: null };
+function play(i) {
+  const t = new Track(i);
+  player.cache.set('track ' + i, t);
+  player.listeners.push(new Listener(t));
+  player.shown = t;
+}
+play(0);
+</script>
