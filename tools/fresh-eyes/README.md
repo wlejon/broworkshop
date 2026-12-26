@@ -8,10 +8,11 @@ Every brief has a **purpose**, which stands above the thing: what it is for, and
 should do to whoever sees it. Good work is easy to like; what helps is hearing
 that a thing, good or not, isn't what was wanted.
 
-One computer keeps everything and the others only run the app:
+One computer keeps everything and the others only run the app (without `--host` it answers
+only to itself):
 
-    bro-server --grant declared tools/fresh-eyes          # the computer that keeps it
-    bro tools/fresh-eyes                                  # everybody else
+    bro-server --grant declared tools/fresh-eyes -- --host 0.0.0.0   # the computer that keeps it
+    bro tools/fresh-eyes                                             # everybody else
 
 The app asks for a name once (and the server's address, unless `--server <address>`
 gives it). Then one thing at a time fills the window, with its questions right under it,
