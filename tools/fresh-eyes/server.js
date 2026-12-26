@@ -1,9 +1,9 @@
 // The Fresh Eyes server: what was made, and what people say of it.
 //
-//   bro-server --grant declared tools/fresh-eyes [-- --port 8765 --data <folder>]
+//   bro-server --grant declared tools/fresh-eyes [-- --port 8765 --host 127.0.0.1 --data <folder>]
 //
-// It listens on the local network and asks nobody who they are: anyone on it can
-// read and add. An app to try is one of this workshop's own and nothing else.
+// It binds loopback by default (pass --host 0.0.0.0 to expose on the local
+// network). An app to try is one of this workshop's own and nothing else.
 //
 //   GET  /all                 { briefs: [{ id, purpose, brief, kind, alike, measures, items }], answers }, less what is put away
 //   GET  /all?away            with that too; such a brief says away: true
@@ -20,7 +20,11 @@ const { spawn } = require('child_process'), { DatabaseSync } = require('sqlite')
 
 const here = bro.app.dir.replace(/\\/g, '/');
 const root = (argument('--data') || bro.app.dataDir).replace(/\\/g, '/');
+const host = argument('--host') || '127.0.0.1';
 const port = Number(argument('--port')) || 8765;
+const maxOpen = Math.max(1, Number(argument('--max-open')) || 4);
+const maxUploadBytes = Math.max(1, Number(argument('--max-mb')) || 128) * 1024 * 1024;
+const maxJsonBytes = 1024 * 1024;
 fs.mkdirSync(root + '/files', { recursive: true });
 
 const db = new DatabaseSync(root + '/taste.db');
@@ -48,13 +52,18 @@ function kindOf(b) {
 }
 
 const running = new Map();   // item id -> socket
+const appRe = /^(ai|demos|games|tools)\/[a-z0-9-]+$/;
 function open(id) {
     const item = one.item.get(id);
-    need(item && item.app, 'no such app');
+    const brief = item ? one.brief.get(item.brief) : null;
+    need(item && brief && brief.kind === 'app' && appRe.test(item.app), 'no such app');
+    const appDir = path.resolve(here, '../..', item.app);
+    need(fs.existsSync(appDir + '/bro.json'), 'app not found');
     if (running.has(id)) return { socket: running.get(id) };
+    need(running.size < maxOpen, 'too many apps open already');
     const socket = 'fresh-eyes-' + id;
     const exe = path.dirname(bro.app.exePath) + '/bro-headless' + (process.platform === 'win32' ? '.exe' : ''), log = root + '/' + id + '.log';
-    const child = spawn(exe, ['--audio', '--grant', 'declared,remote', path.resolve(here, '../..', item.app), here + '/host.js', '--', '--socket', socket],
+    const child = spawn(exe, ['--audio', '--grant', 'declared,remote', appDir, here + '/host.js', '--', '--socket', socket],
         { stdoutFile: log, stderrFile: log });
     running.set(id, socket);
     const over = (why) => { running.delete(id); console.log(item.app + ' ended: ' + why); };
@@ -87,17 +96,26 @@ const routes = {
         return { id };
     },
     'POST /item': (body, q) => {
-        const id = word(q.get('id'), 'id'), brief = one.brief.get(q.get('brief')), made = JSON.parse(q.get('made') || '{}'), app = q.get('app') || '';
+        const id = word(q.get('id'), 'id'), brief = one.brief.get(q.get('brief')), made = JSON.parse(q.get('made') || '{}');
         need(brief, 'no such brief: add it first');
+        const prev = one.item.get(id);
+        need(!prev || prev.brief === brief.id, 'that item id belongs to another brief');
+        need(!running.has(id), 'that app is running right now');
         line(made.method, 'made.method'); line(made.tools, 'made.tools');
         need(made.minutes > 0, 'made.minutes is how long making it took');
-        let ext = '';
+        let ext = '', app = '';
         if (brief.kind === 'app') {
-            need(/^(ai|demos|games|tools)\/[a-z0-9-]+$/.test(app), 'app is one of the workshop\'s, like demos/orrery');
+            app = q.get('app') || '';
+            need(body.length === 0, 'an app item takes no file body');
+            need(appRe.test(app), 'app is one of the workshop\'s, like demos/orrery');
+            need(fs.existsSync(path.resolve(here, '../..', app) + '/bro.json'), 'no such workshop app');
         } else {
             const [kind, e] = kindOf(body);
             need(kind === brief.kind, 'that brief is for a ' + brief.kind + ', and this is a ' + kind);
             fs.writeFileSync(root + '/files/' + id + e, body);
+            if (prev && prev.ext && prev.ext !== e) {
+                try { fs.unlinkSync(root + '/files/' + prev.id + prev.ext); } catch {}
+            }
             ext = e;
         }
         db.prepare('INSERT OR REPLACE INTO items VALUES (?, ?, ?, ?, ?, ?)').run(id, brief.id, JSON.stringify(made), ext, app, new Date().toISOString());
@@ -119,16 +137,44 @@ const routes = {
     'POST /open': (body) => open(word(JSON.parse(body.toString()).id, 'id')),
 };
 
-const MOST = 1024 << 20;
-http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://here'), chunks = [];
-    let size = 0;
-    const reply = (status, type, data) => { res.writeHead(status, { 'Content-Type': type, 'Content-Length': data.length }); res.end(data); };
-    const json = (status, v) => reply(status, 'application/json', Buffer.from(JSON.stringify(v)));
-    req.on('data', (c) => { size += c.length; if (size <= MOST) chunks.push(c); });
+const server = http.createServer((req, res) => {
+    const reply = (status, type, data, close) => {
+        const hdr = { 'Content-Type': type, 'Content-Length': data.length };
+        if (close) hdr['Connection'] = 'close';
+        res.writeHead(status, hdr);
+        res.end(data);
+    };
+    const json = (status, v, close) => reply(status, 'application/json', Buffer.from(JSON.stringify(v)), close);
+    let url;
+    try { url = new URL(req.url, 'http://here'); } catch {
+        json(400, { error: 'bad url' }, true);
+        req.destroy();
+        return;
+    }
+    const chunks = [];
+    const limit = (req.method === 'POST' && url.pathname === '/item') ? maxUploadBytes : maxJsonBytes;
+    const cl = Number(req.headers['content-length']);
+    if (Number.isFinite(cl) && cl > limit) {
+        json(413, { error: 'too large' }, true);
+        req.destroy();
+        return;
+    }
+    let size = 0, over = false;
+    req.on('data', (c) => {
+        if (over) return;
+        size += c.length;
+        if (size > limit) {
+            over = true;
+            chunks.length = 0;
+            json(413, { error: 'too large' }, true);
+            req.destroy();
+            return;
+        }
+        chunks.push(c);
+    });
     req.on('end', () => {
+        if (over) return;
         try {
-            need(size <= MOST, 'too large');
             const file = /^\/file\/([a-z0-9][a-z0-9_-]{0,63})$/.exec(url.pathname);
             if (req.method === 'GET' && file) {
                 const item = one.item.get(file[1]);
@@ -143,4 +189,6 @@ http.createServer((req, res) => {
             json(400, { error: e.message });
         }
     });
-}).listen(port, '0.0.0.0', () => console.log('Fresh Eyes on port ' + port + ', data in ' + root));
+});
+if (typeof server.setTimeout === 'function') server.setTimeout(30000, (s) => s.destroy());
+server.listen(port, host, () => console.log('Fresh Eyes on ' + host + ':' + port + ', data in ' + root));
