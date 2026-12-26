@@ -3,7 +3,7 @@
 // button does (main.js).
 
 import { forecastFigure, invoiceElement, isCash, openDocuments, reportPdf, saveSheets, statusOf } from '/lib/ledger/index.js';
-import { addMonths, count, monthEnd, plain } from '/lib/ledger/money.js';
+import { count,monthEnd, plain } from '/lib/ledger/money.js';
 import { isCredit, isSale, keyOf } from '/lib/ledger/documents.js';
 import { pageElement } from '/lib/ledger/page.js';
 import { ROOTS, rootOf } from '/lib/ledger/book.js';

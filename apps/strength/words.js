@@ -4,7 +4,7 @@
 
 import { heard, Lost, plainly } from '/lib/kit/plainly.js';
 import { SAID } from '/lib/strength/materials.js';
-import { amountIn, isWood, materialIn, measuresIn, NOUNS, plain, relative, sawn, SHAPES, shapeIn } from './shapes.js';
+import { amountIn, isWood, materialIn, measuresIn, NOUNS, plain, relative, sawn, shapeIn } from './shapes.js';
 
 export const EXAMPLES = {
     parts: ['a shelf bracket for 20 kg, 3 mm steel', 'a beam 1 m long, 40 by 60 mm, aluminium, for 3 t', 'a leg 1.2 m long, 20 mm across, for 100 kg', 'a lever 120 mm long, 8 mm thick, for 2 kN', 'a plate 300 by 200 mm, 4 mm, aluminium, for 60 kg', 'a shaft 20 mm across for 80 Nm'],

@@ -2,7 +2,7 @@
 // change moved, and what is chosen, a task, a person or a day, with a control for all that can be
 // changed of it. Every control goes through act.edit((problem) => what was done).
 
-import { DAY, count, dateOf, idOf, many, minuteOf, nameOf, round, sayDay } from '/lib/plan/common.js';
+import { DAY, count, idOf, many, minuteOf, nameOf, round, sayDay } from '/lib/plan/common.js';
 import { linkOf } from '/lib/plan/project/network.js';
 import { clear, h } from '/lib/kit/dom.js';
 import { found } from '/lib/kit/ui.js';

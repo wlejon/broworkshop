@@ -1,7 +1,7 @@
 // apps/robot/robots.js: the robots of the list, arms from URDF files, and floors for the cart. An arm goes to the
 // Worker as plain data (`plainArm`) and is made again there (`new Arm(data)`).
 
-import { Arm, down, fromDH, fromURDF, puma560, Room, sixAxis } from '/lib/robot/index.js';
+import { down, fromDH, fromURDF, puma560, Room, sixAxis } from '/lib/robot/index.js';
 import { len, placeOf, times, unit } from '/lib/robot/common.js';
 import { Random } from '/lib/frame/random.js';
 import { solidOf, table } from './cell.js';

@@ -3,7 +3,7 @@
 import { commission } from '/lib/paint/commission.js';
 import { box, createPlan, ellipse, turned } from '/lib/paint/plan.js';
 import { blockIn, glaze, grade, model, rim, underpaint } from '/lib/paint/passage.js';
-import { form, within } from '/lib/paint/form.js';
+import { within } from '/lib/paint/form.js';
 import { between } from '/lib/paint/palette.js';
 import { arm, bendFolds, folds, hand, handAt, paintHand, reach, trunk } from '/lib/paint/people.js';
 import { head, headAt, paintFace, paintHair } from '/lib/paint/head.js';

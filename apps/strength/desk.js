@@ -5,7 +5,7 @@
 // tries }: what was found of just this state, by lib/strength.
 
 import { materialOf } from '/lib/strength/materials.js';
-import { amountIn, G, sayMeasure, sayShape, SHAPES } from './shapes.js';
+import { amountIn, sayMeasure, sayShape, SHAPES } from './shapes.js';
 import { understand } from './words.js';
 import * as say from './tell.js';
 

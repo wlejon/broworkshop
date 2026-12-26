@@ -1,7 +1,7 @@
 // main.js: the map, its layers and what is done with them. bro.geo reads, measures,
 // draws and prints; without a file there is a country made in code (country/).
 
-import { clear, h, ids, rowKeys } from '/lib/kit/dom.js';
+import { ids, rowKeys } from '/lib/kit/dom.js';
 import { menu } from '/lib/kit/float.js';
 import { prefStore } from '/lib/kit/prefs.js';
 import { recentFiles } from '/lib/kit/start.js';
