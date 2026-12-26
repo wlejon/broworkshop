@@ -1,7 +1,7 @@
 {
     "app": ".",
-    "title": "Navigation Lab",
-    "width": 1920,
-    "height": 1080,
+    "title": "Finding the Way",
+    "width": 1360,
+    "height": 820,
     "lib": "../../lib"
 }

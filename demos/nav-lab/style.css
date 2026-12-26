@@ -1,34 +1,9 @@
-/* Navigation Lab — only what the kit does not cover. */
-:root { --k-side-w: 340px; }
-
-/* Live key/value readouts inside the panels. */
-.kv { display: flex; justify-content: space-between; gap: 8px; color: var(--k-dim); }
-.kv > b { color: var(--k-warn); font-weight: 600; }
-
-.hint { margin: 0; color: var(--k-dim); font-family: var(--k-font-ui); font-size: 11px; line-height: 1.4; }
-.hint b { color: var(--k-value); font-weight: 600; }
-.hint.ok { color: var(--k-ok); }
-.hint.err { color: var(--k-err); }
-code { color: var(--k-value); font-size: 11px; }
-
-/* The two scenarios: a switch in the header, one page body each. */
-.scenarios { display: flex; margin: 0 6px; }
-.scenarios button { padding: 4px 14px; border-radius: 0; }
-.scenarios button:first-child { border-radius: 5px 0 0 5px; }
-.scenarios button:last-child { border-radius: 0 5px 5px 0; }
+/* Finding the Way — only what the kit does not cover. */
 .scenario { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
-.targets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.targets button:last-child { grid-column: span 2; }
-.roster > div { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
-.roster .name { width: 26px; color: var(--k-muted); }
-.roster .state { flex: 1; color: var(--k-text); }
-.roster .state.blocked { color: var(--k-err); }
-.roster .floor { color: var(--k-dim); }
-
-/* The live mode banner: which of the two exclusive bakes is up. */
-.mode { padding: 3px 8px; border-radius: var(--k-radius); border: 1px solid #2c5f75; color: #9fd6ff; background: #102430; }
-.mode.tiled { border-color: #7a4a26; color: #ffbe86; background: #2a1a10; }
-
-.legend > div { display: flex; align-items: center; gap: 6px; color: var(--k-muted); }
-.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.k-toolbar { min-height: 50px; box-sizing: border-box; }
+.k-toolbar .k-field { flex-wrap: nowrap; white-space: nowrap; }
+.k-toolbar .k-field > input[type=range] { width: 100px; }
+.k-toolbar .k-val { min-width: 48px; }
+.k-row.legend { gap: 16px; }
+.legend > span { display: flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }

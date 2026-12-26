@@ -23,7 +23,6 @@ test('the static bake carries three live links; links + obstacles is refused', (
     } catch (e) { refused = /offMeshLinks/.test(e.message); }
     check(refused, 'bakeNavMesh throws rather than dropping links');
     for (const def of LINK_DEFS) check(linkIsLive(def), def.id + ' link survived the bake');
-    check(text('#stLinksLive') === '3 / 3', 'HUD: ' + text('#stLinksLive'));
 });
 
 test('the only route to the island is the jump link', () => {
@@ -41,14 +40,13 @@ test('the only route to the island is the jump link', () => {
     check(Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z) > 4.0 && s.from.x < 11.5 && s.to.x > 15.0,
         `takeoff ${s.from.x.toFixed(2)} -> landing ${s.to.x.toFixed(2)}`);
     check(p.points[p.points.length - 1].x > 15.4, 'ends on the island');
-    check(+text('#stLinkSegs') === segs.length && /off-mesh link/.test(text('#pathHint')), 'HUD: ' + text('#pathHint'));
 });
 
 test('binding walkers physically jump the gap', () => {
     const before = linkState.walkers.map((w) => w.agent.x);
     check(before.every((x) => x < 11.0), 'start west of the gap');
     reach('#btnLinkJump');
-    check(new RegExp(`^${linkState.walkers.length} walker`).test(text('#linkHint')), text('#linkHint'));
+    check(/only way over/.test(text('#say')), text('#say'));
     check(sendLinkWalkers(linkMarks.padEast) === linkState.walkers.length, 'every walker routed');
     let sawOnLink = false;
     for (let i = 0; i < 120; i++) {
@@ -62,19 +60,17 @@ test('binding walkers physically jump the gap', () => {
     check(linkState.walkers.every((w) => w.agent.x > 15.4 && w.node.y > 3.4 && w.node.y < 4.4),
         linkState.walkers.map((w) => `${w.agent.x.toFixed(1)},${w.node.y.toFixed(2)}`).join(' '));
     check(linkState.crossedGap === linkState.walkers.length, 'counted onto the island');
-    advanceTime(400);
-    check(+text('#stTraversals') === linkState.traversals, 'HUD traversals');
 });
 
 test('walkers go home and can take the drop', () => {
     reach('#btnLinkHome');
     check(linkState.walkers.every((w) => w.agent.x < 11.0), 'back west of the gap');
     reach('#btnLinkDrop');
-    check(/walker/.test(text('#linkHint')), text('#linkHint'));
+    check(/shorter than the ramp/.test(text('#say')), text('#say'));
 });
 
-test('sealing the pad splits requireFullPath:false from true', () => {
-    reach('#btnSeal');
+test('too far to jump: requireFullPath:false and true part ways', () => {
+    reach('#sealOn');
     check(navState.linksBaked === 2, navState.linksBaked + ' links');
     check(!linkIsLive(LINK_DEFS.find((l) => l.id === 'jump')), 'jump gone');
     check(LINK_DEFS.filter((l) => l.id !== 'jump').every(linkIsLive), 'the other two untouched');
@@ -82,10 +78,10 @@ test('sealing the pad splits requireFullPath:false from true', () => {
     check(r.looseFound && r.loosePartial && r.shortfall > 2.0, 'loose: partial, ' + r.shortfall.toFixed(2) + ' m short');
     check(r.clampedAt.y < 1.0 && Math.abs(r.clampedAt.x - linkMarks.padEast.x) < 3.0, 'clamped to the ground under the pad');
     check(!r.strictFound, 'strict: no path');
-    check(text('#stLoose') === 'partial' && text('#stStrict') === 'none', 'HUD readouts');
+    check(/^They cannot get across: the nearest they come is \d/.test(text('#say')), text('#say'));
     check(state.path && state.path.partial, 'the drawn path is the clamped one');
 
-    reach('#btnUnseal');
+    reach('#sealOn');
     const open = comparePartial({ ...marks.eastRoom }, { ...linkMarks.padEast });
     check(open.looseFound && !open.loosePartial && open.strictFound, 'both agree once unsealed');
     check(navState.linksBaked === 3, 'jump back in the bake');

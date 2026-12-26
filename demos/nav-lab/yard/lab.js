@@ -42,7 +42,7 @@ const ribbons = new Map();     // agent id -> { plan, node }
 
 export function startLab(canvas) {
     const vp = sceneViewport(canvas, {
-        orbit: { target: [0, 2.2, -0.5], dist: 27, fov: 50, near: 0.1, far: 300, rot: orbitRotation(0.5, -0.62) },
+        orbit: { target: [0.5, 1, 1], dist: 25, fov: 50, near: 0.1, far: 300, rot: orbitRotation(0.5, -0.62) },
         controls: { minDist: 4 },
     });
     Object.assign(lab, { vp, scene: vp.scene });

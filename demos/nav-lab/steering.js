@@ -34,11 +34,11 @@ export const ARRIVE_SLOWING = 3.0;
 export const HIT_RADIUS = 0.5;
 
 export const KERNELS = [
-    { kind: 'seek',   color: '#ffd166', speed: 3.2, label: 'seek: full force, always' },
-    { kind: 'arrive', color: '#7bed9f', speed: 3.2, label: 'arrive: decelerates inside 3 m' },
-    { kind: 'flee',   color: '#5ad2f4', speed: 3.0, label: 'flee: straight away' },
-    { kind: 'pursue', color: '#a58bff', speed: 3.4, label: 'pursue: cuts the corner' },
-    { kind: 'evade',  color: '#ff8f5a', speed: 3.2, label: 'evade: dodges the intercept' },
+    { kind: 'seek',   color: '#ffd166', speed: 3.2, label: 'Runs at it' },
+    { kind: 'arrive', color: '#7bed9f', speed: 3.2, label: 'Slows as it nears' },
+    { kind: 'flee',   color: '#5ad2f4', speed: 3.0, label: 'Runs away' },
+    { kind: 'pursue', color: '#a58bff', speed: 3.4, label: 'Heads it off' },
+    { kind: 'evade',  color: '#ff8f5a', speed: 3.2, label: 'Dodges it' },
 ];
 
 export const steerState = {

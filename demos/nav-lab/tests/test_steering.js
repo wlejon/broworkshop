@@ -4,7 +4,7 @@
 //   scripts/validate.sh demos/nav-lab
 import { check, test, done, text, setValue } from "/lib/kit/test.js";
 import { steerState, simulateShot, agentSpeed, distanceToTarget, agentOf, ARRIVE_SLOWING, HIT_RADIUS } from "/app/steering.js";
-import { reach, reveal } from "./reach.js";
+import { turnTo } from "./reach.js";
 
 advanceTime(100);
 const S = bro.ai.game.steer;
@@ -19,9 +19,8 @@ test('the kernels as pure functions', () => {
 
 test('live on the pad: arrive slows, seek does not, flee and evade leave', () => {
     check(steerState.agents.every((a) => !a.node.visible), 'hidden until switched on');
-    reveal('#steerOn');
-    setValue('#steerOn', true);
-    check(steerState.enabled && steerState.agents.every((a) => a.node.visible), 'switched on from the panel');
+    turnTo('chase');
+    check(steerState.enabled && steerState.agents.every((a) => a.node.visible), 'there in their topic');
     advanceTime(3000);
     let arrive = 0, seek = 0, inside = 0;
     for (let i = 0; i < 50; i++) {
@@ -35,7 +34,6 @@ test('live on the pad: arrive slows, seek does not, flee and evade leave', () =>
     check(arrive < seek * 0.8, `${arrive.toFixed(2)} vs ${seek.toFixed(2)}`);
     check(Math.abs(seek - agentOf('seek').speed) < 0.02, 'seek at full speed throughout');
     check(distanceToTarget('flee') > 3.0 && distanceToTarget('evade') > 3.0, 'flee/evade moved away');
-    check(/m\/s/.test(text('#stSeekV')), 'HUD speed readout');
 });
 
 test('computeLeadAim hits a crossing target that straight aim misses', () => {
@@ -60,13 +58,11 @@ test('computeLeadAim hits a crossing target that straight aim misses', () => {
 test('the live turret scores with lead on and misses with it off', () => {
     advanceTime(6000);
     check(steerState.fired > 5 && steerState.hits > steerState.misses, `lead: ${steerState.hits} hits / ${steerState.misses} misses`);
-    reveal('#leadOn');
     setValue('#leadOn', false);
     check(!steerState.leadOn && steerState.fired === 0, 'toggle resets the tally');
     advanceTime(6000);
     check(steerState.fired > 5 && steerState.misses > steerState.hits, `no lead: ${steerState.hits} hits / ${steerState.misses} misses`);
-    reach('#btnMeasureAim');
-    check(/computeLeadAim comes within/.test(text('#aimHint')), text('#aimHint'));
+    check(/^The gun: \d+ hits?, \d+ miss/.test(text('#say')), text('#say'));
 });
 
 done('nav-lab steering');

@@ -125,7 +125,7 @@
         { "dir": "demos/right-way-up", "about": "How a falling cat lands on its feet" },
         { "dir": "demos/metropolis", "title": "Metropolis", "about": "A whole city, grown from its land" },
         { "dir": "demos/millrace", "about": "A watermill in the mountains" },
-        { "dir": "demos/nav-lab", "about": "People finding their way through a building" },
+        { "dir": "demos/nav-lab", "title": "Finding the Way", "about": "People finding their way through a building", "words": "navigation path crowd navmesh" },
         { "dir": "demos/netsync", "about": "One small arena on two computers", "words": "multiplayer" },
         { "dir": "demos/omnivoice-lab", "about": "Make a voice and have it speak", "words": "speech" },
         { "dir": "demos/orrery", "about": "The planets in brass", "words": "space" },

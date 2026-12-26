@@ -2,14 +2,14 @@
 // exactly; blocking the choke severs it and the walkers re-plan.
 //
 //   scripts/validate.sh demos/nav-lab
-import { check, test, done, text, clickOn } from "/lib/kit/test.js";
+import { check, test, done, text } from "/lib/kit/test.js";
 import { marks, CHOKE } from "/app/level.js";
 import { navState } from "/app/navmesh.js";
 import { agentState, retargetAll } from "/app/agents.js";
 import { obstacleState, obstaclesEnabled, placeObstacle, removeObstacle, pumpObstacles, obstacleCount,
     obstaclesPending, blockCorridor, clearObstacles } from "/app/obstacles.js";
-import { setRoute, refreshOverlay } from "/app/lab.js";
-import { reach } from "./reach.js";
+import { lab, setRoute, refreshOverlay } from "/app/lab.js";
+import { reach, turnTo } from "./reach.js";
 
 advanceTime(100);
 const mesh = () => navState.mesh;
@@ -43,8 +43,8 @@ test('the static bake refuses obstacles', () => {
     check(blockCorridor() === null && /dynamicObstacles/.test(obstacleState.lastError), obstacleState.lastError);
 });
 
-test('the tiled mode button bakes a dtTileCache mesh', () => {
-    clickOn('#btnModeTiled');
+test('turning to Crates bakes a dtTileCache mesh', () => {
+    turnTo('crates');
     check(mesh() && mesh().valid && mesh().supportsObstacles, navState.lastError);
     check(obstaclesEnabled(), 'obstaclesEnabled agrees');
     check(navState.blobBytes === 0 && navState.linksBaked === 0, 'no blob, no links');
@@ -52,7 +52,6 @@ test('the tiled mode button bakes a dtTileCache mesh', () => {
     try { mesh().save(); } catch (e) { threw = true; }
     check(threw, 'save() throws on a tiled mesh');
     check(navState.walkableSamples > 200, navState.walkableSamples + ' samples');
-    check(/Tiled/.test(text('#modeBar')), 'mode banner: ' + text('#modeBar'));
 });
 
 // In the OPEN west hall, where a detour exists (the corridor is the severing case).
@@ -116,8 +115,8 @@ test('blocking the choke severs it and the walkers re-plan', () => {
     reach('#btnBlock');
     check(obstacleCount() === 1 && mesh().generation > gen, 'barrier applied');
     check(doorOpen > 10 && samplesIn(CHOKE.x, 0, 0.7) === 0, `${doorOpen} -> doorway carved`);
-    check(/blocked/.test(text('#obsHint')), text('#obsHint'));
     const sealed = setRoute(marks.hallSW, marks.eastRoom);
+    check(/cannot get through/.test(text('#say')) && text('#btnBlock') === 'Open the doorway', text('#say'));
     check(!sealed || sealed.partial, 'the east room is unreachable');
     if (sealed) check(Math.max(...sealed.points.map((p) => p.x)) < CHOKE.x, 'clamped west of the divider');
     advanceTime(200);
@@ -129,10 +128,20 @@ test('blocking the choke severs it and the walkers re-plan', () => {
     check(re && !re.partial && Math.abs(crossingZ(re, CHOKE.x)) < CHOKE.halfZ + 0.2, 'reopened through the doorway');
 });
 
-test('switching back to the static bake restores the links', () => {
-    clickOn('#btnModeLinks');
+test('a click puts a crate down and takes it away', () => {
+    const r = lab.vp.canvas.getBoundingClientRect(), s = lab.vp.toScreen([-9, 0, -8]);
+    click(r.left + s.x, r.top + s.y, 0);
+    flush();
+    check(obstacleCount() === 1 && /^1 crate/.test(text('#say')), text('#say'));
+    const on = lab.vp.toScreen([-9, 0, -8]);
+    click(r.left + on.x, r.top + on.y, 0);
+    flush();
+    check(obstacleCount() === 0, 'taken away');
+});
+
+test('leaving Crates bakes the links back in', () => {
+    turnTo('walk');
     check(!mesh().supportsObstacles && navState.linksBaked === 3, navState.linksBaked + ' links');
-    check(/Static/.test(text('#modeBar')), text('#modeBar'));
 });
 
 done('nav-lab obstacles');

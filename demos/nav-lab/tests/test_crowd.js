@@ -2,7 +2,7 @@
 // and the elevation filter that keeps stacked crowds apart.
 //
 //   scripts/validate.sh demos/nav-lab
-import { check, test, done, text, q } from "/lib/kit/test.js";
+import { check, test, done, text } from "/lib/kit/test.js";
 import { CHOKE } from "/app/level.js";
 import { agentState } from "/app/agents.js";
 import { crowdState, setAvoidance, overlapMean, scenarioFunnel, scenarioVip, scenarioFactions, scenarioStacked,
@@ -74,11 +74,9 @@ test('the crowd panel runs scenarios and reports', () => {
     reach('#btnFunnel');
     check(crowdState.scenario !== 'none' && crowdState.agents.length === crowdState.count, crowdState.agents.length + ' agents');
     advanceTime(1000);
-    check(text('#stScenario') === crowdState.scenario, text('#stScenario'));
-    check(+text('#stCrowd') === crowdState.agents.length, 'crowd readout');
-    check(q('#crowdHint').textContent.length > 20, 'scenario explained');
+    check(/walk/.test(text('#say')), text('#say'));
     reach('#btnClearCrowd');
-    check(crowdState.agents.length === 0 && text('#stCrowd') === '0', 'cleared');
+    check(crowdState.agents.length === 0 && text('#say') === '', 'cleared');
 });
 
 done('nav-lab crowd');

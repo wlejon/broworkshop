@@ -1,9 +1,8 @@
-// The live app: toolbar toggles carve and report, lift calls, spawn/clear,
-// send-to buttons with the plan explained, click-to-send through the camera,
-// overlay toggles, the roster.
+// The yard's page: the gate, the crates and the bridge, the lift, sending
+// people by button and by click, and the Show menu.
 //
 //   scripts/validate.sh demos/nav-lab
-import { check, test, done, text, q, clickOn, setValue, shot, frames, simUntil } from "/lib/kit/test.js";
+import { check, eq, test, done, text, q, clickOn, shot, frames, simUntil } from "/lib/kit/test.js";
 import { TARGETS } from "/app/yard/level.js";
 import { navState, generation } from "/app/yard/nav.js";
 import { lift } from "/app/yard/elevator.js";
@@ -13,61 +12,52 @@ import { lab, doors, view, pickLevel } from "/app/yard/lab.js";
 clickOn('#scenarios [data-tab="yard"]');
 frames(30);
 
-test('boots with a squad headed for the mezzanine by lift', () => {
-    check(text('#status') === 'ready', text('#status'));
-    check(+text('#stat-agents') === 5 && q('#roster').children.length === 5, 'roster of 5');
-    check(/Mezzanine: walk \+ lift/.test(text('#planHint')), text('#planHint'));
-    check(text('#stat-carves') === 'gate, barricade', text('#stat-carves'));
-    check(text('#btn-toggle-gate') === 'Gate: closed' && q('#btn-toggle-gate').classList.contains('active'), 'gate button');
-    check(+text('#stat-samples') > 1000, 'overlay samples ' + text('#stat-samples'));
+test('begins with five on their way up by the lift', () => {
+    eq(agentState.agents.length, 5, 'five');
+    eq(text('#sayYard'), 'By the lift', 'said');
+    check(q('#say').hidden && q('#topics').hidden, 'nothing of the building');
+    eq(text('#btn-toggle-gate'), 'Open the gate', 'the gate is shut');
+    check(view.walkableSamples > 1000, 'overlay samples ' + view.walkableSamples);
 });
 shot('boot');
 
-test('the barricade button carves and restores', () => {
+test('crates on the ramp are cleared and put back', () => {
     const gen = generation();
     clickOn('#btn-toggle-barricade');
-    check(!doors.barricade.open && !navState.handles.barricade && generation() > gen, 'removed');
-    check(text('#btn-toggle-barricade') === 'Barricade: off', text('#btn-toggle-barricade'));
-    frames(20);
-    check(text('#stat-carves') === 'gate' && +text('#stat-gen') === generation(), 'surface readout');
+    check(!doors.barricade.open && !navState.handles.barricade && generation() > gen, 'cleared');
+    eq(text('#btn-toggle-barricade'), 'Block the ramp', 'the button');
     clickOn('#btn-toggle-barricade');
     check(navState.handles.barricade > 0, 'back');
 });
 
-test('send-to buttons plan and explain', () => {
+test('the vault is shut until the gate opens', () => {
     clickOn('#btn-target-vault');
-    check(agentState.agents.every((r) => r.blocked), 'vault is blocked');
-    check(/unreachable/.test(text('#planHint')) && q('#planHint').classList.contains('err'), text('#planHint'));
-    frames(20);
+    check(agentState.agents.every((r) => r.blocked), 'nobody gets there');
+    check(/^They cannot get there/.test(text('#sayYard')), text('#sayYard'));
     clickOn('#btn-toggle-gate');
-    check(doors.gate.open && text('#btn-toggle-gate') === 'Gate: open', 'gate opening');
-    frames(90);
-    check(!navState.handles.gate, 'released once clear');
-    frames(30);
-    check(agentState.agents.every((r) => !r.blocked), 'squad re-planned through the gate');
-    check(!/BLOCKED/.test(text('#roster')), text('#roster'));
+    check(doors.gate.open && text('#btn-toggle-gate') === 'Shut the gate', 'opening');
+    frames(120);
+    check(!navState.handles.gate && agentState.agents.every((r) => !r.blocked), 'they find the way by themselves');
+    check(!/cannot/.test(text('#sayYard')), text('#sayYard'));
 });
 
-test('lift call buttons queue floors', () => {
+test('the lift comes when called', () => {
     clickOn('#btn-elev-2');
-    check(lift.queue.includes(2) || lift.floor === 2, 'F2 requested');
-    check(simUntil(() => lift.floor === 2, 8000), 'car reached F2');
-    frames(20);
-    check(/^F2/.test(text('#stat-elev-floor')), text('#stat-elev-floor'));
+    check(lift.queue.includes(2) || lift.floor === 2, 'asked for');
+    check(simUntil(() => lift.floor === 2, 8000), 'there');
 });
 
-test('spawn and clear', () => {
-    clickOn('#btn-spawn-1');
+test('more people, and none', () => {
     clickOn('#btn-spawn-5');
-    frames(20);
-    check(agentState.agents.length === 11 && +text('#stat-agents') === 11, text('#stat-agents'));
+    eq(agentState.agents.length, 10, 'ten');
     clickOn('#btn-clear-agents');
-    frames(20);
-    check(agentState.agents.length === 0 && q('#roster').children.length === 0, 'cleared');
+    eq(agentState.agents.length, 0, 'none');
+    eq(text('#sayYard'), 'Nobody here', 'said');
     clickOn('#btn-spawn-5');
+    eq(text('#sayYard'), '5 here', 'said');
 });
 
-test('click the level to send everyone there', () => {
+test('a click sends everyone there', () => {
     const r = lab.vp.canvas.getBoundingClientRect();
     const t = TARGETS.roof;
     const s = lab.vp.toScreen([t.x, t.y, t.z]);
@@ -77,17 +67,15 @@ test('click the level to send everyone there', () => {
     frames(2);
     const goal = agentState.agents[0].goal;
     check(Math.hypot(goal.x - p.x, goal.z - p.z) < 1e-3, 'first agent goes where clicked');
-    check(/walk \+ lift/.test(text('#planHint')), text('#planHint'));
+    check(/the lift/.test(text('#sayYard')), text('#sayYard'));
 });
 
-test('overlay toggles hide and show', () => {
-    setValue('#toggle-nav-nodes', false);
-    setValue('#toggle-path-lines', false);
-    setValue('#toggle-link-arcs', false);
+test('the Show menu', () => {
+    const pick = (title) => { clickOn('#btn-show'); clickOn([...document.querySelectorAll('#menu *')].find((e) => e.textContent === title)); };
+    const all = ['Where they can walk', 'Their ways', 'Ladder, jump and lift'];
+    all.forEach(pick);
     check(!view.overlay && !view.paths && !view.links, 'all off');
-    setValue('#toggle-nav-nodes', true);
-    setValue('#toggle-path-lines', true);
-    setValue('#toggle-link-arcs', true);
+    all.forEach(pick);
     check(view.overlay && view.paths && view.links, 'all on');
 });
 

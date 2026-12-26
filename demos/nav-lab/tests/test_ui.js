@@ -1,123 +1,89 @@
-// The live app: boot readouts, the bake panel's stale-then-rebake flow, path
-// presets, the NavGrid comparison, save/load, click-to-pick through the
-// camera, folding panels, and the screenshots.
+// The building's page: the first screen, walking by button and by click, the
+// flat map beside it, someone of another size, the crowd, and the screenshots.
 //
 //   scripts/validate.sh demos/nav-lab
-import { check, test, done, text, q, clickOn, setValue, shot, frames } from "/lib/kit/test.js";
-import { marks } from "/app/level.js";
+import { check, eq, test, done, text, clickOn, setValue, shot, frames, simUntil } from "/lib/kit/test.js";
 import { bakeParams, navState } from "/app/navmesh.js";
+import { gridState } from "/app/grid.js";
 import { agentState } from "/app/agents.js";
-import { lab, state, setRoute, pickLevel } from "/app/lab.js";
-import { reach, reveal } from "./reach.js";
+import { crowdState } from "/app/crowd.js";
+import { lab, state, pickLevel } from "/app/lab.js";
+import { reach, reveal, turnTo } from "./reach.js";
 
 frames(30);
 
-test('boots baked, with a route and live readouts', () => {
-    check(navState.mesh && navState.mesh.valid, 'baked at boot');
-    check(state.path && !state.path.partial, 'boot route drawn');
-    check(+text('#stSamples') === navState.walkableSamples && navState.walkableSamples > 200, 'samples readout');
-    check(/Baked from \d+ static bodies/.test(text('#bakeHint')), text('#bakeHint'));
-    check(/Static \+ links: 3/.test(text('#modeBar')), text('#modeBar'));
-    check(q('#btnModeLinks').classList.contains('active'), 'mode button lit');
-    check(/m$/.test(text('#stLen')), 'length readout ' + text('#stLen'));
-    check(text('#status') === 'ready', text('#status'));
-    check(q('#steerLegend').children.length === 5, 'kernel legend');
+test('begins with a way drawn, and one topic', () => {
+    check(navState.mesh && navState.mesh.valid && state.path && !state.path.partial, 'baked, with a route');
+    check(/^\d+\.\d m$/.test(text('#say')), text('#say'));
+    eq([...document.querySelectorAll('[data-topic]')].filter((r) => !r.hidden).length, 1, 'rows of buttons');
 });
 shot('boot');
 
-test('a bake slider marks the bake stale; the button applies it', () => {
-    const samples = navState.walkableSamples;
-    reveal('#pRadius');
-    setValue('#pRadius', 1.0);
-    check(bakeParams.agentRadius === 1.0 && text('#pRadiusV') === '1.00 m', 'param + readout');
-    check(/press Re-bake/.test(text('#bakeHint')) && navState.walkableSamples === samples, 'stale, not re-baked');
-    reach('#btnBake');
-    check(navState.walkableSamples < samples, `${samples} -> ${navState.walkableSamples}`);
-    check(/Baked from/.test(text('#bakeHint')), text('#bakeHint'));
-    setValue('#pRadius', 0.5);
-    reach('#btnBake');
-    check(navState.walkableSamples === samples, 'restored');
-});
-
-test('path presets and the NavGrid comparison', () => {
-    reach('#btnCrossFloor');
-    check(state.path && state.path.rise > 3, 'cross-floor route');
-    check(/Multi-level route/.test(text('#pathHint')), text('#pathHint'));
-    reveal('#gridOn');
-    setValue('#gridOn', true);
-    check(state.gridPath === null || state.gridPath.points.every((p) => p.y === 0), 'grid route is flat');
-    check(/(pinned at y 0|finds nothing)/.test(text('#gridHint')), text('#gridHint'));
-    reach('#btnSameFloor');
-    check(state.path.rise < 0.75 && /agree/.test(text('#gridHint')), text('#gridHint'));
-    setValue('#gridOn', false);
-    reach('#btnToRoof');
-    check(state.path && state.path.maxY > 7, 'roof route');
-});
-
-test('requireFullPath turns a clamped route into none', () => {
-    setRoute(marks.eastRoom, { x: 18, y: 3, z: -10.5 });   // the island: reachable only by the jump
-    check(state.path && !state.path.partial, 'reachable with the jump baked');
-    reveal('#reqFull');
-    setValue('#reqFull', true);
-    check(state.requireFullPath === true, 'flag set');
-    setValue('#reqFull', false);
-});
-
-test('save + load buttons round-trip the mesh', () => {
-    setRoute(marks.hallSW, marks.mezzanine);
-    reach('#btnSave');
-    check(/^Saved \d+ bytes/.test(text('#cacheHint')), text('#cacheHint'));
-    reach('#btnLoad');
-    check(/same query returns the same/.test(text('#cacheHint')), text('#cacheHint'));
-});
-
-test('left-click on the level sets the route start through the camera', () => {
+test('a click sends them there', () => {
     const r = lab.vp.canvas.getBoundingClientRect();
-    const target = marks.hallSW;
+    const target = { x: -8, y: 0, z: -8 };
     const s = lab.vp.toScreen([target.x, target.y, target.z]);
-    check(!s.behind && s.x > 0 && s.x < r.width && s.y > 0 && s.y < r.height, 'west hall on screen');
     const expect = pickLevel(s.x, s.y);
-    check(expect && Math.hypot(expect.x - target.x, expect.z - target.z) < 1.0 && expect.y < 0.5,
-        'the pick ray comes back to the floor it was projected from');
+    check(expect && Math.hypot(expect.x - target.x, expect.z - target.z) < 1.0 && expect.y < 0.5, 'the floor under the pointer');
     click(r.left + s.x, r.top + s.y, 0);
     frames(2);
-    check(Math.hypot(state.start.x - expect.x, state.start.y - expect.y, state.start.z - expect.z) < 1e-4,
-        `start ${state.start.x.toFixed(2)}, ${state.start.y.toFixed(2)}, ${state.start.z.toFixed(2)}`);
+    check(Math.hypot(state.goal.x - expect.x, state.goal.z - expect.z) < 1e-4, 'the goal');
+    check(agentState.agents.every((a) => a.goal && Math.abs(a.goal.x - expect.x) < 1e-4), 'everyone is sent');
+    check(simUntil(() => agentState.agents.every((a) => a.done), 15000), 'and gets there');
 });
 
-test('walkers take the speed slider and the send button', () => {
-    reveal('#aSpeed');
-    setValue('#aSpeed', 5);
-    check(agentState.agents.every((a) => a.agent.speed === 5), 'speed applied');
-    setRoute(marks.hallSW, marks.eastRoom);
-    reach('#btnSend');
-    frames(30);
-    check(/^[1-4] \/ 4$/.test(text('#stWalking')), 'walking ' + text('#stWalking'));
+test('up to the balcony, and what a flat map says of it', () => {
+    setValue('#aSpeed', 8);
+    check(agentState.agents.every((a) => a.agent.speed === 8), 'speed');
+    clickOn('#btnCrossFloor');
+    check(state.path && state.path.rise > 3 && /climbing \d/.test(text('#say')), text('#say'));
+    setValue('#gridOn', true);
+    check(state.gridPath === null || state.gridPath.points.every((p) => p.y === 0), 'the flat way is flat');
+    check(/stops underneath|finds no way/.test(text('#say')), text('#say'));
+    shot('flat-map');
+    setValue('#gridOn', false);
+    clickOn('#btnToRoof');
+    check(state.path && state.path.maxY > 7, 'the roof');
+    check(simUntil(() => agentState.agents.every((a) => a.done && a.y > 7), 40000), 'they climb to it');
 });
 
-test('panels fold by their caption', () => {
-    const panel = q('#btnSave').closest('.k-panel');
-    const cap = panel.querySelector('h2');
-    cap.scrollIntoView({ block: 'center' });
-    flush();
-    clickOn(cap);
-    check(panel.classList.contains('folded'), 'folded class');
-    const btn = q('#btnSave').getBoundingClientRect();
-    check(btn.width === 0 && btn.height === 0, 'folded body hidden, its buttons with it');
-    check(panel.getBoundingClientRect().height < 50, 'panel collapsed to its caption');
-    clickOn(cap);
-    check(!panel.classList.contains('folded'), 'unfolded');
+test('someone wider has fewer places to stand', () => {
+    const samples = navState.walkableSamples;
+    reveal('#pRadius');
+    const before = text('#say');
+    check(/m² to walk on/.test(before), before);
+    setValue('#pRadius', 1.0);
+    check(bakeParams.agentRadius === 1.0 && text('#pRadiusV') === '2.0 m', text('#pRadiusV'));
+    check(navState.walkableSamples < samples && text('#say') !== before, `${samples} -> ${navState.walkableSamples}`);
+    setValue('#pRadius', 0.5);
+    eq(navState.walkableSamples, samples, 'as before');
 });
 
-// A frame worth looking at: the funnel with avoidance, the cross-floor route.
-setRoute(marks.hallSW, marks.mezzanine);
-reach('#btnFunnel');
-reveal('#avoidOn');
-setValue('#avoidOn', true);
+test('the Show menu', () => {
+    const pick = (title) => { clickOn('#btn-show'); clickOn([...document.querySelectorAll('#menu *')].find((e) => e.textContent === title)); };
+    pick('The flat map');
+    check(gridState.visible, 'the flat map');
+    pick('The flat map');
+    pick('The building');
+    check(!state.showShell && !gridState.visible, 'without the building');
+    pick('The building');
+});
+
+test('a crowd through one doorway', () => {
+    reach('#btnFunnel');
+    eq(crowdState.agents.length, +text('#cCountV'), 'as many as asked');
+    frames(150);
+    check(/walk/.test(text('#say')), text('#say'));
+    shot('crowd');
+    turnTo('walk');
+    eq(crowdState.agents.length, 0, 'gone when done with');
+});
+
+turnTo('chase');
 frames(150);
-shot('crowd');
-setValue('#steerOn', true);
-lab.vp.reframe([-6, 0, -18], 26, { yaw: 0.3, pitch: -0.7 });
-frames(120);
-shot('steering');
+shot('chase');
+turnTo('slope');
+clickOn('#btnWalkRamp');
+frames(240);
+shot('slope');
 done('nav-lab ui');

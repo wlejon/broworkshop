@@ -20,7 +20,7 @@
 // walked, not from where the agent now stands.
 
 import { capsule, startRoute, followRoute, linkPoint } from "/lib/kit/nav3d.js";
-import { SHAFT, floorOf } from "/app/yard/level.js";
+import { SHAFT } from "/app/yard/level.js";
 import { nearest, generation } from "/app/yard/nav.js";
 import { plan, WALK_SPEED, CLIMB_SPEED, JUMP_TIME } from "/app/yard/plan.js";
 import { lift, callLift, boardable } from "/app/yard/elevator.js";
@@ -212,14 +212,4 @@ export function tickAgents(dt) {
 function riderSlot(rec) {
     const riders = agentState.agents.filter((r) => r.state === STATE.RIDING);
     return (riders.indexOf(rec) / Math.max(1, riders.length)) * Math.PI * 2;
-}
-
-export function countIn(state) {
-    return agentState.agents.filter((r) => r.state === state).length;
-}
-
-export function floorCounts() {
-    const c = [0, 0, 0];
-    for (const r of agentState.agents) c[floorOf(r.y)]++;
-    return c;
 }

@@ -23,8 +23,6 @@
 import { slab, rampZ, buildSlabs } from "/lib/kit/nav3d.js";
 
 export const FLOOR_Y = [0, 3.5, 7];
-export const FLOOR_NAMES = ['ground', 'mezzanine', 'roof'];
-
 const WALL = '#3a4458', FLOOR = '#5d6a80', DECK = '#6f7d94', RAMP = '#7f8ca3', POST = '#2a3242';
 
 export const slabs = [];
@@ -86,9 +84,9 @@ export const LANDINGS = [
 
 // --- named destinations (the send-to buttons) -----------------------------------------
 export const TARGETS = {
-    south:  { label: 'South courtyard', x: 0, y: 0, z: 5 },
-    vault:  { label: 'North vault', x: 0, y: 0, z: -7.5 },
-    mezz:   { label: 'Mezzanine', x: 2, y: 3.5, z: -6 },
+    south:  { label: 'Courtyard', x: 0, y: 0, z: 5 },
+    vault:  { label: 'Vault', x: 0, y: 0, z: -7.5 },
+    mezz:   { label: 'Balcony', x: 2, y: 3.5, z: -6 },
     roof:   { label: 'Roof', x: -1.5, y: 7, z: 2 },
     island: { label: 'Island', x: 9.4, y: 7, z: 2 },
 };

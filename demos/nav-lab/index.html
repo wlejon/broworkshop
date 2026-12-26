@@ -1,276 +1,109 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Navigation Lab</title>
+    <title>Finding the Way</title>
     <link rel="stylesheet" href="/lib/kit/kit.css">
+    <link rel="stylesheet" href="/lib/kit/float.css">
     <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
     <header class="k-header">
-        <h1>Navigation Lab</h1>
-        <div class="scenarios" id="scenarios">
-            <button data-tab="building" title="Recast/Detour baked from a multi-storey level: bake parameters, NavGrid, links, obstacles, crowds, steering">Building</button>
-            <button data-tab="yard" title="A tiled navmesh carved at runtime by a gate, a barricade and a bridge; routes mixing walking with ladder, jump and lift">Yard</button>
+        <div class="k-row k-nowrap" id="scenarios">
+            <button data-tab="building">Building</button>
+            <button data-tab="yard">Yard</button>
         </div>
-        <span class="k-sub">bro.ai.game navigation: Recast/Detour baked from a level's bodies, off-mesh links, runtime carving, ORCA avoidance and the steering kernels</span>
+        <span class="k-sep"></span>
+        <div class="k-row k-nowrap" id="topics" data-pane="building"></div>
+        <span class="k-spacer"></span>
+        <button id="btn-show">Show</button>
     </header>
 
     <div class="scenario" data-pane="building">
-    <div class="k-toolbar">
-        <span class="dim">bake</span>
-        <button id="btnModeLinks" class="small" title="Static bake: off-mesh links in, save() works, no runtime obstacles">Static + links</button>
-        <button id="btnModeTiled" class="small" title="Tiled dtTileCache bake: crates carve the surface, links dropped, save() throws">Tiled + obstacles</button>
-        <span id="modeBar" class="mode">—</span>
-        <span class="k-spacer"></span>
-        <label class="k-field"><input type="checkbox" id="shellOn" checked> level</label>
-        <label class="k-field"><input type="checkbox" id="ovOn" checked> walkable surface</label>
-        <label class="k-field"><input type="checkbox" id="gridOverlayOn"> NavGrid cells</label>
-    </div>
+        <div class="k-toolbar" data-topic="walk">
+            <button id="btnSameFloor">To the far room</button>
+            <button id="btnCrossFloor">Up to the balcony</button>
+            <button id="btnToRoof">To the roof</button>
+            <label class="k-field"><span>Speed</span><input type="range" id="aSpeed" min="0.5" max="10" step="0.1" value="3.5"></label>
+            <span class="k-spacer"></span>
+            <label class="k-field" title="What a map without heights would answer"><input type="checkbox" id="gridOn"> Compare with a flat map</label>
+        </div>
 
-    <div class="k-body">
-        <aside class="k-side" id="side">
-            <div class="k-panel fold">
-                <h2>Bake parameters</h2>
-                <label class="k-field"><span>Agent radius</span><input type="range" id="pRadius" min="0.2" max="2.0" step="0.05" value="0.5"><span class="k-val" id="pRadiusV"></span></label>
-                <label class="k-field"><span>Agent height</span><input type="range" id="pHeight" min="0.5" max="4.0" step="0.1" value="2.0"><span class="k-val" id="pHeightV"></span></label>
-                <label class="k-field"><span>Max slope</span><input type="range" id="pSlope" min="15" max="80" step="1" value="45"><span class="k-val" id="pSlopeV"></span></label>
-                <label class="k-field"><span>Step height</span><input type="range" id="pClimb" min="0.1" max="1.0" step="0.05" value="0.4"><span class="k-val" id="pClimbV"></span></label>
-                <label class="k-field"><span>Cell size</span><input type="range" id="pCell" min="0.1" max="0.6" step="0.025" value="0.25"><span class="k-val" id="pCellV"></span></label>
-                <div class="k-row"><button id="btnBake" class="small primary">Re-bake navmesh</button></div>
-                <p class="hint" id="bakeHint">—</p>
-            </div>
+        <div class="k-toolbar" data-topic="jump" hidden>
+            <button id="btnLinkJump">Over the gap</button>
+            <button id="btnLinkLadder">Up the ladder</button>
+            <button id="btnLinkDrop">Off the balcony</button>
+            <button id="btnLinkHome">Back</button>
+            <span class="k-spacer"></span>
+            <label class="k-field"><input type="checkbox" id="sealOn"> Too far to jump</label>
+        </div>
 
-            <div class="k-panel fold">
-                <h2>Walkable surface</h2>
-                <label class="k-field"><span>Probe step</span><input type="range" id="ovStep" min="0.35" max="1.2" step="0.05" value="0.6"><span class="k-val" id="ovStepV"></span></label>
-                <div class="kv"><span>walkable samples</span><b id="stSamples">—</b></div>
-                <div class="kv"><span>overlay quads</span><b id="stQuads">—</b></div>
-                <div class="kv"><span>bake / blob</span><b id="stBake">—</b></div>
-                <div class="kv"><span>NavGrid walkable cells</span><b id="stGridCells">—</b></div>
-                <div class="kv"><span>of probed</span><b id="stGridTested">—</b></div>
-                <p class="hint">bro exposes no polygon read-back, so the cyan surface samples the bake through <code>nearestPoint</code>. The magenta NavGrid comes from the same bodies via <code>createNavGrid({ fromDynamics })</code>: one flat sheet at y 0, and a square hole under every ramp, because a grid obstacle is the body's AABB.</p>
-            </div>
+        <div class="k-toolbar" data-topic="crates" hidden>
+            <button id="btnThrough">Through the doorway</button>
+            <button id="btnBlock">Shut the doorway</button>
+            <button id="btnClearObs">Clear</button>
+        </div>
 
-            <div class="k-panel fold">
-                <h2>Path query</h2>
-                <p class="hint">Left-click the level to set the <b>start</b>, shift-click for the <b>goal</b>.</p>
-                <div class="k-row">
-                    <button id="btnSameFloor" class="small">Same floor</button>
-                    <button id="btnCrossFloor" class="small">Cross floor</button>
-                    <button id="btnToRoof" class="small">To roof</button>
-                </div>
-                <label class="k-field"><input type="checkbox" id="reqFull"> <code>requireFullPath</code> on every query</label>
-                <div class="kv"><span>waypoints</span><b id="stWp">—</b></div>
-                <div class="kv"><span>path length</span><b id="stLen">—</b></div>
-                <div class="kv"><span>elevation change</span><b id="stRise">—</b></div>
-                <div class="kv"><span>link segments</span><b id="stLinkSegs">—</b></div>
-                <div class="kv"><span>partial</span><b id="stPartial">—</b></div>
-                <p class="hint" id="pathHint">—</p>
-            </div>
+        <div class="k-toolbar" data-topic="crowd" hidden>
+            <button id="btnFunnel">One doorway</button>
+            <button id="btnVip">Make way for one</button>
+            <button id="btnFactions">Two crowds crossing</button>
+            <button id="btnStacked">One above the other</button>
+            <button id="btnClearCrowd">Clear</button>
+            <label class="k-field"><span>How many</span><input type="range" id="cCount" min="4" max="40" step="2" value="24"><span class="k-val" id="cCountV"></span></label>
+            <span class="k-spacer"></span>
+            <label class="k-field"><input type="checkbox" id="avoidOn" checked> Mind each other</label>
+        </div>
 
-            <div class="k-panel fold folded">
-                <h2><label><input type="checkbox" id="gridOn"> Compare against NavGrid</label></h2>
-                <div class="kv"><span>grid waypoints</span><b id="stGwp">—</b></div>
-                <div class="kv"><span>grid length</span><b id="stGlen">—</b></div>
-                <p class="hint" id="gridHint">The grid is baked from the same static bodies, clamped to the ground storey: one walkability bit per XZ cell, so the storey is chosen at bake time. Its answer is drawn flat at y 0.</p>
-            </div>
+        <div class="k-toolbar" data-topic="chase" hidden>
+            <div class="k-row legend" id="steerLegend"></div>
+            <span class="k-spacer"></span>
+            <label class="k-field"><input type="checkbox" id="leadOn" checked> Aim ahead of the target</label>
+        </div>
 
-            <div class="k-panel fold">
-                <h2>Off-mesh links</h2>
-                <p class="hint" id="modeHint">—</p>
-                <div class="kv"><span>links baked</span><b id="stLinks">—</b></div>
-                <div class="kv"><span>live in mesh</span><b id="stLinksLive">—</b></div>
-                <p class="hint">The east pad in the link yard touches nothing: the 4.5 m jump is the only way onto it.</p>
-                <div class="k-row">
-                    <button id="btnLinkJump" class="small">Send over the gap</button>
-                    <button id="btnLinkDrop" class="small">Off the mezzanine</button>
-                    <button id="btnLinkLadder" class="small">Up the ladder</button>
-                    <button id="btnLinkHome" class="small">Reset walkers</button>
-                </div>
-                <div class="kv"><span>on a link now</span><b id="stOnLink">—</b></div>
-                <div class="kv"><span>last link</span><b id="stLastLink">—</b></div>
-                <div class="kv"><span>traversals</span><b id="stTraversals">—</b></div>
-                <div class="kv"><span>reached the island</span><b id="stCrossed">—</b></div>
-                <p class="hint" id="linkHint">—</p>
-            </div>
+        <div class="k-toolbar" data-topic="size" hidden>
+            <label class="k-field"><span>Wide</span><input type="range" id="pRadius" min="0.2" max="2.0" step="0.05" value="0.5"><span class="k-val" id="pRadiusV"></span></label>
+            <label class="k-field"><span>Tall</span><input type="range" id="pHeight" min="0.5" max="4.0" step="0.1" value="2.0"><span class="k-val" id="pHeightV"></span></label>
+            <label class="k-field"><span>Steepest slope</span><input type="range" id="pSlope" min="15" max="80" step="1" value="45"><span class="k-val" id="pSlopeV"></span></label>
+            <label class="k-field"><span>Highest step</span><input type="range" id="pClimb" min="0.1" max="1.0" step="0.05" value="0.4"><span class="k-val" id="pClimbV"></span></label>
+        </div>
 
-            <div class="k-panel fold">
-                <h2>Partial paths: walled in</h2>
-                <p class="hint">Seal the pad (drop the jump from the bake) and the island is unreachable. The same query then answers two ways depending on one flag.</p>
-                <div class="k-row">
-                    <button id="btnSeal" class="small">Seal the pad</button>
-                    <button id="btnUnseal" class="small">Restore the jump</button>
-                    <button id="btnPartial" class="small">Run the comparison</button>
-                </div>
-                <div class="kv"><span>loose (clamped)</span><b id="stLoose">—</b></div>
-                <div class="kv"><span>strict</span><b id="stStrict">—</b></div>
-                <div class="kv"><span>stops short by</span><b id="stShort">—</b></div>
-                <p class="hint" id="partialHint">—</p>
-            </div>
-
-            <div class="k-panel fold">
-                <h2>Route walkers</h2>
-                <label class="k-field"><span>Speed</span><input type="range" id="aSpeed" min="0.5" max="10" step="0.1" value="3.5"><span class="k-val" id="aSpeedV"></span></label>
-                <div class="k-row"><button id="btnSend" class="small">Send agents to goal</button></div>
-                <p class="hint">Ctrl-click the level to retarget every walker. They re-plan whenever the surface generation moves.</p>
-                <div class="kv"><span>walking</span><b id="stWalking">—</b></div>
-            </div>
-
-            <div class="k-panel fold">
-                <h2><label><input type="checkbox" id="followOn" checked> Ground follow</label></h2>
-                <p class="hint">Two agents, identical except for <code>groundFollow: { mode: 'raycast', world }</code>, steered straight up the link-yard ramp. The grey one keeps a constant Y and slides through the slope; the green one's down-probe puts it on the surface.</p>
-                <div class="k-row">
-                    <button id="btnWalkRamp" class="small">Walk the ramp</button>
-                    <button id="btnFollowReset" class="small">Reset</button>
-                </div>
-                <div class="kv"><span>with follow: Y range</span><b id="stFollowY">—</b></div>
-                <div class="kv"><span>without: Y range</span><b id="stFlatY">—</b></div>
-            </div>
-
-            <div class="k-panel fold folded">
-                <h2><label><input type="checkbox" id="avoidOn"> Local avoidance (ORCA)</label></h2>
-                <label class="k-field"><span>Crowd size</span><input type="range" id="cCount" min="4" max="40" step="2" value="16"><span class="k-val" id="cCountV"></span></label>
-                <div class="k-row">
-                    <button id="btnFunnel" class="small">Funnel</button>
-                    <button id="btnVip" class="small">VIP</button>
-                    <button id="btnFactions" class="small">Factions</button>
-                    <button id="btnStacked" class="small">Stacked</button>
-                    <button id="btnClearCrowd" class="small">Clear</button>
-                </div>
-                <div class="kv"><span>scenario</span><b id="stScenario">—</b></div>
-                <div class="kv"><span>crowd agents</span><b id="stCrowd">—</b></div>
-                <div class="kv"><span>overlapping pairs</span><b id="stOverlap">—</b></div>
-                <div class="kv"><span>mean overlaps</span><b id="stOverlapMean">—</b></div>
-                <p class="hint" id="crowdHint">Pick a scenario, then toggle avoidance and watch the overlapping-pair count move.</p>
-            </div>
-
-            <div class="k-panel fold folded">
-                <h2>Dynamic obstacles</h2>
-                <p class="hint">Needs the tiled bake (toolbar). Alt-click the level to drop or pick up a crate. Off-mesh links are dropped in this mode: the two are exclusive.</p>
-                <div class="k-row">
-                    <button id="btnBlock" class="small">Block the corridor</button>
-                    <button id="btnClearObs" class="small">Clear obstacles</button>
-                </div>
-                <div class="kv"><span>generation</span><b id="stGen">—</b></div>
-                <div class="kv"><span>obstacles</span><b id="stObs">—</b></div>
-                <div class="kv"><span>pending</span><b id="stPending">—</b></div>
-                <div class="kv"><span>tiles rebuilt</span><b id="stTiles">—</b></div>
-                <div class="kv"><span>agent repaths</span><b id="stRepath">—</b></div>
-                <p class="hint" id="obsHint">Tiled bakes cannot be serialised, so Save is unavailable in this mode.</p>
-            </div>
-
-            <div class="k-panel fold">
-                <h2><label><input type="checkbox" id="steerOn"> Steering kernels</label></h2>
-                <p class="hint">Five stateless <code>bro.ai.game.steer.*</code> kernels against one orbiting target, each drawn with the force vector it returned.</p>
-                <div class="legend" id="steerLegend"></div>
-                <div class="kv"><span>seek speed</span><b id="stSeekV">—</b></div>
-                <div class="kv"><span>arrive speed</span><b id="stArriveV">—</b></div>
-                <div class="kv"><span>arrive distance</span><b id="stArriveD">—</b></div>
-            </div>
-
-            <div class="k-panel fold">
-                <h2><label><input type="checkbox" id="leadOn" checked> Turret: computeLeadAim</label></h2>
-                <p class="hint">A turret shooting a crossing target with a 14 m/s projectile (shown with the steering kernels). Untick to aim at where the target is now and watch every shot pass behind it.</p>
-                <div class="k-row"><button id="btnMeasureAim" class="small">Measure both</button></div>
-                <div class="kv"><span>shots</span><b id="stShots">—</b></div>
-                <div class="kv"><span>hits / misses</span><b id="stHits">—</b></div>
-                <div class="kv"><span>last closest approach</span><b id="stClosest">—</b></div>
-                <p class="hint" id="aimHint">—</p>
-            </div>
-
-            <div class="k-panel fold folded">
-                <h2>Save / load round trip</h2>
-                <div class="k-row">
-                    <button id="btnSave" class="small">Save</button>
-                    <button id="btnLoad" class="small">Load + verify</button>
-                </div>
-                <p class="hint" id="cacheHint">Bake once, cache to disk, memcpy back at startup. Links survive the round trip; a tiled bake cannot be saved at all.</p>
-            </div>
-        </aside>
+        <div class="k-toolbar" data-topic="slope" hidden>
+            <button id="btnWalkRamp">Up the ramp</button>
+            <button id="btnFollowReset">Back</button>
+        </div>
 
         <main class="k-main">
             <div class="k-viewport"><canvas id="stage"></canvas></div>
         </main>
     </div>
-    </div>
 
     <div class="scenario" data-pane="yard" hidden>
-    <div class="k-toolbar">
-        <span class="dim">obstacles</span>
-        <button id="btn-toggle-gate" class="small">Gate</button>
-        <button id="btn-toggle-barricade" class="small">Barricade</button>
-        <button id="btn-toggle-bridge" class="small">Bridge</button>
-        <span class="k-sep"></span>
-        <span class="dim">call lift</span>
-        <button id="btn-elev-0" class="small">F0</button>
-        <button id="btn-elev-1" class="small">F1</button>
-        <button id="btn-elev-2" class="small">F2</button>
-        <span class="k-spacer"></span>
-        <label class="k-field"><input type="checkbox" id="toggle-nav-nodes" checked> walkable surface + carves</label>
-        <label class="k-field"><input type="checkbox" id="toggle-path-lines" checked> routes</label>
-        <label class="k-field"><input type="checkbox" id="toggle-link-arcs" checked> links</label>
-    </div>
-
-    <div class="k-body">
-        <aside class="k-side">
-            <div class="k-panel">
-                <h2>Agents</h2>
-                <div class="k-row">
-                    <button id="btn-spawn-1" class="small">+1 agent</button>
-                    <button id="btn-spawn-5" class="small">+5 squad</button>
-                    <button id="btn-clear-agents" class="small">Clear</button>
-                </div>
-                <p class="hint">Click the level to send everyone there; shift-click to spawn one.</p>
-            </div>
-
-            <div class="k-panel">
-                <h2>Send everyone to</h2>
-                <div class="targets" id="targets"></div>
-                <p class="hint" id="planHint">—</p>
-            </div>
-
-            <div class="k-panel">
-                <h2>Roster</h2>
-                <div id="roster" class="roster"></div>
-            </div>
-
-            <div class="k-panel">
-                <h2>Surface</h2>
-                <div class="kv"><span>generation</span><b id="stat-gen">—</b></div>
-                <div class="kv"><span>carved boxes</span><b id="stat-carves">—</b></div>
-                <div class="kv"><span>tiles rebuilt (last change)</span><b id="stat-tiles">—</b></div>
-                <div class="kv"><span>walkable samples</span><b id="stat-samples">—</b></div>
-                <div class="kv"><span>repaths</span><b id="stat-repaths">—</b></div>
-                <p class="hint">The bake is tiled (<code>dynamicObstacles: true</code>): each toggle adds or removes one box obstacle, only the tiles it touches rebuild, and <code>generation</code> moves. Walking agents compare it and re-plan.</p>
-            </div>
-
-            <div class="k-panel">
-                <h2>Links</h2>
-                <div class="kv"><span><i class="sw" style="background:#f5a623"></i>ladder climbs</span><b id="stat-ladder">0</b></div>
-                <div class="kv"><span><i class="sw" style="background:#7bed9f"></i>jumps</span><b id="stat-jump">0</b></div>
-                <div class="kv"><span><i class="sw" style="background:#5ad2f4"></i>lift rides</span><b id="stat-lift">0</b></div>
-                <div class="kv"><span>lift</span><b id="stat-elev-floor">—</b></div>
-                <div class="kv"><span>lift queue</span><b id="stat-elev-queue">—</b></div>
-                <p class="hint">A tiled bake cannot carry off-mesh links (<code>bakeNavMesh</code> refuses both at once), so these live above the mesh: the planner prices each walk with <code>findPath</code> and each link by its time, then takes the cheapest mix.</p>
-            </div>
-        </aside>
-
+        <div class="k-toolbar">
+            <span class="dim">Go to</span>
+            <span class="k-row" id="targets"></span>
+            <button id="btn-spawn-5">5 more</button>
+            <button id="btn-clear-agents">Clear</button>
+            <span class="k-spacer"></span>
+            <button id="btn-toggle-gate"></button>
+            <button id="btn-toggle-barricade"></button>
+            <button id="btn-toggle-bridge"></button>
+            <span class="dim">Lift</span>
+            <button id="btn-elev-0">0</button>
+            <button id="btn-elev-1">1</button>
+            <button id="btn-elev-2">2</button>
+        </div>
         <main class="k-main">
             <div class="k-viewport"><canvas id="yardStage"></canvas></div>
         </main>
     </div>
-    </div>
 
     <footer class="k-statusbar">
-        <span id="status">booting</span>
+        <span id="say" data-pane="building"></span>
+        <span id="sayYard" data-pane="yard" hidden></span>
         <span class="k-spacer"></span>
-        <span data-pane="building">fps <b id="fps">—</b></span>
-        <span data-pane="building" class="dim">click: start · shift: goal · ctrl: send walkers · alt: crate · right-drag: orbit · middle-drag: pan · wheel: zoom</span>
-        <span data-pane="yard" hidden>agents <b id="stat-agents">0</b></span>
-        <span data-pane="yard" hidden>link traversals <b id="stat-traversals">0</b></span>
-        <span data-pane="yard" hidden>fps <b id="stat-fps">—</b></span>
-        <span data-pane="yard" class="dim" hidden>click: send · shift-click: spawn · right-drag: orbit · middle-drag: pan · wheel: zoom</span>
+        <span class="dim" id="how" data-pane="building"></span>
+        <span class="dim" data-pane="yard" hidden>Click to send them there</span>
     </footer>
 
     <script type="module" src="/app/main.js"></script>

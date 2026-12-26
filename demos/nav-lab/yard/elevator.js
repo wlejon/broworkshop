@@ -55,7 +55,3 @@ export function tickLift(dt) {
         lift.floor = -1;
     }
 }
-
-export function liftLabel() {
-    return lift.floor >= 0 ? `F${lift.floor} ${lift.dwell > 0 ? 'open' : 'idle'} (${lift.y.toFixed(1)} m)` : `moving (${lift.y.toFixed(1)} m)`;
-}

@@ -1,4 +1,4 @@
-// lab.js — Navigation Lab: bro's Recast/Detour navmesh on a level built to
+// lab.js — Finding the Way: bro's Recast/Detour navmesh on a level built to
 // break a grid, and the rest of bro.ai.game's navigation surface made
 // falsifiable.
 //
@@ -11,15 +11,7 @@
 //   grid.js       the NavGrid from the same bodies, and the groundFollow contrast
 //   steering.js   the five steer.* kernels and computeLeadAim's turret
 //   lab.js        this: scene, path markers, bake pipeline, picking, frame loop
-//   hud.js        the controls and readouts
-//
-// A tour, top to bottom of the side panel: raise "Agent radius" and re-bake
-// (the corridor closes); tick the NavGrid overlay (one flat sheet vs four
-// storeys); "Cross floor" then "Compare against NavGrid" (pinned at y 0);
-// "Send over the gap" (onLink lights up mid-air); "Seal the pad" + "Run the
-// comparison" (one flag, two answers); "Walk the ramp" (groundFollow); the
-// crowd scenarios with avoidance on and off; the tiled mode's crates; the
-// steering pad and the turret.
+//   hud.js        the topics, each with its row of buttons
 //
 // Tests import this module and the ones above it, never main.js.
 
@@ -28,7 +20,7 @@ import { fixedStep } from "/lib/kit/ui.js";
 import { ribbon, marker, pipPool, pickSurface } from "/lib/kit/nav3d.js";
 import { buildLevel, buildLights, marks, level } from "/app/level.js";
 import { bakeParams, navState, bake, bakeGrid, rebuildOverlay, findPath, findGridPath } from "/app/navmesh.js";
-import { createAgentWorld, spawnAgent, retargetAll, tickAgents, repathAll } from "/app/agents.js";
+import { agentState, createAgentWorld, spawnAgent, retargetAll, tickAgents, repathAll } from "/app/agents.js";
 import { bindObstacleScene, obstacleState, clearObstacles, pumpObstacles, toggleObstacleAt } from "/app/obstacles.js";
 import { bindCrowdScene, tickCrowd } from "/app/crowd.js";
 import { bindLinkScene, rebuildLinkVisuals, spawnLinkWalkers, tickLinkWalkers, stopLinkWalkers, syncLinksToBake, setLinksEnabled } from "/app/links.js";
@@ -41,8 +33,9 @@ export const state = {
     path: null,
     gridPath: null,
     showGrid: false,          // compute + draw the NavGrid's answer too
-    requireFullPath: false,   // hard-fail semantics on every HUD query
     showShell: true,
+    showRoute: true,
+    click: 'walk',            // what a click on the level does: 'walk' | 'crate'
 };
 
 const listeners = {};
@@ -57,12 +50,13 @@ export const lab = {
 
 let startMarker, goalMarker, clampMarker, pips, pathNode = null, gridNode = null;
 
+/** The view of the whole building: where it looks, how far off, from which side. */
+export const WHOLE = [[2, 0, 4], 50, { yaw: 0.55, pitch: -0.68 }];
+
 /** Build the scene and everything in it. Called once by main.js. */
 export function startLab(canvas) {
     const vp = sceneViewport(canvas, {
-        // Framed on the west hall with the mezzanine and roof in shot: the
-        // stacked storeys are the thesis and should be visible at once.
-        orbit: { target: [0, 2, 0], dist: 50, fov: 50, near: 0.2, far: 400, rot: orbitRotation(0.55, -0.62) },
+        orbit: { target: WHOLE[0], dist: WHOLE[1], fov: 50, near: 0.2, far: 400, rot: orbitRotation(WHOLE[2].yaw, WHOLE[2].pitch) },
         controls: { minDist: 3 },
     });
     const scene = vp.scene;
@@ -104,29 +98,43 @@ export function refreshPath() {
     const scene = lab.scene;
     if (pathNode) { pathNode.destroy(); pathNode = null; }
     if (gridNode) { gridNode.destroy(); gridNode = null; }
-    state.path = findPath(state.start, state.goal, { requireFullPath: state.requireFullPath });
+    state.path = findPath(state.start, state.goal);
     place(startMarker, state.start, 0.5);
     place(goalMarker, state.goal, 0.5);
     const pts = state.path ? state.path.points : null;
     if (pts) pathNode = ribbon(scene, pts, { name: 'navPath', width: 0.24, lift: 0.16 });
-    pips.show(pts);
     // A clamped route gets a mark of its own: its last waypoint is NOT the
     // goal, and drawing it in pip yellow is how a demo lies about what it found.
-    clampMarker.visible = !!(state.path && state.path.partial && pts && pts.length);
-    if (clampMarker.visible && pts) place(clampMarker, pts[pts.length - 1], 0.7);
+    if (pts && pts.length) place(clampMarker, pts[pts.length - 1], 0.7);
     // The grid's answer is computed even when unreachable: "the grid could not
     // do this" is the interesting result.
     state.gridPath = state.showGrid ? findGridPath(state.start, state.goal) : null;
     if (state.gridPath) {
         gridNode = ribbon(scene, state.gridPath.points, { name: 'gridPath', width: 0.17, lift: 0.1, color: [1.0, 0.35, 0.85, 1.0], emissive: 1.2 });
     }
+    showRoute(state.showRoute);
     emit('path', state.path);
     return state.path;
 }
 
-export function setStart(p) { state.start = { ...p }; return refreshPath(); }
-export function setGoal(p) { state.goal = { ...p }; return refreshPath(); }
+/** Show or hide the drawn route: its line, its ends and the flat map's answer. */
+export function showRoute(on) {
+    state.showRoute = !!on;
+    const p = state.path;
+    for (const n of [pathNode, gridNode, startMarker, goalMarker]) if (n) n.visible = state.showRoute;
+    clampMarker.visible = state.showRoute && !!(p && p.partial && p.points.length);
+    pips.show(state.showRoute && p ? p.points : null);
+}
+
 export function setRoute(from, to) { state.start = { ...from }; state.goal = { ...to }; return refreshPath(); }
+
+/** Send the walkers somewhere; the drawn route is the first one's, from where it stands. */
+export function sendWalkers(to) {
+    const { agent, y } = agentState.agents[0];
+    const from = { x: agent.x, y, z: agent.z };
+    retargetAll(to);
+    return setRoute(from, to);
+}
 
 // --- bake pipeline -------------------------------------------------------------------
 
@@ -199,20 +207,16 @@ export function pickLevel(lx, ly) {
     return pickSurface(level.world, lab.vp, lx, ly, { mesh: navState.mesh });
 }
 
-// Left button: set the start; shift: the goal; ctrl: retarget the walkers;
-// alt: drop or pick up a crate (the same path the "Block the corridor" button runs).
+// A click sends the walkers there, or puts down or picks up a crate.
 function onPick(e) {
     if (e.button !== 0) return;
     const [lx, ly] = localPoint(lab.vp.canvas, e);
     const p = pickLevel(lx, ly);
     if (!p) return;
-    if (e.altKey) {
-        const r = toggleObstacleAt(p);
+    if (state.click === 'crate') {
+        toggleObstacleAt(p);
         afterObstacleChange();
-        emit('crate', r);
-    } else if (e.ctrlKey) retargetAll(p);
-    else if (e.shiftKey) setGoal(p);
-    else setStart(p);
+    } else sendWalkers(p);
 }
 
 // --- frame loop ----------------------------------------------------------------------
