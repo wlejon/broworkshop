@@ -29,7 +29,9 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 | `look.js` | `changed`, `sheet`, `crop`, `views`, `values`, `compare`, `faults`. |
 | `palette.js` | `mixer(names)`: the nearest mixture to a colour and its recipe, a colour from dark to light. `between(colors, t)`. |
 | `form.js`, `figure.js` | Outlines from circles and limbs, fur, `branches` of a tree, `broken` lines; a figure of `lib/draw` painted. |
-| `solid.js` | Things in the round, of balls and limbs, turned any way: outlines as seen, facing, shadow. `paintParts`. |
+| `solid.js` | Things in the round, of balls and limbs, turned any way: outlines as seen, facing, shadow. `paintParts`. `crease` presses a line into them, `curved` smooths a line, `meeting` finds where a ray lands on them. |
+| `bust.js` | A head and neck to draw a portrait from: `bust({ age, jaw, hook, lined, gaze, beard, ... })`, with bones, lids over the eyes, creases by age, and `iris` for what is seen in an eye. |
+| `pencil.js` | Drawing with a pencil: `lit` (how dark a solid is where), `shadeIn` (lines laid until the page is that dark), `hoops` (lines round a form), `contour`, `locks` of hair, `lead` by grade. |
 | `head.js` | A head by age and build: `head`, `paintFace`, and hair as masses, `paintHair`. |
 | `people.js` | `hand` and `handAt`, `arm`, `trunk`, `collar`, `reach` for an elbow, `paintHand`, `folds`, `bendFolds`. |
 | `posture.js` | `postureOf('leaning on the counter, tired')`: the numbers a body is bent by, and the words that were not known. |
@@ -86,6 +88,22 @@ a few strokes, each left to be seen, and most of the sheet bare. Black runs from
 - *Two sides*: `two: { black: 0.7 }` over pale ink is a ridge in one stroke, dark on one side and gone on the other. Which side is dark goes by the way the line runs.
 - *Dry*: `load: 0.55` and `reach` of a few hundred px, dragged: the hairs part into streaks and break up over the grain. `reach` is how far it goes before it is spent.
 - *Weight*: a third number at each point of a `gesture` and `corners: true`, heavy at the corners and light between, makes rock of a line.
+
+**A pencil drawing** is lines on `createPaper({ surface: 'drawing' })`, a sheet with a fine tooth. A pencil gives by how hard it is pressed,
+and `grade` is its lead, from -1 (hard and grey) to 1 (soft and black). To shade something in the round:
+
+```js
+const s = solid(parts, { at, scale, cells: 700 }), light = [-0.7, -0.45, 0.6];
+contour(page, s.outlines('skin')[0], { light });                 // hard away from the light, lifted toward it
+shadeIn(page, lit(s, { light }), { way: hoops(s, [0.2, 1, 0]) }); // round the form, as dark as the light says
+```
+
+- `shadeIn` looks at the page after each of its goings over and draws only where it is still too light. Its `dark` is any (x, y) => 0 to 1, or
+  null for bare paper, so a drawing is finished in one place and let go in another by multiplying it.
+- *Small things*, such as eyes: a second `solid` with `within` round them, and `shadeIn` with `fine: 0.55`. Give both passes a `where`, one the
+  other's opposite, and there is no seam.
+- *An eye* wants less shade than its socket (`shades: { eye: 0.55 }` in `lit`), and a light left bare in it.
+- *Hair* is not shaded but drawn: `locks` along `s.combed(...)`, over a weak tone.
 
 **4. Look after each passage, not at the end.** `look.mark()` before it and `look.sheet()` after. If a passage is
 wrong, `p.undo('passage')` and do it again: paint laid over a mistake shows it. For something small,
