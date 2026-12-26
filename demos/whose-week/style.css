@@ -1,0 +1,39 @@
+/* Whose Week. Beside the sheet, the day that is on; on a phone only that, with time running down. */
+* { box-sizing: border-box; }
+body { margin: 0; background: #e9e0cd; color: #2a2a33; font-family: Hearth, serif; font-size: 18px; }
+main { display: flex; height: 100vh; }
+svg { display: block; font-family: Hearth, serif; }
+#sheet { flex: none; box-shadow: 0 0 24px rgba(70, 50, 20, 0.25); }
+#today { flex: 1; min-width: 0; padding: 28px 34px; display: flex; flex-direction: column; overflow: auto; }
+#days { display: flex; gap: 6px; }
+#days button { flex: 1; font: inherit; color: inherit; background: none; border: 0; border-bottom: 3px solid transparent; padding: 6px 0 8px; cursor: pointer; }
+#days button[aria-current] { border-color: #2a2a33; }
+#days button.open::after { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c22f2a; margin-left: 5px; }
+#own { margin-top: auto; padding-top: 24px; }
+#page { display: none; }
+.phone #own { margin-top: 18px; }
+h1 { font-weight: normal; font-size: 52px; margin: 20px 0 4px; }
+#day { flex: none; }
+#settle { list-style: none; margin: 14px 0 0; padding: 0; }
+#settle li { padding: 10px 0; border-top: 1px solid #c9bda3; line-height: 1.35; display: flex; gap: 14px; align-items: center; }
+#settle p { margin: 0; flex: 1; }
+#settle button { font: inherit; border: 0; border-radius: 20px; color: #ffffff; padding: 8px 18px; cursor: pointer; }
+#settle .calm { color: #6d675c; }
+.phone main { display: block; height: auto; }
+.phone #sheet { display: none; }
+.phone #today { padding: 14px 16px 30px; background: #fdfaf3; min-height: 100vh; }
+.phone #days button::after { content: ''; display: block; width: 7px; height: 7px; border-radius: 50%; margin: 3px auto 0; }
+.phone h1 { font-size: 34px; margin: 12px 0 8px; }
+.phone #settle li { display: block; }
+.phone #settle button { margin: 8px 8px 0 0; }
+@page { size: 297mm 420mm; margin: 0; }
+@page own { size: 297mm 210mm; margin: 0; }
+@media print {
+    #page { display: block; page: own; break-before: page; }
+    #page > svg { width: 297mm; height: 209.900mm; }
+    body { background: #ffffff; }
+    main, .phone main { display: block; height: auto; }
+    #sheet, .phone #sheet { display: block; box-shadow: none; }
+    #sheet > svg { width: 297mm; height: 419.900mm; }
+    #today { display: none !important; }
+}
