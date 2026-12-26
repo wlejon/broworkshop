@@ -798,10 +798,11 @@ galloping on), and the bunny's `sit-up`, `graze-and-bolt` and `hop-about`.
 `../bro/build/Release/bro.exe tools/creature-lab` (Windows) records the chosen
 scenario and plays it back.
 
-- Pick the creature and the scenario.
-- Play, scrub, change the speed, and follow the creature or orbit the camera.
-- Show A, B, or both side by side. B is a variant or a snapshot.
-- See the run's metric flags.
+- Pick the creature and what it does (its scenario).
+- Play, scrub and change the speed in the bar below; drag to orbit the camera.
+- Put another beside it: a creature, a variant or a snapshot.
+- Details has which of the two show, whether the camera follows, shadows, the
+  run's metric flags and the sheets.
 - Open any sheet of the shown run (both, when A and B show), drawn there and
   then from the code as it is, in about a second. A sheet is composited in
   memory (`lab/page.js`: the paper, a 2D under layer, the scene through
@@ -810,9 +811,9 @@ scenario and plays it back.
   sheets and put on a hidden canvas of the document for each capture (a
   parked scene is not rendered), and it renders at one pixel a CSS px
   whatever the display's scale.
-- The flock panel swaps the run for a live flock of the A creature
-  (`lab/flock-view.js`): the count (25 to 10000), what they do, shadows on or
-  off, and a threat sent across (a red post). It steps at the rig's 120 Hz,
+- "How many" past one swaps the run for a live flock of the creature
+  (`lab/flock-view.js`): 25 to 10000, what they do, and "Scare them", which
+  sends a threat across (a red post). It steps at the rig's 120 Hz,
   at most four steps a frame, on a checker ground sized to the field.
 
 Headless runs drive the view through `globalThis.creatureLab`

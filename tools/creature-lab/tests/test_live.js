@@ -3,7 +3,7 @@
 // to tests/out/shots/tools_creature-lab-*.png.
 //   scripts/validate.sh tools/creature-lab/tests/test_live.js
 
-import { check, eq, test, done, frames, q, shot } from "/lib/kit/test.js";
+import { check, clickOn, eq, test, done, frames, q, shot } from "/lib/kit/test.js";
 
 const lab = globalThis.creatureLab;
 check(lab, 'main.js exposes globalThis.creatureLab');
@@ -24,8 +24,12 @@ test('loads the walk and draws it', () => {
     eq(S.runs.length, 1, 'one run');
     check(S.steps > 600, 'recorded steps: ' + S.steps);
     check(drawn(), 'the deer is drawn');
-    check(q('#flags').textContent.includes('deer'), 'metrics shown');
+    check(q('#more').hidden && q('#herd').hidden, 'only what is needed to begin with');
     shot('walk');
+    clickOn('#details');
+    check(q('#flags').textContent.includes('Deer'), 'metrics shown');
+    shot('details');
+    clickOn('#details');
 });
 
 test('plays and scrubs', () => {
@@ -35,7 +39,8 @@ test('plays and scrubs', () => {
     lab.setTime(3.2);
     near01(S.t, 3.2);
     eq(q('#scrub').value, String(Math.round(3.2 / S.dt)), 'scrub bar follows');
-    S.playing = false;
+    clickOn('#play');
+    check(!S.playing && q('#play').textContent === 'Play', 'paused');
     lab.setTime(4.0);
     frames(2);
     shot('walk-scrubbed');
@@ -63,6 +68,18 @@ await test('an action scenario', async () => {
     frames(3);
     check(drawn(), 'drawn while grazing');
     shot('graze');
+});
+
+await test('a herd in its place, and one again', async () => {
+    await lab.setFlock(100, 'graze', true);
+    frames(20);
+    check(!q('#herd').hidden && q('#scenario').hidden, 'what a herd does, not what one does');
+    shot('herd');
+    clickOn('#flockThreat');
+    eq(q('#flockDoes').value, 'flee', 'scared');
+    await lab.setFlock(0, 'graze', true);
+    frames(3);
+    check(q('#herd').hidden && !q('#scenario').hidden && S.runs[0].node.visible, 'one again');
 });
 
 test('draws any sheet of the shown run on demand, beside the live view', () => {

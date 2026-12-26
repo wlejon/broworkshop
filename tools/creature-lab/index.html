@@ -1,59 +1,73 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Creature Lab</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
 <style>
+  :root { --k-side-w: 300px; }
+  [hidden] { display: none !important; }
+  .k-header select { font-size: 14px; padding: 6px 10px; }
+  .k-header .and { color: var(--k-muted); margin: 0 4px 0 10px; }
   #sheet { position: absolute; inset: 0; background: #ecebe6; overflow: auto; display: none; z-index: 5; }
   #sheet.open { display: block; }
   #sheet img { display: block; max-width: 100%; }
   #sheet .note { color: #444; padding: 24px; font-size: 14px; }
   #sheet button { position: sticky; top: 8px; left: 8px; z-index: 6; }
-  .k-side .k-field > span:first-child { width: 70px; }
-  #flags { font-size: 12px; color: var(--k-muted); white-space: pre-wrap; }
+  #play-bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--k-border); }
+  #play-bar[hidden] { display: none; }
+  #play { width: 74px; }
+  #scrub { flex: 1; }
+  #tval { min-width: 44px; text-align: right; color: var(--k-muted); font-variant-numeric: tabular-nums; }
+  #flags { font-size: 13px; color: var(--k-muted); white-space: pre-wrap; user-select: text; }
+  main.k-main { display: flex; flex-direction: column; }
+  main .k-viewport { flex: 1; min-height: 0; }
+  #view { background: linear-gradient(#4f6377, #a9b6c0 60%); }  /* the sky, behind the scene */
 </style>
 </head>
-<body class="k-app">
-  <header class="k-header"><h1>Creature Lab</h1><span class="k-sub" id="sub"></span></header>
+<body class="k-app k-people">
+  <header class="k-header">
+    <select id="specA" title="Creature"></select>
+    <select id="scenario" title="What it does"></select>
+    <span id="beside"><span class="and">beside</span><select id="specB" title="Another beside it"></select></span>
+    <span class="and">how many</span><select id="flockCount" title="How many">
+      <option value="0">1</option><option>25</option><option>100</option><option>500</option><option>1000</option>
+      <option>2500</option><option>5000</option><option>10000</option></select>
+    <span id="herd" class="k-row" hidden>
+      <select id="flockDoes" title="What they do">
+        <option value="graze">Graze</option><option value="travel">Travel</option><option value="mill">Mill about</option><option value="flee">Flee</option></select>
+      <button id="flockThreat">Scare them</button>
+    </span>
+    <span class="k-spacer"></span>
+    <button id="details">Details</button>
+  </header>
   <div class="k-body">
-    <aside class="k-side">
-      <div class="k-panel"><h2>creature</h2>
-        <label class="k-field"><span>A</span><select id="specA"></select></label>
-        <label class="k-field"><span>B</span><select id="specB"></select></label>
-        <label class="k-field"><span>show</span><select id="show">
-          <option value="a">A</option><option value="b">B</option><option value="ab">A and B</option></select></label>
-      </div>
-      <div class="k-panel"><h2>scenario</h2>
-        <label class="k-field"><span>run</span><select id="scenario"></select></label>
-        <div class="k-row"><button id="play">pause</button><button id="restart">restart</button></div>
-        <label class="k-field"><span>time</span><input id="scrub" type="range" min="0" max="1" step="1" value="0"><output id="tval"></output></label>
-        <label class="k-field"><span>speed</span><input id="speed" type="range" min="0.05" max="2" step="0.05" value="1"><output id="sval">1.00x</output></label>
-        <label class="k-field"><span>follow</span><input id="follow" type="checkbox" checked></label>
-      </div>
-      <div class="k-panel"><h2>flock</h2>
-        <label class="k-field"><span>count</span><select id="flockCount">
-          <option value="0">off</option><option>25</option><option>100</option><option>500</option><option>1000</option>
-          <option>2500</option><option>5000</option><option>10000</option></select></label>
-        <label class="k-field"><span>does</span><select id="flockDoes">
-          <option>graze</option><option>travel</option><option>mill</option><option>flee</option></select></label>
-        <label class="k-field"><span>shadows</span><input id="flockShadows" type="checkbox" checked></label>
-        <div class="k-row"><button id="flockThreat">send a threat</button></div>
-      </div>
-      <div class="k-panel"><h2>sheets</h2>
-        <label class="k-field"><span>sheet</span><select id="kind">
-          <option>turnaround</option><option>trajectory</option><option>range</option><option>charts</option></select></label>
-        <div class="k-row"><button id="open">open sheet</button></div>
-      </div>
-      <div class="k-panel"><h2>metrics</h2><div id="flags"></div></div>
-    </aside>
     <main class="k-main">
       <div class="k-viewport"><canvas id="view"></canvas>
-        <div id="sheet"><button id="close">close</button><div id="sheetBody"></div></div>
+        <div id="sheet"><button id="close">Close</button><div id="sheetBody"></div></div>
+      </div>
+      <div id="play-bar">
+        <button id="play">Pause</button>
+        <input id="scrub" type="range" min="0" max="1" step="1" value="0" aria-label="Time"><output id="tval"></output>
+        <select id="speed" title="Speed"><option value="0.1">⅒ speed</option><option value="0.25">¼ speed</option><option value="0.5">½ speed</option><option value="1" selected>Full speed</option><option value="2">Twice</option></select>
       </div>
     </main>
+    <aside class="k-side right" id="more" hidden>
+      <div class="k-panel">
+        <label class="k-field"><span>Show</span><select id="show">
+          <option value="a">The first</option><option value="b">The second</option><option value="ab">Both</option></select></label>
+        <label class="k-field"><span>Follow it</span><input id="follow" type="checkbox" checked></label>
+        <label class="k-field"><span>Shadows</span><input id="flockShadows" type="checkbox" checked></label>
+      </div>
+      <div class="k-panel"><h2>Drawn on a sheet</h2>
+        <div class="k-row"><select id="kind">
+          <option value="turnaround">From all sides</option><option value="trajectory">Paths</option><option value="range">Joints</option><option value="charts">Charts</option></select>
+          <button id="open">Open</button></div>
+      </div>
+      <div class="k-panel"><h2>Found by measuring</h2><div id="flags"></div></div>
+    </aside>
   </div>
-  <footer class="k-statusbar"><span id="status">loading</span></footer>
+  <footer class="k-statusbar"><span id="status"></span></footer>
   <script type="module" src="main.js"></script>
 </body>
 </html>

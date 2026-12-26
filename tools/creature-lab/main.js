@@ -1,10 +1,10 @@
 // Creature Lab, live: a scenario run once on the GPU (the same recording
 // the sheets read) and played back through the creature's batch mesh, with
-// a scrub bar, playback speed, an orbit camera (right-drag orbit, middle-drag
-// pan, wheel zoom), a second version beside it for A/B, the run's metric
-// flags, and any sheet of the shown runs, drawn on demand. The flock panel
-// swaps the runs for a live group of the A creature (lab/flock-view.js):
-// how many, what they do, shadows, and a threat sent across.
+// a scrub bar, playback speed, an orbit camera (drag to orbit, middle-drag
+// to pan, wheel to zoom) and a second creature beside it. More than one of
+// it is a live group instead (lab/flock-view.js): what they do, and a
+// threat sent across. Details has the run's metric flags and any sheet of
+// the shown runs, drawn on demand.
 //
 // globalThis.creatureLab drives it from a headless test: load(), setTime(),
 // setFlock(count, behaviour, shadows), state, dispose().
@@ -29,9 +29,22 @@ function specs() {
     return out;
 }
 
-const vp = sceneViewport('#view', { orbit: { target: [0, 0.8, 0], dist: 4.2, near: 0.05, far: 400 } });
+// What people call a scenario; any other is its own name in words.
+const CALLED = {
+    'start-stop': 'Walk and stop', gaits: 'Faster and slower', 'tight-turn': 'Turn tightly', 'trot-turn': 'Trot into a turn', 'turn-in-place': 'Turn round',
+    'slope-up': 'Walk uphill', 'slope-down': 'Walk downhill', 'slope-across': 'Walk across a slope', 'rough-walk': 'Walk on rough ground', 'rough-trot': 'Trot on rough ground',
+    idle: 'Look about',
+};
+const inWords = (key) => { const s = key.replace(/-/g, ' '); return s[0].toUpperCase() + s.slice(1); };
+const calledScenario = (key) => CALLED[key] || inWords(key);
+// deer, deer:overbend (a variant), deer@pre (a snapshot).
+const calledSpec = (spec) => { const [, name, how] = /^([^:@]+)[:@]?(.*)$/.exec(spec); return how ? `${inWords(name)} (${how})` : inWords(name); };
+
+const vp = sceneViewport('#view', { orbit: { target: [0, 0.8, 0], dist: 4.2, near: 0.05, far: 400 }, controls: { orbitButton: 0 } });
 const scene = vp.scene;
 scene.setAmbient({ color: [0.85, 0.9, 1.0] });
+// Seen from the side it walks past, a little from above.
+const SIDE = { yaw: 0.95, pitch: -0.16 };
 const sun = scene.createLight({ type: 'directional', direction: [0.4, -0.8, 0.45], intensity: 2.4, castShadow: true });
 
 const S = {
@@ -88,10 +101,10 @@ async function load(specA = S.specA, specB = S.specB, scenario = S.scenario) {
     // walk, or its first, instead of failing the load.
     const have = Object.keys(scenariosFor(await loadCreature(specA)));
     if (!have.includes(scenario)) scenario = have.includes('walk') ? 'walk' : have[0];
-    fill($('scenario'), have, scenario);
+    fill($('scenario'), have, scenario, calledScenario);
     S.specA = specA; S.specB = specB; S.scenario = scenario;
     $('specA').value = specA; $('specB').value = specB; $('scenario').value = scenario;
-    status(`running ${scenario}...`);
+    status('Moving…');
     const list = [specA, ...(specB ? [specB] : [])];
     const flags = [];
     for (let i = 0; i < list.length; i++) {
@@ -105,17 +118,17 @@ async function load(specA = S.specA, specB = S.specB, scenario = S.scenario) {
         const node = drawBatch(scene, creature, poseBuf, 1, { rows: row, shadows: true });
         S.runs.push({ creature, rec, poseBuf, node, offset });
         const r = analyzeRun(rec);
-        flags.push(`${list[i]}: ${r.flags.length ? r.flags.map((f) => '- ' + f).join('\n') : 'clean'}`);
+        flags.push(`${calledSpec(list[i])}: ${r.flags.length ? `\n${r.flags.map((f) => '- ' + f).join('\n')}` : 'nothing wrong'}`);
     }
     S.ground = scene.createMesh({ mesh: groundMesh(S.runs[0].rec), color: [1, 1, 1], vertexColorTint: true, roughness: 1, castsShadow: false });
     S.steps = S.runs[0].rec.steps;
     S.dt = S.runs[0].rec.dt;
     $('scrub').max = String(S.steps - 1);
     $('flags').textContent = flags.join('\n\n');
-    $('sub').textContent = `${list.join(' vs ')} · ${scenario} · ${scenariosFor(S.runs[0].creature)[scenario].about || ''}`;
     setTime(0);
     applyShow();
-    status(`${scenario}: ${S.steps} steps, ${(S.steps * S.dt).toFixed(1)} s`);
+    const about = scenariosFor(S.runs[0].creature)[scenario].about || '';
+    status(about && about[0].toUpperCase() + about.slice(1));
 }
 
 function applyShow() {
@@ -132,7 +145,7 @@ function setTime(t) {
         r.poseBuf.write(r.rec.pose.subarray(k * n, (k + 1) * n));
     }
     $('scrub').value = String(k);
-    $('tval').textContent = `${S.t.toFixed(2)} s`;
+    $('tval').textContent = `${S.t.toFixed(1)} s`;
     if ($('follow').checked) {
         const rec = S.runs[0].rec;
         const p = [rec.tele[k * TELE + T.POS] + (S.show === 'ab' ? 0.6 : S.show === 'b' ? 1.2 : 0), rec.tele[k * TELE + T.POS + 1], rec.tele[k * TELE + T.POS + 2]];
@@ -146,14 +159,17 @@ async function setFlock(count = +$('flockCount').value, behaviour = $('flockDoes
     $('flockCount').value = String(count); $('flockDoes').value = behaviour; $('flockShadows').checked = shadows;
     const on = count > 0;
     sun.castsShadow = shadows || !on;
-    if (!on) { applyShow(); vp.cam.far = 400; vp.reframe([0, 0.7, 0], 4.2); status('flock off'); return; }
+    $('herd').hidden = !on;
+    $('beside').hidden = $('scenario').hidden = $('scrub').hidden = $('tval').hidden = on;
+    if (!on) { applyShow(); vp.cam.far = 400; vp.reframe([0, 0.7, 0], 4.2, SIDE); status(''); return; }
     const creature = await loadCreature(S.specA);
     S.flock = new FlockView(vp, creature, { count, behaviour, shadows });
     S.flock.speed = S.speed;
     applyShow();
-    $('sub').textContent = `${S.specA} · flock of ${count} · ${behaviour}`;
-    status(`flock: ${count} ${S.specA}, ${behaviour}, field ${S.flock.flock.radius.toFixed(0)} m`);
+    status(`On a field ${(2 * S.flock.flock.radius).toFixed(0)} m across`);
 }
+
+function play(on) { S.playing = on; $('play').textContent = on ? 'Pause' : 'Play'; }
 
 vp.onFrame((dt) => {
     if (S.disposed) return;
@@ -172,26 +188,24 @@ function openSheet() {
     const runs = S.show === 'ab' ? S.runs : S.runs.filter((_, i) => (S.show === 'b' ? i === 1 : i === 0));
     const body = $('sheetBody');
     try {
-        const t0 = Date.now();
         const s = sheet(kind, runs.map((r) => r.rec), null);
         S.sheet = s;
         const img = document.createElement('img');
         img.src = URL.createObjectURL(new Blob([s.png], { type: 'image/png' }));
         body.replaceChildren(img);
-        status(`${kind} sheet: ${s.width}x${s.height} in ${Date.now() - t0} ms`);
     } catch (e) {
         const p = document.createElement('div');
         p.className = 'note';
-        p.textContent = `the ${kind} sheet failed: ${e.message}`;
+        p.textContent = `It could not be drawn: ${e.message}`;
         body.replaceChildren(p);
     }
     $('sheet').classList.add('open');
 }
 
 // --- controls -----------------------------------------------------------------
-function fill(sel, items, value) {
+function fill(sel, items, value, called) {
     sel.innerHTML = '';
-    for (const it of items) { const o = document.createElement('option'); o.value = it; o.textContent = it || '(none)'; sel.append(o); }
+    for (const it of items) { const o = document.createElement('option'); o.value = it; o.textContent = it ? called(it) : 'Nothing'; sel.append(o); }
     sel.value = value;
 }
 
@@ -199,23 +213,25 @@ async function init() {
     const sp = specs();
     const first = await loadCreature(S.specA);
     const variants = Object.keys(first.def.variants || {}).map((v) => `${S.specA}:${v}`);
-    fill($('specA'), [...sp, ...variants], S.specA);
-    fill($('specB'), ['', ...sp, ...variants], S.specB);
-    fill($('scenario'), Object.keys(scenariosFor(first)), S.scenario);
-    $('specA').onchange = () => load($('specA').value, S.specB, S.scenario);
+    // The creatures themselves, then their variants and snapshots.
+    const all = [...sp.filter((s) => !s.includes('@')), ...sp.filter((s) => s.includes('@')), ...variants];
+    fill($('specA'), all, S.specA, calledSpec);
+    fill($('specB'), ['', ...all], S.specB, calledSpec);
+    $('specA').onchange = async () => { await load($('specA').value, S.specB, S.scenario); if (S.flock) setFlock(); };
     $('specB').onchange = () => { S.show = $('specB').value ? 'ab' : 'a'; $('show').value = S.show; load(S.specA, $('specB').value, S.scenario); };
     $('show').onchange = () => { S.show = $('show').value; applyShow(); };
     $('scenario').onchange = () => load(S.specA, S.specB, $('scenario').value);
-    $('play').onclick = () => { S.playing = !S.playing; $('play').textContent = S.playing ? 'pause' : 'play'; };
-    $('restart').onclick = () => setTime(0);
-    $('scrub').oninput = () => { S.playing = false; $('play').textContent = 'play'; setTime(+$('scrub').value * S.dt); };
-    $('speed').oninput = () => { S.speed = +$('speed').value; $('sval').textContent = `${S.speed.toFixed(2)}x`; if (S.flock) S.flock.speed = S.speed; };
+    $('play').onclick = () => play(!S.playing);
+    $('scrub').oninput = () => { play(false); setTime(+$('scrub').value * S.dt); };
+    $('speed').onchange = () => { S.speed = +$('speed').value; if (S.flock) S.flock.speed = S.speed; };
+    $('details').onclick = () => { $('more').hidden = !$('more').hidden; $('details').classList.toggle('active', !$('more').hidden); };
     $('flockCount').onchange = () => setFlock();
     $('flockShadows').onchange = () => setFlock();
     $('flockDoes').onchange = () => { if (S.flock) S.flock.setBehaviour($('flockDoes').value); };
     $('flockThreat').onclick = () => { if (S.flock) { S.flock.threat(); $('flockDoes').value = 'flee'; } };
     $('open').onclick = openSheet;
     $('close').onclick = () => $('sheet').classList.remove('open');
+    vp.reframe([0, 0.8, 0], 4.2, SIDE);
     await load();
 }
 
@@ -241,4 +257,3 @@ globalThis.creatureLab = {
 // (A window installs the headless globals too, for its self-tests, so the
 // display mode is what tells them apart.)
 if (bro.window.displayMode !== 'headless') globalThis.creatureLab.start();
-else status('headless: creatureLab.start() loads the live view');
