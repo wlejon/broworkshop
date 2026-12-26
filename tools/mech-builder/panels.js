@@ -1,6 +1,6 @@
-// tools/mech-builder/panels.js — the piece catalog, the assembly tree, the
-// mech's budgets (cost, power, leg torque, balance, speeds), the selected
-// piece's inspector and the livery studio.
+// tools/mech-builder/panels.js — the shelf of pieces, the mech's parts as a
+// tree, how the mech does (cost, power, legs, balance), its colours, and the
+// chosen part's settings.
 
 import { h, clear } from "/lib/kit/dom.js";
 import { params as buildParamControls } from "/lib/kit/params.js";
@@ -8,71 +8,49 @@ import { CATEGORIES, PIECE_LIST, getPieceDef, sanitizeParams, buildPiece } from 
 import { MATERIAL_LIST, LIVERY_LIST, resolvePalette } from "/lib/mech/materials.js";
 import { qFromEuler, COST_CLASSES } from "/lib/mech/compile.js";
 import { CAPABILITY_DESCRIPTIONS } from "./controls.js";
+import { pictureOf } from "./pictures.js";
 
-const fmtCost = (c) => (c >= 1000 ? `${(c / 1000).toFixed(c >= 100000 ? 0 : 1)}k` : `${Math.round(c)}`) + ' cr';
+const fmtCost = (c) => (c >= 1000 ? `${(c / 1000).toFixed(c >= 100000 ? 0 : 1)}k` : `${Math.round(c)}`);
 const fmtMass = (kg) => (kg >= 1000 ? `${(kg / 1000).toFixed(1)} t` : `${Math.round(kg)} kg`);
 
-// A piece's stats at its defaults, for the catalog cards.
-const cardStats = new Map();
+const SHELF = { structure: 'Frame', joint: 'Joints', locomotion: 'Feet, wheels and thrusters', armor: 'Armor', weapon: 'Weapons', power: 'Power', control: 'Pilot and balance', detail: 'Details' };
+const shelves = [...Object.keys(SHELF), ...CATEGORIES.map((c) => c.id).filter((id) => id !== 'all' && !SHELF[id])];
+
+const defaults = new Map();
 function defaultStats(type) {
-    if (!cardStats.has(type)) cardStats.set(type, buildPiece(type, {}, { palette: resolvePalette({ preset: 'vanguard' }) }).stats);
-    return cardStats.get(type);
+    if (!defaults.has(type)) defaults.set(type, buildPiece(type, {}, { palette: resolvePalette({ preset: 'vanguard' }) }).stats);
+    return defaults.get(type);
 }
 
-function powerTag(s) {
-    if (s.powerMW) return `+${s.powerMW} MW`;
-    if (s.storeMJ) return `${s.storeMJ} MJ`;
-    if (s.drawMW >= 0.05) return `−${s.drawMW.toFixed(1)} MW`;
-    return '';
-}
-
-export function filterPieces(cat = 'all', query = '') {
+/** The pieces a search finds. */
+export function filterPieces(query = '') {
     const q = query.trim().toLowerCase();
-    return PIECE_LIST.filter((d) => (cat === 'all' || d.cat === cat)
-        && (!q || d.label.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q) || d.type.includes(q)));
+    return PIECE_LIST.filter((d) => !q || d.label.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q) || d.type.includes(q));
 }
 
-/** Category pills, a search box and a card per piece. */
+/** Every piece by its picture, a shelf to a kind. */
 export function renderCatalog(el, state, handlers) {
     clear(el);
-    const catRow = h('div', { class: 'mb-cats' });
-    for (const c of CATEGORIES) {
-        catRow.append(h('button', {
-            class: 'small' + (state.cat === c.id ? ' active' : ''), 'data-cat': c.id,
-            onclick: () => handlers.onCategory(c.id),
-        }, c.label));
+    const items = filterPieces(state.query);
+    for (const cat of shelves) {
+        const on = items.filter((d) => d.cat === cat);
+        if (!on.length) continue;
+        el.append(h('h2', {}, SHELF[cat] || cat), h('div', { class: 'mb-shelf' }, ...on.map((def) => {
+            const s = defaultStats(def.type);
+            const picture = h('canvas', { width: 168, height: 120 });
+            picture.getContext('2d').drawImage(pictureOf(def.type), 0, 0);
+            return h('button', {
+                class: 'mb-part-card' + (state.placeType === def.type ? ' active' : ''), 'data-part-type': def.type,
+                title: `${def.summary}\n${fmtMass(s.massKg)}, costs ${fmtCost(s.cost)}`,
+                onclick: () => handlers.onPickCatalogPart(def.type),
+                ondblclick: () => handlers.onQuickAttach(def.type),
+            }, picture, h('span', {}, def.label));
+        })));
     }
-    el.append(catRow);
-    el.append(h('input', {
-        type: 'text', class: 'mb-search', placeholder: `Filter ${PIECE_LIST.length} pieces...`,
-        value: state.query || '', oninput: (e) => handlers.onSearch(e.target.value),
-    }));
-    const list = h('div', { class: 'mb-part-list' });
-    const items = filterPieces(state.cat, state.query);
-    for (const def of items) {
-        const s = defaultStats(def.type);
-        list.append(h('button', {
-            class: 'mb-part-card' + (state.placeType === def.type ? ' active' : ''),
-            'data-part-type': def.type,
-            title: def.summary + ' (click, then click a surface to place it; double-click to mount it on the selected piece)',
-            onclick: () => handlers.onPickCatalogPart(def.type),
-            ondblclick: () => handlers.onQuickAttach(def.type),
-        },
-            h('div', { class: 'mb-part-top' },
-                h('span', { class: 'mb-part-name' }, def.label),
-                h('span', { class: 'mb-part-cat' }, def.cat),
-            ),
-            h('div', { class: 'mb-part-desc' }, def.summary),
-            h('div', { class: 'mb-part-stats' },
-                h('span', {}, fmtMass(s.massKg)), h('span', {}, fmtCost(s.cost)), h('span', { class: s.powerMW || s.storeMJ ? 'ok' : 'draw' }, powerTag(s)),
-            ),
-        ));
-    }
-    if (!items.length) list.append(h('div', { class: 'k-note' }, 'No matching pieces.'));
-    el.append(list);
+    if (!items.length) el.append(h('div', { class: 'dim' }, 'Nothing by that name'));
 }
 
-/** The blueprint's parts as a tree. */
+/** The mech's parts, each under what it is mounted on. */
 export function renderTree(el, blueprint, selectedPartId, handlers) {
     clear(el);
     const byParent = new Map();
@@ -85,17 +63,13 @@ export function renderTree(el, blueprint, selectedPartId, handlers) {
         for (const p of byParent.get(parentId) || []) {
             let def;
             try { def = getPieceDef(p.type); } catch { continue; }
-            const badges = [];
-            if (p.mirror) badges.push(h('span', { class: 'mb-tag mir', title: 'Mirrored across X' }, 'MIR'));
-            if (def.cat === 'weapon') badges.push(h('span', { class: 'mb-tag wpn' }, `G${p.weaponGroup ?? 1}`));
-            if (def.cat === 'joint') badges.push(h('span', { class: 'mb-tag jnt' }, 'JNT'));
             el.append(h('button', {
                 class: 'mb-tree-row' + (p.id === selectedPartId ? ' active' : ''),
                 style: { paddingLeft: (8 + depth * 12) + 'px' }, 'data-part-id': p.id,
                 onclick: () => handlers.onSelect(p.id),
             },
                 h('span', { class: 'mb-tree-name' }, p.label || def.label),
-                h('span', { class: 'mb-tree-tags' }, ...badges),
+                p.mirror ? h('span', { class: 'dim', title: 'One on each side' }, '×2') : '',
             ));
             walk(p.id, depth + 1);
         }
@@ -103,130 +77,89 @@ export function renderTree(el, blueprint, selectedPartId, handlers) {
     walk('__root__', 0);
 }
 
-function bar(label, value, max, text, cls = '') {
+function bar(label, value, max, text, cls = '', title = '') {
     const pct = Math.max(0, Math.min(100, (value / Math.max(1e-6, max)) * 100));
-    return h('div', { class: 'mb-budget' },
+    return h('div', { class: 'mb-budget', title },
         h('div', { class: 'mb-budget-top' }, h('span', {}, label), h('span', { class: `mb-budget-v ${cls}` }, text)),
         h('div', { class: 'mb-budget-track' }, h('div', { class: `mb-budget-fill ${cls}`, style: { width: `${pct.toFixed(1)}%` } })),
     );
 }
 
-function statTile(label, value, cls = '') {
-    return h('div', { class: 'mb-stat' }, h('span', { class: 'mb-stat-k' }, label), h('span', { class: `mb-stat-v ${cls}` }, value));
-}
+const fact = (label, value) => h('div', { class: 'mb-fact' }, h('span', {}, label), h('span', {}, value));
 
-/** The mech's budgets: cost class, power, legs, balance, speeds, and what it can do. */
-/** `fireKeys`: the keys bound to fire groups 1-3, as the pilot sees them. */
-export function renderTelemetry(el, compiled, fireKeys = ['LMB', 'Q', 'E']) {
+let detailsOpen = false;
+
+/** How the mech does. `fireKeys`: what fires groups 1-3. */
+export function renderTelemetry(el, compiled, fireKeys) {
     clear(el);
-    const t = compiled.telemetry;
-    el.append(h('div', { class: 'mb-tele-head' },
-        h('span', { class: 'mb-arch' }, t.archetype),
-        h('span', { class: 'k-badge' }, `${t.costClassLabel} · ${fmtCost(t.cost)}`),
-    ));
+    const t = compiled.telemetry, mw = (v) => v.toFixed(v < 10 ? 1 : 0);
+    el.append(h('div', { class: 'mb-tele-head' }, h('strong', {}, t.archetype),
+        h('span', { class: 'dim' }, [fmtMass(t.massTons * 1000), t.topSpeedMs > 0.5 ? `${Math.round(t.topSpeedMs * 3.6)} km/h` : ''].filter(Boolean).join(' · '))));
 
-    // Cost against its class's ceiling.
     const cls = COST_CLASSES.find((c) => c.id === t.costClass);
     const prevMax = COST_CLASSES[COST_CLASSES.indexOf(cls) - 1]?.max ?? 0;
-    const ceiling = Number.isFinite(cls.max) ? cls.max : Math.max(t.cost, prevMax * 1.5);
-    el.append(bar(`Cost (${cls.label} class)`, t.cost - prevMax, ceiling - prevMax, `${fmtCost(t.cost)} / ${Number.isFinite(cls.max) ? fmtCost(cls.max) : '∞'}`));
+    const limited = Number.isFinite(cls.max), ceiling = limited ? cls.max : Math.max(t.cost, prevMax * 1.5);
+    el.append(bar('Cost', t.cost - prevMax, ceiling - prevMax, limited ? `${fmtCost(t.cost)} of ${fmtCost(cls.max)}` : fmtCost(t.cost), '', `${cls.label} class`));
+    el.append(bar('Power', t.combatMW, Math.max(0.1, t.supplyMW), `${mw(t.combatMW)} of ${mw(t.supplyMW)} MW`, t.combatMW <= t.supplyMW ? 'ok' : t.moveMW <= t.supplyMW ? 'warn' : 'err', 'Moving and firing at once'));
+    if (t.legCount) el.append(bar('Legs', t.legLoad, 1, `${Math.round(t.legLoad * 100)}%`, t.legLoad <= 1 ? 'ok' : t.legLoad <= 2 ? 'warn' : 'err', 'How much of their strength walking takes'));
+    const steady = t.rightingNm >= t.tippingNm;
+    el.append(bar('Balance', t.rightingNm, t.tippingNm * 2, steady ? 'Steady' : 'Easily pushed over', steady ? 'ok' : 'warn'));
 
-    // Power: what each mode draws against what the reactors make.
-    const sup = Math.max(0.1, t.supplyMW);
-    const cmp = (v) => (v <= t.supplyMW ? 'ok' : 'err');
-    el.append(bar('Power: moving', t.moveMW, sup, `${t.moveMW.toFixed(1)} / ${t.supplyMW.toFixed(1)} MW`, cmp(t.moveMW)));
-    el.append(bar('Power: moving + firing', t.combatMW, sup, `${t.combatMW.toFixed(1)} / ${t.supplyMW.toFixed(1)} MW`, cmp(t.combatMW)));
-    if (t.thrustDrawMW > 0) el.append(bar('Power: full thrust', t.peakMW, sup, `${t.peakMW.toFixed(1)} MW · ${Math.max(0, t.storeMJ / Math.max(0.01, t.peakMW - t.supplyMW)).toFixed(0)} s on battery`, cmp(t.peakMW)));
-    if (t.legCount) el.append(bar('Leg joint load (walking)', t.legLoad, 1, `${Math.round(t.legLoad * 100)}%`, t.legLoad <= 1 ? 'ok' : t.legLoad <= 2 ? 'warn' : 'err'));
-    el.append(bar('Balance (righting / a shove)', t.rightingNm, t.tippingNm * 2, `${(t.rightingNm / 1000).toFixed(0)} / ${(t.tippingNm / 1000).toFixed(0)} kN·m`, t.rightingNm >= t.tippingNm ? 'ok' : 'warn'));
+    for (const err of compiled.errors) el.append(h('div', { class: 'mb-diag err' }, err));
+    for (const warn of compiled.warnings) el.append(h('div', { class: 'mb-diag warn' }, warn));
 
-    el.append(h('div', { class: 'mb-tele-grid' },
-        statTile('Mass', `${t.massTons.toFixed(1)} t`),
-        statTile('Size', `${compiled.size[0].toFixed(1)}×${compiled.size[1].toFixed(1)}×${compiled.size[2].toFixed(1)} m`),
-        statTile('Armor', `${Math.round(t.armorHp).toLocaleString()} HP`),
-        statTile('Battery', `${Math.round(t.storeMJ)} MJ`),
-        statTile('Top speed', t.topSpeedMs > 0.5 ? `${Math.round(t.topSpeedMs * 3.6)} km/h` : '—'),
-        statTile('Lift / weight', t.liftN > 0 ? t.twr.toFixed(2) : '—', t.twr > 1.05 ? 'ok' : ''),
+    const guns = [1, 2, 3].map((g) => compiled.groups.weapons.filter((w) => (w.weaponGroup ?? 1) === g).length);
+    el.append(h('details', { open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h('summary', {}, 'More'),
+        fact('Class', t.costClassLabel),
+        fact('Wide, high, long', `${compiled.size.map((v) => v.toFixed(1)).join(' × ')} m`),
+        fact('Armor', Math.round(t.armorHp).toLocaleString()),
+        fact('Power to move', `${mw(t.moveMW)} MW`),
+        fact('Battery', `${Math.round(t.storeMJ)} MJ`),
+        t.liftN > 0 ? fact('Thrusters lift', `${Math.round(t.twr * 100)}% of its weight`) : '',
+        ...guns.map((n, k) => (n ? fact(fireKeys[k], n === 1 ? '1 weapon' : `${n} weapons`) : '')),
+        ...(t.capabilities || []).filter((c) => CAPABILITY_DESCRIPTIONS[c]).map((c) => h('div', { class: 'mb-cap' }, h('b', {}, CAPABILITY_DESCRIPTIONS[c].name), ' ', CAPABILITY_DESCRIPTIONS[c].how)),
     ));
-
-    const capRow = h('div', { class: 'mb-cap-chips' });
-    for (const c of t.capabilities || []) {
-        const info = CAPABILITY_DESCRIPTIONS[c];
-        if (info) capRow.append(h('span', { class: 'mb-cap-chip', title: info.how }, info.name));
-    }
-    el.append(capRow);
-
-    const groups = [1, 2, 3].map((g) => compiled.groups.weapons.filter((w) => (w.weaponGroup ?? 1) === g).length);
-    el.append(h('div', { class: 'mb-wg-row' },
-        ...[0, 1, 2].map((k) => h('span', { class: 'mb-wg' }, `G${k + 1} ${fireKeys[k]}: ${groups[k]}`)),
-    ));
-    for (const err of compiled.errors) el.append(h('div', { class: 'mb-diag err' }, `✗ ${err}`));
-    for (const warn of compiled.warnings) el.append(h('div', { class: 'mb-diag warn' }, `! ${warn}`));
-    if (compiled.readiness.ok && compiled.readiness.mobile && !compiled.warnings.length) {
-        el.append(h('div', { class: 'mb-diag ok' }, `✓ Ready: ${t.instanceCount} pieces`));
-    }
 }
 
-/** The selected piece: its numbers, material, paint, fire group, offset and parameters. */
+/** The chosen part: what it is made of, its colour, what fires it, its shape. */
 export function renderInspector(el, blueprint, compiled, selectedPartId, handlers) {
     clear(el);
     const part = (blueprint.parts || []).find((p) => p.id === selectedPartId);
-    if (!part) {
-        el.append(h('div', { class: 'k-note' }, 'Click a piece in the hangar or the tree to shape it, change its material, paint or fire group, or move it.'));
-        return;
-    }
+    if (!part) return;
     const def = getPieceDef(part.type);
     const pState = sanitizeParams(part.type, part.params);
     const inst = compiled && compiled.instById.get(part.id);
-    el.append(h('div', { class: 'mb-insp-head' }, h('strong', {}, part.label || def.label), h('span', { class: 'k-badge' }, def.cat)));
+    el.append(h('div', { class: 'mb-insp-head' }, h('strong', { title: def.summary }, part.label || def.label), h('button', { id: 'btn-unselect', class: 'small', title: 'Back to the whole mech', onclick: () => handlers.onClose() }, 'Done')));
     if (inst) {
-        const s = inst.piece.stats;
-        const bits = [fmtMass(s.massKg), fmtCost(s.cost), `${Math.round(s.armor)} HP`];
-        if (s.powerMW) bits.push(`+${s.powerMW} MW`);
-        if (s.drawMW >= 0.01) bits.push(`draws ${s.drawMW.toFixed(2)} MW`);
-        if (s.storeMJ) bits.push(`${s.storeMJ} MJ`);
-        if (s.torqueKNm) bits.push(`${Math.round(s.torqueKNm)} kN·m`);
-        if (s.thrustKN) bits.push(`${Math.round(s.thrustKN)} kN`);
-        if (inst.loadRatio) bits.push(`load ${Math.round(inst.loadRatio * 100)}%`);
-        if (inst.role && inst.role !== 'idle') bits.push(`drives: ${inst.role}`);
+        const s = inst.piece.stats, bits = [fmtMass(s.massKg), `costs ${fmtCost(s.cost)}`];
+        if (s.powerMW) bits.push(`gives ${s.powerMW} MW`);
+        if (s.drawMW >= 0.05) bits.push(`takes ${s.drawMW.toFixed(1)} MW`);
+        if (s.storeMJ) bits.push(`stores ${s.storeMJ} MJ`);
+        if (inst.loadRatio) bits.push(`${Math.round(inst.loadRatio * 100)}% loaded`);
         el.append(h('div', { class: 'mb-insp-stats' }, bits.join(' · ')));
     }
     el.append(h('div', { class: 'k-row mb-insp-acts' },
-        h('label', { class: 'k-field mb-mir-chk' },
+        h('label', { class: 'mb-mir-chk' },
             h('input', { type: 'checkbox', checked: !!part.mirror, onchange: (e) => handlers.onUpdatePart(part.id, { mirror: e.target.checked }) }),
-            'Mirror X'),
-        h('button', { class: 'small', title: 'Duplicate it and what is mounted on it (Ctrl+D)', onclick: () => handlers.onDuplicate(part.id) }, 'Duplicate'),
-        h('button', { class: 'small danger', disabled: blueprint.parts.length <= 1, title: 'Delete it and what is mounted on it (Del)', onclick: () => handlers.onDelete(part.id) }, 'Delete'),
+            'On both sides'),
+        h('button', { class: 'small', title: 'With what is mounted on it (Ctrl+D)', onclick: () => handlers.onDuplicate(part.id) }, 'Copy'),
+        h('button', { class: 'small danger', disabled: blueprint.parts.length <= 1, title: 'With what is mounted on it (Del)', onclick: () => handlers.onDelete(part.id) }, 'Remove'),
     ));
 
-    const matSel = h('select', { onchange: (e) => handlers.onUpdatePart(part.id, { matGrade: e.target.value }) },
-        ...MATERIAL_LIST.map((m) => h('option', { value: m.id, selected: (part.matGrade || 'rha_steel') === m.id }, `${m.label} (${m.short}) · ${m.costPerKg} cr/kg`)));
-    el.append(h('label', { class: 'k-field mb-row-field' }, h('span', {}, 'Material'), matSel));
+    el.append(h('label', { class: 'mb-row-field' }, h('span', {}, 'Made of'), h('select', { onchange: (e) => handlers.onUpdatePart(part.id, { matGrade: e.target.value }) },
+        ...MATERIAL_LIST.map((m) => h('option', { value: m.id, selected: (part.matGrade || 'rha_steel') === m.id }, m.label)))));
 
-    const curSlot = part.paintSlot || 'primary';
-    el.append(h('div', { class: 'mb-subcap' }, 'Paint'), h('div', { class: 'k-row mb-paint-row' },
-        ...[['primary', 'Primary'], ['secondary', 'Secondary'], ['frame', 'Frame'], ['accent', 'Accent']].map(([id, lbl]) => h('button', {
-            class: 'small' + (curSlot === id ? ' active' : ''), onclick: () => handlers.onUpdatePart(part.id, { paintSlot: id }),
-        }, lbl))));
+    const curSlot = part.paintSlot || 'primary', hex = resolvePalette(blueprint.livery).hex;
+    el.append(h('div', { class: 'mb-row-field' }, h('span', {}, 'Color'), h('div', { class: 'k-row' },
+        ...[['primary', 'Main'], ['secondary', 'Second'], ['frame', 'Frame'], ['accent', 'Bright']].map(([id, name]) => h('button', {
+            class: 'mb-paint' + (curSlot === id ? ' active' : ''), title: name, 'aria-label': name, style: { background: hex[id] },
+            onclick: () => handlers.onUpdatePart(part.id, { paintSlot: id }),
+        })))));
 
     if (def.cat === 'weapon') {
-        el.append(h('div', { class: 'mb-subcap' }, 'Fire group'), h('div', { class: 'k-row mb-paint-row' },
-            ...[1, 2, 3].map((g) => h('button', {
-                class: 'small' + ((part.weaponGroup ?? 1) === g ? ' active' : ''), onclick: () => handlers.onUpdatePart(part.id, { weaponGroup: g }),
-            }, `G${g} (${(handlers.fireKeys ?? ['LMB', 'Q', 'E'])[g - 1]})`))));
+        el.append(h('label', { class: 'mb-row-field' }, h('span', {}, 'Fired with'), h('select', { onchange: (e) => handlers.onUpdatePart(part.id, { weaponGroup: +e.target.value }) },
+            ...[1, 2, 3].map((g) => h('option', { value: String(g), selected: (part.weaponGroup ?? 1) === g }, handlers.fireKeys[g - 1])))));
     }
-
-    const pos = part.pos || [0, 0, 0];
-    const nudge = (axis, delta) => {
-        const np = pos.slice();
-        np[axis] = Math.round((np[axis] + delta) * 100) / 100;
-        handlers.onUpdatePart(part.id, { pos: np });
-    };
-    el.append(h('div', { class: 'mb-subcap' }, 'Offset (0.05 m, in what it is mounted on)'), h('div', { class: 'mb-nudge-row' },
-        h('span', { class: 'mb-nudge-lbl' }, pos.map((v) => v.toFixed(2)).join(', ')),
-        ...[[0, -1, '-X'], [0, 1, '+X'], [1, -1, '-Y'], [1, 1, '+Y'], [2, -1, '-Z'], [2, 1, '+Z']].map(([a, s, l]) => h('button', { class: 'small', onclick: () => nudge(a, s * 0.05) }, l)),
-        h('button', { class: 'small', title: 'Stand it straight on its mount', onclick: () => handlers.onUpdatePart(part.id, { rot: qFromEuler(0, 0, 0) }) }, '0°'),
-    ));
 
     const paramBox = h('div', { class: 'mb-params' });
     const spec = {};
@@ -236,24 +169,17 @@ export function renderInspector(el, blueprint, compiled, selectedPartId, handler
         else spec[k] = { label: s.label, min: s.min, max: s.max, step: s.step, fmt: (v) => (s.step >= 1 ? Math.round(v) : Number(v).toFixed(2)) };
     }
     buildParamControls(paramBox, pState, spec, { onChange: (key, val) => handlers.onUpdatePartParams(part.id, { [key]: val }) });
-    el.append(h('div', { class: 'mb-subcap' }, 'Shape & specs'), paramBox);
+    el.append(paramBox);
+
+    if (part.parentId) el.append(h('button', { class: 'small', title: 'Undo its turning', onclick: () => handlers.onUpdatePart(part.id, { rot: qFromEuler(0, 0, 0) }) }, 'Stand it straight'));
 }
 
-/** The livery presets. */
+/** The mech's colours. */
 export function renderLivery(el, blueprint, handlers) {
     clear(el);
     const cur = (blueprint.livery && blueprint.livery.preset) || 'vanguard';
-    const grid = h('div', { class: 'mb-livery-grid' });
-    for (const lv of LIVERY_LIST) {
-        grid.append(h('button', {
-            class: 'mb-livery-btn' + (cur === lv.id ? ' active' : ''), title: lv.name,
-            onclick: () => handlers.onLivery({ preset: lv.id }),
-        },
-            h('span', { class: 'mb-sw', style: { background: lv.primary } }),
-            h('span', { class: 'mb-sw', style: { background: lv.secondary } }),
-            h('span', { class: 'mb-sw', style: { background: lv.accent } }),
-            h('span', { class: 'mb-livery-name' }, lv.name.split(' ')[0]),
-        ));
-    }
-    el.append(grid);
+    el.append(h('div', { class: 'mb-livery-grid' }, ...LIVERY_LIST.map((lv) => h('button', {
+        class: 'mb-livery-btn' + (cur === lv.id ? ' active' : ''), title: lv.name, 'aria-label': lv.name,
+        onclick: () => handlers.onLivery({ preset: lv.id }),
+    }, ...[lv.primary, lv.secondary, lv.accent].map((c) => h('span', { class: 'mb-sw', style: { background: c } }))))));
 }

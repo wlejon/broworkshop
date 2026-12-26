@@ -4,7 +4,7 @@
 // moves mass, cost and power, undo/redo and JSON round-trip, the controls
 // modal, and a bro.eye audit of the panels.
 
-import { check, eq, test, done, frames, shot } from "/lib/kit/test.js";
+import { check, clickOn, eq, test, done, frames, press, q, shot, typeInto, waitFor } from "/lib/kit/test.js";
 import { DESIGN_ORDER } from "/lib/mech/designs.js";
 import { PIECE_LIST } from "/lib/mech/pieces.js";
 
@@ -95,12 +95,60 @@ test('editing: shaping a piece moves mass, cost and power; undo/redo; JSON round
     eq(mb.blueprint.livery.preset, 'arctic', 'JSON round-trip livery');
 });
 
-test('controls modal: shows the capabilities, switches schemes and rebinds', () => {
+test('by hand: a piece taken from the shelf, put on, chosen, painted, and put away', () => {
+    mb.loadPreset('warden');
+    frames(4);
+    typeInto('#find', 'antenna');
+    eq(document.querySelectorAll('#catalog .mb-part-card').length, 1, 'found by its name');
+    clickOn('#catalog .mb-part-card');
+    check(!q('#placing').hidden, 'told what to do with it');
+    shot('hangar_placing');
+    const n0 = mb.blueprint.parts.length, torso = mb.compiled.instances.find((i) => i.label === 'Torso');
+    const at = mb.vp.toScreen(torso.restPose.pos.map((v, k) => v + (k === 1 ? (torso.piece.bounds.min[1] + torso.piece.bounds.max[1]) / 2 : 0)));
+    const r = mb.vp.canvas.getBoundingClientRect();
+    mouseMove(r.left + at.x, r.top + at.y); frames(2);
+    mouseDown(r.left + at.x, r.top + at.y); mouseUp(r.left + at.x, r.top + at.y); frames(3);
+    eq(mb.blueprint.parts.length, n0 + 1, 'on it goes');
+    clickOn('#btn-cancel-place');
+    check(q('#placing').hidden, 'and that is that');
+    check(!q('#inspector').hidden && q('#whole').hidden, 'what was put on is chosen');
+    clickOn('#inspector .mb-paint[title=Bright]');
+    eq(mb.blueprint.parts.at(-1).paintSlot, 'accent', 'painted');
+    shot('hangar_part');
+    clickOn('#btn-unselect');
+    check(q('#inspector').hidden && !q('#whole').hidden, 'back to the whole mech');
+    clickOn('#find');
+    q('#find').select();
+    press('Backspace');
+    eq(document.querySelectorAll('#catalog .mb-part-card').length, PIECE_LIST.length, 'the whole shelf again');
+    clickOn('#side-tabs button[data-value=tree]');
+    check(!q('#tree').hidden && q('#catalog').hidden, 'its parts');
+    shot('hangar_parts');
+    clickOn('#side-tabs button[data-value=catalog]');
+});
+
+await test('saved by a name, opened again, deleted', async () => {
+    clickOn('#btn-save');
+    await waitFor(() => document.querySelector('#ask-name'), 'asked for a name');
+    shot('hangar_save');
+    typeInto('#ask-name', 'Tall one');
+    press('Enter');
+    await waitFor(() => q('#preset-select').value.startsWith('saved:'), 'kept');
+    eq(q('#preset-select').selectedOptions[0].textContent, 'Tall one', 'by that name');
+    const parts = mb.blueprint.parts.length;
+    mb.loadPreset('skitter');
+    mb.loadPreset([...q('#preset-select').options].find((o) => o.textContent === 'Tall one').value);
+    eq(mb.blueprint.parts.length, parts, 'as it was');
+    clickOn('#btn-more');
+    clickOn([...document.querySelectorAll('#menu *')].find((e) => e.textContent === 'Delete Tall one'));
+    check(![...q('#preset-select').options].some((o) => o.textContent === 'Tall one'), 'gone');
+});
+
+test('keys: another way to aim, and one changed', () => {
     mb.loadPreset('mosquito');
     mb.toggleControlsModal(true);
     frames(4);
     check(!document.getElementById('controls-modal').hidden, 'modal visible');
-    check(document.querySelectorAll('.mb-cap-card').length >= 2, `capabilities shown (${mb.compiled.telemetry.capabilities.join(',')})`);
     shot('hangar_controls_modal');
     mb.controls.setPreset('split_keyboard');
     eq(mb.controls.bindings.fire1, '1', 'split_keyboard fires group 1 on 1');
