@@ -43,14 +43,14 @@ let ground = null;
 /** Put the shadow catcher just under the model, sized to it (none until a model opens). */
 function placeGround(b) {
     if (ground) ground.destroy();
-    ground = scene.createMesh({ mesh: 'plane', halfW: b.size * 4, halfD: b.size * 4,
+    ground = scene.createMesh({ mesh: 'plane', halfW: b.size * 60, halfD: b.size * 60,
         color: [0.07, 0.075, 0.085, 1], roughness: 0.95, metallic: 0, castsShadow: false,
         position: [b.center[0], b.min[1] - b.size * 0.002, b.center[2]] });
 }
 
 // --- state + modules -----------------------------------------------------------------
 
-const view = { uv: false, shadows: true, texture: true, emissive: 0 };
+const view = { uv: false, shadows: true, texture: true, emissive: 0, panel: true };
 let doc = null;
 
 const app = boot({ menu: buildMenu() });
@@ -63,21 +63,27 @@ const rig = createRig(scene);
 rowKeys('#file-list', '.file-item');
 rowKeys('#anim-list', '.anim-item');
 const files = createFileBrowser({
-    list: $('#file-list'), status: $('#dir-status'),
-    canPick: () => { if (wb.busy) app.status.warn('busy: wait for the current op'); return !wb.busy; },
+    panel: $('#files-panel'), list: $('#file-list'), status: $('#dir-status'),
+    canPick: () => !stillBusy(),
     onPick: (p) => load(p),
 });
+
+function stillBusy() {
+    if (wb.busy) app.status.warn('Still working on the last one');
+    return wb.busy;
+}
 
 /** Load `path`, replacing the current document. Returns true on success. */
 function load(path) {
     unload();
-    app.status.busy('loading ' + fileName(path));
+    app.status.busy('Opening ' + fileName(path));
     try {
         doc = loadIntoScene(scene, path, { texture: view.texture });
     } catch (e) {
-        app.status.error('load failed: ' + e.message);
+        app.status.error('Could not open ' + fileName(path) + ': ' + e.message);
         return false;
     }
+    showParts();
     wb.attach(doc);
     rig.attach(doc);
     vp.reframe(doc.bounds.center, Math.max(doc.bounds.size * 2.2, 0.05));
@@ -95,10 +101,17 @@ function load(path) {
     renderRig();
     renderStats(true);
     syncControls();
-    $('#doc-name').textContent = doc.name;
-    $('#empty-hint').hidden = true;
-    app.status.ok(doc.name + ' · ' + doc.items.length + ' mesh' + (doc.items.length === 1 ? '' : 'es'));
+    app.status.set('');
     return true;
+}
+
+/** The name, panels and hints there are something to show for. */
+function showParts() {
+    $('#doc-name').textContent = doc ? doc.name : 'Mesh Viewer';
+    $('#empty-hint').hidden = !!doc;
+    $('#ops-panel').hidden = !doc || !view.panel;
+    $('#mouse-help').hidden = !doc;
+    $('#save-as').hidden = !doc;
 }
 
 function unload() {
@@ -108,7 +121,7 @@ function unload() {
     wb.detach();
     doc = null;
     if (ground) { ground.destroy(); ground = null; }
-    $('#empty-hint').hidden = false;
+    showParts();
     syncControls();
 }
 
@@ -117,9 +130,10 @@ const boneSize = () => (doc ? doc.bounds.size : 1) * 0.012;
 // --- stats ---------------------------------------------------------------------------
 
 const stats = readout('#stats', {
-    meshes: 'meshes', verts: 'verts', tris: 'tris', bbox: 'bbox', uvs: 'UVs', colors: 'colors',
-    manifold: 'manifold', volume: 'volume', selfx: 'self-int',
+    meshes: 'pieces', verts: 'points', tris: 'triangles', bbox: 'size', uvs: 'texture map', colors: 'painted',
+    manifold: 'closed', volume: 'volume', selfx: 'crosses itself',
 });
+const CHECKS = ['manifold', 'volume', 'selfx'];
 
 function markRow(k, good) {
     stats.row(k).classList.toggle('on', good === true);
@@ -135,26 +149,27 @@ function renderStats(resetChecks) {
     } else {
         stats.set({
             meshes: s.meshes, verts: s.verts.toLocaleString(), tris: s.tris.toLocaleString(),
-            bbox: s.size.map((v) => v.toFixed(2)).join(' x '),
+            bbox: s.size.map((v) => v.toFixed(2)).join(' × '),
             uvs: s.uvs ? 'yes' : 'no', colors: s.colors ? 'yes' : 'no',
         });
     }
     if (resetChecks) {
-        const multi = s && s.meshes !== 1;
-        stats.set({ manifold: multi ? '(' + s.meshes + ' meshes)' : '—', volume: '—', selfx: '—' });
+        stats.set({ manifold: '—', volume: '—', selfx: '—' });
+        for (const k of CHECKS) stats.row(k).hidden = true;
         markRow('manifold', null); markRow('selfx', null);
     }
 }
 
 async function runChecks() {
     stats.set({ manifold: '…', volume: '…', selfx: '…' });
+    for (const k of CHECKS) stats.row(k).hidden = false;
     const r = await wb.checks((part) => {
         stats.set({ manifold: part.manifold ? 'yes' : 'no',
-            volume: part.volume != null ? part.volume.toFixed(3) : 'n/a', selfx: 'computing…' });
+            volume: part.volume != null ? part.volume.toFixed(3) : '—' });
         markRow('manifold', part.manifold);
     });
     if (!r) { renderStats(true); return null; }
-    stats.set('selfx', r.pairs ? r.pairs + ' pair' + (r.pairs === 1 ? '' : 's') : 'none');
+    stats.set('selfx', r.pairs ? 'in ' + r.pairs + (r.pairs === 1 ? ' place' : ' places') : 'no');
     markRow('selfx', r.pairs === 0);
     return r;
 }
@@ -170,7 +185,7 @@ const hull = toggleButton('#view-hull', { onChange: (on) => wb.setHull(on) });
 const selfx = toggleButton('#view-selfx', {
     onChange: async (on) => {
         const n = await wb.setSelfx(on);
-        if (on && doc) app.status.set(n ? n + ' intersecting pair' + (n === 1 ? '' : 's') : 'no self-intersections');
+        if (on && doc) app.status.set(n ? 'Crosses itself in ' + n + (n === 1 ? ' place' : ' places') : 'It does not cross itself');
     },
 });
 const uv = toggleButton('#view-uv', { onChange: (on) => setUV(on) });
@@ -202,13 +217,13 @@ for (const b of $$('[data-op]')) {
 }
 $('#remesh').addEventListener('click', () => {
     const len = parseFloat($('#remesh-len').value) || 0.05;
-    wb.modify('Remesh @' + len, 'remesh', { edgeLen: len, iters: 3 });
+    wb.modify('Rebuilt with sides of ' + len,'remesh', { edgeLen: len, iters: 3 });
 });
 const simplify = bindControl('#simplify', { out: '#simplify-val', fmt: (v) => Math.round(v * 100) + '%' });
 // Simplify runs on release, not on every step of the drag.
 simplify.input.addEventListener('change', () => {
     const r = simplify.value;
-    if (r < 0.999) wb.modify('Simplify ' + Math.round(r * 100) + '%', 'simplify', { ratio: r, error: 0.01 });
+    if (r < 0.999) wb.modify('Keep ' + Math.round(r * 100) + '%','simplify', { ratio: r, error: 0.01 });
 });
 $('#mod-reset').addEventListener('click', () => wb.reset());
 
@@ -245,12 +260,9 @@ function syncControls() {
     $('#lod-clear').disabled = !wb.lod.built;
     lod.input.disabled = !wb.lod.built;
     if (!wb.lod.built) lod.value = 1;
-    for (const b of $$('#export button')) b.disabled = !doc;
     hull.on = wb.view.hull;
     selfx.on = wb.view.selfx;
-    if (globalThis.bro && bro.menu && bro.menu.updateItem) {
-        for (const f of EXPORT_FORMATS) bro.menu.updateItem('file.export.' + f, { enabled: !!doc });
-    }
+    if (globalThis.bro && bro.menu && bro.menu.updateItem) bro.menu.updateItem('file.save', { enabled: !!doc });
 }
 
 // --- files, export, menu -------------------------------------------------------------------
@@ -265,9 +277,9 @@ function openFile() {
 }
 /** Build the sample part and open it like any file. */
 function openSample() {
-    if (wb.busy) { app.status.warn('busy: wait for the current op'); return false; }
+    if (stillBusy()) return false;
     const p = samplePath();
-    if (!p) { app.status.error('could not write the sample mesh'); return false; }
+    if (!p) { app.status.error('Could not make the sample'); return false; }
     files.setSingle(p);
     return true;
 }
@@ -279,30 +291,33 @@ $('#empty-sample').addEventListener('click', openSample);
 
 /** Save the document to `path` (skinned glTF keeps its rig when unmodified). */
 function exportTo(path, format) {
-    if (!doc) { app.status.warn('nothing loaded'); return false; }
+    if (!doc) return false;
     try {
         const ok = exportDoc(doc, format, path, { skinned: !wb.dirty && !wb.lod.built });
-        if (ok) app.status.ok('saved ' + fileName(path)); else app.status.error('save returned false');
+        if (ok) app.status.ok('Saved ' + fileName(path)); else app.status.error('Could not save ' + fileName(path));
         return ok;
     } catch (e) {
-        app.status.error('save failed: ' + e.message);
+        app.status.error('Could not save ' + fileName(path) + ': ' + e.message);
         return false;
     }
 }
-function exportDialog(format) {
-    if (!doc) { app.status.warn('nothing loaded'); return; }
-    const p = pickSaveFile(format.toUpperCase() + '|' + format, doc.name.replace(/\.[^.]+$/, '') + '.' + format);
-    if (p) exportTo(p.replace(/\\/g, '/'), format);
+/** Ask where, and save in the format the name's ending says (GLB when it says none). */
+function saveAs() {
+    if (!doc) return;
+    const p = pickSaveFile('3D model|' + EXPORT_FORMATS.join(';'), doc.name.replace(/\.[^.]+$/, '') + '.glb');
+    if (!p) return;
+    const ext = (/\.([^.\\/]+)$/.exec(p) || [])[1];
+    if (!ext) exportTo(p.replace(/\\/g, '/') + '.glb', 'glb');
+    else if (EXPORT_FORMATS.includes(ext.toLowerCase())) exportTo(p.replace(/\\/g, '/'), ext.toLowerCase());
+    else app.status.warn('Name it .' + EXPORT_FORMATS.join(', .'));
 }
-for (const f of EXPORT_FORMATS) {
-    $('#export').appendChild(h('button.small', { dataset: { format: f }, onclick: () => exportDialog(f) }, f.toUpperCase()));
-}
+$('#save-as').addEventListener('click', saveAs);
 
 function togglePanel() {
-    const panel = $('#ops-panel');
-    panel.hidden = !panel.hidden;
+    view.panel = !view.panel;
+    showParts();
     if (globalThis.bro && bro.menu && bro.menu.updateItem) {
-        bro.menu.updateItem('view.togglePanel', { label: panel.hidden ? 'Show Ops Panel' : 'Hide Ops Panel' });
+        bro.menu.updateItem('view.togglePanel', { label: view.panel ? 'Hide Panel' : 'Show Panel' });
     }
 }
 
@@ -310,20 +325,17 @@ function buildMenu() {
     const handlers = {
         'file.openFolder': () => openFolder(),
         'file.openFile': () => openFile(),
+        'file.save': () => saveAs(),
         'view.togglePanel': () => togglePanel(),
     };
-    const exportItems = EXPORT_FORMATS.map((f) => {
-        handlers['file.export.' + f] = () => exportDialog(f);
-        return { id: 'file.export.' + f, label: 'Save As ' + f.toUpperCase() + '...', enabled: false };
-    });
     return {
         file: [
             { id: 'file.openFolder', label: 'Open Folder...', accel: 'Ctrl+O' },
             { id: 'file.openFile', label: 'Open File...' },
             { separator: true },
-            ...exportItems,
+            { id: 'file.save', label: 'Save As...', accel: 'Ctrl+S', enabled: false },
         ],
-        view: [{ id: 'view.togglePanel', label: 'Hide Ops Panel', accel: 'H' }],
+        view: [{ id: 'view.togglePanel', label: 'Hide Panel', accel: 'H' }],
         handlers,
     };
 }
@@ -346,8 +358,8 @@ canvas.addEventListener('drop', (e) => {
     drop.classList.remove('show');
     const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     const p = f ? (f.path || f.name || '').replace(/\\/g, '/') : '';
-    if (!p) { app.status.warn('the drop carried no path'); return; }
-    if (!LOAD_EXTS.includes(fileExt(p))) { app.status.warn('unsupported type: ' + fileName(p)); return; }
+    if (!p) return;
+    if (!LOAD_EXTS.includes(fileExt(p))) { app.status.warn(fileName(p) + ' is not a 3D model'); return; }
     files.setSingle(p);
 });
 
@@ -356,8 +368,8 @@ canvas.addEventListener('drop', (e) => {
 renderStats(true);
 renderRig();
 syncControls();
+showParts();
 files.restore();
-app.status.set('Ready');
 
 /** Handles for tests. */
 export const viewer = {

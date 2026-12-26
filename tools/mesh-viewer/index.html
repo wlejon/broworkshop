@@ -7,93 +7,79 @@
 </head>
 <body class="k-app">
     <header class="k-header">
-        <h1>Mesh Viewer</h1>
-        <span class="k-sub" id="doc-name">GLB / GLTF / OBJ / PLY / STL</span>
+        <h1 id="doc-name">Mesh Viewer</h1>
         <span class="k-spacer"></span>
-        <span class="k-sub"><b>right-drag</b> orbit · <b>middle-drag</b> pan · <b>wheel</b> zoom · <b>H</b> hide panel · <b>Space</b> pause</span>
+        <button id="open-folder" title="Ctrl+O">Open folder</button>
+        <button id="open-file">Open file</button>
+        <button id="save-as" class="primary" title="Ctrl+S">Save as…</button>
     </header>
 
-    <div class="k-toolbar">
-        <button id="open-folder" title="Open a folder of meshes (Ctrl+O)">Open folder</button>
-        <button id="open-file" title="Open one mesh file">Open file</button>
-        <span class="k-sep"></span>
-        <span class="k-sub">export</span>
-        <span class="k-row" id="export"></span>
-    </div>
-
     <div class="k-body">
-        <aside class="k-side" id="ops-panel">
+        <aside class="k-side" id="ops-panel" hidden>
             <div class="k-panel">
-                <h2>Stats</h2>
                 <div id="stats"></div>
-                <button id="stats-run" class="small" title="Manifold, volume and self-intersection (single-mesh files)">Run checks</button>
+                <button id="stats-run" class="small" title="Is it closed, what is its volume, does it cross itself">Check it</button>
             </div>
             <div class="k-panel">
-                <h2>View</h2>
+                <h2>Look</h2>
                 <label class="k-field"><span>colour</span><select id="view-mode"></select></label>
                 <div class="k-grid2">
-                    <button id="view-hull" class="small">Convex hull</button>
-                    <button id="view-selfx" class="small">Self-int</button>
-                    <button id="view-uv" class="small">UV inset</button>
-                    <button id="view-bones" class="small">Bones</button>
                     <button id="view-shadows" class="small">Shadows</button>
-                    <button id="view-texture" class="small">Texture</button>
+                    <button id="view-texture" class="small">Textures</button>
+                    <button id="view-hull" class="small" title="The tightest shape without hollows around it">Hull</button>
+                    <button id="view-selfx" class="small" title="Mark in red where the surface passes through itself">Crossings</button>
+                    <button id="view-uv" class="small" title="How the texture is laid out flat">Texture map</button>
+                    <button id="view-bones" class="small">Bones</button>
                 </div>
-                <label class="k-field" title="The meshes' emissive scalar; 0 is not a light source. Resets to the file's value on load.">
-                    <span>emissive</span>
+                <label class="k-field"><span>glow</span>
                     <input type="range" id="view-emissive" min="0" max="2" step="0.01" value="0">
                     <span class="k-val" id="view-emissive-val"></span>
                 </label>
             </div>
-            <div class="k-panel">
-                <h2>Modify</h2>
-                <p class="k-note">Modifying stops skinning until Reset.</p>
-                <div class="k-grid3">
-                    <button class="small" data-op="subLoop" title="Loop subdivision">Subdiv L</button>
-                    <button class="small" data-op="subCC" title="Catmull-Clark subdivision">Subdiv CC</button>
-                    <button class="small" data-op="subMid" title="Midpoint subdivision">Subdiv M</button>
-                </div>
-                <div class="k-grid2">
-                    <button class="small" data-op="smoothLap">Smooth Lap</button>
-                    <button class="small" data-op="smoothTau">Smooth Taubin</button>
-                </div>
-                <label class="k-field"><span>edge len</span>
-                    <input type="number" id="remesh-len" value="0.05" min="0.001" step="0.005">
-                    <button id="remesh" class="small">Remesh</button>
-                </label>
-                <label class="k-field" title="Release to simplify to this share of the triangles"><span>simplify</span>
-                    <input type="range" id="simplify" min="0.05" max="1" step="0.01" value="1">
-                    <span class="k-val" id="simplify-val"></span>
-                </label>
-                <div class="k-grid2">
-                    <button class="small" data-op="unwrap">UV unwrap</button>
-                    <button class="small danger" id="mod-reset">Reset</button>
-                </div>
-            </div>
-            <div class="k-panel">
-                <h2>LOD</h2>
-                <p class="k-note">ProgressiveMesh: drag through the levels without rebuilding.</p>
-                <label class="k-field"><span>level</span>
-                    <input type="range" id="lod" min="0.05" max="1" step="0.01" value="1" disabled>
-                    <span class="k-val" id="lod-val">—</span>
-                </label>
-                <div class="k-grid2">
-                    <button class="small" id="lod-build">Build chain</button>
-                    <button class="small" id="lod-clear">Clear</button>
-                </div>
-            </div>
             <div class="k-panel" id="rig-panel" hidden>
-                <h2>Rig</h2>
-                <div class="k-grid2">
-                    <button class="small" id="rig-pause">Pause</button>
-                    <button class="small" id="rig-bind">Bind pose</button>
-                </div>
-                <p class="k-note">Click to play; shift-click to blend two clips.</p>
-                <div id="anim-list" class="anim-list"></div>
+                <h2>Movement</h2>
+                <div id="anim-list" class="anim-list" title="Shift-click a second one to blend the two"></div>
                 <label class="k-field" id="blend-row" hidden><span>blend</span>
                     <input type="range" id="blend" min="0" max="1" step="0.01" value="0.5">
                     <span class="k-val" id="blend-val"></span>
                 </label>
+                <div class="k-grid2">
+                    <button class="small" id="rig-pause" title="Space">Pause</button>
+                    <button class="small" id="rig-bind">Rest pose</button>
+                </div>
+            </div>
+            <div class="k-panel">
+                <h2>Change</h2>
+                <div class="k-grid2">
+                    <button class="small" data-op="subLoop" title="Four triangles for each one, rounded off (Loop)">Finer</button>
+                    <button class="small" data-op="smoothTau" title="Smooth the surface and keep its size (Taubin)">Smooth</button>
+                </div>
+                <label class="k-field" title="How many of the triangles to keep"><span>triangles</span>
+                    <input type="range" id="simplify" min="0.05" max="1" step="0.01" value="1">
+                    <span class="k-val" id="simplify-val"></span>
+                </label>
+                <button class="small danger" id="mod-reset">Put it back</button>
+                <details id="more-ways">
+                    <summary>More</summary>
+                    <div class="k-grid2">
+                        <button class="small" data-op="subCC" title="Catmull-Clark subdivision">Finer, in quads</button>
+                        <button class="small" data-op="subMid" title="Midpoint subdivision">Finer, flat</button>
+                        <button class="small" data-op="smoothLap" title="Laplacian: shrinks a little">Smooth hard</button>
+                        <button class="small" data-op="unwrap" title="UV unwrap">Lay out texture</button>
+                    </div>
+                    <label class="k-field" title="Rebuild it from triangles with sides this long"><span>even sides</span>
+                        <input type="number" id="remesh-len" value="0.05" min="0.001" step="0.005">
+                        <button id="remesh" class="small">Rebuild</button>
+                    </label>
+                    <div class="k-grid2">
+                        <button class="small" id="lod-build" title="A progressive mesh: slide between detail levels">Make levels</button>
+                        <button class="small" id="lod-clear">Drop levels</button>
+                    </div>
+                    <label class="k-field"><span>level</span>
+                        <input type="range" id="lod" min="0.05" max="1" step="0.01" value="1" disabled>
+                        <span class="k-val" id="lod-val">—</span>
+                    </label>
+                </details>
             </div>
         </aside>
 
@@ -101,32 +87,33 @@
             <div class="k-viewport" id="viewport">
                 <canvas id="stage"></canvas>
                 <div id="empty-hint">
-                    <div class="empty-title">No mesh open</div>
-                    <div class="empty-sub">Drop a GLB, glTF, OBJ, PLY or STL here, or</div>
+                    <div class="empty-title">Drop a 3D model here</div>
                     <div class="empty-actions">
                         <button id="empty-file" class="primary">Open file</button>
                         <button id="empty-folder">Open folder</button>
                         <button id="empty-sample">Try a sample</button>
                     </div>
                 </div>
-                <div id="drop-overlay">Drop GLB / GLTF / OBJ / PLY / STL</div>
+                <div id="drop-overlay">Drop to open</div>
                 <div id="uv-inset" hidden>
-                    <div class="k-sub">UV layout</div>
                     <canvas id="uv-canvas" width="200" height="200"></canvas>
                 </div>
             </div>
         </main>
 
-        <aside class="k-side right">
+        <aside class="k-side right" id="files-panel" hidden>
             <div class="k-panel files">
-                <h2>Files</h2>
-                <div id="dir-status" class="k-note"></div>
+                <h2 id="dir-status"></h2>
                 <div id="file-list"></div>
             </div>
         </aside>
     </div>
 
-    <footer class="k-statusbar"><span id="status">Ready</span></footer>
+    <footer class="k-statusbar">
+        <span id="status"></span>
+        <span class="k-spacer"></span>
+        <span id="mouse-help" hidden>right-drag turns · middle-drag moves · wheel zooms</span>
+    </footer>
     <script type="module" src="/app/main.js"></script>
 </body>
 </html>

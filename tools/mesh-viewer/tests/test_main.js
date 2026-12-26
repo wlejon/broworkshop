@@ -76,7 +76,7 @@ test('boots empty with the kit layout', () => {
     eq(q('#view-mode').value, 'original');
     eq(q('#view-mode').options.length, 5, 'five colour modes');
     check(q('#stats-run').disabled && q('#lod-build').disabled, 'checks and LOD need a file');
-    eq(q('#export').querySelectorAll('button').length, 4, 'four export formats');
+    check(q('#ops-panel').hidden && q('#save-as').hidden, 'no panel and no Save before there is a model');
     check(q('#view-shadows').classList.contains('active') && q('#view-texture').classList.contains('active'),
         'shadows and texture start on');
 });
@@ -104,7 +104,7 @@ test('open a folder: file list, remembered dir, click loads', () => {
     check(viewer.files.setDirectory(FIX), 'directory opened');
     eq(viewer.files.prefs.data.dir, FIX, 'folder remembered');
     eq(q('#file-list').querySelectorAll('.file-item').length, haveGlb ? 4 : 3);
-    check(/file/.test(text('#dir-status')), 'dir status shows the count');
+    eq(text('#dir-status'), 'fixtures', 'the list is headed by the folder');
     clickOn('#file-list .file-item');
     frames(2);
     check(viewer.doc, 'first file loaded');
@@ -117,7 +117,7 @@ test('open a folder: file list, remembered dir, click loads', () => {
 test('stats describe the box', () => {
     eq(viewer.stats.get('meshes'), '1');
     eq(viewer.stats.get('tris'), '12');
-    eq(viewer.stats.get('bbox'), '1.00 x 1.00 x 1.00');
+    eq(viewer.stats.get('bbox'), '1.00 × 1.00 × 1.00');
     check(!q('#stats-run').disabled, 'checks available for one mesh');
     // The ground sits just under the model.
     check(viewer.ground.y < -0.5 && viewer.ground.y > -0.6, 'ground under the box: ' + viewer.ground.y);
@@ -125,10 +125,10 @@ test('stats describe the box', () => {
 
 test('run checks: a closed box is manifold with volume 1', () => {
     clickOn('#stats-run');
-    waitFor(() => !viewer.wb.busy && viewer.stats.get('selfx') !== '…' && viewer.stats.get('selfx') !== 'computing…', 'checks');
+    waitFor(() => !viewer.wb.busy && viewer.stats.get('selfx') !== '…', 'checks');
     eq(viewer.stats.get('manifold'), 'yes');
     near(parseFloat(viewer.stats.get('volume')), 1, 0.01, 'unit cube volume');
-    eq(viewer.stats.get('selfx'), 'none');
+    eq(viewer.stats.get('selfx'), 'no');
     check(viewer.stats.row('manifold').classList.contains('on'), 'manifold row marked good');
 });
 
@@ -161,7 +161,7 @@ test('subdivide in the worker marks the geometry modified', () => {
     waitFor(() => !viewer.wb.busy && viewer.wb.dirty, 'subdivide');
     eq(viewer.stats.get('tris'), '48', 'loop subdivision quadruples the triangles');
     check(!q('#mod-reset').disabled, 'reset enabled');
-    check(/Subdivide Loop/.test(text('#status')), 'status: ' + text('#status'));
+    check(/Finer/.test(text('#status')), 'status: ' + text('#status'));
 });
 
 test('simplify on release, then reset to the file', () => {
@@ -178,6 +178,8 @@ test('simplify on release, then reset to the file', () => {
 });
 
 test('UV unwrap gives the box UVs and the inset draws them', () => {
+    clickOn('#more-ways > summary');
+    check(q('#more-ways').open, 'More opens');
     clickOn('[data-op="unwrap"]');
     waitFor(() => !viewer.wb.busy && viewer.doc.items[0].work.hasUVs, 'unwrap');
     eq(viewer.stats.get('uvs'), 'yes');
@@ -212,7 +214,7 @@ test('self-intersection check and overlay on overlapping boxes', () => {
     check(viewer.stats.row('selfx').classList.contains('bad'), 'self-int row marked bad');
     clickOn('#view-selfx');
     waitFor(() => !viewer.wb.busy && viewer.doc.items[0].selfxNode, 'selfx overlay');
-    check(/intersecting pair/.test(text('#status')), 'status: ' + text('#status'));
+    check(/Crosses itself in/.test(text('#status')),'status: ' + text('#status'));
     clickOn('#view-selfx');
     check(!viewer.doc.items[0].selfxNode, 'overlay removed');
 });
@@ -287,7 +289,7 @@ if (haveGlb) {
 test('a missing file reports instead of throwing', () => {
     check(!viewer.load(FIX + '/missing.obj'), 'load fails');
     check(!viewer.doc, 'nothing loaded');
-    check(/load failed/.test(text('#status')), 'status: ' + text('#status'));
+    check(/Could not open missing\.obj/.test(text('#status')),'status: ' + text('#status'));
 });
 
 test('Try a sample opens a meshed SDF part', () => {

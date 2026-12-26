@@ -1,13 +1,13 @@
 /* Mesh Viewer: only what the kit does not cover. */
-.k-grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
 .k-panel .k-grid2 { margin-bottom: 6px; }
-#ops-panel[hidden] { display: none; }
+#more-ways { margin-top: 10px; }
+#more-ways > summary { color: var(--k-muted); cursor: pointer; margin-bottom: 8px; }
 
 #remesh-len { width: 70px; }
 .k-kv > div.bad, .k-kv > div.bad > span, .k-kv > div.bad > b { color: var(--k-err, #ff6b6b); }
 
 .files { display: flex; flex-direction: column; min-height: 0; }
-#dir-status { word-break: break-all; }
+#dir-status { overflow-wrap: anywhere; text-transform: none; }
 #dir-status.bad { color: var(--k-err, #ff6b6b); }
 #file-list { overflow-y: auto; font-size: 12px; }
 .file-item { display: flex; gap: 8px; padding: 3px 6px; border-radius: 4px; cursor: pointer; }
@@ -28,9 +28,7 @@
     background: rgba(16, 19, 24, 0.92); border: 1px solid var(--k-border); border-radius: 10px;
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
 }
-#empty-hint[hidden] { display: none; }
-.empty-title { font-size: 17px; font-weight: 600; color: var(--k-text); margin-bottom: 6px; }
-.empty-sub { color: var(--k-dim); margin-bottom: 16px; }
+.empty-title { font-size: 17px; font-weight: 600; color: var(--k-text); margin-bottom: 16px; }
 .empty-actions { display: flex; gap: 8px; justify-content: center; }
 
 #drop-overlay {

@@ -23,7 +23,8 @@ export function scanDir(dir) {
 }
 
 /**
- * opts: { list (element), status (element), onPick(path, index), canPick() }.
+ * opts: { panel, list, status (elements), onPick(path, index), canPick() };
+ * the panel shows while a folder is open.
  * Handle: { files, index, dir, prefs, setDirectory(dir, { autoload, selected }),
  * setSingle(path), pick(i), restore() }.
  */
@@ -39,12 +40,12 @@ export function createFileBrowser(opts) {
             api.files = res.files;
             api.index = -1;
             if (!res.ok) {
-                setStatus('error: ' + res.error, true);
+                setStatus('Cannot open this folder', res.error, true);
                 render();
                 return false;
             }
             prefs.set({ dir: d });
-            setStatus(res.files.length + ' file' + (res.files.length === 1 ? '' : 's') + ' · ' + d);
+            setStatus(fileName(d) || d, d);
             render();
             const oo = o || {};
             if (oo.autoload && res.files.length) {
@@ -59,7 +60,7 @@ export function createFileBrowser(opts) {
             api.dir = '';
             api.files = [norm(p)];
             api.index = -1;
-            setStatus('single file · ' + path.dirname(api.files[0]));
+            setStatus('', '');
             api.pick(0);
         },
 
@@ -76,22 +77,23 @@ export function createFileBrowser(opts) {
         restore() {
             const d = prefs.data.dir;
             if (d && fs.existsSync(d)) return api.setDirectory(d);
-            setStatus('File → Open Folder... or Open File..., or drop a mesh');
             render();
             return false;
         },
     };
 
-    function setStatus(text, bad) {
+    function setStatus(text, more, bad) {
         opts.status.textContent = text;
+        opts.status.title = more;
         opts.status.classList.toggle('bad', !!bad);
     }
 
     function render() {
         const list = opts.list;
         clear(list);
+        opts.panel.hidden = !api.dir;      // one file on its own needs no list
         if (!api.files.length) {
-            list.appendChild(h('div.k-note', null, api.dir ? 'No mesh files in this directory.' : ''));
+            list.appendChild(h('div.k-note', null, 'No 3D models here'));
             return;
         }
         api.files.forEach((f, i) => {

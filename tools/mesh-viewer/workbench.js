@@ -7,20 +7,20 @@ import { workerClient } from "/lib/kit/worker-rpc.js";
 import { meshToData, meshFromData } from "./mesh-data.js";
 
 export const COLOR_MODES = {
-    original: 'original', normals: 'normals', curvature: 'curvature',
-    ao: 'ambient occlusion', thickness: 'thickness',
+    original: 'its own', normals: 'which way it faces', curvature: 'how sharply it bends',
+    ao: 'corners and creases', thickness: 'how thick it is',
 };
-const BAKES = { ao: ['bakeAO', 'Baking AO'], curvature: ['bakeCurv', 'Baking curvature'],
-                thickness: ['bakeThick', 'Baking thickness'] };
+const BAKES = { ao: ['bakeAO', 'Corners and creases'], curvature: ['bakeCurv', 'Bends'],
+                thickness: ['bakeThick', 'Thickness'] };
 
 /** The modify ops: id -> [label, worker op, params]. */
 export const MODIFY = {
-    subLoop:   ['Subdivide Loop', 'subdivideLoop', { iters: 1 }],
-    subCC:     ['Subdivide Catmull-Clark', 'subdivideCC', { iters: 1 }],
-    subMid:    ['Subdivide Midpoint', 'subdivideMid', { iters: 1 }],
-    smoothLap: ['Smooth Laplacian', 'smoothLap', { lambda: 0.5, iters: 5 }],
-    smoothTau: ['Smooth Taubin', 'smoothTau', { lambda: 0.5, mu: -0.53, iters: 10 }],
-    unwrap:    ['UV unwrap', 'unwrap', {}],
+    subLoop:   ['Finer', 'subdivideLoop', { iters: 1 }],
+    subCC:     ['Finer, in quads', 'subdivideCC', { iters: 1 }],
+    subMid:    ['Finer, flat', 'subdivideMid', { iters: 1 }],
+    smoothLap: ['Smooth hard', 'smoothLap', { lambda: 0.5, iters: 5 }],
+    smoothTau: ['Smooth', 'smoothTau', { lambda: 0.5, mu: -0.53, iters: 10 }],
+    unwrap:    ['Lay out texture', 'unwrap', {}],
 };
 
 /** Each triangle edge once, as line-list index pairs. */
@@ -89,9 +89,8 @@ export function createWorkbench(scene, opts) {
          */
         async runForEach(label, op, params, apply) {
             if (!api.doc) return false;
-            if (api.busy) { status.warn('busy: wait for the current op'); return false; }
+            if (api.busy) { status.warn('Still working on the last one'); return false; }
             setBusy(true, label);
-            const t0 = Date.now();
             try {
                 const items = api.doc.items;
                 for (let i = 0; i < items.length; i++) {
@@ -99,7 +98,7 @@ export function createWorkbench(scene, opts) {
                     const reply = await ask({ type: op, mesh: meshToData(items[i].work), params: params || {} });
                     apply(items[i], reply);
                 }
-                status.ok(label + ' · ' + (Date.now() - t0) + ' ms');
+                status.ok(label + ': done');
                 return true;
             } catch (e) {
                 status.error(label + ' failed: ' + e.message);
@@ -113,7 +112,7 @@ export function createWorkbench(scene, opts) {
         async checks(onPartial) {
             const d = api.doc;
             if (!d || d.items.length !== 1 || api.busy) return null;
-            setBusy(true, 'Running checks');
+            setBusy(true, 'Checking');
             try {
                 const mesh = meshToData(d.items[0].work);
                 const m = await ask({ type: 'isManifold', mesh });
@@ -122,10 +121,10 @@ export function createWorkbench(scene, opts) {
                 // Self-intersection can be slow on dense meshes, so it reports second.
                 const s = await ask({ type: 'selfInt', mesh });
                 out.pairs = s.pairs ? s.pairs.length : 0;
-                status.ok('checks done');
+                status.ok('Checked');
                 return out;
             } catch (e) {
-                status.error('checks failed: ' + e.message);
+                status.error('Could not check it: ' + e.message);
                 return null;
             } finally {
                 setBusy(false);
@@ -172,7 +171,7 @@ export function createWorkbench(scene, opts) {
             api.view.hull = on;
             const d = api.doc;
             if (d && on && d.items.some((it) => !it.hullNode)) {
-                await api.runForEach('Convex hull', 'convexHull', {}, (it, r) => {
+                await api.runForEach('Hull', 'convexHull', {}, (it, r) => {
                     if (it.hullNode) it.hullNode.destroy();
                     // Drawn as its edges, so the model stays visible inside it.
                     it.hullNode = scene.createMesh({
@@ -193,7 +192,7 @@ export function createWorkbench(scene, opts) {
             let total = 0;
             if (d) for (const it of d.items) if (it.selfxNode) { it.selfxNode.destroy(); it.selfxNode = null; }
             if (d && on) {
-                await api.runForEach('Self-intersect', 'selfInt', {}, (it, r) => {
+                await api.runForEach('Crossings', 'selfInt', {}, (it, r) => {
                     const pairs = r.pairs || [];
                     total += pairs.length;
                     if (!pairs.length) return;
@@ -231,22 +230,22 @@ export function createWorkbench(scene, opts) {
             for (const it of d.items) { it.work = it.bind.clone(); it.node.updateMesh(it.work); }
             api.dirty = false;
             await afterGeometry();
-            status.ok('reset to the file');
+            status.ok('As it is in the file');
         },
 
         /** Build a ProgressiveMesh chain for a single-mesh file. */
         async buildLOD() {
             const d = api.doc;
             if (!d || api.busy) return false;
-            if (d.items.length !== 1) { status.warn('LOD chain: single-mesh files only'); return false; }
-            setBusy(true, 'Building LOD chain');
+            if (d.items.length !== 1) { status.warn('Only for a model in one piece'); return false; }
+            setBusy(true, 'Making levels');
             try {
                 const r = await ask({ type: 'lodBuild', mesh: meshToData(d.items[0].work) });
                 api.lod = { built: true, encoded: r.encoded, ratio: 1, tris: d.items[0].work.triangleCount };
-                status.ok('LOD chain built');
+                status.ok('Slide the level');
                 return true;
             } catch (e) {
-                status.error('LOD build failed: ' + e.message);
+                status.error('Could not make levels: ' + e.message);
                 return false;
             } finally {
                 setBusy(false);
@@ -273,10 +272,10 @@ export function createWorkbench(scene, opts) {
                     api.doc.items[0].node.updateMesh(m);
                     api.lod.shownTris = m.triangleCount;
                     shown = r;
-                    status.set('LOD ' + Math.round(r * 100) + '% · ' + m.triangleCount.toLocaleString() + ' tris');
+                    status.set(m.triangleCount.toLocaleString() + ' triangles');
                 }
             } catch (e) {
-                status.error('LOD failed: ' + e.message);
+                status.error('Could not show that level: ' + e.message);
             } finally {
                 lodBusy = false;
                 changed();

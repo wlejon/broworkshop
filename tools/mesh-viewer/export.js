@@ -33,7 +33,7 @@ export function drawUVs(canvas, items) {
         ctx.fillStyle = '#666';
         ctx.font = '11px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(items ? 'no UVs' : '', W / 2, H / 2);
+        ctx.fillText(items ? 'no texture map' : '', W / 2, H / 2);
     }
     return drawn;
 }
