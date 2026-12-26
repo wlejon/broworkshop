@@ -75,7 +75,7 @@
         { "dir": "tools/media-inspector", "about": "Look inside a video or sound file", "words": "audio" },
         { "dir": "tools/fresh-eyes", "about": "Say how good the things made here are", "words": "rate" },
         { "dir": "tools/shader-lab", "about": "Write GPU programs and see them run" },
-        { "dir": "tools/inpainting-studio", "about": "Paint over part of a picture and have it filled in", "words": "photo retouch remove" },
+        { "dir": "tools/inpainting-studio", "about": "Paint over part of a picture and have it filled in", "words": "photo retouch remove inpainting studio" },
         { "dir": "tools/csg-sculptor", "about": "Add and cut solid shapes", "words": "3d model" },
         { "dir": "tools/acoustic-luthiery", "title": "Instrument Maker", "about": "Shape a bell, a marimba bar or a bowl, tune it and play it", "words": "acoustic luthiery music" },
         { "dir": "tools/desktop-notebook", "about": "Write notes and see them laid out as you type", "words": "markdown" },

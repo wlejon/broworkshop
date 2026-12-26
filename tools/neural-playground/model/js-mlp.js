@@ -1,17 +1,7 @@
 // The plain-JS MLP: the reference the bro.tensor backend is checked against
 // (tests/test_model.js), and the fallback in a build without bro.tensor.
 
-import { MLP, ADAM, SGD_MOMENTUM } from "./mlp.js";
-
-function act(x, type) {
-    switch (type) {
-        case 'relu': return x > 0 ? x : 0;
-        case 'tanh': return Math.tanh(x);
-        case 'sigmoid': return 1 / (1 + Math.exp(-x));
-        case 'silu': return x / (1 + Math.exp(-x));
-        default: return x;
-    }
-}
+import { MLP, ADAM, SGD_MOMENTUM, act } from "./mlp.js";
 
 /** d act / d z, from the pre-activation z and the output a. */
 function actGrad(z, a, type) {

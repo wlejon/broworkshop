@@ -1,27 +1,36 @@
-// Canvas drawing: the decision boundary with the data over it, the network
-// graph with its weights, and the loss curves. Each canvas is sized to its
-// box on every draw.
+// Canvas drawing: what the network says of every place with the dots over it,
+// the network with a small such picture in each neuron, and how its mistakes
+// went down. Each canvas is sized to its box on every draw.
 
-export const GRID = 50;             // decision-boundary samples per axis
+import { activations } from "./model/mlp.js";
+
+export const GRID = 50;             // samples of the plane per axis, for the board
+const CELL = 24;                    // and for a neuron's picture
 const SPAN = 5;                     // the plane is [-SPAN, SPAN]²
 
-/** GRID x GRID sample points (row 0 at the top, y = +SPAN) as flat x,y pairs. */
-export const GRID_POINTS = (() => {
-    const out = new Float32Array(GRID * GRID * 2);
-    for (let r = 0; r < GRID; r++) {
-        for (let c = 0; c < GRID; c++) {
-            const i = (r * GRID + c) * 2;
-            out[i] = -SPAN + (c / (GRID - 1)) * 2 * SPAN;
-            out[i + 1] = SPAN - (r / (GRID - 1)) * 2 * SPAN;
-        }
+/** n x n sample points (row 0 at the top, y = +SPAN) as flat x,y pairs. */
+function gridPoints(n) {
+    const out = new Float32Array(n * n * 2);
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const i = (r * n + c) * 2;
+        out[i] = -SPAN + (c / (n - 1)) * 2 * SPAN;
+        out[i + 1] = SPAN - (r / (n - 1)) * 2 * SPAN;
     }
     return out;
-})();
+}
+export const GRID_POINTS = gridPoints(GRID);
+const CELL_POINTS = gridPoints(CELL);
 
 function fit(canvas) {
     const w = Math.max(1, canvas.clientWidth | 0), h = Math.max(1, canvas.clientHeight | 0);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     return [w, h];
+}
+
+/** The place on the plane under a mouse event on the board. */
+export function placeAt(canvas, e) {
+    const r = canvas.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width * 2 - 1) * SPAN, (1 - (e.clientY - r.top) / r.height * 2) * SPAN];
 }
 
 /** Probability -> colour: blue (class 0) through dark (0.5) to orange (class 1). */
@@ -31,131 +40,111 @@ export function probColor(p) {
     return [Math.round(20 + (r - 20) * t), Math.round(24 + (g - 24) * t), Math.round(36 + (b - 36) * t)];
 }
 
-/** The model's probabilities over GRID_POINTS as tiles, with train (filled) and test (ringed) points. */
-export function drawBoundary(canvas, probs, data) {
-    const ctx = canvas.getContext('2d');
-    const [w, h] = fit(canvas);
-    const cw = w / GRID, ch = h / GRID;
-    for (let r = 0; r < GRID; r++) {
-        for (let c = 0; c < GRID; c++) {
-            const [cr, cg, cb] = probColor(probs[r * GRID + c]);
-            ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
-            ctx.fillRect(c * cw, r * ch, cw + 0.5, ch + 0.5);
-        }
+/** n x n values, `at(i)` in 0..1, as a small picture. */
+function picture(n, at) {
+    const c = document.createElement('canvas'), img = new ImageData(n, n);
+    c.width = c.height = n;
+    for (let i = 0; i < n * n; i++) {
+        const [r, g, b] = probColor(at(i));
+        img.data.set([r, g, b, 255], i * 4);
     }
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
-    ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
-    ctx.stroke();
+    c.getContext('2d').putImageData(img, 0, 0);
+    return c;
+}
 
-    const px = (x) => ((x + SPAN) / (2 * SPAN)) * w, py = (y) => ((SPAN - y) / (2 * SPAN)) * h;
-    const dots = (split, fill, stroke, lw) => {
-        if (!split) return;
-        split.y.forEach((label, i) => {
-            ctx.fillStyle = fill(label);
-            ctx.strokeStyle = stroke(label);
-            ctx.lineWidth = lw;
-            ctx.beginPath();
-            ctx.arc(px(split.flat[i * 2]), py(split.flat[i * 2 + 1]), 4.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-        });
-    };
+/** The board: `probs` over GRID_POINTS (or a neuron's picture), with the dots. Those kept back are rings. */
+export function drawBoundary(canvas, probs, data, instead) {
+    const box = canvas.parentElement, size = Math.max(40, Math.floor(Math.min(box.clientWidth, box.clientHeight)));
+    if (canvas.width !== size) { canvas.width = canvas.height = size; canvas.style.width = canvas.style.height = size + 'px'; }
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(instead || picture(GRID, (i) => probs[i]), 0, 0, size, size);
+    const px = (x) => ((x + SPAN) / (2 * SPAN)) * size, py = (y) => ((SPAN - y) / (2 * SPAN)) * size;
+    const dots = (split, fill, stroke, lw) => split.y.forEach((label, i) => {
+        ctx.fillStyle = fill(label);
+        ctx.strokeStyle = stroke(label);
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.arc(px(split.flat[i * 2]), py(split.flat[i * 2 + 1]), 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    });
     dots(data.train, (l) => (l ? '#ff7700' : '#00b4ff'), () => '#ffffff', 1.5);
     dots(data.test, () => 'rgba(0,0,0,0.4)', (l) => (l ? '#ff9900' : '#33c9ff'), 2);
 }
 
-/** Neurons per layer, and every weight as a line (cyan +, orange -, width ~ |w|). */
-export function drawNetwork(canvas, sizes, layers) {
+/** What each neuron says over the plane: per layer after the input, its pictures. */
+export function neuronPictures(layers, activation) {
+    const n = CELL * CELL, all = activations(layers, activation, CELL_POINTS, n);
+    return all.map((out, li) => Array.from({ length: layers[li].out }, (_, j) => {
+        const width = layers[li].out, last = li === all.length - 1;
+        if (last) return picture(CELL, (i) => out[i * width + j]);
+        const mid = activation === 'sigmoid' ? 0.5 : 0;
+        let most = 1e-3;
+        for (let i = 0; i < n; i++) most = Math.max(most, Math.abs(out[i * width + j] - mid));
+        return picture(CELL, (i) => 0.5 + (out[i * width + j] - mid) / (2 * most));
+    }));
+}
+
+/** The two inputs' pictures: how far right, how far up. */
+const INPUTS = [0, 1].map((axis) => picture(CELL, (i) => 0.5 + CELL_POINTS[i * 2 + axis] / (2 * SPAN)));
+
+/**
+ * The network: a picture in each neuron, and every weight as a line (orange
+ * for, blue against, as wide as it is strong). Returns the neurons' places,
+ * [{ layer, index, x, y, r, image }], layer 0 being the input.
+ */
+export function drawNetwork(canvas, layers, pictures, marked) {
     const ctx = canvas.getContext('2d');
     const [w, h] = fit(canvas);
     ctx.clearRect(0, 0, w, h);
-    const gap = w / (sizes.length + 1);
-    const nodes = sizes.map((count, l) => {
-        const dy = Math.min(48, (h - 60) / (count + 1));
-        const y0 = (h - (count - 1) * dy) / 2;
-        return Array.from({ length: count }, (_, n) => ({ x: (l + 1) * gap, y: y0 + n * dy }));
+    const columns = [INPUTS, ...pictures];
+    const nodes = columns.map((images, l) => {
+        const dy = Math.min(58, (h - 8) / images.length), r = Math.max(5, Math.min(22, dy / 2 - 3, w / columns.length / 2 - 8));
+        return images.map((image, index) => ({ layer: l, index, image, r, x: (l + 0.5) * w / columns.length, y: h / 2 + (index - (images.length - 1) / 2) * dy }));
     });
     layers.forEach((layer, l) => {
-        for (let k = 0; k < layer.in; k++) {
-            for (let j = 0; j < layer.out; j++) {
-                const v = layer.W[j * layer.in + k], a = Math.abs(v);
-                const alpha = Math.min(0.9, 0.2 + a * 0.4);
-                ctx.strokeStyle = v >= 0 ? `rgba(0, 210, 255, ${alpha})` : `rgba(255, 100, 0, ${alpha})`;
-                ctx.lineWidth = Math.max(0.5, Math.min(5, a * 1.8));
-                ctx.beginPath();
-                ctx.moveTo(nodes[l][k].x, nodes[l][k].y);
-                ctx.lineTo(nodes[l + 1][j].x, nodes[l + 1][j].y);
-                ctx.stroke();
-            }
+        for (let k = 0; k < layer.in; k++) for (let j = 0; j < layer.out; j++) {
+            const v = layer.W[j * layer.in + k], a = Math.abs(v), from = nodes[l][k], to = nodes[l + 1][j];
+            const alpha = Math.min(0.9, 0.12 + a * 0.4);
+            ctx.strokeStyle = v >= 0 ? `rgba(255, 130, 30, ${alpha})` : `rgba(40, 150, 255, ${alpha})`;
+            ctx.lineWidth = Math.max(0.5, Math.min(5, a * 1.8));
+            ctx.beginPath();
+            ctx.moveTo(from.x, from.y);
+            ctx.lineTo(to.x, to.y);
+            ctx.stroke();
         }
     });
-    const last = sizes.length - 1;
-    sizes.forEach((count, l) => {
-        nodes[l].forEach(({ x, y }, n) => {
-            ctx.fillStyle = '#101626';
-            ctx.strokeStyle = l === 0 ? '#00e5ff' : l === last ? '#ffea00' : '#818cf8';
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            ctx.arc(x, y, 12, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#e2e8f0';
-            ctx.font = 'bold 9px monospace';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(l === 0 ? (n === 0 ? 'X₁' : 'X₂') : l === last ? 'Ŷ' : `h${l}_${n + 1}`, x, y);
-        });
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '10px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'alphabetic';
-        ctx.fillText(l === 0 ? 'Input (2)' : l === last ? 'Output (1)' : `Hidden ${l} (${count})`, (l + 1) * gap, h - 10);
-    });
+    for (const n of nodes.flat()) {
+        const on = marked && marked.layer === n.layer && marked.index === n.index;
+        ctx.drawImage(n.image, n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+        ctx.strokeStyle = on ? '#ffffff' : '#5b6b88';
+        ctx.lineWidth = on ? 2.5 : 1.5;
+        ctx.strokeRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+    }
+    return nodes.flat();
 }
 
-/** Train (cyan) and test (amber) loss over the recorded history. */
+/** How wrong it was over the recorded history: on the dots it trains on, and (dashed) those kept back. */
 export function drawLoss(canvas, history) {
     const ctx = canvas.getContext('2d');
     const [w, h] = fit(canvas);
-    ctx.fillStyle = '#0a0e1a';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#1e293b';
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#2a3346';
     ctx.lineWidth = 1;
-    for (let gy = 20; gy < h - 20; gy += 25) {
-        ctx.beginPath();
-        ctx.moveTo(35, gy);
-        ctx.lineTo(w - 10, gy);
-        ctx.stroke();
-    }
-    if (history.length < 2) {
-        ctx.fillStyle = '#64748b';
-        ctx.font = '11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('Training loss curves will appear here…', w / 2, h / 2);
-        return;
-    }
-    let max = 1;
-    for (const p of history) max = Math.max(max, p.trainLoss, p.testLoss);
-    max = Math.min(2.5, Math.max(0.7, max * 1.1));
-    const X = (i) => 40 + (i / (history.length - 1)) * (w - 55);
-    const Y = (v) => (h - 25) - (Math.min(max, Math.max(0, v)) / max) * (h - 45);
-    for (const [key, color] of [['trainLoss', '#00e5ff'], ['testLoss', '#ffea00']]) {
+    ctx.beginPath();
+    ctx.moveTo(0, h - 0.5);
+    ctx.lineTo(w, h - 0.5);
+    ctx.stroke();
+    if (history.length < 2) return;
+    const max = Math.min(2.5, Math.max(0.5, ...history.map((p) => Math.max(p.trainLoss, p.testLoss))));
+    const X = (i) => (i / (history.length - 1)) * w, Y = (v) => h - 2 - (Math.min(max, v) / max) * (h - 6);
+    for (const [key, color, dash] of [['trainLoss', '#8fa3c7', []], ['testLoss', '#ffffff', [4, 3]]]) {
         ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash(dash);
         ctx.beginPath();
         history.forEach((p, i) => (i ? ctx.lineTo(X(i), Y(p[key])) : ctx.moveTo(X(i), Y(p[key]))));
         ctx.stroke();
     }
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('0.0', 10, h - 22);
-    ctx.fillText(max.toFixed(1), 10, 25);
-    ctx.fillStyle = '#00e5ff';
-    ctx.fillText('— Train Loss', w - 160, 16);
-    ctx.fillStyle = '#ffea00';
-    ctx.fillText('— Test Loss', w - 85, 16);
+    ctx.setLineDash([]);
 }

@@ -364,6 +364,7 @@ button.k-link:hover { background: none; color: var(--k-value); }
 .k-people button.main { background: var(--accent); border-color: var(--accent); color: #fff; }
 .k-people button.main:hover { background: #2a7fec; }
 .k-people .k-tabs > button { padding: 9px 14px; }
+.k-people summary { user-select: none; cursor: pointer; }
 .k-people .k-statusbar { padding: 6px var(--k-pad); font-size: 13px; }
 
 /* A finding: what, how much, how bad; in a row that leads to it. */

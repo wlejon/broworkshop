@@ -1,19 +1,20 @@
-/* Neural Playground: kit layout (kit.css) plus the canvas columns. */
+/* Neural Playground: kit layout (kit.css); the board, the network and the score are local. */
+:root { --k-side-w: 250px; }
+#btn-play { min-width: 84px; }
 
-.np-main { flex-direction: row; align-items: stretch; }
-.np-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
-.np-grow { flex: 1; }
+.np-main { display: flex; flex-direction: row; align-items: stretch; gap: 18px; padding: 14px; }
+.np-board { display: flex; flex-direction: column; gap: 10px; flex: 1 1 0; min-width: 0; max-width: 620px; }
+.np-net { display: flex; flex-direction: column; gap: 6px; flex: 1 1 0; min-width: 0; }
 
-.np-boundary { width: 400px; height: 400px; flex: none; border: 1px solid var(--k-border); border-radius: 6px; }
-.np-loss { width: 400px; flex: 1; min-height: 160px; border: 1px solid var(--k-border); border-radius: 6px; }
-.np-network { flex: 1; width: 100%; min-height: 300px; background: var(--k-surface); border: 1px solid var(--k-border); border-radius: 6px; }
+.np-square { flex: 1; min-height: 0; }
+#boundary { display: block; border-radius: 6px; cursor: crosshair; }
+#network { flex: 1; width: 100%; min-height: 0; }
+#loss { display: block; width: 100%; height: 90px; margin: 10px 0 6px; }
 
-.np-play { min-width: 96px; }
+/* One cell over each column of the network. */
+.np-layers { display: flex; min-height: 34px; align-items: center; }
+.np-layers > div { flex: 1 1 0; min-width: 0; display: flex; gap: 4px; justify-content: center; align-items: center; color: var(--k-muted); }
+.np-layers button { width: 26px; height: 26px; padding: 0; font-size: 15px; }
 
-.np-chip {
-    display: flex; flex-direction: column; align-items: center; gap: 4px;
-    padding: 6px 10px; background: var(--k-surface); border: 1px solid var(--k-border); border-radius: 6px;
-}
-.np-chip b { min-width: 20px; text-align: center; color: var(--k-value); }
-
-#metrics .on b { color: var(--k-ok); }
+.np-score { font-size: 40px; font-weight: 600; line-height: 1.1; color: var(--k-text); }
+#more > div { margin-top: 8px; }
