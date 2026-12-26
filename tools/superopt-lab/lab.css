@@ -1,37 +1,36 @@
-/* Superopt Lab: editors and the Superoptimize tab's before / after stage.
-   The answer / checks / stage classes are kit.css's evidence section. */
-:root { --k-side-w: 430px; }
+/* Code Proofs: the code on the left, the answer on the right. */
+:root { --k-side-w: 420px; --mono: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace; }
+[hidden] { display: none !important; }
 
-textarea.code {
-    width: 100%; font-family: var(--k-font); font-size: 12px; line-height: 1.5;
-    tab-size: 2; white-space: pre; overflow-x: auto;
-}
+#code { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+#code textarea { flex: 1 1 0; min-height: 110px; resize: none; font-family: var(--mono); font-size: 13px; line-height: 1.55; tab-size: 2; white-space: pre; overflow: auto; padding: 10px 12px; }
+#ask { padding: 10px; font-size: 15px; }
 
-/* Superoptimize: the two programs side by side, then what changed and why. */
-.so-stage { overflow: auto; padding: 18px var(--k-pad); display: flex; flex-direction: column; gap: 18px; }
-.so-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.so-code { border: 1px solid var(--k-border); border-radius: 6px; background: var(--k-surface); overflow: hidden; }
-.so-code > header {
-    display: flex; align-items: baseline; gap: 10px; padding: 8px 12px;
-    border-bottom: 1px solid var(--k-border); font-family: var(--k-font-ui); font-size: 12px; color: var(--k-muted);
-}
-.so-code > header b { color: var(--k-text); font-weight: 600; }
-.so-code > pre { margin: 0; padding: 10px 0; line-height: 1.6; white-space: pre; overflow-x: auto; }
-.so-code .ln { display: block; padding: 0 12px; }
-.so-code .ln.del { background: rgba(255, 133, 133, 0.10); box-shadow: inset 3px 0 0 var(--k-err); }
-.so-code .ln.add { background: rgba(127, 230, 168, 0.10); box-shadow: inset 3px 0 0 var(--k-ok); }
-.so-section { font-family: var(--k-font-ui); font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--k-dim); }
-.so-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-.so-card { border: 1px solid var(--k-border); border-radius: 6px; padding: 10px 12px; background: var(--k-surface); display: flex; flex-direction: column; gap: 6px; }
-.so-card > b { font-family: var(--k-font-ui); font-size: 12px; color: var(--k-text); font-weight: 600; }
-.so-card > small { color: var(--k-muted); font-family: var(--k-font-ui); }
-.so-card code { display: block; white-space: pre-wrap; }
-.so-card code.from { color: var(--k-err); }
-.so-card code.to { color: var(--k-ok); }
-.so-bars { display: flex; flex-direction: column; gap: 8px; }
-.so-bar { display: grid; grid-template-columns: 170px 1fr 120px; align-items: center; gap: 10px; font-family: var(--k-font-ui); font-size: 12px; color: var(--k-muted); }
-.so-bar > i { display: block; height: 14px; border-radius: 3px; background: var(--k-accent); min-width: 2px; }
-.so-bar > i.after { background: var(--k-ok); }
-.so-bar > i.dim { background: var(--k-border-hi); }
-.so-bar > span:last-child { color: var(--k-value); text-align: right; font-family: var(--k-font); }
-.so-none { color: var(--k-muted); font-family: var(--k-font-ui); font-size: 14px; line-height: 1.6; }
+#reply { display: flex; flex-direction: column; gap: 14px; padding: 18px 22px; overflow: auto; min-height: 0; }
+#reply.old { opacity: 0.45; }
+#reply h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: 0; }
+#reply h1.yes { color: var(--k-ok); }
+#reply h1.no { color: var(--k-err); }
+#reply h1.unsure { color: var(--k-warn); }
+#reply h3 { margin: 10px 0 -6px; font-size: 15px; font-weight: 600; }
+#reply p { margin: 0; color: var(--k-muted); font-size: 15px; }
+#reply code, #reply pre { font-family: var(--mono); font-size: 13px; }
+#reply canvas { flex: 1 1 240px; min-height: 220px; width: 100%; }
+.key { display: flex; gap: 18px; color: var(--k-muted); font-size: 13px; }
+.key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+
+#reply table { border-collapse: collapse; align-self: flex-start; font-size: 13px; }
+#reply th { font-weight: 500; color: var(--k-muted); text-align: right; padding: 4px 18px; }
+#reply td { text-align: right; padding: 4px 18px; font-family: var(--mono); border-top: 1px solid var(--k-border); }
+#reply tr.here { background: rgba(255, 180, 80, 0.13); }
+#reply td.bad { color: var(--k-err); }
+#reply td.what { font-family: inherit; text-align: left; color: var(--k-muted); }
+
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pair pre { margin: 0; padding: 12px 0; line-height: 1.6; border: 1px solid var(--k-border); border-radius: 8px; background: var(--k-surface); overflow-x: auto; user-select: text; }
+.pair pre span { display: block; padding: 0 14px; }
+.pair .gone { background: rgba(255, 133, 133, 0.12); }
+.pair .come { background: rgba(127, 230, 168, 0.12); }
+.bars { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 12px; max-width: 620px; color: var(--k-muted); }
+.bars i { display: block; height: 14px; border-radius: 4px; background: var(--k-dim); }
+.bars i.after { background: var(--k-ok); }

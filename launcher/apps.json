@@ -81,10 +81,10 @@
         { "dir": "tools/desktop-notebook", "about": "Write notes and see them laid out as you type", "words": "markdown" },
         { "dir": "tools/neural-playground", "about": "Build a small neural network and train it", "words": "learn ai" },
         { "dir": "tools/laya-triage", "about": "Sort messages into piles of your own", "words": "support requests inbox classify emails tickets laya" },
-        { "dir": "tools/superopt-lab", "about": "Proofs about small programs" },
+        { "dir": "tools/superopt-lab", "about": "Whether two functions are the same, or one can go wrong", "words": "prove fuzz optimize verify superopt" },
         { "dir": "tools/creature-lab", "about": "Watch how creatures move", "words": "animal" },
         { "dir": "tools/mech-builder", "about": "Put a walking machine together", "words": "robot" },
-        { "dir": "tools/vm-heap-debugger", "about": "What a program keeps in memory, and why" },
+        { "dir": "tools/vm-heap-debugger", "about": "What an app keeps in memory, and what keeps it there", "words": "heap leak snapshot debugger profiler" },
         { "dir": "tools/data-lens", "about": "Look at a table the way you ask" },
         { "dir": "tools/vtuber-studio", "about": "A 3D character that moves as you do", "words": "camera face avatar" },
 

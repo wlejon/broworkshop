@@ -2,133 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Superopt Lab</title>
+<title>Code Proofs</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/lab.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Superopt Lab</h1>
-    <span class="k-sub">bro proves things about code; the page runs the code to check</span>
+    <div class="k-row" id="questions"></div>
+    <span class="k-spacer"></span>
+    <button id="examples">Examples</button>
   </header>
-
-  <div class="k-toolbar">
-    <div class="k-tabs" id="tabs">
-      <button data-tab="prove" id="tab-prove" class="active">Prove</button>
-      <button data-tab="fuzz" id="tab-fuzz">Fuzz</button>
-      <button data-tab="superopt" id="tab-superopt">Superoptimize</button>
-    </div>
-    <span class="k-spacer"></span>
-    <span class="k-sub" id="tab-question"></span>
-  </div>
-
   <div class="k-body">
-    <aside class="k-side">
-
-      <!-- Prove ------------------------------------------------------------>
-      <div data-pane="prove" class="k-col">
-        <div class="k-panel">
-          <h2>Example</h2>
-          <div class="k-presets" id="prove-presets"></div>
-          <p class="k-note" id="prove-note"></p>
-        </div>
-        <div class="k-panel">
-          <h2 id="prove-spec-title">Specification</h2>
-          <textarea id="prove-spec" class="code" rows="5" spellcheck="false"></textarea>
-          <h2>Candidate</h2>
-          <textarea id="prove-cand" class="code" rows="5" spellcheck="false"></textarea>
-          <div class="k-row">
-            <div id="prove-mode"></div>
-            <span class="k-spacer"></span>
-            <button id="prove-run" class="primary">Prove</button>
-          </div>
-        </div>
-        <div class="k-panel">
-          <h2>Answer <span class="dim">bro.prove</span></h2>
-          <div class="k-verdict" id="prove-verdict"></div>
-          <div id="prove-kv"></div>
-        </div>
-        <div class="k-panel">
-          <h2>Checked by the page</h2>
-          <div class="k-checks" id="prove-checks"></div>
-        </div>
-      </div>
-
-      <!-- Fuzz ------------------------------------------------------------->
-      <div data-pane="fuzz" class="k-col" hidden>
-        <div class="k-panel">
-          <h2>Example</h2>
-          <div class="k-presets" id="fuzz-presets"></div>
-          <p class="k-note" id="fuzz-note"></p>
-        </div>
-        <div class="k-panel">
-          <h2>Function <span class="dim">int32 arguments</span></h2>
-          <textarea id="fuzz-src" class="code" rows="10" spellcheck="false"></textarea>
-          <div class="k-row">
-            <span class="k-spacer"></span>
-            <button id="fuzz-run" class="primary">Fuzz</button>
-          </div>
-        </div>
-        <div class="k-panel">
-          <h2>Answer <span class="dim">bro.fuzz</span></h2>
-          <div class="k-verdict" id="fuzz-verdict"></div>
-          <div id="fuzz-kv"></div>
-        </div>
-        <div class="k-panel">
-          <h2>Checked by the page</h2>
-          <div class="k-checks" id="fuzz-checks"></div>
-        </div>
-      </div>
-
-      <!-- Superoptimize ---------------------------------------------------->
-      <div data-pane="superopt" class="k-col" hidden>
-        <div class="k-panel">
-          <h2>Example</h2>
-          <div class="k-presets" id="so-presets"></div>
-          <p class="k-note" id="so-note"></p>
-        </div>
-        <div class="k-panel">
-          <h2>Function <span class="dim">int32 in, int32 out</span></h2>
-          <textarea id="so-src" class="code" rows="9" spellcheck="false"></textarea>
-          <div class="k-row">
-            <span class="k-spacer"></span>
-            <button id="so-run" class="primary">Optimize</button>
-          </div>
-        </div>
-        <div class="k-panel">
-          <h2>Answer <span class="dim">bro.superoptimize + bro.rewriteSource</span></h2>
-          <div class="k-verdict" id="so-verdict"></div>
-          <div id="so-kv"></div>
-        </div>
-        <div class="k-panel">
-          <h2>Checked by the page</h2>
-          <div class="k-checks" id="so-checks"></div>
-        </div>
-      </div>
+    <aside class="k-side" id="code">
+      <textarea id="first" spellcheck="false" aria-label="The function"></textarea>
+      <textarea id="second" spellcheck="false" aria-label="The second function"></textarea>
+      <button id="ask" class="main"></button>
     </aside>
-
-    <main class="k-main">
-      <div data-pane="prove" class="k-stage">
-        <div class="k-stage-head"><h2 id="prove-title"></h2><span class="k-spacer"></span><div class="k-legend" id="prove-legend"></div></div>
-        <div class="k-viewport"><canvas id="prove-view"></canvas></div>
-      </div>
-      <div data-pane="fuzz" class="k-stage" hidden>
-        <div class="k-stage-head"><h2 id="fuzz-title"></h2><span class="k-spacer"></span><div class="k-legend" id="fuzz-legend"></div></div>
-        <div class="k-viewport"><canvas id="fuzz-view"></canvas></div>
-      </div>
-      <div data-pane="superopt" class="k-stage" hidden>
-        <div class="k-stage-head"><h2 id="so-title"></h2><span class="k-spacer"></span><div class="k-legend" id="so-legend"></div></div>
-        <div class="k-viewport so-stage" id="so-view"></div>
-      </div>
-    </main>
+    <main class="k-main" id="reply"></main>
   </div>
-
-  <footer class="k-statusbar">
-    <span id="status"></span>
-    <span class="k-spacer"></span>
-    <span class="k-stats" id="stats"></span>
-  </footer>
-
+  <footer class="k-statusbar"><span id="status"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

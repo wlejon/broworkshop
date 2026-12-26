@@ -1,68 +1,84 @@
-import { check, test, frames, clickOn, shot, done } from "/lib/kit/test.js";
+// Code Proofs, used: each question asked of its examples and of code typed in,
+// the answers held against running the code, and "cannot tell" said when it
+// cannot.
 
-frames(5);
+import { check, clickOn, done, eq, frames, q, shot, test, text, typeInto } from '/lib/kit/test.js';
+import { breaks, compare, simpler } from '/app/ask.js';
+import { load, state } from '/app/main.js';
 
-const lab = globalThis.__superoptLab;
-check(lab && lab.state && lab.panes, "__superoptLab exposed");
-const failedChecks = (sel) => document.querySelectorAll(sel + " .k-check.fail").length;
+const answer = () => text('#reply h1');
+const example = (name) => { clickOn('#examples'); frames(2); const b = [...q('#menu').querySelectorAll('*')].find((x) => x.textContent.trim() === name); check(b, `an example ${name}`); b.click(); frames(2); };
+const ask = (name) => { [...q('#questions').children].find((b) => b.textContent === name).click(); frames(2); };
 
-test("prove: a one-in-4-billion counterexample, an overflow plane, an equivalence and round trips", () => {
-  const p = lab.state.prove;
-  check(p.result && p.cex && p.cex[0] === -2147483648, `abs counterexample is INT32_MIN (got ${p.cex})`);
-  check(failedChecks("#prove-checks") === 0, "the page reproduces it");
-  frames(2);
-  shot("prove");
-
-  lab.panes.prove.load("avg");
-  check(p.cex && p.cex.length === 2, `average overflow has a two-argument counterexample (${p.cex})`);
-  const [x, y] = p.cex;
-  check(((x & y) + ((x ^ y) >> 1)) !== ((x + y) >> 1), "the two averages differ there");
-  check(p.map.bad.reduce((s, v) => s + v, 0) > 50000, "random inputs find the overflow region too");
-  frames(2);
-  shot("prove-avg");
-
-  lab.panes.prove.load("absBranchless");
-  check(!p.cex && failedChecks("#prove-checks") === 0, "branchless abs proven equal, and every page check agrees");
-
-  lab.panes.prove.load("codec");
-  check(!p.cex && failedChecks("#prove-checks") === 0, "the XOR codec round-trips");
-  lab.panes.prove.load("codecBug");
-  check(p.cex && ((((p.cex[0] * 3) | 0) / 3) | 0) !== p.cex[0], `times-3 codec fails at ${p.cex}`);
+frames(3);
+test('one number in four billion', () => {
+    eq(answer(), 'Not the same: −2147483648 gives 2147483647 and −2147483648');
+    eq(q('#reply tr.here').children[0].textContent, '−2147483648');
+});
+shot('same');
+test('proven the same', () => { example('The same without an if'); eq(answer(), 'The same, for every number'); });
+test('of two numbers', () => {
+    example('The middle of two numbers');
+    const [x, y] = state.result.at;
+    check(((x & y) + ((x ^ y) >> 1)) !== ((x + y) >> 1), 'they differ there');
+    check(/times in 100/.test(text('#reply p')), text('#reply p'));
+});
+shot('two');
+test('typed in, and asked with a click', () => {
+    load(['function f(x) { return x + 1 | 0; }', 'function g(x) { return x + 2 | 0; }']);
+    check(/^Not the same/.test(answer()));
+    typeInto('#second', ' ');
+    check(q('#reply').classList.contains('old'), 'the answer is of the code before');
+    q('#second').value = 'function g(x) { return 1 + x | 0; }';
+    clickOn('#ask');
+    eq(answer(), 'The same, for every number');
+    check(!q('#reply').classList.contains('old'));
+});
+test('what cannot be told is said', () => {
+    eq(compare('function a(x) { return Math.sin(x); }', 'function b(x) { return Math.sin(x) + 0; }').answer, 'unsure');
+    eq(compare('function a(x) { return Math.sin(x); }', 'function b(x) { return Math.cos(x); }').answer, 'differ', 'found by trying');
+});
+test('zero and minus zero', () => {
+    load(['function sum(x) { let s = 0; for (let i = 0; i < (x & 15); i++) s += i; return s; }', 'function quick(x) { const n = x & 15; return n * (n - 1) / 2; }']);
+    check(/gives 0 and −0$/.test(answer()), answer());
+});
+test('mistakes in the code', () => {
+    load(['function f(x) { return x +; }', 'function g(x) { return x; }']);
+    check(/cannot be read/.test(answer()), answer());
+    load(['function f() { return 1; }', 'function g(x) { return x; }']);
+    check(/needs a number/.test(answer()), answer());
 });
 
-test("fuzz: path inputs replay, hazard witnesses reproduce, random testing misses them", () => {
-  clickOn("#tab-fuzz");
-  frames(3);
-  const f = lab.state.fuzz;
-  check(f.vectors.length >= 3 && f.vectors.every((v) => v.ok), `${f.vectors.length} path inputs replay on the page`);
-  check(f.vectors.some((v) => v.args[0] === 0x1337BEEF), "the magic branch is reached");
-  const kinds = new Set(f.hazards.map((h) => h.kind));
-  check(kinds.has("div-by-zero") && kinds.has("out-of-bounds"), `hazards: ${[...kinds].join(", ")}`);
-  check(f.hazards.every((h) => h.symptom), "every witness shows its symptom on the page");
-  check(failedChecks("#fuzz-checks") === 0, "no page check fails");
-  frames(2);
-  shot("fuzz");
-
-  lab.panes.fuzz.load("clamp");
-  check(f.hazards.length === 0 && f.random.hits === 0, "saturating add: no hazards, none at random either");
+test('does it undo', () => {
+    ask('Does it undo?');
+    const [x] = state.result.at;
+    check(((((x * 3) | 0) / 3) | 0) !== x && /^No: /.test(answer()), answer());
+    example('Scramble and back');
+    eq(answer(), 'Yes, for every number');
 });
 
-test("superoptimize: a synthesized one-liner and proven rewrites, both agreeing on the page", () => {
-  clickOn("#tab-superopt");
-  frames(3);
-  const s = lab.state.superopt;
-  check(s.sup && s.sup.optimized && s.sup.stats.costAfter < s.sup.stats.costBefore, "sign(x) synthesized cheaper");
-  check(s.parity && s.parity.diffs === 0 && s.parity.tried > 500000, "the page agrees on every input it tries");
-  check(document.querySelectorAll("#so-view .so-code").length === 2, "before and after shown");
-  frames(2);
-  shot("superopt");
-
-  lab.panes.superopt.load("tile");
-  check(s.rew.rewrites.length >= 2 && s.rew.allProvenEquivalent, "tile rewrites proven");
-  check(s.parity.diffs === 0, "rewritten tile agrees on the page");
-  check(failedChecks("#so-checks") === 0, "no page check fails");
-  frames(2);
-  shot("superopt-rewrite");
+test('what goes wrong', () => {
+    ask('Can it go wrong?');
+    eq(answer(), 'Yes, in 2 ways');
+    eq(state.result.troubles.map((t) => t.what).sort(), ['divides by zero', 'reads past the end of a list']);
+    check(state.result.ways.some((v) => v.args[0] === 0x1337BEEF), 'the secret number is found');
+    check(q('#second').hidden, 'one function');
 });
+shot('wrong');
+test('nothing wrong', () => { example('Adding, with limits'); eq(answer(), 'Nothing found that goes wrong'); eq(breaks('function f(x) { return 1 / x; }').troubles[0].args, [0]); });
 
-done("superopt-lab");
+test('simpler', () => {
+    ask('Can it be simpler?');
+    check(/^Yes: \d+ steps become \d+$/.test(answer()) && state.result.differ === 0, answer());
+    eq(document.querySelectorAll('.pair pre').length, 2);
+});
+shot('simple');
+test('line by line, and used', () => {
+    example('Which tile');
+    check(state.result.changes.length >= 2 && state.result.differ === 0);
+    clickOn('#use');
+    check(!/Math\.pow/.test(q('#first').value), q('#first').value);
+    eq(simpler('function f(x) { return x; }').source, null);
+});
+test('each question keeps its code', () => { ask('Are they the same?'); check(/function f\(\)/.test(q('#first').value)); });
+done();
