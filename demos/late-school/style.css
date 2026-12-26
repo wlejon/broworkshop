@@ -1,0 +1,8 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #57504f; }
+/* Sheets a hand's breadth apart from floor to sky, more than the window holds. */
+#wall { display: flex; align-items: center; gap: 0.8vh; height: 100vh; padding: 0 6vh; overflow-x: auto; box-sizing: border-box; outline: none; }
+.sheet { flex: none; width: calc(84vh / 1.414); height: 84vh; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; box-shadow: 0 0.4vh 2vh rgb(0 0 0 / 0.4); }
+.sheet svg, #one svg { display: block; width: 100%; height: 100%; }
+.sheet:focus-visible { outline: 4px solid #ffc42e; outline-offset: 3px; }
+#one { position: fixed; inset: 0; padding: 2vh 0; box-sizing: border-box; background: rgb(24 20 24 / 0.88); cursor: pointer; }
+#one[hidden] { display: none; }
