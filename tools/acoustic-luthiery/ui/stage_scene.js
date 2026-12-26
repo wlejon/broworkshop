@@ -72,6 +72,11 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
     scene.createMesh({ mesh: Mesh.box(0.028, 0.20, 0.28), color: '#3f3024', roughness: 0.58, metallic: 0.25, position: [0.30, 0.21, 0], visible: false, name: 'cradle_r' }),
   ];
 
+  const bowlStand = [
+    scene.createMesh({ mesh: Mesh.cylinder(0.13, 0.5, 40), color: '#3f3024', roughness: 0.58, metallic: 0.25, visible: false, name: 'bowl_post' }),
+    scene.createMesh({ mesh: Mesh.cylinder(0.20, 0.03, 40), color: '#7a2f38', roughness: 0.9, metallic: 0, visible: false, name: 'bowl_cushion' }),
+  ];
+
   // Quiet Zone (indigo), Focus Zone (gold), Listener (cyan) & floor Strike Ripple
   const quietRingNode = scene.createMesh({
     mesh: Mesh.torus(0.65, 0.020, 48, 12),
@@ -112,20 +117,44 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
   const vaneNodes = [];
   let lastVaneCurve = NaN;
 
-  function updateBellCord() {
-    const bellTopY = 0.58 + modalKernel.values.SCALE_LEN * scaleVis * 0.5 + 0.015;
-    const barBotY = 1.334;
-    const span = Math.max(0.06, barBotY - bellTopY);
-    gantryCord.position = [0, bellTopY + span * 0.5, 0];
-    gantryCord.scale = [1, span / 0.40, 1];
+  // How far it stands above where its mesh is made (about 0.58 m up): a tall
+  // one is raised clear of the floor, and the bell's bar with it.
+  let lift = 0;
+
+  function placeOnStand(familyKey) {
+    const tall = modalKernel.values.SCALE_LEN * scaleVis;
+    const bottom = 0.58 - tall * (familyKey === 'bell' ? 0.5 : 0.42);
+    lift = familyKey === 'bell' || familyKey === 'vessel' ? Math.max(0, 0.10 - bottom) : 0;
+    for (const n of [resonatorNode, csgPreviewNode]) if (n) n.position = [0, lift, 0];
+    if (familyKey === 'bell') {
+      const top = 0.58 + tall * 0.5 + lift + 0.015, bar = Math.max(1.356, top + 0.10), span = bar - 0.022 - top;
+      for (const post of bellStandPosts.slice(0, 2)) {
+        post.scale = [1, bar / 1.356, 1];
+        post.position = [post.position[0], 0.67 * bar / 1.356, 0];
+      }
+      bellStandPosts[2].position = [0, bar, 0];
+      gantryCord.position = [0, top + span * 0.5, 0];
+      gantryCord.scale = [1, span / 0.40, 1];
+    } else if (familyKey === 'vessel') {
+      const under = bottom + lift + 0.02;
+      bowlStand[0].position = [0, (under - 0.05) / 2, 0];
+      bowlStand[0].scale = [1, Math.max(0.01, under - 0.05), 1];
+      bowlStand[1].position = [0, under - 0.03, 0];
+    } else if (familyKey === 'plate') {
+      const under = 0.58 - modalKernel.values.WALL_BASE * scaleVis * 0.4;
+      bowlStand[0].position = [0, under / 2, 0];
+      bowlStand[0].scale = [0.3, under, 0.3];
+    }
   }
 
   function syncStandVisibility(familyKey) {
+    bowlStand[0].visible = familyKey === 'vessel' || familyKey === 'plate';
+    bowlStand[1].visible = familyKey === 'vessel';
+    placeOnStand(familyKey);
     const showBell = familyKey === 'bell';
     const showBar = familyKey === 'bar';
     for (const n of bellStandPosts) n.visible = showBell;
     for (const n of marimbaCradles) n.visible = showBar;
-    if (showBell) updateBellCord();
     if (showBar) {
       const halfSpan = Math.max(0.18, modalKernel.values.SCALE_LEN * scaleVis * 0.276);
       marimbaCradles[0].position = [-halfSpan, 0.21, 0];
@@ -180,7 +209,7 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
       resonatorNode.metallic = mat.metallic;
       resonatorNode.roughness = mat.roughness;
     }
-    if (state.familyKey === 'bell') updateBellCord();
+    if (!updateColorsOnly) placeOnStand(state.familyKey);
     return resonatorMesh;
   }
 
@@ -223,8 +252,7 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
   }
 
   function syncCsgPreview(state) {
-    const show = state.tool === 'chisel';
-    if (!show) {
+    if (!state.cutting) {
       if (csgPreviewNode) csgPreviewNode.visible = false;
       return;
     }
@@ -253,12 +281,15 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
       csgPreviewNode.color = state.csgSpec.op === 'union' ? [0.25, 0.85, 0.62, 0.40] : [0.98, 0.42, 0.36, 0.40];
       csgPreviewNode.visible = true;
     }
+    csgPreviewNode.position = [0, lift, 0];
+  }
+
+  /** The panels, the places in the room and who listens: only in the room's view. */
+  function showRoom(on) {
+    for (const n of [...vaneNodes, quietRingNode, focusRingNode, listenerNode]) n.visible = on;
   }
 
   function setCameraPreset(preset) {
-    for (const b of document.querySelectorAll('#pills-cam button')) {
-      b.classList.toggle('active', b.dataset.cam === preset);
-    }
     if (preset === 'chamber') {
       vp.reframe([0, 0.42, 0.45], 6.9, { yaw: -0.42, pitch: -0.58 });
     } else {
@@ -277,6 +308,7 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
       ...stageStaticNodes,
       ...bellStandPosts,
       ...marimbaCradles,
+      ...bowlStand,
       ...vaneNodes,
       quietRingNode,
       focusRingNode,
@@ -291,7 +323,8 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
     for (let i = 0; i < hideList.length; i++) hideList[i].visible = prevVis[i];
     if (!hit || !hit.point) return null;
     if (hit.node && hit.node.name && hit.node.name !== 'resonator') return null;
-    return hit;
+    // `at` is the place on its mesh, `point` the one in the room.
+    return { point: hit.point, at: [hit.point[0], hit.point[1] - lift, hit.point[2]] };
   }
 
   return {
@@ -305,6 +338,7 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
     syncVaneNodes,
     syncZoneNodes,
     syncCsgPreview,
+    showRoom,
     setCameraPreset,
     pickResonator,
   };

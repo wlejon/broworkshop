@@ -80,7 +80,7 @@ export const FAMILY_DEFAULTS = {
     },
   },
   plate: {
-    material: 'spring_steel', f0: 261.63, chord: 'just_major',
+    material: 'spring_steel', f0: 261.63, chord: 'flat_plate',
     knobs: {
       SCALE_LEN: 0.38, RAD_BASE: 0.22, WALL_BASE: 0.0085,
       ARCH_DEPTH: 0.12, ARCH_SPAN: 0.50, TAPER_1: 0.04, TAPER_2: 0.02,
@@ -88,7 +88,7 @@ export const FAMILY_DEFAULTS = {
     },
   },
   vessel: {
-    material: 'fused_quartz', f0: 329.63, chord: 'crystal_fifths',
+    material: 'fused_quartz', f0: 329.63, chord: 'singing_bowl',
     knobs: {
       SCALE_LEN: 0.26, RAD_BASE: 0.185, WALL_BASE: 0.011,
       ARCH_DEPTH: 0.16, ARCH_SPAN: 0.48, TAPER_1: 0.12, TAPER_2: -0.04,
@@ -133,6 +133,18 @@ export const CHORD_PRESETS = {
     desc: 'Shimmering paired-beating bronze pentatonic intervals',
     ratios: [1.0, 1.028, 1.78, 1.84, 2.15, 2.68, 3.25, 4.18],
     weights: [3.4, 2.6, 2.4, 2.2, 2.0, 1.5, 1.2, 0.8],
+  },
+  flat_plate: {
+    name: 'Plate',
+    desc: 'The overtones a flat plate has, close to whatever its size',
+    ratios: [1.0, 1.19, 1.01, 1.86, 2.76, 2.4, 3.65, 3.92],
+    weights: [3.8, 2.4, 2.4, 2.8, 2.4, 1.6, 1.2, 1.0],
+  },
+  singing_bowl: {
+    name: 'Singing bowl',
+    desc: 'The overtones a bowl comes to of itself, the first two a slow beat apart',
+    ratios: [1.0, 1.01, 1.67, 1.72, 2.33, 2.6, 3.0, 3.6],
+    weights: [3.8, 2.6, 2.8, 2.0, 2.2, 1.2, 1.2, 0.8],
   },
 };
 
@@ -766,6 +778,23 @@ export function createModalKernel() {
     };
   }
 
+  /** Made larger or smaller as a whole until its lowest note is `hz`: that moves
+   *  every note alike, so its overtones keep their proportions. */
+  function sizeToNote(hz, matProps, stationMassMul, familyId) {
+    let res = evaluateModes(familyId, matProps, stationMassMul);
+    for (let i = 0; i < 8; i++) {
+      const larger = Math.max(res.hz[0], 24.0) / hz;
+      if (Math.abs(Math.log2(larger)) < 1 / 1200) break;
+      for (const name of ['SCALE_LEN', 'RAD_BASE', 'WALL_BASE']) {
+        const { min, max } = MODAL_KNOB_META[name];
+        values[name] = Math.max(min, Math.min(max, values[name] * larger));
+      }
+      applyKnobs();
+      res = evaluateModes(familyId, matProps, stationMassMul);
+    }
+    return res;
+  }
+
   function sampleProfile(familyId, count = 48) {
     const n = Math.max(2, count);
     const wall = new Float32Array(n);
@@ -877,6 +906,7 @@ export function createModalKernel() {
     evaluateModes,
     resetAdam,
     stepInverseTuning,
+    sizeToNote,
     sampleProfile,
     evalChladniPoint,
     renderChladniToCanvas,
