@@ -1,0 +1,5 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05090d; cursor: default; user-select: none; }
+body { display: flex; align-items: center; justify-content: center; }
+#box { display: block; outline: none; touch-action: none; }
+/* For who listens instead of looking. */
+#said { position: absolute; width: 1px; height: 1px; overflow: hidden; margin: 0; clip-path: inset(50%); }
