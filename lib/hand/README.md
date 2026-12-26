@@ -48,4 +48,5 @@ To see it being written, lay it a frame's time at once: `d.wrote(0, s.lay(w, PEN
 - One hand on one page, all in one colour, reads as a font however uneven it is. What tells is what happens in time: the pale words before
   a dip, a word struck out, a postscript in a hurry.
 - Wet ink is only seen to shine from where it mirrors the light: put the eye across from the lamp, as low as the lamp is.
+- A title is written at a hand's own `size`, slowly, and its `x` and `y` made larger. Asked for letters an inch high the hand rounds them all away.
 - Over 2.5 `haste` nobody can read it, as in life.

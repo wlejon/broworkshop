@@ -34,6 +34,8 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 | `solid.js` | Things in the round, of balls and limbs, turned any way: outlines as seen, facing, shadow. `paintParts`. `crease` presses a line into them, `curved` smooths a line, `meeting` finds where a ray lands on them. |
 | `bust.js` | A head and neck to draw a portrait from: `bust({ age, jaw, hook, lined, gaze, beard, ... })`, with bones, lids over the eyes, creases by age, and `iris` for what is seen in an eye. |
 | `pencil.js` | Drawing with a pencil: `lit` (how dark a solid is where), `shadeIn` (lines laid until the page is that dark), `hoops` (lines round a form), `contour`, `locks` of hair, `lead` by grade. |
+| `thin.js` | Thin things in the round: `blade` (a leaf, a petal: two sides, folds, cups, teeth, veins, turning over), `tube` (stems, roots), `egg` (seeds, anthers), and `seen`, what of them shows, which way it faces and grows, and its lines. |
+| `wash.js` | Watercolour built up on them: `washIn`, a clear wash by a field, and `touchIn`, a small brush nearly dry, stroke beside stroke until a place is as dark as asked. |
 | `head.js` | A head by age and build: `head`, `paintFace`, and hair as masses, `paintHair`. |
 | `people.js` | `hand` and `handAt`, `arm`, `trunk`, `collar`, `reach` for an elbow, `paintHand`, `folds`, `bendFolds`. |
 | `posture.js` | `postureOf('leaning on the counter, tired')`: the numbers a body is bent by, and the words that were not known. |
@@ -120,6 +122,23 @@ flats(p, (x, y) => (at.stands(x, y) || y < 611 ? at.seen(x, y) : null), [0, 0, W
 - `rough` says where the wet lies still (0.005, a mirror) and where it is stirred (0.1, lights stand long). Pools of the one in the other make it a road and not a lake.
 - Rain itself is a few strokes, and only where there is light to see it by. A crown at every splash is a lawn, a ring at every drop a pattern.
 
+**A plant**, or anything thin that bends, is `thin.js` for the form and `wash.js` for the paint, on a smooth sheet (`tooth: 0.4, grain: 3, relief: 0.05`):
+
+```js
+const leaf = blade({ spine: [[0, 0, 0], [60, -90, 30], [150, -120, 0]], wide: 40, teeth: toothed(12), veins: pinnate(9), turn: [[0, 0], [0.4, 0], [0.75, 2.8], [1, 3]] });
+const s = seen([leaf], { at: [300, 500], within: [0, 0, 800, 800], light: [-0.6, -0.6, 0.5] });
+for (const e of s.edges()) contour(page, e.line, { open: true, grade: -0.25, size: 1.5 });                            // a hard pencil first
+washIn(page, s.field((k) => 0.4 + 0.6 * s.shade[k], { soft: 5 }), { sap: 0.12, gamboge: 0.1 });                       // pale, lights left
+washIn(page, s.field((k) => s.shade[k] * Math.min(1, s.toLine(k, leaf.veins) / 1.4)), { sap: 0.4 }, { flow: 8 });     // the green, veins left out
+touchIn(page, (x, y) => { const k = s.cell(x, y); return k < 0 ? null : 0.25 + 0.4 * s.shade[k]; }, { paints: [{ sap: 0.6 }, { sap: 0.7, indigo: 0.2 }], way: s.way(0.7, 1) });
+```
+
+- Two or three washes at a tenth to four tenths, each dry before the next, then touches. A tone given in one wash is a print; the touches are what makes it a leaf.
+- *Under sides* are paler and warmer, and their veins stand up: a little dark along each in place of light.
+- *A white petal* is bare paper. Its shade is `sepia` and `cobalt` at 0.05 each; cobalt alone is violet. Only what stands over it and what turns from the light gets any.
+- *Which lies on which*: petals that overlap want each a step nearer to us than the last, a twentieth of its length, and the lower ones no more `cup` than the upper, or they pass through each other.
+- *A study* of a part is the same page with `corner` and a larger `scale`, and `within` the same box: ten seconds in place of a hundred.
+
 **4. Look after each passage, not at the end.** `look.mark()` before it and `look.sheet()` after. If a passage is
 wrong, `p.undo('passage')` and do it again: paint laid over a mistake shows it. For something small,
 `crop(box)` or a `study`. Work at `scale: 0.5` until it is right, then at 1.
@@ -168,6 +187,8 @@ Value is how light a thing is, whatever its colour, and it does most of the work
 | A dark shell stamped on every chest | Folds from a line that closed to a point, in the cloth's darkest tone | Folds open outward, are a step from the tone round them, and are few |
 | A bright wedge of bare board behind things | Strokes as long as the page, each bowed its own way | Long strokes nearly straight (`bow` under 0.005) |
 | Teeth along a wall or a window | Strokes laid at a slant and ended on a straight edge | `grade` and `blockIn` with their `edge`, which is laid along it |
+| A shaded form with a dark rim all round | The page was looked at with the bare paper beside it, so its edges seemed too light | `shadeIn` and `touchIn` leave out what `dark` gives null for; `seenDark` does with `only` |
+| Fine strokes that run into puddles | Washes' worth of water on a small point | `touchIn`, or `depth: 0.03` |
 | Green that is grey | Three or four pigments in one mixture | Two and white; `mix(color).recipe` tells, and `off` above 0.08 says the palette has not got it |
 
 ## One worked through
@@ -349,4 +370,4 @@ look.write(seenAgain(made, 'Nell'), 'nell.png');  writeFile('book.pdf', printed(
 - `sheet()`, `crop()` and `views()` make pictures within what an agent's eye takes whole, with what is
   compared side by side at one scale. Repetition, and marks that read as something else, only looking finds.
 
-Tests: `lib-tests/test_paint.js` (washes), `lib-tests/test_pencil.js` (pencil, shading, a head to draw), `lib-tests/test_flat.js` (flat shapes, a wet street), `lib-tests/test_people.js` (forms in the round, people, animals, commissions), `lib-tests/test_figures.js` (posture, clothes, rooms, groups), `lib-tests/test_scenes.js` (six sentences painted, five compositions, five styles), `lib-tests/test_book.js` (moods, characters, a book), `lib-tests/test_places.js` (every place, season and weather), `lib-tests/test_doing.js` (verbs, animals, things, relations; `test_doing_sheets.js` paints them), `lib-tests/test_painting.js` (the rest). Used by `apps/painting`.
+Tests: `lib-tests/test_paint.js` (washes), `lib-tests/test_pencil.js` (pencil, shading, a head to draw), `lib-tests/test_thin.js` (leaves, petals, thin washes), `lib-tests/test_flat.js` (flat shapes, a wet street), `lib-tests/test_people.js` (forms in the round, people, animals, commissions), `lib-tests/test_figures.js` (posture, clothes, rooms, groups), `lib-tests/test_scenes.js` (six sentences painted, five compositions, five styles), `lib-tests/test_book.js` (moods, characters, a book), `lib-tests/test_places.js` (every place, season and weather), `lib-tests/test_doing.js` (verbs, animals, things, relations; `test_doing_sheets.js` paints them), `lib-tests/test_painting.js` (the rest). Used by `apps/painting`.
