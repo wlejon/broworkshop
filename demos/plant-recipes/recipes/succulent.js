@@ -4,7 +4,6 @@ import { FloraCore } from "/app/recipes/core.js";
 import { defineArchetype } from "/app/recipes/lifecycle.js";
 
 const F = FloraCore;
-const TAU = F.TAU;
 
 function buildSucculentSeed(opts) {
     const r = 0.014;

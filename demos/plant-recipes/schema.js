@@ -3,6 +3,7 @@
 // the defaults for the keys it names (lab.js).
 
 import { ARCHETYPES, CANOPY_SHAPES } from "/app/recipes/index.js";
+import { words } from "/app/names.js";
 
 const f2 = (v) => (+v).toFixed(2);
 const f3 = (v) => (+v).toFixed(3);
@@ -131,33 +132,33 @@ export const ARCHETYPE_SCHEMA = {
 
 export const ARCHETYPE_NAMES = Object.keys(ARCHETYPES);
 
-// The rows above the groups, in both modes.
+// What the page's header and its timeline set, in both modes.
 export const COMMON_SCHEMA = [
     S('archetype', 'type', ARCHETYPE_NAMES, 'tree', 'top'),
     S('species', 'species', [], '', 'top'),
-    R('age', 'age', 0, 1, 0.005, 1, 'top'),
+    R('age', 'age', 0, 1, 0.005, 0.7, 'top'),
     I('seed', 'seed', 0, 99999, 1, 'top'),
 ];
 
 export const FOREST_SCHEMA = [
-    S('speciesMix', 'mix', ['single', 'mixed-genus', 'random'], 'mixed-genus', 'top'),
-    I('count', 'count', 1, 250, 32, 'forest'),
-    R('patchSize', 'patch size', 6, 300, 1, 60, 'forest'),
-    R('jitter', 'packing', 0, 1, 0.02, 0.55, 'forest'),
-    R('sharing', 'canopy sharing', 0, 1, 0.02, 0.85, 'forest'),
-    R('canopyGap', 'canopy gap', 0, 2, 0.05, 0.4, 'forest'),
-    R('maxCanopyR', 'max canopy R', 1, 25, 0.2, 9, 'forest'),
-    R('baseHeight', 'tree height', 2, 60, 0.5, 14, 'forest'),
-    R('baseTrunkR', 'trunk radius', 0.05, 3, 0.05, 0.45, 'forest'),
-    R('sizeJitter', 'size jitter', 0, 1, 0.02, 0.45, 'forest'),
-    S('shapeMix', 'shape mix', ['round-only', 'broadleaf-mix', 'all-shapes'], 'broadleaf-mix', 'forest'),
-    R('ageJitter', 'age jitter', 0, 0.6, 0.02, 0.15, 'forest'),
+    S('speciesMix', 'kinds', [['mixed', 'Mixed'], ['single', 'All the same']], 'mixed', 'forest'),
+    I('count', 'how many', 1, 250, 32, 'forest'),
+    R('patchSize', 'ground', 6, 300, 1, 60, 'forest', (v) => v.toFixed(0) + ' m'),
+    R('baseHeight', 'height', 2, 60, 0.5, 14, 'forest'),
+    R('ageJitter', 'mixed ages', 0, 0.6, 0.02, 0.15, 'forest'),
+    R('sizeJitter', 'mixed sizes', 0, 1, 0.02, 0.45, 'forest'),
+    R('jitter', 'packing', 0, 1, 0.02, 0.55, 'advanced'),
+    R('sharing', 'make room', 0, 1, 0.02, 0.85, 'advanced'),
+    R('canopyGap', 'crown gap', 0, 2, 0.05, 0.4, 'advanced'),
+    R('maxCanopyR', 'widest crown', 1, 25, 0.2, 9, 'advanced'),
+    R('baseTrunkR', 'trunk radius', 0.05, 3, 0.05, 0.45, 'advanced'),
+    S('shapeMix', 'crowns', [['broadleaf-mix', 'Broad'], ['round-only', 'Round'], ['all-shapes', 'Every shape']], 'broadleaf-mix', 'advanced'),
 ];
 
 /** Panel groups in order: [name, caption, open by default]. */
 export const GROUPS = [
-    ['general', 'General', true], ['lifecycle', 'Life cycle', true], ['appearance', 'Appearance', false],
-    ['advanced', 'Advanced', false], ['forest', 'Forest', true],
+    ['general', 'Size and shape', true], ['lifecycle', 'Flowers and fruit', true], ['appearance', 'Leaves and colors', true],
+    ['forest', 'The wood', true], ['advanced', 'More', false],
 ];
 
 /** The rows shown for `mode` ('single' | 'forest') and archetype. */
@@ -169,8 +170,9 @@ export function schemaFor(mode, archetype) {
 
 /** A kit params() spec entry for a schema row. */
 export function toSpec(row) {
-    if (row.type === 'range') return { label: row.label, min: row.min, max: row.max, step: row.step, fmt: row.fmt };
-    if (row.type === 'int') return { label: row.label, type: 'number', step: 1 };
-    if (row.type === 'select') return { label: row.label, options: row.options };
-    return { label: row.label, type: 'color' };
+    const label = words(row.label);
+    if (row.type === 'range') return { label, min: row.min, max: row.max, step: row.step, fmt: row.fmt };
+    if (row.type === 'int') return { label, min: row.min, max: row.max, step: 1, fmt: (v) => v.toFixed(0) };
+    if (row.type === 'select') return { label, options: row.options.map((x) => (Array.isArray(x) ? x : [x, words(x)])) };
+    return { label, type: 'color' };
 }

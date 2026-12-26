@@ -1,4 +1,4 @@
-// Plant Recipes: every (archetype, species, stage) recipe builds sane
+// Grow a Plant: every (archetype, species, stage) recipe builds sane
 // geometry, and the viewer's panel, stage bar, species presets and forest
 // mode drive it. Run: scripts/validate.sh demos/plant-recipes
 import { check, eq, test, done, frames, q, text, clickOn, setValue, shot } from "/lib/kit/test.js";
@@ -39,27 +39,40 @@ test('stages: species decides whether a tree blooms', () => {
     eq(ARCHETYPES.rosebush.stages({}), STAGES, 'rosebush has all eight');
 });
 
-test('boot: single tree with a stats line and a stage bar', () => {
+test('begins with a grown oak, its life along the bottom, nothing at the side', () => {
     eq(view.mode, 'single');
-    eq(state.archetype, 'tree');
+    eq(q('#plant').value + ' ' + q('#species').value, 'tree oak');
     check(view.parts > 0 && view.tris > 0, 'plant built');
-    check(/tree · oak · .* tris/.test(text('#status')), 'status: ' + text('#status'));
-    eq(document.querySelectorAll('#stage-bar button').length, 8, 'eight pills');
+    check(/ m high$/.test(text('#status')), text('#status'));
+    eq([...document.querySelectorAll('#stage-bar button')].map((b) => b.textContent).join(', '), 'Seed, Sprout, Seedling, Young, Grown, Old');
+    eq(q('#stage-bar .active').textContent, 'Grown');
+    check(q('#side').hidden, 'no panel yet');
+    shot('start');
+    clickOn('#btnShape');
+    check(!q('#side').hidden, 'Shape opens it');
+    frames(3);
+    shot('shape');
 });
 
 test('species preset loads into the panel', () => {
-    setState({ species: 'birch' });
+    setValue('#species', 'birch');
     eq(state.canopyShape, 'oval', 'birch canopy from the preset');
     eq(state.bloomColor, null, 'birch has no bloom');
-    check(!supportedStages().includes('flowering'), 'birch: no flowering pill');
-    eq(field('canopy shape').querySelector('select').value, 'oval', 'control shows the preset');
-    eq(field('bloom color').querySelector('.k-val').textContent, 'none', 'no bloom colour');
-    setState({ species: 'cherry' });
-    check(supportedStages().includes('flowering'), 'cherry blooms');
+    check(!supportedStages().includes('flowering'), 'birch: no flowering');
+    eq(field('Canopy shape').querySelector('select').value, 'oval', 'control shows the preset');
+    eq(field('Bloom color').querySelector('.k-val').textContent, 'none', 'no bloom colour');
+    setValue(field('Height').querySelector('input'), 20);
+    frames(2);
+    eq(state.height, 20);
+    clickOn('#reset');
+    check(state.height < 20 && state.species === 'birch', 'as it was, still a birch');
+    setValue('#species', 'cherry');
+    check(/In flower/.test(text('#stage-bar')), 'cherry blooms');
 });
 
 test('stage pill jumps the age to its stage', () => {
-    setState({ archetype: 'rosebush', species: 'tea' });
+    setValue('#plant', 'rosebush');
+    eq(state.species, 'tea');
     clickOn('#stage-bar button[data-stage="flowering"]');
     frames(1);
     eq(state.age, ageForStage(STAGES, 'flowering'));
@@ -68,7 +81,7 @@ test('stage pill jumps the age to its stage', () => {
 
 test('a slider rebuilds the plant', () => {
     const before = view.tris;
-    setValue(field('petal count').querySelector('input'), 20);
+    setValue(field('Petal count').querySelector('input'), 20);
     frames(2);
     eq(state.petalCount, 20);
     check(view.tris !== before, 'geometry changed: ' + before + ' -> ' + view.tris);
@@ -78,29 +91,43 @@ test('forest mode lays out many plants', () => {
     clickOn('#mode button[data-value="forest"]');
     frames(1);
     eq(view.mode, 'forest');
-    setState({ archetype: 'tree' });
-    check(/^forest · \d+ trees/.test(view.stats), view.stats);
+    setValue('#plant', 'tree');
+    check(/^\d+ trees/.test(text('#status')), text('#status'));
     check(view.parts > 32, 'many parts: ' + view.parts);
+    check(q('#species').hidden, 'every kind, so none to choose');
+    frames(3);
+    shot('many');
+    const t0 = performance.now();
+    regenerate(false);
+    console.log('  a wood in ' + (performance.now() - t0).toFixed(0) + ' ms');
+    setState({ speciesMix: 'single' });
+    check(!q('#species').hidden, 'one kind: which');
     setState({ count: 6, archetype: 'conifer' });
-    check(/^forest · [1-6] conifers?/.test(view.stats), view.stats);
+    check(/^[1-6] conifers/.test(text('#status')), text('#status'));
     setMode('single');
 });
 
-test('time of day switches the rig', () => {
-    clickOn('#tod button[data-value="night"]');
-    eq(sky.current, 'night');
-    clickOn('#tod button[data-value="studio"]');
+test('the light changes', () => {
+    setValue('#light', 'golden');
+    eq(sky.current, 'golden');
+    frames(3);
+    shot('golden');
+    setValue('#light', 'studio');
     eq(sky.current, 'studio');
 });
 
-test('cycle animates the age', () => {
-    const a0 = state.age;
+test('Grow goes from seed to old age, then stops', () => {
     clickOn('#anim');
     frames(20);
-    check(cycle.on && state.age !== a0, 'age moved');
+    check(cycle.on && state.age < 0.1 && text('#anim') === 'Stop', 'begins as a seed: ' + state.age);
     clickOn('#anim');
     check(!cycle.on, 'stopped');
+    clickOn('#anim');
+    state.age = 0.99;
+    frames(30);
+    check(!cycle.on && state.age === 1 && text('#anim') === 'Grow', 'and ends by itself');
 });
+clickOn('#btnShape');
 
 // Representative shots: one per archetype, then the rose bush's eight stages.
 for (const arch of Object.keys(ARCHETYPES)) {

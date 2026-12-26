@@ -113,7 +113,7 @@ export function layoutForest(archetype, s) {
         const corrH = 0.55 + 0.45 * radii[i] / Math.max(0.001, maxR);
         const heightK = corrH * (1 + (r() - 0.5) * s.sizeJitter * 0.4);
         const trunkK = corrH * (1 + (r() - 0.5) * s.sizeJitter * 0.3);
-        const species = pickSpecies(archetype, s.speciesMix || 'mixed-genus', r, s.species);
+        const species = pickSpecies(archetype, s.speciesMix, r, s.species);
         return {
             x: p[0], z: p[1],
             height: Math.max(0.5, baseHeight * heightK),

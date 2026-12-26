@@ -129,7 +129,7 @@
         { "dir": "demos/netsync", "about": "One small arena on two computers", "words": "multiplayer" },
         { "dir": "demos/omnivoice-lab", "about": "Make a voice and have it speak", "words": "speech" },
         { "dir": "demos/orrery", "about": "The planets in brass", "words": "space" },
-        { "dir": "demos/plant-recipes", "about": "Plants from seed to old age", "words": "flower nature" },
+        { "dir": "demos/plant-recipes", "title": "Grow a Plant", "about": "Plants from seed to old age", "words": "flower nature" },
         { "dir": "demos/qwen-image-lab", "about": "Make pictures from words with Qwen-Image", "words": "ai" },
         { "dir": "demos/qwen-tts-lab", "about": "Text read aloud, in the manner you say", "words": "voice speech" },
         { "dir": "demos/rave-lab", "about": "Reshape a sound and hear what it becomes" },

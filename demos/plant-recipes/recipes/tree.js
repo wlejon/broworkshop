@@ -219,7 +219,6 @@ function buildBranchSegments(opts, anchors) {
     const CReff = opts.CReff;
     const trunkRadius = opts.trunkRadius;
     const canopyBase = opts.canopyBase;
-    const seed = opts.seed;
 
     const forkY = Math.max(trunkRadius * 2.0, canopyBase * 0.75);
     const trunkSteps = Math.max(2, Math.round(forkY / Math.max(0.3, Heff * 0.10)));

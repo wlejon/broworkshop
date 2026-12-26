@@ -1,0 +1,10 @@
+/* Grow a Plant — only what the kit does not cover. */
+#mode { gap: 4px; margin: 0 6px; }
+
+/* A life: the age along the top, its stages under it, each as long as it lasts. */
+#life { display: flex; align-items: center; gap: 18px; padding: 10px 18px; border-top: 1px solid var(--k-border); flex: none; }
+#anim { width: 82px; }
+#line { flex: 1; min-width: 0; }
+#age { width: 100%; box-sizing: border-box; margin: 0 0 6px; }
+#stage-bar { display: flex; gap: 3px; }
+#stage-bar > button { flex: 1 1 0; min-width: 0; padding: 4px 2px; border-color: transparent; }

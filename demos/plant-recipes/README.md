@@ -1,4 +1,4 @@
-# Plant Recipes
+# Grow a Plant
 
 Procedural plant viewer with full life-cycle stages and species presets.
 Composes bromesh primitives in JS to build eleven archetypes:
@@ -30,25 +30,27 @@ displaced sphere on the ground, a sprout a tiny stem with cotyledons, a
 juvenile a small fractal of the mature form; flowering and fruiting layer
 reproductive structures on top of mature, and senescent tints and thins.
 
-The stage bar shows the stages the current archetype + species supports (a
-species opts out of flowering / fruiting by having no bloom / fruit colour);
-click a stage to jump to it. **Cycle** sweeps the age 0 → 1 over 12 s.
+The timeline along the bottom shows the stages the current archetype +
+species supports (a species opts out of flowering / fruiting by having no
+bloom / fruit colour); click a stage to jump to it. **Grow** goes from seed to
+old age in 12 s and stops there.
 
 ## UI
 
-- **Single**: one plant at the origin. **Forest**: many plants of one
-  archetype with Voronoi canopy packing and per-instance species mixing.
-- Parameters are grouped into fold panels (General, Life cycle, Appearance,
-  Advanced, Forest). Picking a species loads its preset into the panel.
-- The time-of-day bar (studio, dawn, noon, golden, night) is the shared
-  `daylight()` rig from `lib/kit/sky.js`.
+- The header picks the plant and its kind, **One** or **Many** (many plants of
+  one archetype with Voronoi canopy packing and per-instance species mixing),
+  and the light, the shared `daylight()` rig from `lib/kit/sky.js`.
+  **Another** draws a new seed.
+- **Shape** opens the parameters in folding groups; picking a kind loads its
+  preset into them, and **As it was** goes back to that.
 - Left-drag orbits, right-drag pans, the wheel zooms.
 
 ## Files
 
 ```
 index.html, main.js   page + entry (thin)
-lab.js                viewport, sky, ground, state, regenerate, the panel
+lab.js                viewport, sky, ground, state, regenerate, the page
+names.js              what plants, kinds and stages are called on the page
 schema.js             per-archetype parameter rows and groups
 forest.js             forest layout (deterministic per seed)
 recipes/
