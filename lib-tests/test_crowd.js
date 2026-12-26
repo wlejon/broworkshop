@@ -26,7 +26,7 @@ await test('whispered, there is no voice in it; broken off, it ends there', () =
 });
 await test('laughing, humming, hushing, coughing', () => {
     const p = person(8, 'man'), small = laugh(p, { big: 0.1 }), big = laugh(p, { big: 1 }); check(big.notes.length > small.notes.length + 3); const top = Math.max(...[0.5, 0.6, 0.7, 0.8].map(big.pitch)); check(top > 1.2 * big.pitch(big.end) && top > 1.2 * p.how.pitch, `it is high, and falls: ${top.toFixed(0)}, ${big.pitch(big.end).toFixed(0)}`); for (const l of [small, big, hum(p), hum(p, { says: 'go on' }), hum(p, { says: 'what' }), hush(p)]) { const x = sing(l, p.singer); check(finite(x) && level(x) > 0.002); }
-    check(hum(p, { says: 'what' }).pitch(0.6) > hum(p, { says: 'what' }).pitch(0.3), 'a question goes up'); throws(() => hum(p, { says: 'no' }), /nobody hums/); const c = cough(p, { times: 2 }); check(finite(c) && same(c, cough(p, { times: 2 }))); near(c.reduce((m, v) => Math.max(m, Math.abs(v)), 0), 0.8, 1e-3);
+    check(hum(p, { says: 'what' }).pitch(0.6) > hum(p, { says: 'what' }).pitch(0.3), 'a question goes up'); throws(() => hum(p, { says: 'perhaps' }), /nobody hums/); const c = cough(p, { times: 2 }); check(finite(c) && same(c, cough(p, { times: 2 }))); near(c.reduce((m, v) => Math.max(m, Math.abs(v)), 0), 0.8, 1e-3);
 });
 await test('a mouth faces somewhere', async () => {
     eq(mouth(4000, 1), 1); check(mouth(4000, -1) < 0.2 && mouth(125, -1) > 0.7, 'behind it the treble goes'); check(mouth(1000, 0) > mouth(1000, -1)); check(mouthAround(4000) < mouthAround(250) && mouthAround(4000) > mouth(4000, -1));

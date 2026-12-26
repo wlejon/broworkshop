@@ -28,6 +28,29 @@ To see it being written, lay it a frame's time at once: `d.wrote(0, s.lay(w, PEN
 | `sheet.js` | `sheet()`: paper with a grain, `lay()` puts down what a pen leaves; `PENS`: dip, fountain, broad, ball, pencil, crayon |
 | `desk.js`, `desk.bk` | `desk()`: sheets on a table by lamp or window, the pen in its place with its shade, a pot, ink that shines until it is dry; `held()`, `spot()`, `LIGHTS` |
 | `scratch.js` | `scratch()`: what the pen sounds like as it goes |
+| `board.js` | `board()`: slate that takes chalk and is rubbed out; `chalk()`, a stick that wears and breaks; the shadow of a hand that writes (`reaching()`), rubs (`rubbing()`) or points (`pointing()`) |
+
+## A blackboard
+
+```js
+import { hand } from '/lib/hand/hand.js';
+import { board, chalk, reaching } from '/lib/hand/board.js';
+import { chalking, rubbed } from '/lib/foley/chalk.js';
+
+const his = hand({ style: 'print', size: 34, slant: 9, pace: 11, seed: 4 }), fist = hand({ style: 'print', size: 60, pace: 14 });
+const b = board({ wide: 1600, high: 900 }), c = chalk({ seed: 2 });       // mm
+const w = his.write('each bridge once', { wide: 1200, at: [90, 128] }), r = fist.draw([[[100, 90], [600, 110], [100, 130]]], { haste: 2 });
+b.lay(w, c);  b.wipe(r, { clock: w.seconds, leaves: 0.05 });               // or { from, to } a frame's time at once
+b.see({ at: [800, 462], wide: 1790, shadows: reaching(500, 300) }, { width: 1920, height: 1080 });   // RGBA
+chalking(w);  rubbed(r);                                                   // the same two, heard
+```
+
+- Chalk stays on what stands out of the slate, and gets into the pits only by pressing or by going over it. The stick wears, so that a line gets
+  broader until the hand turns it, and is thinner down the way the stick leans. `snap()` gives it a new, thin edge. `hop` is chalk pushed so that it jumps: a dotted line.
+- `wipe()` leaves `leaves` of what was there, each time it comes over a place, whatever its speed. What the hand took it carries some 10 cm on and
+  puts down as grey streaks. `clock` must go on from one thing to the next: by it a second going-over is told from the first.
+- Things rubbed out and drawn again a little beside themselves tell more of a thought than anything that is drawn once. So does what is not quite rubbed out.
+- Nobody stands before the board, only their shadow. It is seen as a hand while it is near the slate; `off` mm away it is soft and stands lower and to the right.
 
 ## How it comes about
 
