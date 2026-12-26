@@ -3,6 +3,7 @@
 // Run: bro-headless --grant files,declared lib-tests lib-tests/test_sing.js
 import { hz, layOut, RATE, sing } from '/lib/sing/voice.js';
 import { addTo, blow, pluck, room, strike } from '/lib/sing/accompany.js';
+import { asleep, person } from '/lib/sing/folk.js';
 import { read } from '/lib/sing/say.js';
 import { drip, footfall, splash, tap, water, wind } from '/lib/foley/foley.js';
 
@@ -30,7 +31,7 @@ check(x.every(Number.isFinite) && x.every((v, i) => v === again[i]), 'the same s
 check(other.some((v, i) => Math.abs(v - x[i]) > 0.05), 'and by another seed is not');
 const held = notes.map((q) => Array.from({ length: 24 }, (_, i) => cents(pitch(x, q.from + 0.4 + i * 0.045, q.hz), q.hz)));
 check(held.every((h) => Math.abs(mean(h)) < 20), 'held notes are in tune (cents)', held.map(mean));
-const spread = Math.max(...held[1]) - Math.min(...held[1]), straight = sing(song, { vibrato: { depth: 0 }, drift: 0 });
+const spread = Math.max(...held[1]) - Math.min(...held[1]), straight = sing(song, { vibrato: { depth: 0 }, drift: 0, flutter: 0 });
 const still = Array.from({ length: 24 }, (_, i) => cents(pitch(straight, notes[1].from + 0.4 + i * 0.045, notes[1].hz), notes[1].hz));
 check(spread > 40 && Math.max(...still) - Math.min(...still) < 25, 'with vibrato, or without', [spread, Math.max(...still) - Math.min(...still)]);
 const vowels = sounds.filter((s) => ['AA', 'OW', 'IY'].includes(s.phone));
@@ -72,6 +73,20 @@ check(why.includes("'x'"), 'a sound it has not is named', why);
 
 const carried = sing({ bpm: 120, notes: [{ at: 0, for: 1, note: 'C4', sing: 'M UW' }, { at: 1, for: 1, note: 'E4', sing: '-' }, { at: 2, for: 2, note: 'D4', sing: '-' }] });
 check(carried.every(Number.isFinite) && Math.abs(1200 * Math.log2(pitch(carried, 1.9, 293.66) / 293.66)) < 100, 'a phrase may end on a note that carries the vowel on');
+
+// Nobody holds a note still: from one hundredth of a second to the next the pitch moves by cents, as in people who sing alone, and a machine's does not.
+const moves = (singer) => { const l = sing({ bpm: 60, notes: [{ at: 0, for: 3, note: 'A3', sing: 'AA' }] }, { vibrato: { depth: 0 }, ...singer }), c = Array.from({ length: 150 }, (_, i) => cents(pitch(l, 1.2 + i * 0.01, 220), 220)); return mean(c.slice(1).map((v, i) => Math.abs(v - c[i]))); };
+const alive = moves({}), machine = moves({ flutter: 0 });
+check(alive > 2 && alive < 9 && alive > 1.8 * machine, 'a held note trembles by some cents every 10 ms', [alive, machine]);
+
+// Hummed in the middle of a song, and sung into breath.
+const line = { bpm: 60, notes: [{ at: 0, for: 1, note: 'G3', sing: 'W AH N' }, { at: 1, for: 1, note: 'E3', sing: 'M' }, { at: 2, for: 1.5, note: 'G3', sing: 'HH M' }] }, hummed = sing(line, { flutter: 0 }), M = layOut(line).sounds.filter((q) => q.phone === 'M');
+check(M.length === 2 && Math.abs(M[0].to - M[0].from - 0.925) < 0.08 && Math.abs(cents(pitch(hummed, 2.1, hz('E3')), hz('E3'))) < 25, 'a note without a vowel is hummed for as long as it is', M);
+check(top(hummed, 1.9, 2.4, 1500) < 0.5 * top(hummed, 0.75, 1.2, 1500), 'with the mouth shut', [top(hummed, 1.9, 2.4, 1500), top(hummed, 0.75, 1.2, 1500)]);
+said = ''; try { layOut({ notes: [{ at: 0, for: 1, note: 'C4', sing: 'S T' }] }); } catch (e) { said = e.message; } check(said.includes('S T'), 'what can be neither sung nor hummed is named', said);
+const breathed = sing({ ...line, whisper: () => 0.95 }, { flutter: 0 }); check(rms(breathed, 1.9, 2.4) < 0.5 * rms(hummed, 1.9, 2.4), 'whisper() takes the tone out of the voice', [rms(breathed, 1.9, 2.4), rms(hummed, 1.9, 2.4)]);
+const kid = asleep(person(3, 'child'), { seconds: 9 }), puffs = Array.from({ length: 90 }, (_, i) => rms(kid, i * 0.1, i * 0.1 + 0.1)), loudAt = puffs.map((v) => v > 0.35 * Math.max(...puffs)), starts = loudAt.filter((v, i) => v && !loudAt[i - 1]).length;
+check(kid.every(Number.isFinite) && starts >= 4 && starts <= 8 && Math.min(...puffs) < 0.05 * Math.max(...puffs), 'a child asleep breathes in and out, and rests between', [starts, Math.min(...puffs), Math.max(...puffs)]);
 
 // Small sounds: each about as loud as asked, the same again for a seed, and not for another.
 const all = { footfall: footfall({ hard: 1 }), tap: tap(), drip: drip(), splash: splash(), water: water({ seconds: 3 }), wind: wind({ seconds: 3 }) }, loudest = (x) => x.reduce((q, v) => Math.max(q, Math.abs(v)), 0);
