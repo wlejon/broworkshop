@@ -1,0 +1,23 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #22363a; font-family: Hearth, Georgia, serif; cursor: default; user-select: none; }
+main { position: relative; width: 100vw; height: 100vh; color: #fbf1dc; }
+#table { display: block; position: absolute; left: 0; top: 0; }
+
+/* What there is to do is read from the other side of the room, how from the table. */
+#words { position: absolute; left: calc(var(--u) * 4.4); top: calc(var(--u) * 3.2); width: calc(var(--u) * 86); }
+#words h1 { margin: 0; font-weight: normal; font-size: calc(var(--u) * 14.5); line-height: 0.95; letter-spacing: -0.02em; text-wrap: balance; }
+#words p { margin: 0; padding-top: calc(var(--u) * 2.2); font-size: calc(var(--u) * 4.7); line-height: 1.15; max-width: 17em; opacity: 0.92; }
+
+/* When supper is, written on the window. */
+#eat { position: absolute; transform: translateX(-50%); text-align: center; line-height: 1; white-space: nowrap; }
+#eat span { display: block; font-size: calc(var(--u) * 2.7); opacity: 0.85; }
+#eat b { display: block; font-weight: normal; font-size: calc(var(--u) * 9.4); letter-spacing: -0.02em; }
+
+#ear { position: absolute; right: calc(var(--u) * 1.6); top: calc(var(--u) * 35); width: calc(var(--u) * 18); text-align: right; font: inherit; font-size: calc(var(--u) * 2.5); line-height: 1.2; color: #fbf1dc; background: none; border: 0; border-radius: calc(var(--u) * 1); padding: calc(var(--u) * 1); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
+#ear[aria-pressed=true] { text-decoration: none; opacity: 0.8; }
+.tall #ear { top: auto; bottom: calc(var(--u) * 2); background: rgba(24, 14, 20, 0.62); width: auto; }
+#ear:focus-visible { outline: calc(var(--u) * 0.4) solid #ffcf7a; }
+
+.tall #words { width: calc(var(--u) * 58); }
+.tall #words h1 { font-size: calc(var(--u) * 9.4); }
+.tall #words p { font-size: calc(var(--u) * 3.6); }
+.tall #eat b { font-size: calc(var(--u) * 7); }

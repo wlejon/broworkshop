@@ -1,0 +1,7 @@
+{
+    "title": "Nothing Till",
+    "width": 1180,
+    "height": 820,
+    "lib": "../../lib",
+    "permissions": ["mic"]
+}
