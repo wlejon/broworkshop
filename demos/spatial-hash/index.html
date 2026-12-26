@@ -1,42 +1,25 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Spatial Hash 3D</title>
+<title>Shoal</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
 <style>
-  .k-stats .hot b  { color: var(--k-ok); }
-  .k-stats .cold b { color: #e69a7f; }
+  #view { background: radial-gradient(ellipse at 50% 30%, #0f3346, #07141f 75%); touch-action: none; }
+  .k-header .k-field { flex-wrap: nowrap; white-space: nowrap; margin-left: 14px; }
 </style>
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Spatial Hash 3D</h1>
-    <span class="k-sub">bro.math.SpatialHash3D — uniform-grid index: radiusQuery · queryAABB · nearest · insertSphere</span>
-  </header>
-  <div class="k-toolbar">
     <button id="pause">Pause</button>
-    <button id="step">Step</button>
-    <button id="brute" title="Run every query brute-force too, to compare">Brute compare: on</button>
-    <label class="k-field">agents <input type="range" id="count" min="500" max="8000" step="500" value="3000"><span class="k-val" id="countVal"></span></label>
-    <label class="k-field">cell <input type="range" id="cell" min="4" max="80" step="2" value="22"><span class="k-val" id="cellVal"></span></label>
-    <label class="k-field">radius <input type="range" id="radius" min="10" max="120" step="5" value="55"><span class="k-val" id="radiusVal"></span></label>
-    <span class="k-sub">move mouse: radius probe · drag: AABB select · spheres glow when in reach</span>
-  </div>
+    <label class="k-field"><span>Fish</span><input type="range" id="count" min="500" max="8000" step="500" value="3000"><span class="k-val" id="countVal"></span></label>
+    <label class="k-field" title="How wide the circle at the pointer is"><span>Circle</span><input type="range" id="reach" min="20" max="240" step="5" value="90"></label>
+    <span class="k-spacer"></span>
+    <label class="k-field" id="cellRow" hidden><span>Size</span><input type="range" id="cell" min="10" max="120" step="2" value="40"></label>
+    <label class="k-field" title="The water is cut into squares, and a fish only looks in those around it"><input type="checkbox" id="squares"> Squares</label>
+  </header>
   <div class="k-viewport"><canvas id="view"></canvas></div>
-  <footer class="k-statusbar k-stats">
-    <span>fps <b id="fps">0</b></span>
-    <span>agents <b id="agents">0</b></span>
-    <span>hash .size <b id="hsize">0</b></span>
-    <span>.cellSize <b id="hcell">0</b></span>
-    <span>.maxRadius <b id="hmax">0</b></span>
-    <span>queries/frame <b id="qpf">0</b></span>
-    <span>build <b id="tbuild">0</b> ms</span>
-    <span class="hot">hash query <b id="thash">0</b> ms</span>
-    <span class="cold">brute query <b id="tbrute">0</b> ms</span>
-    <span>speedup <b id="speed">—</b></span>
-    <span>avg candidates <b id="cand">0</b></span>
-  </footer>
+  <footer class="k-statusbar"><span id="found"></span><span class="k-spacer"></span><span id="cost" class="dim"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

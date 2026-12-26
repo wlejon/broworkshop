@@ -141,7 +141,7 @@
         { "dir": "demos/solver-lab", "about": "Puzzles solved, with the proof" },
         { "dir": "demos/sound-match", "about": "Imitate a sound with a synthesizer" },
         { "dir": "demos/spatial-audio", "about": "Walk through rooms that sound different" },
-        { "dir": "demos/spatial-hash", "about": "Finding neighbours among many moving things" },
+        { "dir": "demos/spatial-hash", "title": "Shoal", "about": "Thousands of fish, each keeping by its neighbors", "words": "spatial hash boids sea" },
         { "dir": "demos/steam-lab", "about": "Steam: friends, lobbies and the overlay" },
         { "dir": "demos/stt-lab", "about": "Write down what is said", "words": "transcribe dictate voice" },
         { "dir": "demos/stylegan3-lab", "about": "Faces that don't exist, and what changes them" },
