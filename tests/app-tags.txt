@@ -106,6 +106,7 @@ tools/csg-sculptor/tests/test_main.js       grant=files
 tools/media-inspector/tests/test_main.js    grant=files
 tools/mesh-viewer/tests/test_main.js        grant=files
 apps/talk/tests/test_silent.js              grant=spawn
+apps/mail/tests/test_asking.js              asks
 apps/talk/tests/test_asking.js              asks
 tools/procwatch/tests/test_smoke.js         grant=files
 tools/synth/tests/test_synth_ui.js          grant=files
