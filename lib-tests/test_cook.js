@@ -40,6 +40,15 @@ await test('a glass that fills: its note climbs as the air in it gets shorter', 
     // Half full: a quarter wave in 65 mm and a third of the width.
     near(at(2.65) / (343 / 4 / (0.13 * (1 - full * 0.57) + 0.02)), 1, 0.15, 'where it should be'); check(sane(pour({ into: null, seconds: 1 }).sound), 'a sink');
 });
+await test('a thread of water has not the strength to sound the glass', () => {
+    // How far the note of the air column stands over what lies between it and the next (a deep glass, so that it hardly climbs), a mean of four.
+    const sings = (litres) => [4, 5, 6, 7].reduce((sum, seed) => {
+        const tall = 0.3, wide = 0.12, x = pour({ seconds: 2, litres, into: { tall, wide }, seed }).sound, n = 48000, hz = 343 / 4 / (tall * 0.98 + 0.3 * wide);
+        const round = (at) => { let e = 0; for (let f = at * 0.95; f < at * 1.08; f += 2) { let a = 0, b = 0; for (let i = 0; i < n; i++) { const w = 2 * Math.PI * f * i / 48000; a += x[24000 + i] * Math.cos(w); b += x[24000 + i] * Math.sin(w); } e += (a * a + b * b) / at; } return Math.sqrt(e); };
+        return sum + round(hz) / round(hz * 1.9) / 4;
+    }, 0);
+    const thread = sings(0.03), full = sings(0.09); check(thread < 0.7 * full, `${thread} against ${full}`);
+});
 await test('a flame, an egg, a skin, and a knife that finds its pace', () => {
     const f = flame({ seconds: 3, clicks: 4 }); near(f.lands, 0.83, 0.01, 'the fourth takes'); check(rms(f.sound, f.lands, f.lands + 0.15) > 4 * rms(f.sound, 2, 3), 'it catches with a puff'); const c = crack({ taps: 2 }); check(sane(c.sound) && c.falls > 0.5, 'an egg'); check(sane(peel({})), 'a skin');
     const p = pace(24, { from: 0.8, to: 0.25, sure: 0.9, seed: 2 }), gaps = p.slice(1).map((v, i) => v - p[i]), mean = (a) => a.reduce((s, v) => s + v, 0) / a.length, uneven = (a) => Math.sqrt(mean(a.map((v) => (v - mean(a)) ** 2))) / mean(a); near(mean(gaps.slice(-8)), 0.25, 0.03, 'its pace'); check(mean(gaps.slice(0, 3)) > 0.5 && uneven(gaps.slice(-8)) < 0.1, 'found', gaps);
