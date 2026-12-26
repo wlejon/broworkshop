@@ -1,56 +1,39 @@
-/* Input Lab: only what is specific to this app; lib/kit/kit.css does the rest.
+/* Try Your Controls: only what is specific to this app; lib/kit/kit.css does the rest.
    Everything updated at frame rate is fixed-size, so live values never reflow. */
 
-.k-deck { --k-card-w: 600px; }
-.k-row.top { align-items: flex-start; }
-/* Intrinsic size, never stretched by the panel's flex column: pointer maths
-   maps client coordinates 1:1 onto the drawing buffer. */
-canvas { display: block; align-self: flex-start; flex: none; background: #080a0f; border-radius: 5px; }
-kbd { background: var(--k-btn); border: 1px solid var(--k-border-hi); border-radius: 3px; padding: 0 4px; font-family: var(--k-font); }
-.k-chip.on { color: var(--k-on-text); }
+.k-viewport > canvas { touch-action: none; }
+#padEmpty { font-size: 20px; color: var(--k-text); }
 
-/* gamepad */
-.padchip { cursor: pointer; font-size: 11px; }
-.padchip.gone { opacity: .4; text-decoration: line-through; cursor: default; }
-.empty { padding: 12px; border: 1px dashed var(--k-border-hi); border-radius: 6px; display: flex; flex-direction: column; gap: 8px; }
-.empty pre { margin: 0; padding: 8px 10px; background: var(--k-bg); border-radius: 4px; color: var(--k-ok); }
+.banner { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--k-accent); background: #16263c; color: var(--k-value); }
+#capture { display: flex; align-items: baseline; gap: 6px; }
+#capture .dim { margin-left: auto; }
 
-/* banners (capture armed, IME composing) */
-.banner { padding: 7px 10px; border-radius: 5px; background: var(--k-input); border: 1px solid var(--k-border-hi); color: var(--k-dim); }
-.banner.on { background: #16263c; border-color: var(--k-accent); color: var(--k-value); }
-
-/* action rows: digital dot vs analog bar side by side, the point of the panel */
-.arow, .ahead { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
-.arow { border-top: 1px solid var(--k-border); }
-.ahead { color: var(--k-dim); font-size: 10px; text-transform: uppercase; letter-spacing: .6px; }
-.arow .name, .ahead .name { width: 70px; flex: none; }
-.arow .binds, .ahead .binds { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+/* what steers the ship */
+#binds { width: 440px; }
+.arow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--k-border); }
+.arow:first-child { border-top: 0; }
+.arow .name { width: 74px; flex: none; }
+.arow .binds { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; }
 .bind {
-    padding: 1px 7px; border-radius: 3px; cursor: pointer; font-size: 11px;
-    background: var(--k-input); border: 1px solid var(--k-border-hi); color: var(--k-muted);
+    padding: 3px 9px; border-radius: 4px; cursor: pointer; font-size: 13px;
+    background: var(--k-input); border: 1px solid var(--k-border-hi); color: var(--k-text);
 }
-.bind:hover { border-color: var(--k-accent); color: var(--k-value); }
-.bind.kb    { border-left: 3px solid #6f8fd6; }
-.bind.mouse { border-left: 3px solid #d69a6f; }
-.bind.pad   { border-left: 3px solid #6fd6a4; }
-.bind.add   { color: var(--k-dim); border-style: dashed; }
+.bind:hover { border-color: var(--k-accent); }
+.bind.add { color: var(--k-dim); border-style: dashed; }
 .bind.arming { border-color: #ffd479; color: #ffd479; }
-.dot, .dot-h { width: 9px; height: 9px; flex: none; border-radius: 5px; }
-.dot { background: #232b3a; border: 1px solid #303a4c; }
+.dot { width: 9px; height: 9px; flex: none; border-radius: 5px; background: #232b3a; border: 1px solid #303a4c; }
 .dot.on { background: var(--k-ok); border-color: var(--k-ok); }
-.bar, .bar-h { width: 110px; flex: none; }
-.bar { height: 9px; border-radius: 2px; background: var(--k-input); overflow: hidden; }
+.bar { width: 70px; height: 9px; flex: none; border-radius: 2px; background: var(--k-input); overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 0; background: var(--k-accent); }
-.num { width: 34px; flex: none; text-align: right; color: var(--k-muted); }
 
-/* pointer table + fixed-row event logs */
-#ptrTable { min-height: 96px; }
-.prow { display: flex; align-items: center; gap: 8px; height: 16px; }
+/* touches and the event lists: rows of one height */
+#ptrTable { min-height: 108px; flex: none; }
+.prow { display: flex; align-items: center; gap: 8px; height: 18px; font-size: 12px; white-space: nowrap; }
 .prow .swatch { width: 9px; height: 9px; flex: none; border-radius: 2px; }
 .prow b { font-weight: normal; color: var(--k-value); }
 .evlog {
-    padding: 6px 9px; background: var(--k-bg); border: 1px solid var(--k-border); border-radius: 4px;
-    font-size: 10.5px; white-space: pre; overflow: hidden;
+    padding: 6px 9px; flex: none; background: var(--k-bg); border: 1px solid var(--k-border); border-radius: 4px;
+    font: 11px ui-monospace, Consolas, monospace; white-space: pre; overflow-x: auto; overflow-y: hidden;
 }
 .lrow { height: 16px; color: var(--k-dim); }
 .lrow.ptr    { color: #7fb3ff; }
@@ -59,13 +42,23 @@ kbd { background: var(--k-btn); border: 1px solid var(--k-border-hi); border-rad
 .lrow.mouse  { color: var(--k-muted); }
 .lrow.cancel { color: var(--k-err); }
 
-#capTrack { position: relative; height: 96px; background: var(--k-bg); border: 1px dashed var(--k-border-hi); border-radius: 5px; }
+#capTrack { position: relative; height: 96px; flex: none; background: var(--k-bg); border: 1px dashed var(--k-border-hi); border-radius: 5px; }
 #capBox {
     position: absolute; left: 14px; top: 26px; width: 46px; height: 46px;
-    display: flex; align-items: center; justify-content: center;
-    background: #1b3350; border: 1px solid var(--k-accent); border-radius: 5px; color: var(--k-value);
-    cursor: grab; touch-action: none; user-select: none;
+    background: #1b3350; border: 1px solid var(--k-accent); border-radius: 5px; cursor: grab; touch-action: none;
 }
-#gestCanvas { touch-action: none; }
+#gestCanvas { cursor: grab; }
+#gestReset { position: absolute; right: 14px; top: 14px; }
 
-#imeInput { font-size: 15px; }
+/* typing */
+.typing { padding: 40px; gap: 14px; }
+#imeInput { font-size: 28px; padding: 14px 18px; }
+#imeBanner { align-self: flex-start; font-size: 18px; visibility: hidden; }
+#imeBanner.on { visibility: visible; }
+#heldKeys { flex: 1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; align-content: center; }
+.keycap {
+    min-width: 84px; height: 84px; padding: 0 22px; display: flex; align-items: center; justify-content: center;
+    font-size: 30px; border-radius: 10px; background: var(--k-surface); border: 1px solid var(--k-border-hi);
+    border-bottom-width: 4px; color: var(--k-dim);
+}
+.keycap.down { background: #1b3350; border-color: var(--k-accent); color: var(--k-value); }

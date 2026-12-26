@@ -1,8 +1,8 @@
 {
     "app": ".",
-    "title": "Input Lab",
-    "width": 1920,
-    "height": 1080,
+    "title": "Try Your Controls",
+    "width": 1200,
+    "height": 700,
     "lib": "../../lib",
     "permissions": ["mic"]
 }

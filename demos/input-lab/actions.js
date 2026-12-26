@@ -17,20 +17,35 @@
 
 import { h, clear } from "/lib/kit/index.js";
 import { rowKeys } from "/lib/kit/dom.js";
-import { padState, BUTTON_NAMES, AXIS_NAMES } from "/app/gamepad.js";
+import { padState, BUTTON_NAMES, BUTTON_LABELS, AXIS_NAMES } from "/app/gamepad.js";
 
 // Prefixed: .bro_settings.json is shared by every bro app, and an unprefixed
 // "fire" would collide with a game's binding the moment a user rebinds it here.
 export const ACTIONS = [
-    { name: 'il_thrust', label: 'thrust', defaults: ['w', 'gamepad:lefty-'], deadzone: 0.15 },
-    { name: 'il_brake',  label: 'brake',  defaults: ['s', 'gamepad:lefty+'], deadzone: 0.15 },
-    { name: 'il_left',   label: 'turn L', defaults: ['a', 'gamepad:leftx-'], deadzone: 0.15 },
-    { name: 'il_right',  label: 'turn R', defaults: ['d', 'gamepad:leftx+'], deadzone: 0.15 },
-    { name: 'il_fire',   label: 'fire',   defaults: ['mouse:left', 'gamepad:south'] },
-    { name: 'il_aim',    label: 'aim',    defaults: ['mouse:right', 'gamepad:rightx+'] },
-    { name: 'il_boost',  label: 'boost',  defaults: [' ', 'gamepad:righttrigger'] },
-    { name: 'il_jump',   label: 'jump',   defaults: ['Shift', 'gamepad:north'] },
+    { name: 'il_thrust', label: 'Go', defaults: ['w', 'gamepad:lefty-'], deadzone: 0.15 },
+    { name: 'il_brake',  label: 'Brake',  defaults: ['s', 'gamepad:lefty+'], deadzone: 0.15 },
+    { name: 'il_left',   label: 'Turn left', defaults: ['a', 'gamepad:leftx-'], deadzone: 0.15 },
+    { name: 'il_right',  label: 'Turn right', defaults: ['d', 'gamepad:leftx+'], deadzone: 0.15 },
+    { name: 'il_fire',   label: 'Fire',   defaults: ['mouse:left', 'gamepad:south'] },
+    { name: 'il_aim',    label: 'Aim',    defaults: ['mouse:right', 'gamepad:rightx+'] },
+    { name: 'il_boost',  label: 'Boost',  defaults: [' ', 'gamepad:righttrigger'] },
+    { name: 'il_jump',   label: 'Jump',   defaults: ['Shift', 'gamepad:north'] },
 ];
+
+const NAMES = {
+    ' ': 'Space', 'mouse:left': 'Left click', 'mouse:middle': 'Middle click', 'mouse:right': 'Right click',
+    'mouse:x1': 'Mouse back', 'mouse:x2': 'Mouse forward',
+    'gamepad:leftx-': 'Left stick ←', 'gamepad:leftx+': 'Left stick →', 'gamepad:lefty-': 'Left stick ↑', 'gamepad:lefty+': 'Left stick ↓',
+    'gamepad:rightx-': 'Right stick ←', 'gamepad:rightx+': 'Right stick →', 'gamepad:righty-': 'Right stick ↑', 'gamepad:righty+': 'Right stick ↓',
+};
+
+/** What a person calls the binding `s`. */
+export function bindName(s) {
+    if (NAMES[s]) return NAMES[s];
+    const i = s.startsWith('gamepad:') ? BUTTON_NAMES.indexOf(s.slice(8)) : -1;
+    if (i >= 0) return i < 4 ? 'Pad ' + BUTTON_LABELS[i] : BUTTON_LABELS[i];
+    return s.length === 1 ? s.toUpperCase() : s.replace(/^Arrow/, 'Arrow ').replace(/^(mouse|gamepad):/, '');
+}
 
 export const actionState = {
     capturing: null,        // { action, slot }  slot -1 = append
@@ -40,7 +55,7 @@ export const actionState = {
     pressed: {},            // name -> last polled digital value
 };
 
-const cells = {};           // name -> { binds, dot, fill, num }
+const cells = {};           // name -> { binds, dot, fill }
 let padBaseline = null;     // pad snapshot taken when capture armed
 
 export function initActionPanel() {
@@ -50,17 +65,13 @@ export function initActionPanel() {
     }
 
     const rows = document.getElementById('actionRows');
-    rows.appendChild(h('div.ahead', null, h('span.name', null, 'action'),
-        h('span.binds', null, 'bindings: click to rebind, right-click to remove'),
-        h('span.dot-h'), h('span.bar-h', null, 'strength'), h('span.num')));
     for (const a of ACTIONS) {
         const c = cells[a.name] = {
             binds: h('span.binds#binds_' + a.name),
-            dot: h('span.dot', { title: 'isActionPressed' }),
+            dot: h('span.dot'),
             fill: h('i'),
-            num: h('span.num', null, '0.00'),
         };
-        rows.appendChild(h('div.arow', null, h('span.name', null, a.label), c.binds, c.dot, h('span.bar', null, c.fill), c.num));
+        rows.appendChild(h('div.arow', null, h('span.name', null, a.label), c.binds, c.dot, h('span.bar', null, c.fill)));
         renderBinds(a.name);
     }
 
@@ -82,18 +93,11 @@ export function initActionPanel() {
     window.addEventListener('mousedown', onCaptureMouse, true);
 }
 
-/** Classify a binding string for colour-coding (also the doc of the syntax). */
-export function bindKind(s) {
-    if (s.startsWith('mouse:')) return 'mouse';
-    if (s.startsWith('gamepad:')) return 'pad';
-    return 'kb';
-}
-
 function renderBinds(name) {
     const host = clear(cells[name].binds);
     const keys = bro.settings.getActionKeys(name) || [];
     keys.forEach((k, i) => {
-        host.appendChild(h('span.bind.' + bindKind(k), {
+        host.appendChild(h('span.bind', {
             onclick: (e) => { e.stopPropagation(); arm(name, i); },
             oncontextmenu: (e) => {
                 e.preventDefault();
@@ -102,9 +106,9 @@ function renderBinds(name) {
                 bro.settings.rebindAction(name, next);
                 renderBinds(name);
             },
-        }, k === ' ' ? '"Space"' : k));
+        }, bindName(k)));
     });
-    host.appendChild(h('span.bind.add', { onclick: (e) => { e.stopPropagation(); arm(name, -1); } }, '+ add'));
+    host.appendChild(h('span.bind.add', { title: 'One more', onclick: (e) => { e.stopPropagation(); arm(name, -1); } }, '+'));
 }
 
 // ── capture ─────────────────────────────────────────────────────────────────
@@ -123,7 +127,7 @@ function arm(name, slot) {
     // does not instantly capture itself.
     padBaseline = snapshotPad();
     const a = ACTIONS.find((x) => x.name === name);
-    document.getElementById('captureFor').textContent = (a ? a.label : name) + (slot === -1 ? ' (new binding)' : ` (slot ${slot})`);
+    document.getElementById('captureFor').textContent = a.label;
     document.getElementById('capture').hidden = false;
     setArming(name, slot);
 }
@@ -164,7 +168,13 @@ function onCaptureMouse(e) {
     if (!actionState.capturing) return;
     e.preventDefault();
     e.stopPropagation();
-    if (MOUSE_BUTTONS[e.button]) commitBinding(MOUSE_BUTTONS[e.button]);
+    if (!MOUSE_BUTTONS[e.button]) return;
+    commitBinding(MOUSE_BUTTONS[e.button]);
+    // The press was the answer: what lies under it is not clicked too.
+    const swallow = (c) => { c.preventDefault(); c.stopPropagation(); };
+    const kinds = ['click', 'contextmenu'];
+    for (const k of kinds) window.addEventListener(k, swallow, true);
+    window.addEventListener('mouseup', () => setTimeout(() => { for (const k of kinds) window.removeEventListener(k, swallow, true); }), { once: true, capture: true });
 }
 
 function snapshotPad() {
@@ -202,9 +212,8 @@ export function tickActionPanel() {
         actionState.pressed[a.name] = p;
         const c = cells[a.name];
         c.dot.classList.toggle('on', p);
-        c.fill.style.width = Math.round(Math.max(0, Math.min(1, s)) * 100) + '%';
-        const txt = s.toFixed(2);
-        if (c.num.textContent !== txt) c.num.textContent = txt;
+        const width = Math.round(Math.max(0, Math.min(1, s)) * 100) + '%';
+        if (c.fill.style.width !== width) c.fill.style.width = width;
     }
 }
 

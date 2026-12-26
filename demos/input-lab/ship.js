@@ -10,6 +10,7 @@
 // a stick draws curves.
 
 import { readout } from "/lib/kit/index.js";
+import { fitCanvas } from "/lib/kit/gauges.js";
 import { strength } from "/app/actions.js";
 
 const W = 560, H = 300;
@@ -24,17 +25,16 @@ export const ship = {
     firedCount: 0,
     // Rolling history of the thrust strength, one sample per frame.
     history: new Array(180).fill(0),
-    lastInputs: { thrust: 0, brake: 0, turn: 0, boost: 0, fire: 0 },
+    lastInputs: { thrust: 0, brake: 0, turn: 0, boost: 0, fire: 0, aim: 0 },
 };
 
-let canvas, ctx, ro = null, fireLatch = false;
+let canvas, ctx, ro = null, fireLatch = false, jumpLatch = false;
 
 export function initShip() {
     canvas = document.getElementById('shipCanvas');
-    ctx = canvas.getContext('2d');
     // Built once; readout() only rewrites values that changed.
-    ro = readout('#shipReadout', { thrust: 'thrust', turn: 'turn (R − L)', brake: 'brake',
-                                   boost: 'boost', speed: 'speed px/s', shots: 'shots fired' });
+    ro = readout('#shipReadout', { thrust: 'Go', turn: 'Turn', brake: 'Brake',
+                                   boost: 'Boost', speed: 'Speed', shots: 'Shots' });
 }
 
 /**
@@ -48,9 +48,14 @@ export function tickShip(dt) {
     const turnR  = strength('il_right');
     const boost  = strength('il_boost');
     const fire   = strength('il_fire');
+    const jump   = strength('il_jump');
     const turn = turnR - turnL;
 
-    ship.lastInputs = { thrust, brake, turn, boost, fire };
+    ship.lastInputs = { thrust, brake, turn, boost, fire, aim: strength('il_aim') };
+
+    // A jump is a leap ahead, once for each press.
+    if (jump > 0.5 && !jumpLatch) { ship.x += Math.cos(ship.angle) * 70; ship.y += Math.sin(ship.angle) * 70; }
+    jumpLatch = jump > 0.5;
 
     // Turn rate and acceleration scale LINEARLY with strength — the whole
     // point. A half-deflected stick turns at half rate; a key is always 1.
@@ -97,13 +102,32 @@ export function tickShip(dt) {
 }
 
 export function drawShip() {
-    if (!ctx) return;
+    const fit = fitCanvas(canvas), scale = Math.min(fit.w / W, fit.h / H);
+    ctx = fit.ctx;
     ctx.fillStyle = '#080a0f';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, fit.w, fit.h);
+    ctx.save();
+    ctx.translate((fit.w - W * scale) / 2, (fit.h - H * scale) / 2);
+    ctx.scale(scale, scale);
+    ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
 
     // playfield frame
-    ctx.strokeStyle = '#161c27';
+    ctx.strokeStyle = '#2b3444';
+    ctx.lineWidth = 1;
     ctx.strokeRect(0.5, 0.5, W - 1, PLAY_H - 1);
+
+    // where a shot would go
+    if (ship.lastInputs.aim > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = 0.25 + ship.lastInputs.aim * 0.6;
+        ctx.strokeStyle = '#ff8585';
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(ship.x + Math.cos(ship.angle) * 16, ship.y + Math.sin(ship.angle) * 16);
+        ctx.lineTo(ship.x + Math.cos(ship.angle) * 200, ship.y + Math.sin(ship.angle) * 200);
+        ctx.stroke();
+        ctx.restore();
+    }
 
     // shots
     ctx.fillStyle = '#ffd479';
@@ -134,6 +158,7 @@ export function drawShip() {
     ctx.restore();
 
     drawChart();
+    ctx.restore();
 }
 
 // Thrust strength over the last ~3 s. Square edges = a key. Curves = a stick.
@@ -157,21 +182,21 @@ function drawChart() {
     }
     ctx.stroke();
 
-    ctx.fillStyle = '#4e5666';
+    ctx.fillStyle = '#818d9e';
     ctx.font = '9px system-ui';
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText('thrust strength, last ~3 s', 6, y0 + 4);
+    ctx.fillText('Go', 6, y0 + 4);
 }
 
 export function updateShipReadout() {
     if (!ro) return;
     const i = ship.lastInputs;
     ro.set({
-        thrust: i.thrust.toFixed(3),
-        turn: (i.turn >= 0 ? '+' : '') + i.turn.toFixed(3),
-        brake: i.brake.toFixed(3),
-        boost: i.boost.toFixed(3),
-        speed: Math.hypot(ship.vx, ship.vy).toFixed(1),
+        thrust: i.thrust.toFixed(2),
+        turn: (i.turn >= 0 ? '+' : '') + i.turn.toFixed(2),
+        brake: i.brake.toFixed(2),
+        boost: i.boost.toFixed(2),
+        speed: Math.round(Math.hypot(ship.vx, ship.vy)),
         shots: ship.firedCount,
     });
 }

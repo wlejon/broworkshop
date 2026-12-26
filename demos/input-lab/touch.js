@@ -24,8 +24,7 @@
 //     mouseup → click, and that a DRAG produces no mouse events at all.
 
 import { h, readout } from "/lib/kit/index.js";
-
-const W = 560, H = 300;
+import { fitCanvas } from "/lib/kit/gauges.js";
 
 // One colour per concurrent contact. Indexed by arrival order rather than by
 // pointerId, so the first finger down is always the same colour regardless of
@@ -52,7 +51,7 @@ export const captureState = {
     lastPhase: 'idle',
 };
 
-let canvas, ctx, ptrRows = [], logRows = [], summaryEl;
+let canvas, ptrRows = [], logRows = [], summaryEl;
 let capTrack, capBox, capEnableEl, capRo;
 let lastTouchEndAt = -1e9;
 let nextColor = 0;
@@ -62,7 +61,6 @@ const PTR_ROWS = 6;         // fixed pool; six simultaneous fingers is plenty
 
 export function initPointerPanel() {
     canvas = document.getElementById('ptrCanvas');
-    ctx = canvas.getContext('2d');
     summaryEl = document.getElementById('ptrSummary');
 
     // Fixed row pools: rebuilding either per frame would relayout the panel at
@@ -89,8 +87,9 @@ export function initPointerPanel() {
         canvas.addEventListener(t, (e) => {
             pointerState.lastTouchList = e.touches.length;
             if (t === 'touchend' || t === 'touchcancel') lastTouchEndAt = performance.now();
-            note(t, { pointerId: e.changedTouches[0] ? e.changedTouches[0].identifier : -1 },
-                 'touch', `${e.touches.length} on surface`);
+            const c = e.changedTouches[0];
+            note(t, { pointerId: c ? c.identifier : -1, clientX: c && c.clientX, clientY: c && c.clientY },
+                 'touch', `${e.touches.length} down`);
         });
     }
 
@@ -99,7 +98,7 @@ export function initPointerPanel() {
     for (const t of ['mousedown', 'mousemove', 'mouseup', 'click']) {
         canvas.addEventListener(t, (e) => {
             const synth = performance.now() - lastTouchEndAt < 250;
-            note(t, e, synth ? 'compat' : 'mouse', synth ? 'synthesized from the tap' : '');
+            note(t, e, synth ? 'compat' : 'mouse', synth ? 'made from the tap' : '');
         });
     }
 
@@ -135,6 +134,7 @@ function onDown(e) {
         pressure: e.pressure,
         x: p.x, y: p.y,
         startX: p.x, startY: p.y,
+        name: { mouse: 'Mouse', pen: 'Pen' }[e.pointerType] || 'Finger ' + (nextColor + 1),
         color: COLORS[nextColor++ % COLORS.length],
         trail: [{ x: p.x, y: p.y }],
         moves: 0,
@@ -168,7 +168,7 @@ function onUp(e) {
 
 function onCancel(e) {
     pointerState.cancelCount++;
-    note('pointercancel', e, 'cancel', 'contact aborted — no compat click');
+    note('pointercancel', e, 'cancel', '');
     pointerState.pointers.delete(e.pointerId);
     if (pointerState.pointers.size === 0) nextColor = 0;
 }
@@ -210,7 +210,7 @@ export function tickPointerPanel() {
 }
 
 function drawPointers() {
-    if (!ctx) return;
+    const { ctx, w: W, h: H } = fitCanvas(canvas);
     ctx.fillStyle = '#080a0f';
     ctx.fillRect(0, 0, W, H);
 
@@ -224,10 +224,10 @@ function drawPointers() {
     ctx.stroke();
 
     if (pointerState.pointers.size === 0) {
-        ctx.fillStyle = '#394152';
-        ctx.font = '12px system-ui';
+        ctx.fillStyle = '#d7dde6';
+        ctx.font = '20px system-ui';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('touch or click here — every contact is tracked separately', W / 2, H / 2);
+        ctx.fillText('Touch or drag here', W / 2, H / 2);
         return;
     }
 
@@ -267,12 +267,9 @@ function drawPointers() {
 
         // label
         ctx.fillStyle = rec.color;
-        ctx.font = '10px ui-monospace, Consolas, monospace';
-        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-        const lx = Math.min(rec.x + r + 6, W - 150), ly = rec.y - r;
-        ctx.fillText(`#${rec.id} ${rec.type}${rec.primary ? ' primary' : ''}`, lx, ly);
-        ctx.fillText(`p=${rec.pressure.toFixed(2)} ` +
-                     `${Math.round(rec.x)},${Math.round(rec.y)}`, lx, ly + 12);
+        ctx.font = '14px system-ui';
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(rec.name, Math.min(rec.x + r + 8, W - 80), rec.y);
     }
 }
 
@@ -285,14 +282,12 @@ function updatePointerTable() {
             r.swatch.style.background = 'transparent';
             continue;
         }
-        const txt = `#${rec.id}  ${rec.type}  ${rec.primary ? 'primary' : 'secondary'}  ` +
-                    `p=${rec.pressure.toFixed(2)}  ${Math.round(rec.x)},${Math.round(rec.y)}  ` +
-                    `${rec.trail.length} pts`;
+        const txt = `${rec.name} (#${rec.id}${rec.primary ? ', first' : ''}) at ${Math.round(rec.x)}, ${Math.round(rec.y)}, ` +
+                    `pressed ${Math.round(rec.pressure * 100)}%`;
         if (r.text.textContent !== txt) r.text.textContent = txt;
         r.swatch.style.background = rec.color;
     }
-    const s = `${pointerState.pointers.size} live · peak ${pointerState.maxConcurrent} · ` +
-              `TouchList ${pointerState.lastTouchList}`;
+    const s = `${pointerState.pointers.size} down, ${pointerState.maxConcurrent} at most`;
     if (summaryEl.textContent !== s) summaryEl.textContent = s;
 }
 
@@ -308,15 +303,14 @@ let dragOffX = 0, dragOffY = 0;
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 function initCaptureDemo() {
-    capRo = readout('#capReadout', { held: 'capture held', id: 'captured pointer', moves: 'moves delivered',
-                                     outside: '…of those, outside bounds', where: 'pointer is' });
+    capRo = readout('#capReadout', { held: 'Held', moves: 'Moves it heard', outside: 'From outside it' });
     capTrack = document.getElementById('capTrack');
     capBox = document.getElementById('capBox');
     capEnableEl = document.getElementById('capEnable');
 
     capEnableEl.addEventListener('change', () => {
         captureState.enabled = capEnableEl.checked;
-        setCapPhase(captureState.enabled ? 'capture enabled' : 'capture DISABLED');
+        setCapPhase('');
     });
 
     capBox.addEventListener('pointerdown', (e) => {
@@ -327,9 +321,7 @@ function initCaptureDemo() {
         captureState.movesTotal = 0;
         captureState.movesOutsideBounds = 0;
         if (captureState.enabled) capBox.setPointerCapture(e.pointerId);
-        setCapPhase(captureState.enabled
-            ? `captured #${e.pointerId} (${e.pointerType})`
-            : `dragging #${e.pointerId} WITHOUT capture`);
+        setCapPhase('');
         e.preventDefault();
     });
 
@@ -350,12 +342,11 @@ function initCaptureDemo() {
         const t = capTrack.getBoundingClientRect();
         capBox.style.left = clamp(e.clientX - t.left - dragOffX, 0, t.width - b.width) + 'px';
         capBox.style.top = clamp(e.clientY - t.top - dragOffY, 0, t.height - b.height) + 'px';
-        updateCapReadout(outside);
+        updateCapReadout();
     });
 
     capBox.addEventListener('pointerup', (e) => {
         if (captureState.pointerId !== e.pointerId) return;
-        setCapPhase(`released #${e.pointerId} — capture auto-released on pointerup`);
         captureState.pointerId = null;
     });
 
@@ -372,21 +363,16 @@ function initCaptureDemo() {
         setCapPhase(`lostpointercapture #${e.pointerId}`);
     });
 
-    setCapPhase('idle');
+    setCapPhase('');
 }
 
 function setCapPhase(s) {
     captureState.lastPhase = s;
     document.getElementById('capPhase').textContent = s;
-    updateCapReadout(false);
+    updateCapReadout();
 }
 
-function updateCapReadout(outside) {
+function updateCapReadout() {
     capRo.set('held', captureState.captured ? 'yes' : 'no', captureState.captured);
-    capRo.set({
-        id:captureState.pointerId === null ? '—' : '#' + captureState.pointerId,
-        moves: captureState.movesTotal,
-        outside: captureState.movesOutsideBounds,
-    });
-    capRo.set('where', outside ? 'OUTSIDE the element' : 'inside', outside);
+    capRo.set({ moves: captureState.movesTotal, outside: captureState.movesOutsideBounds });
 }

@@ -27,12 +27,11 @@
 // held text keeps that text — cancel is an undo of the composition, not a
 // clear of the field.
 //
-// The "compose this" buttons drive the headless IME seams so the panel is
-// demonstrable without a CJK IME installed. Those globals only exist under
-// bro-headless; in a window the buttons disable themselves and the field is
-// wired to whatever real IME the OS provides.
+// The try buttons under Details drive the headless IME seams. Those globals only
+// exist under bro-headless; in a window the buttons are hidden and the field
+// takes whatever real IME the OS provides.
 
-import { h, readout } from "/lib/kit/index.js";
+import { h, clear, readout } from "/lib/kit/index.js";
 
 export const imeState = {
     composing: false,
@@ -109,23 +108,27 @@ export function initImePanel() {
     document.getElementById('imeAbort').addEventListener('click', () => driveCancel());
     document.getElementById('imeClear').addEventListener('click', resetIme);
 
-    if (!imeState.headless) {
-        for (const id of ['imeCJK', 'imeAccent', 'imeAbort']) {
-            document.getElementById(id).disabled = true;
-        }
-        document.getElementById('imeSeamNote').textContent =
-            'The injection seams (imeCompose/imeCommit/imeCancel) are bro-headless ' +
-            'globals — unavailable in a window. Use your OS IME on the field above.';
-    }
+    document.getElementById('imeTries').hidden = !imeState.headless;
 
+    showHeldKeys();
     renderLog();
     update();
 }
 
+// The keys held now, as caps; the last one pressed stays, dimmed.
+function showHeldKeys() {
+    const place = document.getElementById('heldKeys'), held = new Map();
+    const name = (k) => (k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k.replace(/^Arrow/, ''));
+    const show = (keys, down) => { clear(place); for (const k of keys) place.appendChild(h('span.keycap', { class: down ? 'down' : null }, name(k))); };
+    const lift = (last) => show(held.size ? held.values() : last, held.size > 0);
+    window.addEventListener('keydown', (e) => { if (e.repeat) return; held.set(e.code || e.key, e.key); show(held.values(), true); });
+    window.addEventListener('keyup', (e) => { held.delete(e.code || e.key); lift([e.key]); });
+    window.addEventListener('blur', () => { held.clear(); lift([]); });
+}
+
 const READOUT = [
-    'composing', 'preedit', 'composition range', 'composition caret',
-    'committed (compositionend)', 'field value', 'compositionupdate count',
-    'completed compositions', 'cancelled compositions',
+    'Under way', 'Letters', 'Where', 'Cursor',
+    'Last finished', 'In the field', 'Changes', 'Finished', 'Given up',
 ];
 
 function note(type, data) {
@@ -167,7 +170,7 @@ function update() {
     vals.forEach((v, i) => ro.set(i, v));
     ro.row(0).classList.toggle('on', s.composing);
     const banner = document.getElementById('imeBanner');
-    banner.textContent = s.composing ? `composing "${s.preedit}"  →  range [${s.rangeStart}, ${s.rangeEnd})` : 'not composing';
+    banner.textContent = `Not finished: ${s.preedit}`;
     banner.classList.toggle('on', s.composing);
 }
 

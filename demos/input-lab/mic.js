@@ -32,11 +32,9 @@ let el = null, readouts = null, status = null;
 
 export function initMicPanel(statusLine) {
     status = statusLine;
-    el = ids('micToggle', 'micAgc', 'micCfg');
+    el = ids('micToggle', 'micAgc');
     readouts = stats('#micStats');
     mic.scope = peakScope('#micScope');
-    el.micCfg.textContent = (TARGET_RATE / 1000) + ' kHz · ' + CHUNK_FRAMES + ' frames/chunk · ' +
-        (CHUNK_FRAMES / TARGET_RATE * 1000) + ' ms cadence';
 
     /** Open the tap. live: false opens no device (feed it with bro.mic.feed). */
     mic.start = (opts) => {
@@ -49,13 +47,12 @@ export function initMicPanel(statusLine) {
                 onChunk: (c) => { mic.chunks++; mic.lastPeak = c.peak; mic.scope.push(c.peak); },
             });
         } catch (e) {
-            status.error('mic: ' + (e.message || e));
+            status.error(e.message || e);
             return false;
         }
         mic.running = true;
         el.micToggle.textContent = 'Stop';
-        el.micToggle.classList.add('active');
-        status.ok(mic.live ? 'mic capturing' : 'mic tap open (fed, no device)');
+        status.set('');
         return true;
     };
 
@@ -63,9 +60,7 @@ export function initMicPanel(statusLine) {
         if (!mic.running) return;
         bro.mic.stop();
         mic.running = false;
-        el.micToggle.textContent = 'Start';
-        el.micToggle.classList.remove('active');
-        status.set('mic stopped');
+        el.micToggle.textContent = 'Listen';
     };
 
     el.micToggle.addEventListener('click', () => (mic.running ? mic.stop() : mic.start({ live: mic.live })));

@@ -109,7 +109,7 @@
         { "dir": "demos/halt", "about": "A country railway stop on a wet night", "words": "train rain" },
         { "dir": "demos/hunch-lab", "about": "Guess which boxes will fall" },
         { "dir": "demos/image-kernels", "title": "Recolor", "about": "Your picture in other colors, or drifting clouds", "words": "photo filter image" },
-        { "dir": "demos/input-lab", "about": "Try your gamepad, pen, mouse and keys", "words": "controller test" },
+        { "dir": "demos/input-lab", "title": "Try Your Controls", "about": "See that your controller, keys, touch and microphone work", "words": "gamepad pen mouse test input lab" },
         { "dir": "demos/instanced-crowd", "about": "Thousands of pieces in motion at once" },
         { "dir": "demos/kokoro-lab", "about": "Text read aloud; draw its pitch and pace", "words": "voice speech" },
         { "dir": "demos/krea2-lab", "about": "Make pictures from words with Krea 2", "words": "image ai" },

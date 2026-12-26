@@ -4,7 +4,9 @@
 // need a distinct, labelled spot, which a real silhouette would fight. The
 // geometry tables are the single source for both fill and highlight.
 
-const FACE = [   // south / east / west / north
+import { fitCanvas } from "/lib/kit/gauges.js";
+
+const FACE = [  // south / east / west / north
     { i: 0, x: 432, y: 196 }, { i: 1, x: 466, y: 166 },
     { i: 2, x: 398, y: 166 }, { i: 3, x: 432, y: 136 },
 ];
@@ -76,17 +78,28 @@ function trigger(x, y, text, btn) {
     ctx.fillStyle = '#b9c2d4';
     ctx.font = MONO;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(text + ' ' + v.toFixed(2), x + w / 2, y + h / 2);
+    ctx.fillText(v > 0 ? text + ' ' + v.toFixed(2) : text,x + w / 2, y + h / 2);
 }
 
 const fmt = (v) => { v = v || 0; return (v >= 0 ? '+' : '') + v.toFixed(2); };
 
-/** Draw pad `gp` (a Gamepad snapshot, or null for an empty canvas). */
+const NONE = { buttons: [], axes: [] };
+
+/** Draw pad `gp` (a Gamepad snapshot; null draws a faint one) as large as the canvas allows. */
 export function drawPad(canvas, gp) {
-    ctx = canvas.getContext('2d');
+    const fit = fitCanvas(canvas), scale = Math.min(fit.w / 560, fit.h / 330);
+    ctx = fit.ctx;
     ctx.fillStyle = '#080a0f';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!gp) return;
+    ctx.fillRect(0, 0, fit.w, fit.h);
+    ctx.save();
+    ctx.translate((fit.w - 560 * scale) / 2, (fit.h - 330 * scale) / 2);
+    ctx.scale(scale, scale);
+    if (!gp) ctx.globalAlpha = 0.3;
+    drawAll(gp || NONE, !!gp);
+    ctx.restore();
+}
+
+function drawAll(gp, live) {
     const b = gp.buttons;
     const pressed = (i) => !!(b[i] && b[i].pressed);
 
@@ -121,6 +134,7 @@ export function drawPad(canvas, gp) {
         ctx.beginPath(); ctx.moveTo(s.cx, s.cy); ctx.lineTo(kx, ky); ctx.stroke();
         circle(kx, ky, 11, '', pressed(s.btn));
     }
-    label(fmt(gp.axes[0]) + ', ' + fmt(gp.axes[1]), 210, 302, false, '10px ui-monospace, Consolas, monospace');
+    if (!live) return;
+    label(fmt(gp.axes[0]) +', ' + fmt(gp.axes[1]), 210, 302, false, '10px ui-monospace, Consolas, monospace');
     label(fmt(gp.axes[2]) + ', ' + fmt(gp.axes[3]), 356, 302, false, '10px ui-monospace, Consolas, monospace');
 }

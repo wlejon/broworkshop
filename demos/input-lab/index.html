@@ -1,178 +1,148 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Input Lab</title>
+<title>Try Your Controls</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Input Lab</h1>
-    <span class="k-sub">gamepad · action bindings · analog strength · pointers &amp; multi-touch · gestures · IME · microphone</span>
-    <span id="padSummary" class="k-chip">no pad</span>
+    <div class="k-row k-nowrap" id="topics">
+      <button data-tab="pad">Controller</button>
+      <button data-tab="keys">Keys</button>
+      <button data-tab="touch">Touch</button>
+      <button data-tab="pinch">Two fingers</button>
+      <button data-tab="type">Typing</button>
+      <button data-tab="mic">Microphone</button>
+    </div>
+    <span class="k-spacer"></span>
+    <button id="details">Details</button>
   </header>
 
-  <main class="k-main pad">
-    <div class="k-deck">
+  <!-- Controller -->
+  <div class="k-body" data-pane="pad">
+    <main class="k-main">
+      <div id="padBody" class="k-toolbar" hidden>
+        <div id="padList" class="k-row"></div>
+        <span class="k-spacer"></span>
+        <span class="dim">Shake</span>
+        <button id="rumTick">Tick</button>
+        <button id="rumThud">Thud</button>
+        <button id="rumRamp">Rising</button>
+        <button id="rumStop">Stop</button>
+      </div>
+      <div class="k-viewport">
+        <canvas id="padCanvas"></canvas>
+        <div id="padEmpty" class="k-hint">Plug in a controller</div>
+      </div>
+    </main>
+    <aside class="k-side right" hidden>
+      <h2>Buttons</h2><div id="btnReadout"></div>
+      <h2>Sticks</h2><div id="axisReadout"></div>
+      <h2>Controller</h2><div id="metaReadout"></div>
+      <h2>Shake</h2>
+      <label class="k-field"><span>Strong</span><input type="range" id="rumStrong" min="0" max="1" step="0.05" value="0.8"><span class="k-val" id="rumStrongV"></span></label>
+      <label class="k-field"><span>Weak</span><input type="range" id="rumWeak" min="0" max="1" step="0.05" value="0.4"><span class="k-val" id="rumWeakV"></span></label>
+      <label class="k-field"><span>Milliseconds</span><input type="range" id="rumDur" min="20" max="1500" step="20" value="200"><span class="k-val" id="rumDurV"></span></label>
+      <button id="rumPlay">Shake</button>
+      <div id="rumStatus" class="dim"></div>
+    </aside>
+  </div>
 
-      <!-- Gamepad -->
-      <section class="k-panel" id="panelGamepad">
-        <h2>Gamepad <span class="dim">W3C Gamepad API, SDL3 standard mapping</span></h2>
-        <!-- One chip per slot getGamepads() has reported; a disconnected slot stays, greyed. -->
-        <div id="padList" class="k-row chips"></div>
-        <div id="padEmpty" class="empty">
-          <b>No controller connected.</b>
-          <p class="k-note">Plug in any SDL-recognised pad: it arrives as a <code>gamepadconnected</code> event and
-            shows up here with the standard 17-button / 4-axis mapping. No hardware? The panel is driven by the
-            headless injection seams too:</p>
-          <pre>gamepadConnect("Test Pad");
-gamepadButton(0, "south", true);
-gamepadAxis(0, "leftx", 0.5);</pre>
-        </div>
-        <div id="padBody" class="k-col" hidden>
-          <canvas id="padCanvas" width="560" height="320"></canvas>
-          <div class="k-row top">
-            <div class="k-col k-grow"><h3>Buttons</h3><div id="btnReadout"></div></div>
-            <div class="k-col k-grow">
-              <h3>Axes</h3><div id="axisReadout"></div>
-              <h3>Snapshot</h3><div id="metaReadout"></div>
-            </div>
-          </div>
-          <h3>Rumble <span class="dim">vibrationActuator.playEffect()</span></h3>
-          <label class="k-field"><span>strong</span><input type="range" id="rumStrong" min="0" max="1" step="0.05" value="0.8"><span class="k-val" id="rumStrongV"></span></label>
-          <label class="k-field"><span>weak</span><input type="range" id="rumWeak" min="0" max="1" step="0.05" value="0.4"><span class="k-val" id="rumWeakV"></span></label>
-          <label class="k-field"><span>ms</span><input type="range" id="rumDur" min="20" max="1500" step="20" value="200"><span class="k-val" id="rumDurV"></span></label>
-          <div class="k-row">
-            <button class="small" id="rumPlay">play</button>
-            <button class="small" id="rumTick">light tick</button>
-            <button class="small" id="rumThud">heavy thud</button>
-            <button class="small" id="rumRamp">ramp</button>
-            <button class="small danger" id="rumStop">reset()</button>
-          </div>
-          <div id="rumStatus" class="dim">idle</div>
-        </div>
-      </section>
+  <!-- Keys: the ship, and what steers it -->
+  <div class="k-body" data-pane="keys" hidden>
+    <main class="k-main">
+      <div class="k-viewport"><canvas id="shipCanvas"></canvas></div>
+    </main>
+    <aside class="k-side right" id="binds">
+      <div id="actionRows"></div>
+      <div id="capture" class="banner on" hidden>Press something for <b id="captureFor"></b><span class="dim">Esc to leave it</span></div>
+      <button id="resetBinds">Put the keys back</button>
+    </aside>
+    <aside class="k-side right" hidden><h2>The ship</h2><div id="shipReadout"></div></aside>
+  </div>
 
-      <!-- Actions -->
-      <section class="k-panel" id="panelActions">
-        <h2>Action bindings <span class="dim">bro.settings.defineAction / rebindAction</span></h2>
-        <p class="k-note">Click a binding chip to rebind it, then press a key, a mouse button, a gamepad button, or
-          push a stick past 60%. <kbd>Esc</kbd> cancels. All binding kinds (<code>"a"</code>,
-          <code>"mouse:left"</code>, <code>"gamepad:righttrigger"</code>, <code>"gamepad:leftx+"</code>) live in
-          the same list.</p>
-        <div id="capture" class="banner on" hidden>Press an input to bind <b id="captureFor"></b> …</div>
-        <div id="actionRows"></div>
-        <div class="k-row"><button class="small" id="resetBinds">restore default bindings</button></div>
-        <p class="k-note warn"><b>Known gap:</b> <code>lib/arcade/input.js</code> (which every arcade game builds on)
-          hand-rolls its mouse handling with <code>"Mouse0"</code>/<code>"Mouse2"</code> strings instead of the
-          engine's native <code>"mouse:left"</code> / <code>"mouse:right"</code> bindings shown here.</p>
-      </section>
+  <!-- Touch -->
+  <div class="k-body" data-pane="touch" hidden>
+    <main class="k-main">
+      <div class="k-viewport"><canvas id="ptrCanvas"></canvas></div>
+    </main>
+    <aside class="k-side right" hidden>
+      <h2>Now</h2>
+      <div id="ptrSummary"></div>
+      <div id="ptrTable"></div>
+      <h2>A square to drag</h2>
+      <div id="capTrack"><div id="capBox"></div></div>
+      <label class="k-field"><input type="checkbox" id="capEnable" checked> Hold on outside it</label>
+      <div id="capReadout"></div>
+      <div id="capPhase" class="dim"></div>
+      <h2>Events</h2>
+      <div id="ptrLog" class="evlog"></div>
+      <button id="ptrClear">Clear</button>
+    </aside>
+  </div>
 
-      <!-- Playable target -->
-      <section class="k-panel" id="panelShip">
-        <h2>Analog proof <span class="dim">the same actions, driving something</span></h2>
-        <p class="k-note">Thrust and turn are read with <code>getActionStrength()</code>, not
-          <code>isActionPressed()</code>. On a keyboard they are 0 or 1 and the ship snaps; on a stick or trigger
-          they are continuous and it eases. Same action, same code path.</p>
-        <canvas id="shipCanvas" width="560" height="300"></canvas>
-        <div id="shipReadout"></div>
-      </section>
+  <!-- Two fingers -->
+  <div class="k-body" data-pane="pinch" hidden>
+    <main class="k-main">
+      <div class="k-viewport">
+        <canvas id="gestCanvas"></canvas>
+        <button id="gestReset">Reset</button>
+      </div>
+    </main>
+    <aside class="k-side right" hidden>
+      <h2>The map</h2><div id="gestReadout"></div>
+      <div id="gestPhase" class="dim"></div>
+    </aside>
+  </div>
 
-      <!-- Pointer / touch -->
-      <section class="k-panel" id="panelPointer">
-        <h2>Pointers &amp; touch <span class="dim">W3C Pointer Events + Touch Events</span></h2>
-        <p class="k-note">Every contact is tracked independently by <code>pointerId</code>: touch ids are minted
-          from 2 and never reused, the mouse permanently owns 1. Two fingers draw two trails. The heavier ring is
-          <code>isPrimary</code>.</p>
-        <div class="k-row"><span class="dim k-grow">multi-touch visualiser</span><span id="ptrSummary" class="k-chip">0 live</span></div>
-        <canvas id="ptrCanvas" width="560" height="300"></canvas>
-        <div id="ptrTable"></div>
+  <!-- Typing -->
+  <div class="k-body" data-pane="type" hidden>
+    <main class="k-main typing">
+      <input type="text" id="imeInput" placeholder="Type here, in any language">
+      <div id="imeBanner" class="banner"></div>
+      <div id="heldKeys"></div>
+    </main>
+    <aside class="k-side right" hidden>
+      <h2>Unfinished letters</h2>
+      <div id="imeReadout"></div>
+      <div class="k-row" id="imeTries">
+        <button id="imeCJK">你好</button>
+        <button id="imeAccent">é</button>
+        <button id="imeAbort">Given up</button>
+      </div>
+      <h2>Events</h2>
+      <div id="imeLog" class="evlog"></div>
+      <button id="imeClear">Clear</button>
+    </aside>
+  </div>
 
-        <h3>Pointer capture <span class="dim">setPointerCapture(pointerId)</span></h3>
-        <p class="k-note">Drag the square. With capture on, moves keep arriving at the square after the pointer
-          leaves it: the <b>outside-bounds move count</b> is that, measured. Turn capture off and the drag dies at
-          the border.</p>
-        <label class="k-field"><input type="checkbox" id="capEnable" checked> call setPointerCapture on pointerdown</label>
-        <div id="capTrack"><div id="capBox">drag</div></div>
-        <div id="capPhase" class="dim">idle</div>
-        <div id="capReadout"></div>
+  <!-- Microphone -->
+  <div class="k-body" data-pane="mic" hidden>
+    <main class="k-main">
+      <div class="k-toolbar">
+        <button class="main" id="micToggle">Listen</button>
+        <label class="k-field"><input type="checkbox" id="micAgc"> Even out loud and quiet</label>
+      </div>
+      <div class="k-viewport"><canvas id="micScope"></canvas></div>
+    </main>
+    <aside class="k-side right" hidden>
+      <h2>Sound</h2>
+      <div id="micStats" class="k-kv">
+        <div><span>Loudest lately</span><b id="rollingPeak">0.000</b></div>
+        <div><span>Pieces</span><b id="chunkCount">0</b></div>
+        <div><span>Samples in each</span><b id="chunkFrames">—</b></div>
+        <div><span>Lost</span><b id="dropped">0</b></div>
+      </div>
+    </aside>
+  </div>
 
-        <h3>Event stream <span class="dim">raw pointer/touch vs compat mouse</span></h3>
-        <p class="k-note">A clean TAP of the primary finger synthesizes the classic sequence <b>after</b> touchend:
-          <code>pointerdown → touchstart → pointerup → touchend → mousedown → mouseup → click</code>. A drag past the
-          ~10 px slop synthesizes nothing. Amber rows are the synthesized ones.</p>
-        <div id="ptrLog" class="evlog"></div>
-        <div class="k-row"><button class="small" id="ptrClear">clear log</button></div>
-      </section>
-
-      <!-- Gestures -->
-      <section class="k-panel" id="panelGesture">
-        <h2>Gestures <span class="dim">gesturestart / gesturechange / gestureend</span></h2>
-        <p class="k-note">Pinch to zoom, two-finger drag to pan, two-finger twist to rotate. SDL3 has no gesture
-          subsystem, so bro recognises these engine-side from the two oldest live contacts and dispatches
-          WebKit-style gesture events beside the untouched pointer stream. <code>e.scale</code> and
-          <code>e.rotation</code> are relative to <code>gesturestart</code>, so the viewer multiplies onto a base
-          captured there.</p>
-        <canvas id="gestCanvas" width="560" height="320"></canvas>
-        <div id="gestPhase" class="dim">idle</div>
-        <div id="gestReadout"></div>
-        <div class="k-row"><button class="small" id="gestReset">reset view</button></div>
-        <p class="k-note">No touchscreen? Drag to pan, wheel to zoom, <kbd>Shift</kbd>+drag to rotate: a separate
-          mouse path, not synthesized gestures.</p>
-        <p class="k-note warn"><b>Document-wide recognition:</b> the founding pair is the two oldest live contacts
-          anywhere in the document, and the events go to the hit target of their centroid. Leave two fingers
-          resting on the visualiser and this map goes inert. There is no per-element gesture arena.</p>
-      </section>
-
-      <!-- IME -->
-      <section class="k-panel" id="panelIme">
-        <h2>IME composition <span class="dim">compositionstart / update / end</span></h2>
-        <p class="k-note">An IME composes rather than types. The <b>preedit</b> is provisional text already in
-          <code>.value</code> but not real input yet: only <code>compositionend</code> is. bro dispatches
-          composition events <b>after</b> the mutation, so the value seen by <code>compositionstart</code> already
-          carries the first chunk.</p>
-        <input type="text" id="imeInput" placeholder="compose here…">
-        <div id="imeBanner" class="banner">not composing</div>
-        <div class="k-row">
-          <button class="small" id="imeCJK">compose 你好 (pinyin)</button>
-          <button class="small" id="imeAccent">compose é (dead key)</button>
-          <button class="small danger" id="imeAbort">compose then cancel</button>
-          <button class="small" id="imeClear">clear</button>
-        </div>
-        <div id="imeSeamNote" class="dim">Buttons drive the <code>imeCompose</code> / <code>imeCommit</code> /
-          <code>imeCancel</code> headless seams.</div>
-        <div id="imeReadout"></div>
-        <h3>Event log</h3>
-        <div id="imeLog" class="evlog"></div>
-        <p class="k-note warn">A cancel is <b>not</b> a commit of <code>""</code>: it restores the value and
-          selection from before <code>compositionstart</code> and leaves no undo entry. A field that already held
-          text keeps it.</p>
-      </section>
-
-      <!-- Microphone -->
-      <section class="k-panel" id="panelMic">
-        <h2>Microphone <span class="dim">bro.mic: fixed-size frames (chunkFrames) from broaudio's mic tap</span></h2>
-        <p class="k-note">broaudio resamples, applies AGC and slices the mic into fixed chunks: one
-          <code>onChunk</code> per chunk, at a steady cadence. Each chunk's peak is one scope column.</p>
-        <div class="k-row">
-          <button class="small" id="micToggle">Start</button>
-          <label class="k-field"><input type="checkbox" id="micAgc"> AGC</label>
-          <span class="dim" id="micCfg"></span>
-        </div>
-        <canvas id="micScope" style="width: 560px; height: 180px"></canvas>
-        <div id="micStats" class="k-stats">
-          <span>chunks <b id="chunkCount">0</b></span>
-          <span>frames/chunk <b id="chunkFrames">—</b></span>
-          <span>rolling peak <b id="rollingPeak">0.000</b></span>
-          <span>dropped <b id="dropped">0</b></span>
-        </div>
-      </section>
-
-    </div>
-  </main>
-
-  <footer class="k-statusbar"><span id="status">starting…</span></footer>
+  <footer class="k-statusbar">
+    <span id="status"></span>
+    <span class="k-spacer"></span>
+    <span class="dim" id="how"></span>
+  </footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

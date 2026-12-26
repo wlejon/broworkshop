@@ -25,9 +25,8 @@ const $ = (id) => document.getElementById(id);
 const rowOn = (containerId, i) => $(containerId).children[i].classList.contains('on');
 const rowVal = (containerId, i) => $(containerId).children[i].lastChild.textContent;
 
-// The deck wraps to several rows; a tall viewport puts every panel under the
-// finger (injection coordinates are viewport-relative) and in the screenshot.
-resize(1920, 3000);
+/** Show one topic, as a person does. */
+const go = (topic) => { document.querySelector(`#topics [data-tab="${topic}"]`).click(); flush(); advanceTime(32); };
 advanceTime(64);
 flush();
 
@@ -36,10 +35,15 @@ flush();
 restoreDefaults();
 flush();
 
-test('page booted on the kit', () => {
-    check(document.body.classList.contains('k-app'), 'body.k-app');
-    eq($('status').textContent, 'ready', 'status');
-    eq(document.querySelectorAll('.k-deck > .k-panel').length, 7, 'seven panels');
+test('one topic at a time, its numbers behind Details', () => {
+    const shown = () => [...document.querySelectorAll('[data-pane]')].filter((p) => !p.hidden).map((p) => p.dataset.pane);
+    eq(shown(), ['pad'], 'the controller first');
+    shot('first');
+    for (const topic of ['keys', 'touch', 'pinch', 'type', 'mic', 'pad']) { go(topic); eq(shown(), [topic], topic); }
+    check($('btnReadout').closest('.k-side').hidden, 'no numbers unasked');
+    $('details').click();
+    check(!$('btnReadout').closest('.k-side').hidden && !$('imeLog').closest('.k-side').hidden, 'asked, everywhere');
+    flush();
 });
 
 // ── gamepad ─────────────────────────────────────────────────────────────────
@@ -71,8 +75,7 @@ test('connection', () => {
     eq(padState.connectCount, 1, 'panel counted the connect');
     check(currentPad() && currentPad().id === 'Smoke Test Pad', 'panel selected the new pad');
     check($('padEmpty').hidden && !$('padBody').hidden, 'empty state hidden, body shown');
-    check($('padList').textContent.indexOf('Smoke Test Pad') >= 0, 'slot list names the pad');
-    eq($('padSummary').textContent, '1 pad', 'header chip');
+    eq($('padList').textContent, 'Smoke Test Pad', 'the list names the pad');
 });
 
 test('digital button', () => {
@@ -192,8 +195,8 @@ test('keyboard binding: strength is exactly 1 or exactly 0', () => {
 
 test('mouse binding fires from an injected mouse event', () => {
     check(bro.settings.getActionKeys('il_fire').indexOf('mouse:left') >= 0, 'fire is bound to mouse:left');
-    // Press on inert prose so the click lands on nothing interactive.
-    const r = document.querySelector('#panelActions .k-note').getBoundingClientRect();
+    go('keys');
+    const r = $('shipCanvas').getBoundingClientRect();
     const mx = r.left + r.width / 2, my = r.top + r.height / 2;
     const firedBefore = actionState.events.filter((e) => e.action === 'il_fire').length;
 
@@ -270,13 +273,40 @@ test('the rebinding UI commits through the same path', () => {
     flush();
     check(commitBinding('mouse:x2') === true, 'commitBinding accepted a mouse:x2 string');
     eq(bro.settings.getActionKeys('il_aim')[0], 'mouse:x2', 'mouse:x2 bound');
-    check($('binds_il_aim').textContent.indexOf('mouse:x2') >= 0, 'chip re-rendered');
+    check($('binds_il_aim').textContent.indexOf('Mouse forward') >= 0, 'chip re-rendered');
 
     restoreDefaults(); flush();
     eq(bro.settings.getActionKeys('il_aim')[0], 'mouse:right', 'defaults restored');
 });
 
+test('a click that answers is not also a click on what is under it', () => {
+    const chips = () => document.querySelectorAll('#binds_il_boost .bind');
+    chips()[0].click();
+    flush();
+    const other = document.querySelectorAll('#binds_il_fire .bind')[1].getBoundingClientRect(), x = other.left + 5, y = other.top + 5;
+    mouseDown(x, y, 0); flush(); mouseUp(x, y, 0); flush();
+    eq(bro.settings.getActionKeys('il_boost')[0], 'mouse:left', 'the click was taken');
+    eq(chips()[0].textContent, 'Left click', 'by a name a person knows');
+    check(actionState.capturing === null, 'and the key under it was not picked up');
+    advanceTime(32);
+    click(x, y); flush();
+    check(actionState.capturing && actionState.capturing.action === 'il_fire', 'the next click works again');
+    keyDown(27); keyUp(27); flush();
+    restoreDefaults(); flush();
+});
+
+test('jump leaps ahead, once for each press', () => {
+    ship.x = 100; ship.y = 100; ship.vx = ship.vy = 0; ship.angle = 0;
+    gamepadButton(0, 'north', true); flush();
+    tickShip(1 / 60); tickShip(1 / 60);
+    near(ship.x, 170, 1, 'one leap');
+    gamepadButton(0, 'north', false); flush();
+    tickShip(1 / 60);
+    shot('keys');
+});
+
 test('rumble', () => {
+    go('pad');
     const before = rumbleLog.length;
     const p = rumblePlay({ duration: 120, strongMagnitude: 0.9, weakMagnitude: 0.3 });
     check(p && typeof p.then === 'function', 'playEffect returned a promise');
@@ -293,7 +323,7 @@ test('rumble', () => {
     advanceTime(32);
     eq(rumbleLog[rumbleLog.length - 1].kind, 'play', 'preset button played an effect');
     eq(rumbleLog[rumbleLog.length - 1].params.strongMagnitude, 1.0, 'thud is full strong');
-    check($('rumStatus').textContent !== 'idle', 'status line updated');
+    check(rumbleLog.length > before + 2, 'on this controller');
 });
 
 test('two pads, independent slots', () => {
@@ -304,8 +334,7 @@ test('two pads, independent slots', () => {
     eq(navigator.getGamepads().filter((x) => x).length, 2, 'two live pads');
     eq(padState.selected, 1, 'panel followed the newest pad');
     check($('padList').textContent.indexOf('Second Pad') >= 0, 'slot list shows both pads');
-    eq($('padList').children.length, 2, 'two slot chips');
-    eq($('padSummary').textContent, '2 pads', 'header chip');
+    eq($('padList').children.length, 2, 'two to choose from');
 
     gamepadAxis(1, 'rightx', 0.9);
     flush(); advanceTime(32);
@@ -324,7 +353,7 @@ test('disconnect', () => {
     check(navigator.getGamepads()[1] === null, 'the slot reads null, not missing');
     eq(navigator.getGamepads().length, 2, 'the slot array keeps its hole');
     eq(padState.disconnectCount, 1, 'panel counted the disconnect');
-    check($('padList').children[1].classList.contains('gone'), 'the gone slot stays, greyed');
+    check($('padList').children[1].disabled, 'the gone slot stays, greyed');
 
     gamepadDisconnect(0);
     flush(); advanceTime(32);
@@ -339,9 +368,9 @@ let pc = ptrCanvas.getBoundingClientRect();
 const P = (fx, fy) => [pc.left + fx, pc.top + fy];
 
 test('pointers: two independent contacts', () => {
+    go('touch');
     pc = ptrCanvas.getBoundingClientRect();
-    check(pc.width === 560 && pc.height === 300, 'pointer canvas laid out at its intrinsic size');
-    check(pc.bottom < 3000, 'pointer panel is inside the viewport, got bottom ' + pc.bottom);
+    check(pc.width > 700 && pc.height > 400, `room to touch: ${pc.width} x ${pc.height}`);
 
     touchDown(41, ...P(80, 80));
     touchDown(42, ...P(400, 200));
@@ -364,7 +393,7 @@ test('pointers: two independent contacts', () => {
     check(a.color !== b.color, 'each contact drew in its own colour');
     check(a.primary === true && b.primary === false, 'the first finger is primary, the second is not');
     check(a.type === 'touch' && b.type === 'touch', 'both report pointerType "touch"');
-    check($('ptrTable').textContent.indexOf('touch') >= 0, 'the table lists the contacts');
+    check($('ptrTable').textContent.includes('Finger 1') && $('ptrTable').textContent.includes('Finger 2'), 'the table lists the contacts');
 
     // Moves are routed per pointer: moving one must not disturb the other.
     const bBefore = { x: b.x, y: b.y };
@@ -426,15 +455,15 @@ test('pointer capture keeps the stream after leaving the element', () => {
     check(capBox.hasPointerCapture(captureState.pointerId) === true, 'hasPointerCapture agrees');
     check(rowOn('capReadout', 0), 'the readout shows capture held');
 
-    touchMove(60, cb.left + 300, cb.top + 260);
-    touchMove(60, cb.left + 500, cb.top + 400);
+    touchMove(60, cb.left - 300, cb.top + 60);
+    touchMove(60, cb.left - 500, cb.top + 100);
     flush(); advanceTime(16);
     check(captureState.movesTotal >= 2, 'the captured element still received the moves');
     check(captureState.movesOutsideBounds >= 2,
           'those moves were delivered while OUTSIDE its bounds, got ' + captureState.movesOutsideBounds);
 
     const lostBefore = captureState.lostEvents;
-    touchUp(60, cb.left + 500, cb.top + 400);
+    touchUp(60, cb.left - 500, cb.top + 100);
     flush();
     eq(captureState.lostEvents, lostBefore + 1, 'lostpointercapture fired on pointerup');
     check(captureState.captured === false, 'the holder no longer holds it');
@@ -452,11 +481,11 @@ test('pointer capture keeps the stream after leaving the element', () => {
     check(captureState.pointerId !== null && captureState.movesOutsideBounds === 0,
           'the uncaptured drag really started on the box (counters reset)');
     check(captureState.captured === false, 'and no capture was taken');
-    touchMove(61, cb.left + 300, cb.top + 260);
-    touchMove(61, cb.left + 500, cb.top + 400);
+    touchMove(61, cb.left - 300, cb.top + 60);
+    touchMove(61, cb.left - 500, cb.top + 100);
     flush(); advanceTime(16);
     eq(captureState.movesOutsideBounds, 0, 'WITHOUT capture, no out-of-bounds move reaches the element');
-    touchUp(61, cb.left + 500, cb.top + 400);
+    touchUp(61, cb.left - 500, cb.top + 100);
     flush();
 
     capEnable.checked = true;
@@ -481,6 +510,7 @@ test('touchCancel clears the tracked contacts', () => {
 
 // ── gestures ────────────────────────────────────────────────────────────────
 
+go('pinch');
 const gc = $('gestCanvas').getBoundingClientRect();
 const G = (fx, fy) => [gc.left + fx, gc.top + fy];
 
@@ -541,11 +571,11 @@ test('gestures: twist rotates and accumulates', () => {
 });
 
 // Gesture recognition is DOCUMENT-WIDE. Two fingers already resting on the
-// visualiser are the founding pair, so a pinch on the map moves nothing.
+// status bar are the founding pair, so a pinch on the map moves nothing.
 test('gestures: recognition is document-wide', () => {
-    pc = ptrCanvas.getBoundingClientRect();
-    touchDown(94, ...P(100, 100));
-    touchDown(95, ...P(300, 200));
+    const bar = $('how').getBoundingClientRect(), y = bar.top + bar.height / 2;
+    touchDown(94, 100, y);
+    touchDown(95, 300, y);
     flush(); advanceTime(16);
     const changesBefore = gestureState.changes;
     touchDown(96, ...G(180, 160));
@@ -557,15 +587,25 @@ test('gestures: recognition is document-wide', () => {
     eq(gestureState.changes - changesBefore, 0, 'a pinch on the map is inert while an older pair holds the gesture');
     eq(gestureState.scale, 1, 'and the view did not move');
     touchUp(96, ...G(80, 160)); touchUp(97, ...G(380, 160));
-    touchUp(94, ...P(100, 100)); touchUp(95, ...P(300, 200));
+    touchUp(94, 100, y); touchUp(95, 300, y);
     flush(); advanceTime(16);
-    eq(pointerState.pointers.size, 0, 'all contacts lifted');
     resetGesture();
 });
 
 // ── IME ─────────────────────────────────────────────────────────────────────
 
 const imeInput = $('imeInput');
+go('type');
+
+test('the keys held are shown, and the last one after', () => {
+    const caps = () => [...$('heldKeys').children].map((k) => k.textContent + (k.classList.contains('down') ? '!' : ''));
+    keyDown(SDL_W); keyDown(SDL_D); flush();
+    eq(caps(), ['W!', 'D!'], 'both');
+    keyUp(SDL_W); flush();
+    eq(caps(), ['D!'], 'one lifted');
+    keyUp(SDL_D); flush();
+    eq(caps(), ['D'], 'the last');
+});
 
 test('IME: a CJK composition in spec order', () => {
     check(imeState.headless === true, 'the IME seams are available under bro-headless');
@@ -658,13 +698,12 @@ test('IME: cancel restores rather than clears', () => {
 });
 
 test('the frame loop ran', () => {
+    go('keys');
     advanceTime(200);
     eq(ship.history.length, 180, 'the thrust strip chart is full-length');
-    check(rowVal('shipReadout', 0) !== '', 'ship readout populated');
-    shot('main');
+    check(rowVal('shipReadout', 0) !== '—', 'ship readout populated');
 });
 
 restoreDefaults();
-resize(1920, 1080);
 flush();
 done('input-lab');

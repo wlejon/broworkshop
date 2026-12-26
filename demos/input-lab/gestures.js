@@ -1,8 +1,7 @@
 // gestures.js — pinch / two-finger pan / two-finger rotate on a map viewer.
 //
-// SDL3 dropped SDL2's gesture subsystem, so bro recognises gestures itself from
-// the live touch contacts and dispatches WebKit-style gesture events. The rules
-// that matter for writing against them:
+// bro recognises gestures from the live touch contacts and dispatches
+// WebKit-style gesture events. The rules that matter for writing against them:
 //
 //   * The two OLDEST contacts (the "founding pair") drive the gesture. A third
 //     finger is ignored; if a founding finger lifts while two are still down,
@@ -12,9 +11,8 @@
 //     two oldest live contacts anywhere in the document, and the events are
 //     delivered to the hit target of their centroid at gesturestart. A finger
 //     resting on some other panel is therefore a founding contact, and will aim
-//     the gesture at that panel instead of this one. (Measured, not inferred:
-//     leaving two fingers on the pointer visualiser above makes this map
-//     inert.) Apps that host several gesture surfaces at once need to reckon
+//     the gesture at that panel instead of this one: two fingers left on the
+//     header make this map inert. Apps that host several gesture surfaces at once need to reckon
 //     with that — there is no per-element gesture arena.
 //   * `scale` is relative to gesturestart, not absolute — so the viewer holds a
 //     base scale captured at gesturestart and multiplies. Applying e.scale
@@ -29,11 +27,10 @@
 //
 // The mouse fallback (drag = pan, wheel = zoom, shift+drag = rotate) is there
 // so the panel is not dead on a desktop without a touchscreen. It is a separate
-// code path and is labelled as such; it does not fake gesture events.
+// code path: it does not fake gesture events.
 
 import { readout } from "/lib/kit/index.js";
-
-const W = 560, H = 320;
+import { fitCanvas } from "/lib/kit/gauges.js";
 
 export const gestureState = {
     scale: 1,
@@ -53,7 +50,6 @@ let canvas, ctx, phaseEl, ro;
 
 export function initGesturePanel() {
     canvas = document.getElementById('gestCanvas');
-    ctx = canvas.getContext('2d');
     phaseEl = document.getElementById('gestPhase');
 
     ro = readout('#gestReadout', READOUT);
@@ -96,12 +92,11 @@ export function initGesturePanel() {
     document.getElementById('gestReset').addEventListener('click', reset);
 
     initMouseFallback();
-    setPhase('idle — put two fingers on the map');
 }
 
 const READOUT = [
-    'view scale', 'view rotation°', 'translate x', 'translate y',
-    'last e.scale', 'last e.rotation°', 'gesturechange count', 'completed gestures',
+    'Size', 'Turned, degrees', 'Across', 'Down',
+    'Last gesture, size', 'Last gesture, turn', 'Changes', 'Gestures',
 ];
 
 export function reset() {
@@ -109,7 +104,7 @@ export function reset() {
     gestureState.rotation = 0;
     gestureState.tx = 0; gestureState.ty = 0;
     base = null;
-    setPhase('reset');
+    setPhase('');
 }
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -135,7 +130,7 @@ function initMouseFallback() {
         lastX = e.clientX; lastY = e.clientY;
         if (rotating) gestureState.rotation += dx * 0.5;
         else { gestureState.tx += dx; gestureState.ty += dy; }
-        setPhase(rotating ? 'mouse fallback — rotating' : 'mouse fallback — panning');
+        setPhase('mouse');
     });
     canvas.addEventListener('pointerup', (e) => {
         if (e.pointerType !== 'mouse') return;
@@ -145,7 +140,7 @@ function initMouseFallback() {
         e.preventDefault();
         gestureState.scale = clamp(gestureState.scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.15, 12);
         gestureState.source = 'mouse';
-        setPhase('mouse fallback — wheel zoom');
+        setPhase('mouse');
     });
 }
 
@@ -156,14 +151,15 @@ function initMouseFallback() {
 // degrees is invisible on a photograph and obvious on a grid.
 
 export function tickGesturePanel() {
-    if (!ctx) return;
+    const fit = fitCanvas(canvas), W = fit.w, H = fit.h, large = Math.min(W / 420, H / 270);
+    ctx = fit.ctx;
     ctx.fillStyle = '#080a0f';
     ctx.fillRect(0, 0, W, H);
 
     ctx.save();
     ctx.translate(W / 2 + gestureState.tx, H / 2 + gestureState.ty);
     ctx.rotate(gestureState.rotation * Math.PI / 180);
-    ctx.scale(gestureState.scale, gestureState.scale);
+    ctx.scale(gestureState.scale * large, gestureState.scale * large);
     drawMap();
     ctx.restore();
 
@@ -222,13 +218,12 @@ function drawMap() {
     ctx.fill();
 
     ctx.fillStyle = '#9fb0c8';
-    ctx.font = '11px ui-monospace, Consolas, monospace';
+    ctx.font = '11px system-ui';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('N', S * 1.25, -S * 0.98);
-    ctx.fillText('pinch · pan · rotate', 0, 0);
-    ctx.fillStyle = '#5c6577';
-    ctx.font = '9px ui-monospace, Consolas, monospace';
-    ctx.fillText('gesturestart / gesturechange / gestureend', 0, 16);
+    ctx.fillText('Old Town', -S * 0.95, -S * 0.62);
+    ctx.fillText('Market', S * 0.45, 0);
+    ctx.fillText('Harbour', S * 0.1, S * 0.78);
 }
 
 function updateReadout() {

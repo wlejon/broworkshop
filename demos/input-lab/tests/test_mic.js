@@ -8,7 +8,8 @@ import { signal } from "/lib/kit/audio.js";
 import { mic, CHUNK_FRAMES, TARGET_RATE } from "/app/mic.js";
 
 frames(5);
-test('the tap is closed at boot', () => check(!mic.running && !bro.mic.isActive() && text('#micToggle') === 'Start'));
+test('the tap is closed at boot', () => check(!mic.running && !bro.mic.isActive() && text('#micToggle') === 'Listen'));
+clickOn('#topics [data-tab="mic"]');
 
 // Open without a device and feed one second of a 0.5-amplitude tone.
 mic.start({ live: false });
@@ -28,7 +29,6 @@ test('stats readouts follow bro.mic.stats()', () => {
     check(+text('#rollingPeak') > 0.3, 'rolling peak ' + text('#rollingPeak'));
     eq(text('#dropped'), '0');
 });
-document.getElementById('panelMic').scrollIntoView();
 shot('fed');
 
 test('AGC toggle reopens the tap', () => {
@@ -39,6 +39,6 @@ test('AGC toggle reopens the tap', () => {
 test('Stop closes the tap', () => {
     clickOn('#micToggle');
     check(!mic.running && !bro.mic.isActive(), 'stopped');
-    eq(text('#micToggle'), 'Start');
+    eq(text('#micToggle'), 'Listen');
 });
 done('input-lab mic');

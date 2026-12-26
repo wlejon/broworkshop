@@ -150,7 +150,7 @@ For a full-window 3D canvas use `<canvas>` + a floating `.k-hud` panel
   detail line), `k-legend` (a stage caption's swatches; `i.line`, `i.ring`).
 - **Dashboards:** `k-deck` inside a `k-main.pad` wraps fixed-width
   `k-panel`s (`--k-card-w`, default 560px; `.wide` spans two); `h3` inside a
-  panel is a section heading (window-lab, input-lab).
+  panel is a section heading (window-lab).
 - **Text:** `.ok .warn .err .dim`, `k-caption` (a section caption in a
   `.k-main.pad` column, with an optional `span.dim` hint). `[hidden]` always hides.
 

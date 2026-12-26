@@ -11,7 +11,6 @@
 // listed, greyed out, because that null hole is API behaviour worth showing.
 
 import { h, clear, readout } from "/lib/kit/index.js";
-import { asButton } from "/lib/kit/dom.js";
 import { drawPad } from "/app/pad-draw.js";
 
 export const BUTTON_NAMES = [
@@ -20,13 +19,13 @@ export const BUTTON_NAMES = [
     'back', 'start', 'leftstick', 'rightstick',
     'dpup', 'dpdown', 'dpleft', 'dpright', 'guide',
 ];
-// The standard mapping is device-neutral; the Xbox glyphs are only a hint.
-const BUTTON_LABELS = [
-    'south (A)', 'east (B)', 'west (X)', 'north (Y)', 'LB', 'RB', 'LT (analog)', 'RT (analog)',
-    'back', 'start', 'L3', 'R3', 'dpad up', 'dpad down', 'dpad left', 'dpad right', 'guide',
+// The standard mapping is device-neutral; the letters are an Xbox controller's.
+export const BUTTON_LABELS = [
+    'A', 'B', 'X', 'Y', 'LB', 'RB', 'Left trigger', 'Right trigger',
+    'Back', 'Start', 'Left stick press', 'Right stick press', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Guide',
 ];
 export const AXIS_NAMES = ['leftx', 'lefty', 'rightx', 'righty'];
-const AXIS_LABELS = ['left stick X', 'left stick Y', 'right stick X', 'right stick Y'];
+const AXIS_LABELS = ['Left, across', 'Left, up and down', 'Right, across', 'Right, up and down'];
 
 export const padState = {
     pads: [],            // this frame's snapshots, indexed by slot (null = gone)
@@ -37,14 +36,14 @@ export const padState = {
     lastEvent: null,     // { type, index, id }
 };
 
-let canvas, btnRo, axisRo, metaRo, rumStatusEl;
+let canvas, btnRo, axisRo, metaRo, rumStatusEl, say;
 
-export function initGamepadPanel() {
+export function initGamepadPanel(statusLine) {
+    say = statusLine;
     canvas = document.getElementById('padCanvas');
-    btnRo = readout('#btnReadout', BUTTON_LABELS.map((l, i) => i + ' ' + l));
-    axisRo = readout('#axisReadout', AXIS_LABELS.map((l, i) => i + ' ' + l));
-    metaRo = readout('#metaReadout', { id: 'id', index: 'index', mapping: 'mapping',
-                                       connected: 'connected', ts: 'timestamp', fx: 'effects' });
+    btnRo = readout('#btnReadout', BUTTON_LABELS);
+    axisRo = readout('#axisReadout', AXIS_LABELS);
+    metaRo = readout('#metaReadout', { index: 'Place', mapping: 'Layout', ts: 'Last heard, ms', fx: 'Can' });
     rumStatusEl = document.getElementById('rumStatus');
 
     window.addEventListener('gamepadconnected', (e) => {
@@ -76,18 +75,15 @@ function noteSlot(gp, connected) {
 function renderSlotList() {
     const list = clear(document.getElementById('padList'));
     for (const s of padState.slots) {
-        const chip = list.appendChild(h('span.k-chip.padchip', {
-            class: s.connected ? (s.index === padState.selected ? 'on' : null) : 'gone',
-            onclick: s.connected ? () => { padState.selected = s.index; renderSlotList(); } : null,
-        }, `#${s.index} ${s.id} · ${s.mapping}`));
-        if (s.connected) asButton(chip);
+        list.appendChild(h('button', {
+            class: s.connected && s.index === padState.selected ? 'active' : null,
+            disabled: !s.connected,
+            onclick: () => { padState.selected = s.index; renderSlotList(); },
+        }, s.id));
     }
-    const live = padState.slots.filter((s) => s.connected).length;
-    document.getElementById('padEmpty').hidden = live > 0;
-    document.getElementById('padBody').hidden = live === 0;
-    const sum = document.getElementById('padSummary');
-    sum.textContent = live ? `${live} pad${live > 1 ? 's' : ''}` : 'no pad';
-    sum.classList.toggle('on', live > 0);
+    const live = padState.slots.some((s) => s.connected);
+    document.getElementById('padEmpty').hidden = live;
+    document.getElementById('padBody').hidden = !live;
 }
 
 /** Refresh padState.pads from one poll. Called once at the top of each frame. */
@@ -114,10 +110,8 @@ function updateReadouts() {
         axisRo.set(i, sign(v), Math.abs(v) > 0.1);
     }
     metaRo.set({
-        id: gp ? gp.id : '—',
         index: gp ? gp.index : '—',
-        mapping: gp ? gp.mapping : '—',
-        connected: gp ? gp.connected : '—',
+        mapping: gp ? gp.mapping || 'its own' : '—',
         ts: gp ? Math.round(gp.timestamp) : '—',
         fx: gp && gp.vibrationActuator ? gp.vibrationActuator.effects.join(', ') : '—',
     });
@@ -131,7 +125,7 @@ function updateReadouts() {
 let rampTimer = null;
 export const rumbleLog = [];
 
-function setStatus(s) { rumStatusEl.textContent = s; }
+function setStatus(s) { rumStatusEl.textContent = s; say.set(s); }
 
 function initRumble() {
     const val = (id) => +document.getElementById(id).value;
@@ -152,12 +146,11 @@ function initRumble() {
 /** Fire one dual-rumble effect on the selected pad. */
 export function play(params) {
     const gp = currentPad();
-    if (!gp || !gp.vibrationActuator) { setStatus('no pad — nothing to rumble'); return null; }
+    if (!gp || !gp.vibrationActuator) { setStatus('This controller cannot shake'); return null; }
     rumbleLog.push({ kind: 'play', params });
-    setStatus(`playEffect strong=${params.strongMagnitude.toFixed(2)} weak=${params.weakMagnitude.toFixed(2)} ` +
-              `${Math.round(params.duration)}ms`);
+    setStatus(`Shaking, strong ${params.strongMagnitude.toFixed(2)}, weak ${params.weakMagnitude.toFixed(2)}`);
     const p = gp.vibrationActuator.playEffect('dual-rumble', params);
-    if (p && p.then) p.then((r) => setStatus('→ ' + r));
+    if (p && p.then) p.then((r) => setStatus(r === 'complete' ? '' : 'Stopped by the next'));
     return p;
 }
 
@@ -175,7 +168,7 @@ export function ramp(steps, stepMs) {
         if (gp && gp.vibrationActuator) {
             gp.vibrationActuator.playEffect('dual-rumble', { duration: stepMs + 10, strongMagnitude: m, weakMagnitude: m * 0.5 });
         }
-        setStatus(`ramp ${i + 1}/${steps} — ${m.toFixed(2)}`);
+        setStatus(`Rising, ${m.toFixed(2)}`);
         i++;
         rampTimer = setTimeout(tick, stepMs);
     };
@@ -189,14 +182,14 @@ function stopRamp() { if (rampTimer !== null) { clearTimeout(rampTimer); rampTim
 export function stop() {
     stopRamp();
     const gp = currentPad();
-    if (!gp || !gp.vibrationActuator) { setStatus('no pad'); return null; }
+    if (!gp || !gp.vibrationActuator) return null;
     rumbleLog.push({ kind: 'reset' });
-    setStatus('reset() — motors stopped');
+    setStatus('');
     return gp.vibrationActuator.reset();
 }
 
-/** Once per frame, after pollPads(). */
-export function tickGamepadPanel() {
+/** Once per frame, after pollPads(); drawn only while it is shown. */
+export function tickGamepadPanel(shown) {
     // A pad present before the panel initialised never fired an event here;
     // reconcile against the poll.
     let dirty = false;
@@ -205,6 +198,7 @@ export function tickGamepadPanel() {
         if (gp && !padState.slots.some((s) => s.index === i && s.connected)) { noteSlot(gp, true); dirty = true; }
     }
     if (dirty) renderSlotList();
+    if (!shown) return;
     drawPad(canvas, currentPad());
     updateReadouts();
 }
