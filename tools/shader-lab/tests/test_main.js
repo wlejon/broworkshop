@@ -93,15 +93,26 @@ fn main_image(g: grid<2>, out: write_store<vec4<f32>, 2>) {
     check("a main_image with the wrong parameters is refused", res.success === false && /takes/.test(res.error));
 }
 
-// [6] Screenshot
-console.log("\n[6] Capturing Verification Screenshot");
-if (runtime) runtime.setSource(PRESETS.raymarch);
-if (typeof advanceTime === 'function') {
-    advanceTime(50);
-}
-if (typeof screenshot === 'function') {
-    screenshot("shader_lab_test.png");
-    console.log("  screenshot: shader_lab_test.png");
+// [6] The page: sliders by name, and an error only while there is one
+console.log("\n[6] The page");
+{
+    const labels = () => [...document.querySelectorAll('#uniforms .k-field > span:first-child')].map((s) => s.textContent).join(',');
+    const pick = document.getElementById('presetSelect'), code = document.getElementById('shaderCode');
+    const log = document.getElementById('logOutput'), run = document.getElementById('compileBtn');
+    const example = (key) => { pick.value = key; pick.dispatchEvent(new Event('change', { bubbles: true })); };
+    example('raymarch');
+    check("the ring has its four sliders: " + labels(), labels() === 'speed,ring to ball,colour,shine');
+    example('fire');
+    check("the flame has one: " + labels(), labels() === 'speed');
+    check("nothing is said while all is well", log.hidden);
+    const good = code.value;
+    code.value = good.replace('fn fbm', 'fn fbm(');
+    run.click();
+    check("an error is shown", !log.hidden && log.textContent.length > 0);
+    code.value = good.replace('* fire;', '* fire * param.w;');
+    run.click();
+    check("a value the source starts to read gets a slider: " + labels(), log.hidden && labels() === 'speed,param.w');
+    example('raymarch');
 }
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

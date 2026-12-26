@@ -2,24 +2,40 @@
 // kernel drawn over the canvas every frame (kernel-runtime.js).
 import { KernelRuntime } from './kernel-runtime.js';
 import { ShaderEditor } from './editor.js';
+import { SLIDERS } from './presets.js';
 import { boot } from "/lib/kit/app.js";
-import { ids } from "/lib/kit/dom.js";
+import { $, clear, ids } from "/lib/kit/dom.js";
 import { fpsMeter, toggleButton } from "/lib/kit/ui.js";
 import { params, bindControl } from "/lib/kit/params.js";
 
 boot();
 
-const dom = ids('viewCanvas', 'presetSelect', 'compileBtn', 'formatBtn', 'copyBtn', 'shaderCode',
-                'logStatus', 'logOutput', 'playBtn', 'resetTimeBtn', 'badgeFps', 'badgeRes');
+const dom = ids('viewCanvas', 'presetSelect', 'compileBtn', 'formatBtn', 'shaderCode',
+                'logOutput', 'playBtn', 'resetTimeBtn', 'badgeFps', 'badgeRes');
 
-// The kernel's param.x .. param.w, edited in the panel under the viewport.
-const uniforms = { param1: 1.0, param2: 3.0, param3: 0.5, param4: 1.0 };
-params('#uniforms', uniforms, {
-    param1: { min: 0, max: 5,  step: 0.05, label: 'param.x (Speed / Scale)' },
-    param2: { min: 0, max: 10, step: 0.1,  label: 'param.y (Detail / Iterations)', fmt: (v) => v.toFixed(2) },
-    param3: { min: 0, max: 1,  step: 0.01, label: 'param.z (Color Morph / Palette)' },
-    param4: { min: 0, max: 2,  step: 0.05, label: 'param.w (Lighting / Roughness)' },
-});
+// The kernel's param.x .. param.w, edited in the panel under the viewport:
+// a slider for each the source reads, named by the example it came from.
+const uniforms = { param1: 1.0, param2: 0, param3: 0.5, param4: 1.0 };
+const RANGES = {
+    x: ['param1', { min: 0, max: 5,  step: 0.05 }],
+    y: ['param2', { min: 0, max: 10, step: 0.1 }],
+    z: ['param3', { min: 0, max: 1,  step: 0.01 }],
+    w: ['param4', { min: 0, max: 2,  step: 0.05 }],
+};
+let shown = '', from = '';
+function showSliders(code, example) {
+    if (example !== from) uniforms.param2 = example === 'raymarch' ? 0 : 3;
+    from = example;
+    const source = code.replace(/\/\/.*/g, '');
+    const used = [...'xyzw'].filter((c) => new RegExp('\\bparam\\.' + c + '\\b').test(source));
+    if (example + used === shown) return;
+    shown = example + used;
+    const spec = {};
+    for (const c of used) spec[RANGES[c][0]] = { ...RANGES[c][1], label: SLIDERS[example][c] || 'param.' + c, fmt: (v) => v.toFixed(2) };
+    params(clear($('#uniforms')), uniforms, spec);
+    $('#uniforms').hidden = !used.length;
+    resize();
+}
 
 let elapsedTime = 0;
 let lastFrameTime = performance.now();
@@ -36,9 +52,13 @@ try {
 }
 
 if (runtime) {
-    new ShaderEditor(dom, (code) => runtime.setSource(code));
+    new ShaderEditor(dom, (code, example) => {
+        const res = runtime.setSource(code);
+        if (res.success) showSliders(code, example);
+        return res;
+    });
 
-    const playing = toggleButton(dom.playBtn, { on: true, labels: ['▶ Resume', '⏸ Pause'] });
+    const playing = toggleButton(dom.playBtn, { on: true, labels: ['▶ Go on', '⏸ Pause'] });
     dom.resetTimeBtn.addEventListener('click', () => { elapsedTime = 0; });
     bindControl('#scaleSelect', { onChange: (v) => { resolutionScale = parseFloat(v) || 1.0; resize(); } });
 
@@ -65,7 +85,7 @@ if (runtime) {
         const dt = Math.min(0.1, (now - lastFrameTime) * 0.001);
         lastFrameTime = now;
         if (playing.on) elapsedTime += dt;
-        dom.badgeFps.textContent = Math.round(fps.tick()) + ' FPS';
+        dom.badgeFps.textContent = Math.round(fps.tick()) + ' fps';
         runtime.render({ time: elapsedTime, mouse, ...uniforms });
         requestAnimationFrame(loop);
     };

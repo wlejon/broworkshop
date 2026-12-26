@@ -2,70 +2,55 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Shader Lab — brokernel</title>
+    <title>Shader Lab</title>
     <link rel="stylesheet" href="/lib/kit/kit.css">
     <style>
         .k-side { width: 50%; min-width: 0; padding: 0; gap: 0; }   /* editor | viewport, 1:1 */
-        .pane-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--k-border); }
-        .pane-head h2 { margin: 0; flex: 1; font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--k-dim); }
         #shaderCode {
             flex: 1; min-height: 0; margin: 0; border: none; border-radius: 0; resize: none;
             background: #0a0c10; font-size: 13px; line-height: 1.5; white-space: pre; tab-size: 4;
         }
-        #logOutput { margin: 0; padding: 8px 10px; height: 110px; overflow: auto; background: #080a0d; white-space: pre-wrap; }
+        #logOutput {
+            margin: 0; padding: 8px 10px; max-height: 160px; overflow: auto; white-space: pre-wrap;
+            color: var(--k-err); background: #14090a; border-top: 1px solid var(--k-err);
+        }
+        #logOutput[hidden] { display: none; }
         #uniforms { border-radius: 0; border-width: 1px 0 0 0; }
-        #uniforms .k-field > span:first-child { width: 240px; }
         #viewCanvas { cursor: crosshair; }
     </style>
 </head>
 <body class="k-app">
     <header class="k-header">
-        <h1>brokernel Shader Lab</h1>
-        <label class="k-field">Preset
-            <select id="presetSelect">
-                <option value="raymarch">SDF Raymarching Shapes</option>
-                <option value="fractal">Mandelbrot Fractal Orbit</option>
-                <option value="voronoi">Voronoi Cellular Noise</option>
-                <option value="plasma">Interference Plasma Waves</option>
-                <option value="fire">Volumetric Flame & Smoke</option>
-            </select>
-        </label>
-        <button id="compileBtn" class="primary">▶ Compile (Ctrl+S)</button>
+        <h1>Shader Lab</h1>
+        <select id="presetSelect" title="Examples">
+            <option value="raymarch">Ring over a floor</option>
+            <option value="fractal">Into a fractal</option>
+            <option value="voronoi">Cells</option>
+            <option value="plasma">Waves</option>
+            <option value="fire">Flame</option>
+        </select>
+        <button id="formatBtn" title="Put the example back as it was">Start over</button>
         <div class="k-spacer"></div>
-        <span class="k-stats">
-            <span id="badgeKernel" class="ok">brokernel · bro.kernel</span>
-            <span><b id="badgeFps">60 FPS</b></span>
-            <span><b id="badgeRes">1280 × 800</b></span>
-        </span>
+        <span class="k-stats"><b id="badgeFps"></b><span id="badgeRes"></span></span>
+        <select id="scaleSelect" title="How finely it is drawn">
+            <option value="0.5">Coarse</option>
+            <option value="1" selected>Normal</option>
+            <option value="2">Fine</option>
+        </select>
+        <button id="resetTimeBtn">From the start</button>
+        <button id="playBtn" class="active">⏸ Pause</button>
+        <button id="compileBtn" class="primary" title="Ctrl+S">▶ Run</button>
     </header>
 
     <div class="k-body">
         <aside class="k-side">
-            <div class="pane-head">
-                <h2>Image Kernel (brokernel: main_image)</h2>
-                <button id="formatBtn" class="small">Reset to Preset</button>
-                <button id="copyBtn" class="small">Copy Code</button>
-            </div>
             <textarea id="shaderCode" spellcheck="false" autocomplete="off"></textarea>
-            <div class="pane-head">
-                <h2>Compilation Log</h2>
-                <span id="logStatus" class="ok">No errors</span>
-            </div>
-            <pre id="logOutput"></pre>
+            <pre id="logOutput" hidden></pre>
         </aside>
 
         <main class="k-main">
-            <div class="k-toolbar">
-                <button id="playBtn" class="active">⏸ Pause</button>
-                <button id="resetTimeBtn">⏮ Reset Time</button>
-                <select id="scaleSelect">
-                    <option value="1">1.0x Scale</option>
-                    <option value="0.5">0.5x Fast</option>
-                    <option value="2">2.0x HiDPI</option>
-                </select>
-            </div>
             <div class="k-viewport"><canvas id="viewCanvas"></canvas></div>
-            <div class="k-panel" id="uniforms"><h2>Kernel Parameters</h2></div>
+            <div class="k-panel" id="uniforms"></div>
         </main>
     </div>
 

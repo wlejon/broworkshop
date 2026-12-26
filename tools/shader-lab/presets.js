@@ -13,9 +13,18 @@ fn main_image(g: grid<2>, out: write_store<vec4<f32>, 2>,
     // The pixel's centre, y up from the bottom.
     let frag = vec2<f32>(g.x() as f32 + 0.5, resolution.y - (g.y() as f32) - 0.5);`;
 
+/** What each example does with the param values it reads. */
+export const SLIDERS = {
+    raymarch: { x: 'speed', y: 'ring to ball', z: 'colour', w: 'shine' },
+    fractal:  { x: 'speed', y: 'detail', z: 'colour' },
+    voronoi:  { x: 'speed', y: 'how many', z: 'colour' },
+    plasma:   { x: 'speed', z: 'colour' },
+    fire:     { x: 'speed' },
+};
+
 export const PRESETS = {
     raymarch: `// SDF raymarching: a torus morphing into a sphere over a checker floor.
-// param.x speed, param.y shape morph, param.z palette, param.w gloss.
+// param.x speed, param.y from the torus (0) to the sphere (10), param.z palette, param.w gloss.
 
 fn rot(v: vec2<f32>, a: f32) -> vec2<f32> {
     let c = cos(a);
@@ -39,7 +48,7 @@ fn map(p: vec3<f32>, t: f32, morph: f32) -> f32 {
     let q = orbit(p, t * 0.5, t * 0.3);
     let d1 = sd_torus(q, vec2<f32>(1.2, 0.45));
     let d2 = length(p - vec3<f32>(0.0, sin(t * 1.5) * 0.4, 0.0)) - 0.7;
-    let blend = mix(d1, d2, sin(morph) * 0.5 + 0.5);
+    let blend = mix(d1, d2, morph * 0.1);
     return min(blend, p.y + 1.8);
 }
 
@@ -54,8 +63,8 @@ fn calc_normal(p: vec3<f32>, t: f32, morph: f32) -> vec3<f32> {
 ${SIGNATURE}
     let uv = (frag - resolution * 0.5) / resolution.y;
     let t = time * param.x;
-    var ro = vec3<f32>(0.0, 0.5, 4.0);
-    var rd = normalize(vec3<f32>(uv.x, uv.y, -1.5));
+    var ro = vec3<f32>(0.0, 1.6, 6.4);   // looking a little down, at the ring
+    var rd = normalize(vec3<f32>(uv.x, uv.y - 0.37, -1.5));
     if mouse.z > 0.0 {
         let ax = (mouse.x / resolution.x - 0.5) * 4.0;
         let ay = (mouse.y / resolution.y - 0.5) * 2.0;
