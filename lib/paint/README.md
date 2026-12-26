@@ -26,6 +26,8 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 | `plan.js` | Big shapes by value and colour, guides, `vanishing` and `camera` for perspective, the pencil sketch. |
 | `commission.js` | From a sentence: `commission` (what has to be said first), `tryPlan` (where the eye will go), `repaint` (what to do again, in order). |
 | `passage.js` | Many strokes at a time: `underpaint`, `blockIn`, `grade`, `model`, `shade`, `scumble`, `glaze`, `dabs`, `glints`, `rim`, `lose`, `find`, `tape`, `backrun`, `spatter`. `grouped` says where texture is. |
+| `flat.js` | `flats`: a picture given as a function of light, laid as a few flat shapes, each one mixture, once. `light`, `shown`. |
+| `wet.js` | A place in the rain: `standing` things in wet air, `wetPlace`, and the ground that shows them again (`shone`), a lamp drawn out long. |
 | `look.js` | `changed`, `sheet`, `crop`, `views`, `values`, `compare`, `faults`. |
 | `palette.js` | `mixer(names)`: the nearest mixture to a colour and its recipe, a colour from dark to light. `between(colors, t)`. |
 | `form.js`, `figure.js` | Outlines from circles and limbs, fur, `branches` of a tree, `broken` lines; a figure of `lib/draw` painted. |
@@ -104,6 +106,19 @@ shadeIn(page, lit(s, { light }), { way: hoops(s, [0.2, 1, 0]) }); // round the f
   other's opposite, and there is no seam.
 - *An eye* wants less shade than its socket (`shades: { eye: 0.55 }` in `lit`), and a light left bare in it.
 - *Hair* is not shaded but drawn: `locks` along `s.combed(...)`, over a weak tone.
+
+**Flat gouache** is shapes, not strokes: `p.flat(outline, color)` lays one whole, in one mixture, and hides what is under it. `flats` finds the shapes:
+
+```js
+const at = wetPlace(cam, [standing({ z: 11.5, outline: house, color: '#6a5a50' }), ...], { sky: '#6f7f92', lamps: [{ at: [2.7, 3.9, 8.6], color: '#ffd9a0' }], clear: 24 });
+flats(p, at.shone, [0, 611, W, H - 611], { n: 15, smooth: 6, angle: 1.55 });                           // the wet ground, up under everything's feet
+flats(p, (x, y) => (at.stands(x, y) || y < 611 ? at.seen(x, y) : null), [0, 0, W, 960], { n: 17 });     // what stands on it, and the sky
+```
+
+- Give each part of the picture its own `flats`: many mixtures and a small `smooth` where one is to look, few and a large one where edges are to be lost.
+  With one for all, a small bright place gets hardly a colour of its own.
+- `rough` says where the wet lies still (0.005, a mirror) and where it is stirred (0.1, lights stand long). Pools of the one in the other make it a road and not a lake.
+- Rain itself is a few strokes, and only where there is light to see it by. A crown at every splash is a lawn, a ring at every drop a pattern.
 
 **4. Look after each passage, not at the end.** `look.mark()` before it and `look.sheet()` after. If a passage is
 wrong, `p.undo('passage')` and do it again: paint laid over a mistake shows it. For something small,
@@ -334,4 +349,4 @@ look.write(seenAgain(made, 'Nell'), 'nell.png');  writeFile('book.pdf', printed(
 - `sheet()`, `crop()` and `views()` make pictures within what an agent's eye takes whole, with what is
   compared side by side at one scale. Repetition, and marks that read as something else, only looking finds.
 
-Tests: `lib-tests/test_paint.js` (washes), `lib-tests/test_people.js` (forms in the round, people, animals, commissions), `lib-tests/test_figures.js` (posture, clothes, rooms, groups), `lib-tests/test_scenes.js` (six sentences painted, five compositions, five styles), `lib-tests/test_book.js` (moods, characters, a book), `lib-tests/test_places.js` (every place, season and weather), `lib-tests/test_doing.js` (verbs, animals, things, relations; `test_doing_sheets.js` paints them), `lib-tests/test_painting.js` (the rest). Used by `apps/painting`.
+Tests: `lib-tests/test_paint.js` (washes), `lib-tests/test_pencil.js` (pencil, shading, a head to draw), `lib-tests/test_flat.js` (flat shapes, a wet street), `lib-tests/test_people.js` (forms in the round, people, animals, commissions), `lib-tests/test_figures.js` (posture, clothes, rooms, groups), `lib-tests/test_scenes.js` (six sentences painted, five compositions, five styles), `lib-tests/test_book.js` (moods, characters, a book), `lib-tests/test_places.js` (every place, season and weather), `lib-tests/test_doing.js` (verbs, animals, things, relations; `test_doing_sheets.js` paints them), `lib-tests/test_painting.js` (the rest). Used by `apps/painting`.
