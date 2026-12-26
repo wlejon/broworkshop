@@ -19,6 +19,7 @@ import { Printer } from './print.js';
 import { Route } from './route.js';
 import { COLOURS, entryOf } from './styles.js';
 import { Look, Measure, metres } from './tools.js';
+import { Wishes } from './wishes.js';
 
 const fs = require('fs'), path = require('path');
 const settled = () => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r())); });
@@ -42,6 +43,7 @@ class App {
         this.route = new Route(this);
         this.journey = new Journey(this);
         this.fly = new Fly(this);
+        this.wishes = new Wishes(this);
         this.houses = null;       // of the made-up country: a function from a box to a layer
         this.printer = new Printer(this);
         this.tool = this.look;
@@ -250,14 +252,14 @@ class App {
 
     // ---- the page -------------------------------------------------------------------------------
 
-    /** `kind` is 'bad', or 'stay' for what is under way. */
+    /** `kind` is 'bad', 'said' for an answer, or 'stay' for what is under way. */
     note(text, kind) {
         const { note } = this.el;
         clearTimeout(this.hush);
         note.textContent = text;
         note.hidden = !text;
         note.className = kind === 'bad' ? 'bad' : '';
-        if (text && kind !== 'stay') this.hush = setTimeout(() => { note.hidden = true; }, kind === 'bad' ? 9000 : 6000);
+        if (text && kind !== 'stay') this.hush = setTimeout(() => { note.hidden = true; }, { bad: 9000, said: 20000 }[kind] || 6000);
     }
 
     /** All of these places in view, if they are not already. */
@@ -325,18 +327,40 @@ class App {
 
     // ---- finding a place --------------------------------------------------------------------------
 
+    /** What the things of a layer are called, '' for those without a name. */
+    namesOf(item) {
+        if (!item.names) {
+            const c = item.layer && item.layer.columns.find((x) => /^name$/i.test(x.name));
+            item.names = c ? Array.from(item.layer.column(c.name), (v) => (v === null ? '' : String(v))) : [];
+        }
+        return item.names;
+    }
+    /** Does what was typed in the Find box and is no name, and says so. */
+    async heed(words) {
+        const { find } = this.el, before = this.el.note.textContent;
+        try {
+            const said = await this.wishes.take(words);
+            if (find.value === words) find.value = '';
+            find.blur();
+            // What the tool or the file dialog has said itself stays.
+            if (said) this.note(said, 'said');
+            else if (this.el.note.textContent === before) this.note('');
+            return said;
+        } catch (e) {
+            this.note(e.message, 'bad');
+            find.focus();
+            find.select();
+            return null;
+        }
+    }
     search(words) {
         const want = words.trim().toLowerCase(), first = [], later = [];
         if (!want) return [];
         for (const item of [...this.items].reverse()) {
             if (!item.layer) continue;
-            if (!item.names) {
-                const c = item.layer.columns.find((x) => /^name$/i.test(x.name));
-                item.names = c ? Array.from(item.layer.column(c.name), (v) => (v === null ? '' : String(v))) : [];
-            }
-            const said = new Set();
-            for (let i = 0; i < item.names.length && first.length < 8; i++) {
-                const name = item.names[i], at = name.toLowerCase().indexOf(want);
+            const names = this.namesOf(item), said = new Set();
+            for (let i = 0; i < names.length && first.length < 8; i++) {
+                const name = names[i], at = name.toLowerCase().indexOf(want);
                 if (at < 0 || said.has(name)) continue;
                 said.add(name);
                 (at === 0 ? first : later).push({ item, index: i, name, kind: item.name });
@@ -405,8 +429,8 @@ class App {
         el.terrain.addEventListener('click', () => this.fly.toggle());
         el.print.addEventListener('click', () => this.printer.toggle());
         el.find.parentNode.append(offerNames(el.find, {
-            find: (text) => this.search(text), take: (f) => this.goTo(f),
-            none: (text) => { if (text) this.note(`No place here is called “${text}”.`, 'bad'); },
+            find: (text) => this.search(text), take: (f) => { this.wishes.topic = { ...f, at: f.item.layer.labelPoint(f.index) }; this.note(''); this.goTo(f); },
+            none: (text) => { if (text) this.heed(text); },
         }));
         rowKeys(el.layers, '.layer > .row');
         rowKeys(el.route, '.step');

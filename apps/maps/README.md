@@ -15,6 +15,9 @@ Without a file it shows Hallemark, a country made in code: in a Worker the first
 - **Layers**: a click on one opens its look: colour, a column to colour by with its key, size, names, opacity,
   order. "Save as…" writes it in another format.
 - **Look**: click something for its properties; the arrows go to what lies beneath.
+- **Find** (Ctrl+F) takes a name, two numbers (latitude first), or what one wants to know or see: “Asholm to Sandness”, “walk from … to …”, “train from … to … at 9 am”,
+  “A to B via C”, “how far can I get from Asholm in 40 minutes?”, “the longest river”, “how many people live in Asholm?”, “nearest lake”, “which towns are in Marchland?”,
+  “hide the roads”, “make the rivers red”, “put a pin at Asholm called Home”. “There” is the place found last. The reply says what was taken for granted, or why it cannot be.
 - **Place** (P): a click puts a place of your own on the map, with a name and a note. A click on one takes it up again, to rename, drag or remove
   it. They are one layer, *My places*.
 - **Measure** (M): distances, and the area from three places on. Enter ends it, Backspace takes a place back, Keep makes a layer of it.
@@ -45,6 +48,7 @@ Without a file it shows Hallemark, a country made in code: in a Worker the first
 | `tools.js` | look, measure |
 | `pins.js` | the Place tool |
 | `route.js` | the Route tool |
+| `wishes.js` | what is said in the Find box beyond a name |
 | `places.js` | a place typed by name, or called by the town near it, and its way to the road |
 | `journey.js` | the Journey tool |
 | `fly.js`, `ground.js` | the flight in 3D, and the map's layers as its landscape |

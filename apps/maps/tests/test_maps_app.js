@@ -1,5 +1,5 @@
 // The app: its made-up country, files of several kinds, looks, measuring, routes, 3D and print.
-import { check, clickOn, done, eq, frames, near, press, shot, test, text, waitFor } from '/lib/kit/test.js';
+import { check, clickOn, done, eq, frames, near, press, shot, test, text, typeInto, waitFor } from '/lib/kit/test.js';
 import { SHEET } from '/app/country/country.js';
 import { app, started } from '/app/main.js';
 import { entryOf, printed } from '/app/styles.js';
@@ -190,6 +190,53 @@ try {
         shot('town');
         app.look.escape();
         check(document.getElementById('card').hidden, 'the card is gone');
+    });
+
+    // What is said in the box; the reply, after a ! where it is refused.
+    const tell = (words) => {
+        let over = false;
+        app.el.note.textContent = '';
+        app.heed(words).then(() => { over = true; });
+        waitFor(() => over, words, 60000);
+        return (app.el.note.classList.contains('bad') && !app.el.note.hidden ? '!' : '') + app.el.note.textContent;
+    };
+    const townAt = (name) => { const { layer } = item('places'); return layer.labelPoint(Array.from(layer.column('name')).indexOf(name)); };
+
+    test('ways in plain words, typed in the box', () => {
+        const names = Array.from(item('places').layer.column('name')), [a, b, c] = names;
+        const same = (p, q, what) => { near(p[0], q[0], 1e-9, what); near(p[1], q[1], 1e-9, what); };
+        clickOn('#find'); typeInto('#find', `${a} to ${b}`); press('Enter');
+        waitFor(() => app.tool === app.route && app.route.way, 'the way', 60000);
+        same(app.route.places[0], townAt(a), 'from'); same(app.route.places[1], townAt(b), 'to');
+        tell(`how far is ${a} from ${c}?`); same(app.route.places[0], townAt(c), 'the other way round'); same(app.route.places[1], townAt(a), 'to');
+        check(/in a straight line/.test(text('#note')), text('#note'));
+        tell(`how do I get from ${b} to ${a.slice(0, 2)}${a.slice(3)}?`); same(app.route.places[1], townAt(a), 'a letter is missing');
+        tell(`directions to ${c}`); same(app.route.places[0], townAt(a), 'from where one was');
+        tell(`how far can I get from ${a} in 40 minutes?`); check(app.route.times === 40 && app.route.reached && app.route.places.length === 1, 'how far one comes');
+        tell(`${a} to ${c} via ${b}`); check(app.tool === app.journey && app.journey.mode === 'stops', 'by another'); eq(app.journey.answer.best.order, [0, 1, 2]);
+        tell(`train from ${a} to ${b} at 9 am`); check(app.journey.mode === 'transit' && app.journey.answer.journeys[0].depart >= 9 * 3600, 'the train');
+        const was = JSON.stringify(app.journey.places);
+        for (const s of ['London to Paris', `${a} to ${a}`, `by bike from ${a} to ${b}`, `${a} to ${b} avoiding motorways`, 'where am I?', 'make it bigger', 'nearest restaurant']) check(tell(s)[0] === '!', `${s}: ${text('#note')}`);
+        eq(JSON.stringify(app.journey.places), was, 'nothing changed by what was refused');
+        tell('clear'); check(app.tool === app.look && !(app.extra.get('journey') || []).length, 'cleared');
+        app.journey.stay = 5; app.journey.depart = '8:00';
+    });
+
+    test('facts and layers in plain words', () => {
+        const { layer } = item('places'), people = Array.from(layer.column('people')), names = Array.from(layer.column('name')), least = names[people.indexOf(Math.min(...people))];
+        tell('what is the biggest town?'); eq(app.wishes.topic.name, names[people.indexOf(Math.max(...people))]);
+        tell('the smallest town'); eq(app.wishes.topic.name, least); check(tell('how many people live there?').startsWith(String(Math.min(...people))), text('#note'));
+        const peaks = item('peaks').layer, high = Array.from(peaks.column('metres')); tell('what is the highest point?'); eq(app.wishes.topic.name, peaks.get(high.indexOf(Math.max(...high)), 'name'));
+        const rivers = item('rivers').layer, long = new Map(); Array.from(rivers.column('name')).forEach((n, i) => { if (n) long.set(n, (long.get(n) || 0) + rivers.lineLength(i)); });
+        tell('the longest river'); eq(app.wishes.topic.name, [...long].sort((p, q) => q[1] - p[1])[0][0]);
+        const shires = item('shires').layer, inside = names.filter((_, i) => [...bro.geo.at(shires, layer.labelPoint(i))].includes(0)).length;
+        check(tell(`which towns are in ${shires.get(0, 'name')}?`).startsWith(`${inside} in`), text('#note'));
+        tell('hide the roads'); eq(item('roads').look.visible, false); tell('show only the lakes and rivers'); eq(app.items.filter((i) => i.look.visible !== false).map((i) => i.key).sort(), ['lakes', 'rivers']);
+        tell('show all layers'); check(app.items.every((i) => i.look.visible !== false), 'all');
+        tell('make the rivers red'); eq(item('rivers').look.color, '#c8372d'); app.restyle(item('rivers'), { color: null });
+        tell(`put a pin at ${least} called Grandma's house`); eq(app.pins.list.map((p) => p.name), ["Grandma's house"]); near(app.pins.list[0].at[0], layer.labelPoint(names.indexOf(least))[0], 1e-6);
+        tell("remove the pin Grandma's house"); eq(app.pins.list.length, 0); tell('show the whole country'); app.use('measure'); app.use('look');
+        waitFor(() => { frames(2); const v = app.view.bounds, l = layer.bounds; return v[0] < l[0] && v[1] < l[1] && v[2] > l[2] && v[3] > l[3]; }, 'all of it');
     });
 
     test('a layer changed beside it', () => {
