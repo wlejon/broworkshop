@@ -1,13 +1,7 @@
-// midi.js — a hardware MIDI controller playing the scene in three dimensions.
+// midi.js — twelve notes standing around you, struck by button, by key or by a
+// MIDI controller.
 //
-// ctx.createMidiInput() had no caller anywhere in the workshop. tools/synth,
-// the one app that obviously wants it, ships lib/keyboard.js — a full on-screen
-// piano — and never opens a hardware port at all. So this panel is the missing
-// half: a real port, opened, with its notes going somewhere the rest of this
-// app can act on.
-//
-// And "somewhere" is the point. Routing MIDI into a synth voice would prove the
-// binding works and nothing else. Here each of the twelve pitch classes owns a
+// Each of the twelve pitch classes owns a
 // PAD — a mesh node standing in a ring around the listener, each with its own
 // attached audio emitter. Playing a C strikes the pad at the front of the ring;
 // playing the F# above it strikes the one behind you. The octave lifts the pad
@@ -24,7 +18,7 @@
 // obscure the very thing the app is about, that ONE attach lasts a session.
 
 import { h, clear } from "/lib/kit/dom.js";
-import { levelMeter } from "/lib/kit/gauges.js";
+import { readout } from "/lib/kit/ui.js";
 
 const TAU = Math.PI * 2;
 const PAD_COUNT = 12;
@@ -173,7 +167,7 @@ export function openPort(index) {
     if (!midiState.input) return false;
     const ok = midiState.input.open(index);
     midiState.openPort = ok ? index : -1;
-    pushLog(ok ? `opened port ${index}` : `port ${index} refused`);
+    if (els) els.status.set(ok ? '' : 'That keyboard is in use by another program', ok ? '' : 'err');
     drawPortList();
     return ok;
 }
@@ -182,7 +176,6 @@ export function closePort() {
     if (!midiState.input) return;
     midiState.input.close();
     midiState.openPort = -1;
-    pushLog('port closed');
     drawPortList();
 }
 
@@ -278,72 +271,44 @@ export function tickMidi(dt) {
 
 // --- HUD ----------------------------------------------------------------------
 
-export function bindMidiHud(ctx) {
+/** The twelve note buttons, the keyboards plugged in, and the numbers. `status` is the app's status line. */
+export function bindMidiHud(status) {
     els = {
-        status: document.getElementById('midiStatus'),
+        status,
         ports: document.getElementById('midiPorts'),
         log: document.getElementById('midiLog'),
-        bend: document.getElementById('midiBend'),
-        // Bend is a needle centred on zero: the sign is the information.
-        bendBar: levelMeter('#midiBendBar', { min: -8192, max: 8192, needle: true }),
-        notes: document.getElementById('midiNotes'),
-        pads: document.getElementById('midiPadRow'),
+        numbers: readout('#midiReadout', { notes: 'Notes', bend: 'Bend' }),
     };
-    els.bendBar.set(0);
 
-    // A strip of twelve dots, one per pad, lit by the envelope. It doubles as
-    // an input: clicking a dot strikes that pad, so the 3D routing can be shown
-    // with no hardware in the room.
-    clear(els.pads);
+    // One button per pad, lit while it sounds.
+    const row = document.getElementById('midiPadRow');
     for (const pad of midiState.pads) {
         pad.el = h('button.pad', {
-            title: pad.name + ' — click to strike', style: { borderColor: pad.color },
+            title: 'Key ' + 'ZSXDCVGBHNJM'[pad.index], style: { borderColor: pad.color },
             onclick: () => triggerNote(60 + pad.index, 0.9),
-        });
-        els.pads.appendChild(pad.el);
+        }, pad.name.replace('#', '♯'));
+        row.appendChild(pad.el);
     }
 
     document.getElementById('midiRescan').addEventListener('click', () => {
-        scanPorts();
+        const n = scanPorts().length;
+        els.status.set(n ? '' : 'No keyboard is plugged in');
         drawPortList();
     });
 
     drawPortList();
 }
 
-/**
- * Draw the port list, or the empty state. The empty state is the common case
- * on a machine with no controller plugged in, and it says so plainly instead of
- * leaving a blank box that looks broken.
- */
+/** A button for each keyboard plugged in, lit while its notes play here. */
 export function drawPortList() {
     if (!els) return;
-
     clear(els.ports);
-    if (!midiState.input) {
-        els.status.textContent = 'unavailable';
-        els.status.className = 'k-val err';
-        els.ports.appendChild(h('div.note', null, 'This build has no MIDI input support.'));
-        return;
-    }
-
-    const open = midiState.openPort >= 0;
-    els.status.textContent = open ? 'open' : 'idle';
-    els.status.className = open ? 'k-val' : 'k-val dim';
-
-    if (midiState.ports.length === 0) {
-        els.ports.appendChild(h('div.note', null,
-            'No MIDI input ports. Plug a controller in and hit rescan, or click the pads ' +
-            'below, which take the same path a hardware note does.'));
-        return;
-    }
     for (const port of midiState.ports) {
         const isOpen = midiState.openPort === port.index;
-        els.ports.appendChild(h('div.port', null,
-            h('span.nm', { title: port.name }, port.name),
-            h(isOpen ? 'button.small.active' : 'button.small', {
-                onclick: () => (midiState.openPort === port.index ? closePort() : openPort(port.index)),
-            }, isOpen ? 'close' : 'open')));
+        els.ports.appendChild(h(isOpen ? 'button.active' : 'button', {
+            title: isOpen ? 'Stop playing from it' : 'Play from it',
+            onclick: () => (midiState.openPort === port.index ? closePort() : openPort(port.index)),
+        }, port.name));
     }
 }
 
@@ -353,18 +318,8 @@ export function drawMidi() {
 
     for (const pad of midiState.pads) {
         if (!pad.el) continue;
-        pad.el.style.background = pad.level > 0.002
-            ? pad.color
-            : 'transparent';
-        pad.el.style.opacity = String(0.35 + pad.level * 0.65);
+        pad.el.style.background = pad.level > 0.002 ? pad.color : '';
     }
-
-    els.notes.textContent = String(midiState.noteCount);
-
-    els.bend.textContent = midiState.bend.toFixed(0);
-    els.bendBar.set(midiState.bend);
-
-    els.log.textContent = midiState.log.length
-        ? midiState.log.join('\n')
-        : 'waiting for events…';
+    els.numbers.set({ notes: midiState.noteCount, bend: midiState.bend.toFixed(0) });
+    els.log.textContent = midiState.log.join('\n');
 }

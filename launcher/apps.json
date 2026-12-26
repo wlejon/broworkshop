@@ -136,7 +136,7 @@
         { "dir": "demos/reef", "about": "Swim about a coral reef", "words": "fish sea nature" },
         { "dir": "demos/render-lab", "about": "3D effects, each with its own switch" },
         { "dir": "demos/scaler", "title": "Scaler", "about": "Climbing machines in a city" },
-        { "dir": "demos/scene-audio", "about": "Sounds that move around you" },
+        { "dir": "demos/scene-audio", "title": "Sounds Around You", "about": "A car, a bee, a bird and a jet, heard where they are", "words": "scene audio 3d doppler midi" },
         { "dir": "demos/shore", "about": "A cove and its surf", "words": "sea beach nature" },
         { "dir": "demos/solver-lab", "about": "Puzzles solved, with the proof" },
         { "dir": "demos/sound-match", "about": "Imitate a sound with a synthesizer" },

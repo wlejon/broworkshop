@@ -145,7 +145,7 @@ export function buildSources(scene, ctx, clips) {
     // Car: a wide, slow circle at head height. The workhorse — big enough
     // radius that distance attenuation swings a lot across one lap.
     sources.push(makeSource(scene, ctx, {
-        key: 'car', label: 'car', color: '#ff8a5c', busKey: 'vehicles',
+        key: 'car', label: 'Car', color: '#ff8a5c', busKey: 'car',
         clip: clips.car, gain: 0.85, mesh: 'box',
         halfW: 0.9, halfH: 0.45, halfD: 1.6, radius: 0.9,
         refDistance: 5, period: 16, speed: 1.0, beadCount: 72,
@@ -159,7 +159,7 @@ export function buildSources(scene, ctx, clips) {
     // bob. At this radius the head model does most of the work and the pan
     // swings hard — the clearest demonstration that position is live.
     sources.push(makeSource(scene, ctx, {
-        key: 'bee', label: 'bee', color: '#ffe066', busKey: 'insects',
+        key: 'bee', label: 'Bee', color: '#ffe066', busKey: 'bee',
         clip: clips.bee, gain: 0.5, radius: 0.16,
         refDistance: 1.2, rolloff: 1.4, period: 2.4, speed: 1.0, beadCount: 60,
         path: (t) => {
@@ -171,7 +171,7 @@ export function buildSources(scene, ctx, clips) {
     // Machine: fixed. The control in the experiment — it never Dopplers, so
     // any wobble you hear belongs to something else.
     sources.push(makeSource(scene, ctx, {
-        key: 'machine', label: 'machine', color: '#7be0c4', busKey: 'machines',
+        key: 'machine', label: 'Machine', color: '#7be0c4', busKey: 'machine',
         clip: clips.machine, gain: 0.7, mesh: 'box',
         halfW: 1.2, halfH: 1.2, halfD: 1.2, radius: 1.2,
         refDistance: 4, period: 1, speed: 1.0, beadCount: 0,
@@ -181,7 +181,7 @@ export function buildSources(scene, ctx, clips) {
     // Bird: a long figure-eight overhead. Elevation is the axis the head model
     // handles with its cutoff shift, so this one is the elevation-cue exhibit.
     sources.push(makeSource(scene, ctx, {
-        key: 'bird', label: 'bird', color: '#b8a5ff', busKey: 'air',
+        key: 'bird', label: 'Bird', color: '#b8a5ff', busKey: 'bird',
         clip: clips.bird, gain: 0.9, radius: 0.28,
         refDistance: 6, period: 12, speed: 1.0, beadCount: 80,
         path: (t) => {

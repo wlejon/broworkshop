@@ -1,4 +1,4 @@
-// Scene Audio — 3D spatial audio driven entirely by the scene graph.
+// Sounds Around You: 3D sound driven entirely by the scene graph.
 //
 // bro can attach a broaudio playback to a scene node (node.attachAudioEmitter)
 // and bind the audio listener to the active camera
@@ -6,37 +6,35 @@
 // costs zero per-frame audio code: the engine reads the node's world
 // transform after tweens and animations, pushes position into the source,
 // derives velocity by finite difference for Doppler, and does the same for the
-// camera on the listener side. Search this app for setPlaybackSpatialPosition:
-// there is no per-frame call anywhere. (demos/spatial-audio is the other half:
-// synth voices positioned by hand.)
+// camera on the listener side. Nothing here calls setPlaybackSpatialPosition.
+// (demos/spatial-audio is the other half: synth voices positioned by hand.)
 //
 //   audio_sources.js  every synthesized clip, plus the async Ogg decode
 //   scene_setup.js    the stage and four moving sources, each a mesh node with
 //                     an attached emitter and a drawn motion path
-//   doppler.js        a jet flyby with its ratio printed and graphed
-//   mixer.js          buses with a solo/mute strip each
-//   streaming.js      a 96 s Ogg bed streamed off disk, ring stats live
-//   midi.js           a MIDI controller striking twelve emitter pads around
-//                     the listener: notes as positions, not just pitches
+//   doppler.js        a jet flyby with how much higher or lower it sounds
+//   mixer.js          a bus and a row for each sound
+//   streaming.js      a 96 s Ogg played off disk, with its ring stats
+//   midi.js           twelve notes in a ring around the listener, struck by
+//                     button, key or MIDI controller
 //
 // Once a sound is attached to a node its SOURCE stops mattering: a synthesized
 // buffer, a file decoded in the background, a file streamed off disk and a
 // note struck on a keyboard are all the same playbackId to the emitter sync.
 //
-// This module owns the camera, listener binding, transport, source rows and
-// the frame loop, and exports the handles tests/test_smoke.js asserts on.
-// main.js only imports it.
+// This module owns the camera, listener binding, music and the frame loop, and
+// exports the handles tests/test_smoke.js asserts on. main.js only imports it.
 
 import { boot } from "/lib/kit/app.js";
 import { h, $ } from "/lib/kit/dom.js";
-import { segmented } from "/lib/kit/ui.js";
+import { readout, segmented, toggleButton } from "/lib/kit/ui.js";
 import { transport } from "/lib/kit/audio-ui.js";
 import { sceneViewport, Camera } from "/lib/kit/viewport3d.js";
-import { buildClips, loadOggClipAsync, OGG_CLIP } from "/app/audio_sources.js";
+import { buildClips, loadOggClipAsync } from "/app/audio_sources.js";
 import { buildEnvironment, buildSources, tickSources, setPathsVisible } from "/app/scene_setup.js";
 import {
     buildMixer, busId, routeSources, bindMixerHud, drawMeters,
-    setBusSolo, setBusMuted, clearSolo, anySoloed, mixerState,
+    setBusSolo, clearSolo, anySoloed, mixerState,
 } from "/app/mixer.js";
 import {
     buildDoppler, bindDopplerHud, tickDoppler, drawDoppler, startFlyby,
@@ -44,14 +42,14 @@ import {
 } from "/app/doppler.js";
 import {
     buildStreaming, bindStreamingHud, drawStreamStats, seekStream,
-    streamPositionSeconds, setStreamPlaying, streamState,
+    streamPositionSeconds, setStreamGain, setStreamPlaying, streamState,
 } from "/app/streaming.js";
 import {
     buildMidiPads, buildMidiInput, bindMidiHud, tickMidi, drawMidi,
     triggerNote, openPort, closePort, scanPorts, setRingRadius, midiState,
 } from "/app/midi.js";
 
-boot();
+const app = boot();
 
 // Framed from outside and above the pillar ring (radius 26): the car's
 // 18-unit orbit, the bee's 2.6-unit one and the bird's overhead figure of
@@ -65,7 +63,7 @@ const { scene, cam, canvas } = vp;
 Camera.orbitLook(cam, 0, 42);   // pitch down to a three-quarter view
 
 const ctx = new AudioContext();
-// Five spatial sources plus a music bed stack up unpredictably as the camera
+// Five spatial sources plus music stack up unpredictably as the camera
 // moves; a clipped mix would be blamed on the spatializer.
 ctx.masterGain = 0.9;
 ctx.setLimiterEnabled(true);
@@ -82,9 +80,9 @@ const env = buildEnvironment(scene);
 buildMixer(ctx);
 const sources = buildSources(scene, ctx, clips);
 routeSources(ctx, sources);
-buildDoppler(scene, ctx, clips, busId('air'));
+buildDoppler(scene, ctx, clips, busId('jet'));
 buildStreaming(ctx, busId('music'));
-buildMidiPads(scene, ctx, clips, busId('machines'));
+buildMidiPads(scene, ctx, clips, busId('notes'));
 buildMidiInput(ctx);
 
 export const state = {
@@ -92,22 +90,25 @@ export const state = {
     showPaths: true,
     /** Tests set this false to freeze app-driven motion and move nodes themselves. */
     autoTick: true,
-    /** Which source the transport drives: 'ram' or 'stream'. */
+    /** Which music plays: 'ram' or 'stream'. */
     transport: 'ram',
 };
 
-// --- Listener binding ---------------------------------------------------------
+// --- Where you listen from ----------------------------------------------------
 //
 // Bound, the engine pushes camera position, orientation and velocity into the
 // listener every frame and this app has no listener code at all. Unbound, the
-// listener freezes at the marker: orbiting stops changing the mix while the
-// visuals keep moving, which is the feature's contribution made audible.
+// listener stays at the marker in the middle: looking around stops changing
+// the mix while the picture keeps moving.
 
 export const STATIC_LISTENER = { pos: [0, 1.5, 0], fwd: [0, 0, -1], up: [0, 1, 0] };
-const listenerNote = $('#listenerNote');
+const listenFrom = segmented('#listenFrom', { camera: 'Where I look from', middle: 'The middle' }, {
+    small: false, onChange: (v) => setListenerBound(v === 'camera'),
+});
 
 export function setListenerBound(on) {
     state.listenerBound = on;
+    listenFrom.value = on ? 'camera' : 'middle';
     scene.bindAudioListenerToCamera(on);
     if (!on) {
         // Park the listener at the marker facing -Z, velocity zeroed so a stale
@@ -116,28 +117,22 @@ export function setListenerBound(on) {
         ctx.setListenerOrientation(...STATIC_LISTENER.fwd, ...STATIC_LISTENER.up);
         ctx.setListenerVelocity(0, 0, 0);
     }
-    listenerNote.textContent = on
-        ? 'Orbit with right-drag: the mix follows the camera.'
-        : 'Unbound: listener frozen at the marker. Orbiting no longer changes the mix.';
 }
 setListenerBound(true);
 
-// --- Transport ----------------------------------------------------------------
+// --- Music --------------------------------------------------------------------
 //
-// A 24 s bed on the music bus, non-spatial: the scrubber is about seekPlayback
-// and getPlaybackPositionSeconds. The readout is the engine's own seconds
-// counter, never a JS timer, so a seek that silently failed would show as a
-// readout snapping back. The same scrubber drives EITHER the RAM clip or the
-// disk stream: on the stream the identical seek call seeks a codec, and the
-// stream panel's underrun counter shows what the refill cost. The inactive
-// source keeps playing at its own gain; switching is a control switch, not a
-// mute, so you can A/B the two by ear.
+// Two pieces, one heard at a time, neither of them placed in space: a 24 s clip
+// in memory and a 96 s file played off disk. One slider seeks either; the time
+// is the engine's own seconds counter, never a JS timer, so a seek that
+// silently failed would show as the slider snapping back.
 
-export const musicPlayback = ctx.playClip(clips.music.id, 0.55, true);
+const MUSIC_GAIN = { ram: 0.55, stream: 0.8 };
+export const musicPlayback = ctx.playClip(clips.music.id, MUSIC_GAIN.ram, true);
 ctx.setPlaybackBus(musicPlayback, busId('music'));
 let ramPlaying = true;
 
-const SOURCES = {
+const MUSIC = {
     ram: {
         duration: () => clips.music.seconds,
         position: () => ctx.getPlaybackPositionSeconds(musicPlayback),
@@ -153,23 +148,29 @@ const SOURCES = {
         playing: () => streamState.playing,
     },
 };
-const deck = transport({ toggle: '#musicToggle', seek: '#musicSeek', time: '#musicTime' }, SOURCES.ram);
-const srcSwitch = segmented('#transportSrc', { ram: 'RAM clip', stream: 'disk stream' }, {
+const deck = transport({ toggle: '#musicToggle', seek: '#musicSeek', time: '#musicTime' }, MUSIC.ram);
+const musicChoice = segmented('#transportSrc', { ram: 'Melody', stream: 'Ambience' }, {
     value: 'ram', onChange: (v) => setTransportSource(v),
 });
 
-/** Live position of the active transport source, in seconds. */
-export function transportPosition() { return SOURCES[state.transport].position(); }
+/** Live position of the music heard, in seconds. */
+export function transportPosition() { return MUSIC[state.transport].position(); }
 
-/** Point the transport at 'ram' or 'stream' (stream only when it opened). */
+/** Hear 'ram' or 'stream' (stream only when its file opened); the other falls silent. */
 export function setTransportSource(which) {
-    state.transport = (which === 'stream' && streamState.id >= 0) ? 'stream' : 'ram';
-    srcSwitch.value = state.transport;
-    deck.setSource(SOURCES[state.transport]);
-    return state.transport;
+    if (which === 'stream' && streamState.id < 0) {
+        app.status.set('The ambience did not open: ' + streamState.error, 'err');
+        which = 'ram';
+    }
+    state.transport = which;
+    musicChoice.value = which;
+    ctx.setPlaybackGain(musicPlayback, which === 'ram' ? MUSIC_GAIN.ram : 0);
+    setStreamGain(which === 'stream' ? MUSIC_GAIN.stream : 0);
+    deck.setSource(MUSIC[which]);
+    return which;
 }
 
-/** Seek the ACTIVE transport source, clamped to its length. Returns the target. */
+/** Seek the music heard, clamped to its length. Returns the target. */
 export function seekMusic(seconds) {
     if (state.transport === 'stream') return seekStream(seconds);
     const t = Math.max(0, Math.min(clips.music.seconds, seconds));
@@ -177,35 +178,27 @@ export function seekMusic(seconds) {
     return t;
 }
 
-bindStreamingHud(ctx);
-
-// --- Async file load ----------------------------------------------------------
+// --- A file decoded in the background -----------------------------------------
 //
 // createClipFromFileAsync runs the Ogg decode and the resample to the engine
 // rate on a background thread and resolves a promise; the frame loop never
-// stops and the HUD sits in "loading" until it lands. The synchronous
-// createClipFromFile would do all of that inline on this thread.
+// stops. The synchronous createClipFromFile would do it all on this thread.
 
 export const oggState = { status: 'loading', clip: null, error: null, playback: -1 };
-const oggStateEl = $('#oggState'), oggInfoEl = $('#oggInfo');
-$('#oggPath').textContent = OGG_CLIP;
+const chime = readout('#oggReadout', { state: 'File', length: 'Length', took: 'Opened in' });
+chime.set('state', 'opening');
 
 /** Resolves when the async load settles, so the test can await the real thing. */
 export const oggReady = loadOggClipAsync(ctx).then((clip) => {
     oggState.status = 'ready';
     oggState.clip = clip;
-    oggStateEl.textContent = 'ready';
-    oggStateEl.className = 'k-val ok';
-    oggInfoEl.textContent = clip.channels + 'ch · ' + clip.seconds.toFixed(2) + ' s · ' +
-        clip.ms.toFixed(0) + ' ms off-thread';
+    chime.set({ state: 'ready', length: clip.seconds.toFixed(1) + ' s', took: clip.ms.toFixed(0) + ' ms' });
     return clip;
 }).catch((e) => {
     // Reported, not swallowed: the engine's rejection names the cause.
     oggState.status = 'error';
     oggState.error = e.message;
-    oggStateEl.textContent = 'failed';
-    oggStateEl.className = 'k-val err';
-    oggInfoEl.textContent = e.message;
+    chime.set('state', e.message);
     return null;
 });
 
@@ -226,56 +219,38 @@ export function stopOgg() {
 }
 $('#oggPlay').addEventListener('click', () => auditionOgg());
 
-bindMidiHud(ctx);
+// --- Panels and keys ----------------------------------------------------------
 
-// --- Source rows --------------------------------------------------------------
-// A colour key matching the mesh, a motion toggle and a gain per source.
-// Freezing a source still lets you hear it: the honest way to check that a
-// sound you localized really was where you thought.
+bindMixerHud(ctx);
+bindDopplerHud(ctx);
+bindStreamingHud();
+bindMidiHud(app.status);
 
-const sourceList = $('#sourceList');
+const more = $('#more');
+toggleButton('#details', { onChange: (on) => { more.hidden = !on; } });
+
+// Each moving thing can be held still: the honest way to check that a sound
+// you placed by ear really was where you thought. The machine never moves.
 for (const s of sources) {
-    const move = h('button.small.active', {
-        title: 'pause / resume its motion',
-        onclick: () => {
-            s.moving = !s.moving;
-            move.classList.toggle('active', s.moving);
-            move.textContent = s.moving ? '▶' : '‖';
-        },
-    }, '▶');
-    const gain = h('input', {
-        type: 'range', min: '0', max: '1.5', step: '0.05', value: String(s.gain),
-        oninput: () => { s.gain = parseFloat(gain.value); ctx.setPlaybackGain(s.playback, s.gain); },
-    });
-    sourceList.appendChild(h('div.src', null,
-        h('span.dot', { style: { background: s.color } }), h('span.nm', null, s.label), move, gain));
+    if (s.key === 'machine') continue;
+    const box = h('input', { type: 'checkbox', checked: true, onchange: () => { s.moving = box.checked; } });
+    $('#moving').appendChild(h('label.k-field', null, box, ' ' + s.label));
 }
-
 $('#showPaths').addEventListener('change', (e) => {
     state.showPaths = e.target.checked;
     setPathsVisible(sources, state.showPaths);
     setDopplerPathVisible(state.showPaths);
 });
-const bindBox = $('#bindListener');
-bindBox.addEventListener('change', () => setListenerBound(bindBox.checked));
 
-bindMixerHud(ctx);
-bindDopplerHud(ctx);
-
-// F runs a flyby (you want to watch the jet, not the panel); L toggles the
-// listener binding. The bottom key row is a twelve-key octave onto the MIDI
-// pads, through triggerNote, the same function the hardware path calls.
+// F flies the jet, L changes where you listen from. The bottom key row is a
+// twelve-key octave of notes, through the same triggerNote a controller calls.
 const KEY_ROW = 'zsxdcvgbhnjm';
 document.addEventListener('keydown', (ev) => {
-    if (ev.repeat || (ev.target && /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName))) return;
+    if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    if (ev.target && /^(SELECT|TEXTAREA)$/.test(ev.target.tagName)) return;
     const key = ev.key.toLowerCase();
     if (key === 'f') { ev.preventDefault(); startFlyby(); return; }
-    if (key === 'l') {
-        ev.preventDefault();
-        bindBox.checked = !bindBox.checked;
-        setListenerBound(bindBox.checked);
-        return;
-    }
+    if (key === 'l') { ev.preventDefault(); setListenerBound(!state.listenerBound); return; }
     const k = KEY_ROW.indexOf(key);
     if (k >= 0) { ev.preventDefault(); triggerNote(60 + k, 0.9); }
 });
@@ -283,11 +258,14 @@ document.addEventListener('keydown', (ev) => {
 // --- Frame loop ---------------------------------------------------------------
 //
 // Everything spatial is node motion. The only per-frame audio calls are READS
-// (the Doppler ratio, bus meters, transport position). No position, no
-// velocity, no listener: the engine owns all three.
+// (the Doppler ratio, bus meters, music position). No position, no velocity,
+// no listener: the engine owns all three.
 
-const listenerPosEl = $('#listenerPos'), listenerFwdEl = $('#listenerFwd');
-let hudDivider = 0;
+const you = readout('#youReadout', { at: 'At', facing: 'Facing', delay: 'Sound delay' });
+// The device buffer over the device rate, taken when the output opened: a lower
+// bound, and exactly 0 with no device.
+you.set('delay', ctx.outputLatency > 0 ? (ctx.outputLatency * 1000).toFixed(1) + ' ms' : 'no speakers');
+let slow = 0;
 
 vp.onFrame((dt) => {
     if (state.autoTick) {
@@ -295,25 +273,24 @@ vp.onFrame((dt) => {
         tickDoppler(dt);
     }
     // processEvents() is a poll: a frame that skips it is a frame where a note
-    // never arrives, and the pad envelopes must keep decaying even while the
-    // test has frozen the scene.
+    // never arrives, and the notes must keep fading even while the test has
+    // frozen the scene.
     tickMidi(dt);
 
-    // The ratio graph gets every frame (its value is the shape of a fast
+    // The jet's curve gets every frame (its value is the shape of a fast
     // transient); the readouts refresh at a readable rate.
     drawDoppler();
-    if ((hudDivider++ % 5) !== 0) return;
+    if ((slow++ % 5) !== 0) return;
     drawMeters();
-    drawStreamStats();
     drawMidi();
     deck.update();
-
+    if (more.hidden) return;
+    drawStreamStats();
     const view = Camera.orbitViewOpts(cam, canvas);
     const p = state.listenerBound ? view.position : STATIC_LISTENER.pos;
     const t = view.target || [0, 0, 0];
     const f = state.listenerBound ? normalize([t[0] - p[0], t[1] - p[1], t[2] - p[2]]) : STATIC_LISTENER.fwd;
-    listenerPosEl.textContent = fmt3(p);
-    listenerFwdEl.textContent = fmt3(f);
+    you.set({ at: fmt3(p), facing: fmt3(f) });
 });
 
 function normalize(v) {
@@ -327,7 +304,7 @@ function fmt3(v) {
 export {
     scene, ctx, cam, canvas, clips, sources, env,
     mixerState, dopplerState,
-    busId, setBusSolo, setBusMuted, clearSolo, anySoloed,
+    busId, setBusSolo, clearSolo, anySoloed,
     startFlyby, stopFlyby, setDopplerFactor, tickDoppler,
     tickSources, setPathsVisible,
     streamState, seekStream, streamPositionSeconds, setStreamPlaying,

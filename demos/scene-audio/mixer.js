@@ -1,44 +1,38 @@
-// mixer.js — bus routing with a solo/mute strip per bus.
+// mixer.js — a bus for each sound: how loud, its level, and "Only", which
+// silences the others.
 //
-// Solo is worth showing in a SPATIAL mix: muting everything but the bee by
-// hand changes five things and you lose your place; soloing the insects bus
-// leaves one moving source in an otherwise silent field, the fastest way to
-// hear what the emitter sync does to a single sound. The engine's rule
-// (audio-api.js): while any bus is soloed, non-soloed buses render silent but
-// keep their effect tails running, and mute still wins over solo.
-//
-// Meters read getBusRmsL/R, a level AFTER spatial attenuation, so a source's
-// meter falls as it swings to the far side of its orbit even though its gain
-// never moved: the mixer showing you the scene.
+// Only is the engine's solo: while any bus is soloed the others render silent
+// but keep their effect tails running. The meters read getBusRmsL/R, a level
+// AFTER spatial attenuation, so a sound's meter falls as it swings to the far
+// side of its orbit though its volume never moved.
 
-import { mixerStrips } from "/lib/kit/audio-ui.js";
+import { h } from "/lib/kit/dom.js";
+import { levelMeter } from "/lib/kit/gauges.js";
 
-/** Bus definitions in strip order. `key` is what sources reference. */
-const BUS_SPECS = [
-    { key: 'vehicles', label: 'vehicles' },
-    { key: 'insects',  label: 'insects'  },
-    { key: 'machines', label: 'machines' },
-    { key: 'air',      label: 'air'      },
-    { key: 'music',    label: 'music'    },
+/** The sounds in the order of their rows. `key` is what sources reference. */
+const SOUNDS = [
+    { key: 'car',     label: 'Car',     color: '#ff8a5c' },
+    { key: 'bee',     label: 'Bee',     color: '#ffe066' },
+    { key: 'machine', label: 'Machine', color: '#7be0c4' },
+    { key: 'bird',    label: 'Bird',    color: '#b8a5ff' },
+    { key: 'jet',     label: 'Jet',     color: '#ff5d8f' },
+    { key: 'notes',   label: 'Notes',   color: '#e8f4ff' },
+    { key: 'music',   label: 'Music',   color: '#7fd0ff' },
 ];
 
 export const mixerState = {
-    /** key -> { id, label, muted, solo } */
+    /** key -> { id, solo } */
     buses: {},
-    order: BUS_SPECS.map((b) => b.key),
+    order: SOUNDS.map((b) => b.key),
 };
 
 let ctxRef = null;
-let strips = null;
+const rows = {};
 
 /** Allocate the buses. Call before any source is routed. */
 export function buildMixer(ctx) {
     ctxRef = ctx;
-    for (const spec of BUS_SPECS) {
-        const id = ctx.createBus();
-        ctx.setBusGain(id, 1.0);
-        mixerState.buses[spec.key] = { id, label: spec.label, muted: false, solo: false };
-    }
+    for (const s of SOUNDS) mixerState.buses[s.key] = { id: ctx.createBus(), solo: false };
     return mixerState;
 }
 
@@ -52,22 +46,12 @@ export function routeSources(ctx, sources) {
     for (const s of sources) ctx.setPlaybackBus(s.playback, busId(s.busKey));
 }
 
-export function setBusMuted(key, muted) {
-    const b = mixerState.buses[key];
-    b.muted = muted;
-    ctxRef.setBusMuted(b.id, muted);
-    if (strips) strips.paint(key, { muted });
-}
-
-/**
- * Solo a bus. The flag is read back from the engine (getBusSolo is the
- * authority), so the strip cannot drift from the mixer.
- */
+/** Solo a bus. The flag is read back from the engine, so the row cannot drift from the mixer. */
 export function setBusSolo(key, solo) {
     const b = mixerState.buses[key];
     ctxRef.setBusSolo(b.id, solo);
     b.solo = ctxRef.getBusSolo(b.id);
-    if (strips) strips.paint(key, { solo: b.solo });
+    if (rows[key]) rows[key].only.classList.toggle('active', b.solo);
     return b.solo;
 }
 
@@ -80,24 +64,30 @@ export function clearSolo() {
     for (const k of mixerState.order) setBusSolo(k, false);
 }
 
-/** Build the strips into #mixerStrips and show outputLatency. */
+/** Build the rows into #mixer. */
 export function bindMixerHud(ctx) {
-    strips = mixerStrips('#mixerStrips', BUS_SPECS, {
-        onMute: (key) => setBusMuted(key, !mixerState.buses[key].muted),
-        onSolo: (key) => setBusSolo(key, !mixerState.buses[key].solo),
-        level: (key) => {
-            const id = mixerState.buses[key].id;
-            return Math.max(ctx.getBusRmsL(id), ctx.getBusRmsR(id));
-        },
-    });
-    // outputLatency is the device buffer over the device rate, captured when
-    // the output opened: a lower bound, and exactly 0 headless (no device).
-    const lat = ctx.outputLatency;
-    document.getElementById('outLatency').textContent =
-        lat > 0 ? (lat * 1000).toFixed(1) + ' ms' : '0 ms (no device)';
+    const host = document.getElementById('mixer');
+    for (const s of SOUNDS) {
+        const only = h('button.small', {
+            title: 'Hear only this',
+            onclick: () => { const on = !mixerState.buses[s.key].solo; clearSolo(); setBusSolo(s.key, on); },
+        }, 'Only');
+        const volume = h('input', {
+            type: 'range', min: '0', max: '1.5', step: '0.05', value: '1', title: 'How loud',
+            oninput: () => ctx.setBusGain(busId(s.key), parseFloat(volume.value)),
+        });
+        const level = h('span.lvl');
+        host.appendChild(h('div.sound', { dataset: { bus: s.key } },
+            h('span.dot', { style: { background: s.color } }), h('span.nm', null, s.label), volume, level, only));
+        rows[s.key] = { only, meter: levelMeter(level, { curve: (t) => Math.sqrt(t) * 1.4 }) };
+        rows[s.key].meter.color(s.color);
+    }
 }
 
 /** Repaint the meters. Cheap enough to call every few frames. */
 export function drawMeters() {
-    if (strips) strips.update();
+    for (const key in rows) {
+        const id = busId(key);
+        rows[key].meter.set(Math.max(ctxRef.getBusRmsL(id), ctxRef.getBusRmsR(id)));
+    }
 }

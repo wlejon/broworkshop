@@ -2,8 +2,8 @@
 //
 // A pitch shift on a moving source is easy to mistake for imagination, so
 // this module runs a source past the listener fast enough that the shift is
-// unmistakable, prints the exact ratio the mixer applied, and graphs it over
-// the pass so the sign flip through closest approach is visible as a shape.
+// unmistakable, says how much higher or lower the mixer made it, and graphs
+// that over the pass so the flip through closest approach is a shape.
 //
 // The engine's model (audio-api.js): ratio = (c - v_l·d̂) / (c - v_s·d̂) with
 // c = 343 u/s, clamped to [0.5, 2.0], both velocities pre-scaled by
@@ -37,7 +37,7 @@ export const dopplerState = {
 };
 
 let ctxRef = null;
-let plot = null, ratioEl = null;
+let plot = null, pitchEl = null, saysEl = null;
 const beads = [];
 
 /** The flyby subject: a jet on a straight line, parked far out and silent. */
@@ -80,21 +80,22 @@ export function buildDoppler(scene, ctx, clips, busId) {
     return { node, playback, beads };
 }
 
-/** Wire the Doppler panel. */
+/** Wire the jet's button, its sliders and its curve. */
 export function bindDopplerHud(ctx) {
-    ratioEl = document.getElementById('dopplerRatio');
+    pitchEl = document.getElementById('pitch');
+    saysEl = document.getElementById('pitchSays');
     // The graph spans the engine's own clamp range, [0.5, 2.0], so it never
     // rescales under you and a tall spike is always a big shift.
     plot = historyPlot('#dopplerGraph', {
         size: HISTORY, min: 0.5, max: 2.0, ref: 1.0, values: dopplerState.history,
-        fmt: (v) => v.toFixed(1),
+        labels: false,
     });
     bindControl(document.getElementById('dopplerFactor'), {
-        out: '#dopplerFactorVal', fmt: (v) => v.toFixed(2),
+        out: '#dopplerFactorVal', fmt: (v) => (v === 0 ? 'off' : v === 1 ? 'real' : v.toFixed(1) + '×'),
         onChange: (v) => setDopplerFactor(ctx, v),
     });
     bindControl(document.getElementById('flybySpeed'), {
-        out: '#flybySpeedVal', fmt: (v) => v.toFixed(0) + ' u/s',
+        out: '#flybySpeedVal', fmt: (v) => v.toFixed(0) + ' m/s',
         onChange: (v) => { dopplerState.speed = v; },
     });
     dopplerState.speed = parseFloat(document.getElementById('flybySpeed').value);
@@ -138,15 +139,20 @@ export function tickDoppler(dt) {
         else dopplerState.jetNode.position = [x, FLYBY_HEIGHT, FLYBY_OFFSET_Z];
     }
     dopplerState.ratio = ctxRef.getPlaybackDopplerRatio(dopplerState.jetPlayback);
-    dopplerState.history.push(dopplerState.running ? dopplerState.ratio : null);
-    if (dopplerState.history.length > HISTORY) dopplerState.history.shift();
+    if (dopplerState.running) {      // the curve of a finished pass stays
+        dopplerState.history.push(dopplerState.ratio);
+        if (dopplerState.history.length > HISTORY) dopplerState.history.shift();
+    }
     return dopplerState.ratio;
 }
 
-/** Repaint the ratio graph and readout. */
+/** Repaint the curve and say what it means, from the first pass on. */
 export function drawDoppler() {
-    if (ratioEl) ratioEl.textContent = dopplerState.ratio.toFixed(3);
-    if (plot) plot.draw();
+    if (!dopplerState.running) return;
+    pitchEl.hidden = false;
+    const pct = Math.round(Math.abs(dopplerState.ratio - 1) * 100);
+    saysEl.textContent = pct === 0 ? 'Its own pitch' : pct + (dopplerState.ratio > 1 ? '% higher' : '% lower');
+    plot.draw();
 }
 
 /** Show/hide the flight-line beads alongside the source path beads. */

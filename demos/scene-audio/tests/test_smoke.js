@@ -73,7 +73,7 @@ assert(scene, 'scene context exists');
 assert(cam && Array.isArray(cam.pos), 'orbit camera created');
 assert(sources.length === 4, `four moving sources, got ${sources.length}`);
 assert(clips.music.seconds > 20, `music clip is long enough to scrub: ${clips.music.seconds}s`);
-assert(mixerState.order.length === 5, 'five mixer buses');
+assert(mixerState.order.length === 7, 'seven mixer buses');
 for (const s of sources) {
     assert(s.playback >= 0, `${s.key} has a live playback handle`);
 }
@@ -240,13 +240,13 @@ ctx.setPlaybackGain(car.playback, 0.0);
 const fullMix = busLevel(0, 25);
 assert(fullMix > 0.01, `full mix is audible: ${fullMix}`);
 
-assert(setBusSolo('insects', true) === true, 'getBusSolo reports the solo we set');
+assert(setBusSolo('bee', true) === true, 'getBusSolo reports the solo we set');
 const soloMix = busLevel(0, 30);
 assert(soloMix < fullMix * 0.9,
     `soloing one bus measurably drops the master mix: ${fullMix} -> ${soloMix}`);
 assert(soloMix > 0.001, `the soloed bus is still audible: ${soloMix}`);
 
-assert(ctx.getBusSolo(busId('machines')) === false, 'other buses are not soloed');
+assert(ctx.getBusSolo(busId('machine')) === false, 'other buses are not soloed');
 
 clearSolo();
 const restored = busLevel(0, 30);
@@ -490,7 +490,7 @@ for (const pad of midiState.pads) {
 // Silence the world and prove a struck pad is audible on its bus.
 for (const s of sources) ctx.setPlaybackGain(s.playback, 0.0);
 ctx.setPlaybackGain(musicPlayback, 0.0);
-const padBus = busId('machines');
+const padBus = busId('notes');
 
 const padsSilent = busLevel(padBus, 10);
 
@@ -538,15 +538,26 @@ run(30);
 
 // --- 13. The HUD drives the same entry points ---------------------------------
 
-assert(document.querySelectorAll('#mixerStrips .k-strip').length === 5, 'one mixer strip per bus');
-assert(document.querySelectorAll('#midiPadRow .pad').length === 12, 'twelve pad buttons');
-assert(document.querySelector('#oggState').textContent === 'ready', 'the HUD shows the async load landed');
-const insectsSolo = document.querySelector('#mixerStrips [data-bus="insects"] button[title="solo"]');
-insectsSolo.click();
-assert(ctx.getBusSolo(busId('insects')) && insectsSolo.classList.contains('solo'),
-    'the S button solos its bus and lights from getBusSolo');
-insectsSolo.click();
+const only = (key) => document.querySelector(`#mixer [data-bus="${key}"] button`);
+assert(document.querySelectorAll('#mixer .sound').length === 7, 'a row for each sound');
+assert(document.querySelectorAll('#midiPadRow .pad').length === 12, 'twelve note buttons');
+assert(/ready/.test(document.querySelector('#oggReadout').textContent), 'Details shows the async load landed');
+only('bee').click();
+assert(ctx.getBusSolo(busId('bee')) && only('bee').classList.contains('active'), 'Only silences the others and lights');
+only('car').click();
+assert(ctx.getBusSolo(busId('car')) && !ctx.getBusSolo(busId('bee')), 'Only on another moves to that one');
+only('car').click();
 assert(!anySoloedNow(), 'a second click clears it');
+document.querySelector('#flybyRun').click();
+run(60);
+assert(!document.querySelector('#pitch').hidden && /% (higher|lower)|own pitch/.test(document.querySelector('#pitchSays').textContent),
+    'the jet says how much higher or lower it sounds');
+shot('jet');
+stopFlyby();
+document.querySelector('#listenFrom [data-value="middle"]').click();
+assert(state.listenerBound === false, 'the listener stays in the middle');
+document.querySelector('#listenFrom [data-value="camera"]').click();
+assert(state.listenerBound === true, 'and goes with the camera again');
 document.querySelector('#transportSrc [data-value="stream"]').click();
 assert(state.transport === 'stream', 'the transport switch drives the stream');
 document.querySelector('#transportSrc [data-value="ram"]').click();
@@ -555,8 +566,9 @@ const notesBefore = midiState.noteCount;
 document.querySelectorAll('#midiPadRow .pad')[4].click();
 assert(midiState.noteCount === notesBefore + 1 && midiState.pads[4].lastNote === 64,
     'a pad button strikes its pad through triggerNote');
+document.querySelector('#details').click();
 run(10);
-assert(/^\d+$/.test(document.querySelector('#midiNotes').textContent), 'note counter readout');
+assert(/Notes\s*\d+/.test(document.querySelector('#midiReadout').textContent), 'the notes are counted under Details');
 function anySoloedNow() { return mixerState.order.some((k) => ctx.getBusSolo(busId(k))); }
 
 shot('smoke');

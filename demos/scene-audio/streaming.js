@@ -6,12 +6,10 @@
 // ever resident. The returned id is an ORDINARY playbackId, so gain, pan, bus
 // routing, rate and spatialization all work on it exactly as they do on a clip.
 //
-// Nothing in the workshop had called it. Neither had anything called
-// getStreamStats, which is the reason this module has a live readout instead of
-// just a play button: a stream that is working and a stream that is quietly
-// starving sound identical for the first second, and the difference is four
-// numbers. Watching bufferedFrames sit near the ring size while playedFrames
-// climbs is what "streaming is keeping up" actually looks like.
+// getStreamStats is under Details: a stream that is working and a stream that
+// is quietly starving sound identical for the first second, and the difference
+// is four numbers. Watching bufferedFrames sit near the ring size while
+// playedFrames climbs is what "streaming is keeping up" actually looks like.
 //
 // The seek is the part worth staring at. Seeking a stream is a genuinely
 // different operation from seeking a RAM clip: the clip just moves a cursor
@@ -22,8 +20,7 @@
 // the decode worker, so watch the counter rather than expecting it to move.
 
 import { assetPath, OGG_BED } from '/app/audio_sources.js';
-import { bindControl } from '/lib/kit/params.js';
-import { levelMeter } from '/lib/kit/gauges.js';
+import { readout } from '/lib/kit/ui.js';
 
 export const streamState = {
     /** playbackId of the disk stream, or -1 before it opened. */
@@ -112,59 +109,32 @@ export function setStreamPlaying(on) {
     if (streamState.id >= 0) ctxRef.setPlaybackPlaying(streamState.id, on);
 }
 
-/** Wire the streaming panel. */
-export function bindStreamingHud(ctx) {
-    els = {
-        state: document.getElementById('streamState'),
-        buffer: document.getElementById('streamBuffer'),
-        bufferBar: levelMeter('#streamBufferBar'),
-        decoded: document.getElementById('streamDecoded'),
-        played: document.getElementById('streamPlayed'),
-        underrun: document.getElementById('streamUnderrun'),
-        seekCost: document.getElementById('streamSeekCost'),
-    };
-
-    if (streamState.error) {
-        els.state.textContent = `failed: ${streamState.error}`;
-        els.state.className = 'k-val err';
-        return;
-    }
-
-    els.state.textContent = 'streaming';
-    const gain = bindControl('#streamGain', { out: '#streamGainVal', onChange: setStreamGain });
-    setStreamGain(gain.value);
+/** Build the numbers under Details. */
+export function bindStreamingHud() {
+    els = readout('#streamReadout', {
+        state: 'File', buffer: 'Ready ahead', decoded: 'Read', played: 'Played',
+        underrun: 'Gaps', seekCost: 'Gap after the last jump',
+    });
+    els.set('state', streamState.error || 'playing');
 }
 
 /** Repaint the stats readout. Called from the frame loop's slow lane. */
 export function drawStreamStats() {
     if (!els || streamState.error || streamState.id < 0) return;
     const st = readStreamStats();
-    if (!st) {
-        els.state.textContent = 'closed';
-        return;
-    }
+    if (!st) { els.set('state', 'closed'); return; }
 
-    // bufferedFrames against the ring capacity is the number that tells you
-    // whether the decoder is winning. Comfortably full = healthy; sagging
-    // toward zero = the next thing you hear is an underrun.
-    const fill = Math.min(1, st.bufferedFrames / streamState.ringFrames);
-    els.buffer.textContent = `${(fill * 100).toFixed(0)}%`;
-    els.bufferBar.set(fill);
-    // Red once the ring is under a quarter full: at that point a scheduler
-    // hiccup becomes audible.
-    els.bufferBar.color(fill < 0.25 ? '#e06b6b' : '#4bd6a0');
-
+    // bufferedFrames is the number that tells you whether the decoder is
+    // winning: near the ring's 2 s it is, and toward zero the next thing you
+    // hear is a gap.
     const sr = ctxRef.sampleRate;
-    els.decoded.textContent = `${(st.decodedFrames / sr).toFixed(1)} s`;
-    els.played.textContent = `${(st.playedFrames / sr).toFixed(1)} s`;
-    els.underrun.textContent = st.underrunFrames > 0
-        ? `${(st.underrunFrames / sr * 1000).toFixed(0)} ms`
-        : 'none';
-
-    const sinceSeek = st.underrunFrames - streamState.underrunAtSeek;
-    els.seekCost.textContent = sinceSeek > 0
-        ? `${(sinceSeek / sr * 1000).toFixed(0)} ms refill`
-        : '—';
-
-    els.state.textContent = st.finished ? 'finished' : 'streaming';
+    const gap = (frames) => (frames > 0 ? `${(frames / sr * 1000).toFixed(0)} ms` : 'none');
+    els.set({
+        state: st.finished ? 'finished' : 'playing',
+        buffer: `${(st.bufferedFrames / sr).toFixed(1)} s`,
+        decoded: `${(st.decodedFrames / sr).toFixed(1)} s`,
+        played: `${(st.playedFrames / sr).toFixed(1)} s`,
+        underrun: gap(st.underrunFrames),
+        seekCost: gap(st.underrunFrames - streamState.underrunAtSeek),
+    });
 }
