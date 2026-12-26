@@ -140,5 +140,11 @@ ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, 300, 300); lamp.drawn(ctx, now, (g
 const [to, from, off] = [103, 197, 60].map((x) => ctx.getImageData(x, 150, 1, 1).data[0]); check(to > 140 && from < 125 && off === 128, 'a thing is bright towards the lamp and shaded away from it', [to, from, off]);
 const g2 = lamp.layer('one'); g2.fillStyle = '#ffffff'; g2.fillRect(0, 0, 100, 300); lamp.over(g2, now, { within: true }); check(g2.getImageData(200, 150, 1, 1).data[3] === 0 && g2.getImageData(50, 150, 1, 1).data[3] === 255, 'a layer is lit where something is on it');
 
+// A hat's brim, tipped toward us and turned, is a smooth oval as wide as it is, and tipped back only its near half.
+const hat = createFigure({ joints: { hat: { at: [0, 0, 0] } }, parts: [{ name: 'brim', on: 'hat', fill: '#884400', worn: true, rings: [[-25, 40, 40, 0], [-21, 60, 62, 1], [-17, 58, 60, 1]] }] });
+const brim = (pitch, yaw) => hat.shapes({ hat: { yaw, pitch } }, { tilt: 0.12 })[0].outline, span = (o, e) => Math.max(...o.map((p) => p[e])) - Math.min(...o.map((p) => p[e]));
+for (const [pitch, yaw] of [[0.5, 0], [0.7, 0.6], [0.35, -0.9]]) { const o = brim(pitch, yaw), n = o.length, bends = o.filter((p, i) => { const a = o[(i + n - 4) % n], b = o[(i + 4) % n]; return (p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]) < -0.6; }).length; check(bends === 0 || bends === n, 'a brim has no dents', [pitch, yaw, bends, n]); check(span(o, 0) > 112 && span(o, 0) < 130, 'and its whole width', span(o, 0)); }
+check(span(brim(-0.6, 0), 1) < span(brim(0.6, 0), 1) * 0.75, 'tipped back, the far half is behind the head', [span(brim(-0.6, 0), 1), span(brim(0.6, 0), 1)]);
+
 console.log(failed ? `RESULT FAIL ${failed}` : 'RESULT PASS');
 if (failed) throw new Error(`${failed} failed`);
