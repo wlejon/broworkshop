@@ -44,6 +44,8 @@ export class TensorMLP extends MLP {
     buffers(B) {
         let s = this.bufs.get(B);
         if (s) return s;
+        // Dots added one by one make a new size each time: the oldest goes.
+        if (this.bufs.size >= 12) this.bufs.delete(this.bufs.keys().next().value);
         const L = this.L;
         s = {
             X: tensor(B, L[0].in), Y: tensor(B, 1), P: tensor(B, 1), loss: tensor(B, 1),

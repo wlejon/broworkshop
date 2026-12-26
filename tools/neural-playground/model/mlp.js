@@ -45,6 +45,35 @@ export function initLayers(sizes, activation, rng) {
     return layers;
 }
 
+/** The activation `type` of a pre-activation x. */
+export function act(x, type) {
+    switch (type) {
+        case 'relu': return x > 0 ? x : 0;
+        case 'tanh': return Math.tanh(x);
+        case 'sigmoid': return 1 / (1 + Math.exp(-x));
+        case 'silu': return x / (1 + Math.exp(-x));
+        default: return x;
+    }
+}
+
+/**
+ * What every neuron says over n points X (n x 2): per layer, its outputs
+ * (n x out, row-major), the last layer's as the probability.
+ */
+export function activations(layers, activation, X, n) {
+    let a = X;
+    return layers.map((l, li) => {
+        const out = new Float32Array(n * l.out), kind = li === layers.length - 1 ? 'sigmoid' : activation;
+        for (let r = 0; r < n; r++) for (let j = 0; j < l.out; j++) {
+            let s = l.b[j];
+            for (let k = 0; k < l.in; k++) s += a[r * l.in + k] * l.W[j * l.in + k];
+            out[r * l.out + j] = act(s, kind);
+        }
+        a = out;
+        return out;
+    });
+}
+
 /** Mean BCE and accuracy of probabilities `p` against 0/1 labels `y`. */
 export function bceStats(p, y) {
     const eps = 1e-7;

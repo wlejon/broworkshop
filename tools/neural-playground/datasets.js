@@ -1,6 +1,16 @@
 // 2D binary classification datasets in [-5, 5]².
 
-export const DATASETS = { spiral: 'Spiral', circles: 'Circles', xor: 'XOR', clusters: 'Clusters' };
+export const DATASETS = { spiral: 'Spiral', circles: 'Circles', xor: 'Corners', clusters: 'Two heaps', own: 'Your own' };
+
+/** A dataset with no points in it, to add some to. */
+export const emptyDataset = () => ({ train: split([]), test: split([]), all: [] });
+
+/** `data` with one more point to train on. */
+export function withPoint(data, x1, x2, label) {
+    const pts = data.train.X.map(([a, b], i) => ({ x1: a, x2: b, label: data.train.y[i] }));
+    pts.push({ x1, x2, label });
+    return { train: split(pts), test: data.test, all: [...data.all, pts[pts.length - 1]] };
+}
 
 /**
  * `count` points of `type` with Gaussian `noise`, shuffled and split
