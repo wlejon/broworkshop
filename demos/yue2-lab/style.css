@@ -101,7 +101,7 @@ body.on-radio #transport, body.editing #transport { display: none !important; }
     cursor: pointer; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
     color: var(--k-dim); margin-bottom: 6px; }
 .radio-adv > summary:hover, .radio-tech > summary:hover { color: var(--k-muted); }
-.radio-adv:not([open]) > *:not(summary), .radio-tech:not([open]) > *:not(summary) { display: none !important; }
+.radio-tech::details-content { display: flex; flex-direction: column; gap: 6px; }
 
 /* Radio: now playing */
 .radio-now { padding: 16px 18px; }

@@ -176,7 +176,7 @@ button.link:hover { color: #eeb277; background: none; }
 }
 
 /* ── model panel: a status line that opens into the load form ──────────── */
-#model-details { display: flex; flex-direction: column; gap: 9px; }
+#model-details, #model-details::details-content { display: flex; flex-direction: column; gap: 9px; }
 .model-sum {
   display: flex; align-items: center; gap: 8px; cursor: pointer;
   list-style: none; user-select: none;
