@@ -8,6 +8,10 @@ import { createLettering } from '/lib/type/lettering.js';
 const area = (c) => c.reduce((s, [x, y], i) => { const [u, v] = c[(i + 1) % c.length]; return s + x * v - u * y; }, 0) / 2;
 const xs = (cs) => cs.flat().map((p) => p[0]), ys = (cs) => cs.flat().map((p) => p[1]);
 
+test('a bowl meets its stem without a nick', () => {
+    const wind = (c, x, y) => { let n = 0; c.forEach(([a, b], i) => { const [u, v] = c[(i + 1) % c.length]; if ((b > y) !== (v > y) && x < (u - a) * (y - b) / (v - b) + a) n += v > b ? 1 : -1; }); return n; };
+    for (const weight of [98, 150]) { const by = new Map(build({ weight, kern: false }).glyphs.map((g) => [String.fromCodePoint(g.codes[0]), g.contours])); for (const [ch, y] of [['p', 498], ['n', 498], ['r', 498], ['m', 498], ['a', 498], ['a', 2], ['b', 2], ['d', 2], ['q', 498]]) { const c = by.get(ch), all = xs(c), a = Math.min(...all), b = Math.max(...all), stem = 'aqd'.includes(ch) ? b - weight / 2 : a + weight / 2, mid = ch === 'm' ? stem : ch === 'r' ? stem + weight * 0.7 : (a + b) / 2; for (let x = Math.min(stem, mid); x <= Math.max(stem, mid); x += 3) check(c.reduce((n, q) => n + wind(q, x, y), 0) !== 0, `${ch} at ${weight}: a hole ${Math.round(x)} along, ${y} high`); } }
+});
 test('a corner is an arc of the radius asked for', () => {
     const p = line([[0, 0], [200, 0, 80], [200, 200]]), on = p.filter(([x, y]) => x > 121 && y < 79);
     check(on.length > 10, 'there are points in the turn'); for (const [x, y] of on) near(Math.hypot(x - 120, y - 80), 80, 0.01, 'all as far from the middle');

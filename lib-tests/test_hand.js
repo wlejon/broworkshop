@@ -12,7 +12,7 @@ const rms = (x, a = 0, b = x.length) => { let s = 0; for (let i = a; i < b; i++)
 
 await test('every letter, figure and stop is known to both hands', () => {
     const all = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?\'"-–()&/'; for (const [style, own] of [['joined', JOINED], ['print', PRINT]]) { const h = hand({ style }); for (const ch of all) { check(h.knows(ch), `${style} knows ${ch}`); const w = h.write(ch); check(w.x.every(Number.isFinite) && w.press.some((p) => p > 0.1), `${style} writes ${ch}`); } eq(Object.keys(own).length, 52); }
-    check(Object.keys(SIGNS).length > 20); throws(() => hand().write('ñ'), /does not know how to write 'ñ'/); throws(() => hand({ style: 'runes' }), /no style 'runes'/);
+    check(Object.keys(SIGNS).length > 20); throws(() => hand().write('ñ'), /does not know how to write 'ñ'/); throws(() => hand({ style: 'runes' }), /no style 'runes'/); eq(hand().write('don’t “ask”').x.length, hand().write('don\'t "ask"').x.length, 'a printer\'s quotes are written as a hand writes them');
 });
 
 await test('a way goes through its points, and is sharp only at corners', () => {
