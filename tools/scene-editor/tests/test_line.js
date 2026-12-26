@@ -144,7 +144,7 @@ t('triangle close commits a 3-vert primitive', () => {
     eq(r.kind, 'closed');
     eq(reg.primitives.length, 1, 'one primitive committed');
     const p = reg.primitives[0];
-    eq(p.name.startsWith('Polygon'), true);
+    eq(p.name.startsWith('Shape'), true);
     eq(p.positions.length / 3, 3, 'triangle has 3 verts');
     eq(p.indices.length / 3, 1, 'triangle has 1 tri');
     // All verts on ground.

@@ -2,39 +2,42 @@
 //
 // Layout of the code:
 //   model/    the document: SceneObject tree (groups, primitives, edge
-//             primitives, components), SceneRegistry, mesh surgery, snapping
-//             geometry, project file format, undo snapshots. No DOM.
+//             primitives), SceneRegistry, mesh surgery, snapping geometry,
+//             project file format, undo snapshots. No DOM.
 //   tools/    pure tool state machines (MoveTool, LineTool, MeasureBox, ...).
 //   editor/   the interactive layer: viewport, overlays, gizmo, VCB, the tool
 //             controllers that drive tools/ from input, document commands,
-//             outliner and inspector panels.
+//             outliner and inspector panels, and the words of the page.
 //   main.js   builds the shared editor context `ed`, routes input to the
-//             current tool, and wires history / project / HUD.
+//             current tool, and wires history / project / page.
 //
 // Every tool controller is a toolbox tool (lib/kit/editor.js) with input
 // hooks: down(p), move(p) -> handled?, up(p), dblclick(), claimsRightClick()
 // + rightClick(), and an optional `vcb` block (editor/vcb.js). p is
-// { cx, cy, ray, pick } in canvas pixels / world space.
+// { cx, cy, ray } in canvas pixels / world space, and for down() also what is
+// there: pick (a face), line (a drawn line) and whether shift is held.
 
 import { History } from "/lib/kit/history.js";
 import { Project } from "/lib/kit/project.js";
 import { boot } from "/lib/kit/app.js";
+import { menu } from "/lib/kit/float.js";
 import { toolbox, documentCommands } from "/lib/kit/editor.js";
 import { SceneRegistry } from "./model/scene-registry.js";
 import { PROJECT_SCHEMA, serializeScene, deserializeScene } from "./model/project-io.js";
 import { createViewport } from "./editor/viewport.js";
-import { Highlight } from "./editor/overlays.js";
+import { Chosen, Highlight } from "./editor/overlays.js";
 import { createSnap } from "./editor/snap.js";
 import { createVcb } from "./editor/vcb.js";
 import { createGizmo } from "./editor/gizmo.js";
 import { createCommands } from "./editor/commands.js";
 import { createOutliner } from "./editor/outliner.js";
 import { createInspector } from "./editor/inspector.js";
-import { selectTool, moveTool, gizmoTool } from "./editor/transform-tools.js";
+import { selectTool, moveTool, gizmoTool, pickLine } from "./editor/transform-tools.js";
 import { pushPullTool } from "./editor/pushpull.js";
 import { rectangleTool, circleTool } from "./editor/shape-tools.js";
 import { lineTool, arcTool } from "./editor/line-tools.js";
 import { offsetTool, followMeTool, eraseTool, tapeTool } from "./editor/face-tools.js";
+import { HELP, KEYS } from "./editor/words.js";
 import { installTestHook } from "./editor/test-hook.js";
 
 const byId = (id) => document.getElementById(id);
@@ -51,7 +54,7 @@ ed.viewport = createViewport(canvas, {
 ed.registry = new SceneRegistry({ scene: ed.viewport.scene });
 ed.history = new History({ limit: 200 });
 ed.highlight = new Highlight(ed.viewport.scene);
-ed.snap = createSnap(ed, byId('snap-marker'), byId('snap-info'));
+ed.snap = createSnap(ed, byId('snap-marker'));
 ed.vcb = createVcb(ed, byId('measure-box'));
 ed.gizmo = createGizmo(ed);
 ed.cmd = createCommands(ed);
@@ -68,7 +71,7 @@ ed.release = (obj) => {
         if (t.release) t.release(obj);
     }
     ed.gizmo.release(obj);
-    ed.highlight.release(obj);
+    ed.highlight.clear();
 };
 ed.redoLast = (distance) => ed.tools.get('pushpull').redoLast(distance);
 
@@ -92,12 +95,11 @@ ed.tools = toolbox({
     },
     initial: 'select',
     buttons: '#toolbar',
-    onChange: (name) => {
+    onChange: () => {
         ed.vcb.dismiss();
-        byId('tool-name').textContent = name;
         ed.highlight.clear();
         ed.snap.clear();
-        ed.status('no pick');
+        ed.status();
         ed.gizmo.update();
     },
 });
@@ -119,77 +121,74 @@ const proj = new Project({
         deserializeScene(ed.registry, data);
         if (typeof data.nextAddX === 'number') ed.cmd.nextAddX = data.nextAddX;
         ed.vcb.dismiss();
-        ed.gizmo.update();
+        ed.viewport.fit(ed.registry.root);
     },
-    onNew: () => ed.cmd.resetScene(),
+    onNew: () => { ed.cmd.resetScene(); ed.viewport.fit(ed.registry.root); },
+    promptDirty: () => confirm(`Leave “${nameOf()}” without saving it?`),
     history: ed.history,
 });
 ed.project = proj;
+const nameOf = () => proj.name.replace(/\.bro$/, '');
 
 const doc = documentCommands({
     history: ed.history,
     project: proj,
     canRun: () => !ed.tools.busy(),     // a half-done gesture would confuse undo / save
+    after: () => ed.vcb.dismiss(),      // what it offered to do again is not there any more
     undoButton: '#undo',
     redoButton: '#redo',
 });
-const app = boot({ menu: doc.menu, status: '#pick-info' });
-ed.status = (text, kind) => app.status.set(text, kind);
+const app = boot();
+/** Say something in the status bar, or nothing: then it says what the tool does. */
+ed.status = (text, kind) => app.status.set(text || HELP[ed.tools.name], kind);
+const saying = (what, run) => () => { try { run(); } catch (e) { ed.status(`${what}: ${e.message.replace(/^Project\.\w+: /, '')}`, 'err'); } };
 
-const ACTIONS = {
-    'group':          () => ed.cmd.group(),
-    'ungroup':        () => ed.cmd.ungroup(),
-    'make-component': () => ed.cmd.makeComponent(),
-};
-for (const b of Array.from(document.querySelectorAll('[data-action]'))) {
-    b.addEventListener('click', () => ACTIONS[b.dataset.action]());
-}
+byId('save').addEventListener('click', saying('It could not be saved', doc.save));
+const titleEl = byId('project-title');
+titleEl.addEventListener('click', () => menu(titleEl, [
+    { title: 'New', key: 'Ctrl+N', run: doc.new },
+    { title: 'Open…', key: 'Ctrl+O', run: saying('It could not be opened', doc.open) },
+    null,
+    { title: 'Save', key: 'Ctrl+S', run: saying('It could not be saved', doc.save) },
+    { title: 'Save as…', key: 'Ctrl+Shift+S', run: saying('It could not be saved', doc.saveAs) },
+]));
+byId('fit').addEventListener('click', () => ed.viewport.fit(ed.registry.root));
 
-// --- panels + HUD ------------------------------------------------------------
+// --- panels ------------------------------------------------------------------
 
 const outliner = createOutliner(ed, {
     list: byId('outliner-list'), breadcrumb: byId('context-breadcrumb'), add: byId('outliner-add'),
 });
 const inspector = createInspector(ed, byId('inspector'));
+const chosen = new Chosen();
 
 ed.registry.onChange = () => {
     outliner.render();
     inspector.refresh();
+    chosen.show(ed.registry.chosen());
     ed.gizmo.update();
 };
 
-const historyEl = byId('history-info');
 function renderHistory() {
-    const h = ed.history;
-    if (!h.canUndo() && !h.canRedo()) { historyEl.textContent = 'history: empty'; return; }
-    const parts = ['history:'];
-    if (h.canUndo()) parts.push('↶ ' + h.entries()[h.size() - 1].label);
-    if (h.canRedo()) parts.push('↷');
-    historyEl.textContent = parts.join('  ');
+    const h = ed.history, last = h.canUndo() ? h.entries()[h.size() - 1].label : '';
+    byId('undo').title = last ? `${last} (Ctrl+Z)` : 'Ctrl+Z';
 }
 ed.history.on('change', () => { renderHistory(); inspector.refresh(); });
 
-const titleEl = byId('project-title');
 function renderTitle() {
-    titleEl.textContent = proj.name + (proj.isDirty() ? ' *' : '');
-    titleEl.classList.toggle('dirty', proj.isDirty());
+    titleEl.textContent = nameOf() + (proj.isDirty() ? ' •' : '') + ' ▾';
+    document.title = `${nameOf()} – Scene Editor`;
 }
 proj.on('change', renderTitle);
 
-outliner.render();
+ed.registry.onChange();
 renderHistory();
 renderTitle();
 ed.vcb.render();
-ed.viewport.apply();
+ed.status();
+ed.viewport.fit(ed.registry.root);
 
 // --- input ---------------------------------------------------------------------
-
-function formatHit(pick) {
-    if (!pick) return 'no pick';
-    const { hit } = pick, f = (v) => '[' + v.map(x => x.toFixed(2)).join(', ') + ']';
-    return `[${pick.primitive.name}] tri ${hit.triangleIndex} · dist ${hit.distance.toFixed(3)} · ` +
-           `pos ${f(hit.position)} · nrm ${f(hit.normal)}`;
-}
 
 const isTyping = (t) => !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' ||
     (t.getAttribute && t.getAttribute('contenteditable') === 'true'));
@@ -207,12 +206,12 @@ canvas.addEventListener('mousedown', (e) => {
     // A click on a gizmo handle never gets here (the engine consumes it);
     // keep the pivot current so a drag that starts now anchors correctly.
     ed.gizmo.update();
+    ed.status();
     const ray = ed.viewport.ray(cx, cy);
     const pick = ed.registry.pickAt(ray.origin, ray.dir);
-    ed.status(formatHit(pick));
     window.__lastPick = pick && pick.hit;      // test hook: the raw hit
     const tool = ed.tools.tool;
-    if (tool.down) tool.down({ cx, cy, ray, pick });
+    if (tool.down) tool.down({ cx, cy, ray, pick, line: pickLine(ed, cx, cy, pick), shift: e.shiftKey });
 });
 
 document.addEventListener('mouseup', (e) => {
@@ -225,9 +224,10 @@ document.addEventListener('mousemove', (e) => {
     const { cx, cy } = ed.viewport.point(e);
     const p = { cx, cy, ray: ed.viewport.ray(cx, cy) };
     const tool = ed.tools.tool;
+    if (e.target !== canvas && !ed.tools.busy()) { ed.snap.clear(); ed.highlight.clear(); return; }
     if (tool.move && tool.move(p)) return;
-    // Idle hover: inference snap feedback, unless the cursor is off the
-    // canvas or over a gizmo handle (the engine highlights those itself).
+    // Idle hover: inference snap feedback, unless the cursor is over a gizmo
+    // handle (the engine highlights those itself).
     ed.gizmo.update();
     if (e.target !== canvas || bro.gizmo.hovered) { ed.snap.clear(); return; }
     ed.snap.show(ed.snap.resolve(cx, cy, p.ray, false));
@@ -236,31 +236,30 @@ document.addEventListener('mousemove', (e) => {
 canvas.addEventListener('dblclick', (e) => {
     const tool = ed.tools.tool;
     if (tool.dblclick && tool.dblclick()) { e.preventDefault(); return; }
-    // Double-clicking a group or component instance edits inside it.
+    // Double-clicking a group works inside it.
+    if (ed.tools.name !== 'select' && ed.tools.name !== 'move') return;
     const { cx, cy } = ed.viewport.point(e);
     const pick = ed.pickAt(cx, cy);
-    const obj = pick && pick.object;
-    if (obj && (obj.kind === 'group' || obj.kind === 'component-instance') && obj !== ed.registry.editContext) {
-        ed.registry.enterContext(obj);
-        ed.status('entered ' + obj.name);
-        e.preventDefault();
-    }
+    if (pick && pick.object !== ed.registry.editContext && ed.registry.enterContext(pick.object)) e.preventDefault();
 });
 
 document.addEventListener('keydown', (e) => {
-    if (isTyping(e.target)) return;
-    if (ed.vcb.key(e.key)) { e.preventDefault(); return; }
-    const k = (e.key || '').toLowerCase();
-    if ((e.ctrlKey || e.metaKey) && k === 'g' && !ed.tools.busy()) {
-        if (e.shiftKey) ed.cmd.ungroup(); else ed.cmd.group();
-        e.preventDefault();
-        return;
-    }
-    if (e.key === 'Escape') {
-        // Cancel a gesture first; with none running, step out of one level
-        // of group / component editing.
-        if (!ed.tools.cancelAll() && ed.registry.exitContext()) ed.status('exited context');
-    }
+    if (isTyping(e.target) || e.defaultPrevented) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (!ctrl && ed.vcb.key(e.key)) { e.preventDefault(); return; }
+    const k = (e.key || '').toLowerCase(), idle = !ed.tools.busy();
+    const run = (fn) => { fn(); e.preventDefault(); };
+    if (ctrl) {
+        if (k === 'g' && idle) run(e.shiftKey ? ed.cmd.ungroup : () => ed.cmd.group());
+        else if (k === 'd' && idle) run(() => ed.cmd.duplicate());
+    } else if (e.key === 'Escape') {
+        // Cancel a gesture first; with none running, step out of one level of
+        // group editing, and then choose nothing.
+        if (!ed.tools.cancelAll() && !ed.registry.exitContext()) ed.registry.chooseNone();
+        ed.vcb.dismiss();
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && idle) run(ed.cmd.deleteChosen);
+    else if (e.key === 'Home') run(() => ed.viewport.fit(ed.registry.root));
+    else if (KEYS[k] && !e.altKey && !(k === ' ' && e.target.tagName === 'BUTTON')) run(() => ed.tools.set(KEYS[k]));
 });
 
 installTestHook(ed, { proj });

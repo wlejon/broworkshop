@@ -8,17 +8,21 @@
 //
 // Arc is SketchUp's two-point + bulge arc: click start, click end, click the
 // bulge. It is kept as an edge primitive (usable as a Follow Me path).
-// Inference snaps work on every click, so arcs chain off existing geometry.
+//
+// Clicks land on corners, middles and edges that are on the plane, so lines and
+// arcs go on from what is there.
 
 import { Sketch } from "../model/sketch.js";
 import { LineTool } from "../tools/line-tool.js";
 import { ArcTool } from "../tools/arc-tool.js";
-import { groundPlane, sketchPlaneFromRay, polygonMesh } from "../model/mesh-ops.js";
+import { groundPlane, polygonMesh } from "../model/mesh-ops.js";
 import { Preview } from "./overlays.js";
+import { num } from "./words.js";
 
 // World distance within which a click lands on an earlier vertex and closes
 // the loop.
 const CLOSE_EPS = 0.05;
+const CLOSE_PX = 9;           // the same, on screen, however far away it is
 const LINE_THICKNESS = 0.015;
 
 export function lineTool(ed) {
@@ -36,31 +40,18 @@ export function lineTool(ed) {
     // simple CCW sub-loops, each lifted back to 3D and triangulated.
     const fillLoop = (polygon, plane) => {
         if (!polygon || polygon.length < 3) {
-            ed.status('line  (sub-loop too small, discarded)');
             reset();
             return;
         }
         const uv = polygon.map(p => Sketch.project3Dto2D(p, plane.origin, plane.u, plane.v));
-        const loops = Sketch.splitSelfIntersectingPolygon(uv);
-        if (loops.length === 0) {
-            ed.status('line  (degenerate polygon, discarded)');
-            reset();
-            return;
-        }
-        const added = [];
-        for (const loop2D of loops) {
+        for (const loop2D of Sketch.splitSelfIntersectingPolygon(uv)) {
             const loop3D = loop2D.map(q => [
                 plane.origin[0] + q[0] * plane.u[0] + q[1] * plane.v[0],
                 plane.origin[1] + q[0] * plane.u[1] + q[1] * plane.v[1],
                 plane.origin[2] + q[0] * plane.u[2] + q[1] * plane.v[2],
             ]);
             const data = polygonMesh(loop3D, plane.normal, true);
-            if (data) added.push(ed.cmd.addMesh('Polygon', data));
-        }
-        if (added.length === 0) ed.status('line  (face triangulation failed)');
-        else if (added.length > 1) {
-            const cuts = loops.length - 1;
-            ed.status(`added ${added.length} faces (split at ${cuts} crossing${cuts === 1 ? '' : 's'})`);
+            if (data) ed.cmd.addMesh('Shape', data);
         }
         reset();
     };
@@ -72,18 +63,24 @@ export function lineTool(ed) {
         begin(pos, plane) {
             LineTool.begin(st, plane || groundPlane(), pos);
             redraw();
-            ed.status('line  [click to extend · close to finish]');
         },
 
         /**
          * Canvas point -> position on the locked plane, snapped to an earlier
-         * vertex when within CLOSE_EPS: { position, closureIndex } or null.
+         * vertex when within CLOSE_PX of it on screen, else to what is already
+         * drawn: { position, closureIndex } or null.
          */
         resolvePoint(cx, cy) {
             if (!st.active || !st.plane) return null;
-            const hit = Sketch.rayToPlane(ed.viewport.ray(cx, cy), st.plane.origin, st.plane.normal);
+            const hit = ed.snap.onPlane({ cx, cy, ray: ed.viewport.ray(cx, cy) }, st.plane);
             if (!hit) return null;
-            const i = LineTool.findClosureIndex(st, hit, CLOSE_EPS);
+            const near = (p) => {
+                const s = ed.viewport.scene.projectLocal(...p);
+                return !!s && !s.behind && Math.hypot(s.x - cx, s.y - cy) < CLOSE_PX;
+            };
+            // Not the point it is going on from: that would end nothing.
+            const seen = st.points.findIndex((p, k) => k < st.points.length - 1 && near(p));
+            const i = seen >= 0 ? seen : LineTool.findClosureIndex(st, hit, CLOSE_EPS);
             return i >= 0 ? { position: st.points[i].slice(), closureIndex: i } : { position: hit, closureIndex: -1 };
         },
 
@@ -91,7 +88,8 @@ export function lineTool(ed) {
             if (!st.active) return;
             LineTool.update(st, pos);
             redraw();
-            if (LineTool.findClosureIndex(st, pos, CLOSE_EPS) >= 0) ed.status('line  [click to close loop ✕]');
+            const last = st.points[st.points.length - 1];
+            ed.vcb.measure(num(Math.hypot(...pos.map((v, i) => v - last[i]))));
         },
 
         addPoint(pos) {
@@ -101,7 +99,8 @@ export function lineTool(ed) {
             if (result.kind !== 'closed') { redraw(); return result; }
             preview.clear();
             fillLoop(result.polygon, plane);
-            if (result.orphan && result.orphan.length >= 2) ed.cmd.addEdges(result.orphan, 'Polyline');
+            if (result.orphan && result.orphan.length >= 2) ed.cmd.addEdges(result.orphan, 'Line');
+            ed.vcb.measure('');
             return result;
         },
 
@@ -111,19 +110,20 @@ export function lineTool(ed) {
             const points = st.points.slice();
             LineTool.commit(st);
             preview.clear();
-            ed.cmd.addEdges(points, 'Polyline');
+            ed.vcb.measure('');
+            ed.cmd.addEdges(points, 'Line');
         },
 
         cancel() {
             if (!st.active) return;
             reset();
-            ed.status('line cancelled');
+            ed.vcb.measure('');
         },
 
         down(p) {
             if (!st.active) {
-                const plane = sketchPlaneFromRay(ed.registry, p.ray);
-                const hit = Sketch.rayToPlane(p.ray, plane.origin, plane.normal);
+                const plane = ed.snap.planeAt(p);
+                const hit = ed.snap.onPlane(p, plane);
                 if (hit) tool.begin(hit, plane);
                 return;
             }
@@ -162,7 +162,6 @@ export function arcTool(ed) {
         begin(pos, plane) {
             ArcTool.begin(st, plane || groundPlane(), pos);
             redraw();
-            ed.status('arc  [click endpoint]');
         },
 
         update(pos) {
@@ -174,7 +173,7 @@ export function arcTool(ed) {
         /** Second click: lock the chord end. False for a zero-length chord. */
         setEnd(pos) {
             const ok = ArcTool.setEnd(st, pos, 1e-4);
-            if (ok) { redraw(); ed.status('arc  [click bulge point]'); }
+            if (ok) redraw();
             return ok;
         },
 
@@ -182,21 +181,19 @@ export function arcTool(ed) {
             if (!ArcTool.active(st)) return;
             const poly = ArcTool.commit(st);
             preview.clear();
-            if (!poly || poly.length < 2) { ed.status('arc cancelled (degenerate)'); return; }
-            ed.cmd.addEdges(poly, 'Arc');
+            if (poly) ed.cmd.addEdges(poly, 'Arc');
         },
 
         cancel() {
             if (!ArcTool.active(st)) return;
             ArcTool.cancel(st);
             preview.clear();
-            ed.status('arc cancelled');
         },
 
         down(p) {
             const active = ArcTool.active(st);
-            const plane = active ? st.plane : sketchPlaneFromRay(ed.registry, p.ray);
-            const hit = Sketch.rayToPlane(p.ray, plane.origin, plane.normal);
+            const plane = active ? st.plane : ed.snap.planeAt(p);
+            const hit = ed.snap.onPlane(p, plane);
             if (!hit) return;
             if (!active) tool.begin(hit, plane);
             else if (st.stage === 'await-end') tool.setEnd(hit);
@@ -205,7 +202,7 @@ export function arcTool(ed) {
 
         move(p) {
             if (!ArcTool.active(st)) return false;
-            const hit = Sketch.rayToPlane(p.ray, st.plane.origin, st.plane.normal);
+            const hit = ed.snap.onPlane(p, st.plane);
             if (hit) tool.update(hit);
             return true;
         },

@@ -2,12 +2,13 @@
 // here is unlit and orange so it reads as a crisp affordance over the lit
 // model, and none of it takes part in picking or snapping.
 //
-//   Highlight  the picked face / face group, drawn over a primitive
+//   Chosen     what is chosen, by the colour of its edges
+//   Highlight  the face / face group a tool acts on, drawn over a primitive
 //   Preview    a tool's rubber-band geometry (a filled shape or a polyline)
 
 import { Mat4Lib } from "../model/mat4.js";
 import { EdgeMesh } from "../model/edge-mesh.js";
-import { polylineData } from "../model/mesh-ops.js";
+import { pickedGroup, polylineData } from "../model/mesh-ops.js";
 
 export const ACCENT = '#ffa502';
 const ACCENT_RGBA = [1.0, 0.647, 0.008, 1.0];
@@ -20,6 +21,21 @@ export function copyWorldTransform(node, obj) {
     node.x = dec.translation[0]; node.y = dec.translation[1]; node.z = dec.translation[2];
     node.rotationX = eul[0]; node.rotationY = eul[1]; node.rotationZ = eul[2];
     node.scaleX = dec.scale[0]; node.scaleY = dec.scale[1]; node.scaleZ = dec.scale[2];
+}
+
+/** The edges of what is chosen, drawn in the accent colour. */
+export class Chosen {
+    constructor() { this.marked = new Set(); }
+
+    show(objects) {
+        const now = new Set();
+        for (const o of objects) o.traverseLeaves((leaf) => now.add(leaf));
+        // One that was destroyed has no edges to give back their colour.
+        const alive = (leaf) => leaf.meshNode || leaf.edgesNode;
+        for (const leaf of this.marked) if (!now.has(leaf) && alive(leaf)) leaf.markEdges(null);
+        for (const leaf of now) if (!this.marked.has(leaf) && alive(leaf)) leaf.markEdges(ACCENT_RGBA);
+        this.marked = now;
+    }
 }
 
 /**
@@ -97,6 +113,14 @@ export class Highlight {
     follow(obj) {
         if (this.primitive && obj && this.primitive.id === obj.id) this.refresh();
     }
+}
+
+/** Show, for the pointer `p`, the face a click would act on. */
+export function hoverFace(ed, p) {
+    const pick = ed.pickAt(p.cx, p.cy);
+    if (pick) ed.highlight.faceGroup(pick.primitive, pickedGroup(pick));
+    else ed.highlight.clear();
+    return true;
 }
 
 /** A tool's preview node: created on first show, updated in place, destroyed on clear. */

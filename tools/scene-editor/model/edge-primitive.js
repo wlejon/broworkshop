@@ -3,13 +3,13 @@ import { SceneObject } from "./scene-object.js";
 import { EdgeMesh } from "./edge-mesh.js";
 // =============================================================================
 // EdgePrimitive — leaf SceneObject for orphan edges (Line tool exits without
-// closure, Arc tool's open-arc output, future skeletal sketches).
+// closure, Arc tool's open-arc output).
 //
 // Carries a vertex array + a list of (a, b) edge pairs in LOCAL space. Renders
 // through the same EdgeMesh prism pipeline used for face primitive silhouettes
 // (one scene-graph node, one draw call). Holds no triangle geometry, no
-// face-groups, no BVH — picking via raycast is intentionally not supported in
-// this MVP (selection still works through the outliner).
+// face-groups, no BVH: a ray does not hit it, and the Select tool finds it by
+// how near the pointer is on screen.
 //
 // Inference: contributes endpoint + on-edge + midpoint snaps so the user can
 // snap-draw onto previously placed lines. Built directly here without going
@@ -69,6 +69,18 @@ EdgePrimitive.prototype._install = function (positions, edges) {
 // edge primitive (extend, simplify, etc.).
 EdgePrimitive.prototype.updateGeometry = function (positions, edges) {
     this._install(positions, edges);
+};
+
+EdgePrimitive.prototype.setColor = function (color) {
+    this.color = color;
+    if (!this._marked) this.markEdges(null);
+};
+
+// Draw the edges in another colour, or null for their own.
+EdgePrimitive.prototype.markEdges = function (color) {
+    this._marked = !!color;
+    this.edgeColor = color || _hexToRgba(this.color);
+    this._rebuildEdges();
 };
 
 EdgePrimitive.prototype._rebuildEdges = function () {

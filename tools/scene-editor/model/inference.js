@@ -27,6 +27,15 @@ function posKey(x, y, z) {
            Math.round(z * POS_QUANT);
 }
 
+// Two faces that meet at less than 25 degrees are one round surface: what is
+// between them is an edge to snap to, not one to draw.
+const SOFT_COS = Math.cos(25 * Math.PI / 180);
+function isSoft(rec, groups) {
+    if (rec.groups.size !== 2 || rec.triCount < 2) return false;
+    const [p, q] = Array.from(rec.groups, (g) => groups[g].normal);
+    return p[0] * q[0] + p[1] * q[1] + p[2] * q[2] > SOFT_COS;
+}
+
 // Build the snap-feature index for a single mesh. Re-run after any
 // commit that mutates positions/indices (e.g. push/pull).
 //   positions: Float32Array, xyz interleaved
@@ -35,7 +44,7 @@ function posKey(x, y, z) {
 //
 // Returns { positions, vertCount, edges } where positions is a deduped
 // Float32Array (one entry per unique world-space position) and edges is
-// an array of { a, b } indexing into that deduped list.
+// an array of { a, b, soft } indexing into that deduped list.
 function buildInferenceGeo(positions, indices, faceGroups) {
     const keyToIdx = new Map();
     const uniquePositions = [];
@@ -83,7 +92,7 @@ function buildInferenceGeo(positions, indices, faceGroups) {
     const edges = [];
     for (const rec of edgeMap.values()) {
         if (rec.groups.size > 1 || rec.triCount < 2) {
-            edges.push({ a: rec.a, b: rec.b });
+            edges.push({ a: rec.a, b: rec.b, soft: isSoft(rec, faceGroups.groups) });
         }
     }
 

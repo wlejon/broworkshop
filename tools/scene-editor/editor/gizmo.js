@@ -11,18 +11,18 @@ import { MoveTool } from "../tools/move-tool.js";
 import { RotateTool } from "../tools/rotate-tool.js";
 import { ScaleTool } from "../tools/scale-tool.js";
 import { captureTransform, applyTransform, transformChanged } from "../model/snapshots.js";
+import { by, num } from "./words.js";
 
 const MODE_FOR_TOOL = { move: 'translate', rotate: 'rotate', scale: 'scale' };
 const GIZMO_PX = 80;
 const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 
-const fmt3 = (v) => '[' + v.map(x => x.toFixed(3)).join(', ') + ']';
 const quatDegrees = (q) => (2 * Math.acos(Math.min(1, Math.abs(q[3]))) * 180 / Math.PI).toFixed(1) + '°';
 
 /**
  * World-space centroid of a SceneObject: a primitive's bbox centroid, the
- * mean of the descendant primitives' for groups and component instances,
- * else the object's translation.
+ * mean of the descendant primitives' for groups, else the object's
+ * translation.
  */
 export function objectCentroid(obj) {
     if (!obj) return [0, 0, 0];
@@ -36,7 +36,7 @@ export function objectCentroid(obj) {
     return n ? [sx / n, sy / n, sz / n] : obj.translation.slice(0, 3);
 }
 
-/** ed: { registry, tools, history, status(text), highlight, snap }. */
+/** ed: { registry, tools, history, vcb, highlight, snap }. */
 export function createGizmo(ed) {
     const move = MoveTool.createState();
     const rotate = RotateTool.createState();
@@ -62,6 +62,7 @@ export function createGizmo(ed) {
         drag.object = null;
         drag.prev = null;
         ed.snap.clear();
+        ed.vcb.measure('');
         gizmo.update();
     };
 
@@ -84,7 +85,6 @@ export function createGizmo(ed) {
             const [M, st] = machine(drag.mode);
             M.cancel(st);
             ed.highlight.follow(drag.object);
-            ed.status('gizmo cancelled');
             endDrag();
         },
 
@@ -114,7 +114,6 @@ export function createGizmo(ed) {
             if (m === 'translate') MoveTool.begin(move, obj, c, drag.axis);
             else if (m === 'rotate') RotateTool.begin(rotate, obj, c);
             else ScaleTool.begin(scale, obj, c);
-            ed.status(`gizmo  ${m}  ${axisName ? axisName.toUpperCase() : ''}  [${obj.name}]`);
         },
 
         translate: (dx, dy, dz) => {
@@ -123,23 +122,21 @@ export function createGizmo(ed) {
             t[0] += dx; t[1] += dy; t[2] += dz;
             MoveTool.applyDelta(move, t[0], t[1], t[2]);
             ed.highlight.follow(drag.object);
-            const d = t[0] * drag.axis[0] + t[1] * drag.axis[1] + t[2] * drag.axis[2];
-            const label = Math.abs(drag.axis[0]) > 0.5 ? 'X' : Math.abs(drag.axis[1]) > 0.5 ? 'Y' : 'Z';
-            ed.status(`gizmo  ${label}  [${drag.object.name}]  ${d.toFixed(3)}`);
+            ed.vcb.measure(by(t));
         },
 
         rotate: (qx, qy, qz, qw) => {
             if (!drag.active || drag.mode !== 'rotate') return;
             RotateTool.applyDelta(rotate, qx, qy, qz, qw);
             ed.highlight.follow(drag.object);
-            ed.status(`gizmo  rotate  [${drag.object.name}]  ${quatDegrees(rotate.accumQ)}`);
+            ed.vcb.measure(quatDegrees(rotate.accumQ));
         },
 
         scale: (sx, sy, sz) => {
             if (!drag.active || drag.mode !== 'scale') return;
             ScaleTool.applyDelta(scale, sx, sy, sz);
             ed.highlight.follow(drag.object);
-            ed.status(`gizmo  scale  [${drag.object.name}]  ${fmt3(scale.accumScale)}`);
+            ed.vcb.measure('× ' + [...new Set(Array.from(scale.accumScale, num).filter((v) => v !== '1'))].join(', '));
         },
 
         endDrag: () => {
@@ -147,15 +144,10 @@ export function createGizmo(ed) {
             const obj = drag.object, m = drag.mode, prev = drag.prev;
             const [M, st] = machine(m);
             const result = M.commit(st);
-            if (result) {
-                if (m === 'translate') ed.status(`moved [${obj.name}] by ${fmt3(result.delta)}`);
-                else if (m === 'rotate') ed.status(`rotated [${obj.name}] by ${quatDegrees(result.quat)}`);
-                else ed.status(`scaled [${obj.name}] by ${fmt3(result.scale)}`);
-                if (transformChanged(prev, obj)) {
-                    const next = captureTransform(obj);
-                    const label = m === 'translate' ? 'Move' : m === 'rotate' ? 'Rotate' : 'Scale';
-                    ed.history.record(label, () => applyTransform(obj, next), () => applyTransform(obj, prev));
-                }
+            if (result && transformChanged(prev, obj)) {
+                const next = captureTransform(obj);
+                const label = m === 'translate' ? 'Move' : m === 'rotate' ? 'Turn' : 'Resize';
+                ed.history.record(label, () => applyTransform(obj, next), () => applyTransform(obj, prev));
             }
             ed.highlight.follow(obj);
             endDrag();

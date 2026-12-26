@@ -42,9 +42,41 @@ export function createViewport(canvas, opts) {
 
     const controls = orbitControls(canvas, cam, { minDist: 0.1, onChange: apply, accept: o.acceptOrbit });
 
+    /** World box around everything seen in `obj`: [min, max], or null for nothing. */
+    const boundsOf = (obj) => {
+        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        obj.traverseLeaves((leaf) => {
+            if (!leaf.isEffectivelyVisible()) return;
+            const at = leaf.getWorldInferenceGeo().positions;
+            for (let i = 0; i < at.length; i++) {
+                lo[i % 3] = Math.min(lo[i % 3], at[i]);
+                hi[i % 3] = Math.max(hi[i % 3], at[i]);
+            }
+        });
+        return lo[0] <= hi[0] ? [lo, hi] : null;
+    };
+
+    /** Stand back, looking the same way, until all of `obj` is in view. */
+    const fit = (obj) => {
+        const [lo, hi] = boundsOf(obj) || [[-1, 0, -1], [1, 2, 1]];
+        const radius = Math.max(0.5, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2);
+        const [w, h] = size(), half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.min(1, w / h));
+        Camera.orbitReframe(cam, lo.map((v, i) => (v + hi[i]) / 2), radius / Math.sin(half) * 1.1);
+        apply();
+    };
+
     return {
         canvas, scene, cam, controls, axesNode,
-        apply,
+        apply, boundsOf, fit,
+        /** Step back to all of `root` if any of `obj` is out of view. */
+        keepInSight(obj, root) {
+            const box = boundsOf(obj), [w, h] = size();
+            if (!box) return;
+            for (let i = 0; i < 8; i++) {
+                const s = scene.projectLocal(box[i & 1][0], box[(i >> 1) & 1][1], box[i >> 2][2]);
+                if (s && (s.behind || s.x < 0 || s.y < 0 || s.x > w || s.y > h)) { fit(root); return; }
+            }
+        },
         /** scene.setCamera options for the current orbit. */
         view,
         /** Canvas size in CSS pixels, [w, h]. */

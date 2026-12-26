@@ -41,7 +41,8 @@ export function installTestHook(ed, extra) {
         setTool: (name) => ed.tools.set(name),
 
         // Document.
-        setupDefaultScene: () => ed.cmd.resetScene(),
+        /** One 2 x 2 x 2 box around the origin (the app's own first box stands on the ground). */
+        setupDefaultScene: () => ed.cmd.resetScene(true),
         serializeScene: () => serializeScene(reg, { nextAddX: ed.cmd.nextAddX }),
         deserializeScene: (data) => { deserializeScene(reg, data); if (typeof data.nextAddX === 'number') ed.cmd.nextAddX = data.nextAddX; },
         outlinerAddPrimitive: (type) => ed.cmd.addPrimitive(type),
