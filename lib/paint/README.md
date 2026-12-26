@@ -53,6 +53,7 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 | `paper.js` | The sheet: washes, glazes, masking fluid, and `draw()` for any medium. `keep()` and its `restore()` go back to a moment. |
 | `body.js`, `bristle.bk` | Paint that lies on the page: what each hair lays, takes up and has left. |
 | `water.bk`, `lay.bk` | Water and what it carries; the colour of layers of paint, and the light on them. |
+| `soak.bk` | The same water in a sheet without size (`surface: 'rice'`), which drinks it: edges feather, nothing pools, no rims. |
 | `pigments.js` | The pigments: what they take from light, what they cover, how they behave in water. |
 | `example.js` | The painting worked through below. |
 
@@ -78,6 +79,13 @@ picture does not read there, no painting will mend it. `faults()` tells of shape
 | things | `model`, five tones from dark to light, brush about a fifth of the thing's width | each darker layer smaller than the last, `dry()` between for a hard edge, none for a soft one |
 | pulling together | `glaze` over the shadows, `lose` where two darks meet | one clear shadow colour over everything, late |
 | last | darkest darks under things, then the few thick lights, `rim` | `unmask`, then a very little gouache |
+
+**Ink on rice paper** is painted otherwise: `createPaper({ surface: 'rice' })` and `draw(gesture(...), paint, { medium: 'ink', brush: 'wolf' })`,
+a few strokes, each left to be seen, and most of the sheet bare. Black runs from 0.02 (hardly there) to 1.
+- *Wet*: `area(outline, {}, { water: 0.6 })` and `flow(40)` first, and the stroke spreads into mist. Let it `dry()` for a hard edge.
+- *Two sides*: `two: { black: 0.7 }` over pale ink is a ridge in one stroke, dark on one side and gone on the other. Which side is dark goes by the way the line runs.
+- *Dry*: `load: 0.55` and `reach` of a few hundred px, dragged: the hairs part into streaks and break up over the grain. `reach` is how far it goes before it is spent.
+- *Weight*: a third number at each point of a `gesture` and `corners: true`, heavy at the corners and light between, makes rock of a line.
 
 **4. Look after each passage, not at the end.** `look.mark()` before it and `look.sheet()` after. If a passage is
 wrong, `p.undo('passage')` and do it again: paint laid over a mistake shows it. For something small,
