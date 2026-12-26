@@ -7,6 +7,8 @@ import { isHomeAddress, isHomeCandidate, homeDescription, homeInterfaces, everyo
 import { readBeacon } from '/app/net/discovery.js';
 import { Gate, Loudness, barLength } from '/app/sound/gate.js';
 import { TalkKey } from '/app/sound/talkkey.js';
+import { Files } from '/app/net/files.js';
+import { until } from './home.js';
 
 test('addresses: only those of a home network', () => {
     for (const a of ['10.0.0.1', '172.16.0.1', '172.31.255.1', '192.168.1.20', '169.254.3.4', '127.0.0.1', '::1', 'fe80::1', 'fd12:3456::1', '::ffff:192.168.0.2']) {
@@ -102,6 +104,39 @@ test('key: a tap switches, holding talks', () => {
     check(!on, 'let go: off');
     key.pressed(11600);
     check(on, 'and at once on again');
+});
+
+test('files: fetched again before the sender is connected again', () => {
+    let open = false, words = true;
+    const ends = {};
+    const end = (me, other) => new Files({
+        say: (_, m) => { if (words) ends[other].heed(me, m); return words; },
+        channel: () => (open ? { bufferedAmount: 0, send: (d) => ends[other].take(me, d instanceof Uint8Array ? d.buffer : d) } : null),
+        onChange: () => {},
+    });
+    ends.a = end('a', 'b');
+    ends.b = end('b', 'a');
+    const sent = ends.a.offer('b', new File([new Uint8Array(200000).fill(7)], 'x.bin'));
+    const got = Array.from(ends.b.all.values())[0];
+    let size = 0;
+    const writer = () => ({ write: async (b) => { size += b.length; }, close: async () => {}, abort: async () => { size = 0; } });
+    check(ends.b.accept(got.key, writer()), 'asked for');
+    advanceTime(1000);
+    eq([sent.state, got.state], ['moving', 'moving'], 'it waits');
+    ends.a.lost('b', false);
+    eq([sent.state, got.state], ['stopped', 'stopped'], 'broken off: both know');
+    words = false;
+    check(ends.b.accept(got.key, writer()), 'and again');
+    advanceTime(1000);
+    eq([sent.state, got.state], ['stopped', 'moving'], 'asked, and not heard yet');
+    words = true;
+    until(() => sent.state === 'moving', 'it is asked for once it can be', 5);
+    ends.b.heed('a', { t: 'file-stop', f: got.num, run: 1 });
+    eq(got.state, 'moving', 'word of the try before does not end this one');
+    advanceTime(500);
+    open = true;
+    until(() => got.state === 'done' && sent.state === 'done', 'it comes', 10);
+    eq(size, 200000, 'whole');
 });
 
 done('parts');
