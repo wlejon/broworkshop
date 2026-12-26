@@ -3,7 +3,7 @@
 // shift-drag selects a region, the wheel zooms the view about the pointer.
 //
 // The view window [from, to] zooms within the analysed data; a region
-// re-analysed at full resolution (app.js "Zoom region") replaces the data.
+// re-analysed at full resolution (app.js zoomRegion) replaces the data.
 
 import { fitCanvas } from "/lib/kit/gauges.js";
 
@@ -36,7 +36,7 @@ function tickLabel(t, span) {
  */
 export function createWaveform(canvas, opts) {
     const o = opts || {};
-    const s = { peaks: null, duration: 0, from: 0, to: 0, playhead: 0, sel: null, hover: null };
+    const s = { peaks: null, loudest: 0, duration: 0, from: 0, to: 0, playhead: 0, sel: null, hover: null };
     let w = 0, hgt = 0, drag = null;
 
     const span = () => s.to - s.from;
@@ -64,7 +64,7 @@ export function createWaveform(canvas, opts) {
         else {
             ctx.fillStyle = '#818d9e'; ctx.font = '12px sans-serif';
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText(s.duration ? 'No audio track in this file' : 'Load a media file to see its waveform', w / 2, mid);
+            ctx.fillText(s.duration ? 'No sound in this file' : '', w / 2, mid);
         }
         if (s.sel) drawSelection(ctx, waveH);
         if (s.hover != null) drawHover(ctx);
@@ -81,7 +81,7 @@ export function createWaveform(canvas, opts) {
             ctx.beginPath(); ctx.moveTo(x, RULER - 6); ctx.lineTo(x, RULER); ctx.stroke();
             ctx.strokeStyle = C.grid;
             ctx.beginPath(); ctx.moveTo(x, RULER); ctx.lineTo(x, RULER + waveH); ctx.stroke();
-            ctx.fillStyle = C.text; ctx.fillText(tickLabel(t, span()), x, 4);
+            ctx.fillStyle = C.text; ctx.fillText(tickLabel(t, span()), Math.max(16, Math.min(w - 16, x)), 4);
             ctx.strokeStyle = '#334155';
             for (let k = 1; k < 4; k++) {
                 const sx = xAt(t + (k * step) / 4);
@@ -92,7 +92,8 @@ export function createWaveform(canvas, opts) {
     }
 
     function drawPeaks(ctx, waveH, mid) {
-        const p = s.peaks, n = p.buckets, half = (waveH / 2) * 0.92;
+        // As tall as its loudest moment, so quiet sound has a shape too (up to 20 times over).
+        const p = s.peaks, n = p.buckets, half = (waveH / 2) * 0.92 / Math.min(1, Math.max(0.05, s.loudest));
         const [a, b] = dataSpan();
         const tOf = (i) => a + ((i + 0.5) / n) * (b - a);          // bucket centres over [from, to)
         const barW = Math.max(1, (w * (b - a)) / (n * span()));
@@ -189,6 +190,8 @@ export function createWaveform(canvas, opts) {
     const api = {
         setData(peaks, duration) {
             s.peaks = peaks;
+            s.loudest = 0;
+            for (let i = 0; peaks && i < peaks.buckets; i++) s.loudest = Math.max(s.loudest, peaks.max[i], -peaks.min[i]);
             s.duration = duration || (peaks && peaks.duration) || 0;
             s.sel = null;
             const [a, b] = dataSpan();

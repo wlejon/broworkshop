@@ -10,40 +10,33 @@
 // main.js imports this module; tests import it and drive `inspector`.
 
 import { boot } from "/lib/kit/app.js";
-import { $, h, fmtBytes } from "/lib/kit/dom.js";
+import { $ } from "/lib/kit/dom.js";
 import { readout, toggleButton } from "/lib/kit/ui.js";
 import { params, bindControl } from "/lib/kit/params.js";
 import { appPath, baseName, pickFile } from "/lib/kit/ml.js";
-import { createAnalyzer, peakStats, aspectRatio, timecode, DEFAULT_OPTS } from "./analysis.js";
+import { createAnalyzer, peakStats, aspectRatio, decibels, timecode, DEFAULT_OPTS } from "./analysis.js";
 import { createWaveform } from "./waveform.js";
 import { createFilmstrip } from "./filmstrip.js";
 import { createPlayer } from "./player.js";
 
-/**
- * Bundled sources: tracked media elsewhere in the workshop, relative to this
- * app. bro.media and <video> read WebM (VP9/VP8 + Opus) only, so the
- * workshop's Ogg Vorbis clips are not offered.
- */
-export const SOURCES = [
-    ['../../demos/video_demo/hello.webm', 'hello.webm (video + audio)'],
-    ['custom', 'Custom path…'],
-];
+/** A short clip with picture and sound, relative to this app. */
+export const SAMPLE = '../../demos/video_demo/hello.webm';
 const fs = require('fs');
 
-const app = boot({ menu: { file: [{ id: 'file.open', label: 'Open Media...', accel: 'Ctrl+O' }],
+const app = boot({ menu: { file: [{ id: 'file.open', label: 'Open...', accel: 'Ctrl+O' }],
     handlers: { 'file.open': () => browse() } } });
-const mediaOn = !!(globalThis.bro && bro.media && bro.media.available);
 
 // --- state + parts ----------------------------------------------------------------
 
 const opts = Object.assign({}, DEFAULT_OPTS);
-const doc = { path: '', duration: 0, info: null, peaks: null, strip: null, span: { from: 0, to: 0 }, error: null };
+const NOTHING = { path: '', duration: 0, info: null, tracks: [], peaks: null, strip: null, span: { from: 0, to: 0 } };
+const doc = Object.assign({}, NOTHING);
 const analyzer = createAnalyzer();
 
 const waveform = createWaveform($('#waveform'), {
     onSeek: (t) => player.seek(t),
     onView: () => paintZoom(),
-    onSelect: (sel) => app.status.set('selected ' + sel.from.toFixed(2) + 's – ' + sel.to.toFixed(2) + 's: Zoom region re-analyses it'),
+    onSelect: () => paintZoom(),
 });
 const filmstrip = createFilmstrip($('#filmstrip'), { onSeek: (t) => player.seek(t) });
 const player = createPlayer($('#video'), {
@@ -55,8 +48,7 @@ const player = createPlayer($('#video'), {
     },
     onState: (st) => {
         $('#play').textContent = st === 'playing' ? 'Pause' : 'Play';
-        if (st === 'error') app.status.error('playback failed');
-        else if (st !== 'paused' || doc.path) app.status.set(st);
+        if (st === 'error') app.status.error('Could not play it');
     },
 });
 
@@ -68,32 +60,46 @@ const player = createPlayer($('#video'), {
  */
 async function inspect(path) {
     if (!path) return false;
-    const abs = appPath(path);
-    Object.assign(doc, { path: abs, error: null, info: null, duration: 0, peaks: null, strip: null });
+    const abs = appPath(path), name = baseName(abs);
     if (!fs.existsSync(abs)) {
-        doc.error = 'file not found';
-        showStage(false);
-        app.status.error('cannot read ' + baseName(abs) + ': file not found');
+        app.status.error('Could not find ' + name);
         return false;
     }
-    app.status.busy('opening ' + baseName(abs));
+    Object.assign(doc, NOTHING, { path: abs });
+    app.status.busy('Opening ' + name);
     let info = null;
-    try { info = await player.load(abs); } catch (e) { doc.error = e.message; }
+    try { info = await player.load(abs); } catch (_) { /* the analysis may read what the player does not */ }
     if (doc.path !== abs) return false;                 // another file was opened meanwhile
     doc.info = info;
     doc.duration = info ? info.duration : 0;
+    const probed = bro.media.probe(abs);
+    doc.tracks = probed ? probed.tracks : [];
     const ok = await runAnalysis({});
-    // The strip says whether there is a picture; the element's own
-    // videoWidth is not reliable for sound-only files.
-    showStage(mediaOn ? !!doc.strip : !!(info && info.hasVideo));
-    if (!ok && !info) { app.status.error('cannot read ' + baseName(abs) + (doc.error ? ': ' + doc.error : '')); return false; }
+    if (doc.path !== abs) return false;
+    if (!ok && !info) {
+        Object.assign(doc, NOTHING);
+        showParts();
+        app.status.error('Could not read ' + name);
+        return false;
+    }
+    showParts();
     return true;
 }
 
-function showStage(picture) {
+/** The name, the lanes and the facts there is something to show for. */
+function showParts() {
+    // The strip says whether there is a picture; the element's own
+    // videoWidth is not reliable for sound-only files.
+    const open = !!doc.path, picture = !!doc.strip;
+    $('#doc-name').textContent = open ? baseName(doc.path) : 'Media Inspector';
+    $('#empty').hidden = open;
+    $('#lanes').hidden = !open;
+    $('#facts').hidden = !open;
     $('#video').hidden = !picture;
-    $('#audio-stage').hidden = picture;
-    $('#audio-name').textContent = baseName(doc.path);
+    $('#audio-stage').hidden = !open || picture;
+    for (const id of ['#picture-lane', '#video-panel', '#step-back', '#step-fwd']) $(id).hidden = !picture;
+    waveform.render();
+    filmstrip.render();
 }
 
 /**
@@ -102,15 +108,14 @@ function showStage(picture) {
  */
 async function runAnalysis(span) {
     if (!doc.path) return false;
-    if (!mediaOn) { app.status.warn('bro.media is not in this build: playback only'); return false; }
     const from = span.from || 0, to = span.to || 0;
-    app.status.busy('analysing ' + (to ? from.toFixed(2) + 's – ' + to.toFixed(2) + 's' : 'the whole file'));
+    app.status.busy('Reading ' + baseName(doc.path));
     let r;
     try {
         r = await analyzer.analyze(doc.path, Object.assign({}, opts, { from, to }));
     } catch (e) {
         if (e.abandoned) return false;                 // a newer analysis took over
-        app.status.error('analysis failed: ' + e.message);
+        app.status.error('Could not read it: ' + e.message);
         return false;
     }
     doc.peaks = r.peaks;
@@ -121,91 +126,72 @@ async function runAnalysis(span) {
     filmstrip.setData(r.strip, doc.span, doc.duration);
     waveform.setPlayhead(player.time);
     filmstrip.setPlayhead(player.time);
+    $('#reset-span').hidden = !partOnly();
     renderMeta();
     $('#time-total').textContent = timecode(doc.duration);
-    const got = [r.peaks && 'peaks', r.strip && r.strip.count + ' frames'].filter(Boolean).join(' + ') || 'nothing';
-    app.status.ok(baseName(doc.path) + ': ' + got + ' · ' + r.ms + ' ms');
+    app.status.set('');
     return !!(r.peaks || r.strip);
 }
 
-// --- diagnostics ----------------------------------------------------------------------
+const partOnly = () => doc.span.from > 0 || doc.span.to < doc.duration;
 
-const audioMeta = readout('#audio-meta', {
-    rate: 'sample rate', ch: 'channels', dur: 'duration', buckets: 'buckets',
-    max: 'peak max', min: 'peak min', rms: 'RMS mean', span: 'span',
-});
+// --- facts ----------------------------------------------------------------------------
+
 const videoMeta = readout('#video-meta', {
-    size: 'picture', aspect: 'aspect', fps: 'frame rate', rot: 'rotation',
-    frames: 'thumbnails', bytes: 'strip bytes', times: 'times',
+    kind: 'kind', size: 'size', aspect: 'shape', fps: 'frames a second', rot: 'turned',
 });
+const audioMeta = readout('#audio-meta', {
+    kind: 'kind', dur: 'length', ch: 'channels', rate: 'samples a second', max: 'loudest', rms: 'on average',
+});
+
+/** "VP9", "Opus": the codec of the first track of `kind`. */
+function codecOf(kind) {
+    const t = doc.tracks.find((x) => x.kind === kind);
+    if (!t) return '—';
+    return t.codec === 'opus' || t.codec === 'vorbis' ? t.codec[0].toUpperCase() + t.codec.slice(1)
+        : (t.codec || t.codecName || '—').toUpperCase();
+}
 
 function renderMeta() {
-    const p = doc.peaks, ps = peakStats(p);
-    const pct = (v) => (v * 100).toFixed(1) + '%';
+    const p = doc.peaks, ps = peakStats(p), info = doc.info, s = doc.strip;
     audioMeta.set(p ? {
-        rate: p.sampleRate.toLocaleString() + ' Hz',
-        ch: p.channels === 1 ? '1 (mono)' : p.channels === 2 ? '2 (stereo)' : p.channels,
-        dur: p.duration.toFixed(3) + 's', buckets: p.buckets.toLocaleString(),
-        max: '+' + ps.max.toFixed(3) + ' (' + pct(ps.max) + ')', min: ps.min.toFixed(3) + ' (' + pct(ps.min) + ')',
-        rms: ps.rmsAvg.toFixed(4) + ' (' + pct(ps.rmsAvg) + ')',
-        span: p.from.toFixed(2) + 's – ' + p.to.toFixed(2) + 's',
-    } : { rate: '—', ch: '—', dur: doc.duration ? doc.duration.toFixed(3) + 's' : '—', buckets: '—',
-          max: '—', min: '—', rms: '—', span: 'no audio track' });
+        kind: codecOf('audio'), dur: timecode(p.duration),
+        ch: p.channels === 1 ? 'mono' : p.channels === 2 ? 'stereo' : p.channels,
+        rate: p.sampleRate.toLocaleString(),
+        max: decibels(Math.max(ps.max, -ps.min)), rms: decibels(ps.rmsAvg),
+    } : { kind: 'none', dur: '', ch: '', rate: '', max: '', rms: '' });
+    for (const k of ['dur', 'ch', 'rate', 'max', 'rms']) audioMeta.row(k).hidden = !p;
 
-    const info = doc.info, s = doc.strip;
     // Picture size from the element when a strip proves there is a picture.
     const vw = s ? (info && info.width) || s.width : 0, vh = s ? (info && info.height) || s.height : 0;
+    const rot = info ? info.rotation : s ? s.rotation : 0;
     videoMeta.set({
-        size: vw && vh ? vw + ' x ' + vh : 'no picture',
-        aspect: vw && vh ? aspectRatio(vw, vh) + ' (' + (vw / vh).toFixed(2) + ':1)' : '—',
-        fps: info && info.frameRate ? info.frameRate.toFixed(2) + ' fps' : '—',
-        rot: (info ? info.rotation : s ? s.rotation : 0) + '°',
-        frames: s ? s.count + ' at ' + s.width + ' x ' + s.height : '—',
-        bytes: s ? fmtBytes(s.data.length) : '—',
-        times: s ? s.times.slice(0, 4).map((t) => t.toFixed(2) + 's').join(', ') + (s.count > 4 ? ' … +' + (s.count - 4) : '') : '—',
+        kind: codecOf('video'),
+        size: vw && vh ? vw + ' × ' + vh : '—',
+        aspect: vw && vh ? aspectRatio(vw, vh) : '—',
+        fps: info && info.frameRate ? String(+info.frameRate.toFixed(2)) : '—',
+        rot: rot + '°',
     });
-    $('#strip-info').textContent = s ? s.count + ' frames over ' + doc.span.from.toFixed(2) + 's – ' + doc.span.to.toFixed(2) + 's · click a frame to seek'
-        : 'no video track';
-
-    $('#badge-res').textContent = vw && vh ? vw + 'x' + vh : 'audio only';
-    $('#badge-dur').textContent = doc.duration.toFixed(2) + 's';
-    $('#badge-rate').textContent = p ? p.sampleRate + ' Hz' : '— Hz';
-    $('#badge-ch').textContent = p ? p.channels + ' ch' : '— ch';
+    videoMeta.row('rot').hidden = !rot;
 }
 
 function paintZoom() {
     const v = waveform.view, span = v.to - v.from;
     $('#zoom').textContent = (span > 0 && doc.duration > 0 ? Math.max(1, doc.duration / span) : 1).toFixed(1) + 'x';
+    $('#zoom-region').disabled = !waveform.selection;
 }
 
 // --- controls ---------------------------------------------------------------------------
 
-const source = $('#source');
-for (const [value, label] of SOURCES) source.appendChild(h('option', { value }, label));
-const custom = $('#custom-path');
-function currentSource() { return source.value === 'custom' ? custom.value.trim() : source.value; }
-source.addEventListener('change', () => {
-    custom.hidden = source.value !== 'custom';
-    if (source.value !== 'custom') inspect(source.value);
-});
-custom.addEventListener('keydown', (e) => { if (e.key === 'Enter') inspect(currentSource()); });
-$('#inspect').addEventListener('click', () => inspect(currentSource()));
-
-/** Open a file chosen in the native dialog as the custom source. */
 function browse() {
-    const f = pickFile('Media|webm;mp4;mkv;mov;ogg;opus;mp3;wav;flac;m4a');
-    if (f) openCustom(f.replace(/\\/g, '/'));
+    const f = pickFile('Video or sound|webm;mkv;mp4;mov;ogg;opus;mp3;wav;flac;m4a');
+    if (f) inspect(f.replace(/\\/g, '/'));
 }
-$('#browse').addEventListener('click', browse);
-function openCustom(p) {
-    source.value = 'custom';
-    custom.hidden = false;
-    custom.value = p;
-    return inspect(p);
-}
+$('#open').addEventListener('click', browse);
+$('#empty-open').addEventListener('click', browse);
+$('#empty-sample').addEventListener('click', () => inspect(SAMPLE));
 
 $('#play').addEventListener('click', () => player.toggle());
-$('#stop').addEventListener('click', () => player.stop());
 $('#step-back').addEventListener('click', () => player.step(-1));
 $('#step-fwd').addEventListener('click', () => player.step(1));
 const loop = toggleButton('#loop', { onChange: (on) => { player.loop = on; } });
@@ -216,25 +202,24 @@ bindControl('#volume', { onChange: (v) => { player.volume = v; if (v > 0) mute.o
 $('#zoom-in').addEventListener('click', () => waveform.zoom(1.5));
 $('#zoom-out').addEventListener('click', () => waveform.zoom(1 / 1.5));
 $('#zoom-fit').addEventListener('click', () => waveform.fit());
-/** Re-analyse the selected region: full bucket and thumbnail resolution over just that span. */
+/** Read the marked part alone: full bucket and thumbnail resolution over just that span. */
 function zoomRegion() {
     const sel = waveform.selection;
-    if (!sel) { app.status.warn('shift-drag on the waveform to select a region first'); return Promise.resolve(false); }
-    return runAnalysis(sel);
+    return sel ? runAnalysis(sel) : Promise.resolve(false);
 }
 $('#zoom-region').addEventListener('click', zoomRegion);
 
 params('#analysis-params', opts, {
-    buckets: { type: 'number', min: 64, max: 8192, step: 64, label: 'peak buckets' },
-    count: { type: 'number', min: 4, max: 64, step: 4, label: 'thumbnails' },
-    height: { type: 'number', min: 24, max: 240, step: 8, label: 'thumb height' },
+    buckets: { type: 'number', min: 64, max: 8192, step: 64, label: 'sound steps' },
+    count: { type: 'number', min: 4, max: 64, step: 4, label: 'pictures' },
+    height: { type: 'number', min: 24, max: 240, step: 8, label: 'picture height' },
 });
-$('#reanalyze').addEventListener('click', () => runAnalysis(doc.span.to < doc.duration || doc.span.from > 0 ? doc.span : {}));
+$('#reanalyze').addEventListener('click', () => runAnalysis(partOnly() ? doc.span : {}));
 $('#reset-span').addEventListener('click', () => runAnalysis({}));
 
 window.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (!doc.path || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     if (e.key === ' ') { e.preventDefault(); player.toggle(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); player.seek(player.time - 1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); player.seek(player.time + 1); }
@@ -250,20 +235,17 @@ zone.addEventListener('drop', (e) => {
     dropOverlay.classList.remove('show');
     const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     const p = f ? (f.path || f.name || '').replace(/\\/g, '/') : '';
-    if (p) openCustom(p); else app.status.warn('the drop carried no path');
+    if (p) inspect(p);
 });
 window.addEventListener('resize', () => { waveform.render(); filmstrip.render(); });
 
 // --- go ------------------------------------------------------------------------------------
 
-const badge = $('#badge-media');
-badge.textContent = 'bro.media: ' + (mediaOn ? 'on' : 'off');
-badge.classList.add(mediaOn ? 'ok' : 'err');
-const ready = inspect(source.value);
+showParts();
 
 /** Handles for tests. */
 export const inspector = {
-    waveform, filmstrip, player, analyzer, doc, opts, loop, mute, ready,
-    inspect, runAnalysis, zoomRegion, openCustom, audioMeta, videoMeta,
+    waveform, filmstrip, player, analyzer, doc, opts, loop, mute,
+    inspect, runAnalysis, zoomRegion, audioMeta, videoMeta,
     get status() { return app.status; },
 };

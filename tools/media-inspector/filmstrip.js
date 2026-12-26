@@ -39,25 +39,19 @@ export function createFilmstrip(canvas, opts) {
         w = fit.w; hgt = fit.h;
         ctx.fillStyle = C.bg; ctx.fillRect(0, 0, w, hgt);
         const st = s.strip;
-        if (!st || !st.count) {
-            ctx.fillStyle = '#818d9e'; ctx.font = '12px sans-serif';
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText(s.duration ? 'No video track: audio-only media' : 'Load a video to see its filmstrip', w / 2, hgt / 2);
-            return;
-        }
+        if (!st || !w) return;
         const cellW = w / st.count, cellH = hgt - BADGE;
+        // Each frame fills its cell at its own proportions, the middle of it where the cell is narrower.
+        const k = Math.max(cellW / st.width, cellH / st.height), sw = cellW / k, sh = cellH / k;
         for (let i = 0; i < st.count; i++) {
             const x = i * cellW, hot = i === s.hover;
-            ctx.drawImage(s.image, i * st.width, 0, st.width, st.height, x, 0, cellW, cellH);
+            ctx.drawImage(s.image, i * st.width + (st.width - sw) / 2, (st.height - sh) / 2, sw, sh, x, 0, cellW, cellH);
             ctx.strokeStyle = hot ? C.hover : C.border; ctx.lineWidth = hot ? 2 : 1;
             ctx.strokeRect(x, 0, cellW, cellH);
             ctx.fillStyle = hot ? '#312e81' : C.badge; ctx.fillRect(x, cellH, cellW, BADGE);
             ctx.fillStyle = hot ? '#e0e7ff' : C.badgeText;
-            ctx.font = '9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.font = '11px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.fillText((st.times[i] || 0).toFixed(2) + 's', x + cellW / 2, cellH + BADGE / 2);
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.6)'; ctx.fillRect(x + 2, 2, 18, 12);
-            ctx.fillStyle = '#94a3b8'; ctx.font = '8px monospace';
-            ctx.fillText('#' + (i + 1), x + 11, 8);
         }
         const active = api.activeIndex();
         if (active >= 0) {
@@ -85,7 +79,7 @@ export function createFilmstrip(canvas, opts) {
         if (i !== s.hover) { s.hover = i; render(); }
         if (i < 0) { tip.hidden = true; return; }
         const st = s.strip, r = canvas.getBoundingClientRect();
-        tip.textContent = st.times[i].toFixed(3) + 's · frame ' + (i + 1) + '/' + st.count + ' · ' + st.width + 'x' + st.height;
+        tip.textContent = st.times[i].toFixed(3) + 's';
         tip.style.left = Math.max(8, Math.min(r.width - 180, e.clientX - r.left - 60)) + 'px';
         tip.hidden = false;
     });

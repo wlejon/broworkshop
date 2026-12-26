@@ -7,100 +7,84 @@
 </head>
 <body class="k-app">
     <header class="k-header">
-        <h1>Media Inspector</h1>
-        <span class="k-sub">bro.media.peaks + bro.media.thumbnails, synced to &lt;video&gt;</span>
+        <h1 id="doc-name">Media Inspector</h1>
         <span class="k-spacer"></span>
-        <span class="k-row badges">
-            <span class="k-badge" id="badge-media"></span>
-            <span class="k-badge" id="badge-res">—</span>
-            <span class="k-badge" id="badge-dur">—</span>
-            <span class="k-badge" id="badge-rate">—</span>
-            <span class="k-badge" id="badge-ch">—</span>
-        </span>
+        <button id="open" title="Ctrl+O">Open…</button>
     </header>
 
-    <div class="k-toolbar">
-        <span class="k-sub">source</span>
-        <select id="source"></select>
-        <input type="text" id="custom-path" placeholder="path/to/media.webm" hidden>
-        <button id="browse" title="Pick a media file">Browse…</button>
-        <button id="inspect" class="primary">Inspect</button>
-    </div>
-
-    <div class="k-body">
-        <main class="k-main" id="drop-zone">
+    <div class="k-body" id="drop-zone">
+        <main class="k-main">
             <div class="stage">
-                <video id="video" preload="auto"></video>
+                <video id="video" preload="auto" hidden></video>
                 <div id="audio-stage" class="audio-stage" hidden>
                     <div class="bars"><span></span><span></span><span></span><span></span><span></span></div>
-                    <div id="audio-name" class="audio-name"></div>
-                    <div class="k-note">audio only: no picture</div>
                 </div>
-                <div id="drop-overlay">Drop a media file to inspect it</div>
+                <div id="empty">
+                    <div class="empty-title">Drop a video or a sound here</div>
+                    <div class="empty-actions">
+                        <button id="empty-open" class="primary">Open…</button>
+                        <button id="empty-sample">Try a sample</button>
+                    </div>
+                </div>
+                <div id="drop-overlay">Drop to open</div>
             </div>
 
-            <div class="k-toolbar transport">
-                <button id="step-back" class="small" title="Previous frame">&#x23EE;</button>
-                <button id="play" class="primary" title="Play / pause (Space)">Play</button>
-                <button id="stop" class="small" title="Stop">&#x23F9;</button>
-                <button id="step-fwd" class="small" title="Next frame">&#x23ED;</button>
-                <button id="loop" class="small" title="Loop">Loop</button>
-                <span class="k-sep"></span>
-                <span class="clock"><b id="time-now">00:00.000</b> / <span id="time-total">00:00.000</span></span>
-                <span class="k-spacer"></span>
-                <label class="k-field"><span>speed</span>
-                    <select id="rate">
-                        <option value="0.25">0.25x</option>
-                        <option value="0.5">0.5x</option>
-                        <option value="1" selected>1x</option>
-                        <option value="1.5">1.5x</option>
-                        <option value="2">2x</option>
+            <div id="lanes" hidden>
+                <div class="k-toolbar transport">
+                    <button id="play" class="primary" title="Space">Play</button>
+                    <button id="step-back" class="small" title="One frame back">&#x23EE;</button>
+                    <button id="step-fwd" class="small" title="One frame on">&#x23ED;</button>
+                    <button id="loop" class="small" title="Play it over and over">Loop</button>
+                    <span class="clock"><b id="time-now">00:00.000</b> / <span id="time-total">00:00.000</span></span>
+                    <span class="k-spacer"></span>
+                    <select id="rate" title="Speed">
+                        <option value="0.25">¼ speed</option>
+                        <option value="0.5">½ speed</option>
+                        <option value="1" selected>Normal speed</option>
+                        <option value="1.5">1½ speed</option>
+                        <option value="2">2× speed</option>
                     </select>
-                </label>
-                <button id="mute" class="small" title="Mute">Mute</button>
-                <input type="range" id="volume" min="0" max="1" step="0.05" value="1" title="Volume">
-            </div>
+                    <button id="mute" class="small">Mute</button>
+                    <input type="range" id="volume" min="0" max="1" step="0.05" value="1" title="Volume">
+                </div>
 
-            <div class="lane-head">
-                <h2>Waveform</h2>
-                <span class="k-sub">min/max envelope + RMS · click to scrub · shift-drag selects · wheel zooms</span>
-                <span class="k-spacer"></span>
-                <button id="zoom-out" class="small" title="Zoom out">Zoom −</button>
-                <span id="zoom" class="k-val">1.0x</span>
-                <button id="zoom-in" class="small" title="Zoom in">Zoom +</button>
-                <button id="zoom-fit" class="small" title="Show the whole analysed span (Esc)">Fit</button>
-                <button id="zoom-region" class="small" title="Re-analyse the selected region at full resolution">Zoom region</button>
-            </div>
-            <div class="lane"><canvas id="waveform"></canvas></div>
+                <div class="lane-head">
+                    <h2>Sound</h2>
+                    <span class="k-spacer"></span>
+                    <button id="zoom-region" class="small" title="Read just the part marked, in full detail">Look closer</button>
+                    <button id="reset-span" class="small" hidden>Whole file</button>
+                    <button id="zoom-out" class="small" title="Zoom out">−</button>
+                    <span id="zoom" class="k-val">1.0x</span>
+                    <button id="zoom-in" class="small" title="Zoom in">+</button>
+                    <button id="zoom-fit" class="small" title="Esc">Fit</button>
+                </div>
+                <div class="lane"><canvas id="waveform" title="Shift-drag to mark a part"></canvas></div>
 
-            <div class="lane-head">
-                <h2>Filmstrip</h2>
-                <span class="k-sub" id="strip-info">click a frame to seek</span>
+                <div id="picture-lane">
+                    <div class="lane-head"><h2>Picture</h2></div>
+                    <div class="lane strip"><canvas id="filmstrip"></canvas></div>
+                </div>
             </div>
-            <div class="lane strip"><canvas id="filmstrip"></canvas></div>
         </main>
 
-        <aside class="k-side right">
-            <div class="k-panel">
-                <h2>Audio (peaks)</h2>
-                <div id="audio-meta"></div>
-            </div>
-            <div class="k-panel">
-                <h2>Video (thumbnails)</h2>
+        <aside class="k-side right" id="facts" hidden>
+            <div class="k-panel" id="video-panel">
+                <h2>Picture</h2>
                 <div id="video-meta"></div>
             </div>
             <div class="k-panel">
-                <h2>Analysis</h2>
-                <div id="analysis-params"></div>
-                <div class="k-grid2">
-                    <button id="reanalyze" class="small primary">Re-analyse</button>
-                    <button id="reset-span" class="small" title="Analyse the whole file again">Whole file</button>
-                </div>
+                <h2>Sound</h2>
+                <div id="audio-meta"></div>
             </div>
+            <details id="details">
+                <summary>Details</summary>
+                <div id="analysis-params"></div>
+                <button id="reanalyze" class="small">Read again</button>
+            </details>
         </aside>
     </div>
 
-    <footer class="k-statusbar"><span id="status">Ready</span></footer>
+    <footer class="k-statusbar"><span id="status"></span></footer>
     <script type="module" src="/app/main.js"></script>
 </body>
 </html>

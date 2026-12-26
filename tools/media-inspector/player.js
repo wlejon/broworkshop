@@ -1,9 +1,9 @@
-// player.js — the <video> element as a transport: load, play / pause / stop,
+// player.js — the <video> element as a transport: load, play / pause,
 // seek, frame step (bro's v.stepFrame), rate, volume, loop. While playing it
 // reports the clock every frame so the lanes' playheads move smoothly.
 
 /**
- * opts: { onTime(t, duration), onState('playing' | 'paused' | 'stopped' |
+ * opts: { onTime(t, duration), onState('playing' | 'paused' |
  * 'ended' | 'error') }. Handle below.
  */
 export function createPlayer(video, opts) {
@@ -47,7 +47,6 @@ export function createPlayer(video, opts) {
         },
         pause() { video.pause(); },
         toggle() { if (api.playing) api.pause(); else api.play(); },
-        stop() { video.pause(); api.seek(0); state('stopped'); },
         seek(t) {
             if (!Number.isFinite(t)) return;
             const d = video.duration || 0;

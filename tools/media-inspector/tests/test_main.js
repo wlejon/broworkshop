@@ -4,15 +4,15 @@
 // Analysis runs in a worker (real threads), so async steps are pumped with
 // settle() rather than awaited.
 import { check, eq, near, test, done, frames, q, text, clickOn, setValue, press, shot, waitFor } from "/lib/kit/test.js";
-import { inspector, SOURCES } from "/app/app.js";
+import { inspector, SAMPLE } from "/app/app.js";
 import { stripCanvas } from "/app/filmstrip.js";
 import { niceStep } from "/app/waveform.js";
-import { peakStats, aspectRatio, timecode } from "/app/analysis.js";
+import { peakStats, aspectRatio, decibels, timecode } from "/app/analysis.js";
 import { appPath } from "/lib/kit/ml.js";
 
 const fs = require('fs');
 const path = require('path');
-const VIDEO = appPath(SOURCES[0][0]);
+const VIDEO = appPath(SAMPLE);
 
 // A sound-only WebM (one Opus track, no video) for the audio-only path.
 const OUT = path.resolve('tests/out/media-inspector').replace(/\\/g, '/');
@@ -94,7 +94,9 @@ test('thumbnails: a tail window starts at its from', () => {
     for (const t of w.times) check(t >= half - 0.25, 'tail thumbnail at ' + t.toFixed(3));
 });
 
-test('helpers: niceStep, aspectRatio, timecode', () => {
+test('helpers: niceStep, aspectRatio, decibels, timecode', () => {
+    eq(decibels(0.5), '-6.0 dB');
+    eq(decibels(0), 'silent');
     eq(niceStep(0.37), 0.5);
     eq(niceStep(1.2), 1);
     eq(aspectRatio(640, 360), '16:9');
@@ -104,25 +106,30 @@ test('helpers: niceStep, aspectRatio, timecode', () => {
 
 // --- the app ----------------------------------------------------------------------------
 
-test('boots on the tracked video and fills both lanes', () => {
-    check(settle(inspector.ready, 'first inspect'), 'inspect succeeded');
+test('starts empty, with a way in and nothing else', () => {
+    check(!q('#empty').hidden && q('#lanes').hidden && q('#facts').hidden, 'only the start card');
+    shot('empty');
+});
+
+test('a sample opens and fills both lanes', () => {
+    clickOn('#empty-sample');
+    waitFor(() => !q('#lanes').hidden, 'the sample opens');
     const d = inspector.doc;
     eq(d.path, VIDEO);
     check(d.peaks && d.strip, 'peaks and strip');
     eq(d.peaks.buckets, 1024, 'default buckets');
     eq(d.strip.count, 16, 'default thumbnails');
     check(!q('#video').hidden && q('#audio-stage').hidden, 'video stage shown');
-    eq(q('#source').options.length, SOURCES.length);
-    check(/hello\.webm: peaks \+ 16 frames/.test(text('#status')), 'status: ' + text('#status'));
-    check(q('#badge-media').classList.contains('ok'), 'bro.media badge on');
+    eq(text('#doc-name'), 'hello.webm');
+    check(q('#empty').hidden, 'the start card is gone');
 });
 
-test('diagnostics panels describe the streams', () => {
-    check(/Hz/.test(inspector.audioMeta.get('rate')), 'sample rate');
-    eq(inspector.audioMeta.get('buckets'), '1,024');
-    check(/x/.test(inspector.videoMeta.get('size')), 'picture size: ' + inspector.videoMeta.get('size'));
-    check(/^16 at /.test(inspector.videoMeta.get('frames')), 'thumbnail count');
-    check(/Hz/.test(text('#badge-rate')) && /x/.test(text('#badge-res')), 'header badges');
+test('the facts describe the picture and the sound', () => {
+    eq(inspector.audioMeta.get('kind'), 'Opus');
+    check(/^VP[89]$/.test(inspector.videoMeta.get('kind')), 'picture kind: ' + inspector.videoMeta.get('kind'));
+    eq(inspector.audioMeta.get('rate'), inspector.doc.peaks.sampleRate.toLocaleString());
+    check(/^\d+ × \d+$/.test(inspector.videoMeta.get('size')), 'picture size: ' + inspector.videoMeta.get('size'));
+    check(/dB$/.test(inspector.audioMeta.get('max')), 'loudest: ' + inspector.audioMeta.get('max'));
     eq(text('#time-total'), timecode(inspector.doc.duration));
 });
 
@@ -167,7 +174,20 @@ test('zoom buttons change the view and the label; Fit restores it', () => {
     eq(text('#zoom'), '1.0x');
 });
 
-test('shift-drag region, Zoom region re-analyses just that span', () => {
+test('Look closer waits for a marked part', () => {
+    check(q('#zoom-region').disabled, 'nothing marked');
+    const r = q('#waveform').getBoundingClientRect(), y = r.top + r.height * 0.6;
+    const at = (type, f) => q('#waveform').dispatchEvent(new MouseEvent(type,
+        { bubbles: true, button: 0, shiftKey: true, clientX: r.left + r.width * f, clientY: y }));
+    at('mousedown', 0.3); at('mousemove', 0.6); at('mouseup', 0.6);
+    const sel = inspector.waveform.selection;
+    near(sel.from, inspector.doc.duration * 0.3, 0.05, 'marked from');
+    near(sel.to, inspector.doc.duration * 0.6, 0.05, 'marked to');
+    check(!q('#zoom-region').disabled, 'Look closer is ready');
+    shot('marked');
+});
+
+test('Look closer reads just the marked part', () => {
     const d = inspector.doc.duration;
     inspector.waveform.selection = { from: d * 0.25, to: d * 0.5 };
     check(settle(inspector.zoomRegion(), 'region analysis'), 'region analysed');
@@ -177,24 +197,18 @@ test('shift-drag region, Zoom region re-analyses just that span', () => {
     eq(p.buckets, 1024, 'full resolution over the region');
     for (const t of inspector.doc.strip.times) check(t >= d * 0.25 - 0.25 && t <= d * 0.5 + 0.25, 'thumbnail in region: ' + t);
     near(inspector.waveform.view.from, d * 0.25, 0.05, 'view follows the region');
-    check(/region|–/.test(text('#strip-info')), 'strip info shows the span');
     clickOn('#reset-span');
     waitFor(() => inspector.doc.span.from === 0 && inspector.doc.peaks.from === 0, 'whole-file analysis');
+    check(q('#reset-span').hidden, 'Whole file is offered only while part is shown');
 });
 
-test('Zoom region without a selection only warns', () => {
-    inspector.waveform.selection = null;
-    clickOn('#zoom-region');
-    check(/select a region/.test(text('#status')), 'status: ' + text('#status'));
-});
-
-test('analysis parameters apply on Re-analyse', () => {
+test('the details apply on Read again', () => {
+    clickOn('#details > summary');
     setValue('#analysis-params input', 256);              // peak buckets
     const inputs = q('#analysis-params').querySelectorAll('input');
     setValue(inputs[1], 8);
     clickOn('#reanalyze');
     waitFor(() => inspector.doc.peaks.buckets === 256 && inspector.doc.strip.count === 8, 're-analysis');
-    eq(inspector.audioMeta.get('buckets'), '256');
 });
 
 test('transport: loop, mute and rate reach the element', () => {
@@ -210,24 +224,23 @@ test('transport: loop, mute and rate reach the element', () => {
 });
 
 test('a sound-only file shows the audio stage and an empty filmstrip', () => {
-    check(settle(inspector.openCustom(TONE), 'audio inspect'), 'inspected');
+    check(settle(inspector.inspect(TONE), 'audio inspect'), 'inspected');
     const d = inspector.doc;
     check(d.peaks && !d.strip, 'peaks, no strip');
     near(d.peaks.duration, 2, 0.1, 'two seconds of tone');
     check(peakStats(d.peaks).max > 0.2, 'the tone shows in the envelope');
     check(q('#video').hidden && !q('#audio-stage').hidden, 'audio stage shown');
-    eq(text('#audio-name'), 'tone.webm');
-    eq(inspector.videoMeta.get('size'), 'no picture');
-    eq(inspector.audioMeta.get('ch'), '1 (mono)');
-    eq(text('#badge-res'), 'audio only');
-    check(/no video track/.test(text('#strip-info')), 'strip info');
+    eq(text('#doc-name'), 'tone.webm');
+    eq(inspector.audioMeta.get('ch'), 'mono');
+    check(q('#picture-lane').hidden && q('#video-panel').hidden, 'nothing about a picture');
+    frames(3);
+    shot('sound');
 });
 
-test('a missing custom path reports an error', () => {
-    const ok = settle(inspector.openCustom('does/not/exist.webm'), 'missing file');
-    check(!ok, 'inspect fails');
-    check(!q('#custom-path').hidden, 'custom path field shown');
-    check(/cannot read exist\.webm: file not found/.test(text('#status')), 'status: ' + text('#status'));
+test('a missing file says so and leaves the open one alone', () => {
+    check(!settle(inspector.inspect('does/not/exist.webm'), 'missing file'), 'inspect fails');
+    eq(text('#status'), 'Could not find exist.webm');
+    eq(text('#doc-name'), 'tone.webm');
 });
 
 // bro.media reads Ogg Vorbis since bro e1f17e1b, so the unreadable file is
@@ -235,13 +248,12 @@ test('a missing custom path reports an error', () => {
 test('an unreadable file reports instead of hanging', () => {
     const junk = OUT + '/not-media.ogg';
     fs.writeFileSync(junk, 'this is not an Ogg stream, nor any other\n'.repeat(64));
-    const ok = settle(inspector.openCustom(junk), 'junk file');
-    check(!ok, 'inspect fails');
-    check(/cannot read not-media\.ogg/.test(text('#status')), 'status: ' + text('#status'));
+    check(!settle(inspector.inspect(junk), 'junk file'), 'inspect fails');
+    eq(text('#status'), 'Could not read not-media.ogg');
+    check(!q('#empty').hidden && q('#lanes').hidden, 'back to the start card');
 });
 
-setValue('#source', SOURCES[0][0]);
-waitFor(() => inspector.doc.path === VIDEO && inspector.doc.strip && /frames/.test(text('#status')), 'back to the video');
+settle(inspector.inspect(SAMPLE), 'back to the video');
 inspector.player.seek(inspector.doc.duration * 0.4);
 frames(10);
 shot('main');

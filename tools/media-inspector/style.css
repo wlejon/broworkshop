@@ -1,18 +1,20 @@
 /* Media Inspector: only what the kit does not cover. */
-.badges { gap: 6px; }
-.k-badge.ok { color: var(--k-ok); }
-.k-badge.err { color: var(--k-err, #ff6b6b); }
+#lanes { flex: none; }
+#details > summary { color: var(--k-muted); cursor: pointer; margin: 4px 0 8px; }
 
-#custom-path { width: 320px; }
+#empty {
+    padding: 26px 32px; text-align: center;
+    background: var(--k-surface); border: 1px solid var(--k-border); border-radius: 10px;
+}
+.empty-title { font-size: 17px; font-weight: 600; color: var(--k-text); margin-bottom: 16px; }
+.empty-actions { display: flex; gap: 8px; justify-content: center; }
 
 .stage {
     position: relative; flex: 1; min-height: 160px; background: #05070a;
     display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
 #video { max-width: 100%; max-height: 100%; }
-.audio-stage { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.audio-stage[hidden] { display: none; }
-.audio-name { font-size: 16px; color: var(--k-value); }
+.audio-stage { display: flex; }
 .bars { display: flex; align-items: flex-end; gap: 5px; height: 48px; }
 .bars span { width: 8px; background: #10b981; border-radius: 2px; }
 .bars span:nth-child(1) { height: 40%; } .bars span:nth-child(2) { height: 80%; }

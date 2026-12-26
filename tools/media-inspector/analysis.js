@@ -1,5 +1,5 @@
 // analysis.js — page side of the bro.media analysis: runs peaks + thumbnails
-// in analysis-worker.js and summarises the results for the diagnostics panel.
+// in analysis-worker.js and summarises the results for the facts beside the player.
 
 import { workerClient } from "/lib/kit/worker-rpc.js";
 
@@ -43,6 +43,11 @@ export function peakStats(peaks) {
         sum += peaks.rms[i];
     }
     return { max, min, rmsAvg: sum / peaks.buckets };
+}
+
+/** A level of 0..1 against full scale: "-6.0 dB", "silent". */
+export function decibels(level) {
+    return level > 1e-5 ? (20 * Math.log10(level)).toFixed(1) + ' dB' : 'silent';
 }
 
 /** "16:9", "4:3", or "1.85:1" for a picture size. */
