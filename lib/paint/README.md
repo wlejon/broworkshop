@@ -60,6 +60,8 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 | `body.js`, `bristle.bk` | Paint that lies on the page: what each hair lays, takes up and has left. |
 | `water.bk`, `lay.bk` | Water and what it carries; the colour of layers of paint, and the light on them. |
 | `soak.bk` | The same water in a sheet without size (`surface: 'rice'`), which drinks it: edges feather, nothing pools, no rims. |
+| `powder.bk` | Pastel and charcoal: a hard face over the tooth, which leaves powder on the heights; a finger that moves it; fixative. |
+| `pastel.js` | A box of `sticks`, and `work(page, want, { box, way })`: a coloured sheet worked up and down from its own tone. `soften` is a finger. |
 | `pigments.js` | The pigments: what they take from light, what they cover, how they behave in water. |
 | `example.js` | The painting worked through below. |
 
@@ -355,6 +357,12 @@ look.write(seenAgain(made, 'Nell'), 'nell.png');  writeFile('book.pdf', printed(
   that goes far through open paint takes on its colour.
 - Pencil, charcoal and pastel catch on the grain by how hard they are pressed, move under `smudge` and lift
   under `eraser`. A lower `tooth` fills the grain. Pen and marker do not move.
+- Pastel and charcoal are powder: pressed lightly they lie on the heights of the sheet, and what was there before, or the paper, is
+  seen between. So a second colour goes over the first without hiding it, and the two mix in the eye. Each pass fills the tooth a little, until
+  a stick only slides; `page.fix()` makes what is there hold and gives tooth back. `brush: 'edge'` is the stick laid flat, `turn` the way it is held.
+- For them the sheet is best coloured, and is the middle tone: `createPaper({ surface: 'laid', color: '#87766a' })` (the ribs of the wires show; `'velvet'` is even).
+  Give `work` a picture whose half-tones are the paper's own tone, and it leaves the paper there. Lay in with the broad `GOINGS`, `soften` what is round
+  and no edge that matters, then `LAST`, which stays crisp. A box needs sticks between the lights and the darks of each thing: with too few, skin goes in patches.
 - Thick paint is lit from the upper left along its ridges.
 - The same strokes give the same picture, and `openPainting(p.save())` is that picture again. A study
   (`p.study(box, { scale: 3 })`) is a part of the page painted again larger; the raggedness and

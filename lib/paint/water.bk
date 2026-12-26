@@ -52,10 +52,23 @@ fn fbm2(p: vec2<f32>, octaves: i32) -> f32 {
 // readily it takes water, patchy as sizing is; z: where fine grains clump; w: 1
 // where it is masked and takes nothing.
 // `corner` is where the picture begins on the sheet (px): a study of a part of a page has that part's grain.
-// `weave` 1 is primed canvas, over and under, in place of felt; 2 is rice paper, long fibres lying every way.
+// `weave` 1 is primed canvas, over and under, in place of felt; 2 is rice paper, long fibres lying every way;
+// 3 is laid paper, the ribs of the wires it was made on, with a chain across them every so often; 4 is velvet, fine and even.
 @kernel @grid(2)
 fn k_paper(g: grid<2>, paper: write_store<vec4<f32>, 1>, width: i32, seed: f32, grain: f32, tooth: f32, corner: vec2<f32>, weave: f32) {
     let p = vec2<f32>(g.x() as f32, g.y() as f32) + corner + seed * 131.7;
+    if (weave > 2.5) {
+        let grit = fbm2(p / (grain * 0.5) + 13.0, 2) * 0.55 + fbm2(p / (grain * 1.25) + 71.0, 2) * 0.45 - 0.5;
+        var h = 0.5 + grit * 1.5 * tooth;
+        if (weave < 3.5) {
+            // (No wire is straight, nor pressed as deep all along.)
+            let rib = sin((p.y + (noise2(p / 90.0) - 0.5) * 5.0) * 6.28318 / (grain * 2.1));
+            let chain = abs(fract((p.x + (noise2(p / 130.0 + 9.0) - 0.5) * 9.0) / (grain * 52.0)) - 0.5) * grain * 52.0;
+            h = 0.5 + (grit * 1.05 + rib * (0.10 + 0.10 * noise2(p / (grain * 14.0) + 5.0)) - 0.16 * exp(-chain * chain / (grain * grain * 0.9))) * tooth;
+        }
+        paper[g.y() * width + g.x()] = vec4<f32>(clamp(h, 0.0, 1.0), 0.6, fbm2(p / 2.6 + 77.0, 2), 0.0);
+        return;
+    }
     if (weave > 1.5) {
         // Fibres: ridges of a noise drawn out long, in five directions, each bent a little.
         var net = 0.0;

@@ -1,0 +1,176 @@
+// Pastel and charcoal as powder on a rough sheet. A stick is a hard face drawn over the tooth: it leaves
+// itself on whatever stands high enough to touch it and nothing in the pits, so one colour goes over another and
+// both are seen, and the paper through both. Each pass fills the tooth a little; when it is full there is
+// nothing left to catch on, and the stick slides. A finger pushes the powder along and down into the pits.
+//
+// The powder lies in body.js's stores: eight pigments (oa, ob), and a film whose x is how full the tooth is
+// (1 level with its heights) and whose w is the same of what was baked into the page before.
+
+import std::math::*;
+
+// As in bristle.bk: a piece of a stroke.
+struct Piece {
+    a: vec4<f32>,
+    b: vec4<f32>,
+    press: vec4<f32>,
+    more: vec4<f32>,
+    gone: vec4<f32>,
+}
+const ROUND: f32 = 5.0;
+
+fn chance2(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(0.1031, 0.1030));
+    let d = dot(q, vec2<f32>(q.y, q.x) + 33.33);
+    let e = q + d;
+    return fract((e.x + e.y) * (e.x * 1.7 + e.y));
+}
+fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(chance2(i), chance2(i + vec2<f32>(1.0, 0.0)), u.x), mix(chance2(i + vec2<f32>(0.0, 1.0)), chance2(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+
+// A place in one piece's own terms.
+struct Under {
+    on: bool,
+    across: f32,   // -1 to 1 over the breadth of the stroke
+    wide: f32,     // half that breadth (px)
+    along: f32,    // px from the stroke's beginning
+    press: f32,
+}
+// `deep`: the face's short side over its long one. Drawn along itself a stick makes a thin line, across itself a broad one.
+fn below(here: vec2<f32>, p: Piece, deep: f32) -> Under {
+    var out: Under;
+    out.on = false;
+    let way = p.b.xy - p.a.xy;
+    let l = max(length(way), 1.0e-3);
+    let d = way / l;
+    let rel = here - p.a.xy;
+    let s = dot(rel, d);
+    let side = d.x * rel.y - d.y * rel.x;
+    let turn = 0.5 * (p.a.w + p.b.w);
+    let axis = vec2<f32>(cos(turn), sin(turn));
+    let cross = abs(axis.x * d.y - axis.y * d.x);
+    let with = abs(dot(axis, d));
+    let u = clamp(s / l, 0.0, 1.0);
+    let r = mix(p.a.z, p.b.z, u);
+    let wide = r * max(cross + deep * with, 0.02);
+    let ends = r * (with + deep * cross);
+    if (abs(side) > wide * 1.12 + 1.5) { return out; }
+    // Cut from its neighbours half way between their directions, so that every place is gone over once.
+    if (p.more.z < ROUND) { if (s < side * p.more.z) { return out; } } else if (s < -ends) { return out; }
+    if (p.more.w < ROUND) { if (s >= l - side * p.more.w) { return out; } } else if (s > l + ends) { return out; }
+    out.on = true;
+    out.across = side / wide;
+    out.wide = wide;
+    out.along = p.gone.x + s;
+    out.press = mix(p.press.x, p.press.y, u);
+    return out;
+}
+
+// One piece of a stick's stroke. `spread` [middle, steepness] makes the sheet's heights even shares; `how` [how much
+// it fills, how far it hides, the size of the grit in the stick (px), a number of its own].
+@kernel @grid(2)
+fn k_dust(g: grid<2>, pieces: read_store<Piece, 1>, oa: rw_store<vec4<f32>, 1>, ob: rw_store<vec4<f32>, 1>, film: rw_store<vec4<f32>, 1>, paper: read_store<vec4<f32>, 1>,
+          one: vec4<f32>, two: vec4<f32>, spread: vec2<f32>, how: vec4<f32>, deep: f32, which: i32, box: vec2<i32>, size: vec2<i32>) {
+    let x = g.x() + box.x;
+    let y = g.y() + box.y;
+    let i = y * size.x + x;
+    let sheet = paper[i];
+    let t = below(vec2<f32>(x as f32 + 0.5, y as f32 + 0.5), pieces[which], deep);
+    if (!t.on || t.press <= 0.0 || sheet.w > 0.5) { return; }
+    let grit = how.z;
+    // Its face is worn into hollows and ridges that draw streaks; its rim crumbles.
+    let lane = t.across * t.wide / grit;
+    let streak = 0.65 * noise(vec2<f32>(lane + how.w * 17.3, t.along / (grit * 22.0) + how.w)) + 0.35 * noise(vec2<f32>(lane * 2.3 + 91.0, t.along / (grit * 5.0) + how.w * 3.1));
+    let rim = 1.0 + (noise(vec2<f32>(t.along / (grit * 1.2), how.w + sign(t.across) * 40.0)) - 0.6) * min(3.0 * grit / t.wide, 0.34);
+    let edge = clamp((rim - abs(t.across)) * t.wide / 1.2 + 0.5, 0.0, 1.0);
+    if (edge <= 0.0) { return; }
+    let f = film[i];
+    let full = clamp(f.x + f.w, 0.0, 1.4);
+    // How high this place stands among the rest, from 0 the deepest to 1; powder in a pit brings it up.
+    let share = 1.0 / (1.0 + exp(-(sheet.x - spread.x) * spread.y));
+    let high = 1.0 - (1.0 - share) * (1.0 - 0.88 * min(full, 1.0));
+    let reach = (0.05 + 0.98 * t.press) * (0.62 + 0.76 * streak) * (1.0 - 0.3 * t.across * t.across * t.across * t.across);
+    var c = smoothstep(-0.075, 0.075, high - 1.0 + min(reach, 1.1));
+    // (A little dust goes everywhere.)
+    c = max(c, 0.045 * t.press) * edge;
+    c = c * (1.0 - 0.5 * smoothstep(0.85, 1.3, full));
+    if (c <= 0.003) { return; }
+    let hides = min(c * how.y, 1.0);
+    oa[i] = mix(oa[i], one, hides);
+    ob[i] = mix(ob[i], two, hides);
+    film[i] = vec4<f32>(min(f.x + how.x * c * (0.4 + 0.6 * t.press), 1.4), 1.0, 0.0, f.w);
+}
+
+// One piece of a finger's way: what it is over goes with it, evens out, and is pressed into the pits. Into stores beside, for k_put.
+@kernel @grid(2)
+fn k_rub(g: grid<2>, pieces: read_store<Piece, 1>, oa: read_store<vec4<f32>, 1>, ob: read_store<vec4<f32>, 1>, film: read_store<vec4<f32>, 1>, paper: read_store<vec4<f32>, 1>,
+         ta: rw_store<vec4<f32>, 1>, tb: rw_store<vec4<f32>, 1>, tf: rw_store<vec4<f32>, 1>, much: f32, seed: f32, which: i32, box: vec2<i32>, wide: i32, size: vec2<i32>) {
+    let x = g.x() + box.x;
+    let y = g.y() + box.y;
+    let i = y * size.x + x;
+    let o = g.y() * wide + g.x();
+    let p = pieces[which];
+    var a = oa[i];
+    var b = ob[i];
+    var f = film[i];
+    let here = vec2<f32>(x as f32 + 0.5, y as f32 + 0.5);
+    let way = p.b.xy - p.a.xy;
+    let l = max(length(way), 1.0e-3);
+    let d = way / l;
+    let u = clamp(dot(here - p.a.xy, d) / l, 0.0, 1.0);
+    let r = mix(p.a.z, p.b.z, u);
+    let off = length(here - p.a.xy - way * u) / max(r, 0.5);
+    if (off < 1.0 && paper[i].w < 0.5) {
+        let press = mix(p.press.x, p.press.y, u);
+        let side = d.x * (here.y - p.a.y) - d.y * (here.x - p.a.x);
+        // (The skin's own ridges.)
+        let skin = 0.65 + 0.7 * noise(vec2<f32>(side / 3.0 + seed * 7.0, seed));
+        let k = 1.0 - exp(-much * press * skin * (1.0 - off * off) * (0.1 + l / max(r, 1.0)) * 0.9);
+        var sa = vec4<f32>(0.0);
+        var sb = vec4<f32>(0.0);
+        var sf = 0.0;
+        var n = 0.0;
+        for (var j: i32 = 0; j < 6; j += 1) {
+            for (var e: i32 = -1; e < 2; e += 1) {
+                let q = here - d * ((j as f32) * r * 0.17) + vec2<f32>(-d.y, d.x) * ((e as f32) * (1.2 + 0.09 * r));
+                let qx = clamp(floor(q.x) as i32, 0, size.x - 1);
+                let qy = clamp(floor(q.y) as i32, 0, size.y - 1);
+                let w = 1.0 - (j as f32) * 0.12;
+                let c = qy * size.x + qx;
+                sa += oa[c] * w;
+                sb += ob[c] * w;
+                sf += film[c].x * w;
+                n += w;
+            }
+        }
+        // (The skin takes some off the heights and leaves it in the pits, so that the sheet goes on being seen.)
+        let stays = 1.0 - 0.5 * k * smoothstep(0.5, 0.85, paper[i].x);
+        a = mix(a, sa / n * stays, k);
+        b = mix(b, sb / n * stays, k);
+        f = vec4<f32>(mix(f.x, sf / n, k), f.y, f.z, f.w);
+    }
+    ta[o] = a;
+    tb[o] = b;
+    tf[o] = f;
+}
+
+@kernel @grid(2)
+fn k_put(g: grid<2>, ta: read_store<vec4<f32>, 1>, tb: read_store<vec4<f32>, 1>, tf: read_store<vec4<f32>, 1>, oa: rw_store<vec4<f32>, 1>, ob: rw_store<vec4<f32>, 1>, film: rw_store<vec4<f32>, 1>,
+         box: vec2<i32>, wide: i32, size: vec2<i32>) {
+    let i = (g.y() + box.y) * size.x + g.x() + box.x;
+    let o = g.y() * wide + g.x();
+    oa[i] = ta[o];
+    ob[i] = tb[o];
+    film[i] = tf[o];
+}
+
+// Fixative: the powder holds, and lies flatter, so that there is tooth again.
+@kernel @grid(2)
+fn k_fix(g: grid<2>, film: rw_store<vec4<f32>, 1>, width: i32, left: f32) {
+    let i = g.y() * width + g.x();
+    let f = film[i];
+    film[i] = vec4<f32>(f.x, f.y, f.z, f.w * left);
+}
