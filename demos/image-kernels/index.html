@@ -1,110 +1,50 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Image Kernels</title>
+<title>Recolor</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
 <style>
-  :root { --k-side-w: 330px; }
-  /* stage cards: an OFF stage collapses to its header row */
-  .stage .head { display: flex; align-items: baseline; gap: 7px; }
-  .stage .name { color: var(--k-value); font-weight: 600; }
-  .stage .verb { font-size: 10px; color: var(--k-dim); }
-  .stage .ms { font-size: 10px; color: var(--k-ok); min-width: 44px; text-align: right; }
-  .stage .body { display: flex; flex-direction: column; gap: 5px; }
-  .stage .k-field > span:first-child { width: 56px; }
-  .stage.off { opacity: 0.55; }
-  .stage.off > .body, .stage.off .ms { display: none; }
-  .kmat {
-    margin: 2px 0 0; font-size: 10px; color: #8aa0c8; line-height: 1.35; white-space: pre;
-    background: #0b1019; border: 1px solid var(--k-border); border-radius: 5px; padding: 4px 6px;
-  }
-  .hist { height: 96px; flex: none; position: relative; border-top: 1px solid var(--k-border); }
+  :root { --k-side-w: 270px; }
+  #colors { display: flex; gap: 6px; }
+  .swatch { width: 54px; height: 28px; padding: 0; border: 2px solid transparent; border-radius: 6px; background-origin: border-box; }
+  .swatch.active { border-color: #fff; }
+
+  .k-viewport { display: flex; align-items: center; justify-content: center; }
+  #picture { position: static; display: block; flex: none; }
+
+  .effect { padding: 10px 12px; }
+  .effect > .body { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .effect .k-field > span:first-child { width: 62px; }
+
+  /* How light and dark are spread, with a handle for each end of the colors. */
+  #levels { position: relative; height: 84px; flex: none; margin: 8px 14px 0; }
   #hist { width: 100%; height: 100%; display: block; }
-  .hist-label { position: absolute; top: 4px; left: 8px; font-size: 10px; color: var(--k-dim); }
-  .k-stats .hot b { color: var(--k-ok); }
-  .k-stats .cold b { color: #e69a7f; }
+  .end { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; }
+  .end::after { content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: #fff; }
 </style>
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Image Kernels</h1>
-    <span class="k-sub">bro.image — composable typed-array kernels: reduce · map · combine · stencil · resample · lookup + gradient + gpu.colormap</span>
+    <button id="open" class="main">Open a picture…</button>
+    <select id="source" title="What is colored"></select>
+    <div id="colors"></div>
+    <span class="k-spacer"></span>
+    <button id="pause">Pause</button>
+    <button id="save">Save…</button>
   </header>
-  <div class="k-toolbar">
-    <label class="k-field">source
-      <select id="source">
-        <option value="fbm">FBm noise</option>
-        <option value="simplex">Simplex noise</option>
-        <option value="radial">radial test pattern</option>
-        <option value="gradient">gradient test pattern</option>
-        <option value="checker">checker + ramp</option>
-      </select>
-    </label>
-    <label class="k-field">field
-      <select id="field-size">
-        <option value="256">256²</option>
-        <option value="384" selected>384²</option>
-        <option value="512">512²</option>
-        <option value="768">768²</option>
-      </select>
-    </label>
-    <span class="k-sep"></span>
-    <label class="k-field">colormap
-      <select id="gradient">
-        <option value="gray">grayscale</option>
-        <option value="viridis" selected>viridis-ish</option>
-        <option value="magma">magma-ish</option>
-        <option value="posterize">posterize (8-step LUT)</option>
-        <option value="threshold">threshold LUT</option>
-        <option value="cyclic">cyclic (wrap edge)</option>
-      </select>
-    </label>
-    <label class="k-field">range
-      <select id="range-mode">
-        <option value="auto" selected>auto (reduce minmax)</option>
-        <option value="manual">manual lo/hi</option>
-      </select>
-    </label>
-    <label class="k-field" id="lo-wrap" hidden>lo <input type="range" id="lo" min="-1" max="1" step="0.01" value="0"><span class="k-val" id="lo-val"></span></label>
-    <label class="k-field" id="hi-wrap" hidden>hi <input type="range" id="hi" min="-1" max="1" step="0.01" value="1"><span class="k-val" id="hi-val"></span></label>
-    <span class="k-sep"></span>
-    <button id="renderer" title="Toggle CPU lookup + putImageData vs GPU gpu.colormap">renderer: GPU</button>
-    <button id="animate">animate</button>
-  </div>
   <div class="k-body">
-    <aside class="k-side">
-      <h2>source → pipeline → colorize</h2>
-      <div class="k-col" id="pipeline"></div>
-    </aside>
     <main class="k-main">
-      <div class="k-viewport">
-        <canvas id="cpu" hidden></canvas>
-        <canvas id="gpu"></canvas>
-      </div>
-      <div class="hist">
+      <div class="k-viewport" id="view"><canvas id="picture"></canvas></div>
+      <div id="levels" title="Drag an end: everything beyond it takes the last color. Double-click for both ends back.">
         <canvas id="hist"></canvas>
-        <span class="hist-label">reduce('histogram') — distribution of the final field</span>
+        <div class="end" id="dark"></div>
+        <div class="end" id="light"></div>
       </div>
     </main>
+    <aside class="k-side right" id="effects"></aside>
   </div>
-  <footer class="k-statusbar">
-    <span id="status"></span>
-    <span class="k-stats" id="stats">
-      <span>fps <b id="fps">0</b></span>
-      <span>canvas <b id="csize">0</b></span>
-      <span>field <b id="fsize">0</b></span>
-      <span>renderer <b id="rmode">GPU</b></span>
-      <span class="hot">colorize <b id="tcolor">0</b> ms</span>
-      <span>pipeline <b id="tpipe">0</b> ms</span>
-      <span class="cold">CPU lookup <b id="tcpu">—</b></span>
-      <span class="hot">GPU colormap <b id="tgpu">—</b></span>
-      <span>min <b id="rmin">0</b></span>
-      <span>max <b id="rmax">0</b></span>
-      <span>mean <b id="rmean">0</b></span>
-      <span>sum <b id="rsum">0</b></span>
-    </span>
-  </footer>
+  <footer class="k-statusbar"><span id="status"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

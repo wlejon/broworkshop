@@ -2,11 +2,8 @@
 // stencil presets, procedural source fields, and the histogram-equalization
 // LUT recipe. No DOM.
 
-/** Gradient LUT names, in menu order. */
-export const GRADIENTS = {
-    gray: 'grayscale', viridis: 'viridis-ish', magma: 'magma-ish',
-    posterize: 'posterize (8-step LUT)', threshold: 'threshold LUT', cyclic: 'cyclic (wrap edge)',
-};
+/** The colors to choose from, in order, and what they are called. */
+export const GRADIENTS = { viridis: 'Meadow', magma: 'Ember', cyclic: 'Candy', threshold: 'Two tones', posterize: 'Eight grays', gray: 'Gray' };
 
 // The LUT *shape* alone does the posterize / threshold work: lookup() is the
 // same call every time.
@@ -47,47 +44,25 @@ export function buildGradient(name, n = 256) {
     }
 }
 
-/** bro.image.stencil presets; divisor/bias chosen so each gives a sensible field. */
+/** bro.image.stencil presets. The edges filter is both sobels together (pipeline.js). */
 export const STENCILS = {
-    box:      { data: new Float32Array(9).fill(1), w: 3, h: 3, divisor: 9, bias: 0, label: 'box blur' },
-    gaussian: { data: new Float32Array([1, 2, 1, 2, 4, 2, 1, 2, 1]), w: 3, h: 3, divisor: 16, bias: 0, label: 'gaussian 3×3' },
-    sobelX:   { data: new Float32Array([-1, 0, 1, -2, 0, 2, -1, 0, 1]), w: 3, h: 3, divisor: 1, bias: 0, label: 'sobel X' },
-    sobelY:   { data: new Float32Array([-1, -2, -1, 0, 0, 0, 1, 2, 1]), w: 3, h: 3, divisor: 1, bias: 0, label: 'sobel Y' },
-    sharpen:  { data: new Float32Array([0, -1, 0, -1, 5, -1, 0, -1, 0]), w: 3, h: 3, divisor: 1, bias: 0, label: 'sharpen' },
-    emboss:   { data: new Float32Array([-2, -1, 0, -1, 1, 1, 0, 1, 2]), w: 3, h: 3, divisor: 1, bias: 0, label: 'emboss' },
+    blur:    { data: new Float32Array([1, 2, 1, 2, 4, 2, 1, 2, 1]), w: 3, h: 3, divisor: 16 },
+    sobelX:  { data: new Float32Array([-1, 0, 1, -2, 0, 2, -1, 0, 1]), w: 3, h: 3, divisor: 1 },
+    sobelY:  { data: new Float32Array([-1, -2, -1, 0, 0, 0, 1, 2, 1]), w: 3, h: 3, divisor: 1 },
+    sharpen: { data: new Float32Array([0, -1, 0, -1, 5, -1, 0, -1, 0]), w: 3, h: 3, divisor: 1 },
+    emboss:  { data: new Float32Array([-2, -1, 0, -1, 1, 1, 0, 1, 2]), w: 3, h: 3, divisor: 1 },
 };
-/** Stencil menu: the presets plus 'edgemag' (sqrt(sobelX² + sobelY²), composed in pipeline.js). */
-export const STENCIL_KERNELS = ['box', 'gaussian', 'sobelX', 'sobelY', 'edgemag', 'sharpen', 'emboss'];
-
-export function kernelLabel(name) {
-    return STENCILS[name] ? STENCILS[name].label : 'edge magnitude';
-}
-
-/** The kernel as a small matrix + divisor, for the stencil card. */
-export function kernelMatrixText(name) {
-    if (name === 'edgemag') return 'sqrt(sobelX² + sobelY²)\n(2 stencil + map/combine)';
-    const k = STENCILS[name];
-    if (!k) return '';
-    const rows = [];
-    for (let y = 0; y < k.h; y++) {
-        const row = [];
-        for (let x = 0; x < k.w; x++) row.push(String(k.data[y * k.w + x]).padStart(3));
-        rows.push(row.join(' '));
-    }
-    return rows.join('\n') + '\n÷' + k.divisor;
-}
+export const FILTERS = { edges: 'Edges', blur: 'Blur', sharpen: 'Sharpen', emboss: 'Emboss' };
 
 // ---------------------------------------------------------------------------
 // Source fields. The noise kinds are a std::noise grid kernel on the CPU
 // (bro.kernel); the test patterns are per-pixel JS, so pipeline.js caches
-// them and only regenerates a source that is dynamic AND animating.
+// them and only makes a source again when it is one that moves AND is moving.
 // ---------------------------------------------------------------------------
 
-export const SOURCES = {
-    fbm: 'FBm noise', simplex: 'Simplex noise',
-    radial: 'radial test pattern', gradient: 'gradient test pattern', checker: 'checker + ramp',
-};
-export const DYNAMIC_SOURCES = new Set(['fbm', 'simplex']);
+export const SOURCES = { fbm: 'Clouds', simplex: 'Blobs', radial: 'Rings', gradient: 'Slope', checker: 'Checks' };
+/** The ones that drift. */
+export const MOVING = new Set(['fbm', 'simplex']);
 
 // Pixel (x, y) samples simplex FBm at (ox + x * step, y * step); one octave
 // is plain simplex. The field scrolls 12 pixels a second.
@@ -130,11 +105,12 @@ export function fillSource(dst, kind, w, h, t) {
 }
 
 /**
- * Histogram-equalization LUT (RGBA8, grayscale) from the field's histogram
- * over [lo, hi]: the normalized CDF, starting at the first non-empty bin so no
- * output range is wasted. Writes into `out` (256*4 bytes) when given.
+ * Histogram-equalization LUT (RGBA8) from the field's histogram over [lo, hi]:
+ * the normalized CDF, starting at the first non-empty bin so no output range
+ * is wasted, looked up in `colors` (a 256-entry LUT; gray without one). Writes
+ * into `out` (256*4 bytes) when given.
  */
-export function buildEqLut(src, lo, hi, out) {
+export function buildEqLut(src, lo, hi, out, colors) {
     const BINS = 256;
     const lut = out || new Uint8Array(BINS * 4);
     const hist = bro.image.reduce(src, 'histogram', { bins: BINS, lo, hi });
@@ -146,7 +122,8 @@ export function buildEqLut(src, lo, hi, out) {
     for (let i = 0; i < BINS; i++) {
         cum += hist[i];
         const v = Math.max(0, Math.min(255, Math.round(((cum - cdfMin) / denom) * 255)));
-        lut[i * 4] = v; lut[i * 4 + 1] = v; lut[i * 4 + 2] = v; lut[i * 4 + 3] = 255;
+        for (let c = 0; c < 3; c++) lut[i * 4 + c] = colors ? colors[v * 4 + c] : v;
+        lut[i * 4 + 3] = 255;
     }
     return lut;
 }

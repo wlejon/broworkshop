@@ -1,131 +1,123 @@
-// pipeline.js — the scalar-field pipeline. Every bro.image verb is one
-// toggleable stage applied in order to a ping-pong buffer pair:
+// pipeline.js — the picture as one number a pixel, and the effects on it. Every
+// effect is a stage that can be on, applied in order to a ping-pong buffer pair:
 //
-//   source → [ map | combine | stencil | resample ]* → (histogram-eq) → colorize
+//   source → mix → folds → filter → blocks → (even out) → color
 //
-// All buffers are bro.image.alloc'd once per field size and reused across
-// frames; JS never enters the per-pixel loop except for the cached test
-// pattern sources (kernels.js).
+// All buffers are bro.image.alloc'd once per size and reused across frames;
+// JS never enters the per-pixel loop except for the cached patterns (kernels.js).
 
-import { STENCILS, DYNAMIC_SOURCES, fillSource } from "/app/kernels.js";
+import { STENCILS, MOVING, fillSource } from "/app/kernels.js";
 
-export const MAP_OPS = ['affine', 'abs', 'log', 'sqrt', 'exp', 'pow'];
-export const COMBINE_OPS = ['add', 'sub', 'mul', 'min', 'max', 'lerp', 'wsum'];
-export const COMBINE_SOURCES = ['radial', 'gradient', 'simplex', 'checker'];
-export const EDGES = ['clamp', 'wrap', 'zero'];
-export const FACTORS = [2, 4, 8, 16];
-export const FILTERS = ['nearest', 'bilinear'];
-
-/** The stages, in application order. `ms` is the last frame's time for the stage. */
+/** The stages, in order. */
 export const stages = [
-    { id: 'map',      verb: 'bro.image.map',      name: 'map',      on: false, cfg: { op: 'affine', a: 1, b: 0, exp: 2.2 }, ms: 0 },
-    { id: 'combine',  verb: 'bro.image.combine',  name: 'combine',  on: false, cfg: { op: 'lerp', src2: 'radial', t: 0.5, wa: 1, wb: 1 }, ms: 0 },
-    { id: 'stencil',  verb: 'bro.image.stencil',  name: 'stencil',  on: false, cfg: { kernel: 'gaussian', edge: 'clamp' }, ms: 0 },
-    { id: 'resample', verb: 'bro.image.resample', name: 'resample', on: false, cfg: { factor: 4, filter: 'nearest' }, ms: 0 },
-    { id: 'histeq',   verb: 'bro.image.reduce → lookup', name: 'histogram-eq', on: false, cfg: {}, ms: 0 },
+    { id: 'mix',    on: false, cfg: { op: 'lerp', src2: 'radial', t: 0.5 } },
+    { id: 'folds',  on: false, cfg: { times: 2 } },
+    { id: 'filter', on: false, cfg: { kernel: 'edges', times: 6 } },
+    { id: 'blocks', on: false, cfg: { size: 12, smooth: false } },
+    { id: 'even',   on: false, cfg: {} },
 ];
 export const stage = (id) => stages.find((s) => s.id === id);
 
-/** Field buffers + source cache. Read through this object (tests see it live). */
+/** The buffers. Read through this object (tests see it live). */
 export const field = {
     w: 0, h: 0,
-    a: null, b: null,        // ping-pong
-    source: null,            // cached main source, copied into `a` each frame
-    src2: null,              // combine's second source
-    edge: null,              // edge-magnitude scratch (second sobel pass)
-    lo: null, loW: 0, loH: 0,// resample's low-res scratch
-    sourceDirty: true, src2Dirty: true, src2Kind: '',
+    a: null, b: null,          // ping-pong
+    source: null, sourceKind: '',
+    second: null, secondKind: '',
+    edge: null,                // the edges filter's other direction
+    lo: null, loW: 0, loH: 0,  // the blocks
+    picture: null,             // { name, w, h, values } once one is opened
 };
 
 export function allocField(w, h) {
-    Object.assign(field, {
-        w, h,
-        a: bro.image.alloc(w, h, 1), b: bro.image.alloc(w, h, 1),
-        source: bro.image.alloc(w, h, 1), src2: bro.image.alloc(w, h, 1),
-        edge: null, lo: null, loW: 0, loH: 0,
-        sourceDirty: true, src2Dirty: true, src2Kind: '',
-    });
+    if (w === field.w && h === field.h) return;
+    const make = () => bro.image.alloc(w, h, 1);
+    Object.assign(field, { w, h, a: make(), b: make(), source: make(), second: make(), edge: null, lo: null, loW: 0, loH: 0, sourceKind: '', secondKind: '' });
 }
 
-function runMap(c, src, dst) {
-    const spec = c.op === 'affine' ? { op: 'affine', a: c.a, b: c.b }
-               : c.op === 'pow' ? { op: 'pow', exp: c.exp } : { op: c.op };
-    bro.image.map(dst, src, spec);
-}
-
-function runCombine(c, src, dst, ctx) {
-    // Refill the second source only when it is dynamic noise being animated, or
-    // it changed / the field was resized: never re-run a JS pattern per frame.
-    const dyn = DYNAMIC_SOURCES.has(c.src2);
-    if ((dyn && ctx.animate) || field.src2Dirty || c.src2 !== field.src2Kind) {
-        fillSource(field.src2, c.src2, field.w, field.h, dyn ? ctx.time * 0.5 + 3.0 : 0);
-        field.src2Kind = c.src2;
-        field.src2Dirty = false;
+/** Keep a decoded picture's brightness, -1 (black) to 1 (white), no larger than `most` across. */
+export function setPicture(name, { pixels, width, height }, most = 1400) {
+    const k = Math.min(1, most / Math.max(width, height));
+    const w = Math.max(2, Math.round(width * k)), h = Math.max(2, Math.round(height * k));
+    let px = pixels;
+    if (k < 1) {
+        px = bro.image.alloc(w, h, 4, 'uint8');
+        bro.image.resizeU8(px, pixels, { srcW: width, srcH: height, dstW: w, dstH: h, channels: 4, filter: 'area' });
     }
-    const spec = c.op === 'lerp' ? { op: 'lerp', t: c.t }
-               : c.op === 'wsum' ? { op: 'wsum', wa: c.wa, wb: c.wb } : { op: c.op };
-    bro.image.combine(dst, src, field.src2, spec);
+    const values = bro.image.alloc(w, h, 1);
+    for (let i = 0, p = 0; i < values.length; i++, p += 4) values[i] = (px[p] * 0.2126 + px[p + 1] * 0.7152 + px[p + 2] * 0.0722) / 127.5 - 1;
+    field.picture = { name, w, h, values };
+    field.sourceKind = '';
 }
 
-function runStencil(c, src, dst) {
-    const W = field.w, H = field.h;
-    if (c.kernel === 'edgemag') {
-        // sqrt(gx² + gy²): two stencils, two squares, a sum and a sqrt. The
-        // scratch keeps either pass from clobbering `src` while the other needs it.
-        if (!field.edge) field.edge = bro.image.alloc(W, H, 1);
-        const gx = field.edge, sx = STENCILS.sobelX, sy = STENCILS.sobelY;
-        bro.image.stencil(gx, src, sx, { srcW: W, srcH: H, edge: c.edge, divisor: sx.divisor });
-        bro.image.stencil(dst, src, sy, { srcW: W, srcH: H, edge: c.edge, divisor: sy.divisor });
+function runMix(c, src, dst, ctx) {
+    if (c.src2 !== field.secondKind || (MOVING.has(c.src2) && ctx.moving)) {
+        fillSource(field.second, c.src2, field.w, field.h, ctx.time * 0.5 + 3);
+        field.secondKind = c.src2;
+    }
+    bro.image.combine(dst, src, field.second, c.op === 'lerp' ? { op: 'lerp', t: c.t } : { op: c.op });
+}
+
+// Folding at the middle: |x|, stretched back to the whole range, again and
+// again. Each fold doubles the bands.
+function runFolds(c, src, dst) {
+    const { min, max } = bro.image.reduce(src, 'minmax'), half = Math.max(1e-6, (max - min) / 2);
+    bro.image.map(dst, src, { op: 'affine', a: 1 / half, b: -(min + max) / 2 / half });
+    for (let i = 0; i < c.times; i++) {
+        bro.image.map(dst, dst, { op: 'abs' });
+        bro.image.map(dst, dst, { op: 'affine', a: 2, b: -1 });
+    }
+}
+
+function runFilter(c, src, dst) {
+    const size = { srcW: field.w, srcH: field.h, edge: 'clamp' };
+    if (c.kernel === 'edges') {
+        // sqrt(gx² + gy²): the scratch keeps either pass from clobbering `src`
+        // while the other needs it.
+        if (!field.edge) field.edge = bro.image.alloc(field.w, field.h, 1);
+        const gx = field.edge;
+        bro.image.stencil(gx, src, STENCILS.sobelX, size);
+        bro.image.stencil(dst, src, STENCILS.sobelY, size);
         bro.image.combine(gx, gx, gx, { op: 'mul' });
         bro.image.combine(dst, dst, dst, { op: 'mul' });
         bro.image.combine(dst, dst, gx, { op: 'add' });
         bro.image.map(dst, dst, { op: 'sqrt' });
-        return;
+        return dst;
     }
-    const k = STENCILS[c.kernel];
-    bro.image.stencil(dst, src, k, { srcW: W, srcH: H, edge: c.edge, divisor: k.divisor, bias: k.bias });
+    const k = STENCILS[c.kernel], spec = { ...size, divisor: k.divisor };
+    bro.image.stencil(dst, src, k, spec);
+    if (c.kernel !== 'blur') return dst;
+    // Small blurs one after another make a wide one.
+    for (let i = 1; i < c.times; i++) {
+        [src, dst] = [dst, src];
+        bro.image.stencil(dst, src, k, spec);
+    }
+    return dst;
 }
 
-function runResample(c, src, dst) {
-    // Down to 1/factor, then back up with the chosen filter: the recipe that
-    // makes nearest (blocky) vs bilinear (smooth) visible.
+function runBlocks(c, src, dst) {
     const W = field.w, H = field.h;
-    const loW = Math.max(2, Math.round(W / c.factor)), loH = Math.max(2, Math.round(H / c.factor));
-    if (!field.lo || loW !== field.loW || loH !== field.loH) {
-        field.lo = bro.image.alloc(loW, loH, 1);
-        field.loW = loW; field.loH = loH;
-    }
+    const loW = Math.max(2, Math.round(W / c.size)), loH = Math.max(2, Math.round(H / c.size));
+    if (!field.lo || loW !== field.loW || loH !== field.loH) Object.assign(field, { lo: bro.image.alloc(loW, loH, 1), loW, loH });
     bro.image.resample(field.lo, src, { srcW: W, srcH: H, dstW: loW, dstH: loH, channels: 1, filter: 'bilinear' });
-    bro.image.resample(dst, field.lo, { srcW: loW, srcH: loH, dstW: W, dstH: H, channels: 1, filter: c.filter });
+    bro.image.resample(dst, field.lo, { srcW: loW, srcH: loH, dstW: W, dstH: H, channels: 1, filter: c.smooth ? 'bilinear' : 'nearest' });
 }
 
-const RUN = { map: runMap, combine: runCombine, stencil: runStencil, resample: runResample };
+const RUN = { mix: runMix, folds: runFolds, filter: runFilter, blocks: runBlocks };
 
-/**
- * Run the enabled stages. ctx: { source (kind), animate, time }.
- * Returns { buf, eqActive, tSource }; eqActive routes colorize through the
- * histogram-eq LUT instead of the chosen gradient.
- */
+/** Run the stages that are on over ctx { source, moving, time }; returns the finished buffer. */
 export function applyPipeline(ctx) {
-    const t0 = performance.now();
-    const dyn = DYNAMIC_SOURCES.has(ctx.source);
-    if ((dyn && ctx.animate) || field.sourceDirty || field.sourceKind !== ctx.source) {
-        fillSource(field.source, ctx.source, field.w, field.h, dyn ? ctx.time : 0);
-        field.sourceDirty = false;
+    if (ctx.source !== field.sourceKind || (MOVING.has(ctx.source) && ctx.moving)) {
+        if (ctx.source === 'picture') field.source.set(field.picture.values);
+        else fillSource(field.source, ctx.source, field.w, field.h, ctx.time);
         field.sourceKind = ctx.source;
     }
-    field.a.set(field.source);      // a memcpy, not a pixel loop
-    const tSource = performance.now() - t0;
-
-    let src = field.a, dst = field.b, eqActive = false;
+    field.a.set(field.source);
+    let src = field.a;
     for (const s of stages) {
-        s.ms = 0;
-        if (!s.on) continue;
-        if (s.id === 'histeq') { eqActive = true; continue; }   // applied at colorize
-        const s0 = performance.now();
-        RUN[s.id](s.cfg, src, dst, ctx);
-        s.ms = performance.now() - s0;
-        [src, dst] = [dst, src];
+        if (!s.on || !RUN[s.id]) continue;     // evening out is done by the colors
+        const dst = src === field.a ? field.b : field.a;
+        src = RUN[s.id](s.cfg, src, dst, ctx) || dst;
     }
-    return { buf: src, eqActive, tSource };
+    return src;
 }

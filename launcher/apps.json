@@ -108,7 +108,7 @@
         { "dir": "demos/fresnel", "about": "A lighthouse and its great lens" },
         { "dir": "demos/halt", "about": "A country railway stop on a wet night", "words": "train rain" },
         { "dir": "demos/hunch-lab", "about": "Guess which boxes will fall" },
-        { "dir": "demos/image-kernels", "about": "Change pictures while they move" },
+        { "dir": "demos/image-kernels", "title": "Recolor", "about": "Your picture in other colors, or drifting clouds", "words": "photo filter image" },
         { "dir": "demos/input-lab", "about": "Try your gamepad, pen, mouse and keys", "words": "controller test" },
         { "dir": "demos/instanced-crowd", "about": "Thousands of pieces in motion at once" },
         { "dir": "demos/kokoro-lab", "about": "Text read aloud; draw its pitch and pace", "words": "voice speech" },

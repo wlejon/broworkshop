@@ -1,7 +1,7 @@
 // bro.image verbs against hand-computed references on tiny known buffers,
 // plus the GPU path. Run: scripts/validate.sh demos/image-kernels
 import { check, eq, near, test, done } from "/lib/kit/test.js";
-import { buildGradient, buildEqLut, kernelMatrixText, STENCILS } from "/app/kernels.js";
+import { buildGradient, buildEqLut, STENCILS } from "/app/kernels.js";
 
 const close = (a, b, eps) => a.length === b.length && Array.from(a).every((v, i) => Math.abs(v - b[i]) <= (eps || 1e-4));
 const ramp16 = () => { const f = bro.image.alloc(4, 4, 1); for (let i = 0; i < 16; i++) f[i] = i; return f; };
@@ -54,9 +54,9 @@ test('combine: add / sub / mul / min / max / lerp / wsum', () => {
 });
 
 test('stencil: box blur spike, sobel on a ramp, flat field, bias', () => {
-    const W = 5, H = 5, out = bro.image.alloc(W, H, 1);
+    const W = 5, H = 5, out = bro.image.alloc(W, H, 1), BOX = { data: new Float32Array(9).fill(1), w: 3, h: 3 };
     const spike = bro.image.alloc(W, H, 1); spike[12] = 9;
-    bro.image.stencil(out, spike, STENCILS.box, { srcW: W, srcH: H, edge: 'clamp', divisor: 9 });
+    bro.image.stencil(out, spike, BOX, { srcW: W, srcH: H, edge: 'clamp', divisor: 9 });
     near(out[12], 1, 1e-4, 'centre');
     check([11, 13, 7, 17].every((i) => Math.abs(out[i] - 1) < 1e-4), '4-neighbours');
     near(out[0], 0, 1e-4, 'far cell');
@@ -71,7 +71,7 @@ test('stencil: box blur spike, sobel on a ramp, flat field, bias', () => {
     const flat = bro.image.alloc(W, H, 1).fill(3);
     bro.image.stencil(edges, flat, STENCILS.sobelX, { srcW: W, srcH: H, edge: 'clamp' });
     near(edges[12], 0, 1e-4, 'flat field');
-    bro.image.stencil(out, bro.image.alloc(W, H, 1), STENCILS.box, { srcW: W, srcH: H, edge: 'zero', divisor: 9, bias: 5 });
+    bro.image.stencil(out, bro.image.alloc(W, H, 1), BOX, { srcW: W, srcH: H, edge: 'zero', divisor: 9, bias: 5 });
     near(out[12], 5, 1e-4, 'bias');
 });
 
@@ -146,11 +146,8 @@ test('histogram-eq LUT: monotonic, stretches a squeezed field to 255', () => {
     check(mono, 'monotonic');
     eq(lut[255 * 4], 255);
     check(lut[80 * 4] === 255, 'already saturated just past 0.3');
-});
-
-test('kernel matrix text', () => {
-    eq(kernelMatrixText('sobelX'), ' -1   0   1\n -2   0   2\n -1   0   1\n÷1');
-    check(/sqrt/.test(kernelMatrixText('edgemag')), 'edgemag explains itself');
+    const ember = buildGradient('magma'), colored = buildEqLut(f, 0, 1, null, ember);
+    eq(Array.from(colored.subarray(1020, 1023)), Array.from(ember.subarray(1020, 1023)), 'in the colors given');
 });
 
 done('image-kernels kernels');
