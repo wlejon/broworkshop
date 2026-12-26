@@ -1,0 +1,28 @@
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { background: #2e3a3a radial-gradient(120% 90% at 30% 0%, #465454 0%, #2c3737 62%, #222b2b 100%); color: #d5dad3; font: 15px/1.3 system-ui, sans-serif; user-select: none; }
+#book { position: absolute; perspective: 2600px; }
+#under { position: absolute; inset: 5px -7px -7px 2px; border-radius: 2px 5px 5px 2px; background: #a39a86; box-shadow: 0 0 0 1px #0002, 0 26px 60px #000a, 0 6px 14px #0007; }
+#under::before { content: ""; position: absolute; inset: -2px 3px 3px 0; border-radius: 2px 4px 4px 2px; background: #b9b09c; box-shadow: 0 0 0 1px #0002; }
+#sheet, #leaf { position: absolute; inset: 0; border-radius: 1px 4px 4px 1px; overflow: hidden; background: #c0ad90; box-shadow: 1px 1px 2px #0005; }
+#sheet canvas, #leaf canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#tip { cursor: crosshair; touch-action: none; }
+#leaf { transform-origin: 0 50%; box-shadow: 0 10px 40px #0008; }
+#spine { position: absolute; left: -16px; top: -3px; bottom: -9px; width: 30px; border-radius: 3px 0 0 3px; background: linear-gradient(90deg, #51231d, #8a3e33 35%, #6b2e26 88%, #0003 89%, #0000); pointer-events: none; }
+#word { position: absolute; left: 0; right: 0; bottom: 22px; margin: 0; text-align: center; font-size: 17px; color: #000a; pointer-events: none; transition: opacity .5s; }
+#word.gone { opacity: 0; }
+#tools { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+#tools button { position: relative; width: 236px; height: 84px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; transform: translateX(34px); transition: transform .16s ease-out; }
+#tools svg { position: absolute; left: 0; top: 0; width: 230px; height: 56px; filter: drop-shadow(0 5px 4px #0008); transition: transform .16s ease-out; transform-origin: 30% 50%; }
+#tools span { position: absolute; left: 14px; top: 58px; white-space: nowrap; color: #b6bfb8; }
+#tools button:hover { transform: translateX(24px); }
+#tools button[aria-checked="true"] { transform: translateX(-12px); }
+#tools button[aria-checked="true"] span { color: #fff; left: 30px; }
+#tools button.side svg { transform: rotate(-13deg); }
+footer { position: absolute; display: flex; align-items: center; gap: 6px; }
+footer i { flex: 1; }
+footer button { padding: 7px 13px; border: 0; border-radius: 5px; background: none; color: #d5dad3; font: inherit; }
+footer button:hover { background: #fff1; }
+footer button:disabled { color: #83908a; background: none; }
+#back, #on { font-size: 24px; line-height: 20px; padding: 5px 13px 9px; }
+#where { min-width: 118px; text-align: center; }
+button:focus-visible { outline: 2px solid #e9c46a; outline-offset: 2px; border-radius: 5px; }

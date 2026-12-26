@@ -135,7 +135,8 @@ fn crossing(wp: f32, wq: f32, pp: vec4<f32>, pq: vec4<f32>, ap: vec4<f32>, aq: v
         open = select(source > pin, 0.6, 0.0);
     }
     let quick = 0.10 + 1.7 * pp.y * pq.y;
-    let q = clamp(head * LEVEL * quick * min(source * 1.6, 1.0), -0.2 * wq, 0.2 * wp) * open;
+    // (Over a quarter to each of four neighbours a step would overshoot, and deep water go up and down cell by cell.)
+    let q = clamp(head * min(LEVEL * quick * min(source * 1.6, 1.0), 0.18), -0.2 * wq, 0.2 * wp) * open;
     out.water = q;
     let cap = vec4<f32>(0.2);
     if (q > 0.0) {

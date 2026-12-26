@@ -22,7 +22,7 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 
 | File | What it is |
 |---|---|
-| `painting.js` | A painting as the list of its strokes: `use`, `brush`, `area`, undo, layers, passages, studies, save, replay. |
+| `painting.js` | A painting as the list of its strokes: `use`, `brush`, `area`, undo, layers, passages, studies, save, replay; `watch()` sees it drawn again, each live line growing; `seep()` lets water go on between frames. |
 | `plan.js` | Big shapes by value and colour, guides, `vanishing` and `camera` for perspective, the pencil sketch. |
 | `commission.js` | From a sentence: `commission` (what has to be said first), `tryPlan` (where the eye will go), `repaint` (what to do again, in order). |
 | `passage.js` | Many strokes at a time: `underpaint`, `blockIn`, `grade`, `model`, `shade`, `scumble`, `glaze`, `dabs`, `glints`, `rim`, `lose`, `find`, `tape`, `backrun`, `spatter`. `grouped` says where texture is. |
@@ -55,6 +55,7 @@ Then open the pictures and look at them. Nothing here can tell you that a painti
 | `group.js` | Several people and things under one light: `gather`, which says what is wrong with them, and `paintGroup`. |
 | `animals.js` | A dog or a cat, sitting, standing, walking, running, eating, lying or asleep: `beast`, `paintFur`, `paintMuzzle`. |
 | `hand.js` | `gesture(points, 'flick')`: pressure, speed, tremor and drift along a line. `tracker()` for a pointer. `hatch()`. |
+| `follow.js` | `follower()`: a line from a pointer as a drawn one is: a mouse's whole px evened out without cutting its bends, weight from how the hand goes, a point where it flew off; `showTip` draws the last moment of it up to the pointer. |
 | `brush.js` | `BRUSHES` (bundles of hairs) and `MEDIA` (how each lies, moves and dries). Any number of either can be given with a stroke. |
 | `paper.js` | The sheet: washes, glazes, masking fluid, and `draw()` for any medium. `keep()` and its `restore()` go back to a moment. |
 | `body.js`, `bristle.bk` | Paint that lies on the page: what each hair lays, takes up and has left. |

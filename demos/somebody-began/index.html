@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Somebody Began</title>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <main id="book">
+    <div id="under"></div>
+    <div id="sheet">
+      <canvas id="page" role="img" aria-label="The page"></canvas>
+      <canvas id="tip" aria-hidden="true"></canvas>
+      <p id="word" class="gone"></p>
+    </div>
+    <div id="leaf" hidden><canvas id="was"></canvas></div>
+    <div id="spine"></div>
+  </main>
+  <aside id="tools" role="radiogroup" aria-label="What to draw with"></aside>
+  <footer>
+    <button id="back" title="The page before (Left)">‹</button><span id="where"></span><button id="on" title="The next page (Right)">›</button>
+    <i></i>
+    <button id="undo" title="Take the last line back (Ctrl+Z)" disabled>Take it back</button>
+    <button id="watch" title="See it drawn again (Space)" disabled>Watch it drawn</button>
+    <button id="keep" title="Save this page as a picture (S)">Save a picture</button>
+  </footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

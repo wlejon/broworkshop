@@ -291,14 +291,14 @@ fn k_copy1(g: grid<2>, src: read_store<f32, 1>, dst: write_store<f32, 1>, width:
     dst[g.y() * width + g.x()] = src[g.y() * width + g.x()];
 }
 
-// The page as it stands, wet paint and dry, and the body paint over it: linear light in, sRGB out.
+// The page as it stands, or a box of it: wet paint and dry, and the body paint over it: linear light in, sRGB out.
 @kernel @grid(2)
 fn k_see(g: grid<2>, paper: read_store<vec4<f32>, 1>, water: read_store<f32, 1>, a: read_store<vec4<f32>, 1>, b: read_store<vec4<f32>, 1>,
          da: read_store<vec4<f32>, 1>, db: read_store<vec4<f32>, 1>, under: read_store<Seen, 1>, pigments: read_store<vec2<f32>, 1>,
          oa: read_store<vec4<f32>, 1>, ob: read_store<vec4<f32>, 1>, film: read_store<vec4<f32>, 1>, bodies: read_store<vec2<f32>, 1>,
-         eye: read_store<vec4<f32>, 1>, out: write_store<u32, 1>, size: vec2<i32>, relief: f32, impasto: f32) {
-    let x = g.x();
-    let y = g.y();
+         eye: read_store<vec4<f32>, 1>, out: write_store<u32, 1>, box: vec2<i32>, size: vec2<i32>, relief: f32, impasto: f32) {
+    let x = g.x() + box.x;
+    let y = g.y() + box.y;
     let i = y * size.x + x;
     let pa = a[i] + da[i];
     let pb = b[i] + db[i];
