@@ -55,11 +55,11 @@ export class GitPanel {
     whole() { const { state } = this.app.git; return state && !state.doing && !this.amend.checked && !state.files.some((f) => f.conflict || f.index !== '.') ? state.files : []; }
 
     draw() {
-        const { state, repo } = this.app.git, refused = repo && !state && this.app.noPrograms, why = refused ? `Git needs ${refused}` : this.app.git.why;
+        const { state, repo } = this.app.git, refused = repo && !state && this.app.git.why && this.app.noPrograms, why = refused ? `Git needs ${refused}` : this.app.git.why;
         clear(this.files);
         this.rows = [];
         this.count.textContent = !this.app.root ? 'Open a folder to see its repository.' : !repo ? 'This folder is not in a git repository.' : why || (state && !state.files.length ? 'Nothing is changed.' : '');
-        if (refused) this.count.append(' ', h('button.link', { onclick: () => this.app.openPrivacy() }, 'Change it'));
+        if (refused) this.count.append(' ', h('button.link', { onclick: () => this.app.allowPrograms() }, 'Allow…'));
         this.count.hidden = !this.count.textContent;
         this.form.hidden = !repo;
         this.go.disabled = !state;

@@ -64,7 +64,8 @@ export class Git {
         if (other && this.shown) this.show(this.app.active);
     }
 
-    refreshSoon() { if (!this.repo) return; clearTimeout(this.soon); this.soon = setTimeout(() => this.refresh(), 300); }
+    /** After something that may have changed it. One who said no to programs is not asked at every save: the panel has a button. */
+    refreshSoon() { if (!this.repo || (this.why && this.app.noPrograms)) return; clearTimeout(this.soon); this.soon = setTimeout(() => this.refresh(), 300); }
 
     /** The repository a file is in: the folder's, or one inside or outside it. */
     async repoFor(file) {

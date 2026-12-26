@@ -402,7 +402,16 @@ class App extends Emitter {
     // ── What the user allows ────────────────────────────────────────────────
 
     /** Why git and the terminal cannot work, when the user has not let this app start programs; else ''. */
-    get noPrograms() { return bro.app.permissions.denied.includes('spawn') ? 'to start programs, which you did not allow.' : ''; }
+    get noPrograms() { return bro.app.permissions.granted.includes('spawn') ? '' : 'to start programs, which you did not allow.'; }
+
+    /** Ask for that again, or show where it was turned off. Whether it is allowed now; git is then asked again. */
+    async allowPrograms() {
+        if (bro.app.permissions.denied.includes('spawn')) { this.openPrivacy(); return false; }
+        if (!await bro.app.requestPermission('spawn')) return false;
+        this.note('');
+        this.git.refresh();
+        return true;
+    }
 
     /** The page of bro's Preferences where that is changed. Git is asked again once it is. */
     openPrivacy() {

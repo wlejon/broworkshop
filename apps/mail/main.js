@@ -47,7 +47,7 @@ function fail(e, again = null) {
     }, 300);
 }
 
-/** A "no" is kept, and only its owner changes it, in Preferences; a question never answered is asked again. */
+/** Asks again; what was turned off in Preferences is only turned on there. */
 function allow() {
     if (bro.app.permissions.denied.includes('net')) bro.settings.openPreferences('privacy');
     else bro.app.requestPermission('net');
