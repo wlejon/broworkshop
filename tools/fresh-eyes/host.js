@@ -1,6 +1,6 @@
-// Runs inside bro-headless beside an app somebody is trying from another
-// computer (server.js starts it): shows them the app and passes on what they
-// do. Ends a few seconds after they have gone, or if nobody comes.
+// Runs inside bro-headless beside an app somebody is trying (apps.js starts
+// it): shows the app in Fresh Eyes and passes on what they do there. Its sound
+// it plays itself. Ends when they have gone on, or if nobody comes.
 const socket = bro.app.argv[bro.app.argv.indexOf('--socket') + 1];
 
 // 2560x1440 pixels of a 1600x900 page, so its words can be read inside a window.
@@ -10,7 +10,7 @@ bro.remote.host({ socket, name: 'Fresh Eyes', codecs: ['hevc', 'h264', 'raw'], b
 
 const FRAME = 1000 / 60;
 let came = false, seen = Date.now(), due = perf.now();
-while (Date.now() - seen < (came ? 5000 : 60000)) {
+while (Date.now() - seen < (came ? 300 : 60000)) {
     const early = due - perf.now();
     if (early > 0) wallSleep(Math.ceil(early));
     // Waking a moment late is made up for by the next wait. An app too heavy for

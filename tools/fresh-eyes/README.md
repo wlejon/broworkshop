@@ -49,14 +49,16 @@ those words.
 ## What runs where
 
 Images, clips and models are fetched whole and shown by the person's own computer.
-An app runs on the server's computer (`host.js`, in a `bro-headless` of its own), so
-its crash is not theirs, and is shown through `bro.remote` at 2560x1440, up to 60
-frames a second and 150 Mbit/s. That goes over ssh: the person's computer needs a key
-the server accepts, and `broremote` has to be on the server's PATH. Somebody with
-such a key can do anything that user can.
+So do apps: each runs beside Fresh Eyes in a `bro-headless` of its own (`apps.js`, `host.js`),
+where its crash is not ours, and is shown through `bro.remote` over a local socket. An app
+is one of this workshop's: nothing that runs is ever fetched from the server.
 
-The server answers anyone on the local network, without a password. It starts
-only the workshop's own apps. The database and files are in the app's data folder
+`pack.sh <server address> <out folder>` makes the copy for other people's Windows computers, with
+the apps the server has at that time. An app that was added later is not shown to
+somebody whose copy lacks it. Their answers say which version of an app they tried
+(`version`, the git tree of its folder).
+
+The server answers anyone on the local network, without a password, and starts nothing. The database and files are in the app's data folder
 (or the one after `--data`), hold people's names, and stay out of git.
 
 ## For an agent

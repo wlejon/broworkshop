@@ -1,5 +1,5 @@
-// One thing on the page: an image, a clip, a 3D model or an app running on the
-// server. Each is looked at by itself: it has its own zoom, or its own turn. A view has
+// One thing on the page: an image, a clip, a 3D model or an app running beside
+// this one. Each is looked at by itself: it has its own zoom, or its own turn. A view has
 //   el, w, h           its box, and the shape it wants (none for what fills any)
 //   shown()            called once it is on the page
 //   zoomed(), reset()  whether it is seen closer than at first, and back to that
@@ -8,6 +8,7 @@
 import { h } from "/lib/kit/dom.js";
 import { sceneViewport } from "/lib/kit/viewport3d.js";
 import { loadIntoScene } from "/lib/kit/mesh-file.js";
+import { start } from "/app/apps.js";
 
 /** Calls onClick for a press let go where it began, onDrag for one that moved. */
 function pressed(el, onClick, onDrag) {
@@ -105,16 +106,16 @@ export async function modelView(file, onClick) {
     return view;
 }
 
-/** An app on the server's machine, `open()` having started it there. */
-export function appView(store, item, person) {
+/** An app, running beside this one (apps.js). */
+export function appView(item, person) {
     const remote = h('remoteview'), wait = h('div.wait', null, 'Starting…'), el = h('div.view', null, remote, wait);
     let session = null, over = false;
     const view = { el, kind: 'app', w: 16, h: 9, remote, dispose() { over = true; if (session) session.close(); } };
     view.shown = async () => {
-        const { socket } = await store.open(item.id);
-        // It takes a moment to start listening.
-        for (let tries = 0; !over; ++tries) {
-            session = view.session = bro.remote.connect({ socket, name: person, mic: false, ...(store.machine ? { ssh: store.machine } : {}) });
+        const running = start(item.app), from = Date.now();
+        // It listens once its page is there, which takes longer the first time.
+        while (!over) {
+            session = view.session = bro.remote.connect({ socket: running.socket, name: person, audio: false });
             remote.session = session;
             const state = await new Promise((done) => {
                 const now = () => { const s = session.status(); if (s.state !== 'connecting') done(s); };
@@ -129,8 +130,9 @@ export function appView(store, item, person) {
                 return;
             }
             session.close();
-            if (tries >= 40) throw new Error(state.message);
-            await new Promise((r) => setTimeout(r, 500));
+            if (running.ended()) { wait.textContent = 'This one would not start. You can move on.'; return; }
+            if (Date.now() - from > 5000) wait.textContent = 'Still starting. The first time can take half a minute.';
+            await new Promise((r) => setTimeout(r, 250));
         }
     };
     /** A picture of the app as it is. */

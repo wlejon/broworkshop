@@ -3,7 +3,8 @@
 //   bro-server --grant declared tools/fresh-eyes [-- --port 8765 --host 127.0.0.1 --data <folder>]
 //
 // It binds loopback by default (pass --host 0.0.0.0 to expose on the local
-// network). An app to try is one of this workshop's own and nothing else.
+// network). An app to try is one of this workshop's own, and runs on the
+// computer of whoever tries it (apps.js).
 //
 //   GET  /all                 { briefs: [{ id, purpose, brief, kind, alike, measures, items }], answers }, less what is put away
 //   GET  /all?away            with that too; such a brief says away: true
@@ -12,17 +13,14 @@
 //   POST /item?<meta>         add one to a brief; the body is its file (an app has none)
 //   POST /away                { id, away } puts a brief away, or back: people no longer see it, and all of it is kept
 //   POST /answer              add an answer
-//   POST /open                { id } starts that app here: { socket }
 import { argument } from "./args.js";
 import { asked } from "./rules.js";
 const http = require('http'), fs = require('fs'), path = require('path');
-const { spawn } = require('child_process'), { DatabaseSync } = require('sqlite');
+const { DatabaseSync } = require('sqlite');
 
-const here = bro.app.dir.replace(/\\/g, '/');
 const root = (argument('--data') || bro.app.dataDir).replace(/\\/g, '/');
 const host = argument('--host') || '127.0.0.1';
 const port = Number(argument('--port')) || 8765;
-const maxOpen = Math.max(1, Number(argument('--max-open')) || 4);
 const maxUploadBytes = Math.max(1, Number(argument('--max-mb')) || 128) * 1024 * 1024;
 const maxJsonBytes = 1024 * 1024;
 fs.mkdirSync(root + '/files', { recursive: true });
@@ -51,27 +49,8 @@ function kindOf(b) {
     throw new Refused('not a PNG, JPEG, WebP, WebM or GLB file');
 }
 
-const running = new Map();   // item id -> socket
 // (Whether there is such an app add.js looks: this one may read no folder but its own, and would never find any.)
 const appRe = /^(ai|demos|games|tools)\/[a-z0-9-]+$/;
-function open(id) {
-    const item = one.item.get(id);
-    const brief = item ? one.brief.get(item.brief) : null;
-    need(item && brief && brief.kind === 'app' && appRe.test(item.app), 'no such app');
-    const appDir = path.resolve(here, '../..', item.app);
-    if (running.has(id)) return { socket: running.get(id) };
-    need(running.size < maxOpen, 'too many apps open already');
-    const socket = 'fresh-eyes-' + id;
-    const exe = path.dirname(bro.app.exePath) + '/bro-headless' + (process.platform === 'win32' ? '.exe' : ''), log = root + '/' + id + '.log';
-    const child = spawn(exe, ['--audio', '--grant', 'declared,remote', appDir, here + '/host.js', '--', '--socket', socket],
-        { stdoutFile: log, stderrFile: log });
-    running.set(id, socket);
-    const over = (why) => { running.delete(id); console.log(item.app + ' ended: ' + why); };
-    child.on('exit', (code) => over('exit ' + code));
-    child.on('error', (e) => over(e.message));
-    console.log(item.app + ' started for a viewer');
-    return { socket };
-}
 
 const routes = {
     'GET /all': (body, q) => {
@@ -100,7 +79,6 @@ const routes = {
         need(brief, 'no such brief: add it first');
         const prev = one.item.get(id);
         need(!prev || prev.brief === brief.id, 'that item id belongs to another brief');
-        need(!running.has(id), 'that app is running right now');
         line(made.method, 'made.method'); line(made.tools, 'made.tools');
         need(made.minutes > 0, 'made.minutes is how long making it took');
         let ext = '', app = '';
@@ -133,7 +111,6 @@ const routes = {
         db.prepare('INSERT INTO answers (brief, person, at, body) VALUES (?, ?, ?, ?)').run(brief, line(person, 'person'), new Date().toISOString(), JSON.stringify(rest));
         return { ok: true };
     },
-    'POST /open': (body) => open(word(JSON.parse(body.toString()).id, 'id')),
 };
 
 const server = http.createServer((req, res) => {

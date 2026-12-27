@@ -8,6 +8,7 @@ import { store } from "/app/store.js";
 import { queue, said } from "/app/core.js";
 import { imageView, clipView, modelView, appView } from "/app/views.js";
 import { setOf } from "/app/set.js";
+import { version } from "/app/apps.js";
 
 boot();
 const LOOK_AGAIN = 15000, MOVE_ON = 350;
@@ -83,7 +84,11 @@ export async function skip() {
     return forward();
 }
 
-const tell = (id, what) => store.add({ brief: card().brief, person: app.person, items: [id], seconds: Math.round((Date.now() - app.since) / 1000), ...what });
+/** An answer about an app says which version of it was tried. */
+function tell(id, what) {
+    const tried = version(itemOf(id).app);
+    return store.add({ brief: card().brief, person: app.person, items: [id], seconds: Math.round((Date.now() - app.since) / 1000), ...(tried ? { version: tried } : {}), ...what });
+}
 
 // --- the page --------------------------------------------------------------------------
 
@@ -127,7 +132,7 @@ export async function draw() {
 }
 
 async function makeView(brief, item, click) {
-    if (brief.kind === 'app') return Object.assign(appView(store, item, app.person), { item });
+    if (brief.kind === 'app') return Object.assign(appView(item, app.person), { item });
     const file = await store.file(item), make = { image: imageView, clip: clipView, model: modelView }[brief.kind];
     const view = await make(file, (e) => click(view, e));
     return Object.assign(view, { item });
