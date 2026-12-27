@@ -26,25 +26,31 @@ mouseMove(x, y); $('court').dispatchEvent(new MouseEvent('contextmenu', { client
 until('a right click points', () => ui.points.some((o) => o.by === ui.me && o.square === square));
 until('and the other hears of it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.square === square));
 // A deed is proposed on a button about a mask, both ways.
-const target = bellcourt.state.masks[0]; ask(other, { pass: { point: { id: target.id, deed: 1, turn: 1 } } });
-until('the other proposes a deed', () => ui.points.some((o) => o.by === seat && o.id === target.id && o.deed === 1));
+const target = bellcourt.state.masks[0]; ask(other, { say: [OPS.ASK, TURN, target.id, 1, stands(target), 0] });
+until('the other asks for a deed', () => ui.asks.some((o) => o.by === seat && o.id === target.id && o.deed === 1));
 if (folder) { flush(); screenshot(folder + '/bell-proposed.png'); }
 ui.chosen = target.id; const b = until('the buttons stand about a mask', () => view.buttons()[0]), before = JSON.stringify(bellcourt.state.masks);
 mouseMove(b.x, b.y); $('court').dispatchEvent(new MouseEvent('contextmenu', { clientX: b.x, clientY: b.y, button: 2, bubbles: true, cancelable: true }));
-until('a right click on a button proposes it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.id === target.id && m.point.deed === b.deed));
+until('a right click on a button asks for it', () => ui.asks.some((o) => o.by === ui.me && o.id === target.id && o.deed === b.deed));
 assert(JSON.stringify(bellcourt.state.masks) === before && ui.chosen === -1, 'and does nothing itself');
+{
+    const m = bellcourt.state.masks.at(-1), [mx, my] = view.centre(m.x, m.y), right = () => $('court').dispatchEvent(new MouseEvent('contextmenu', { clientX: mx, clientY: my, button: 2, bubbles: true, cancelable: true }));
+    mouseMove(mx, my); right(); until('a right click on a mask says one takes it', () => bellcourt.state.takes[ui.me] === m.id);
+    for (let i = 0; i < 60; i++) { wallSleep(8); advanceTime(16); flush(); } if (folder) screenshot(folder + '/bell-takes.png');
+    right(); until('and a second one takes that back', () => !bellcourt.state.takes[ui.me]);
+}
 {
     // While the buttons stand about a mask the other turns it: they go, a click on its way does nothing, and the proposal that was made of it goes too.
     const s = () => bellcourt.state, other_ = s().players[seat], target = s().masks.find((m) => approach(s(), other_, TURN, m)), mask = () => s().masks.find((m) => m.id === target.id), at = target && stands(target), near = target && approach(s(), other_, TURN, target);
     assert(near, 'the other can get to a mask');
     {
-        ask(other, { pass: { point: { id: target.id, deed: 1, turn: 1, saw: at } } }); until('the other proposes it', () => ui.points.some((o) => o.saw === at));
+        ask(other, { say: [OPS.ASK, TURN, target.id, 3, at, 0] }); until('the other asks for it', () => ui.asks.some((o) => o.by === seat && o.id === target.id && o.turn === 3));
         ui.chosen = target.id; const c = until('the buttons stand', () => view.buttons().find((q) => q.id === target.id)), spot = { x: c.x, y: c.y }, had = JSON.stringify([s().players[ui.me].x, s().players[ui.me].y, s().players[ui.me].deeds, s().players[ui.me].steps]);
         if (near.steps) ask(other, { say: [OPS.WALK, near.x, near.y] }); ask(other, { say: [OPS.DEED, TURN, target.id, 1] });
         until('the other turns it', () => stands(mask()) !== at); until('the buttons go', () => ui.chosen === -1); const now = stands(mask());
         $('court').dispatchEvent(new PointerEvent('pointerdown', { clientX: spot.x, clientY: spot.y, button: 0, bubbles: true })); for (let i = 0; i < 30; i++) { wallSleep(8); advanceTime(8); flush(); }
         assert(stands(mask()) === now && JSON.stringify([s().players[ui.me].x, s().players[ui.me].y, s().players[ui.me].deeds, s().players[ui.me].steps]) === had, 'and a late click does nothing: ' + $('say').textContent);
-        assert(!ui.points.some((o) => o.saw === at), 'what is done is no longer proposed');
+        assert(!ui.asks.some((o) => o.id === target.id), 'what is done is no longer asked for');
     }
 }
 // Out to the first page and in again.

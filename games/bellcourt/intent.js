@@ -34,7 +34,7 @@ export const sentence = (steps, none = 'stay where they are') => {
     return said.length ? said.join(', then ') : to ? 'only walk' : none;
 };
 
-const keyOf = (s, c) => JSON.stringify([s.court, s.bell, s.wit, s.luck, c.boons, c.masks.map((m) => [m.id, m.x, m.y, m.face, m.hp]), c.lamps.map((l) => l.lit), c.players.map((p, i) => p.on && [p.x, p.y, p.role, p.steps, p.deeds, s.players[i].computer])]);
+const keyOf = (s, c) => JSON.stringify([s.court, s.bell, s.wit, s.luck, s.takes, s.asks, c.boons, c.masks.map((m) => [m.id, m.x, m.y, m.face, m.hp]), c.lamps.map((l) => l.lit), c.players.map((p, i) => p.on && [p.x, p.y, p.role, p.steps, p.deeds, s.players[i].computer])]);
 
 /** Looks ahead for a page: look(s, c) once a frame, `c` the court that is shown, s itself or one with a deed tried on it. */
 export function lookahead() {

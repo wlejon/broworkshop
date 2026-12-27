@@ -5,17 +5,21 @@
 // The phases: PLAY (people act, undo, say done), MATES (the computer's partners
 // act after them), BELL (the masks strike one after another), MOVE (those left
 // take new places and new ones come), DOORS (which court next), OVER.
-import { WIDE, DEEP, MASKS, BOONS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, WHEEL, TIDE, free, strike, advance, act, walk, copy, ring, stands } from "./court.js";
+import { WIDE, DEEP, MASKS, BOONS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, WHEEL, TIDE, PULL, free, strike, advance, act, walk, copy, ring, stands } from "./court.js";
 import { choose } from "./partner.js";
 
 export const PLAY = 0, MATES = 1, BELL = 2, MOVE = 3, DOORS = 4, OVER = 5;
-export const COURTS = 9, SEATS = 4, STEPS = 3, DEEDS = 2, TIRED = 8, STRIKE_LONG = 42, MATE_LONG = 34, GREAT_PAYS = 100;
-export const OPS = { WALK: 1, DEED: 2, UNDO: 3, DONE: 4, DOOR: 5, ROLE: 6, RUN: 7 };
+export const COURTS = 9, SEATS = 4, STEPS = 3, DEEDS = 2, STRIKE_LONG = 42, MATE_LONG = 34, GREAT_PAYS = 100, PURSE = 100;
+/** Gifts that are for once: they are not carried through the run. */
+const ONCE = ['oil', 'purse'];
+export const OPS = { WALK: 1, DEED: 2, UNDO: 3, DONE: 4, DOOR: 5, ROLE: 6, RUN: 7, TAKE: 8, ASK: 9 };
 /** Where people begin, and the lanterns stand. */
 const PLACES = [[3, 3], [5, 3], [4, 2], [4, 4]], LAMPS = [[2, 1], [6, 1], [2, 5], [6, 5]];
 /** Masks known in each court. */
 const KNOWN = [[PIKE, FAN], [PIKE, FAN, SLING], [PIKE, SLING, FAN], [PIKE, FAN, RAM], [RAM, SLING, RINGER, PIKE], [FAN, RINGER, SLING, RAM], [PIKE, DRUM, RAM, FAN], [RINGER, DRUM, SLING, RAM, PIKE], [PIKE, FAN, SLING, RAM, RINGER, DRUM]];
 const GREAT = { 3: TWICE, 6: WHEEL, 9: TIDE };
+/** From which bell on the masks of a court tire: where a great one stands, sooner. */
+export const tiredAt = (s) => (GREAT[s.court] ? 6 : 8);
 /** By how many play: what each has more to do with, and what hearts a great mask has more. */
 const EXTRA = [0, 2, 1, 0, 0], GRAND = [0, -2, 2, 4, 6];
 const NAMES = ['Ilse', 'Corin', 'Maud', 'Piet'];
@@ -35,6 +39,10 @@ export function createState(seed, seats = [], { partners = 0, wit = 60, runs = 0
     const s = {
         seed: seed >>> 0 || 1, frame: 0, t: 0, phase: PLAY, runs, partners, wit,
         court: 0, bell: 0, masks: [], lamps: LAMPS.map(([x, y]) => ({ x, y, lit: true })), boons: [], fell: 0,
+        /** Whether the first lantern struck in this court stays lit. */
+        shut: false,
+        /** By seat: the mask somebody has said they will see to, or 0; and what they ask others to do: [deed, mask, turn, how it stood, way of a push] or null. */
+        takes: [0, 0, 0, 0], asks: [null, null, null, null],
         /** Masks still to come, and where the next ones will stand: [{ kind, x, y }]. */
         reserve: [], coming: [], worth: 1, thorn: null,
         points: 0, best: 0, doors: [], back: [], queue: [], nextMask: 1, nextId: 1, events: [], log: [],
@@ -57,7 +65,7 @@ function place(s, p) {
 
 function openCourt(s) {
     const n = Math.max(1, present(s).length), door = s.thorn || {}, known = KNOWN[Math.min(s.court, COURTS - 1)];
-    s.court++; s.bell = 0; s.masks = []; s.coming = []; s.fell = 0;
+    s.court++; s.bell = 0; s.masks = []; s.coming = []; s.fell = 0; s.shut = s.boons.includes('shutters');
     const first = 2 + Math.floor((n * 3 - 2 + s.court) / 4) + (door.more ? 1 : 0), later = Math.floor((n * 2 - 1 + s.court) / 2) + (door.more ? 1 : 0);
     s.reserve = Array.from({ length: later }, () => known[chance(s, known.length)]);
     for (const p of s.players) if (p.on) { p.x = p.y = -1; }
@@ -79,7 +87,8 @@ function edge(s) {
     return { x, y };
 }
 function arrive(s, { kind, x, y }) {
-    const hp = MASKS[kind].hp + (s.thorn?.tough ? 1 : 0) + (MASKS[kind].great ? GRAND[present(s).length] : 0);
+    // (Heavy hands would fell a great mask in two bells: it has more hearts against them.)
+    const hp = MASKS[kind].hp + (s.thorn?.tough ? 1 : 0) + (MASKS[kind].great ? GRAND[present(s).length] + (s.boons.includes('heavy') ? 4 : 0) : 0);
     s.masks.push({ id: s.nextMask++, kind, x, y, face: 0, hp, most: hp });
 }
 /** Every mask takes its place, in the order in which it will strike. */
@@ -88,12 +97,12 @@ function settle(s) {
     for (const m of s.masks) advance(s, m, aimed);
 }
 function begin(s, first = false) {
-    s.phase = PLAY; s.t = 0; s.bell++; s.back = []; s.fell = 0;
+    s.phase = PLAY; s.t = 0; s.bell++; s.back = []; s.fell = 0; s.takes = [0, 0, 0, 0]; s.asks = [null, null, null, null];
     s.luck = chance(s, 1 << 30);
     for (const p of present(s)) {
         // (Fewer people have more to do each: alone one has twice as much.)
         p.steps = STEPS + (s.boons.includes('legs') ? 1 : 0) + EXTRA[present(s).length];
-        p.deeds = DEEDS + EXTRA[present(s).length] +(first && s.boons.includes('third') ? 1 : 0) - (p.reels ? 1 : 0);
+        p.deeds = DEEDS + EXTRA[present(s).length] + (first && s.boons.includes('third') ? 1 : 0) - (p.reels && !s.boons.includes('feet') ? 1 : 0);
         p.reels = false; p.done = false;
         if (p.wants >= 0) take(s, p, p.wants);
         p.fresh = false;
@@ -108,7 +117,7 @@ function begin(s, first = false) {
 // --- what people say -----------------------------------------------------------------------------
 
 const picture = (s) => ({ masks: s.masks.map((m) => ({ ...m })), players: s.players.map((p) => [p.x, p.y, p.steps, p.deeds]), fell: s.fell });
-export function order(s, p, [op, a = 0, b = 0, c = 1, d = 0]) {
+export function order(s, p, [op, a = 0, b = 0, c = 1, d = 0, e = 0], again = false) {
     if (op === OPS.ROLE) {
         // At the first bell of a court, or by whoever has just come; else it waits for the next bell.
         if (a > 3) return;
@@ -117,6 +126,13 @@ export function order(s, p, [op, a = 0, b = 0, c = 1, d = 0]) {
     }
     if (op === OPS.DOOR) { if (s.phase === DOORS && a < s.doors.length) p.door = p.door === a ? -1 : a; return; }
     if (s.phase !== PLAY) return;
+    // "I'll see to this one", and "would somebody do that to it?"; the same once more takes it back.
+    if (op === OPS.TAKE) { if (s.masks.some((m) => m.id === a)) s.takes[p.i] = s.takes[p.i] === a ? 0 : a; return; }
+    if (op === OPS.ASK) {
+        const ask = [a, b, c, d, e - 1], was = s.asks[p.i];
+        if (a <= PULL && s.masks.some((m) => m.id === b && stands(m) === d)) s.asks[p.i] = was && ask.every((v, k) => v === was[k]) ? null : ask;
+        return;
+    }
     if (op === OPS.DONE) {
         p.done = !p.done;
         const all = people(s);
@@ -127,35 +143,45 @@ export function order(s, p, [op, a = 0, b = 0, c = 1, d = 0]) {
         return;
     }
     if (op === OPS.UNDO) {
-        // One takes back one's own last thing, as long as nobody has done anything since.
-        const last = s.back.at(-1);
-        if (!last) return;
-        if (last.by !== p.i) { if (!stepBack(s, p)) say(s, 'late', { p: p.i, by: last.by }); return; }
-        s.back.pop();
-        s.masks = last.was.masks; s.fell = last.was.fell;
-        last.was.players.forEach(([x, y, steps, deeds], i) => { if (s.players[i].on) Object.assign(s.players[i], { x, y, steps, deeds }); });
-        p.done = false; say(s, 'undone', { p: p.i });
+        // One takes back one's own last thing, as long as nothing that others have done since rests on it.
+        // (What one click did goes back with one: also the walk to where the deed was done from.)
+        const last = s.back.findLast((o) => o.by === p.i), before = s.back.filter((o) => o.by === p.i).at(-2), then = without(s, p);
+        if (then && !again && last.words[0] === OPS.DEED && before && before.to && before.to === last.words[2]) { undo(s, p, then); order(s, p, [OPS.UNDO], true); return; }
+        if (!then) { if (s.back.some((o) => o.by === p.i)) say(s, 'late', { p: p.i, by: s.back.at(-1).by }); return; }
+        undo(s, p, then); say(s, 'undone', { p: p.i });
         return;
     }
     // Said of a mask as one saw it: if somebody has moved it meanwhile nothing is done, and nothing is used up.
     // (With a walk goes the mask one walks to.)
     const [id, saw] = op === OPS.WALK ? [c, d] : [b, d];
     if (saw && !s.masks.some((m) => m.id === id && stands(m) === saw)) { if (op === OPS.DEED) say(s, 'moved', { p: p.i, mask: id }); return; }
-    const was = picture(s);
-    if (doIt(s, p, [op, a, b, c])) { s.back.push({ by: p.i, was, walk: op === OPS.WALK }); p.done = false; }
+    const was = picture(s), did = { ...p.did };
+    if (doIt(s, p, [op, a, b, c])) { s.back.push({ by: p.i, words: [op, a, b, c], to: op === OPS.WALK && saw ? id : 0, was, did, fell: s.fell - was.fell }); p.done = false; }
 }
-/** A walk can be taken back although others have done something since, as long as nothing has come to where one stood. */
-export function stepBack(s, p, only = false) {
+function undo(s, p, then) {
+    s.masks = then.c.masks; s.fell = then.c.fell; s.back = then.back;
+    for (const o of present(s)) { const { x, y, steps, deeds } = then.c.players[o.i]; Object.assign(o, { x, y, steps, deeds }); }
+    p.did = then.did; p.done = false;
+}
+/**
+ * The court as it would be had p not done their last thing: what others have done
+ * since is done again without it. null if one of those things could not be done then,
+ * or would have been another: with a mask that stood otherwise, or one that falls.
+ */
+export function without(s, p) {
     const k = s.back.findLastIndex((o) => o.by === p.i), last = s.back[k];
-    if (!last || !last.walk) return false;
-    const [x, y, steps, deeds] = last.was.players[p.i], since = s.back.slice(k + 1);
-    if (!free(s, x, y) || since.some(({ was }) => was.masks.some((m) => m.x === x && m.y === y) || was.players.some((q, i) => i !== p.i && q[0] === x && q[1] === y))) return false;
-    if (only) return true;
-    s.back.splice(k, 1);
-    for (const { was } of since) was.players[p.i] = [x, y, steps, deeds];
-    Object.assign(p, { x, y, steps, deeds, done: false });
-    say(s, 'undone', { p: p.i });
-    return true;
+    if (!last) return null;
+    const c = copy(s), back = s.back.slice(0, k), since = s.back.slice(k + 1), how = (masks, id) => { const m = masks.find((o) => o.id === id); return m ? stands(m) : 0; };
+    c.masks = last.was.masks.map((m) => ({ ...m })); c.fell = last.was.fell;
+    last.was.players.forEach(([x, y, steps, deeds], i) => Object.assign(c.players[i], { x, y, steps, deeds }));
+    for (const o of since) {
+        const q = c.players[o.by], [op, a, b, turn] = o.words, was = picture(c);
+        if (op === OPS.DEED && how(c.masks, b) !== how(o.was.masks, b)) return null;
+        if (!(op === OPS.WALK ? walk(c, q, a, b) : act(c, q, a, b, turn)) || c.fell - was.fell !== o.fell) return null;
+        back.push({ ...o, was });
+    }
+    for (const { by } of since) for (const what of ['x', 'y', 'steps', 'deeds']) if (c.players[by][what] !== s.players[by][what]) return null;
+    return { c, back, did: { ...last.did } };
 }
 /** p takes on role r, if no other person has it. A partner who had it gets p's. */
 function take(s, p, r) {
@@ -224,7 +250,7 @@ function bell(s) {
     for (const p of present(s)) if (p.reels) p.did.reeled++;
     if (!s.lamps.some((l) => l.lit)) { end(s, false); return; }
     // From the eighth bell on the masks tire, a heart at every bell. (Nobody has felled those.)
-    if (s.bell >= TIRED) { for (const m of s.masks) m.hp--; const gone = s.masks.filter((m) => m.hp <= 0); s.masks = s.masks.filter((m) => m.hp > 0); say(s, 'tire', { masks: gone.map((m) => m.id) }); }
+    if (s.bell >= tiredAt(s)) { for (const m of s.masks) m.hp--; const gone = s.masks.filter((m) => m.hp <= 0); s.masks = s.masks.filter((m) => m.hp > 0); say(s, 'tire', { masks: gone.map((m) => m.id) }); }
     // A great mask calls others for as long as it stands, against one or two people only at every second bell.
     // A last one that is not great runs: nobody is left to strike it.
     if (s.masks.some((m) => MASKS[m.kind].great)) { if (!s.coming.length && (present(s).length > 2 || s.bell % 2 === 0)) { const at = edge(s); if (at) s.coming.push({ kind: KNOWN[s.court - 1][0], ...at }); } } else if (!s.reserve.length && s.masks.length === 1) { say(s, 'flees', { mask: s.masks[0].id, x: s.masks[0].x, y: s.masks[0].y }); s.masks = []; }
@@ -246,9 +272,9 @@ function after(s) {
     s.ended = { lit, got, again: lit < s.lamps.length };
     light(s, 1);
     s.phase = DOORS; s.t = 0;
-    const left = BOONS.filter((b) => b.id !== 'oil' && !s.boons.includes(b.id)).map((b) => b.id), draw = () => (left.length ? left.splice(chance(s, left.length), 1)[0] : 'oil');
-    // A quiet door, one that pays double, and one that pays treble.
-    s.doors = [{ boon: 'oil', worth: 1 }, { boon: draw(), worth: 2, more: true }, { boon: draw(), worth: 3, more: true, tough: true }];
+    const left = BOONS.filter((b) => !ONCE.includes(b.id) && !s.boons.includes(b.id)).map((b) => b.id), draw = () => left.splice(chance(s, left.length), 1)[0];
+    // A quiet door, one that pays double, and one that pays treble. (Oil only where a lantern is out.)
+    s.doors = [{ boon: s.lamps.every((l) => l.lit) ? 'purse' : 'oil', worth: 1 }, { boon: draw(), worth: 2, more: true }, { boon: draw(), worth: 3, more: true, tough: true }];
     for (const p of s.players) p.door = -1;
 }
 function light(s, n) { for (const l of s.lamps) if (!l.lit && n > 0) { l.lit = true; n--; } }
@@ -259,9 +285,9 @@ function doors(s) {
     const votes = s.doors.map((_, k) => who.filter((p) => p.door === k).length), most = Math.max(...votes), tied = votes.map((v, k) => (v === most ? k : -1)).filter((k) => k >= 0);
     // (Of doors with as many, chance takes one. The computer alone: the quiet one when lanterns are out.)
     const lit = s.lamps.filter((l) => l.lit).length, k = who.length ? tied[chance(s, tied.length)] : lit < 3 ? 0 : 1, door = s.doors[k];
-    if (door.boon === 'oil') light(s, 2); else s.boons.push(door.boon);
+    if (door.boon === 'oil') light(s, 2); else if (door.boon === 'purse') s.points += PURSE; else s.boons.push(door.boon);
     s.thorn = door; s.worth = door.worth;
-    say(s, 'door', { k });
+    say(s, 'door', { k, boon: door.boon, tie: who.length > 1 && tied.length > 1 });
     openCourt(s);
 }
 function end(s, won) {
@@ -280,6 +306,7 @@ function end(s, won) {
 
 export function sit(s, i, { name = '', computer = false, book = null, role } = {}) {
     const was = s.players[i];
+    s.takes[i] = 0; s.asks[i] = null;
     if (was.on) { Object.assign(was, { name, computer, book, done: false, fresh: !computer, next: null }); return; }
     // (A role nobody has yet, if there is one.)
     const held = present(s).map((o) => o.role), open = role ?? [i, 0, 1, 2, 3].find((r) => !held.includes(r)) ?? i;
@@ -290,7 +317,7 @@ export function sit(s, i, { name = '', computer = false, book = null, role } = {
     s.back = [];
     if (s.phase === PLAY) { p.steps = STEPS + EXTRA[present(s).length]; p.deeds = DEEDS + EXTRA[present(s).length]; }
 }
-export function leave(s, i) { s.back = []; s.players[i].on = false; s.players[i].x = s.players[i].y = -1; }
+export function leave(s, i) { s.back = []; s.takes[i] = 0; s.asks[i] = null; s.players[i].on = false; s.players[i].x = s.players[i].y = -1; }
 /** A new run with the same people and as many partners as they want. */
 export function newRun(s, partners, wit) {
     const seats = s.players.map((p) => (p.on && !p.computer ? { name: p.name, role: p.role, book: p.book } : null)), taken = new Set(seats.filter(Boolean).map((p) => p.role));

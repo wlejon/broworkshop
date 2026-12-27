@@ -1,7 +1,7 @@
 // partner.js — what a partner played by the computer does with its turn: it tries
 // walks and deeds on copies of the court, rings the bell there, and takes the way
 // after which things stand best. choose(s, p, wit, chance) -> commands.
-import { WIDE, MASKS, PUSH, TURN, SWAP, PULL, copy, ring, reach, act, can } from "./court.js";
+import { WIDE, MASKS, PUSH, TURN, SWAP, PULL, copy, ring, reach, act, walk, can, approach, stands } from "./court.js";
 
 /** What a court is worth once the bell has rung. */
 export function value(c) {
@@ -18,6 +18,8 @@ export function value(c) {
 export function deeds(c, p) {
     const out = [];
     for (const m of c.masks) {
+        // (What somebody else has said they will see to is theirs.)
+        if (c.takes?.some((id, i) => id === m.id && i !== p.i)) continue;
         if (can(c, p, PUSH, m)) out.push([PUSH, m.id, 1]);
         if (can(c, p, SWAP, m)) out.push([SWAP, m.id, 1]);
         const pull = can(c, p, PULL, m);
@@ -56,6 +58,14 @@ export function search(c, p, wide, skip = () => false) {
 
 /** `wit` 0 to 1: how much it overlooks, and how far it thinks. */
 export function choose(s, p, wit, chance) {
-    const miss = Math.round(70 * (1 - wit));
-    return search(s, p, wit > 0.8 ? 5 : wit > 0.4 ? 2 : 1, () => miss > 0 && chance(100) < miss).words;
+    const miss = Math.round(70 * (1 - wit)), there = copy(s), me = there.players[p.i], first = [];
+    // What a person has asked for comes first, if it can still be done and nobody has done it.
+    for (const ask of s.asks || []) {
+        if (!ask) continue;
+        const [deed, id, turn, saw, f] = ask, m = there.masks.find((o) => o.id === id && stands(o) === saw), to = m && approach(there, me, deed, m, deed === PUSH ? f : -1);
+        if (!to) continue;
+        if (to.steps) { walk(there, me, to.x, to.y); first.push([1, to.x, to.y]); }
+        act(there, me, deed, id, turn); first.push([2, deed, id, turn]);
+    }
+    return [...first, ...search(there, me, wit > 0.8 ? 5 : wit > 0.4 ? 2 : 1, () => miss > 0 && chance(100) < miss).words];
 }

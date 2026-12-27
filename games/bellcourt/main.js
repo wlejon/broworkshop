@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { WIDE, BOONS, ROLES, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands } from "./court.js";
-import { PLAY, DOORS, OVER, OPS, COURTS, TIRED, createState, stepBack } from "./rules.js";
+import { PLAY, DOORS, OVER, OPS, COURTS, tiredAt, createState, without } from "./rules.js";
 import { carryOut, sentence } from "./intent.js";
 import { game } from "./game.js";
 import { search } from "./partner.js";
@@ -16,7 +16,14 @@ const $ = (id) => document.getElementById(id), canvas = $('court'), view = await
 const kept = { partners: 1, wit: 60, role: 0, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('bellcourt') || '{}') };
 const keep = () => localStorage.setItem('bellcourt', JSON.stringify(kept));
 const boonOf = (id) => BOONS.find((b) => b.id === id);
-const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
+const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name, points: [], asks: [], says: false, word, speaks: (i) => !!talk && talk.voice.speaks(i) };
+/** The word somebody has just said; to "I can't" the reason, when one can be seen. */
+function word(i) {
+    const w = talk && talk.word(i), s = room && room.state, p = s && s.players[i];
+    if (w !== 'cannot' || !p || s.phase !== PLAY) return WORDS[w] || '';
+    const far = ui.asks.some((o) => o.by !== i && !approach(s, p, o.deed, s.masks.find((m) => m.id === o.id), o.f));
+    return WORDS[w] + (!p.deeds ? ': no deeds left' : far ? ': too far' : '');
+}
 let talk = null, comings = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, struck = false, many = 0, wished = '';
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
@@ -28,17 +35,21 @@ export function begin({ partners = kept.partners, wit = kept.wit, seed = 1 + Mat
     tell(OPS.RUN, partners, wit); tell(OPS.ROLE, kept.role);
     enter();
 }
-/** Somebody points at a stone, or shows a deed they would have done to a mask as it stands (`saw`): all see it for a while, one of each from everybody. */
-function pointed(by, { square = -1, id, deed, turn, f, saw } = {}) {
-    if (deed === undefined && !(square >= 0 && square < WIDE * 7)) return;
-    ui.points = ui.points.filter((o) => o.by !== by || (o.deed === undefined) !== (deed === undefined)); ui.points.push({ by, square, id, deed, turn, f, saw, at: performance.now() });
+/** Somebody points at a stone: all see it for a while. */
+function pointed(by, { square = -1 } = {}) {
+    if (!(square >= 0 && square < WIDE * 7)) return;
+    ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, square, at: performance.now() });
 }
 /**
  * The buttons stand about a mask as it was when they came up. When somebody else
  * moves it they go, and a click that was on its way to one of them does nothing.
  */
-let about = null, gone = null;
+let about = null, gone = null, were = new Map(), left = [];
 function watch(s) {
+    // Where a mask stood a moment ago until somebody else moved or felled it: a click there was meant for it.
+    const now_ = performance.now(), places = new Map(s.masks.map((m) => [m.id, m.y * WIDE + m.x]));
+    if (s.phase === PLAY) for (const [id, square] of were) if (places.get(id) !== square) { const by = s.events.findLast((e) => (e.what === 'deed' && e.mask === id) || e.what === 'undone'); if (by && by.p !== ui.me) left.push({ square, at: now_ }); }
+    were = places; left = left.filter((o) => now_ - o.at < 1200);
     const m = s.masks.find((o) => o.id === ui.chosen), now = m ? stands(m) : 0;
     if (ui.chosen >= 0 && about && about.id === ui.chosen && about.now !== now) {
         const by = s.events.findLast((e) => (e.what === 'deed' && e.mask === ui.chosen) || e.what === 'undone'), who = by && by.p !== ui.me && s.players[by.p];
@@ -46,18 +57,19 @@ function watch(s) {
         ui.chosen = -1; say(`${who ? who.name : 'Somebody'} has ${m ? 'just moved it: look at it again' : 'just felled it'}`);
     }
     about = ui.chosen >= 0 ? { id: ui.chosen, now } : null;
-    // What was proposed is no more to be done once the mask stands another way.
-    ui.points = ui.points.filter((o) => !o.saw || s.masks.some((q) => q.id === o.id && stands(q) === o.saw));
+    // What was asked for is no more to be done once the mask stands another way.
+    ui.asks = s.asks.flatMap((ask, by) => (ask && s.players[by].on && s.masks.some((q) => q.id === ask[1] && stands(q) === ask[3]) ? [{ by, deed: ask[0], id: ask[1], turn: ask[2], f: ask[4] }] : []));
+    ui.says = !!$('say').textContent;
 }
 function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; }
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, how: 'Right click a stone to point at it, or a button about a mask to propose it' }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, how: 'Right click a stone to point at it, a mask to say you take it, a button about it to ask for that' }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
     ui.me = room.seat; ui.chosen = -1; run = -1; say('');
     many = 0;
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
 async function sit() {
-    if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = true; menu('You have got up. The computer goes on for you.'); return; }
+    if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = true; labels(); menu('You have got up. The computer goes on for you.'); return; }
     kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); keep();
     if (!kept.where) { menu('Where? Give the name or address of the computer that holds the table.'); $('where').focus(); return; }
     const [host, port] = kept.where.split(':');
@@ -87,17 +99,19 @@ function news() {
         seen = e.id;
         if (e.what === 'again' && e.p === ui.me) say(`${e.fewer === 1 ? 'A lantern goes' : e.fewer + ' lanterns go'} out now that held when you rang. Look again, then ring`, 900);
         if (e.what === 'moved' && e.p === ui.me) say('Somebody has just moved it: nothing is done');
-        if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has done something since: only the last thing can be taken back`);
+        if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has built on it since: it cannot be taken back`);
         if (e.what === 'reel' && e.p === ui.me && !struck) { struck = true; say('You were struck: one deed fewer at the next bell', 600); }
         if (e.what === 'has' && e.p === ui.me) say(`${s.players[e.by].name} is the ${ROLES[e.role].name} already: you are the ${ROLES[me().role].name}, who ${ROLES[me().role].says}`, 900);
         if (e.what === 'turn') {
             const now = s.players.filter((p) => p.on).length, p = me();
             if (many && now !== many) say(`${now === 1 ? 'You are alone now' : now + ' of you now'}: ${now > many ? 'each has less to do' : 'each has more to do'}, ${p.deeds} deeds at a bell`, 600);
             many = now;
-            if (s.bell === TIRED) say('The masks tire: from now on each loses a heart at every bell', 600);
+            if (s.bell === tiredAt(s)) say('The masks tire: from now on each loses a heart at every bell', 600);
             if (!s.masks.length) say('Nobody stands here. The bell rings by itself');
         }
         if (e.what === 'turn' && s.bell === 1 && s.court % 3 === 0) say('A great mask. It calls others for as long as it stands. Fell it, and the others run', 600);
+        if (e.what === 'door') { const b = boonOf(e.boon); say(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${b.name}: ${b.says}`, 600); }
+        if (e.what === 'turn' && s.bell === 2 && s.court === 1 && s.players.some((p) => p.on && p.computer)) say('Right click one of the buttons about a mask, and a partner does that. Right click a mask to say you take it', 900);
         if (e.what === 'turn' && s.bell === 1 && s.court === 1) say('Click a mask for what you can do to it. You walk there by yourself', 900);
         if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
     }
@@ -105,7 +119,7 @@ function news() {
     if (room.where !== 'here') comings.look(s.players, ui.me, s.phase === PLAY);
     if (quiet && !--quiet) $('say').textContent = '';
     // (How the court ended is seen first; then the doors stand before it.)
-    const p = me(), mine = s.phase === PLAY && (s.back.at(-1)?.by === ui.me || stepBack(s, p, true)), now = JSON.stringify([s.phase, s.phase === DOORS && s.t > 80, p.done, mine, s.court, s.players.map((o) => o.door)]);
+    const p = me(), mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, s.phase === DOORS && s.t > 80, p.done, mine, s.court, s.players.map((o) => o.door)]);
     if (now === shown) return;
     shown = now;
     const play = s.phase === PLAY;
@@ -120,17 +134,19 @@ function doors(s) {
     $('vote').hidden = s.players.filter((p) => p.on && !p.computer).length < 2;
     $('ended').textContent = `Court ${s.court} is clear`;
     $('lit').textContent = `${lit} ${lit === 1 ? 'lantern' : 'lanterns'} lit: +${got}.${again ? ' One more is lit again.' : ''} ${COURTS - s.court === 1 ? 'One court' : COURTS - s.court + ' courts'} to go`;
-    const list = s.doors.map((d, k) => {
-        const b = document.createElement('button'), boon = boonOf(d.boon), who = s.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name)), thorn = [d.more && 'more masks', d.tough && 'each with a heart more'].filter(Boolean).join(', ');
-        b.className = 'door'; b.innerHTML = '<div></div><strong></strong><span></span><em></em><i></i><small></small>';
-        b.children[0].innerHTML = SIGNS[d.boon];
+    // (The cards stay the same ones while people point: a new one would lose the click that is on its way.)
+    const cards = $('door-list'), key = JSON.stringify([s.runs, s.court, s.doors]);
+    if (cards.dataset.key !== key) {
+        cards.dataset.key = key;
+        cards.replaceChildren(...s.doors.map((_, k) => { const b = document.createElement('button'); b.innerHTML = '<div></div><strong></strong><span></span><em></em><i></i><small></small>'; b.className = 'door'; b.addEventListener('click', () => tell(OPS.DOOR, k)); return b; }));
+        s.doors.forEach((d, k) => { cards.children[k].children[0].innerHTML = SIGNS[d.boon]; });
+    }
+    s.doors.forEach((d, k) => {
+        const b = cards.children[k], boon = boonOf(d.boon), who = s.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name)), thorn = [d.more && 'more masks', d.tough && 'each with a heart more'].filter(Boolean).join(', ');
         ['', boon.name, boon.says, thorn ? 'But ' + thorn : 'A quiet court', d.worth > 1 ? `Points times ${d.worth}` : 'Points as they are', who.join(', ')].forEach((t, i) => { if (i) b.children[i].textContent = t; });
         b.classList.toggle('mild', !thorn);
         b.classList.toggle('on', s.players[ui.me].door === k);
-        b.addEventListener('click', () => tell(OPS.DOOR, k));
-        return b;
     });
-    $('door-list').replaceChildren(...list);
 }
 function finish(s) {
     const on = s.players.filter((p) => p.on), { before } = me();
@@ -149,29 +165,40 @@ function finish(s) {
 // --- the hands -----------------------------------------------------------------------------------
 
 canvas.addEventListener('pointermove', (e) => { ui.still = false; ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e); });
-const squareAt = (e) => { const s = live() && room.state, p = s && me(); return view.squareAt(e.clientX, e.clientY, s, s && s.phase === PLAY && p.on && !p.done ? reach(s, p) : null); };
+const squareAt = (e) => view.squareAt(e.clientX, e.clientY, live() && room.state);
+let opened = -1e9;
 canvas.addEventListener('pointerdown', (e) => {
     ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e);
     if (!live() || room.state.phase !== PLAY || e.button) return;
     const { state: s } = room, b = view.buttonAt(e.clientX, e.clientY), p = me();
+    // (A second click right after the one that brought the buttons up was not meant for them.)
+    if (b && performance.now() - opened < 250) return;
     if (b) { deal(b.deed, b.id, b.turn, b.f); ui.still = true; return; }
     if (gone && performance.now() - gone.at < 1200 && gone.spots.some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('It has just been moved by somebody else: nothing is done'); return; }
     // (Just beside one of the buttons one meant the button.)
     if (view.buttons().some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('Just beside the button: nothing is done'); return; }
     ui.hint = null;
     const x = ui.square % WIDE, y = (ui.square - x) / WIDE, m = s.masks.find((o) => o.x === x && o.y === y);
-    if (m) { ui.chosen = ui.chosen === m.id ? -1 : m.id; return; }
+    if (m) {
+        ui.chosen = ui.chosen === m.id ? -1 : m.id; opened = performance.now();
+        const by = s.takes.findIndex((id, i) => id === m.id && i !== ui.me);
+        if (ui.chosen >= 0 && by >= 0) say(`${s.players[by].name} has said they take this one`);
+        return;
+    }
     ui.chosen = -1;
+    if (left.some((o) => o.square === ui.square)) { say('A mask stood there a moment ago: you stay where you are'); return; }
     if (ui.square >= 0 && (x !== p.x || y !== p.y)) { if (reach(s, p).has(ui.square)) tell(OPS.WALK, x, y); else say(p.steps ? 'Too far to walk before the bell' : 'No steps left before the bell'); }
 });
 canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    const b = ui.chosen >= 0 && view.buttonAt(e.clientX, e.clientY), others = talk && talk.voice.with, show = (what) => { talk.point(what); pointed(ui.me, what); };
-    // On a button about a mask: this is what one would have done, by whoever can.
-    if (b && others) { show({ id: b.id, deed: b.deed, turn: b.turn, f: b.f, saw: stands(room.state.masks.find((m) => m.id === b.id)) }); ui.chosen = -1; return; }
+    if (!live()) return;
+    const { state: s } = room, b = ui.chosen >= 0 && view.buttonAt(e.clientX, e.clientY), company = s.phase === PLAY && s.players.some((p) => p.on && p.i !== ui.me), square = squareAt(e), m = s.masks.find((o) => o.y * WIDE + o.x === square);
+    // On a button about a mask: this is what one asks for, of whoever can; a partner played by the computer does it.
+    if (b && company) { tell(OPS.ASK, b.deed, b.id, b.turn, stands(s.masks.find((o) => o.id === b.id)), b.f + 1); ui.chosen = -1; return; }
     if (ui.chosen >= 0) { ui.chosen = -1; return; }
-    const square = live() ? view.squareAt(e.clientX, e.clientY, room.state) : -1;
-    if (square >= 0 && others) show({ square });
+    // On a mask: "I'll take this one".
+    if (m && company) { tell(OPS.TAKE, m.id); return; }
+    if (square >= 0 && talk && talk.voice.with) { talk.point({ square }); pointed(ui.me, { square }); }
 });
 const done = () => { ui.chosen = -1; tell(OPS.DONE); }, undo = () => tell(OPS.UNDO);
 /** The first thing the computer would do in one's place, shown on the court: where to stand, and which button. */
@@ -210,9 +237,14 @@ addEventListener('keydown', (e) => {
 });
 for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['join', sit], ['again', () => begin()]]) $(id).addEventListener('click', f);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
-$('back').addEventListener('click', () => { const there = room && room.where !== 'here'; menu(there ? 'You are still at the table, and the others wait for you. Get up, and the computer goes on for you' : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
+/** What the first page's buttons do while one has a run or sits at a table. */
+function labels() {
+    const there = room && room.where !== 'here', over = room && room.state && room.state.phase === OVER;
+    $('resume').textContent = over ? 'Back to the table' : 'Go on with the run'; $('go').textContent = there ? 'Ask for a new run' : 'Start';
+}
+$('back').addEventListener('click', () => { labels(); const there = room && room.where !== 'here'; menu(there ? 'You are still at the table, and the others wait for you. Get up, and the computer goes on for you' : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
 // Out to the first page, where one gets up from a table, and in again: the run waits.
-$('out').addEventListener('click', () => { menu(room.where !== 'here' ? 'You are still at the table. Get up, and the computer goes on for you' : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
+$('out').addEventListener('click', () => { labels(); menu(room.where !== 'here' ? 'You are still at the table. Get up, and the computer goes on for you' : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { $('start').hidden = true; $('acts').hidden = false; });
 addEventListener('resize', () => view?.size());
 for (const b of document.querySelectorAll('[data-set]')) {

@@ -35,7 +35,13 @@ export const BOONS = [
     { id: 'spite', name: 'Spite', says: 'masks hit each other for one more' },
     { id: 'burst', name: 'Burst', says: 'a mask that falls takes a heart from those beside it' },
     { id: 'third', name: 'Third hand', says: 'everybody does one thing more on the first bell of a court' },
+    { id: 'arms', name: 'Long arms', says: 'everybody turns a mask from up to two squares away' },
+    { id: 'feet', name: 'Sure feet', says: 'whoever is struck loses no deed by it' },
+    { id: 'shutters', name: 'Shutters', says: 'the first lantern struck in each court stays lit' },
+    { id: 'wet', name: 'Wet stone', says: 'masks take one step before they strike, never two' },
+    // (These two are for once, not for the rest of the run.)
     { id: 'oil', name: 'Oil', says: 'two lanterns are lit again' },
+    { id: 'purse', name: 'A purse', says: '100 points at once' },
 ];
 
 export const inside = (x, y) => x >= 0 && y >= 0 && x < WIDE && y < DEEP;
@@ -46,7 +52,7 @@ export const free = (c, x, y) => inside(x, y) && !maskAt(c, x, y) && !lampAt(c, 
 const has = (c, boon) => c.boons.includes(boon);
 
 /** A copy to try things on. */
-export const copy = (c) => ({ boons: c.boons, fell: c.fell, masks: c.masks.map((m) => ({ ...m })), lamps: c.lamps.map((l) => ({ ...l })), players: c.players.map((p) => ({ i: p.i, on: p.on, role: p.role, x: p.x, y: p.y, steps: p.steps, deeds: p.deeds, reels: p.reels })) });
+export const copy = (c) => ({ boons: c.boons, fell: c.fell, shut: c.shut, takes: c.takes, asks: c.asks, masks: c.masks.map((m) => ({ ...m })), lamps: c.lamps.map((l) => ({ ...l })), players: c.players.map((p) => ({ i: p.i, on: p.on, role: p.role, x: p.x, y: p.y, steps: p.steps, deeds: p.deeds, reels: p.reels })) });
 
 /** What a mask would strike as things stand: the squares, in order. For a sling and a ram the last is what they meet. */
 export function strikes(c, m) {
@@ -105,7 +111,7 @@ export function strike(c, m, log = []) {
     // (Whoever is struck is struck where they stand when it falls: the list is made first.)
     const who = squares.map(([x, y]) => [maskAt(c, x, y), lampAt(c, x, y), playerAt(c, x, y)]);
     for (const [o, l, p] of who) {
-        if (l && l.lit) { l.lit = false; log.push({ what: 'out', x: l.x, y: l.y }); }
+        if (l && l.lit && c.shut) { c.shut = false; log.push({ what: 'shut', x: l.x, y: l.y }); } else if (l && l.lit) { l.lit = false; log.push({ what: 'out', x: l.x, y: l.y }); }
         if (p && !p.reels) { p.reels = true; log.push({ what: 'reel', p: p.i, x: p.x, y: p.y }); }
         if (o) { wound(c, o, n + more, log); if (m.kind === RAM && c.masks.includes(o)) shove(c, o, m.face, log); }
     }
@@ -149,7 +155,7 @@ export function lineTo(c, p, m, most) {
 const FAR = [[PUSH, 1, 1, 1, 1], [TURN, 1, 3, 1, 1], [SWAP, 1, 1, 3, 1], [PULL, 0, 0, 0, 4]];
 /** Whether p could do `deed` to m from where they stand. (A push against a person would move nothing: it cannot be done.) */
 export function can(c, p, deed, m) {
-    const far = FAR[deed][p.role + 1], way = p.deeds > 0 && far > 0 && lineTo(c, p, m, far);
+    const far = Math.max(FAR[deed][p.role + 1], deed === TURN && has(c, 'arms') ? 2 : 0), way = p.deeds > 0 && far > 0 && lineTo(c, p, m, far);
     return way && deed === PUSH && playerAt(c, m.x + DX[way.f], m.y + DY[way.f]) ? null : way;
 }
 /** How a mask stands: its square and where it faces, as one number from 1 to 252. What people say about a mask they say about it as they saw it. */
@@ -221,7 +227,7 @@ export function advance(c, m, aimed) {
     for (const [x, y] of queue) {
         const d = far.get(y * WIDE + x);
         at.push([x, y, d]);
-        if (d < MASKS[m.kind].steps) for (let f = 0; f < 4; f++) { const u = x + DX[f], v = y + DY[f], k = v * WIDE + u; if (!far.has(k) && free(c, u, v)) { far.set(k, d + 1); queue.push([u, v]); } }
+        if (d < (has(c, 'wet') ? 1 : MASKS[m.kind].steps)) for (let f = 0; f < 4; f++) { const u = x + DX[f], v = y + DY[f], k = v * WIDE + u; if (!far.has(k) && free(c, u, v)) { far.set(k, d + 1); queue.push([u, v]); } }
     }
     const lit = c.lamps.filter((l) => l.lit), was = { x: m.x, y: m.y, face: m.face };
     let best = null, most = -1e9;

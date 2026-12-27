@@ -16,8 +16,8 @@ are done the bell rings and the masks strike, each other if it was done well.
   Whoever sits down has the role they chose, unless another person has it.
 - **Before the bell** the page shows what it would bring: hearts lost, who falls,
   which lantern goes out. Pointing at a deed shows the court as it would be after.
-  One's own last deed can be taken back, as long as nobody has done anything since;
-  a walk also after that. When something cannot be done the page says why. A deed is
+  One's own last deed can be taken back, also after others have done something,
+  as long as that does not rest on it. When something cannot be done the page says why. A deed is
   meant for a mask as one sees it: if somebody else moves it first, the buttons close
   and nothing is done or used up. A mask cannot be pushed against a person.
 - **Ringing.** When the last person rings and fewer lanterns would hold than when
@@ -33,12 +33,14 @@ are done the bell rings and the masks strike, each other if it was done well.
 ## A run
 
 Nine courts. The last ordinary mask runs away when no other is left or to come;
-from the eighth bell on, masks tire. Every third court has a great mask, which
+from the eighth bell on (in a court with a great mask from the sixth) masks tire. Every third court has a great mask, which
 calls others for as long as it stands; when it falls, the others run and the court
 is won. Against one person it has fewer hearts, and against one or two it calls only
 at every second bell. Before an empty court the bell rings by itself. Between two courts everybody points at one
-of three doors: a quiet one with oil for the lanterns, or a gift for the whole run
-behind a harder court whose points count twice or three times. With the last
+of three doors: a quiet one with oil for the lanterns (a purse when all are lit), or a
+gift for the whole run behind a harder court whose points count twice or three times.
+There are nine such gifts, and none is offered twice. When people point at different
+doors, the one most point at opens; of equals chance takes one, and it is said. With the last
 lantern the run ends. The best points are kept for each number of players.
 
 Click a stone to walk there. Click a mask for what can be done to it, on buttons
@@ -51,9 +53,14 @@ swaps, C calls; Z takes back, H hints, Enter rings.
 `bro-server --grant net games/bellcourt` holds a table, on the port in `port.js`;
 others give that computer's name or address on the first page. Whoever comes takes
 over from a partner or stands beside the rest; for whoever goes the computer goes on.
-A right click points at a stone for the others to see, and on one of the buttons
-about a mask it proposes that deed to them, until the mask stands another way. One
-can point at a stone and propose a deed at the same time. A few words ("Wait", "Go on", "Well
+A right click on a stone points at it for the others to see. On a mask it says "I take
+this one", and partners played by the computer leave that mask alone. On one of the
+buttons about a mask it asks for that deed: a partner played by the computer does it if
+they can, and people see it until the mask stands another way. A second right click takes
+either back, and the bell ends both. This also works with computer partners alone.
+Undo takes back one's own last deed, with the walk to it, also after others have acted,
+unless one of them has built on it. When fewer lanterns would hold than when somebody
+rang, they are asked again. A few words ("Wait", "Go on", "Well
 done", "I can't") and a microphone, which is off until somebody switches on their
 own, stand at the lower left (`lib/together/talk.js`). "Menu" leads back to the first
 page, where one gets up from the table or goes on. Above them one reads who has come, who has gone, and

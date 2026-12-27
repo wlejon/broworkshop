@@ -13,5 +13,10 @@ export const SIGNS = {
     spite: picture(`${mask(25, 38, PALE, 14)}${mask(71, 38, RED, -14)}<path d="M48 14 l3 13 l9 -5 l-6 11 l9 5 l-10 2 l2 13 l-7 -9 l-7 9 l2 -13 l-10 -2 l9 -5 l-6 -11 l9 5 z" fill="${WARM}"/>`),
     burst: picture(`<g transform="translate(48 37)" stroke="${WARM}" stroke-width="4" stroke-linecap="round"><path d="M0 -21 V-31 M0 21 V31 M-19 0 H-32 M19 0 H32 M-14 -14 L-22 -22 M14 -14 L22 -22 M-14 14 L-22 22 M14 14 L22 22"/></g><g transform="translate(48 37)"><path d="M-12 -14 L-2 -16 L-5 -2 L-1 6 L-6 15 Q-14 8 -13 -4 z" fill="${PALE}"/><path d="M2 -16 L12 -14 Q15 2 7 13 L-1 15 L3 6 L-1 -3 z" fill="${PALE}"/></g>`),
     third: picture(`${hand(22, 42, WARM)}${hand(50, 36, GLOW)}${hand(78, 42, WARM)}`),
+    arms: picture(`${hand(20, 40, WARM)}<path d="M36 38 h14" stroke="${WARM}" stroke-width="4" stroke-dasharray="1 7" stroke-linecap="round"/>${mask(70, 38, PALE)}<path d="M52 20 A24 24 0 0 1 88 20 m1 -10 l0 11 l-11 0" fill="none" stroke="${BLUE}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`),
+    feet: picture(`${stone(16, 50, true)}${stone(54, 50, true)}<path d="M21 46 V22 h9 v12 q9 2 9 12 z M59 46 V22 h9 v12 q9 2 9 12 z" fill="${BLUE}"/>`),
+    shutters: picture(`${lantern(48, 34)}<path d="M20 14 h15 v44 h-15 z M61 14 h15 v44 h-15 z" fill="#b5653a"/><path d="M22 24 h11 M22 34 h11 M22 44 h11 M63 24 h11 M63 34 h11 M63 44 h11" stroke="${DARK}" stroke-width="3"/>`),
+    wet: picture(`${stone(14, 50)}${stone(42, 50)}<path d="M26 40 q-9 -12 0 -24 q9 12 0 24 z M52 34 q-7 -9 0 -19 q7 10 0 19 z" fill="${BLUE}"/>${mask(78, 34, PALE, 12)}`),
     oil: picture(`${lantern(27, 36)}${lantern(69, 36)}`),
+    purse: picture(`<path d="M34 24 q14 8 28 0 q20 38 -14 40 q-34 -2 -14 -40 z" fill="#b5653a"/><path d="M36 14 q12 8 24 0 l-3 10 h-18 z" fill="#b5653a"/><circle cx="48" cy="44" r="11" fill="${WARM}"/><circle cx="48" cy="44" r="6.5" fill="none" stroke="${GLOW}" stroke-width="2.5"/>`),
 };
