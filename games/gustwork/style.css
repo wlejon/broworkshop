@@ -1,0 +1,52 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; overflow: hidden; background: #070b12; color: #f2e6cf; font: 17px/1.4 Georgia, "Times New Roman", serif; user-select: none; }
+#stage { position: absolute; inset: 0; width: 100vw; height: 100vh; touch-action: none; }
+#hud { position: absolute; inset: 0; pointer-events: none; }
+button { pointer-events: auto; font: inherit; color: #f2e6cf; background: #0b131ec0; border: 1px solid #f2e6cf30; border-radius: 6px; padding: 9px 20px; cursor: pointer; }
+button:hover { background: #1b2735e0; border-color: #f2e6cf70; }
+button:disabled { opacity: 0.35; cursor: default; }
+button.main { background: #f3b45c; color: #24140a; border-color: #ffd894; font-weight: 700; }
+button.main:hover { background: #ffc777; }
+#top { position: absolute; top: 22px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#wind { height: 40px; color: #dfeaf2; filter: drop-shadow(0 1px 5px #000a); pointer-events: auto; }
+#wind svg { width: 24px; height: 34px; margin-right: -7px; }
+#wind.left { transform: scaleX(-1); }
+#course { position: absolute; left: 28px; top: 0; height: 50px; display: flex; align-items: flex-end; gap: 6px; }
+#course div { width: 13px; border: 1px solid #f2e6cf60; border-radius: 2px; pointer-events: auto; }
+#course .been { background: #f3b45c; border-color: #ffd894; }
+#course .lost { background: none; border-style: dashed; }
+#course .now { border: 2px solid #fff; }
+#sum { position: absolute; left: 180px; top: 8px; font-size: 38px; line-height: 1; text-shadow: 0 1px 8px #000; }
+#out { position: absolute; right: 24px; top: 20px; }
+#high { position: absolute; left: 0; top: 0; font-size: 32px; font-weight: 700; text-shadow: 0 1px 4px #000, 0 0 16px #000; white-space: nowrap; }
+#high.won { font-size: 58px; color: #ffd894; }
+#bar { position: absolute; left: 0; top: 0; height: 4px; margin-top: -2px; border-radius: 2px; background: #e9f3f6; box-shadow: 0 0 6px #000; }
+#bar.gives { background: #ff8a66; }
+#dot { position: absolute; left: 0; top: 2px; width: 15px; height: 15px; border-radius: 50%; background: #e9f3f6; border: 3px solid #0b131e; }
+.gives #dot { border-radius: 1px; background: #ff5a36; }
+#grip { position: absolute; left: 0; top: 0; padding: 4px 5px; line-height: 0; cursor: grab; }
+#grip svg { width: 18px; height: 18px; }
+#acts { position: absolute; bottom: 16px; left: 0; right: 0; display: flex; justify-content: center; gap: 12px; }
+#done { min-width: 200px; font-size: 20px; font-weight: 700; background: #f3b45c; color: #24140a; border-color: #ffd894; }
+#done.on { background: #24473f; color: #dff5e4; border-color: #6fb79a; }
+#bet.on { background: #a3281a; border-color: #ffb09c; font-weight: 700; }
+#left { position: absolute; left: 24px; bottom: 18px; width: 200px; }
+#left button { padding: 5px 11px; font-size: 14px; margin: 3px 3px 0 0; }
+#left p { margin: 3px 0; font-size: 15px; text-shadow: 0 1px 4px #000; }
+#who div { font-size: 16px; opacity: 0.6; text-shadow: 0 1px 4px #000; }
+#who .ready { opacity: 1; }
+#who .ready::after { content: " ✓"; color: #9fdcb9; }
+section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; pointer-events: auto; background: radial-gradient(ellipse at center, #060a10c0, #060a1030 75%); }
+#start { align-items: flex-start; padding-left: 8vw; background: linear-gradient(90deg, #060a10d8, #060a1000 62%); }
+#start .row { justify-content: flex-start; }
+section h1 { margin: 0; font-size: 74px; font-weight: 400; letter-spacing: 3px; line-height: 1; text-shadow: 0 2px 18px #000; }
+section p { margin: 0; min-height: 24px; }
+.row { display: flex; gap: 10px; align-items: center; justify-content: center; }
+.row button.on { background: #f2e6cf; color: #16202c; }
+#go, #on, #again { min-width: 170px; font-size: 22px; padding: 12px 24px; }
+#go:not(.main) { font-size: 17px; min-width: 0; }
+input { font: inherit; color: #f2e6cf; background: #0b131ec0; border: 1px solid #f2e6cf30; border-radius: 6px; padding: 9px 12px; width: 180px; }
+#heights { display: flex; align-items: flex-end; gap: 8px; min-height: 120px; }
+#heights div { width: 44px; background: linear-gradient(#ffd894, #c9762f); color: #24140a; text-align: center; font-weight: 700; border-radius: 3px 3px 0 0; }
+#heights .lost { background: none; border: 1px dashed #f2e6cf90; color: #f2e6cf; }

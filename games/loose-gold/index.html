@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Loose Gold</title>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <canvas id="floor"></canvas>
+  <div id="say" aria-live="polite"></div>
+  <div id="talk"></div>
+  <button id="out" hidden>Menu</button>
+  <section id="start">
+    <h1>Loose Gold</h1>
+    <canvas id="tale" role="img" aria-label="Gather gold; wardens go for the fullest bag; throw it on, and it is worth more; bring it to the hatch"></canvas>
+    <div class="pick"><button data-set="many=2" data-says="Two of you; computers in the free places"></button><button data-set="many=3" data-says="Three of you; computers in the free places"></button><button data-set="many=4" data-says="Four of you; computers in the free places"></button><i></i><button data-set="level=0" data-says="Slow wardens"></button><button data-set="level=1" data-says="Wardens"></button><button data-set="level=2" data-says="Fast wardens"></button></div>
+    <div class="pick"><button id="resume" hidden>Go on</button><button id="go">Start</button></div>
+    <div class="pick"><input id="name" maxlength="16" placeholder="Your name" aria-label="Your name"><input id="where" placeholder="Friend: 10.1.0.8" aria-label="The computer that holds the table" data-says="Name or address of the computer that holds the table"><button id="join">Join</button></div>
+    <p id="table-says"></p>
+  </section>
+  <section id="over" hidden>
+    <h1 id="sum"></h1>
+    <p id="marks"></p>
+    <table id="table"></table>
+    <div class="pick"><button id="again">Again</button><button id="back">Menu</button></div>
+    <p id="waits"></p>
+  </section>
+  <div id="tip" hidden></div>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

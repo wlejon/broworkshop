@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Gustwork</title>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div id="hud" hidden>
+    <div id="top"><div id="course"></div><div id="wind"></div><div id="sum"></div></div>
+    <div id="high"></div>
+    <div id="bar" title="Where the weight comes down in the next gust"><i id="dot"></i></div>
+    <button id="grip" title="Take the whole storey"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <div id="acts"><button id="undo" title="Z">Undo</button><button id="done" title="Enter">Let it blow</button><button id="bet" title="All stands: twice as much. Anything falls: nothing">×2</button></div>
+    <button id="out">Menu</button>
+    <div id="left"><div id="who"></div><div id="side"></div></div>
+    <section id="over" hidden><div id="heights"></div><h1 id="total"></h1><p id="best"></p><div class="row"><button id="again" class="main">Again</button><button id="back">Menu</button></div><p id="waits"></p></section>
+  </div>
+  <section id="start">
+    <h1>Gustwork</h1>
+    <div class="row"><button id="on" class="main" hidden>Go on</button><button id="go" class="main">Start</button></div>
+    <div class="row" id="mates" title="Computers that build along"><span>⚙</span><button data-v="0">0</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div>
+    <div class="row"><input id="name" maxlength="16" placeholder="Your name" aria-label="Your name"><input id="where" placeholder="Friend: 10.1.0.8" aria-label="The computer that holds the table"><button id="join">Join</button></div>
+    <p id="says"></p>
+  </section>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>
