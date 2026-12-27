@@ -7,15 +7,15 @@ strikes both, everybody runs on the same sand, and the wall with more lamps burn
 
 - `rules.js` the night: `tick(state, inputs)`, one whole number per player and frame. The same keys give the same night on every computer.
 - `shore.js` the ground and the tide. `hand.js` how good a load is.
-- `wall.js` the wall, the wave and its habits, the grey one's three blows at the end of the night, what the sea remembers of the last wall, clamps, and the bet of calling it higher. It uses the shared table, `lib/together/table.js`.
+- `wall.js` the wall, the wave and its habits, the grey one's three blows at the end of the night (two where least stands, the last at one place, for about what the best three sets could hold), what the sea remembers of the last wall, clamps, and the bet of calling it higher. It uses the shared table, `lib/together/table.js`.
 - `feats.js` the thirty-six things in the book, `book.js` one's own copy of it, kept on this computer.
-- `mates.js` computer players on the sand, who bring in the small pieces and leave the chests and the deep to people, `mason.js` at the wall. They answer as a person does, and see nothing a person cannot.
+- `mates.js` computer players on the sand, who bring in the small pieces and leave the chests and the deep to people, `mason.js` at the wall. They answer as a person does, and see nothing a person cannot. Asked by a right click, one goes for that piece or chest, or lays on that stretch, or says that it cannot.
 - `game.js` a night as a room plays it (`lib/together/room.js`): who sits where, mates in the empty places, what is said at the wall.
 - `stage.js` the shore in depth: sand, sea, light, from evening into night; `wallstage.js` the wall and the waves before it; `figures.js` the shapes, `shaders/` their surfaces.
 - `draw.js`, `wallview.js`, `sound.js`, `tips.js`, `main.js` the picture, the wall's page, the sounds, what is explained when it first turns up, the keys.
 - `server.js` holds a table for other computers: `bro-server --grant net games/low-water`. It listens on the port in `port.js`.
 
-People come and go while a night is on; what who leaves carried goes to the wall, and a mate takes the place.
+People come and go while a night is on; what who leaves carried goes to the wall, and a mate takes the place. Who has not stirred for long at the wall does not hold the others up (`lib/together/still.js`).
 
 `tests/test_rules.js` holds the rules to their word, `tests/test_table.js` has two people at a table, one of whom leaves.
 
