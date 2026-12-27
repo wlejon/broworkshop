@@ -185,3 +185,6 @@ console.log('low water: rules hold');
 {   // The first calm tide waits at its lowest until everybody has taken a first piece, but not for ever.
     const run = (got) => { const s = createNight({ seed: 5, seats: 2, here: [1, 1], sea: 0 }); let n = 0; while (s.phase === 'run' && n < 60 * 400) { if (got) for (const p of s.players) p.got = 1; tick(s, [H, H]); n++; } return n; }; const quick = run(1), slow = run(0); assert(slow - quick === 90 * 60, `${quick} ${slow}`);
 }
+{   // Where two people share a wall the mates keep their hands off it; beside one person they help.
+    for (const people of [1, 2]) { const s = game.begin(5), none = [0, 0, 0, 0]; for (let i = 0; i < people; i++) game.sit(s, i); game.step(s, none, [[2, 3, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]); assert(s.on && s.hush[0] === (people > 1 ? 1 : 0), `${people} people: hush ${s.hush}`); }
+}

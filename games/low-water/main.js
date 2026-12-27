@@ -1,6 +1,6 @@
 // main.js — the page and the keys. All that counts is in rules.js, played by a room: this computer's own, or a table that another one holds.
 import { Room, join } from '/lib/together/room.js';
-import { H, HIGH, SURGES, W, levelAt, partOf, surgeAt, tideOf } from './shore.js';
+import { H, HIGH, SURGES, W, WALL, levelAt, partOf, surgeAt, tideOf } from './shore.js';
 import { KEYS, ROLE, ROLES, TIDES, seenBy, winner } from './rules.js';
 import { ASK, TAKE, UNLAY, CLAMP, DARE, GO, HUSH, WITHOUT, LAND, READY, WISH, game, isMate, isStill } from './game.js';
 import { createWallView } from './wallview.js';
@@ -57,7 +57,9 @@ function go() {
 }
 /** When somebody last moved the pointer or pressed something here. Only while they do not may the others go on without them. */
 let stirred = 0; for (const kind of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(kind, () => { stirred = performance.now(); }, { capture: true, passive: true });
-const input = () => { let v = KEYS.here | kept.role << ROLE; if ($('start').hidden) { if (walling()) v |= (wall.busy ? KEYS.act : 0) | (performance.now() - stirred < 1000 ? KEYS.power : 0); else for (const k of down) v |= KEYS[k]; } return v; };
+/** The take key held on from the sand does not also say Enough: at home with empty hands it counts once it has been let go and pressed anew. */
+let stale = false, empty = false; const afresh = () => { const n = room.state.night, p = n?.players[room.seat], now = !!p && n.phase === 'run' && p.y > WALL && !p.load.length; if (now && !empty) stale = down.has('act'); empty = now; if (!down.has('act') || !now) stale = false; return !stale; };
+const input = () => { let v = KEYS.here | kept.role << ROLE; if ($('start').hidden) { if (walling()) v |= (wall.busy ? KEYS.act : 0) | (performance.now() - stirred < 1000 ? KEYS.power : 0); else { const act = afresh(); for (const k of down) if (k !== 'act' || act) v |= KEYS[k]; } } return v; };
 function finish(s) {
     const n = seen(s.night), key = `${s.wish.all} ${s.wish.sea}${n.other ? ` ${s.wish.walls}` : ''}`, total = n.wall.held, old = kept.best[key] ?? 0; told = s.nights; sound.quiet(); kept.nights++; kept.best[key] = Math.max(old, total); save();
     $('end').querySelector('h2').textContent = n.other ? `${{ [-1]: 'Even', [mySide(s.night)]: 'You win' }[winner(s.night)] ?? 'They win'}   ${n.lamps} : ${n.theirs.lamps}${n.lamps === n.theirs.lamps ? `   (${n.wall.held} : ${n.theirs.wall.held})` : ''}` : n.lamps > 0 ? 'The wall stands' : `Dark, tide ${n.sums.length}`; { const out = document.createElement('span'); out.textContent = '●'.repeat(10 - n.lamps); $('lamps').replaceChildren('●'.repeat(n.lamps), out); }
