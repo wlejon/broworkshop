@@ -1,7 +1,7 @@
 // main.js — the page and the keys. All that counts is in rules.js, played by a room: this computer's own, or a table that another one holds.
 import { Room, join } from '/lib/together/room.js';
 import { H, HIGH, SURGES, W, levelAt, partOf, surgeAt, tideOf } from './shore.js';
-import { KEYS, ROLE, ROLES, TIDES, seenBy, winner } from './rules.js';
+import { KEYS, ROLE, ROLES, SWELL, TIDES, seenBy, winner } from './rules.js';
 import { ASK, TAKE, UNLAY, CLAMP, DARE, GO, HUSH, WITHOUT, LAND, READY, WISH, game, isMate, isStill } from './game.js';
 import { createWallView } from './wallview.js';
 import { spotsToBytes } from '/lib/together/commands.js';
@@ -62,8 +62,8 @@ function finish(s) {
     const n = seen(s.night), key = `${s.wish.all} ${s.wish.sea}${n.other ? ` ${s.wish.walls}` : ''}`, total = n.wall.held, old = kept.best[key] ?? 0; told = s.nights; sound.quiet(); kept.nights++; kept.best[key] = Math.max(old, total); save();
     $('end').querySelector('h2').textContent = n.other ? `${{ [-1]: 'Even', [mySide(s.night)]: 'Your wall has it' }[winner(s.night)] ?? 'The other wall has it'}: ${n.lamps} lamps to ${n.theirs.lamps}${n.lamps === n.theirs.lamps ? `, ${n.wall.held} held back to ${n.theirs.wall.held}` : ''}.` : n.lamps > 0 ? (n.wall.last?.held ? `The grey one has turned away, and the wall stands: ${n.lamps} lamps burning.` : `The grey one broke through, but the wall stands: ${n.lamps} lamps burning, of the ${n.wall.found} it found.`) : `Dark after ${n.sums.length} tides.`;
     const row = (cells, tag = 'td') => { const tr = document.createElement('tr'); tr.append(...cells.map((c) => { const e = document.createElement(tag); e.textContent = c; return e; })); return tr; };
-    $('end').querySelector('table').replaceChildren(row(['', 'brought in', 'best haul', 'laid in the wall', 'swept home'], 'th'), ...[...n.players.entries()].sort(([, a], [, b]) => (a.side !== n.side) - (b.side !== n.side)).flatMap(([i, p]) => (p.bank || p.here ? [row([`${n.other && p.side !== n.side ? 'Over there: ' : ''}${i === room.seat ? 'You' : room.who[i] || 'A mate'}, ${ROLES[p.role].name.toLowerCase()}`, p.bank, p.best, p.laid, p.wet])] : [])));
-    $('best').textContent = `You held back ${total} of the sea. ${old && total > old ? `Your best yet like this: before it was ${old}.` : old ? `Your best like this is ${old}.` : ''}`; book.hush(); const list = book.tonight; $('tonight').textContent = list.length ? `In your book tonight: ${list.sort((a, b) => b.fresh - a.fresh).map((f) => (f.fresh ? `★ ${f.name} (new: ${f.how[0].toLowerCase()}${f.how.slice(1)})` : f.name)).join(', ')}.` : ''; $('leave').hidden = room.where === 'here'; $('end').hidden = false; $('again').focus();
+    $('end').querySelector('table').replaceChildren(row(['', 'brought in', 'best haul', 'laid in the wall', 'swept home'], 'th'), ...[...n.players.entries()].sort(([, a], [, b]) => (a.side !== n.side) - (b.side !== n.side)).flatMap(([i, p]) => (p.bank || p.here ? [row([`${n.other && p.side !== n.side ? 'Over there: ' : ''}${i === room.seat ? 'You' : room.who[i] || (among.gone(i) ? `${among.gone(i)} (left early)` : 'A mate')}, ${ROLES[p.role].name.toLowerCase()}`, p.bank, p.best, p.laid, p.wet])] : [])));
+    $('best').textContent = `You held back ${total} of the sea. ${n.high > 1 ? `At its highest it came ${Math.round(SWELL * 100) * n.high}% heavier, because everything held. ` : ''}${old && total > old ? `Your best yet like this: before it was ${old}.` : old ? `Your best like this is ${old}.` : ''}`; book.hush(); const list = book.tonight; $('tonight').textContent = list.length ? `In your book tonight: ${list.sort((a, b) => b.fresh - a.fresh).map((f) => (f.fresh ? `★ ${f.name} (new: ${f.how[0].toLowerCase()}${f.how.slice(1)})` : f.name)).join(', ')}.` : ''; $('leave').hidden = room.where === 'here'; $('end').hidden = false; $('again').focus();
 }
 /** What is to be heard and shown of where the room has got to. */
 function follow() {
