@@ -42,18 +42,24 @@ const round = Math.round;
 /** What is left of a story's keepers after each fall there: a tenth less every time, down to half. */
 export const strengthLeft = (s) => 1 - 0.1 * Math.min(5, s.tired);
 
-/** One that all of them wanted woken: so much tougher, and it strikes so much harder. Beaten, it leaves all the light and a place for one more charm. */
-export const WOKEN_LIFE = 0.45, WOKEN_MIGHT = 0.25, PLACES_MOST = 10;
+/** One that all of them wanted woken: so much tougher, and it strikes so much harder. Beaten, it leaves two charms instead of one, and a place for one more. */
+export const WOKEN_LIFE = 0.6, WOKEN_LAST = 0.45, WOKEN_MIGHT = 0.25, PLACES_MOST = 10;
 /** How many charms there is room for. */
 export const placesFor = (s) => CHARMS_MOST + (s.extra || 0);
+/** Whoever climbs once more finds the keepers of two neighbouring floors changed about: which of the ten waits on a floor. */
+export const waits = (s, f) => (f > 1 && f < 10 && (s.mixed >> (f >> 1)) & 1 ? f ^ 1 : f);
+/** Where a climb may begin after a fall: at the foot, on the fourth floor with three charms, or at the last story reached. */
+export const STRAIGHT = 4, STRAIGHT_FROM = 7;
+export const begins = (s) => [1, ...(s.seats.some((p) => p.in && !p.mate && p.best >= STRAIGHT_FROM) ? [STRAIGHT] : []), ...(s.from > 1 ? [s.from] : [])];
+
 function meet(s, roll = [chance(s, 99), chance(s, 99), chance(s, 99)]) {
     const f = s.floor, within = (f - 1) % 10, story = Math.floor((f - 1) / 10), n = Math.max(1, people(s)), great = f % 10 === 0;
     // Fitted to what tables of that floor do in a turn, so that a keeper lasts two or three.
-    const habits = habitsOf(f), many = [1, 1, 1.5, 2.1, 2.5][n], hard = [1, 1, 1.12, 1.35, 1.5][n];
+    const w = waits(s, f), habits = habitsOf(w), many = [1, 1, 1.5, 2.1, 2.5][n], hard = [1, 1, 1.12, 1.35, 1.5][n];
     // Whoever comes up from the story below brings its charms along: the first floors of the next are fitted to that.
     const more = story ? Math.min(6, shelf(s).length) * (great ? 0.4 : 0.6 * (1 - within / 12)) : 0, up = within + more;
-    const full = round((f === 1 ? 18 : n > 2 ? 46 + up * 5 : 28 + up * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s) * (1 + ROUSED_LIFE * s.roused) * (s.dared ? 1 + WOKEN_LIFE : 1));
-    s.keeper = { floor: f, roused: s.roused, woken: !!s.dared, drowsy: n > 1 && within > 0, great, habits, fears: fearsOf(f), life: full, full, might: round((f === 1 ? 5 : 10 + up * 0.9 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + ROUSED_MIGHT * s.roused) * (s.dared ? 1 + WOKEN_MIGHT : 1)), roll, turn: 0, sore: 0 };
+    const full = round((f === 1 ? (n > 2 ? 30 : 18) : n > 2 ? 46 + up * 5 : 28 + up * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s) * (1 + ROUSED_LIFE * s.roused) * (s.dared ? 1 + (great ? WOKEN_LAST : WOKEN_LIFE) : 1));
+    s.keeper = { floor: f, who: w, roused: s.roused, woken: !!s.dared, drowsy: n > 1 && within > 0, great, habits, fears: fearsOf(w), life: full, full, might: round((f === 1 ? 5 : 10 + up * 0.9 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + ROUSED_MIGHT * s.roused) * (s.dared ? 1 + WOKEN_MIGHT : 1)), roll, turn: 0, sore: 0 };
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
     s.past = [];
@@ -86,11 +92,11 @@ function deal(s, p) {
 const firstHand = (s) => [9, 9, 7, 6, 5][people(s)] + (s.charms.includes('pockets') ? 1 : 0);
 function draw(s, p, n) { while (n-- > 0 && s.bag.length && p.hand.length < HAND_MOST) p.hand.push(s.bag.pop()); }
 
-const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, album: [], news: [], took: '', swapped: 0, moves: 0, out: -1, drop: 0, late: false, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0, still: 0, off: false, asked: null, dares: false });
+const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, album: [], news: [], took: '', swapped: 0, moves: 0, out: -1, drop: 0, late: false, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0, still: 0, off: false, asked: null, dares: false, again: 0 });
 
 /** Whether somebody the others wait for has not stirred for so long that they may go on without them. It is only offered, and no clock is shown. */
 export const STILL = 75 * 60;
-export const isStill = (s, p) => p.in && !p.mate && !p.off && p.still >= STILL && (s.phase === 'plan' ? !p.ready : s.phase === 'spoils' && awaited(s, p));
+export const isStill = (s, p) => p.in && !p.mate && !p.off && p.still >= STILL && (s.phase === 'plan' ? !p.ready : s.phase === 'spoils' ? awaited(s, p) : s.phase === 'fallen' && !p.again);
 /** Gone on without, until they stir. When nobody else is left, they are waited for again. */
 export const away = (s, p) => p.in && p.off && s.seats.some((o) => o.in && !o.mate && !o.off);
 
@@ -100,10 +106,10 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 22, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 23, seats: SEATS, fps: 60,
 
     begin(seed) {
-        return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], whose: [], extra: 0, dared: false, past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
+        return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], whose: [], extra: 0, skip: 0, twice: 0, mixed: 0, dared: false, past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
             keeper: null, turn: null, beat: 0, at: 0, seats: Array.from({ length: SEATS }, seat), log: [], ended: null, says: 0, quiet: 0 };
     },
 
@@ -143,6 +149,11 @@ export const game = {
         if (s.phase === 'plan') { if (s.seats.every((p) => !p.in || p.ready || away(s, p))) act(s); }
         else if (s.phase === 'act') { if (--s.at <= 0) { s.beat++; s.at = BEAT; if (s.beat > s.turn.beats.length + 1) after(s); } }
         else if (s.phase === 'spoils') { if (!s.seats.some((p) => awaited(s, p))) onward(s); }
+        // Everybody sees how it ended, for as long as they like; then most say where the next climb begins.
+        else if (s.phase === 'fallen') {
+            const all = s.seats.filter((p) => p.in && !p.mate), said = all.filter((p) => p.again);
+            if (said.length && all.every((p) => p.again || away(s, p))) { const votes = (f) => said.filter((p) => p.again === f).length; climb(s, begins(s).sort((a, b) => votes(b) - votes(a) || a - b)[0]); }
+        }
     },
 };
 
@@ -153,7 +164,12 @@ function seatMate(s, i) {
 }
 
 function climb(s, floor) {
-    s.floor = floor;
+    const straight = floor === STRAIGHT;
+    s.floor = straight ? 1 : floor;
+    s.twice = 0;
+    s.skip = straight ? STRAIGHT - 1 : 0;
+    // The first climbs meet the keepers one after another, as they are learnt.
+    s.mixed = s.seats.some((p) => p.in && p.best >= STRAIGHT_FROM) ? chance(s, 16) * 2 : 0;
     s.charms = [];
     s.extra = 0;
     s.dared = false;
@@ -161,11 +177,13 @@ function climb(s, floor) {
     // A home with much in it sends more light along, and one is enough for all.
     const full = LIGHT + Math.max(0, ...s.seats.map((p) => (p.in ? glow(p.album) : 0)));
     s.us = { light: full, full };
-    for (const p of s.seats) p.news = [];
+    for (const p of s.seats) { p.news = []; p.again = 0; p.took = ''; p.dares = false; p.late = false; p.drop = 0; }
     s.ended = null;
     s.home = [];
     gather(s);
     meet(s);
+    // (Until the charms are chosen nobody stands on the stair yet.)
+    if (straight) { offer(s); s.table = []; for (const p of s.seats) p.hand = []; s.carry = []; s.whose = []; s.phase = 'spoils'; }
 }
 
 function obey(s, i, c) {
@@ -190,11 +208,15 @@ function obey(s, i, c) {
         if (c[0] === ASK && !c[1]) for (const o of s.seats) if (o.in && o.mate) o.asked = { beat: 0, id: c[2] };
         if (c[0] === ASK && c[1] >= 1 && c[1] <= 9) for (const o of s.seats) if (o.in && o.mate) o.asked = { beat: c[1], guard: !!c[2] };
     }
-    if (c[0] === WITHOUT && (p.ready || p.took) && c[1] !== i && s.seats[c[1]] && isStill(s, s.seats[c[1]])) { s.seats[c[1]].off = true; s.log.push({ t: 'without', who: i, whom: c[1], f: s.frame }); }
+    if (c[0] === WITHOUT && (p.ready || p.took || p.again) && c[1] !== i && s.seats[c[1]] && isStill(s, s.seats[c[1]])) { s.seats[c[1]].off = true; s.log.push({ t: 'without', who: i, whom: c[1], f: s.frame }); }
     if (s.phase === 'spoils' && c[0] === DARE && !p.late) p.dares = !!c[1];
     if (s.phase === 'spoils' && c[0] === SEND) send(s, i, c[1], c[2]);
     if (s.phase === 'spoils' && c[0] === PICK && s.offer[c[1]]) { p.took = s.offer[c[1]]; p.drop = c[2] || 0; }
-    if (s.phase === 'fallen' && c[0] === AGAIN) climb(s, s.from);
+    if (c[0] === AGAIN && begins(s).includes(c[1])) {
+        if (s.phase === 'fallen') p.again = c[1];
+        // Whoever sits alone and has not won a floor yet may begin elsewhere.
+        else if (s.keeper && !s.keeper.turn && !s.home.length && !s.charms.length && s.seats.filter((o) => o.in && !o.mate).length === 1) climb(s, c[1]);
+    }
 }
 
 /** How a turn would end: 2 the keeper falls, 1 it goes on, 0 the light goes out. */
@@ -411,7 +433,8 @@ function after(s) {
     if (t.won) {
         for (const p of s.seats) if (p.in) { p.best = Math.max(p.best, s.floor); p.took = ''; p.dares = false; p.late = false; p.drop = 0; p.wait = 40 + chance(s, 40); }
         offer(s);
-        if (k.woken) { s.us.light = s.us.full; s.extra = Math.min(PLACES_MOST - CHARMS_MOST, (s.extra || 0) + 1); }
+        s.twice = k.woken ? 1 : 0;
+        if (k.woken) { s.extra = Math.min(PLACES_MOST - CHARMS_MOST, (s.extra || 0) + 1); }
         s.roused = rouses(s) ? Math.min(ROUSED_MOST, s.roused + 1) : Math.max(0, s.roused - 1);
         s.carry = k.great ? [] : likely(s);
         s.whose = s.carry.map(() => -1);
@@ -422,7 +445,8 @@ function after(s) {
     } else if (t.light <= 0) {
         s.runs++;
         s.tired++;
-        s.ended = { at: s.runs + ':' + s.frame, floor: s.floor, from: s.from, home: s.home.length, lost: s.table.reduce((n, t) => n + value(t), 0), charms: s.charms, seats: s.seats.map((p) => p.in && { name: p.name, mate: p.mate, laid: p.laid, remade: p.remade, finest: p.finest }) };
+        const b = t.beats.at(-1);
+        s.ended = { at: s.runs + ':' + s.frame, who: k.who, left: Math.max(0, k.life), beat: b.beat, came: b.does.strike, held: Math.min(b.guard, b.does.strike), floor: s.floor, from: s.from, home: s.home.length, lost: s.table.reduce((n, t) => n + value(t), 0), charms: s.charms, seats: s.seats.map((p) => p.in && { name: p.name, mate: p.mate, laid: p.laid, remade: p.remade, finest: p.finest }) };
         s.phase = 'fallen';
     } else {
         k.turn++;
@@ -482,8 +506,15 @@ export const daring = (s) => { const who = s.seats.filter((p) => p.in && !p.mate
 function onward(s) {
     s.dared = daring(s);
     choose(s);
+    if (s.twice) { s.twice = 0; for (const p of s.seats) { p.took = ''; p.drop = 0; p.wait = 40; } offer(s); return; }
+    if (s.skip > 0) {
+        s.floor++;
+        if (--s.skip) { for (const p of s.seats) { p.took = ''; p.drop = 0; p.late = false; p.wait = 40; } offer(s); }
+        else { gather(s); meet(s); }
+        return;
+    }
     s.us.light = Math.min(s.us.full, s.us.light + round((s.us.full - s.us.light) * 0.5));
-    if (s.floor % 10 === 0) { s.from = s.floor + 1; s.tired = 0; s.us.light = s.us.full; }
+    if (s.floor % 10 === 0) { s.from = Math.max(s.from, s.floor + 1); s.tired = 0; s.us.light = s.us.full; }
     s.floor++;
     if (s.floor > 100) { s.floor = 100; s.from = 91; }
     if (s.floor % 10 === 1) gather(s);

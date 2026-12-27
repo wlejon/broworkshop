@@ -65,7 +65,7 @@ export function clampOn(w, place) { if (w.clamped.includes(place)) { w.clamped =
 export const BLOWS = 3, weakest = (w) => { if (w.aim >= 0) return w.aim; let at = 0; for (let i = 1; i < STRETCHES; i++) if (strengthOf(w, i) < strengthOf(w, at)) at = i; return at; };
 /** The last is for one stretch, which holds three sets and no more: so it does not double when the wave was called twice as high. */
 export const blowsOf = (tide, people, sea, share, dare) => { const base = baseOf(tide, people, sea); return [...BLOW.map((v) => Math.round(base * share * dare * v)), Math.round((base * 0.9 + 8) * share * CALLED[dare - 1])]; };
-export function storm(w, tide, people, sea, share = 1) { w.blows = blowsOf(tide, people, sea, share, w.dare); w.storm = 1; w.aim = -1; w.last = null; w.hits = []; brace(w); }
+export function storm(w, tide, people, sea, share = 1) { w.blows = blowsOf(tide, people, sea, share, w.dare); w.storm = 1; w.found = 0; w.aim = -1; w.last = null; w.hits = []; brace(w); }
 function brace(w) { w.at = -1; w.landed = [0, 0, 0, 0]; if (w.storm === BLOWS) w.aim = weakest(w); w.strikes = Array.from({ length: STRETCHES }, (_, i) => ({ weight: w.aim < 0 || w.aim === i ? w.blows[w.storm - 1] : 0, no: -1, half: '', soft: 0 })); }
 /** The last blow asks for what the wall really has: at least what was said beforehand, and more where more could stand. */
 export function lean(w, most) { const v = w.blows[BLOWS - 1] = Math.max(w.blows[BLOWS - 1], Math.floor(most * 0.7)); w.strikes[w.aim].weight = v; }

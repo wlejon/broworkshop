@@ -71,7 +71,8 @@ export function take(s, on, by) { if (s.phase !== 'wall' || s.offer < 0 || s.wal
 /** A place the tide will lay bare between two heights, away from others. */
 function place(s, g, lo, hi, room, others, side = -1) {
     let best = null;
-    for (let k = 0; k < 40; k++) { const o = { x: side < 0 ? 60 + roll(s) * (W - 120) : W * (0.08 + side * 0.46 + roll(s) * 0.38), y: 90 + roll(s) * (WALL - 160) }, h = heightAt(g, o.x, o.y); if (h < lo || h > hi) continue; best = o; if (others.every((q) => far(q, o) > room)) return o; }
+    for (let k = 0; k < 40; k++) { const o = { x: side < 0 ? 60 + roll(s) * (W - 120) : W * (0.08 + side * 0.46 + roll(s) * 0.38), y: 90 + roll(s) * (WALL - 160) }, h = heightAt(g, o.x, o.y); if (h < lo || h > hi || o.x < 225 && o.y < 180 || o.x > 1050 && o.y < 135) continue; // clear of what is written in the corners
+        best = o; if (others.every((q) => far(q, o) > room)) return o; }
     return best;
 }
 /** What a chest holds, taken out of `sea`: of three high ones that make a set two, and one that does not go with them; and the third, that lies somewhere else. */
@@ -116,7 +117,7 @@ function wave(s, o) {
     if (w.storm) { if (w.storm <= BLOWS) { hit(blow(w)); if (w.storm === BLOWS) lean(w, heaviest([...w.foot, ...w.spots.flatMap((q) => q.ids)])); if (o.lamps > 0 && w.storm <= BLOWS) return; } through(s, o); return; }
     if (w.at < w.strikes.length) { hit(strike(w)); if (o.lamps > 0) return; }
     o.out = 5 - w.strikes.filter((_, i) => w.hits[i]).length; if (!o.out && o.lamps < LAMPS) { o.lamps++; w.lit = 1; say('relit', 1); }
-    if (o.lamps > 0 && s.tide >= TIDES) { storm(w, s.tide, weightOf(s, side), s.sea, share(s)); say('storm', 0); return; } through(s, o);
+    if (o.lamps > 0 && s.tide >= TIDES) { storm(w, s.tide, weightOf(s, side), s.sea, share(s)); w.found = o.lamps; say('storm', 0); return; } through(s, o);
 }
 /** How hard the grey one will come after the last tide, called as it is now. It is told while that can still be built for. */
 export const stormAhead = (s) => blowsOf(TIDES, weightOf(s, s.side ?? 0), s.sea, share(s), s.wall.dare);
