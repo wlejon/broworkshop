@@ -2,7 +2,7 @@
 import { Room, join } from '/lib/together/room.js';
 import { H, HIGH, SURGES, W, levelAt, partOf, surgeAt, tideOf } from './shore.js';
 import { KEYS, ROLE, ROLES, TIDES, seenBy, winner } from './rules.js';
-import { CLAMP, DARE, GO, LAND, READY, WISH, game, isMate } from './game.js';
+import { CLAMP, DARE, GO, HUSH, LAND, READY, WISH, game, isMate } from './game.js';
 import { createWallView } from './wallview.js';
 import { spotsToBytes } from '/lib/together/commands.js';
 import { createDraw } from './draw.js';
@@ -17,7 +17,7 @@ const $ = (id) => document.getElementById(id), view = $('view'), draw = createDr
 const kept = { role: 0, all: 3, skill: 1, sea: 0, walls: 0, name: '', where: '', best: {}, book: {}, nights: 0, seen: [], ...JSON.parse(localStorage.getItem('low-water') ?? '{}') };
 const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ' ': 'act', Shift: 'power', e: 'power' }, down = new Set();
 const save = () => localStorage.setItem('low-water', JSON.stringify(kept)), own = () => new Room(game, { seed: Date.now() % 1e6, name: kept.name || 'You' });
-const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), sound: (kind) => sound.play(kind) }, kept.seen);
+const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), hush: (on) => room.say([HUSH, on ? 1 : 0]), sound: (kind) => sound.play(kind) }, kept.seen);
 const book = createBook(kept.book, save);
 const among = createAmong($('talk'), { note: (t) => { $('table').textContent = t; }, heard: (kind) => sound.play(kind) });
 let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, nights = 0, told = 0, before = 0;
@@ -36,7 +36,7 @@ function choice(id, list, value, pick) { $(id).replaceChildren(...list.map(([v, 
 function menu() {
     $('read').textContent = `Your book: ${book.count} of ${book.of}`; const w = room.state.wish, wish = (o) => { Object.assign(kept, o); save(); wished(); if (room.where === 'here') room.once(); menu(); }, here = room.where === 'here' ? kept : w;
     choice('role', ROLES.map((r, i) => [i, r.name]), kept.role, (role) => { kept.role = role; save(); menu(); }); const r = ROLES[kept.role]; $('does').textContent = `${r.power}: ${r.does}.`;
-    choice('mates', [1, 2, 3, 4].map((n) => [n, String(n)]), here.all, (all) => wish({ all })); choice('skill', [[0, 'new to it'], [1, 'steady'], [2, 'sharp']], here.skill, (skill) => wish({ skill })); choice('walls', [[0, 'one wall, all together'], [1, 'two walls: we against each other'], [2, 'two walls: we against the mates']], here.all > 1 ? here.walls : 0, (walls) => wish({ walls, all: Math.max(walls ? 2 : 1, here.all) })); choice('sea', [[0, 'calm'], [1, 'strong'], [2, 'wild']], here.sea, (sea) => wish({ sea }));
+    choice('mates', [1, 2, 3, 4].map((n) => [n, String(n)]), here.all, (all) => wish({ all })); choice('skill', [[0, 'new to it'], [1, 'steady'], [2, 'sharp']], here.skill, (skill) => wish({ skill })); choice('walls', [[0, 'one wall, all together'], [1, 'two walls: we against each other'], [2, 'two walls: we against the mates']], here.all > 1 ? here.walls : 0, (walls) => wish({ walls, all: Math.max(walls ? 2 : 1, here.all) })); choice('sea', [[0, 'calm, and takes its time'], [1, 'strong'], [2, 'wild']], here.sea, (sea) => wish({ sea }));
     const people = room.who.filter(Boolean); $('table').textContent = room.where === 'here' ? $('table').textContent : !people.length ? 'Sitting down…' : `At the table: ${people.join(', ')}.${room.state.on && !room.state.night.over ? ' They are out already: go along.' : ''}`; $('join').textContent = room.where === 'here' ? 'Sit down' : 'Get up';
 }
 async function sit() {
@@ -70,7 +70,7 @@ function frame(now) {
     if (!paused) room.frame(input()); follow(); const s = room.state;
     const names = room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), walling = s.on && s.night.phase === 'wall' && $('start').hidden, dt = Math.min(0.05, (now - before) / 1000 || 0); before = now;
     const night = gliding(seen(s.night), dt); stage.draw(walling && wall.peeking ? seenBy(night, 1 - night.side) : night, room.seat, paused ? 0 : dt, !walling); stage.resize(w, h, Math.min(w / W, h / H));
-    if (walling) wall.draw(view.getContext('2d'), w, h, night, room.seat, names);
+    if (walling) wall.draw(view.getContext('2d'), w, h, night, room.seat, names, s.night.players.some((p, i) => isMate(s, i) && p.side === mySide(s.night)) ? s.hush[mySide(s.night)] : -1);
     else draw(night, $('start').hidden ? room.seat : -1, names, $('start').hidden && s.on ? tips.look(night, room.seat) : null);
     among.at(room); $('talk').hidden = !among.company || !$('start').hidden || !$('end').hidden; $('talk').className = walling ? 'wall' : ''; if ($('start').hidden && s.on && !s.night.over) among.draw(view.getContext('2d'), w, h, night, room.seat, names);
     if (paused) { const g = view.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `600 ${32 * k}px system-ui`; g.textAlign = 'center'; g.fillText('Paused. P goes on, M leaves.', w / 2, h / 2); }

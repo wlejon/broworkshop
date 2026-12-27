@@ -26,15 +26,15 @@ function shuffle(w, from, steps, keep) {
     if (now < first + 2) return null; const plan = [...at].filter(([p, ids]) => w.spots.find((s) => s.place === p)?.ids !== ids).map(([place, ids]) => ({ place, ids })).sort((a, b) => a.place - b.place); return plan.length ? plan : null;
 }
 /** A landing for this seat: [{ place, ids }], or null when there is nothing it would better. The sets on the places in `keep` stay as they are; `rest`: once
- * every stretch holds, what is left over is laid too. */
-export function planFor(w, hand, { skill = 0.7, seat = 0, keep = [], rest = true } = {}) {
+ * every stretch holds, what is left over is laid too. `lent`: it only adds, from loose pieces up to `upTo`; what stands is not moved. */
+export function planFor(w, hand, { skill = 0.7, seat = 0, keep = [], rest = true, lent = false, upTo = 9 } = {}) {
     if (!mayLand(w, seat)) return null;
-    const from = Math.max(0, w.at), behind = w.spots.filter((s) => stretchOf(s.place) < from && !keep.includes(s.place)), free = [...hand, ...w.foot, ...behind.flatMap((s) => s.ids)];
-    if (w.at < STRETCHES) { const moved = shuffle(w, from, skill < 0.4 ? 0 : skill < 0.8 ? 1 : 6, keep); if (moved) return moved; }
+    const from = Math.max(0, w.at), behind = w.spots.filter((s) => stretchOf(s.place) < from && !keep.includes(s.place)), free = [...hand, ...w.foot, ...behind.flatMap((s) => s.ids)].filter((id) => numberOf(id) <= upTo);
+    if (w.at < STRETCHES && !lent) { const moved = shuffle(w, from, skill < 0.4 ? 0 : skill < 0.8 ? 1 : 6, keep); if (moved) return moved; }
     for (let i = from; i < STRETCHES; i++) {
         const mine = w.spots.filter((s) => stretchOf(s.place) === i), now = mine.reduce((v, s) => v + holdsOf(s.ids, w.strikes[i]), 0), need = w.strikes[i].weight; if (now >= need) continue;
         // First what can be set beside it; then the whole stretch made anew.
-        const free1 = choose(free, w.strikes[i], need - now, SLOTS - mine.length, { n: 60 + 400 * skill }), anew = free1?.ok || skill < 0.4 || mine.some((s) => keep.includes(s.place)) ? null : choose([...free, ...mine.flatMap((s) => s.ids)], w.strikes[i], need, SLOTS, { n: 100 + 700 * skill });
+        const free1 = choose(free, w.strikes[i], need - now, SLOTS - mine.length, { n: 60 + 400 * skill }), anew = free1?.ok || lent || skill < 0.4 || mine.some((s) => keep.includes(s.place)) ? null : choose([...free, ...mine.flatMap((s) => s.ids)], w.strikes[i], need, SLOTS, { n: 100 + 700 * skill });
         const add = free1?.ok ? free1 : null, pick = add ?? (anew?.ok ? anew : null); if (!pick) continue;
         const used = new Set(pick.sets.flat()), taken = add ? mine.map((s) => s.place) : []; let slot = i * SLOTS; const plan = pick.sets.map((ids) => { while (taken.includes(slot)) slot++; return { place: slot++, ids }; });
         // What a used set behind the wave leaves over has to stay a set, or come along: otherwise look at the next stretch.

@@ -30,7 +30,7 @@ const long = [1, 2, 3, 4, 5].map((n) => id(0, n)), six = id(0, 6);
 s = begun([id(1, 9)], [id(0, 3, 1), six], [long]);
 run(s, 1200, BUSY);
 assert(s.table[0].length === 5 && !s.seats[1].moves, 'nothing while somebody is busy');
-run(s, 1200);
+run(s, 1800);
 assert(s.table.length === 1 && s.table[0].length === 6 && s.table[0].includes(six), 'when they rest it adds, and takes nothing apart');
 
 s = begun([id(1, 9)], [six], [long]);

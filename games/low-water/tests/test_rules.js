@@ -1,5 +1,5 @@
 // The rules by themselves: same keys same night, going back and playing on, who leaves keeps what they carried, and each creature's use.
-import { createNight, tick, KEYS, headUp, seenBy, under, winner } from '../rules.js';
+import { createNight, tick, KEYS, headUp, seenBy, stormAhead, under, winner } from '../rules.js';
 import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
 import { kindOf, numberOf } from '/lib/together/table.js';
 import { planFor, setsOf } from '../mason.js';
@@ -81,10 +81,17 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
     const spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }], quiet = () => 0.5; assert(makeWave(quiet, 1, 1, 0, spots).every((s) => !s.kept), 'nothing to remember at first'); const s = makeWave(quiet, 3, 1, 0, spots); assert(s[0].kept && s[0].no === 0 && s[1].kept && s[1].no === 1, 'against each its colour');
     const w = createWall(); w.spots = spots; sight(w, s); assert(!strengthOf(w, 0) && !strengthOf(w, 1), 'as they stand they withstand nothing'); const plan = planFor(w, [], { skill: 0.6, seat: 0 }); assert(build(w, 0, [], plan).ok && strengthOf(w, 0) && strengthOf(w, 1), 'changed about they do');
 }
+{   // A calm sea takes half as long again over a tide.
+    const last = (sea) => { const s = createNight({ seed: 3, seats: 1, here: [1], sea }); let n = 0; while (s.phase === 'run' && n++ < 60 * 200) tick(s, [KEYS.here]); return n; }, long = last(0) / last(1); assert(long > 1.45 && long < 1.55, `a calm tide: ${long.toFixed(2)} times as long`);
+}
 {   // Mates at the wall answer: nothing while somebody has a piece in hand, one landing for one, and what a person laid stays.
     const s = game.begin(5); game.sit(s, 0); game.step(s, [0, 0, 0, 0], [[2, 3, 2, 0], 0, 0, 0]); game.step(s, [0, 0, 0, 0], [[1], 0, 0, 0]); let g = 0; while (s.night.phase !== 'wall' && g++ < 60 * 200) game.step(s, [0, 0, 0, 0], [0, 0, 0, 0]);
     const w = s.night.wall, on = (hand, frames) => { for (let i = 0; i < frames; i++) game.step(s, [hand, 0, 0, 0], [0, 0, 0, 0]); }; w.foot = [0, 1, 2, 3, 4, 9, 10, 11, 12, 18, 19, 20, 21, 27, 28, 29]; on(16, 60 * 30); assert(w.spots.length === 0, 'nobody lays while a piece is in hand'); on(0, 200); assert(w.spots.length === 1, 'then one begins'); on(0, 60 * 8); assert(w.spots.length === 1, 'and waits');
     const free = setsOf(w.foot)[0], place = [14, 13].find((p) => !w.spots.some((o) => o.place === p)); game.step(s, [0, 0, 0, 0], [[3, ...spotsToBytes([{ place, ids: free }])], 0, 0, 0]); assert(w.spots.some((o) => o.place === place), 'a person lays');
     on(0, 60 * 60); assert(free.every((id) => w.spots.find((o) => o.place === place)?.ids.includes(id)), 'what a person laid stays'); game.step(s, [0, 0, 0, 0], [[4, 1], 0, 0, 0]); g = 0; while (w.at < 0 && g++ < 3000) on(0, 1); assert(w.at === 1, 'and once ready is said, the wave comes');
+    // Told to leave the wall to the people they lay nothing; what is said of the grey one before the last wave is what comes.
+    const t = game.begin(6); game.sit(t, 0); game.step(t, [0, 0, 0, 0], [[2, 3, 2, 0], 0, 0, 0]); game.step(t, [0, 0, 0, 0], [[1], 0, 0, 0]); g = 0; while (t.night.phase !== 'wall' && g++ < 60 * 200) game.step(t, [0, 0, 0, 0], [0, 0, 0, 0]);
+    game.step(t, [0, 0, 0, 0], [[7, 1], 0, 0, 0]); t.night.wall.foot = [0, 1, 2, 3, 9, 10, 11]; for (let i = 0; i < 60 * 30; i++) game.step(t, [0, 0, 0, 0], [0, 0, 0, 0]); assert(t.night.wall.spots.length === 0, 'told to leave it, mates lay nothing');
+    t.night.tide = 7; t.night.wall.foot = []; t.night.wall.strikes = t.night.wall.strikes.map((o) => ({ ...o, weight: 0 })); game.step(t, [0, 0, 0, 0], [[6, 2], 0, 0, 0]); const said = stormAhead(t.night).join(); g = 0; while (!t.night.wall.storm && g++ < 4000) game.step(t, [0, 0, 0, 0], [[4, 1], 0, 0, 0]); assert(t.night.wall.storm === 1 && t.night.wall.blows.join() === said, `the grey one comes as was said: ${said}, ${t.night.wall.blows}`);
 }
 console.log('low water: rules hold');

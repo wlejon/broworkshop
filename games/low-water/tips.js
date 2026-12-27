@@ -47,14 +47,15 @@ const AT_WALL = [
     ['storm', (w) => { if (!w.storm) return false; const i = weakest(w); return { x: 188 + i * 304, y: 138, w: 190 }; }, 'The last hour. The grey one waits before the stretch where least stands, and moves when that is another. Make them level: each has to hold'],
     ['build', (w) => w.at < 0 && w.foot.length > 2 && { x: 84, y: 665 }, 'Three make a set: one number in different colours, or a row in one colour. Click them and then a stretch, or drag them there'],
     ['short', (w, s, short) => w.at < 0 && !w.storm && w.spots.length > 0 && short >= 0 && { x: 188 + short * 304, y: 138, w: 190 }, 'So much stands here, of what it takes. If it stays short, the wave breaks through and a lamp goes out'],
-    ['dry', (w, s) => w.at < 0 && s.tide < TIDES && w.spots.length > 1 && w.foot.length > DRY && { x: 1300, y: 640 }, `What is still here after the wave the sea takes back, all but the ${DRY} lowest`],
+    ['dry', (w, s) => w.at < 0 && s.tide < TIDES && w.spots.length > 1 && w.foot.length > DRY && { x: 1312, y: 612, w: 480, h: 32 }, `What is still here after the wave the sea takes back, all but the ${DRY} lowest`],
     ['remember', (w) => { const i = w.at < 0 ? w.strikes.findIndex((q) => q.kept) : -1; return i >= 0 && { x: 188 + i * 304, y: 93, w: 302 }; }, 'The sea remembers what stood here, and comes against it. Drag a set by its handle onto another one, and the two change places'],
-    ['remake', (w) => w.at < 0 && w.spots.length > 3 && { x: 433, y: 338, w: 168 }, 'What stands can be taken apart, by anybody, as long as every rest is a set again'],
-    ['clamp', (w) => w.at < 0 && w.clamps > 0 && w.spots.length > 1 && { x: 500, y: 40 }, 'A clamp holds a set fast: the strike carries nothing off it'],
-    ['call', (w, s, short) => w.at < 0 && !w.storm && short < 0 && { x: 440, y: 750 }, 'All of it will hold. Call the wave higher, and as much more counts as held back; what breaks still costs a lamp'],
+    ['remake', (w) => w.at < 0 && w.spots.length > 3 && { x: 433, y: 338, w: 168 }, 'What stands can be taken apart, by anybody, as long as every rest is a set again. A row can be nine long'],
+    ['clamp', (w) => w.at < 0 && w.clamps > 0 && w.spots.length > 1 && { x: 510, y: 28, w: 130, h: 38 }, 'A clamp holds a set fast: the strike carries nothing off it'],
+    ['call', (w, s, short) => w.at < 0 && !w.storm && short < 0 && { x: 440, y: 777, w: 464, h: 74 }, 'All of it will hold. Call the wave higher, and as much more counts as held back; what breaks still costs a lamp'],
     ['taken', (w) => w.at === 1 && w.last && { x: 188, y: 138, w: 190 }, 'The strike carried off the highest piece of every set it met. It lies on the sand at the next low water'],
     ['landing', (w) => w.at >= 1 && w.at < 4 && { x: 188 + w.at * 304, y: 138, w: 190 }, 'Now each of you may land once before the next strike. What stands behind the wave can be used again further on'],
-    ['ebb', (w, s) => w.at >= 5 && s.tide < TIDES && { x: 1000, y: 750 }, 'The wave is over. The wall stays as it is. Lay what is left, then go out again'],
+    ['mark', (w, s) => w.at >= 2 && w.at < 5 && { x: 1520, y: 28, w: 150, h: 38 }, 'So much of the sea has been held back tonight: that is the mark to beat. The lamps are how long the wall lasts'],
+    ['ebb', (w, s) => w.at >= 5 && s.tide < TIDES && { x: 985, y: 777, w: 310, h: 80 }, 'The wave is over. The wall stays as it is. Lay what is left, then go out again'],
 ];
 /** @param {string[]} seen shared with createTips */
 export function createWallTips(seen) {
@@ -66,7 +67,7 @@ export function createWallTips(seen) {
 export function drawTip(x, tip, box) {
     x.font = `600 ${box.up ? 19 : 21}px system-ui, sans-serif`; x.textAlign = 'left'; x.textBaseline = 'middle'; const most = (box.w ?? 434) - 36, lines = ['']; for (const w of tip.text.split(' ')) { const next = lines.at(-1) ? `${lines.at(-1)} ${w}` : w; if (x.measureText(next).width > most) lines.push(w); else lines[lines.length - 1] = next; }
     const each = box.up ? 24 : 28, w = Math.max(...lines.map((l) => x.measureText(l).width)) + 36, h = lines.length * each + (box.up ? 14 : 22), a = box.x, b = box.up ? box.y - h : box.y;
-    for (const [c, l] of [['#0c1820', 9], ['#fbf7ea', 5]]) { x.strokeStyle = c; x.lineWidth = l; x.beginPath(); if (tip.w) x.roundRect(tip.x - tip.w / 2, tip.y - 27, tip.w, 54, 14); else x.arc(tip.x, tip.y, 30, 0, 7); x.stroke(); if (!box.up) continue; const o = { x: Math.min(a + w - 20, Math.max(a + 20, tip.x)), y: b }, d = Math.hypot(tip.x - o.x, tip.y - o.y); if (d < 40) continue; x.lineWidth = l - 3; x.beginPath(); x.moveTo(o.x, o.y); x.lineTo(tip.x + (o.x - tip.x) * 31 / d, tip.y + (o.y - tip.y) * 31 / d); x.stroke(); }
+    for (const [c, l] of [['#0c1820', 9], ['#fbf7ea', 5]]) { x.strokeStyle = c; x.lineWidth = l; x.beginPath(); if (tip.w) x.roundRect(tip.x - tip.w / 2, tip.y - (tip.h ?? 54) / 2, tip.w, tip.h ?? 54, 14); else x.arc(tip.x, tip.y, 30, 0, 7); x.stroke(); if (!box.up) continue; const o = { x: Math.min(a + w - 20, Math.max(a + 20, tip.x)), y: b }, d = Math.hypot(tip.x - o.x, tip.y - o.y); if (d < 40) continue; x.lineWidth = l - 3; x.beginPath(); x.moveTo(o.x, o.y); x.lineTo(tip.x + (o.x - tip.x) * 31 / d, tip.y + (o.y - tip.y) * 31 / d); x.stroke(); }
     if (tip.arrow) { x.beginPath(); x.moveTo(tip.x - 26, tip.y); x.lineTo(tip.x, tip.y - 44); x.lineTo(tip.x + 26, tip.y); x.fill(); x.fillRect(tip.x - 9, tip.y - 4, 18, 60); }
     x.fillStyle = '#fbf7ea'; x.fillRect(a, b, w, h); x.strokeStyle = '#0c1820'; x.lineWidth = 3; x.strokeRect(a, b, w, h); x.fillStyle = '#0c1820'; lines.forEach((l, i) => x.fillText(l, a + 18, b + (box.up ? 20 : 25) + i * each));
 }

@@ -9,6 +9,7 @@ import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, 
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
+import { Comings } from '/lib/together/comings.js';
 import { STORIES, storyOf } from '/app/stories.js';
 import { createSound } from '/app/sound.js';
 import { placeOf, glow, PLACES } from '/app/album.js';
@@ -24,7 +25,7 @@ const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
 /** For whom a partner of the computer's plays on. */
 const gone = new Map();
-let at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = 0, seated = [], asked = '';
+let comings = null, at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = 0, seated = [], asked = '';
 const sound = createSound(kept.loud);
 addEventListener('pointerdown', () => sound.begin(), { capture: true }); addEventListener('keydown', () => sound.begin(), { capture: true });
 const draft = new Draft({ remake: true }), places = new Places(), hint = new Set();
@@ -376,16 +377,12 @@ function shown(seat, { id }) {
     else if (s.seats[seat].hand.includes(id)) note(s.seats[seat].name + ' has ' + SHAPES[colourOf(id)] + ' ' + numberOf(id));
 }
 function label(id, name, ms = 9000) { clearTimeout(pointed.get(id)); pieces[id].dataset.by = name; pointed.set(id, setTimeout(() => { delete pieces[id].dataset.by; pointed.delete(id); }, ms)); }
-/** Who came and who went since the last look. */
+/** Who came and who went, long enough to be read; and for whom a partner plays on. */
 function goings() {
     const now = s.seats.map((p) => (p.in && !p.mate ? p.name : ''));
-    now.forEach((name, i) => {
-        const was = seated[i];
-        if (was === undefined || was === name || i === me) return;
-        if (name) note(name + ' sits down with you'); else if (s.seats[i].mate) gone.set(i, was);
-        if (name) gone.delete(i); else if (s.seats[i].mate) note(was + ' has left. ' + s.seats[i].name + ' plays on for them'); else note(was + ' has left');
-    });
+    now.forEach((name, i) => { if (name) gone.delete(i); else if (seated[i] && s.seats[i].mate) gone.set(i, seated[i]); });
     seated = now;
+    if (room.where !== 'here') comings.look(s.seats.map((p) => ({ on: p.in, computer: p.mate, name: p.name, done: p.ready })), me, false);
 }
 /** What the others lay has their name for a moment, and whoever makes the turn worse is named. */
 function laid() {
@@ -426,7 +423,7 @@ function party(open, says = '') {
     p.textContent = '';
     const name = el('input'), where = el('input'), sit = el('button', '', 'Sit down'), away = room.where !== 'here', back = el('button', 'go', s && s.keeper && (s.keeper.turn || s.floor > s.from || away) ? 'Back to the stair' : 'Play');
     name.value = kept.name; name.placeholder = 'Your name'; name.maxLength = 16;
-    where.value = kept.where; where.placeholder = 'Computer, or computer:port';
+    where.value = kept.where; where.placeholder = 'computer:port';
     for (const [e, label] of [[name, 'Your name'], [where, 'Which computer holds the table']]) e.setAttribute('aria-label', label);
     name.onchange = () => { kept.name = name.value.trim(); keep(); };
     where.onchange = () => { kept.where = where.value.trim(); keep(); };
@@ -437,6 +434,9 @@ function party(open, says = '') {
         sit.disabled = true; sit.textContent = 'Going there';
         try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, onclose: (why) => { alone(); party(true, why); } })); party(false); } catch (e) { party(true, e.message); }
     };
+    // With a computer named, sitting down there is what one is about to do.
+    const lit = () => { const there = !away && !!where.value.trim(); sit.classList.toggle('go', there); back.classList.toggle('go', !there); };
+    where.oninput = lit; lit();
     sit.onclick = go; where.onkeydown = (ev) => { if (ev.key === 'Enter') go(); };
     back.onclick = () => party(false);
     const table = el('div', 'offer');
@@ -495,6 +495,9 @@ export function enter(r) {
     $('#talk').append(talk.bar);
     heard = 0;
     seated = [];
+    gone.clear();
+    comings = new Comings({ goesOn: true });
+    $('#comings').replaceChildren(comings.box);
     room = r; me = r.seat; s = r.state; draft.clear(); sent = []; places.at = []; told = drawn = '';
     measure();
     if (s.keeper) draw();

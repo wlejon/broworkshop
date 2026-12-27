@@ -10,7 +10,7 @@
 //   the grey one   swims behind the edge of the water when it comes back, after the heaviest load. It lifts its head, and throws itself up the sand at where
 //           that load is. Then it lies there a while, and nothing goes on under it.
 //   lure    looks like salvage. Salvage winks twice, a lure three times. It holds a foot for a while.
-import { BLOWS, DRY, blow, createWall, ebb, makeWave, sight, storm, strike } from './wall.js';
+import { BLOWS, DRY, blow, blowsOf, createWall, ebb, makeWave, sight, storm, strike } from './wall.js';
 import { joins, spare } from './hand.js';
 import { colourOf, kindOf, numberOf, PIECES } from '/lib/together/table.js';
 import { DEEP, FPS, H, W, WALL, groundOf, heightAt, lengthOf, levelAt, partOf, roll, tideOf } from './shore.js';
@@ -98,6 +98,8 @@ function wave(s, o) {
     o.out = 5 - w.strikes.filter((_, i) => w.hits[i]).length; if (!o.out && o.lamps < LAMPS) { o.lamps++; say('relit', 1); }
     if (o.lamps > 0 && s.tide >= TIDES) { storm(w, s.tide, weightOf(s, side), s.sea, share(s)); say('storm', 0); return; } through(s, o);
 }
+/** How hard the grey one will come after the last tide, called as it is now. It is told while that can still be built for. */
+export const stormAhead = (s) => blowsOf(TIDES, weightOf(s, s.side ?? 0), s.sea, share(s), s.wall.dare);
 /** One wall is through with this tide. When all are, the sea draws back again, or the night is over. */
 function through(s, o) {
     o.done = 1; const all = partsOf(s); if (!all.every((q) => q.done)) return; s.sums.push({ tide: s.tide, out: all.reduce((v, q) => v + q.out, 0), by: s.players.map((p) => p.got) });
@@ -216,6 +218,8 @@ export function tick(s, inputs) {
         move(s, p, n, input, g, level, part);
     });
     for (const h of s.herons) heron(s, h, level, g); for (const k of s.seals) seal(s, k, part, level, g); if (s.grey) grey(s, s.grey, part, level, g);
+    // A calm sea takes its time: half as long again for the same way. Whoever runs is as quick as ever.
+    if (!s.sea && s.frame % 3 === 0) return;
     if (s.f === tideOf(s.tide).ebb + tideOf(s.tide).slack - BELL + 1) tell(s, 'bell', -1, W / 2, WALL);
     s.f++; if (s.f === lengthOf(s.tide) - tideOf(s.tide).rest + FPS) settle(s);
 }

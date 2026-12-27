@@ -37,12 +37,12 @@ const round = Math.round;
 /** What is left of a story's keepers after each fall there: a tenth less every time, down to half. */
 export const strengthLeft = (s) => 1 - 0.1 * Math.min(5, s.tired);
 
-function meet(s) {
+function meet(s, roll = [chance(s, 99), chance(s, 99), chance(s, 99)]) {
     const f = s.floor, within = (f - 1) % 10, story = Math.floor((f - 1) / 10), n = Math.max(1, people(s)), great = f % 10 === 0;
     // Fitted to what tables of that floor do in a turn, so that a keeper lasts two or three.
-    const habits = habitsOf(f), many = [1, 1, 1.8, 2.2, 2.5][n], hard = [1, 1, 1.22, 1.42, 1.55][n];
+    const habits = habitsOf(f), many = [1, 1, 1.5, 2.1, 2.5][n], hard = [1, 1, 1.12, 1.35, 1.5][n];
     const full = round((f === 1 ? 18 : 28 + within * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s) * (1 + 0.15 * s.roused));
-    s.keeper = { floor: f, roused: s.roused, drowsy: n > 1 && within > 0, great, habits, life: full, full, might: round((f === 1 ? 5 : 8 + within * 1.1 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + 0.2 * s.roused)), roll: [chance(s, 99), chance(s, 99), chance(s, 99)], turn: 0, sore: 0 };
+    s.keeper = { floor: f, roused: s.roused, drowsy: n > 1 && within > 0, great, habits, life: full, full, might: round((f === 1 ? 5 : 8 + within * 1.1 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + 0.2 * s.roused)), roll, turn: 0, sore: 0 };
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
     s.past = [];
@@ -83,7 +83,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 12, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 14, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -154,7 +154,7 @@ function obey(s, i, c) {
         const want = Math.min(3, c[1]);
         while (s.seats.filter((o) => o.mate).length > want) { const j = s.seats.findLastIndex((o) => o.mate); s.bag.push(...handOf(s.seats[j])); Object.assign(s.seats[j], seat()); }
         while (s.seats.filter((o) => o.mate).length < want && s.seats.some((o) => !o.in)) seatMate(s, s.seats.findIndex((o) => !o.in));
-        if (s.phase === 'plan' && s.keeper.turn === 0) { const k = s.keeper.roll; meet(s); s.keeper.roll = k; }
+        if (s.phase === 'plan' && s.keeper.turn === 0) meet(s, s.keeper.roll);
     }
     if (s.phase === 'plan') {
         if (c[0] === LAY) { const plan = planFromBytes(c.slice(1)); if (plan) lay(s, i, plan); }
@@ -473,7 +473,7 @@ function mate(s, i) {
     if (++p.tries >= 4) { p.ready = true; p.tries = 0; }
 }
 /** So long nobody touches anything before a partner goes on by itself. */
-const QUIET = 8 * 60;
+const QUIET = 25 * 60;
 /**
  * A partner beside people. The turn is theirs: it gives what somebody's begun set needs, adds
  * to the stair out of its own hand as often as they do or when they rest, and leaves every
