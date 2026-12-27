@@ -83,7 +83,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 12, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 13, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -473,7 +473,7 @@ function mate(s, i) {
     if (++p.tries >= 4) { p.ready = true; p.tries = 0; }
 }
 /** So long nobody touches anything before a partner goes on by itself. */
-const QUIET = 8 * 60;
+const QUIET = 25 * 60;
 /**
  * A partner beside people. The turn is theirs: it gives what somebody's begun set needs, adds
  * to the stair out of its own hand as often as they do or when they rest, and leaves every

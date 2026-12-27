@@ -426,7 +426,7 @@ function party(open, says = '') {
     p.textContent = '';
     const name = el('input'), where = el('input'), sit = el('button', '', 'Sit down'), away = room.where !== 'here', back = el('button', 'go', s && s.keeper && (s.keeper.turn || s.floor > s.from || away) ? 'Back to the stair' : 'Play');
     name.value = kept.name; name.placeholder = 'Your name'; name.maxLength = 16;
-    where.value = kept.where; where.placeholder = 'Computer, or computer:port';
+    where.value = kept.where; where.placeholder = 'computer:port';
     for (const [e, label] of [[name, 'Your name'], [where, 'Which computer holds the table']]) e.setAttribute('aria-label', label);
     name.onchange = () => { kept.name = name.value.trim(); keep(); };
     where.onchange = () => { kept.where = where.value.trim(); keep(); };
