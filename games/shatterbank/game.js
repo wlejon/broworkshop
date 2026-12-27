@@ -2,7 +2,8 @@
 // houses with the same thieves, each at its own pace, of which the richer wins. Each
 // house is a night by itself (rules.js); all that goes from one to the other is half
 // of the gold that falls through its floor.
-import { createState, tick, order, sit, leave, roll, deal, say, COMES, TURN, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, RINGS, SEATS } from "./rules.js";
+import { beats } from "./floor.js";
+import { createState, tick, order, sit, leave, roll, deal, wager, say, COMES, TURN, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, RINGS, SEATS, ON_FLOOR } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
 import { fade, ask, answer, agreed, firstOf } from "/lib/together/again.js";
 import { spread,TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
@@ -10,7 +11,7 @@ import { spread,TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
 export { TOGETHER, ONE, TWO, ALLIES };
 export const MODES = [
     { name: 'All together', says: 'One house, and all of you in it' },
-    { name: '1 against 1', says: 'Two houses with the same thieves, and one in each. After every floor you meet before the same four gifts, and the poorer house takes first. Half of what falls through a floor rolls into the other house. More gold at dawn wins' },
+    { name: '1 against 1', says: 'Two houses with the same thieves, and one in each. On each floor you wager on something, such as the tallest pile. Between floors you meet before the same four gifts, and the poorer house takes first. More gold at dawn wins' },
     { name: '2 against 2', says: 'Two houses with the same thieves, and two in each. People are spread over both' },
     { name: '2 against 2, people in one', says: 'Two houses with the same thieves. All people are in one, computers in the other' },
 ];
@@ -28,11 +29,12 @@ function newNight(g, partners, wit, mode) {
     g.at.fill(0);
     houses.forEach((h, k) => h.forEach((p, i) => { if (p && p.computer) p.name = (k ? OTHERS : NAMES)[i]; else if (p) g.at[i] = k; }));
     Object.assign(g, { seed, mode, runs: g.runs + 1, led: -1, counted: false, rung: [0, 0], houses: houses.map((h, k) => Object.assign(createState(seed, h, wit / 100, mode ? houses[1 - k].filter((p) => p && p.computer).length : 0), { runs: g.runs + 1, meets: houses.length > 1 })) });
+    g.houses.forEach(wager);
 }
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 17, seats: SEATS, fps: 60,
+    id: 'shatterbank', version: 18, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many bells of each house have been told to the other. */ rung: [0, 0], at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {
@@ -75,7 +77,12 @@ export const game = {
             // (And once all people are done with their night, nobody waits long for it.)
             else for (let k = far === 99 ? 8 : 1; k > 0; k--) if ((s.phase !== PLAY && s.phase !== MATES) || s.bell <= far) tick(s);
         }
-        if (g.houses.length > 1) meet(g);
+        if (g.houses.length > 1) {
+            meet(g);
+            // (How the wager stands with the other, for the computer's thoughts: no more than people read at the right, that is up to the last bell both have rung.)
+            const k = Math.min(...g.houses.map((s) => s.marks.length));
+            g.houses.forEach((s, h) => { const { aim, ground } = s.floor, rival = k && Math.ceil(k / ON_FLOOR) === ground + 1 ? g.houses[1 - h].marks[k - 1] : null; if (aim && aim.rival !== rival) s.floor.aim = { ...aim, rival }; });
+        }
         // Half of what falls through the floor of one house rolls into the other.
         if (g.houses.length > 1) g.houses.forEach((s, h) => {
             if (s.sums.length === g.rung[h]) return;
@@ -99,16 +106,23 @@ export const game = {
 function meet(g) {
     const [a, b] = g.houses;
     if (a.phase === GIFTS && b.phase === GIFTS && a.bell === b.bell && a.waits === COMES && b.waits === COMES) {
-        deal(a, 4); const [first, second] = b.last.sum < a.last.sum ? [b, a] : [a, b];
+        settle(a, b); settle(b, a); deal(a, 4); const [first, second] = b.last.sum < a.last.sum ? [b, a] : [a, b];
         b.gifts = [...a.gifts]; first.waits = 0; first.t = 0; second.waits = TURN;
     }
     g.houses.forEach((s, h) => {
         const o = g.houses[1 - h], who = people(o);
         if (s.phase !== GIFTS || !s.waits) return;
-        if (s.waits === TURN && o.took[0] === s.bell) { [, s.taken] = o.took; s.gifts = s.gifts.filter((k) => k !== s.taken); s.waits = 0; s.t = 0; } else if (o.phase === OVER || o.bell > s.bell || (who.length && who.every((p) => p.away))) deal(s);
+        if (s.waits === TURN && o.took[0] === s.bell) { [, s.taken] = o.took; s.gifts = s.gifts.filter((k) => k !== s.taken); s.waits = 0; s.t = 0; } else if (o.phase === OVER || o.bell > s.bell || (who.length && who.every((p) => p.away))) { settle(s, o); deal(s); }
     });
     // (Whoever chose first is told what the other took.)
     g.houses.forEach((s, h) => { const o = g.houses[1 - h]; if (o.taken >= 0 && o.took[0] > (s.heard || 0) && o.took[0] === s.took[0]) { s.heard = o.took[0]; say(s, { what: 'theirs', k: o.took[1] }); } });
+}
+/** The wager of the floor behind s: the better house has the prize, even ones share it, and a house whose night was over before has lost it. */
+function settle(s, o) {
+    const { aim } = s.floor; if (!aim) return;
+    const { kind, prize } = aim, mine = s.marks.at(-1), theirs = o.marks[s.bell - 1] ?? null;
+    s.prize = theirs === null ? (o.phase === OVER ? prize : 0) : beats(kind, mine, theirs) ? prize : mine === theirs ? prize / 2 : 0;
+    s.wagered = { kind, mine, theirs, prize: s.prize };
 }
 /** What is to be told of the other house to somebody in house h: never more than they have come to themselves. */
 export function others(g, h) {
@@ -116,5 +130,5 @@ export function others(g, h) {
     if (!s) return null;
     // (What a bell brings is known as it begins, and told only when it is over.)
     const told = (o) => o.sums.length - (o.phase === RINGS ? 1 : 0), rung = Math.min(told(mine), told(s)), ended = s.phase === OVER && mine.phase === OVER;
-    return { names: s.players.filter((p) => p.on).map((p) => p.name), many: playing(s), bell: s.bell, over: s.phase === OVER, rung, gold: rung ? s.sums[rung - 1] : 0, mine: rung ? mine.sums[rung - 1] : 0, grown: rung ? [s.grown[rung - 1], mine.grown[rung - 1]] : [0, 0], ended, sum: s.sum, late: s.late };
+    return { names: s.players.filter((p) => p.on).map((p) => p.name), many: playing(s), bell: s.bell, over: s.phase === OVER, rung, gold: rung ? s.sums[rung - 1] : 0, mine: rung ? mine.sums[rung - 1] : 0, grown: rung ? [s.grown[rung - 1], mine.grown[rung - 1]] : [0, 0], /* How the wager of the floor one is on stands with them, or null as long as they have not rung on it. */ mark: mine.floor.aim && rung && Math.ceil(rung / ON_FLOOR) === mine.floor.ground + 1 ? s.marks[rung - 1] : null, ended, sum: s.sum, late: s.late };
 }

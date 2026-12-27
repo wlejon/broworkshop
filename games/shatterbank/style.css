@@ -4,7 +4,7 @@
 #mates[hidden] { display: flex !important; visibility: hidden; }
 /* (Not where the bell is rung: a second click must not ring it.) */
 #watching { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 22px; border-radius: 12px; background: #17131be8; }
-#peek { position: absolute; right: 24px; top: 578px; }
+#peek { position: absolute; right: 24px; top: 668px; }
 .loudness { display: flex; align-items: center; gap: 10px; }
 #peek:disabled { opacity: 0.55; cursor: default; }
 body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #efe9dc; font: 17px/1.45 system-ui, "Helvetica Neue", sans-serif; user-select: none; }
@@ -43,6 +43,7 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 #gifts { background: #17131bf2; gap: 22px; }
 #gift-list { display: flex; gap: 20px; }
 #have { color: #ffe9a6; }
+#bet { color: #ffd166; font-weight: 600; }
 #turn { color: #9fd0ff; }
 .gift:disabled { opacity: 0.55; cursor: default; }
 .gift { width: 250px; height: 330px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 18px; text-align: center; border: 3px solid #0000; }

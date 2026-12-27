@@ -51,7 +51,10 @@ everybody's gold away is for people to decide.
 Two houses have a night each, with the same thieves, and the one with more gold at
 dawn wins. Each goes at its own pace, but after every fourth bell they meet before the same four
 gifts: the poorer house takes one first, the other one of the three that are left. Nobody waits
-there for a house that is over, or whose people are all away. Half of the gold that falls through the floor of
+there for a house that is over, or whose people are all away; whoever waits may look in on the others.
+On each floor but the last the two wager on something: the greatest blow, the tallest pile, or the
+fewest cracks. How it stands is shown at the right, and the better house finds the prize, ten gold
+and then twenty, on its next floor; even ones share it. Half of the gold that falls through the floor of
 one rolls into the other: it is announced, and after the next bell it comes rolling in and
 lies in the middle of the floor there; to a night that is over it is added. A house with nothing left goes
 on as long as some is on its way.

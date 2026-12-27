@@ -1,6 +1,6 @@
 // view.js — the floor of Shatterbank as it is seen: what lies and stands on it, what
 // the bell will bring as things lie, and, while it rings, what it does bring.
-import { WIDE, DEEP, TILES, HOLES, ground as groundOf, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, gain, force, interest, sum } from "./floor.js";
+import { WIDE, DEEP, TILES, HOLES, ground as groundOf, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, gain, force, interest, sum, WAGERS } from "./floor.js";
 import { PLAY, MATES, RINGS, OVER, BELLS, ON_FLOOR, STEP, MARKS } from "./rules.js";
 import { TAU, DEEPNESS, rise, spread, GUARD_COLOURS, slab, hole, stack, guard, thief } from "./shapes.js";
 import { createHall, moonlight, veins } from "./hall.js";
@@ -246,6 +246,7 @@ export function createView(canvas) {
         const beside = 24 + text(`Floor ${on} of 3`, 24, 34, { size: 24, weight: 700 }) + 14;
         for (let b = 1; b <= BELLS; b++) { const great = b % ON_FLOOR === 0, x = 32 + (b - 1) * 17 + Math.floor((b - 1) / ON_FLOOR) * 9; g.beginPath(); g.arc(x, 64, great ? 7 : 5, 0, TAU); g.fillStyle = b < s.bell ? '#57506180' : great ? '#ff7a66' : '#ffd166'; g.fill(); if (b === s.bell) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, 64, great ? 11 : 9, 0, TAU); g.stroke(); } }
         const go = ON_FLOOR - (s.bell - 1) % ON_FLOOR - 1, { name, heavy, most } = groundOf(s.floor);
+        g.fillStyle = '#17131dd8'; g.beginPath(); g.roundRect(beside - 8, 20, 296, 30, 8); g.fill();
         text(`${name}: ${heavy} coins lie safe, over ${most} break it`, beside, 35, { size: 15, colour: SOFT });
         text(go ? `The Toll comes in ${some(go, 'bell')}` : 'The Toll comes at this bell', 24, 90, { size: 15, colour: go ? SOFT : RED });
         let y = 134;
@@ -276,7 +277,17 @@ export function createView(canvas) {
                 text(`after bell ${rung}`, x - 130, 448, { size: 15, colour: SOFT, align: 'right' }); text('they', x - 62, 448, { size: 15, colour: SOFT, align: 'right' }); text('you', x, 448, { size: 15, colour: SOFT, align: 'right' });
                 row('gold', gold, mine, 474); row('guards hit for', ...ui.they.grown, 500);
             }
-            if (s.coming) { text(`+${s.coming} from their floor`, x, 534, { size: 18, colour: '#ffd166', align: 'right', weight: 700 }); text('roll in at the next bell', x, 556, { size: 15, colour: SOFT, align: 'right' }); }
+            // What the two wager on, on this floor: how it stands with them after their last bell that one knows of, and with oneself as things lie, or would after the bell.
+            const { aim } = floor;
+            if (aim) {
+                const { name, says, of, fewer } = WAGERS[aim.kind], is = of(look ? look.after : floor), { mark } = ui.they, good = mark === null || !(fewer ? is > mark : is < mark);
+                text('Wager on this floor', x, 548, { size: 15, colour: SOFT, align: 'right' }); text(name, x, 571, { size: 19, colour: '#ffd166', align: 'right', weight: 700 });
+                text(says, x, 592, { size: 14, colour: SOFT, align: 'right' });
+                text('they', x - 132, 620, { size: 15, colour: SOFT, align: 'right' }); text(mark === null ? '\u2013' : String(mark), x - 90, 620, { size: 20, colour: '#9fd0ff', weight: 700, align: 'right' });
+                text('you', x - 42, 620, { size: 15, colour: SOFT, align: 'right' }); text(String(is), x, 620, { size: 20, colour: good ? GREEN : RED, weight: 700, align: 'right' });
+                text(`the better house gets ${aim.prize} gold`, x, 645, { size: 15, colour: SOFT, align: 'right' });
+            }
+            if (s.coming) text(`+${s.coming} from their floor, at the next bell`, x, 526, { size: 15, colour: '#ffd166', align: 'right', weight: 700 });
         }
         if (s.phase === RINGS) {
             // What it has brought up to now.

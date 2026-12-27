@@ -64,6 +64,14 @@ export const gain = (kind, n) => growth(n) * (GUARDS[kind].twice ? 2 : 1);
 
 export const copy = (f) => ({ ...f, gold: [...f.gold], cracks: [...f.cracks], guards: f.guards.map((g) => ({ ...g })), thieves: f.thieves.map((t) => ({ ...t })) });
 export const sum = (f) => f.gold.reduce((a, b) => a + b, 0);
+/** What two houses wager on, a floor at a time: what counts, once the floor's last bell has rung. None of it takes anything from anybody. */
+export const WAGERS = [
+    { name: 'the greatest blow', says: 'most gold smashed into a guard at one go', of: (f) => f.blow || 0 },
+    { name: 'the tallest pile', says: 'when this floor is over', of: (f) => Math.max(...f.gold) },
+    { name: 'the fewest cracks', says: 'when this floor is over; a hole is three', of: (f) => f.cracks.reduce((a, c) => a + Math.min(HOLES, c), 0), fewer: true },
+];
+/** Whether a is better than b in wager `kind`. */
+export const beats = (kind, a, b) => (WAGERS[kind].fewer ? a < b : a > b);
 const spill = (f, t, n) => { if (f.cracks[t] < HOLES) f.gold[t] += n; else f.lost += n; };
 /** A crack more; what lies on a tile that breaks falls, and a guard on it steps aside if it can. */
 function crack(f, t, tell) {
@@ -165,7 +173,7 @@ export function act(f, deed, from, to, half = false) {
     if (deed !== SMASH || apart(from, to) !== 1 || !growth(f.gold[from])) return false;
     // The pile bursts into the guard beside it, and the tile takes the blow: the bigger, the harder.
     const n = f.gold[from];
-    g.grown += growth(n); f.gold[from] = 0;
+    g.grown += growth(n); f.gold[from] = 0; f.blow = Math.max(f.blow || 0, n);
     for (let k = n >= 12 ? HOLES : 1; k > 0; k--) crack(f, from, () => {});
     return true;
 }
