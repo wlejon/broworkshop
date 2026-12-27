@@ -94,7 +94,7 @@ export function mateKeys(s, n, m, { skill = 0.6, role = n, style = 'bell', waits
 /** Whether now is the moment for its role's power. */
 function use(s, p, m, role, part) {
     if (role === 0) return m.turned && part === 'back';
-    if (role === 1) return p.load.length > 3 && p.y > WALL - 270 && p.y < WALL - 60;
+    if (role === 1) return m.turned && part === 'back' && p.load.length > 2 && p.y < WALL - 300;      // nearer, the throw gains nothing
     if (role === 2) return s.herons.some((h) => s.items.some((c) => c.chest && far(c, p) < 40 && far(c, h) < 400));
     return p.planks > 0 && levelAt(s.tide, s.f) - heightAt(groundOf(s.seed), p.x + p.dx * 40, p.y + p.dy * 40) > DEEP * 0.7;
 }
