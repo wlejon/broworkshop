@@ -93,10 +93,10 @@ function turn(s) {
 function settle(s) { s.phase = 'wall'; s.ready = [0, 0, 0, 0]; s.herons = []; s.seals = []; s.grey = null; s.items = []; s.players.forEach((p) => { p.load = []; p.posts = []; p.y = WALL + 40; p.held = 0; }); }
 /** What the wave does next at one wall, once all behind it are ready: strike by strike, and then the ebb. */
 function wave(s, o) {
-    const side = sideOf(s, o), w = o.wall, say = (kind, n) => tell(s, kind, -1, W / 2, WALL, n, side), hit = (r) => { o.rest = 1.5 * FPS; if (!r.held) o.lamps--; say(r.held ? 'held' : 'dark', r.stretch); }; s.players.forEach((p, n) => { if (p.side === side) s.ready[n] = 0; });
+    const side = sideOf(s, o), w = o.wall, say = (kind, n) => tell(s, kind, -1, W / 2, WALL, n, side), hit = (r) => { o.rest = 1.5 * FPS; const cost = r.held ? 0 : Math.min(o.lamps, w.storm > BLOWS ? 2 : 1); o.lamps -= cost; say(r.held ? 'held' : 'dark', cost); }; s.players.forEach((p, n) => { if (p.side === side) s.ready[n] = 0; });
     if (w.storm) { if (w.storm <= BLOWS) { hit(blow(w)); if (o.lamps > 0 && w.storm <= BLOWS) return; } through(s, o); return; }
     if (w.at < w.strikes.length) { hit(strike(w)); if (o.lamps > 0) return; }
-    o.out = 5 - w.strikes.filter((_, i) => w.hits[i]).length; if (!o.out && o.lamps < LAMPS) { o.lamps++; say('relit', 1); }
+    o.out = 5 - w.strikes.filter((_, i) => w.hits[i]).length; if (!o.out && o.lamps < LAMPS) { o.lamps++; w.lit = 1; say('relit', 1); }
     if (o.lamps > 0 && s.tide >= TIDES) { storm(w, s.tide, weightOf(s, side), s.sea, share(s)); say('storm', 0); return; } through(s, o);
 }
 /** How hard the grey one will come after the last tide, called as it is now. It is told while that can still be built for. */
@@ -112,7 +112,7 @@ export const winner = (s) => { const d = s.lamps - s.other.lamps || s.wall.held 
 function drop(s, p, i, at) { s.items.push(piece(i.id, clamp(at.x, 20, W - 20), clamp(at.y, 20, WALL - 12))); }
 function store(s, p, n) {
     if (!p.load.length) { p.posts = []; return; } let v = 0; for (const i of p.load) v += i.num; const clamps = p.load.length >= 3 ? p.posts.length : 0;
-    const { wall } = mine(s, p); wall.foot.push(...p.load.map((i) => i.id)); wall.clamps += clamps; p.got += v; p.bank += v; p.best = Math.max(p.best, v); tell(s, p.load.length >= 4 || clamps > 1 ? 'haul' : 'home', n, p.x, p.y, v); if (clamps) tell(s, 'clamp', n, p.x, p.y - 34, clamps); p.load = []; p.posts = [];
+    const { wall } = mine(s, p); wall.foot.push(...p.load.map((i) => i.id)); wall.clamps += clamps; p.got += v; p.bank += v; p.best = Math.max(p.best, v); tell(s, p.load.length >= 4 || clamps > 1 ? 'haul' : 'home', n, p.x, p.y, v); if (clamps) tell(s, 'clamp', n, p.x, p.y - 34, clamps); else if (p.posts.length) tell(s, 'loose', n, p.x, p.y - 34); p.load = []; p.posts = [];
 }
 
 /** Whether the bell has rung: the posts can be lit from a little before the sea turns until it is home. */
@@ -125,7 +125,7 @@ function move(s, p, n, input, g, level, part) {
     let x = (input & 2 ? 1 : 0) - (input & 1 ? 1 : 0), y = (input & 8 ? 1 : 0) - (input & 4 ? 1 : 0); if (x && y) { x *= 0.70710678; y *= 0.70710678; }
     const h = heightAt(g, p.x, p.y), plank = s.planks.some((k) => Math.abs(k.x - p.x) < 34 && Math.abs(k.y - p.y) < 60), depth = plank ? 0 : Math.max(0, level - h);
     // Too deep to stand: it carries one home, and the load is left for the next ebb.
-    if (depth > DEEP) { for (const i of p.load) drop(s, p, i, { x: p.x + (roll(s) - 0.5) * 120, y: p.y + (roll(s) - 0.3) * 90 }); if (p.load.length || p.y < WALL - 60) { p.wet++; tell(s, 'swept', n, p.x, p.y, p.load.length); } p.load = []; p.posts = []; p.held = 50; p.dash = 0; p.y = WALL + 30; return; }
+    if (depth > DEEP) { for (const i of p.load) drop(s, p, i, { x: p.x + (roll(s) - 0.5) * 120, y: p.y + (roll(s) - 0.3) * 90 }); if (p.load.length || p.y < WALL - 60) { p.wet++; tell(s, 'swept', n, p.x, p.y, p.load.length + 100 * p.posts.length); } p.load = []; p.posts = []; p.held = 50; p.dash = 0; p.y = WALL + 30; return; }
     p.moving = x || y ? 1 : 0; if (p.moving) { p.dx = x; p.dy = y; }
     const v = SPEED * (p.dash ? 2.3 : 1 - p.load.length * 0.1) * (1 - depth / DEEP * 0.45);
     p.x = clamp(p.x + x * v, 16, W - 16); p.y = clamp(p.y + y * v, 16, H - 20);
@@ -157,7 +157,7 @@ function heron(s, h, level, g) {
     if (h.aim) {
         if (--h.up > 0) return; const a = h.aim; h.aim = null; h.t = 0; tell(s, 'strike', -1, a.x, a.y);
         for (const c of s.items.filter((i) => i.chest && far(i, a) < 56)) { open(s, c, a.by); tell(s, 'beak', a.by, c.x, c.y); }
-        s.players.forEach((p, n) => { if (p.here && p.y < WALL && far(p, a) < 34) { p.held = 70; p.dash = 0; const i = p.load.pop(); if (i) drop(s, p, i, { x: p.x + 40, y: p.y + 20 }); tell(s, 'struck', n, p.x, p.y); } }); return;
+        s.players.forEach((p, n) => { if (p.here && p.y < WALL && far(p, a) < 34) { p.held = 70; p.dash = 0; const i = p.load.pop(); if (i) drop(s, p, i, { x: p.x + 40, y: p.y + 20 }); tell(s, 'struck', n, p.x, p.y, i ? 1 : 0); } }); return;
     }
     let who = -1, best = 1e9; s.players.forEach((p, n) => { if (!p.here || p.y > WALL || p.held) return; const d = far(p, h); if (p.loud ? d < 420 : headUp(h) && p.moving && d < HERON) { const w = d - (p.loud ? 1000 : 0); if (w < best) { best = w; who = n; } } });
     if (who >= 0) { const p = s.players[who], lead = p.moving ? 34 * SPEED * 0.8 : 0; h.aim = { x: Math.round(p.x + p.dx * lead), y: Math.round(p.y + p.dy * lead), by: who }; h.up = 34; }
@@ -191,7 +191,7 @@ function grey(s, q, part, level, g) {
     if (q.up) {
         if (--q.up) return; const x0 = q.x, y0 = q.y; q.x = q.tx; q.y = q.ty; q.lie = 180; tell(s, 'lunge', -1, q.x, q.y);
         const on = (o) => { const a = q.tx - x0, b = q.ty - y0, l = a * a + b * b || 1, u = clamp(((o.x - x0) * a + (o.y - y0) * b) / l, 0, 1); return far(o, { x: x0 + a * u, y: y0 + b * u }) < 42; };
-        for (const c of s.items.filter((i) => i.chest && on(i))) open(s, c, q.by); let hit = 0; s.players.forEach((p, n) => { if (!p.here || p.y > WALL || !on(p)) return; hit = 1; p.held = 60; p.dash = 0; for (let k = 0; k < 2; k++) { const i = p.load.pop(); if (i) drop(s, p, i, { x: p.x + 60 - k * 120, y: p.y + 60 }); } tell(s, 'struck', n, p.x, p.y); });
+        for (const c of s.items.filter((i) => i.chest && on(i))) open(s, c, q.by); let hit = 0; s.players.forEach((p, n) => { if (!p.here || p.y > WALL || !on(p)) return; const had = p.load.length; hit = 1; p.held = 60; p.dash = 0; for (let k = 0; k < 2; k++) { const i = p.load.pop(); if (i) drop(s, p, i, { x: p.x + 60 - k * 120, y: p.y + 60 }); } tell(s, 'struck', n, p.x, p.y, 10 + had - p.load.length); });
         if (hit) return; tell(s, 'missed', q.by, s.players[q.by].x, s.players[q.by].y);
         // It met nobody: what it carried slides off, and lies on both sides of it.
         onBack(q).forEach((i, k) => drop(s, null, i, { x: q.x + (k ? 72 : -72), y: q.y + 96 })); q.holds = []; return;

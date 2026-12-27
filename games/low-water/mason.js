@@ -29,8 +29,9 @@ function shuffle(w, from, steps, keep) {
  * every stretch holds, what is left over is laid too. `lent`: it only adds, from loose pieces up to `upTo`; what stands is not moved. */
 export function planFor(w, hand, { skill = 0.7, seat = 0, keep = [], rest = true, lent = false, upTo = 9 } = {}) {
     if (!mayLand(w, seat)) return null;
-    const from = Math.max(0, w.at), behind = w.spots.filter((s) => stretchOf(s.place) < from && !keep.includes(s.place)), free = [...hand, ...w.foot, ...behind.flatMap((s) => s.ids)].filter((id) => numberOf(id) <= upTo);
-    if (w.at < STRETCHES && !lent) { const moved = shuffle(w, from, skill < 0.4 ? 0 : skill < 0.8 ? 1 : 6, keep); if (moved) return moved; }
+    const from = Math.max(0, w.at), // Nothing else matters once the grey one stays before one stretch.
+        behind = w.spots.filter((s) => (w.aim >= 0 ? stretchOf(s.place) !== w.aim : stretchOf(s.place) < from) && !keep.includes(s.place)), free = [...hand, ...w.foot, ...behind.flatMap((s) => s.ids)].filter((id) => numberOf(id) <= upTo);
+    if (w.at < STRETCHES && !lent) { const moved = shuffle(w, from, w.aim >= 0 ? SLOTS : skill < 0.4 ? 0 : skill < 0.8 ? 1 : 6, keep); if (moved) return moved; }
     for (let i = from; i < STRETCHES; i++) {
         const mine = w.spots.filter((s) => stretchOf(s.place) === i), now = mine.reduce((v, s) => v + holdsOf(s.ids, w.strikes[i]), 0), need = w.strikes[i].weight; if (now >= need) continue;
         // First what can be set beside it; then the whole stretch made anew.

@@ -3,6 +3,7 @@ import { FPS, SURGES, WALL, partOf, tideOf } from './shore.js';
 import { TIDES, headUp, holds, litAt } from './rules.js';
 import { DRY, weakest } from './wall.js';
 import { layOut } from './hand.js';
+import { kindOf } from '/lib/together/table.js';
 
 const near = (p, o, d) => (p.x - o.x) ** 2 + (p.y - o.y) ** 2 < d * d;
 const POWER = ['Shift: you dash, however much you carry. Good when the water is close behind', 'Shift throws your whole load ten steps towards the wall, and you run back light', 'Shift whistles: herons strike at you and seals wake. So others get by, or a chest breaks open', 'Shift lays a plank over the water before you: a shorter way, for everybody. Three a tide'];
@@ -10,16 +11,16 @@ const POWER = ['Shift: you dash, however much you carry. Good when the water is 
 const TIPS = [
     ['out', (s, p, part) => part === 'ebb' && p.y > WALL && s.f > FPS / 2 && { x: p.x, y: WALL - 110, arrow: 1 }, 'The sea draws back. Go up, out onto the sand: ↑ or W', (s, p) => p.y < WALL - 60],
     ['take', (s, p) => p.y < WALL && !p.load.length && s.items.find((i) => !i.chest && !i.fake && near(p, i, 34)), 'In reach. Press Space to pick it up', (s, p) => p.load.length > 0],
-    ['hand', (s, p) => p.load.length === 2 && p, 'Three of one number in different colours make a set. So do three in a row in one colour. The wall is built of sets', (s, p) => layOut(p.load).inSet.some(Boolean)],
+    ['hand', (s, p) => p.load.length > 0 && p.load.length < 5 && p.y < WALL && p, 'Three of one number in different colours make a set. So do three in a row in one colour. The wall is built of sets', (s, p) => layOut(p.load).inSet.some(Boolean)],
     ['full', (s, p) => p.load.length === holds(p) && p, 'Hands full. Take what is better, and what helps least is laid down. Or bring it home', (s, p) => p.y > WALL],
     ['home', (s, p, part) => part === 'slack' && p.load.length >= 3 && !litAt(s) && p, 'Only what you bring over the wall can be built with', (s, p) => p.y > WALL],
     ['heron', (s, p) => s.herons.find((h) => near(p, h, 330)), 'A heron. Head up, it strikes at what moves: stand still. Head down, walk by', (s, p) => false, 1],
     ['chest', (s, p) => s.items.find((i) => i.chest && near(p, i, 130)), 'A chest. Hold Space for three seconds, or let a heron strike it', (s) => false, 1],
     ['deep', (s, p, part) => part !== 'back' && p.y < WALL && s.players.some((q) => q.mate && q.here) && s.items.filter((i) => i.chest || !i.fake && i.num > 5).sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - (b.x - p.x) ** 2 - (b.y - p.y) ** 2)[0], 'Your mates bring in the small ones. The chests, and what lies far out, are for you', (s, p) => p.load.some((i) => i.num > 5)],
     ['third', (s, p) => p.load.length > 0 && s.moments.some((m) => m.kind === 'open' && s.frame - m.f < 300 && near(p, m, 160)) && p, 'Two of a chest go together, and one does not. What would make them three lies somewhere out here, on this same sand', () => false],
-    ['bell', (s, p) => litAt(s) && s.f < tideOf(s.tide).ebb + tideOf(s.tide).slack + 2 * FPS && p.load.length && (s.posts.filter((o) => !p.posts.includes(o.row)).sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - (b.x - p.x) ** 2 - (b.y - p.y) ** 2)[0]), 'The bell: the sea is about to turn. Touch this post on the way home with three pieces, and there is a clamp for the wall', (s, p) => p.posts.length > 0],
+    ['bell', (s, p) => s.tide > 1 && litAt(s) && s.f < tideOf(s.tide).ebb + tideOf(s.tide).slack + 2 * FPS && p.load.length && (s.posts.filter((o) => !p.posts.includes(o.row)).sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - (b.x - p.x) ** 2 - (b.y - p.y) ** 2)[0]), 'The posts are lit from the bell on. Touch this one on the way home with three pieces, and there is a clamp for the wall', (s, p) => p.posts.length > 0],
     ['posts', (s, p) => p.posts.length === 1 && p, 'One clamp. Every row of posts on the way is one more. A clamped set loses nothing to the wave', (s, p) => p.y > WALL || p.posts.length > 1],
-    ['surge', (s, p, part) => part === 'back' && p.y < WALL && p, `The sea comes in ${SURGES} surges. The yellow line is where the next one ends, the clock says when`, (s, p) => p.y > WALL],
+    ['surge', (s, p, part) => (part === 'back' || litAt(s)) && p.y < WALL && p, `The bell: the sea turns, and comes in ${SURGES} surges. The yellow line is where the next one ends, the clock says when`, (s, p) => p.y > WALL, 1],
     ['need', (s, p, part) => part === 'ebb' && p.y < WALL && { x: 190, y: WALL + 60 }, 'After the tide a wave strikes the wall, stretch by stretch. This one needs numbers that add up to so much. Bring pieces for it', () => false],
     ['seal', (s, p) => s.seals.find((q) => near(p, q, 200)), 'A seal. Come close and it runs, for the sea, or for the wall once the sea returns. It takes along what is in its way', () => false],
     ['lure', (s, p) => s.items.find((i) => i.fake && near(p, i, 420)), 'Salvage winks twice. This one winks three times. It is a lure: leave it', () => false, 1],
@@ -46,9 +47,11 @@ export function createTips(seen) {
 /** At the wall: [name, when (wall, state) gives a place or null, what is said]. The places are those of wallview.js. */
 const AT_WALL = [
     ['two', (w, s) => s.other && w.at < 0 && !w.storm && { x: 1180, y: 854 }, 'Two walls, one sea. The one with more lamps at the end has it; with as many, the one that held back more. Look over there whenever you like'],
-    ['storm', (w) => { if (!w.storm) return false; const i = weakest(w); return { x: 188 + i * 304, y: 138, w: 190 }; }, 'The last hour. The grey one waits before the stretch where least stands, and moves when that is another. Make them level: each has to hold'],
+    ['storm', (w) => { if (!w.storm || w.aim >= 0) return false; const i = weakest(w); return { x: 188 + i * 304, y: 138, w: 190 }; }, 'The last hour. The grey one waits before the stretch where least stands, and moves when that is another. Make them level: each has to hold'],
+    ['alone', (w) => w.aim >= 0 && { x: 188 + w.aim * 304, y: 138, w: 190 }, 'Now it stays here. The other places no longer matter: take them apart, drag whole sets over by their handle, and make the three best you can'],
     ['build', (w) => w.at < 0 && w.foot.length > 2 && { x: 84, y: 665 }, 'Three make a set: one number in different colours, or a row in one colour. Click them and then a stretch, or drag them there'],
     ['others', (w, s) => s.players.filter((q) => q.here && !q.mate && (!s.other || q.side === s.side)).length > 1 && { x: 811, y: 862, w: 510, h: 38 }, 'With the right button you point at something, for all to see. What somebody else has marked or is building carries their name'],
+    ['twice', (w) => w.at < 0 && w.spots.length > 1 && w.foot.some((id) => w.spots.some((o) => kindOf([...o.ids, id]))) && { x: 440, y: 665, w: 780, h: 74 }, 'Quicker: click a piece down here twice, and it goes by itself to a set it fits'],
     ['short', (w, s, short) => w.at < 0 && !w.storm && w.spots.length > 0 && short >= 0 && { x: 188 + short * 304, y: 138, w: 190 }, 'So much stands here, of what it takes. If it stays short, the wave breaks through and a lamp goes out'],
     ['dry', (w, s) => w.at < 0 && s.tide < TIDES && w.spots.length > 1 && w.foot.length > DRY && { x: 1312, y: 612, w: 480, h: 32 }, `What is still here after the wave the sea takes back, all but the ${DRY} lowest`],
     ['remember', (w) => { const i = w.at < 0 ? w.strikes.findIndex((q) => q.kept) : -1; return i >= 0 && { x: 188 + i * 304, y: 93, w: 302 }; }, 'The sea remembers what stood here, and comes against it. Drag a set by its handle onto another one, and the two change places'],
