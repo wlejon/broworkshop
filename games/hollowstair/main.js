@@ -308,15 +308,16 @@ function feast() {
     if (!now) { f.hidden = true; return false; }
     if (!f.hidden) return true;
     const who = s.seats.filter((p) => p.in), close = tale.beaten.filter((o) => o.floor > s.floor - 10 && o.floor < s.floor).sort((a, b) => a.light - b.light)[0], left = Math.round(s.us.light), last = tale.beaten.at(-1);
-    const isle_ = el('button', 'go', 'See who came home'), on = el('button', '', 'Climb on'), row = el('div', 'offer'), done = () => { read = s.floor; f.hidden = true; told = ''; over(); };
+    const came = s.seats[me].album.filter((p) => !tale.had.includes(p)).length, isle_ = el('button', 'go', 'Home' + (came ? '  ★ ' + came : '')), row = el('div', 'offer');
     f.textContent = ''; f.hidden = false;
-    isle_.onclick = () => { done(); home(true); }; on.onclick = done;
-    row.append(isle_, on);
+    // The story ends on the island: the stair goes on from there.
+    isle_.onclick = () => { home(true, () => { read = s.floor; f.hidden = true; told = ''; over(); }); };
+    row.append(isle_);
     const names = el('div', 'fallen');
-    for (const p of who) { const e = el('span', p.mate ? 'mate' : '', p.name); e.append(el('i', '', p.laid + ' laid')); names.append(e); }
-    f.append(el('p', '', nameOf(s.keeper.who) + ' has gone down'), el('h2', '', 'Its story is done'), names,
-        el('p', 'ask', last && last.floor === s.floor && left <= 0 ? 'You won with your last light' : 'You won with ' + left + ' light left'),
-        ...(close ? [el('p', '', 'Closest before: ' + nameOf(close.who) + ' on floor ' + close.floor + ', ' + close.light + ' light left')] : []), row);
+    for (const p of who) { const e = el('span', p.mate ? 'mate' : '', p.name); e.append(el('i', '', '▦ ' + p.laid)); names.append(e); }
+    f.append(el('h2', '', nameOf(s.keeper.who) + ' ✓'), names,
+        el('p', 'ask', '☀ ' + left + (last && last.floor === s.floor && left <= 0 ? ': your last light' : '')),
+        ...(close ? [el('p', '', 'Closest: ☀ ' + close.light + '  ·  ' + nameOf(close.who))] : []), row);
     return true;
 }
 function over() {
@@ -817,11 +818,14 @@ function farewell({ beaten, with: who, floor, laid, lit, others }) {
         ...(others ? [el('p', '', 'The computer plays on for you')] : []), ...(kept.from > 1 ? [el('p', '', 'Yours begins at floor ' + kept.from)] : []), on);
     tip();
 }
-async function home(open) {
+/** The island; `on`: what follows when it is left at the end of a story. */
+let onward = null;
+async function home(open, on = open ? onward : null) {
     const h = $('#home');
     h.hidden = !open;
-    if (!open) { swap(isle.canvas, view_); return; }
-    const { album, news } = s.seats[me], since = album.filter((p) => !tale.had.includes(p)), n = album.length, next = (Math.floor(n / 8) + 1) * 8, b = el('button', 'go', 'Back to the stair'), says = el('div', 'says'), title = el('div', 'title');
+    if (!open) { const then = onward; onward = null; swap(isle.canvas, view_); if (then) then(); return; }
+    onward = on;
+    const { album, news } = s.seats[me], since = album.filter((p) => !tale.had.includes(p)), n = album.length, next = (Math.floor(n / 8) + 1) * 8, b = el('button', 'go', on ? 'Climb on' : 'Back'), says = el('div', 'says'), title = el('div', 'title');
     b.onclick = () => home(false);
     title.append(el('h2', '', 'Home'), el('p', '', '⌂ ' + n + ' / ' + PLACES + (since.length ? '  ★ ' + since.length : '') + '  ·  ☀ +' + glow(album) + (next <= PLACES ? '  ·  ☀ +2 at ' + next : '')));
     if (!isle.canvas) { isle.canvas = el('canvas'); isle.coming = createHome(isle.canvas, stage.kinds).then((o) => { isle.home = o; }); }
