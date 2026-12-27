@@ -33,6 +33,7 @@
 
         { "dir": "games/hollowstair", "about": "Climb a tower with sets that fight on nine beats", "words": "tower rummy tiles together coop" },
         { "dir": "games/vault", "about": "Build circuits that belong to everybody, and beat the warden", "words": "vault circuits together coop" },
+        { "dir": "games/bellcourt", "about": "Turn the masks until they strike each other, then ring the bell", "words": "tactics turns together coop" },
         { "dir": "games/common-table", "about": "Rearrange the pieces everybody has laid, and empty your hand", "words": "rummy tiles together" },
         { "dir": "games/low-water", "about": "Run out when the sea draws back, and build a wall together of what it leaves", "words": "tide salvage rummy tiles together coop" },
         { "dir": "games/blockfall", "about": "Fit the falling blocks into full rows", "words": "puzzle" },

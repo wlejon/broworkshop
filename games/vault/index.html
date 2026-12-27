@@ -7,21 +7,28 @@
 </head>
 <body>
   <canvas id="room"></canvas>
+  <div id="say" aria-live="polite"></div>
+  <div id="acts" hidden>
+    <button id="done">Done</button>
+    <button id="bank">Bank</button>
+    <button id="hint">Hint</button>
+  </div>
   <section id="start">
     <h1>The Vault</h1>
-    <p>When the bell rings, nine beats go by, and every piece on the benches goes off on its own number. Drills throw out gold. The warden strikes on the beats shown in red.</p>
+    <p>Remake the circuits as long as you like. When everybody is done the bell rings, and each piece goes off on the beat of its own number.</p>
     <ul>
       <li><b class="k0">&#9650; Drill</b> throws out gold, more the longer its circuit</li>
-      <li><b class="k1">&#9632; Brace</b> holds a strike that falls on its beat</li>
-      <li><b class="k2">&#9679; Lure</b> draws a strike on its beat to its own bench</li>
-      <li><b class="k3">&#10010; Coil</b> doubles every drill that goes off with it</li>
+      <li><b class="k1">&#9632; Brace</b> holds a strike that falls on its number</li>
+      <li><b class="k2">&#9679; Lure</b> draws a strike on its number to its own bench</li>
+      <li><b class="k3">&#10010; Coil</b> doubles every drill of its number</li>
     </ul>
-    <p>A circuit is three or more numbers in a row of one kind, or one number in three or four kinds. Take any circuit apart, as long as everything is in a circuit again. Click a piece to put it where it fits, or drag it.</p>
-    <p>In the sweep you run to the pointer: grab the gold and stay out of the red. Each sweep without a hit makes what you carry worth more. Stand on BANK at the bell to put it away.</p>
+    <p>Then run: grab the gold, and stay out of the red.</p>
     <div class="pick">Partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
-    <div class="pick">They are <button data-set="wit=0.15">easygoing</button><button data-set="wit=0.5">steady</button><button data-set="wit=0.95">sharp</button></div>
+    <div class="pick">They are <button data-set="wit=15">easygoing</button><button data-set="wit=50">steady</button><button data-set="wit=95">sharp</button></div>
     <button id="go">Start</button>
-    <p class="keys"><b>Space</b> land now &nbsp; <b>Esc</b> drop the plan &nbsp; <b>R</b> ready &nbsp; <b>S</b> sort the hand &nbsp; <b>Shift</b> several pieces</p>
+    <div class="pick"><label>Your name <input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <p id="table-says"></p>
+    <p class="keys"><b>Click</b> or <b>drag</b> a piece &nbsp; <b>Shift</b> several &nbsp; <b>D</b> done &nbsp; <b>B</b> bank &nbsp; <b>H</b> hint &nbsp; <b>S</b> sort &nbsp; <b>Esc</b> take back what is laid out</p>
   </section>
   <section id="over" hidden>
     <h1 id="sum"></h1>

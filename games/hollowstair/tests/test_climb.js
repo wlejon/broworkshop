@@ -9,7 +9,7 @@ const middle = (id) => { const r = view.pieces[id].getBoundingClientRect(); retu
 function drag(id, to) { const [x, y] = middle(id); ev('pointerdown', x, y); ev('pointermove', x + 8, y + 8); ev('pointermove', ...to); ev('pointerup', ...to); go(400); }
 const press = (q) => { const r = document.querySelector(q).getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; assert(document.querySelector(q).contains(document.elementFromPoint(x, y)), q + ' can be clicked'); document.elementFromPoint(x, y).click(); };
 /** A row of the stair where nothing stands. */
-function empty() { const b = document.querySelector('#stair').getBoundingClientRect(), rows = new Set(view.places.at.flatMap((o) => o.cells.map((c) => c.row))); let r = 0; while (rows.has(r) || rows.has(r + 1)) r++; return [b.left + b.width / 2, view.spot({ col: 1, row: r })[1] + 30]; }
+function empty() { const rows = new Set(view.places.at.flatMap((o) => o.cells.map((c) => c.row))); let r = 0; while (rows.has(r) || rows.has(r + 1)) r++; const [x, y] = view.spot({ col: 5, row: r }); return [x + 30, y + 30]; }
 
 view.alone(11, 0);
 go(800);
@@ -33,8 +33,8 @@ for (let n = 0; n < 40 && wins < 3 && view.s.phase !== 'fallen'; n++) {
             else {
                 laid++;
                 if (!back) {
-                    const id = me().fresh[0], hand = me().hand.length, b = document.querySelector('#stair').getBoundingClientRect();
-                    drag(id, [b.left + 40, innerHeight - 40]);
+                    const id = me().fresh[0], hand = me().hand.length;
+                    drag(id, [innerWidth * 0.3, innerHeight - 40]);
                     assert(me().hand.length > hand && me().hand.includes(id), 'what was laid goes back to the hand');
                     back = true;
                     continue;

@@ -4,9 +4,10 @@ import { planToBytes } from '/lib/together/commands.js';
 import { Draft } from '/lib/together/draft.js';
 import { Room } from '/lib/together/room.js';
 import { CHARMS, HABITS, KINDS, value, sunk } from '/app/beats.js';
-import { game as rules, forecast, room as roomFor, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, BEAT } from '/app/rules.js';
+import { game as rules, forecast, habitsOf, room as roomFor, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { nameOf } from '/app/names.js';
+import { createStage, onScreen, onFloor, cellAt, rowOf, setRows, HAND_Z, LANES } from '/app/stage.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -14,31 +15,38 @@ const SHAPES = ['▲', '●', '■', '◆'];
 const kept = { mates: 1, bank: 0, best: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
 const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
-let room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', seenLog = 0;
+let at = new Map(), beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', seenLog = 0;
 const draft = new Draft({ remake: true }), places = new Places(), hint = new Set();
 
 const pieces = Array.from({ length: PIECES }, (_, id) => {
     const e = el('div', 'piece c' + colourOf(id));
-    e.innerHTML = numberOf(id) + '<i>' + SHAPES[colourOf(id)] + '</i>';
+    e.innerHTML = '<b>' + numberOf(id) + '<i>' + SHAPES[colourOf(id)] + '</i></b>';
     e.dataset.id = id;
     e.hidden = true;
     document.body.appendChild(e);
     return e;
 });
-const cols = Array.from({ length: 9 }, (_, i) => { const c = el('div', 'col'); $('#stair').appendChild(c); const b = el('div', 'beat'); b.innerHTML = '<div class="n">' + (i + 1) + '</div><div class="does"></div><div class="ours"></div>'; $('#beats').appendChild(b); return { c, b }; });
-const links = el('div'); $('#stair').appendChild(links);
+const cols = Array.from({ length: 9 }, (_, i) => { const far = el('div', 'far'), near = el('div', 'near'); near.innerHTML = '<div class="n">' + (i + 1) + '</div><div class="ours"></div>'; $('#beats').append(far, near); return { far, near }; });
+const stage = await createStage($('#view')), whys = el('div');
+document.body.appendChild(whys);
 
 // --- where things are ------------------------------------------------------------------------
 function measure() {
-    const left = 24, right = 226, top = 160, bottom = 118, w = innerWidth - left - right, h = innerHeight - top - bottom, col = w / 9;
-    const rows = Math.max(7, places.rows), row = Math.min(h / rows, 96), p = Math.max(34, Math.min(row - 8, col * 0.46, 74));
-    box = { left, top, w, h, col, row, p, rows };
-    document.documentElement.style.setProperty('--p', p + 'px');
-    Object.assign($('#stair').style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' });
-    Object.assign($('#beats').style, { left: left + 'px', width: w + 'px' });
-    cols.forEach(({ c, b }, i) => { for (const e of [c, b]) { e.style.left = i * col + 'px'; e.style.width = col + 'px'; } });
+    setRows(places.rows);
+    stage.resize(innerWidth, innerHeight);
+    const scale = onScreen(0, 0.5, -1)[2];
+    box = { p: scale * 1.25, row: scale * 0.95, col: scale * LANES.width, scale };
+    document.documentElement.style.setProperty('--p', box.p.toFixed(1) + 'px');
+    cols.forEach(({ far, near }, i) => {
+        const x = (i - 4) * LANES.width, a = onScreen(x, 1.62, LANES.back), b = onScreen(x, -0.3, LANES.front);
+        Object.assign(far.style, { left: a[0] + 'px', top: a[1] + 'px', width: a[2] * LANES.width + 'px' });
+        Object.assign(near.style, { left: b[0] + 'px', top: b[1] + 'px', width: b[2] * LANES.width + 'px' });
+    });
 }
-const spot = (cell) => [box.left + (cell.col - 0.5) * box.col - box.p / 2, box.top + (cell.row + 0.5) * box.row - box.p / 2];
+/** Where on the floor a creature of a set stands; those of a group stand close. */
+const stand = (cell) => { const [x, , z] = cellAt({ col: cell.col, row: cell.row - (cell.down || 0) * 0.06 }); return { x, y: 0, z }; };
+/** The same on the screen: the left and top of what one can take hold of. */
+const spot = (cell) => { const p = stand(cell), [x, y] = onScreen(p.x, 0.6, p.z); return [x - box.p / 2, y - box.p / 2]; };
 
 const plans = () => [...draft.sets, ...sent.flatMap((o) => o.plan)];
 function why(ids) {
@@ -53,25 +61,24 @@ function draw(wish = null) {
     const sets = withPlan(s.table, plans()), was = places.rows;
     const spots = places.settle(sets.map((o) => o.ids), wish);
     if (places.rows !== was || !box) measure();
-    const out = new Set(), mine = s.seats[me], acting = s.phase === 'act' && s.beat >= 1 && s.beat <= 9 ? s.beat : 0;
-    links.textContent = '';
+    const out = new Map(), mine = s.seats[me], acting = s.phase === 'act' && s.beat >= 1 && s.beat <= 9 ? s.beat : 0, lights = [];
+    whys.textContent = '';
     for (const o of spots) {
-        const open = !kindOf(o.ids), a = spot({ col: Math.min(...o.cells.map((c) => c.col)), row: o.row }), b = spot({ col: Math.max(...o.cells.map((c) => c.col)), row: o.row + o.high - 1 });
-        const l = el('div', open ? 'link open' : 'link');
-        Object.assign(l.style, { left: a[0] - box.left - 5 + 'px', top: a[1] - box.top - 4 + 'px', width: b[0] - a[0] + box.p + 10 + 'px', height: b[1] - a[1] + box.p + 8 + 'px' });
-        if (open) l.appendChild(el('span', '', why(o.ids)));
-        links.appendChild(l);
-        for (const c of o.cells) { out.add(c.id); put(c.id, ...spot(c), { open, fresh: mine.fresh.includes(c.id), acts: acting === numberOf(c.id) }); }
+        const open = !kindOf(o.ids), at = o.cells.map((c) => stand(c)), xs = at.map((p) => p.x), zs = at.map((p) => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+        lights.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, half: [(x1 - x0) / 2 + 0.66, (z1 - z0) / 2 + 0.58], open });
+        if (open) { const l = el('div', 'why', why(o.ids)), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
+        o.cells.forEach((c, i) => { out.set(c.id, at[i]); mark(c.id, { open, fresh: mine.fresh.includes(c.id), acts: acting === numberOf(c.id) }); });
     }
-    const hand = mine.hand.filter((id) => !out.has(id)).sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b));
-    const w = Math.min(box.p + 10, (box.w - 10) / Math.max(1, hand.length));
-    hand.forEach((id, k) => { out.add(id); put(id, box.left + box.w / 2 + (k - hand.length / 2) * w, innerHeight - box.p - 26, {}); });
+    const hand = mine.hand.filter((id) => !out.has(id)).sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b)), step = Math.min(1.3, 10.6 / Math.max(1, hand.length));
+    hand.forEach((id, k) => { out.set(id, { x: (k - (hand.length - 1) / 2) * step, y: -0.32, z: HAND_Z }); mark(id, {}); });
+    at = out;
+    stage.place(at);
+    stage.rugs(lights);
     pieces.forEach((e, id) => { e.hidden = !out.has(id); });
     tell();
 }
-function put(id, x, y, how) {
+function mark(id, how) {
     const e = pieces[id];
-    if (!(hold && hold.moved && hold.id === id)) e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     e.classList.toggle('open', !!how.open); e.classList.toggle('fresh', !!how.fresh); e.classList.toggle('acts', !!how.acts); e.classList.toggle('shown', hint.has(id));
     e.classList.toggle('can', s.phase === 'spoils' && !s.seats[me].sent && !!s.table.find((t) => t.includes(id)));
 }
@@ -89,22 +96,22 @@ function tell() {
     $('#keeper span').textContent = acting || done || t.life === life ? life : life + ' → ' + t.life;
     $('#habits').textContent = k.habits.map((h) => HABITS[h].says).join('  ·  ') + (sunk(k) ? '  ·  The stair sinks: strikes +' + sunk(k) * 20 + '%' : '');
     $('#where').textContent = 'Floor ' + s.floor + (s.home.length ? '  ·  ' + s.home.reduce((n, o) => n + value(o), 0) + ' home' : '');
-    cols.forEach(({ c, b: e }, i) => {
-        const does = t.plan[i + 1], r = t.beats[i], d = e.children[1];
-        c.classList.toggle('now', acting && s.beat === i + 1);
+    cols.forEach(({ far: d, near }, i) => {
+        const does = t.plan[i + 1], r = t.beats[i];
+        near.classList.toggle('now', acting && s.beat === i + 1);
         d.textContent = '';
         if (does.strike) d.appendChild(r ? el('span', r.strike ? 'strike' : 'held', '⚔' + does.strike + (r.strike && r.strike !== does.strike ? '→' + r.strike : '')) : el('span', 'shell', '–'));
-        if (does.shell) d.appendChild(el('span', 'shell', ' ⛨'));
-        if (does.open) d.appendChild(el('span', 'open', ' ×2'));
-        if (does.mend) d.appendChild(el('span', r && r.hit ? 'held' : 'strike', ' +' + does.mend));
-        if (does.snatch) d.appendChild(el('span', r && r.guard ? 'held' : 'strike', ' ↩'));
-        e.children[2].innerHTML = r ? [r.hit ? '<b>' + r.hit + '</b>' : '', r.guard ? '■' + r.guard : '', r.heal ? '+' + r.heal : '', r.mark ? '◆' + r.mark : ''].filter(Boolean).join(' ') : '';
+        if (does.shell) d.appendChild(el('span', 'shell', '⛨'));
+        if (does.open) d.appendChild(el('span', 'open', '×2'));
+        if (does.mend) d.appendChild(el('span', r && r.hit ? 'held' : 'strike', '+' + does.mend));
+        if (does.snatch) d.appendChild(el('span', r && r.guard ? 'held' : 'strike', '↩'));
+        near.children[1].innerHTML = r ? [r.hit ? '<b class="c0">▲' + r.hit + '</b>' : '', r.guard ? '<b class="c2">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3">◆' + r.mark + '</b>' : ''].join('') : '';
     });
     const seats = $('#seats');
     seats.textContent = '';
     s.seats.forEach((p, i) => { if (!p.in) return; const d = el('div', p.ready || p.took ? 'ready' : ''); d.append(el('b', '', i === me ? 'You' : p.name), el('span', '', s.phase === 'plan' ? (p.ready ? 'ready' : p.hand.length + ' in hand') : s.phase === 'spoils' && p.took ? '✓' : '')); seats.appendChild(d); });
     const charms = $('#charms');
-    if (charms.children.length !== s.charms.length) { charms.textContent = ''; for (const c of s.charms) { const d = el('div'); d.append(el('b', '', CHARMS[c].name), CHARMS[c].says); charms.appendChild(d); } }
+    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of s.charms) { const d = el('div'); d.append(el('b', '', CHARMS[c].name), CHARMS[c].says); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s);
     $('#room').textContent = n + ' of ' + most + ' sets';
     $('#room').classList.toggle('full', n >= most);
@@ -118,7 +125,7 @@ function tell() {
 }
 
 function over() {
-    const o = $('#over'), key = s.phase + s.floor + s.seats[me].took + s.seats[me].sent + s.runs;
+    const o = $('#over'), key = s.phase + s.floor + s.seats.map((p) => p.took) + s.seats[me].sent + s.runs;
     if (key === told) return;
     told = key;
     o.textContent = '';
@@ -127,7 +134,7 @@ function over() {
         o.append(el('h2', '', nameOf(s.floor) + ' gives way'));
         if (s.keeper.great) o.append(el('p', '', 'Everything that stood on the stair is home: ' + s.home.reduce((n, t) => n + value(t), 0)));
         const row = el('div', 'offer');
-        s.seats[me].offer.forEach((c, i) => { const b = el('button', s.seats[me].took === c ? 'on' : ''); b.append(el('b', '', CHARMS[c].name), CHARMS[c].says); b.onclick = () => room.say([PICK, i]); row.appendChild(b); });
+        s.offer.forEach((c, i) => { const b = el('button', s.seats[me].took === c ? 'on' : ''); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name), c === 'keep' ? 'The oldest stays' : CHARMS[c].says); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => room.say([PICK, i]); row.appendChild(b); });
         o.append(row);
         if (!s.keeper.great && s.table.length > 1) o.append(el('p', '', s.seats[me].sent ? 'Your set is on its way home' : 'Click a set to send it home: safe for good, but it fights no more. Or keep it, and pick.'));
     }
@@ -175,7 +182,7 @@ addEventListener('pointermove', (ev) => {
     if (!hold.moved && Math.hypot(ev.clientX - hold.x, ev.clientY - hold.y) < 5) return;
     hold.moved = true;
     pieces[hold.id].classList.add('held');
-    pieces[hold.id].style.transform = `translate(${ev.clientX - hold.dx}px, ${ev.clientY - hold.dy}px)`;
+    hold.at = [ev.clientX - hold.dx + box.p / 2, ev.clientY - hold.dy + box.p / 2];
 });
 addEventListener('pointerup', (ev) => {
     const h = hold;
@@ -192,7 +199,7 @@ addEventListener('pointerup', (ev) => {
         draw();
         return;
     }
-    if (cy > innerHeight - box.p - 44) {
+    if (cy > onScreen(0, 0, LANES.front + 0.35)[1]) {
         if (inPlan) draft.back([h.id], s.table);
         else if (mine.fresh.includes(h.id)) room.say([BACK, h.id]);
         else if (!inHand) note('Only what you laid this turn goes back to your hand');
@@ -200,16 +207,16 @@ addEventListener('pointerup', (ev) => {
         return;
     }
     // The set it was dropped on: the nearest creature, or the row a run lies in.
-    let near = null, least = box.p * 1.25;
+    let near = null, least = box.scale * 0.72;
     for (const o of places.at) {
         const others = o.cells.filter((c) => c.id !== h.id);
         for (const c of others) { const [x, y] = spot(c), d = Math.hypot(x + box.p / 2 - cx, y + box.p / 2 - cy); if (d < least) { least = d; near = c.id; } }
         if (!others.length) continue;
         const [x0, y0] = spot(others[0]), x1 = Math.max(...others.map((c) => spot(c)[0]));
-        if (cx > x0 - box.col * 1.1 && cx < x1 + box.p + box.col * 1.1 && Math.abs(y0 + box.p / 2 - cy) < box.row * 0.42 && o.high === 1 && least > box.p) { least = box.p; near = others[0].id; }
+        if (cx > x0 - box.col * 1.1 && cx < x1 + box.p + box.col * 1.1 && Math.abs(y0 + box.p / 2 - cy) < box.row * 0.42 && o.high === 1 && near === null) near = others[0].id;
     }
     draft.put([h.id], near, s.table);
-    changed(Math.max(0, Math.round((cy - box.top) / box.row - 0.5)));
+    changed(Math.max(0, Math.round(rowOf(onFloor(cx, cy, 0.6)[2]))));
 });
 addEventListener('pointercancel', () => { if (hold) pieces[hold.id].classList.remove('held'); hold = null; draw(); });
 /** A click on one in the hand: it goes where it fits, best for the turn. */
@@ -242,14 +249,43 @@ export function alone(seed = Date.now() % 1e9, mates_ = kept.mates) {
     r.say([MATES, mates_]);
     enter(r);
 }
+/** A number that rises from where something was struck. */
+function rise(text, cls, x, y) { const e = el('div', 'rise ' + cls, text); Object.assign(e.style, { left: x + 'px', top: y + 'px' }); document.body.appendChild(e); setTimeout(() => e.remove(), 1100); }
+function happens() {
+    if (s.phase === 'act' && s.beat !== beat) {
+        beat = s.beat;
+        const r = s.turn.beats[beat - 1];
+        if (!r) stage.rest(); else {
+            stage.beat(r);
+            const [fx, fy] = stage.face;
+            if (r.hit || r.back) setTimeout(() => rise('−' + (r.hit + r.back), 'hit', fx, fy), 330);
+            else if (r.does.shell && r.who.length) setTimeout(() => rise('⛨', 'guard', fx, fy), 330);
+            if (r.strike) setTimeout(() => rise('−' + r.strike, 'hurt', 250, 30), 280);
+        }
+    }
+    if (s.phase !== 'act') { beat = 0; stage.rest(); }
+    if (s.phase === 'spoils' && stage.floor === s.floor) stage.fall();
+    else if (s.phase !== 'spoils' && s.phase !== 'rest') stage.meet(s.floor, s.keeper.habits, s.keeper.great);
+    if (s.phase === 'plan') stage.ask(s.floor + 1, habitsOf(s.floor + 1), (s.floor + 1) % 10 === 0);
+}
 function frame(now) {
     requestAnimationFrame(frame);
     if (!room) return;
+    const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
+    before = now;
     room.frame(0, now);
     s = room.state;
+    happens();
+    look();
+    // Whoever is held is under the pointer; the rest go where their set stands.
+    if (hold && hold.moved) { const [x, , z] = onFloor(...hold.at, 1); at.set(hold.id, { x, y: 0.4, z, held: true }); }
+    stage.draw(dt, s.us.light / s.us.full);
+    for (const id of at.keys()) { const b = stage.beings[id], [x, y, k] = onScreen(b.x, b.y + 0.6, b.z); pieces[id].style.transform = `translate(${(x - box.p / 2).toFixed(1)}px, ${(y - box.p / 2).toFixed(1)}px) scale(${(k / box.scale).toFixed(3)})`; }
+}
+function look() {
     const mine = s.seats[me];
     sent = sent.filter((o) => s.frame < o.until && o.plan.some((p) => !s.table.some((t) => t.length === p.length && p.every((id) => t.includes(id)))));
-    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, mine.sent, mine.swapped, s.seats.map((p) => [p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.length, s.us, s.keeper.life]);
+    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, mine.sent, mine.swapped, s.seats.map((p) => [p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life]);
     if (look === drawn) return;
     drawn = look;
     if (s.phase !== 'plan') draft.clear();
@@ -259,4 +295,4 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 alone();
-export const view = { get room() { return room; }, get s() { return s; }, places, pieces, draft, spot, enter, alone, KINDS, BEAT };
+export const view = { stage, get room() { return room; }, get s() { return s; }, places, pieces, draft, spot, enter, alone, KINDS, BEAT };

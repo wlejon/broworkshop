@@ -20,7 +20,7 @@ export class Places {
             for (const id of s) byCol.set(numberOf(id), [...(byCol.get(numberOf(id)) || []), id]);
             const cells = [];
             // Two side by side in a column where there are several, else in the middle.
-            for (const [n, list] of byCol) list.forEach((id, k) => cells.push({ id, col: n + (list.length > 1 ? (k % 2 ? 0.24 : -0.24) : 0), down: list.length > 1 ? k >> 1 : 0, n }));
+            for (const [n, list] of byCol) list.forEach((id, k) => cells.push({ id, col: n + (list.length > 1 ? (k % 2 ? 0.29 : -0.29) : 0), down: list.length > 1 ? k >> 1 : 0, n }));
             const high = Math.max(...cells.map((c) => c.down)) + 1, cols = [...byCol.keys()];
             return { ids, cells, high, from: Math.min(...cols), to: Math.max(...cols), run: kindOf(ids) === 'run' };
         };
@@ -31,7 +31,7 @@ export class Places {
             let row = 0, least = Infinity;
             for (let r = 0; r < 16; r++) if (free(o, r) && Math.abs(r - want) < least) { least = Math.abs(r - want); row = r; }
             for (let r = row; r < row + o.high; r++) for (let c = o.from; c <= o.to; c++) taken.add(r + ':' + c);
-            out[j] = { ...o, row, cells: o.cells.map((c) => ({ id: c.id, col: c.col, row: row + c.down })) };
+            out[j] = { ...o, row, cells: o.cells.map((c) => ({ id: c.id, col: c.col, row: row + c.down, down: c.down, high: o.high })) };
         }
         this.at = out;
         return out;

@@ -1,0 +1,92 @@
+// test_bellcourt.js — the rules by themselves, and the page by its own controls.
+//   bro-headless --no-gpu --grant declared games/bellcourt games/bellcourt/tests/test_bellcourt.js [-- <folder for pictures>]
+import { PIKE, FAN, SLING, RAM, RINGER, DRUM, PUSH, TURN, SWAP, PULL, WIDE, ring, strike, act, walk, copy } from '/app/court.js';
+import { createState, order, OPS, PLAY, BELL, DOORS, OVER, faults } from '/app/rules.js';
+import { game } from '/app/game.js';
+import { search } from '/app/partner.js';
+
+let n = 0;
+const ok = (is, what) => { if (!is) throw new Error('not so: ' + what); n++; };
+const same = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`);
+const last = bro.app.argv.at(-1) || '', folder = last.startsWith('/') && !last.endsWith('.js') ? last : '';
+const shot = (name) => { if (folder) { advanceTime(17); flush(); screenshot(`${folder}/bell-${name}.png`); } };
+
+const mask = (id, kind, x, y, face, hp = 3) => ({ id, kind, x, y, face, hp, most: hp });
+const court = (masks, players = [[0, 0, 0]], lamps = [[4, 3]], boons = []) => ({ masks, boons, fell: 0, lamps: lamps.map(([x, y]) => ({ x, y, lit: true })), players: players.map(([x, y, role], i) => ({ i, on: true, role, x, y, steps: 3, deeds: 2, reels: false })) });
+const left = (c) => c.masks.map((m) => [m.id, m.hp]);
+{
+    same(left(ring(court([mask(1, PIKE, 1, 5, 1), mask(2, FAN, 3, 5, 0)])).court), [[1, 3], [2, 1]], 'a pike reaches two squares and takes two hearts');
+    same(left(ring(court([mask(1, PIKE, 1, 5, 1), mask(2, PIKE, 2, 5, 3, 2)])).court), [[1, 3]], 'whoever strikes first stops the other');
+    ok(!ring(court([mask(1, SLING, 0, 3, 1)])).court.lamps[0].lit && ring(court([mask(1, SLING, 0, 3, 1), mask(2, FAN, 2, 3, 0)])).court.lamps[0].lit, 'a sling hits the first thing in its line');
+    const ram = ring(court([mask(1, RAM, 0, 5, 1, 4), mask(2, FAN, 5, 5, 0)])).court;
+    same(ram.masks.map((m) => [m.id, m.x, m.hp]), [[1, 4, 4], [2, 6, 1]], 'a ram runs up, hits, and shoves on');
+    same(left(ring(court([mask(1, RAM, 2, 5, 3, 4)])).court), [[1, 3]], 'into the wall it hurts itself');
+    same(left(ring(court([mask(1, PIKE, 1, 5, 1), mask(3, DRUM, 1, 6, 0), mask(2, FAN, 3, 5, 0, 5)])).court), [[1, 3], [3, 3], [2, 1]], 'beside a drum it strikes twice as hard');
+    same(left(ring(court([mask(1, RINGER, 2, 2, 0), mask(2, FAN, 3, 3, 1)])).court), [[1, 3], [2, 2]], 'a ringer strikes all around');
+}
+{
+    const c = court([mask(1, PIKE, 1, 0, 1)], [[0, 0, 1], [0, 1, 0]]), [p] = c.players;
+    ok(act(c, p, PUSH, 1) && c.masks[0].x === 2 && p.deeds === 1, 'a push');
+    ok(!act(c, p, PUSH, 1), 'not from afar'); ok(act(c, p, TURN, 1, 2) && c.masks[0].face === 3, 'the Wrist turns from afar');
+    ok(!act(c, p, TURN, 1), 'no more deeds than there are');
+    const d = court([mask(1, PIKE, 8, 5, 0)], [[7, 5, 0]]); act(d, d.players[0], PUSH, 1); same(left(d), [[1, 2]], 'against the wall it loses a heart');
+    const e = court([mask(1, PIKE, 3, 0, 0)], [[0, 0, 2]]); act(e, e.players[0], SWAP, 1); same([e.players[0].x, e.masks[0].x], [3, 0], 'the Heel changes places from afar');
+    const f = court([mask(1, PIKE, 4, 0, 0)], [[0, 0, 3]]); act(f, f.players[0], PULL, 1); same(f.masks[0].x, 3, 'the Voice calls it closer');
+    const g = court([mask(1, PIKE, 1, 0, 0)], [[0, 0, 0], [2, 0, 0]]); act(g, g.players[0], PUSH, 1); same([left(g), g.players[1].x], [[[1, 3]], 2], 'nobody is pushed or hurt by another person');
+    ok(!walk(court([]), { x: 0, y: 0, steps: 3 }, 4, 0), 'nobody walks further than they can');
+}
+{
+    // The same words give the same run; and it stands still while people think.
+    const play = () => { const s = game.begin(9); game.sit(s, 0, 'Ann', null); const none = [null, null, null, null]; game.step(s, none, [[OPS.RUN, 2, 60], null, null, null]); for (let i = 0; i < 1500; i++) game.step(s, none, none); game.step(s, none, [[OPS.DONE], null, null, null]); for (let i = 0; i < 1200; i++) game.step(s, none, none); return s; };
+    const a = play(); same(a.bell, 2, 'one bell, when all people are done'); same(JSON.stringify(a), JSON.stringify(play()), 'two runs agree');
+    game.sit(a, 1, 'Ben', null); ok(!a.players[1].computer, 'whoever comes takes over from the computer'); game.leave(a, 1); ok(a.players[1].computer && faults(a) === '', 'and it goes on for whoever goes');
+    const s = createState(4, [{ name: 'Ann' }, { name: 'Ben' }]), [p, q] = s.players, was = [p.x, p.y];
+    order(s, p, [OPS.WALK, p.x, p.y - 1]); ok(p.y === was[1] - 1, 'a step'); order(s, q, [OPS.UNDO]); ok(p.y === was[1] - 1, 'one takes back only what is one\'s own');
+    order(s, p, [OPS.UNDO]); same([p.x, p.y, p.steps], [...was, 4], 'taken back');
+}
+
+// --- the page ---------------------------------------------------------------------------------
+ok(waitUntil(() => globalThis.bellcourt, 20000), 'the page is there'); shot('start');
+document.getElementById('go').click();
+ok(waitUntil(() => bellcourt.state), 'Start starts');
+bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
+{
+    const go = (k) => { for (let i = 0; i < k; i++) bellcourt.step(); advanceTime(17); flush(); }, settle = () => { for (let i = 0; i < 30; i++) go(1); };
+    go(12);
+    const { state: s, view } = bellcourt, p = s.players[0], tap = (x, y) => { mouseMove(x, y); click(x, y); go(8); }, square = (x, y) => tap(...view.centre(x, y)), press = (id) => { const r = document.getElementById(id).getBoundingClientRect(); tap(r.left + r.width / 2, r.top + r.height / 2); };
+    settle(); shot('first');
+    s.masks = [mask(91, PIKE, 4, 4, 0), mask(92, FAN, 6, 4, 0, 2)]; s.masks[0].id = 91; Object.assign(p, { x: 3, y: 3, role: 0, steps: 3, deeds: 2 }); s.back = [];
+    settle();
+    square(3, 4); same([p.x, p.y, p.steps], [3, 4, 2], 'a click walks');
+    square(4, 4); settle(); ok(bellcourt.ui.chosen === 91 && view.buttons().length === 5, 'a click on a mask gives what can be done to it'); shot('wheel');
+    const turn = view.buttons().find((b) => b.deed === TURN && b.turn === 1); mouseMove(turn.x, turn.y); settle(); shot('trying');
+    same(s.masks[0].face, 0, 'to point at a button only shows it'); tap(turn.x, turn.y); same([s.masks[0].face, p.deeds], [1, 1], 'a click does it');
+    press('undo'); same([s.masks[0].face, p.deeds], [0, 2], 'Undo takes it back');
+    keyDown('e'); keyUp('e'); go(8); same(s.masks[0].face, 1, 'by its key');
+    s.reserve = [mask(1, FAN, 0, 0, 0)].map(() => FAN); press('done'); go(60); ok(s.phase === BELL || s.phase > PLAY, 'the bell'); go(30); shot('bell');
+    for (let i = 0; i < 1500 && s.phase !== PLAY; i++) go(1);
+    ok(s.points === 10 && s.bell === 2, 'the pike has felled the fan: ' + s.points);
+    press('hint'); ok(document.getElementById('say').textContent.startsWith('It would'), 'a hint');
+    // A court cleared: the doors.
+    s.masks = []; s.reserve = []; s.coming = []; press('done');
+    for (let i = 0; i < 600 && s.phase !== DOORS; i++) go(1);
+    go(40); shot('doors'); const door = document.querySelectorAll('.door')[1].getBoundingClientRect(); tap(door.left + 60, door.top + 60);
+    for (let i = 0; i < 60 && s.court === 1; i++) go(1);
+    ok(s.court === 2 && s.worth === 2 && s.boons.length === 1, 'the door one points at opens');
+}
+{
+    // A whole run, the person's seat played by the computer through the same words.
+    bellcourt.begin({ partners: 2, wit: 95, seed: 12 }); for (let i = 0; i < 5; i++) bellcourt.step();
+    const s = bellcourt.state, p = s.players[0]; let shots = 0;
+    for (let i = 0; i < 200000 && s.phase !== OVER; i++) {
+        if (s.phase === PLAY && !p.done && s.t === 20) { for (const w of search(s, p, 4).words) bellcourt.room.say(w); bellcourt.room.say([OPS.DONE]); }
+        if (s.phase === DOORS && p.door < 0 && s.t === 40) bellcourt.room.say([OPS.DOOR, 1]);
+        bellcourt.step();
+        if (folder && s.court === 5 && s.bell === 2) { advanceTime(17); if (s.phase === PLAY && s.t === 15) shot('late'); if (s.phase === BELL && s.t === 70 && !shots++) shot('late-bell'); }
+        if (s.phase === OVER) break;
+    }
+    ok(s.phase === OVER && faults(s) === '', 'a run ends'); bellcourt.running = true;
+    ok(waitUntil(() => !document.getElementById('over').hidden), 'with its sums'); shot('over');
+    ok(JSON.parse(localStorage.getItem('bellcourt')).book.runs === p.book.runs, 'and goes into the book');
+}
+console.log(`RESULT ${n} things hold`);

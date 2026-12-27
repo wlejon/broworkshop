@@ -1,0 +1,19 @@
+// game.js — Bellcourt as lib/together's room.js wants it.
+import { createState, tick, order, sit, leave, newRun, people, NAME_OF, OPS, OVER, SEATS } from "./rules.js";
+
+export const game = {
+    id: 'bellcourt', version: 1, seats: SEATS, fps: 60,
+    begin: (seed) => createState(seed),
+    sit(s, seat, name, kept) { sit(s, seat, { name, book: kept || null }); },
+    // The computer goes on for whoever goes, as long as somebody is left.
+    leave(s, seat) { if (people(s).length > 1) sit(s, seat, { name: NAME_OF(seat), computer: true }); else leave(s, seat); },
+    step(s, held, commands) {
+        commands.forEach((c, i) => {
+            if (!c || !s.players[i].on) return;
+            if (c[0] === OPS.RUN) newRun(s, Math.min(3, c[1]), Math.min(100, c[2])); else order(s, s.players[i], c);
+        });
+        tick(s);
+    },
+    keep: (s, seat) => s.players[seat].book,
+    result: (s) => (s.phase === OVER ? { at: s.runs, points: s.points, won: s.won } : null),
+};

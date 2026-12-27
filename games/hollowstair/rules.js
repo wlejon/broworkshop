@@ -4,7 +4,7 @@ import { PIECES, numberOf, colourOf, kindOf, sorted, land, find, arrange, moved 
 import { planFromBytes } from '/lib/together/commands.js';
 import { CHARMS, HABITS, turn, value } from './beats.js';
 
-export const SEATS = 4, LIGHT = 50, BEAT = 34, HAND_MOST = 10;
+export const SEATS = 4, LIGHT = 50, BEAT = 34, HAND_MOST = 10, CHARMS_MOST = 6;
 /** The first byte of a command. */
 export const LAY = 1, READY = 2, PICK = 3, BACK = 5, SHOW = 6, MATES = 7, AGAIN = 8, POINT = 9, SEND = 10, SWAP = 11;
 
@@ -35,7 +35,7 @@ const round = Math.round;
 function meet(s) {
     const f = s.floor, within = (f - 1) % 10, story = Math.floor((f - 1) / 10), n = Math.max(1, people(s)), great = f % 10 === 0;
     // Fitted to what tables of that floor do in a turn, so that a keeper lasts about three.
-    const habits = habitsOf(f), many = [1, 1, 2.1, 2.8, 3.4][n], hard = [1, 1, 1.35, 1.65, 1.9][n];
+    const habits = habitsOf(f), many = [1, 1, 1.8, 2.2, 2.5][n], hard = [1, 1, 1.22, 1.38, 1.5][n];
     const full = round((f === 1 ? 18 : 26 + within * 15) * many * (1 + story * 0.28) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1));
     s.keeper = { floor: f, great, habits, life: full, full, might: round((f === 1 ? 5 : 8 + within * 1.6 + story * 3) * hard * (great ? 1.1 : 1)), roll: [chance(s, 99), chance(s, 99), chance(s, 99)], turn: 0, sore: 0 };
     s.phase = 'plan';
@@ -64,13 +64,13 @@ function deal(s, p) {
 const firstHand = (s) => [9, 9, 7, 6, 5][people(s)] + (s.charms.includes('pockets') ? 1 : 0);
 function draw(s, p, n) { while (n-- > 0 && s.bag.length && p.hand.length < HAND_MOST) p.hand.push(s.bag.pop()); }
 
-const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, offer: [], took: '', sent: false, swapped: false, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
+const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, took: '', sent: false, swapped: false, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
 
 export const game = {
     id: 'hollowstair', version: 1, seats: SEATS, fps: 60,
 
     begin(seed) {
-        return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, table: [], bag: [], started: [], home: [], charms: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
+        return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, table: [], bag: [], started: [], home: [], charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
             keeper: null, turn: null, beat: 0, at: 0, seats: Array.from({ length: SEATS }, seat), log: [], ended: null, says: 0 };
     },
 
@@ -80,7 +80,6 @@ export const game = {
         Object.assign(p, seat(), { in: true, name, hand, bank: kept ? kept.bank : 0, best: kept ? kept.best : 0 });
         if (s.phase === 'rest') climb(s, s.from);
         else if (!was) deal(s, p);
-        if (s.phase === 'spoils') offer(s, p);
     },
 
     leave(s, i) {
@@ -108,7 +107,6 @@ function seatMate(s, i) {
     const p = s.seats[i], hand = p.in ? p.hand : [], names = ['Moth', 'Bracken', 'Pip', 'Sorrel'];
     Object.assign(p, seat(), { in: true, mate: true, name: names[i], hand });
     if (!hand.length && s.phase !== 'rest') deal(s, p);
-    if (s.phase === 'spoils') offer(s, p);
 }
 
 function climb(s, floor) {
@@ -138,9 +136,7 @@ function obey(s, i, c) {
         if (c[0] === READY) p.ready = !!c[1];
     }
     if (s.phase === 'spoils' && c[0] === SEND) send(s, i, c[1]);
-    if (s.phase === 'spoils' && !p.took) {
-        if (c[0] === PICK && p.offer[c[1]]) pick(s, i, c[1]);
-    }
+    if (s.phase === 'spoils' && c[0] === PICK && s.offer[c[1]]) p.took = s.offer[c[1]];
     if (s.phase === 'fallen' && c[0] === AGAIN) climb(s, s.from);
 }
 
@@ -243,7 +239,8 @@ function after(s) {
     k.sore = t.sore;
     if (t.snatched) snatch(s);
     if (t.won) {
-        for (const p of s.seats) if (p.in) { p.sent = false; p.best = Math.max(p.best, s.floor); p.took = ''; offer(s, p); }
+        for (const p of s.seats) if (p.in) { p.sent = false; p.best = Math.max(p.best, s.floor); p.took = ''; p.wait = 40 + chance(s, 40); }
+        offer(s);
         // A great keeper's story is done: everything that stands comes home.
         if (k.great) { s.log.push({ t: 'all', sets: s.table.length }); home(s, s.table); s.table = []; }
         s.phase = 'spoils';
@@ -274,22 +271,24 @@ function snatch(s) {
     s.log.push({ t: 'snatched', id });
 }
 
-function offer(s, p) {
-    const all = Object.keys(CHARMS).filter((c) => !s.charms.includes(c));
-    p.offer = shuffle(s, all).slice(0, 3);
-    p.wait = 60 + chance(s, 60);
-    if (!p.offer.length) p.took = 'none';
+/** Three charms to choose from, or with a full shelf to keep what is there. */
+function offer(s) {
+    s.offer = shuffle(s, Object.keys(CHARMS).filter((c) => !s.charms.includes(c))).slice(0, 3);
+    if (s.charms.length >= CHARMS_MOST) s.offer.push('keep');
 }
-function pick(s, i, n) {
-    const c = s.seats[i].offer[n];
-    s.seats[i].took = c;
-    // Two may pick the same: then it is one, and the second helps nobody.
-    if (s.charms.includes(c)) { return; }
+/** What most wanted comes; between equals, whoever's floor it is. A full shelf gives up its oldest. */
+function choose(s) {
+    const in_ = s.seats.filter((p) => p.in), first = in_[s.floor % in_.length].took, votes = (c) => in_.filter((p) => p.took === c).length + (c === first ? 0.5 : 0);
+    const c = [...s.offer].sort((a, b) => votes(b) - votes(a))[0];
+    s.offer = [];
+    if (!c || c === 'keep') return;
     s.charms.push(c);
     if (c === 'lantern') { s.us.full += 12; s.us.light += 12; }
+    if (s.charms.length > CHARMS_MOST && s.charms.shift() === 'lantern') { s.us.full -= 12; s.us.light = Math.min(s.us.light, s.us.full); }
 }
 
 function onward(s) {
+    choose(s);
     s.us.light = Math.min(s.us.full, s.us.light + round((s.us.full - s.us.light) * 0.4));
     if (s.floor % 10 === 0) { s.from = s.floor + 1; s.us.light = s.us.full; }
     s.floor++;
@@ -310,7 +309,7 @@ const worth = (t) => (t.won ? 4000 - t.beats.length * 5 : t.light <= 0 ? -4000 :
 function mate(s, i) {
     const p = s.seats[i];
     if (p.wait-- > 0) return;
-    if (s.phase === 'spoils') { if (!p.took) pick(s, i, chance(s, p.offer.length)); return; }
+    if (s.phase === 'spoils') { const who = s.seats.filter((o) => o.in && !o.mate); if (!p.took && who.every((o) => o.took)) p.took = who.length ? who[0].took : s.offer[chance(s, 3)]; return; }
     if (s.phase !== 'plan' || p.ready) return;
     p.wait = 30 + chance(s, 25);
     const got = find(s.table, p.hand, { deep: 2, tries: 160 });
