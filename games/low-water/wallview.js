@@ -15,6 +15,12 @@ export function why(ids) {
 }
 const HABIT = (s) => (s.kept ? 'remembers: ' : '') + (s.no >= 0 ? `goes through ${SIGNS[s.no]}` : s.half ? `${s.half === 'run' ? 'rows' : 'same number'} half` : s.soft ? 'carries nothing off' : '');
 
+/** Whom one waits for, by name: people who have not said yet that it may come. */
+function awaited(s, me, who) {
+    const slow = s.players.flatMap((q, n) => (n !== me && q.here && !q.mate && !s.ready[n] && (!s.other || q.side === s.side) ? [(who[n] || 'somebody').slice(0, 10)] : []));
+    return !slow.length ? 'Here it comes' : slow.join(', ').length > 13 ? `Waiting for ${slow.length} others` : `Waiting for ${slow.join(', ')}`;
+}
+
 /** @param {{ land: (plan) => void, ready: (on: boolean) => void, clamp: (place) => void, dare: (times: number) => void, hush: (on: boolean) => void, sound: (kind: string) => void }} say */
 export function createWallView(say, seen) {
     let tips = createWallTips(seen);
@@ -106,7 +112,7 @@ export function createWallView(say, seen) {
         const p = whole(), y = 746; if (mine.size) { if (p && !sent && v.at >= 0 && !over) button('Lay it', W / 2 - 330, y, 170, 62, () => { sent = frame; say.land(p); }, '#8bd17c'); button('Put back', W / 2 - 140, y, 150, 62, () => { mine.clear(); steps.length = 0; }, '#a99a78'); if (steps.length > 1) button('One back', W / 2 - 510, y, 160, 62, undo, '#a99a78'); }
         // Let run, it comes on by itself as long as the next stretch holds.
         const runs = v.at >= 0 && !over && !v.storm, stands = runs && [...all].reduce((n, [p, ids]) => n + (stretchOf(p) === v.at && kindOf(ids) ? holdsOf(ids, v.strikes[v.at]) : 0), 0) >= v.strikes[v.at].weight; if (!runs || !stands || mine.size || hold) flow = 0; if (flow && !s.rest && !s.ready[me] && frame - flow > 40) { flow = frame; say.ready(true); }
-        const on = s.ready[me]; if (s.done && !s.over) text('Your wall is through. The other one is not yet', W / 2 + 185, y + 32, 20, INK); else if (!s.rest && !s.over) button(on ? 'Waiting for the others' : over ? s.tide >= TIDES ? 'Look over the wall' : 'Out again' : v.storm ? 'Let it come' : v.at < 0 ? 'Let the wave come' : 'Let it strike', W / 2 + 40, y, 290, 62, () => { flow = 0; say.ready(!on); }, on ? '#8a95a3' : '#7fc4de');
+        const on = s.ready[me]; if (s.done && !s.over) text('Your wall is through. The other one is not yet', W / 2 + 185, y + 32, 20, INK); else if (!s.rest && !s.over) button(on ? awaited(s, me, who) : over ? s.tide >= TIDES ? 'Look over the wall' : 'Out again' : v.storm ? 'Let it come' : v.at < 0 ? 'Let the wave come' : 'Let it strike', W / 2 + 40, y, 290, 62, () => { flow = 0; say.ready(!on); }, on ? '#8a95a3' : '#7fc4de');
         if (runs && stands && !s.rest && !mine.size && !on) button('Let it run while the wall holds', W / 2 - 340, y + 8, 360, 46, () => { flow = frame - 41; }, '#a9cfdc');
         if (v.at < 0 && !v.storm && !mine.size) { text('Call it higher?', 60, y + 32, 20, INK, 'left'); text(v.dare > 1 ? `${v.dare} times as much counts as held back. What breaks still costs one lamp each${s.tide === TIDES ? '. The grey one comes harder too' : ''}` : `More would count as held back, and more could break${s.tide === TIDES ? '. The grey one would come harder too' : ''}`, 220, y + 74, 17, '#5a4526', 'left'); ['as it is', 'twice', 'three times'].forEach((l, i) => button(l, 220 + i * 150, y + 4, 140, 54, () => say.dare(i + 1), v.dare === i + 1 ? '#ffd166' : '#a99a78')); }
         s.players.forEach((q, n) => { if (q.here && (!s.other || q.side === s.side)) text(`${n === me ? 'You' : who[n] || 'Mate'}${s.ready[n] ? ' ✓' : ''}`, 60 + n * 200, 866, 20, INK, 'left'); }); if (flash && frame - flash < 110) text(hint, W / 2, 716, 22, '#7a3b22');
