@@ -141,3 +141,10 @@ td.who { color: #ffd98a; }
     #start #go { font-size: 18px; padding: 7px 40px; }
     #say { max-width: 790px; font-size: 17px; }
 }
+/* A low window: what one can say to the others stays below the players at the left. */
+@media (max-height: 960px) {
+    #talk .talk { gap: 5px; }
+    #talk .talk button { padding: 4px 8px; font-size: 13px; }
+    #talk .how { font-size: 12px; line-height: 1.2; }
+}
+@media (max-height: 800px) { #talk .how { display: none; } }

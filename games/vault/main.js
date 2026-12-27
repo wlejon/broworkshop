@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { createState, aimAt, forecast, worn, onBench, handOf, shut, heldBy, whyNotUp, thanks, forces, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, DRAW, WIDE, DEEP } from "./rules.js";
-import { GIFTS, ROOMS, early, needOf } from "./locks.js";
+import { GIFTS, ROOMS, early, needOf, kept as keeps } from "./locks.js";
 import { HOUSES, MARKS, marksOf, lastOpen, askOf, turned } from "./houses.js";
 import { KIND_NAMES, DRILL, kindOf, numberOf, isCircuit, sorted } from "./sets.js";
 import { laidOut, parts, lacks } from "./plans.js";
@@ -84,7 +84,7 @@ const stirs = watchMoves();
 function hush() { if (talk) talk.close(); talk = comings = wants = null; $('talk').replaceChildren(); ui.points = []; ui.asks.clear(); }
 /** The room is there to be played in. */
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: heard, note: say, onsaid: backWhat, how: 'Right click a bench to say something about it, a beat at the right to ask for a piece, a piece you hold to show it' }); comings = new Comings({ goesOn: true, without: (seat) => tell(WITHOUT, seat) }); wants = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(wants.box, comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { answers: true, onpoint: heard, note: say, onsaid: backWhat, how: 'Right click a bench to say something about it, a beat at the right to ask for a piece, a piece you hold to show it' }); comings = new Comings({ goesOn: true, without: (seat) => tell(WITHOUT, seat) }); wants = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(wants.box, comings.box, talk.bar); }
     ui.me = room.seat; ui.drag = ui.down = ui.hint = null; ui.picked.clear(); night = -1; say('');
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
@@ -109,7 +109,7 @@ function menu(text) { $('table-says').textContent = text || WHERE; const there =
 
 /** Somebody asks for something at a beat, or shows a piece they hold: it stands beside them for a while. */
 function asked(by, { beat, have, kind, fall, bank }) {
-    if (bank) { ui.asks.set(by, { beat: 0, text: 'Shall we bank?', at: performance.now() }); return; }
+    if (bank) { ui.asks.set(by, { beat: 0, text: 'Shall we bank?', at: performance.now() }); if (by !== ui.me && by >= 0) say(`${here().players[by].name} asks whether you all bank. Answer with \u201cYes\u201d or \u201cNo\u201d`, 480); return; }
     const state = here(), s = beat >= 1 && beat <= 9 && state.strikes.find((q) => q.beat === beat), held = have >= 0 && state.where[have] === 100 + by, n = beat >= 1 && beat <= 9 && turned(state, beat);
     if (!s && !held && !n) return;
     ui.asks.set(by, { beat: n ? beat : 0, text: held ? `I have ${KIND_NAMES[kindOf(have)]} ${numberOf(have)}` : fall && s ? `Let the ${n} fall` : `${KIND_NAMES[kind] || (s ? (s.bare ? 'Lure' : 'Brace') : 'Drill')} ${n}, please`, at: performance.now() });
@@ -194,8 +194,8 @@ function news() {
             if (state.room === ROOMS && state.round < ROUNDS && me().haul) tip(`If the vault opens at this bell, the ${me().haul} you carry and all you gather then is banked for you, ${times(me().times)} as it counts: Bank only makes sure of it before`, 'last');
             if (state.room === 1) tip('Only gold that is picked up opens the lock. What the bell throws lies on the floor for a while, and no longer', 'pick');
             if (state.room === ROOMS - 1) tip('The vault behind this lock begins empty: what this lock gets too much helps nobody open it. You keep it all the same', 'spill');
-            if (state.round === ROUNDS - 1) tip('One bell more after this. If dawn comes and the vault is shut, all you carry stays behind: only what is banked is yours', 'dawn');
-            if (state.round === ROUNDS) tip(state.room < ROOMS ? 'The last bell, and the vault is out of reach: bank what you carry, or it stays behind' : me().haul ? `The last bell. If the vault opens, the ${me().haul} you carry counts ${times(me().times)}; if not, it stays behind. Bank makes sure of it` : 'The last bell: the vault opens now, or all you pick up stays behind');
+            if (state.round === ROUNDS - 1) tip('One bell more after this. If dawn comes and the vault is shut, you keep only as much of what you carry as the lock is full. What is banked is all yours', 'dawn');
+            if (state.round === ROUNDS) tip(state.room < ROOMS ? 'The last bell, and the vault is out of reach. Bank what you carry; of what you pick up in the run you keep as much as this lock is full, so gather all you can' : `The last bell. If the vault opens, all you carry counts${me().haul ? ` ${times(me().times)}` : ''}; if not, you keep as much of it as the vault is full${me().haul ? '. Bank makes sure of it' : ''}. So every coin counts twice`);
             const bare = state.strikes.filter((s) => s.bare).length;
             if (bare) { if (!kept.told?.bare) tips.length = 0; tip(`You held ${state.held} blows, and the warden has learned: ${bare === 1 ? 'one comes' : bare + ' come'} now that no brace holds, marked in yellow. A Lure of its number still draws it where you like. Keep out of its way`, 'bare'); }
             if (state.round > 1) {
@@ -401,7 +401,7 @@ function explain(text, high = false) { if (text === about) return; if (text) { s
 const times = (v) => `\u00d7${v / 2}`;
 $('bank').addEventListener('pointerenter', () => {
     const p = me();
-    explain(p.haul ? `Bank at the bell: ${p.haul} ${times(p.times)} is ${Math.floor(p.haul * p.times / 2)}, safe. ${p.times > 2 ? `The multiplier you give up strikes the lock: ${forces(here(), p)} of the ${here().lock.need} it asks for` : 'With a higher multiplier it would strike the lock as well'}; then you begin again at \u00d71. Carried on, a run without a hit makes it ${times(Math.min(8, p.times + 1))}${p.times >= 8 ? ', which is the most' : ''}; a hit, ${times(2 + Math.floor((p.times - 2) / 2))} and a quarter less. If the vault is shut at dawn, all you carry stays behind${talk && talk.voice.with ? '. A right click asks the others whether you all bank' : ''}` : 'Nothing to bank yet: first run for some gold');
+    explain(p.haul ? `Bank at the bell: ${p.haul} ${times(p.times)} is ${Math.floor(p.haul * p.times / 2)}, safe. ${p.times > 2 ? `The multiplier you give up strikes the lock: ${forces(here(), p)} of the ${here().lock.need} it asks for` : 'With a higher multiplier it would strike the lock as well'}; then you begin again at \u00d71. Carried on, a run without a hit makes it ${times(Math.min(8, p.times + 1))}${p.times >= 8 ? ', which is the most' : ''}; a hit, ${times(2 + Math.floor((p.times - 2) / 2))} and a quarter less. If the vault is shut at dawn, you keep only as much of what you carry as the lock is full${talk && talk.voice.with ? '. A right click asks the others whether you all bank' : ''}` : 'Nothing to bank yet: first run for some gold');
 });
 $('done').addEventListener('pointerenter', () => explain('The bell rings when everybody is done'));
 $('hint').addEventListener('pointerenter', () => explain('Shows a move the computer would make: which pieces, and to which bench'));
@@ -444,6 +444,7 @@ function finish() {
     const many = on.length > 1 ? `with ${on.length} playing` : 'alone';
     $('than').textContent = !before ? `Your first night here ${many}` : state.sum > before ? `The best yet ${many}: before it was ${before}` : state.sum === before ? `As much as the best yet ${many}` : `The best ${many} is ${before}`;
     story(state);
+    $('locks').textContent += on.some((p) => p.did.kept) ? `. It was ${Math.floor(100 * keeps(state))} % full, so you kept that much of what you carried` : '';
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Banked', (p) => p.bank) + (on.some((p) => p.did.left) ? row('Left behind at dawn', (p) => p.did.left || 0) : '') +row('Most at one time', (p) => p.did.banked) + row('Pieces laid', (p) => p.did.laid) + row('Pieces remade', (p) => p.did.moved) + row('Most remade at once', (p) => p.did.best) + row('Times hit', (p) => p.did.hit);
     document.querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(on[k].past || []), on[k].i === ui.me ? 'you' : on[k].name].join(', then ').replace(/^you$/, 'You'); });

@@ -4,9 +4,9 @@
 // is on its way to, numbers that rise) is kept here.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit } from "./sets.js";
 import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, OVER, LEAD, BEAT, HABITS, HUNTER, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, forces, worn } from "./rules.js";
-import { houseOf, turned } from "./houses.js";
+import { houseOf, turned, askOf } from "./houses.js";
 import { jointly, asLaidOut, laidOut, lacks } from "./plans.js";
-import { BELLS, ROOMS, GIFTS } from "./locks.js";
+import { BELLS, ROOMS, GIFTS, BY, kept as keeps, needOf } from "./locks.js";
 import { createStage } from "./stage.js";
 import { createFinale, feats } from "./finale.js";
 
@@ -377,6 +377,7 @@ export async function createView(canvas, under_) {
         arc(open ? need : got, open ? '#9ad8a6' : '#ffcf5c');
         write(open ? 'open' : `${need - got} to pick up`, x, low + 27, 21, open ? '#9ad8a6' : TEXT, 'center', 700);
         write(open ? `paid ${pays} each` : `of ${need}, pays ${pays} each`, x, low + 51, 16, TEXT);
+
     }
 
     /** At the left: which room it is, everybody, and what they have been given. */
@@ -386,10 +387,16 @@ export async function createView(canvas, under_) {
         const left = BELLS - state.round + (state.phase === QUIET ? 1 : 0);
         for (let k = 0; k < BELLS; k++) { g.beginPath(); g.arc(21 + k * 21, 60, 6.5, 0, TAU); g.fillStyle = k < BELLS - left ? '#26343a' : '#ffd166'; g.fill(); g.lineWidth = 2; g.strokeStyle = k < BELLS - left ? '#4a5b62' : '#12181b'; g.stroke(); }
         write(left > 1 ? `${left} bells until dawn` : left ? 'the last bell before dawn' : 'dawn', 14, 84, 16, left > 1 ? TEXT : '#ffd98a', 'left', 600);
-        let y = 126;
+        // Whether one is in time for the vault: by which bell this lock should be open.
+        if (state.round === BELLS) { if (!state.lock.open) write(`shut at dawn: you keep ${Math.floor(100 * keeps(state))} %`, 14, 105, 15, '#ffd98a', 'left', 600); }
+        else if (state.room < ROOMS && !state.lock.open) { const late = state.round > BY[state.room - 1]; write(late ? `late: in time was bell ${BY[state.room - 1]}` : `in time: this lock by bell ${BY[state.room - 1]}`, 14, 105, 15, late ? '#ff9a7a' : '#9ad8a6', 'left', 600); }
+        // What the locks behind this one will ask.
+        const many = state.players.filter((p) => p.on).length, behind = Array.from({ length: ROOMS - state.room }, (_, k) => `${state.room + k + 1 === ROOMS ? 'vault ' : ''}${needOf(state.room + k + 1, many, false, askOf(state.house, many))}`);
+        if (behind.length) write(`then ${behind.join(', ')}`, 14, 125, 15, SOFT, 'left', 600);
+        let y = 160;
         if (state.house) {
-            write(houseOf(state).name, 14, 116, 17, '#ffe2a6', 'left', 700);
-            y = 138;
+            write(houseOf(state).name, 14, 149, 17, '#ffe2a6', 'left', 700);
+            y = 171;
             let line = '';
             for (const word of [...houseOf(state).says.split(' '), '']) {
                 g.font = `600 15px ${FONT}`;

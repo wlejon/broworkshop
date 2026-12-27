@@ -30,6 +30,10 @@ export function openRoom(state, many, bold = false, ask = 1) {
     const need = needOf(state.room, many, bold, ask), over = state.lock && state.room < ROOMS ? Math.max(0, state.lock.got - state.lock.need) : 0;
     state.lock = { need, got: Math.min(over, need - 1), open: false, bold, pays: Math.floor(need / 2 * (bold ? 3 : 1) / (many || 1)) };
 }
+/** The bell by which a lock is open in good time: nights that were won had mostly done so. */
+export const BY = [3, 5, 7, 9];
+/** How much of what one carries is one's own if it is dawn now, 0 to 1: as much as the lock before them is full. */
+export const kept = (state) => (state.lock.open ? 1 : Math.min(1, state.lock.got / state.lock.need));
 /** What each gets for every bell that is left when the vault opens. */
 export const early = (state) => Math.floor(state.lock.pays / 2);
 /** Three gifts nobody has yet; the third comes with a harder lock that pays three times as much. */

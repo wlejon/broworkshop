@@ -16,7 +16,8 @@ $('name').value = 'Bo'; $('where').value = '127.0.0.1:' + PORT; $('join').click(
 const { ui, view } = bellcourt;
 until('the page sits at the table', () => bellcourt.room && bellcourt.room.seated && bellcourt.state.players[ui.me].on);
 const seat = ask(other).seat;
-until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 1 + Object.keys(WORDS).length);
+// (Yes and No are only for a game that asks questions.)
+until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === Object.keys(WORDS).length - 1);
 
 ask(other, { pass: { point: { square: 22 } } }); ask(other, { pass: { word: 'wait' } });
 until('the other points, and says a word', () => ui.points.some((o) => o.by === seat && o.square === 22) && ui.word(seat) === 'Wait');
