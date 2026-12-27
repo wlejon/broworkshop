@@ -1,6 +1,6 @@
 // lib/cards and lib/draw/cut.js: corners told apart, backs that tell nothing, the rules of patience. Run: bro-headless lib-tests lib-tests/test_cards.js
-import { check, done, eq, near, test } from '/lib/kit/test.js';
-import { along, cut, face, paint, strip } from '/lib/draw/cut.js';
+import { check, done, eq, near, test, throws } from '/lib/kit/test.js';
+import { along, cut, face, hand, paint, strip } from '/lib/draw/cut.js';
 import { createCards, H, tells, W } from '/lib/cards/card.js';
 import { mistaken } from '/lib/cards/corners.js';
 import { createPatience, shuffled, winnable } from '/lib/cards/patience.js';
@@ -8,6 +8,20 @@ import { createTable, fan } from '/lib/cards/table.js';
 import { PLACES } from '/lib/cards/pips.js';
 
 const four = createCards({ ink: { spades: '#1d2433', clubs: '#1f7257', hearts: '#d5392b', diamonds: '#e36c17' } });
+
+/** An SVG's px, 200 by 200 with 0, 0 in the middle. */
+const pixels = async (inner) => { const c = document.createElement('canvas'); c.width = c.height = 200; const g = c.getContext('2d'), im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="-100 -100 200 200">${inner}</svg>`); await im.decode(); g.drawImage(im, 0, 0); return g.getImageData(0, 0, 200, 200).data; };
+const nosed = await Promise.all([-1, 1].map((lit) => pixels(face({ skin: '#ffffff', shade: '#0000ff', cheeks: '#ff0000', nose: 40, lit, mouth: null, brow: { thick: 0 }, wide: 68, tall: 96 }).svg)));
+test('the blush of a cheek stays behind the nose', () => {
+    // A little inside the tip of the nose, at its height, is skin; the other cheek is whole.
+    nosed.forEach((d, i) => { const s = i ? -1 : 1, at = (x, y) => [...d.slice(((100 + y) * 200 + 100 + x) * 4, ((100 + y) * 200 + 100 + x) * 4 + 3)].join(); eq(at(s * 33, 25), '255,255,255', 'the nose'); eq(at(-s * 38, 29), '255,0,0', 'the cheek away from it'); });
+});
+
+test('a hand that points does it with the forefinger, and none can be rude', () => {
+    const reach = (o) => [...hand({ skin: '#a', shade: '#b', thumb: 0, ...o }).matchAll(/<path[^>]*d="([^"]*)"/g)].slice(1, 5).map((m) => Math.min(...m[1].match(/-?[\d.]+ -?[\d.]+/g).map((q) => +q.split(' ')[1])));
+    const [fore, ...rest] = reach({ curl: 0.95, point: true }); check(rest.every((y) => y > fore + 15), 'only the forefinger is out', [fore, ...rest]);
+    throws(() => hand({ skin: '#a', shade: '#b', curl: [1, 0, 1, 1] }), /middle finger/); eq(reach({ curl: 0 }).length, 4);
+});
 
 test('a cut shape goes through its places, a strip is as wide as it is told', () => {
     const line = along([[0, 0], [50, 30], [100, 0]], 2); check(line.some(([x, y]) => Math.hypot(x - 50, y - 30) < 0.01), 'through the middle one'); check(cut([[0, 0], [10, 0], [10, 10]]).endsWith('Z'), 'closed');

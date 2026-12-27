@@ -2,6 +2,7 @@
 // when they should be, a seed draws the same line, and a trail follows.
 //
 // Run: bro-headless --grant files,declared lib-tests lib-tests/test_draw.js
+import { amiss } from '/lib/draw/amiss.js';
 import { createFigure, egg } from '/lib/draw/figure.js';
 import { even } from '/lib/draw/line.js';
 import { createTrail, keys } from '/lib/draw/move.js';
@@ -145,6 +146,19 @@ const hat = createFigure({ joints: { hat: { at: [0, 0, 0] } }, parts: [{ name: '
 const brim = (pitch, yaw) => hat.shapes({ hat: { yaw, pitch } }, { tilt: 0.12 })[0].outline, span = (o, e) => Math.max(...o.map((p) => p[e])) - Math.min(...o.map((p) => p[e]));
 for (const [pitch, yaw] of [[0.5, 0], [0.7, 0.6], [0.35, -0.9]]) { const o = brim(pitch, yaw), n = o.length, bends = o.filter((p, i) => { const a = o[(i + n - 4) % n], b = o[(i + 4) % n]; return (p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]) < -0.6; }).length; check(bends === 0 || bends === n, 'a brim has no dents', [pitch, yaw, bends, n]); check(span(o, 0) > 112 && span(o, 0) < 130, 'and its whole width', span(o, 0)); }
 check(span(brim(-0.6, 0), 1) < span(brim(0.6, 0), 1) * 0.75, 'tipped back, the far half is behind the head', [span(brim(-0.6, 0), 1), span(brim(0.6, 0), 1)]);
+
+// A raised arm: before the head, and its shoulder still under the scarf; and what amiss() says when it is not.
+const wearer = (root) => createFigure({ width: 2, joints: { c: { at: [0, 0, 0] } }, parts: [
+    { name: 'body', on: 'c', layer: 0, fill: '#888888', rings: [[0, 60, 60], [100, 70, 60]] },
+    { name: 'scarf', on: 'c', layer: 2, around: true, fill: '#ff0000', rings: [[-10, 50, 50], [10, 60, 55], [30, 50, 50]] },
+    { name: 'armL', on: 'c', layer: 5, ...(root ? { root: { layer: 1 } } : {}), fill: '#0000ff', limb: [[55, 30, 0, 18], [100, 20, 20, 16], [70, -60, 40, 14]] },
+] });
+const over = amiss(wearer(false).shapes({})), under = amiss(wearer(true).shapes({})), split = wearer(true).shapes({}).map((s) => s.name).join();
+check(over.length === 1 && over[0].part === 'armL' && /scarf/.test(over[0].what), 'a shoulder over a scarf is amiss', over);
+check(!under.length && split === 'body,armL,scarf,armL', 'with a `root` it is under it and the hand in front', [under, split]);
+const eared = (z) => createFigure({ width: 2, joints: { h: { at: [0, 0, 0] } }, parts: [{ name: 'head', on: 'h', layer: 2, fill: '#888888', rings: egg(0, 60, 60) }, ...[-1, 1].flatMap((s) => [
+    { name: 'ear' + s, on: 'h', layer: 1, fill: '#888888', limb: [[s * 60, -40, 0, 26], [s * 64, -46, 0, 24]] }, { name: 'inner' + s, on: 'h', layer: s < 0 ? z : 3, fill: '#ff0000', limb: [[s * 41, -30, 0, 7], [s * 42, -30, 0, 7]] }])] });
+check(amiss(eared(1.5).shapes({})).some((a) => a.part === 'inner-1') && !amiss(eared(3).shapes({})).length, 'one ear with its pink and one without is amiss', amiss(eared(1.5).shapes({})));
 
 console.log(failed ? `RESULT FAIL ${failed}` : 'RESULT PASS');
 if (failed) throw new Error(`${failed} failed`);
