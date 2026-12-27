@@ -43,11 +43,11 @@ const AT_WALL = [
     ['short', (w, s, short) => w.at < 0 && w.spots.length > 0 && short >= 0 && { x: 188 + short * 304, y: 138, w: 190 }, 'So much stands here, of what it takes. If it stays short, the wave breaks through and a lamp goes out'],
     ['dry', (w) => w.at < 0 && w.spots.length > 1 && w.foot.length > 6 && { x: 1300, y: 640 }, 'What is still here after the wave the sea takes back, all but the six lowest'],
     ['remember', (w) => { const i = w.at < 0 ? w.strikes.findIndex((q) => q.kept) : -1; return i >= 0 && { x: 188 + i * 304, y: 93, w: 302 }; }, 'The sea remembers what stood here, and comes against it. Drag a set by its handle onto another one, and the two change places'],
-    ['remake', (w) => w.at < 0 && w.spots.length > 3 && { x: 500, y: 330 }, 'What stands can be taken apart, by anybody, as long as every rest is a set again'],
+    ['remake', (w) => w.at < 0 && w.spots.length > 3 && { x: 433, y: 338, w: 168 }, 'What stands can be taken apart, by anybody, as long as every rest is a set again'],
     ['clamp', (w) => w.at < 0 && w.clamps > 0 && w.spots.length > 1 && { x: 500, y: 40 }, 'A clamp holds a set fast: the strike carries nothing off it'],
     ['call', (w, s, short) => w.at < 0 && short < 0 && { x: 440, y: 750 }, 'All of it will hold. Call the wave higher, and as much more counts as held back; what breaks still costs a lamp'],
-    ['taken', (w) => w.at === 1 && w.last && { x: 200, y: 330 }, 'The strike carried off the highest piece of every set it met. It lies on the sand at the next low water'],
-    ['landing', (w) => w.at >= 1 && w.at < 4 && { x: 200 + w.at * 304, y: 330 }, 'Now each of you may land once before the next strike. What stands behind the wave can be used again further on'],
+    ['taken', (w) => w.at === 1 && w.last && { x: 188, y: 212, w: 200 }, 'The strike carried off the highest piece of every set it met. It lies on the sand at the next low water'],
+    ['landing', (w) => w.at >= 1 && w.at < 4 && { x: 188 + w.at * 304, y: 138, w: 190 }, 'Now each of you may land once before the next strike. What stands behind the wave can be used again further on'],
     ['ebb', (w) => w.at >= 5 && { x: 1000, y: 750 }, 'The wave is over. The wall stays as it is. Lay what is left, then go out again'],
 ];
 /** @param {string[]} seen shared with createTips */

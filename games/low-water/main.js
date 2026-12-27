@@ -55,8 +55,8 @@ function follow() {
 function frame(now) {
     const k = devicePixelRatio || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
     if (!paused) room.frame(input()); follow(); const s = room.state;
-    const names = room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), walling = s.on && s.night.phase === 'wall' && $('start').hidden, dt = Math.min(0.05, (now - before) / 1000 || 0); before = now; $('shore').hidden = walling;
-    if (!walling) { stage.resize(w, h, Math.min(w / W, h / H)); stage.draw(s.night, room.seat, paused ? 0 : dt); }
+    const names = room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), walling = s.on && s.night.phase === 'wall' && $('start').hidden, dt = Math.min(0.05, (now - before) / 1000 || 0); before = now;
+    stage.draw(s.night, room.seat, paused ? 0 : dt, !walling); stage.resize(w, h, Math.min(w / W, h / H));
     if (walling) wall.draw(view.getContext('2d'), w, h, s.night, room.seat, names);
     else draw(s.night, $('start').hidden ? room.seat : -1, names, $('start').hidden && s.on ? tips.look(s.night, room.seat) : null);
     if (paused) { const g = view.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `600 ${32 * k}px system-ui`; g.textAlign = 'center'; g.fillText('Paused. P goes on, M leaves.', w / 2, h / 2); }

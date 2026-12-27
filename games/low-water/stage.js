@@ -5,6 +5,7 @@ import { H, HIGH, SURGES, W, WALL, groundOf, heightAt, levelAt, partOf, surgeAt,
 import { LAMPS, headUp, litAt } from './rules.js';
 import { chest, flame, greyOne, heron, lantern, linear, person, pieceShape, plank, post, seal, stoneBlock } from './figures.js';
 import { COLOURS, KINDS } from './draw.js';
+import { ASIDE, createWallStage } from './wallstage.js';
 
 const TILT = 56 * Math.PI / 180, S = Math.sin(TILT), C = Math.cos(TILT), RISE = 1.25, STEP = 12, X0 = -720, X1 = W + 720, Y0 = -500, NONE = [0, -60, 0];
 const text = async (name) => (await fetch('/app/shaders/' + name + '.bk')).text(), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
@@ -19,18 +20,21 @@ export async function createStage(canvas) {
     const shine = (node, much, flicker = 0) => { node.setShader({ module: glow, file: 'glow.bk', uniforms: { shine: much, flicker, own: 1 } }); return node; };
     let seed = null, sand = null, sea = null, ground = null, clock = 0;
 
-    /** The floor and the sea over it: two sheets of the same grid, the sea's flat and knowing how high the floor is under it. */
+    /** A part of the map as a grid, its heights by `h`; or flat, and only knowing them (its colour), as the sea over them does. */
+    function sheet(x0, x1, y0, y1, flat, h) {
+        const nx = Math.round((x1 - x0) / STEP) + 1, ny = Math.round((y1 - y0) / STEP) + 1, n = nx * ny, high = new Float32Array(n); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) high[j * nx + i] = h(x0 + i * STEP, y0 + j * STEP);
+        const positions = new Float32Array(n * 3), normals = new Float32Array(n * 3), colors = new Float32Array(n * 4), indices = new Uint32Array((nx - 1) * (ny - 1) * 6); let q = 0;
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+            const k = j * nx + i, v = high[k], sx = flat ? 0 : (high[j * nx + Math.min(nx - 1, i + 1)] - high[j * nx + Math.max(0, i - 1)]) * RISE / (STEP / 50), sz = flat ? 0 : (high[Math.min(ny - 1, j + 1) * nx + i] - high[Math.max(0, j - 1) * nx + i]) * RISE / (STEP / 50 / S), l = Math.hypot(sx, 1, sz);
+            positions.set(spot(x0 + i * STEP, y0 + j * STEP, flat ? 0 : v), k * 3); normals.set([-sx / l, 1 / l, -sz / l], k * 3); colors.set([v, 0, 0, 1], k * 4); if (i < nx - 1 && j < ny - 1) { indices.set([k, k + nx, k + 1, k + 1, k + nx, k + nx + 1], q); q += 6; }
+        }
+        return new Mesh({ positions, normals, colors, indices });
+    }
+    /** The floor and the sea over it. */
     function lay(s) {
-        seed = s; ground = groundOf(s); if (sand) { scene.destroyNode(sand); scene.destroyNode(sea); } const nx = Math.round((X1 - X0) / STEP) + 1, ny = Math.round((WALL + 24 - Y0) / STEP) + 1, n = nx * ny, high = new Float32Array(n);
-        const h = (x, y) => { let v = 0; for (const [a, b] of [[0, 0], [-9, 0], [9, 0], [0, -9], [0, 9]]) v += heightAt(ground, clamp(x + a, 0, W), Math.min(WALL - 1, y + b)); return v / 5 - Math.max(0, -y) * 0.0006; };
-        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) high[j * nx + i] = h(X0 + i * STEP, Y0 + j * STEP);
-        const sheet = (flat) => {
-            const positions = new Float32Array(n * 3), normals = new Float32Array(n * 3), colors = new Float32Array(n * 4), indices = new Uint32Array((nx - 1) * (ny - 1) * 6); let q = 0;
-            for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, v = high[k]; positions.set(spot(X0 + i * STEP, Y0 + j * STEP, flat ? 0 : v), k * 3); const sx = flat ? 0 : (high[j * nx + Math.min(nx - 1, i + 1)] - high[j * nx + Math.max(0, i - 1)]) * RISE / (STEP / 50), sz = flat ? 0 : (high[Math.min(ny - 1, j + 1) * nx + i] - high[Math.max(0, j - 1) * nx + i]) * RISE / (STEP / 50 / S), l = Math.hypot(sx, 1, sz); normals.set([-sx / l, 1 / l, -sz / l], k * 3); colors.set([v, 0, 0, 1], k * 4); if (i < nx - 1 && j < ny - 1) { indices.set([k, k + nx, k + 1, k + 1, k + nx, k + nx + 1], q); q += 6; } }
-            return new Mesh({ positions, normals, colors, indices });
-        };
-        sand = scene.createMesh({ mesh: sheet(false), roughness: 0.9 }); sand.setShader({ module: sandShader, file: 'sand.bk', uniforms: { level: 0.8, next: -1, night: 0 } });
-        sea = scene.createMesh({ mesh: sheet(true), color: [1, 1, 1, 0.99], roughness: 0.1, castsShadow: false }); sea.setShader({ module: seaShader, file: 'sea.bk', uniforms: { level: 0.8, stir: 0, night: 0 } });
+        seed = s; ground = groundOf(s); if (sand) { scene.destroyNode(sand); scene.destroyNode(sea); } const h = (x, y) => { let v = 0; for (const [a, b] of [[0, 0], [-9, 0], [9, 0], [0, -9], [0, 9]]) v += heightAt(ground, clamp(x + a, 0, W), Math.min(WALL - 1, y + b)); return v / 5 - Math.max(0, -y) * 0.0006; };
+        sand = scene.createMesh({ mesh: sheet(X0, X1, Y0, WALL + 24, false, h), roughness: 0.9 }); sand.setShader({ module: sandShader, file: 'sand.bk', uniforms: { level: 0.8, next: -1, night: 0 } });
+        sea = scene.createMesh({ mesh: sheet(X0, X1, Y0, WALL + 24, true, h), color: [1, 1, 1, 0.99], roughness: 0.1, castsShadow: false }); sea.setShader({ module: seaShader, file: 'sea.bk', uniforms: { level: 0.8, stir: 0, night: 0 } });
     }
 
     // --- the wall, in rows of stones, and its lanterns ---------------------------------------------
@@ -40,6 +44,8 @@ export async function createStage(canvas) {
     scene.createMesh({ mesh: 'box', scale: [40, 2.4, 6], position: [0, wallTop - 1.62, spot(0, WALL + 260, 1.2)[2]], color: [0.05, 0.05, 0.055], roughness: 0.95 });
     const lampMesh = lantern(), fire = flame(), lamps = Array.from({ length: LAMPS }, (_, i) => { const p = spot(80 + i * 160, WALL + 14, 1.2); scene.createMesh({ mesh: lampMesh, position: p, scale: [1.25, 1.25, 1.25], roughness: 0.5 }); const light = i % 2 ? null : scene.createLight({ type: 'point', position: [p[0], p[1] + 0.5, p[2]], color: [1, 0.6, 0.25], intensity: 0, range: 4.2 }); return { fire: shine(scene.createMesh({ mesh: fire, position: p, scale: [0.9, 1.1, 0.9], castsShadow: false }), 6, 1), light, on: 1 }; });
 
+    const drawWall = createWallStage({ scene, spot, sheet, stones, lampMesh, fire, shine, sandShader, seaShader });
+
     // --- who and what comes and goes ----------------------------------------------------------------
     const meshes = { up: heron(true), down: heron(false), seal: seal(), chest: chest(), post: post(), plank: plank() }, tints = KINDS.map((c) => linear(c)), people = new Map();
     const pool = (make) => { const all = []; let used = 0; return { begin() { used = 0; }, next() { if (used === all.length) all.push(make()); const n = all[used++]; n.visible = true; return n; }, end() { for (let i = used; i < all.length; i++) all[i].visible = false; } }; }, plain = (mesh, o = {}) => () => scene.createMesh({ mesh, roughness: 0.7, ...o });
@@ -48,11 +54,13 @@ export async function createStage(canvas) {
     const facing = new Map(), turnTo = (key, a, dt) => { let v = facing.get(key) ?? a; v += Math.atan2(Math.sin(a - v), Math.cos(a - v)) * Math.min(1, dt * 12); facing.set(key, v); return v; }, FACE = quatX(Math.PI / 2 - TILT);
 
     /** `w`, `h`: the canvas in real pixels; `k` how many of them a map pixel has. */
-    function resize(w, h, k) { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } const r = [0, 30 * S, 30 * C]; scene.setCamera({ mode: 'orthographic', size: h / k / 100, eye: r, target: [0, 0, 0], near: 1, far: 70 }); }
-    function draw(s, me, dt) {
+    let aside = 0;
+    function resize(w, h, k) { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } const r = [0, 30 * S, 30 * C]; scene.setCamera({ mode: 'orthographic', size: h / k / 100, eye: [r[0] + aside, r[1], r[2]], target: [aside, 0, 0], near: 1, far: 70 }); }
+    function draw(s, me, dt, shore = false) {
         clock += dt; if (seed !== s.seed) lay(s.seed); const wall = s.phase === 'wall', level = wall ? HIGH : levelAt(s.tide, s.f), t = tideOf(s.tide), part = partOf(s.tide, s.f), back = s.f - t.ebb - t.slack, surge = wall ? 0 : part === 'back' ? surgeAt(s.tide, back) + 1 : part === 'slack' && back > -300 ? 1 : 0, high = (x, y) => heightAt(ground, x, y);
         // Evening goes into night, and the last tide into the first grey of morning.
         const hour = clamp((s.tide - 1 + s.f / 3600) / 6), gold = [1, 0.72, 0.42], moon = [0.5, 0.68, 1], dark = hour < 0.5 ? hour * 2 : 1; sun.color = blend(gold, moon, dark); sun.intensity = mix(3.6, 2.1, dark); sun.direction = [mix(0.62, -0.35, dark), mix(-0.5, -0.85, dark), mix(-0.32, -0.3, dark)]; scene.setAmbient({ color: blend([0.40, 0.42, 0.52], [0.13, 0.2, 0.34], dark), intensity: 1 });
+        aside = wall && !shore ? ASIDE : 0; if (aside) { drawWall(s, dt, dark); return; }
         sand.setShaderUniform('level', level); sand.setShaderUniform('next', surge ? t.low + (HIGH - t.low) * Math.min(1, surge / SURGES) : -1); sea.setShaderUniform('level', level); sea.setShaderUniform('stir', part === 'back' ? 0.6 : 0.15); sea.position = [0, level * RISE, level * RISE * C / S];
         for (const p of pools) p.begin();
         for (const i of s.items) { const h = high(i.x, i.y); if (i.chest) { const n = chests.next(); n.position = spot(i.x, i.y, h, -0.04); n.rotation = quatY((i.id % 7 - 3) * 0.16); const v = i.ask ? 1 + 0.05 * Math.sin(clock * 40) : 1; n.scale = [v, v, v]; } else { const n = pieces[i.kind].next(); n.position = spot(i.x, i.y, h, 0.02); n.rotation = FACE; } }
