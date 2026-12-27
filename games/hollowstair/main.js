@@ -594,7 +594,7 @@ function party(open, says = '') {
         if (!kept.name || !kept.where) { party(true, kept.name ? 'Which computer?' : 'A name first'); return; }
         const [host, port] = kept.where.split(':');
         sit.disabled = true; sit.textContent = 'Going there';
-        try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, kept: mineToo(), onclose: (why, left) => { if (left) { enter(left); note('The table is gone. The climb goes on here, and the computer plays for the others'); return; } alone(); party(true, why); } })); party(false); } catch (e) { party(true, e.message); }
+        try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, kept: mineToo(), onclose: (why, left) => { if (left) { enter(left); note('The table is gone. The climb goes on here, and the computer plays for the others'); return; } alone(); party(true, why); } })); bring = true; party(false); } catch (e) { party(true, e.message); }
     };
     // With a computer named, sitting down there is what one is about to do.
     const lit = () => { const there = !away && !!where.value.trim(); sit.classList.toggle('go', there); back.classList.toggle('go', !there); };
@@ -705,6 +705,9 @@ function happens() {
     if (s.phase === 'plan') { const w = waits(s, s.floor + 1); stage.ask(w, habitsOf(w), w % 10 === 0, fearsOf(w)); }
 }
 let stirred = 0;
+/** Whoever is the first at a table brings the partners chosen at home. */
+let bring = false;
+function bringMates() { bring = false; if (kept.mates && s.seats.filter((p) => p.in).length === 1 && s.phase === 'plan' && !s.keeper.turn) room.say([MATES, kept.mates]); }
 for (const kind of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(kind, () => { stirred = performance.now(); }, { capture: true, passive: true });
 function frame(now) {
     requestAnimationFrame(frame);
@@ -716,6 +719,7 @@ function frame(now) {
     // Just seated, the stair is not here yet, and what one had before is not to be touched any more.
     document.body.classList.toggle('joining', !s.keeper);
     if (!s.keeper) return;
+    if (bring && room.seated && s.seats[me].in) bringMates();
     happens();
     sound.frame(now);
     look();
