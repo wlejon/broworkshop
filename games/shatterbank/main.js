@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { TILES, HOLES, CARRY, SHIFT, SMASH, GUARDS, act, copy, reach, near, growth } from "./floor.js";
-import { PLAY, MATES, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState, follow } from "./rules.js";
+import { PLAY, MATES, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState, follow, lies } from "./rules.js";
 import { game, MODES, TOGETHER, houseOf, seatOf, everybody, others } from "./game.js";
 import { createView } from "./view.js";
 import { PORT } from "./port.js";
@@ -106,6 +106,10 @@ function news() {
         if (e.id <= seen) continue;
         seen = e.id;
         if (e.what === 'deed' || e.what === 'undo') { ui.hint = null; if (ui.from >= 0 && !s.floor.gold[ui.from] && !s.floor.guards.some((g) => g.at === ui.from)) ui.from = -1; }
+        // (What one had chosen, as somebody else has just changed it, is to be looked at again.)
+        if (e.what === 'deed' && e.p !== ui.me && ui.from >= 0 && [e.from, e.to].includes(ui.from)) { ui.from = -1; say(`${s.players[e.p].name} has just moved something there: look at it again`); }
+        if (e.what === 'again' && e.p === ui.me) say(`After the bell it would be ${e.now} gold now, and was ${e.then} when you rang. Look again, then ring`, 900);
+        if (e.what === 'moved' && e.p === ui.me) say('Somebody has just changed that: nothing is done');
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has done something since: only the last thing can be taken back`);
         if (e.what === 'quiet') {
             ui.from = -1; ui.hint = null;
@@ -210,7 +214,7 @@ function choose(t) {
 }
 function send(t) {
     const f = house().floor, w = meantBy(f, t);
-    if (w) { tell(OPS.DEED, ...w); ui.from = -1; ui.trial = null; ui.still = true; return true; }
+    if (w) { tell(OPS.DEED, ...w, lies(f, w[1])); ui.from = -1; ui.trial = null; ui.still = true; return true; }
     if (t >= 0 && f.gold[ui.from] && near(ui.from, t) === 1 && f.guards.some((o) => o.at === t)) { say(ui.half ? 'Only the whole pile can be smashed' : 'Fewer than four coins do nothing for a guard'); return true; }
     if (t >= 0 && f.gold[t] && !f.gold[ui.from]) say('A guard cannot stand on gold');
     else if (f.thieves.some((q) => q.door === t)) { say('Thieves come in there'); return true; }

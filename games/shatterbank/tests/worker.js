@@ -4,16 +4,16 @@ import { game, houseOf } from "/app/game.js";
 import { plan } from "/app/partner.js";
 import { OPS, PLAY, GIFTS, BELLS, people } from "/app/rules.js";
 
-let table = null, room = null, turn = '';
+let table = null, room = null, turn = '', rang = 0;
 /** What a person does: thinks once a bell, says it all and is done; and points at a gift. */
 function play() {
     const s = houseOf(room.state, room.seat), p = s.players[room.seat], now = [s.runs, s.bell, s.phase].join();
     if (room.seated && p.on && now !== turn && s.t > 15) {
         turn = now;
         if (s.phase === PLAY && people(s)[0] === p) for (const w of plan(s.floor, p.hands, BELLS - s.bell, 0.3, Math.random)) room.say([OPS.DEED, ...w]);
-        if (s.phase === PLAY) room.say([OPS.DONE]);
+        if (s.phase === PLAY) { room.say([OPS.DONE]); rang = s.frame; }
         if (s.phase === GIFTS) room.say([OPS.GIFT, 0]);
-    }
+    } else if (room.seated && p.on && now === turn && s.phase === PLAY && !p.done && s.frame > rang + 60) { room.say([OPS.DONE]); rang = s.frame; } // (Asked again.)
     room.frame(0);
 }
 onmessage = async (e) => {

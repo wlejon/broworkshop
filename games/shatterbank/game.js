@@ -25,7 +25,7 @@ function newNight(g, partners, wit, mode) {
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 4, seats: SEATS, fps: 60,
+    id: 'shatterbank', version: 5, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {

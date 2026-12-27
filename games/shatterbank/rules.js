@@ -3,7 +3,7 @@
 // what the bell would bring; when all are done it rings. The gold that is left at
 // the end is what the night was worth. `tick(state)` runs one frame.
 import { WIDE, DEEP, TILES, HOLES, THROWER, HAMMER, BELL, MIRROR, CARRY, SMASH, SNEAK, SWIFT, BRUTE, MAGPIE, TOLL, THIEVES, tileAt, xOf, yOf, copy, ring, act, sum, near } from "./floor.js";
-import { meant } from "./partner.js";
+import { ahead, meant } from "./partner.js";
 
 export const BELLS = 12, ON_FLOOR = 4, SEATS = 4, PLAY = 0, RINGS = 1, GIFTS = 2, OVER = 3, MATES = 4;
 export const NAMES =['Osk', 'Mirre', 'Tavi', 'Brann'];
@@ -26,7 +26,7 @@ export function createState(seed, seats = [], wit = 0.6, fewer = 0) {
     const s = {
         /** `luck`: what computer players draw from at this bell; `runs`: which night it is at this table. */
         seed: (seed >>> 0) || 1, luck: 1, wit, fewer, runs: 0, frame: 0, phase: PLAY, t: 0, bell: 1, floor: { gold: new Array(TILES).fill(0), cracks: new Array(TILES).fill(0), guards: [], thieves: [], lost: 0, stolen: 0, felled: 0, bears: 0 },
-        players: Array.from({ length: SEATS }, (_, i) => ({ i, on: !!seats[i], name: seats[i]?.name || '', computer: !!seats[i]?.computer, hands: 0, done: false, gift: -1, next: null, book: seats[i]?.book || null, before: 0, did: { deeds: 0, smashed: 0, most: 0 } })),
+        players: Array.from({ length: SEATS }, (_, i) => ({ i, on: !!seats[i], name: seats[i]?.name || '', computer: !!seats[i]?.computer, hands: 0, done: false, saw: 0, gift: -1, next: null, book: seats[i]?.book || null, before: 0, did: { deeds: 0, smashed: 0, most: 0 } })),
         /** What was done since the bell: the floor before each deed, and by whom. */
         back: [], /* Tiles whose pile or guard computer partners leave alone. */ held: [], gifts: [], show: [], last: null, /* The gold there was after each bell, and how much all guards had grown. */ sums: [], grown: [], best: 0, events: [], nextId: 1, wait: 0,
     };
@@ -73,10 +73,18 @@ export function sit(s, i, { name = '', computer = false, book = null } = {}) {
 }
 export function leave(s, i) { s.players[i].on = false; s.back = []; }
 /** What p says: [op, ...]. */
-export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0]) {
+export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0, saw = 0]) {
     if (s.phase === GIFTS && op === OPS.GIFT && a < s.gifts.length) p.gift = p.gift === a ? -1 : a;
     if (s.phase !== PLAY || !p.on) return;
-    if (op === OPS.DONE) { p.done = !p.done; return; }
+    if (op === OPS.DONE) {
+        p.done = !p.done;
+        const all = people(s);
+        if (!p.done || all.length < 2) return;
+        // Whoever said so when clearly more gold would have been left is asked again: they have agreed to something else.
+        p.saw = sum(ahead(s, s.floor).after);
+        if (all.every((o) => o.done)) for (const o of all) if (o !== p && o.saw > p.saw + 2) { o.done = false; say(s, { what: 'again', p: o.i, then: o.saw, now: p.saw }); }
+        return;
+    }
     if (op === OPS.UNDO) {
         const last = s.back.at(-1);
         if (last && last.by === p.i) { s.floor = last.floor; s.held = last.held; p.did = last.did; p.hands++; p.done = false; s.back.pop(); say(s, { what: 'undo', p: p.i }); }
@@ -84,12 +92,16 @@ export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0]) {
         return;
     }
     if (op === OPS.HOLD && something(s.floor, a)) s.held = s.held.includes(a) ? s.held.filter((t) => t !== a) : [...s.held, a];
-    if (op === OPS.DEED) deed(s, p, [a, b, c, d]);
+    if (op === OPS.DEED) deed(s, p, [a, b, c, d], saw);
 }
-function deed(s, p, [a, b, c, d]) {
+/** What lies or stands on a tile, as one number from 0 to 250: what people say about it they say about it as they saw it. */
+export const lies = (f, t) => (f.gold[t] ? 10 + Math.min(240, f.gold[t]) : 1 + (f.guards.find((g) => g.at === t)?.kind ?? -1));
+/** One deed. `saw`: what the person saw there; if somebody has changed it meanwhile nothing is done, and nothing is used up. */
+function deed(s, p, [a, b, c, d], saw = 0) {
     if (!p.hands) return;
+    if (saw && lies(s.floor, b) !== saw) { say(s, { what: 'moved', p: p.i }); return; }
     const was = copy(s.floor), n = s.floor.gold[b];
-    if (!act(s.floor, a, b, c, !!d)) { p.hands--; return; }
+    if (!act(s.floor, a, b, c, !!d)) { if (p.computer) p.hands--; else say(s, { what: 'moved', p: p.i }); return; }
     s.back.push({ by: p.i, floor: was, held: [...s.held], did: { ...p.did } });
     s.held = follow(s.held, [a, b, c, d]);
     p.hands--; p.done = false; p.did.deeds++;

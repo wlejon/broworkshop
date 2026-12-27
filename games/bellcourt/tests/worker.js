@@ -4,16 +4,16 @@ import { game } from "/app/game.js";
 import { search } from "/app/partner.js";
 import { OPS, PLAY, DOORS, people } from "/app/rules.js";
 
-let table = null, room = null, turn = '', still = false;
+let table = null, room = null, turn = '', rang = 0, still = false;
 /** What a person does: thinks once a bell, says it all and is done; and points at a door. (`still`: only what they are told to.) */
 function play() {
     const s = room.state, p = s.players[room.seat], now = [s.runs, s.court, s.bell, s.phase].join();
     if (!still && room.seated && p.on && now !== turn && s.t > 15) {
         turn = now;
         if (s.phase === PLAY && people(s)[0] === p) for (const w of search(s, p, 2).words) room.say(w);
-        if (s.phase === PLAY) room.say([OPS.DONE]);
+        if (s.phase === PLAY) { room.say([OPS.DONE]); rang = s.frame; }
         if (s.phase === DOORS) room.say([OPS.DOOR, 0]);
-    }
+    } else if (!still && room.seated && p.on && now === turn && s.phase === PLAY && !p.done && s.frame > rang + 60) { room.say([OPS.DONE]); rang = s.frame; } // (Asked again.)
     room.frame(0);
 }
 onmessage = async (e) => {

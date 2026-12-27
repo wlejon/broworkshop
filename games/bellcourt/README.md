@@ -20,6 +20,8 @@ are done the bell rings and the masks strike, each other if it was done well.
   a walk also after that. When something cannot be done the page says why. A deed is
   meant for a mask as one sees it: if somebody else moves it first, the buttons close
   and nothing is done or used up. A mask cannot be pushed against a person.
+- **Ringing.** When the last person rings and fewer lanterns would hold than when
+  another rang, that other is asked again before the bell rings.
 - **Partners** played by the computer act after people are done. What they are going
   to do stands on the court beforehand, in their colour and in words, and changes
   with what people do; what the bell is said to bring has it in it.

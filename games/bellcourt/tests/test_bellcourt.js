@@ -1,6 +1,6 @@
 // test_bellcourt.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --grant declared games/bellcourt games/bellcourt/tests/test_bellcourt.js [-- <folder for pictures>]
-import { PIKE, FAN, SLING, RAM, RINGER, DRUM, PUSH, TURN, SWAP, PULL, WIDE, ring, reach, strike, act, walk, copy } from '/app/court.js';
+import { PIKE, FAN, SLING, RAM, RINGER, DRUM, PUSH, TURN, SWAP, PULL, WIDE, ring, reach, strike, act, walk, copy, stands } from '/app/court.js';
 import { lookahead } from '/app/intent.js';
 import { createState, order, OPS, PLAY, BELL, DOORS, OVER, faults } from '/app/rules.js';
 import { game } from '/app/game.js';
@@ -44,6 +44,11 @@ const left = (c) => c.masks.map((m) => [m.id, m.hp]);
     const s = createState(4, [{ name: 'Ann' }, { name: 'Ben' }]), [p, q] = s.players, was = [p.x, p.y];
     order(s, p, [OPS.WALK, p.x, p.y - 1]); ok(p.y === was[1] - 1, 'a step'); order(s, q, [OPS.UNDO]); ok(p.y === was[1] - 1, 'one takes back only what is one\'s own');
     order(s, p, [OPS.UNDO]); same([p.x, p.y, p.steps], [...was, 4], 'taken back');
+    // Whoever rang while all lanterns held is asked again when one no longer does.
+    s.masks = [mask(70, PIKE, 2, 3, 1)]; Object.assign(p, { x: 6, y: 3 }); Object.assign(q, { x: 3, y: 3, deeds: 2 }); s.back = [];
+    order(s, p, [OPS.DONE]); order(s, q, [OPS.DEED, TURN, 70, 1]); order(s, q, [OPS.DONE]); same([p.done, q.done, s.events.at(-1).what], [false, true, 'again'], 'a lantern goes out that held when one rang'); order(s, p, [OPS.DONE]); same([p.done, q.done], [true, true], 'and one may ring all the same');
+    // A deed is meant for a mask as one saw it.
+    order(s, p, [OPS.DONE]); q.deeds = 2; const saw = stands(s.masks[0]); order(s, q, [OPS.DEED, TURN, 70, 1, saw]); order(s, q, [OPS.DEED, TURN, 70, 1, saw]); same([s.masks[0].face, q.deeds, s.events.at(-1).what], [3, 1, 'moved'], 'and is not done to one that has turned meanwhile');
 }
 
 {

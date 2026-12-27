@@ -85,6 +85,7 @@ function news() {
     for (const e of s.events) {
         if (e.id <= seen) continue;
         seen = e.id;
+        if (e.what === 'again' && e.p === ui.me) say(`${e.fewer === 1 ? 'A lantern goes' : e.fewer + ' lanterns go'} out now that held when you rang. Look again, then ring`, 900);
         if (e.what === 'moved' && e.p === ui.me) say('Somebody has just moved it: nothing is done');
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has done something since: only the last thing can be taken back`);
         if (e.what === 'reel' && e.p === ui.me && !struck) { struck = true; say('You were struck: one deed fewer at the next bell', 600); }

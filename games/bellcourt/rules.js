@@ -5,7 +5,7 @@
 // The phases: PLAY (people act, undo, say done), MATES (the computer's partners
 // act after them), BELL (the masks strike one after another), MOVE (those left
 // take new places and new ones come), DOORS (which court next), OVER.
-import { WIDE, DEEP, MASKS, BOONS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, WHEEL, TIDE, free, strike, advance, act, walk, copy, stands } from "./court.js";
+import { WIDE, DEEP, MASKS, BOONS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, WHEEL, TIDE, free, strike, advance, act, walk, copy, ring, stands } from "./court.js";
 import { choose } from "./partner.js";
 
 export const PLAY = 0, MATES = 1, BELL = 2, MOVE = 3, DOORS = 4, OVER = 5;
@@ -44,7 +44,7 @@ export function createState(seed, seats = [], { partners = 0, wit = 60, runs = 0
     return s;
 }
 function player(i, seat) {
-    return { i, on: !!seat, name: seat?.name || '', computer: !!seat?.computer, role: seat?.role ?? i, x: -1, y: -1, steps: 0, deeds: 0, reels: false, done: false, door: -1, fresh: false, wants: -1, book: seat?.book || null, did: { deeds: 0, felled: 0, reeled: 0 } };
+    return { i, on: !!seat, name: seat?.name || '', computer: !!seat?.computer, role: seat?.role ?? i, x: -1, y: -1, steps: 0, deeds: 0, reels: false, done: false, saw: 0, door: -1, fresh: false, wants: -1, book: seat?.book || null, did: { deeds: 0, felled: 0, reeled: 0 } };
 }
 function place(s, p) {
     const far = ([x, y]) => (x - PLACES[p.i][0]) ** 2 + (y - PLACES[p.i][1]) ** 2, all = [];
@@ -117,7 +117,15 @@ export function order(s, p, [op, a = 0, b = 0, c = 1, d = 0]) {
     }
     if (op === OPS.DOOR) { if (s.phase === DOORS && a < s.doors.length) p.door = p.door === a ? -1 : a; return; }
     if (s.phase !== PLAY) return;
-    if (op === OPS.DONE) { p.done = !p.done; return; }
+    if (op === OPS.DONE) {
+        p.done = !p.done;
+        const all = people(s);
+        if (!p.done || all.length < 2) return;
+        // Whoever rang when more lanterns would have held is asked again: they have agreed to something else.
+        p.saw = outlook(s);
+        if (all.every((o) => o.done)) for (const o of all) if (o !== p && o.saw > p.saw) { o.done = false; say(s, 'again', { p: o.i, fewer: o.saw - p.saw }); }
+        return;
+    }
     if (op === OPS.UNDO) {
         // One takes back one's own last thing, as long as nobody has done anything since.
         const last = s.back.at(-1);
@@ -186,6 +194,12 @@ export function tick(s) {
  * what a page shows of it beforehand is what will happen.
  */
 export const plan = (c, p, wit, luck) => { const own = { seed: (luck ^ (p.i + 1) * 2654435761) >>> 0 || 1 }; return choose(c, p, wit / 100, (n) => chance(own, n)); };
+/** How many lanterns will be lit after the bell as things stand, once the partners have done what they will do. */
+function outlook(s) {
+    const c = copy(s);
+    for (const { i } of s.players.filter((o) => o.on && o.computer)) for (const [op, a, b, turn] of plan(c, c.players[i], s.wit, s.luck)) { if (op === OPS.WALK) walk(c, c.players[i], a, b); else act(c, c.players[i], a, b, turn); }
+    return ring(c).court.lamps.filter((l) => l.lit).length;
+}
 /** One after another the partners do what they have thought of. */
 function mates(s) {
     if (s.t % MATE_LONG !== 1) return;

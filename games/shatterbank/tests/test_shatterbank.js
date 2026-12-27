@@ -1,7 +1,7 @@
 // test_shatterbank.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --no-gpu --grant declared games/shatterbank games/shatterbank/tests/test_shatterbank.js [-- <folder for pictures>]
 import { TILES, HOLES, CARRY, SHIFT, SMASH, THROWER, HAMMER, BELL, MIRROR, SNEAK, TOLL, ring, act, reach, force, growth, interest, tileAt, sum, copy } from '/app/floor.js';
-import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS, playing } from '/app/rules.js';
+import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS, playing, lies } from '/app/rules.js';
 import { ahead } from '/app/partner.js';
 import { game, others, ONE, TWO, ALLIES } from '/app/game.js';
 
@@ -54,6 +54,12 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     const t = s.floor.gold.findIndex((g) => g), to = reach(s.floor, CARRY, t)[0], was = JSON.stringify(s.floor), { hands } = s.players[0];
     order(s, s.players[0], [OPS.DEED, CARRY, t, to, 0]); ok(s.players[0].hands === hands - 1 && !s.floor.gold[t], 'a pile is carried'); order(s, s.players[1], [OPS.UNDO]); ok(!s.floor.gold[t], 'nobody takes back what another did'); order(s, s.players[0], [OPS.UNDO]);
     ok(JSON.stringify(s.floor) === was && s.players[0].hands === hands, 'and taken back'); same(s.players[0].did.deeds, 0, 'and is not counted');
+    // Two mean the same pile: whoever comes second does nothing by it, and loses nothing.
+    { const [a, b] = s.players, saw = lies(s.floor, t), full = b.hands, ways = reach(s.floor, CARRY, t); order(s, a, [OPS.DEED, CARRY, t, ways[0], 1, saw]); const now = JSON.stringify(s.floor); order(s, b, [OPS.DEED, CARRY, t, ways[1], 0, saw]); ok(JSON.stringify(s.floor) === now && b.hands === full && s.events.at(-1).what === 'moved', 'a pile somebody else has halved meanwhile is left alone'); order(s, a, [OPS.UNDO]); }
+    // Whoever has rung on a better outcome is asked again.
+    { const [a, b] = s.players, f = s.floor, keep = JSON.stringify(f); f.thieves = []; f.gold.fill(0); f.gold[t] = 20; f.cracks.fill(0); f.guards = [{ kind: THROWER, at: t + 1, grown: 0 }]; s.players[2].hands = 0;
+        order(s, a, [OPS.DONE]); order(s, b, [OPS.DEED, SMASH, t, t + 1, 0]); order(s, b, [OPS.DONE]); same([a.done, b.done, s.events.at(-1).what], [false, true, 'again'], 'gold is gone that was there when one rang'); order(s, a, [OPS.DONE]); same([a.done, b.done], [true, true], 'and one may ring all the same');
+        order(s, a, [OPS.DONE]); order(s, b, [OPS.UNDO]); s.floor = JSON.parse(keep); s.back = []; s.players[2].hands = 1; }
     // What partners are to leave alone.
     { const [first] = ahead(s, s.floor).mates[0].words, { from } = first; order(s, s.players[0], [OPS.HOLD, from]); same(s.held, [from], 'a thing is held'); ok(ahead(s, s.floor).mates[0].words.every((w) => w.from !== from && w.to !== from), 'and partners leave it alone');
         const deed = s.floor.gold[from] ? CARRY : SHIFT, goal = reach(s.floor, deed, from)[0]; order(s, s.players[0], [OPS.DEED, deed, from, goal, 0]); same(s.held, [goal], 'the mark goes along'); order(s, s.players[0], [OPS.UNDO]); same(s.held, [from], 'and comes back'); order(s, s.players[0], [OPS.HOLD, from]); same(s.held, [], 'and is taken off'); }
@@ -108,7 +114,7 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     const to = reach(s.floor, CARRY, t).find((q) => !s.floor.gold[q] && q % 9 !== t % 9), [bx, by] = view.centre(to); at('pointermove', bx, by); go(); ok(ui.trial && ui.trial.gold[to] === s.floor.gold[t], 'pointing shows what would be: ' + JSON.stringify([t, to, ui.tile, ui.from, ui.still, p.hands, view.buttonAt(bx, by)])); ok(looked(), 'and what the bell would bring then'); shot('trial');
     click(bx, by); go(3); ok(s.floor.gold[to] && !s.floor.gold[t] && ui.from < 0, 'a second click carries it'); go(20);
     $('undo').click(); go(3); ok(s.floor.gold[t], 'Undo'); go(20);
-    { const [ax, ay] = view.foot(t); at('pointermove', ax, ay); at('pointerdown', ax, ay); at('pointermove', bx, by); go(); at('pointerup', bx, by); go(3); ok(s.floor.gold[to] && !s.floor.gold[t], 'dragging does the same'); $('undo').click(); go(22); }
+    { const [ax, ay] = view.foot(t); at('pointermove', ax, ay); at('pointerdown', ax, ay); at('pointermove', bx, by); go(); at('pointerup', bx, by); go(6); ok(s.floor.gold[to] && !s.floor.gold[t], 'dragging does the same'); $('undo').click(); go(22); }
     // By halves.
     click(x, y - 5); for (let k = 0; k < 9; k++) { const b = view.buttons().find((q) => q.half); at('pointermove', x + (b.x - x) * k / 8, y + (b.y - y) * k / 8); go(2); } const half = view.buttons().find((b) => b.half); ok(half && !ui.trial, 'a button for half of it, which stays as one goes there'); const had = s.floor.gold[t]; click(half.x, half.y); click(bx, by); go(3); same([s.floor.gold[t], s.floor.gold[to]], [had - (had >> 1), had >> 1], 'half of it is carried'); $('undo').click(); go(20);
     // Into a guard.

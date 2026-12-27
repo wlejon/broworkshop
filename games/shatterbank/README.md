@@ -48,6 +48,12 @@ With two in each, people are spread over both houses, or all are in one against 
 computer. A house of computers alone may smash as people do, and has as many things
 to do as the house of people.
 
+## Coming, going and agreeing
+
+A deed is meant for a pile as one sees it: if somebody else changes it first nothing
+is done or used up. When the last person rings and the bell would leave clearly less
+gold than when another rang, that other is asked again.
+
 People come and go at any time. The computer goes on for whoever gets up. A new
 night begins when everybody has pressed for one. A right click points at a tile.
 
