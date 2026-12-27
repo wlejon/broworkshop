@@ -1,18 +1,18 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { WIDE, BOONS, ROLES, PUSH, TURN, SWAP, PULL, reach } from "./court.js";
-import { PLAY, DOORS, OVER, COURTS, OPS } from "./rules.js";
+import { WIDE, BOONS, ROLES, PUSH, TURN, SWAP, PULL, reach, approach, can, copy, walk } from "./court.js";
+import { PLAY, DOORS, OVER, OPS, createState } from "./rules.js";
 import { game } from "./game.js";
 import { search } from "./partner.js";
 import { createView } from "./view.js";
 import { PORT } from "./port.js";
 import { Room, join } from "/lib/together/room.js";
 
-const $ = (id) => document.getElementById(id), canvas = $('court'), view = createView(canvas);
+const $ = (id) => document.getElementById(id), canvas = $('court'), view = await createView(canvas, $('night'));
 const kept = { partners: 1, wit: 60, role: 0, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('bellcourt') || '{}') };
 const keep = () => localStorage.setItem('bellcourt', JSON.stringify(kept));
 const boonOf = (id) => BOONS.find((b) => b.id === id);
-const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, boon: (id) => boonOf(id).name };
+const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name };
 let room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
@@ -55,7 +55,7 @@ function news() {
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has done something since: only the last thing can be taken back`);
         if (e.what === 'clear') say(`The court is clear: ${e.lit} ${e.lit === 1 ? 'lantern' : 'lanterns'} lit, +${e.got}`);
         if (e.what === 'turn' && s.bell === 1 && s.court % 3 === 0) say('A great mask. It calls others for as long as it stands');
-        if (e.what === 'bell') ui.chosen = -1;
+        if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
     }
     if (quiet && !--quiet) $('say').textContent = '';
     const p = me(), now = JSON.stringify([s.phase, p.done, s.back.length, s.back.at(-1)?.by, s.court, s.players.map((o) => o.door)]);
@@ -94,16 +94,14 @@ function finish(s) {
 
 // --- the hands -----------------------------------------------------------------------------------
 
-canvas.addEventListener('pointermove', (e) => { ui.x = e.clientX; ui.y = e.clientY; ui.square = view.squareAt(e.clientX, e.clientY); });
+canvas.addEventListener('pointermove', (e) => { ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e); });
+const squareAt = (e) => view.squareAt(e.clientX, e.clientY, live() && room.state);
 canvas.addEventListener('pointerdown', (e) => {
-    ui.x = e.clientX; ui.y = e.clientY; ui.square = view.squareAt(e.clientX, e.clientY);
+    ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e);
     if (!live() || room.state.phase !== PLAY || e.button) return;
     const { state: s } = room, b = view.buttonAt(e.clientX, e.clientY), p = me();
-    if (b) {
-        if (b.ok) { tell(OPS.DEED, b.deed, b.id, b.turn); return; }
-        say(!p.deeds ? 'No deeds left before the bell' : b.deed === PULL ? 'You can call a mask in a straight line, two to four squares away' : 'Too far: stand beside it, in a straight line');
-        return;
-    }
+    if (b) { deal(b.deed, b.id, b.turn, b.f); return; }
+    ui.hint = null;
     const x = ui.square % WIDE, y = (ui.square - x) / WIDE, m = s.masks.find((o) => o.x === x && o.y === y);
     if (m) { ui.chosen = ui.chosen === m.id ? -1 : m.id; return; }
     if (ui.chosen >= 0) { ui.chosen = -1; return; }
@@ -111,12 +109,24 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); ui.chosen = -1; });
 const done = () => { ui.chosen = -1; tell(OPS.DONE); }, undo = () => tell(OPS.UNDO);
-/** Does the first thing the computer would do in one's place, and one can take it back. */
+/** The first thing the computer would do in one's place, shown on the court: where to stand, and which button. */
 function hint() {
-    const s = room.state, best = search(s, me(), 5), first = best.words.find((w) => w[0] === 2);
-    if (!first) { say(best.words.length ? 'It would only step aside, and ring' : 'It would ring now'); return; }
-    ui.chosen = first[2];
-    say(`It would ${['push', 'turn', 'change places with', 'call'][first[1]]} this one${best.words[0][0] === 1 ? ', after a walk' : ''}`);
+    const s = room.state, best = search(s, me(), 5), first = best.words.find((w) => w[0] === OPS.DEED), step = best.words[0]?.[0] === OPS.WALK ? best.words[0].slice(1) : null;
+    ui.hint = null;
+    if (!first) { ui.chosen = -1; if (step) ui.hint = { walk: step }; say(step ? 'It would only go there, and ring' : 'It would ring now'); return; }
+    const [, deed, id, turn] = first, there = copy(s), p = there.players[ui.me];
+    if (step) walk(there, p, ...step);
+    const f = deed === PUSH ? can(there, p, PUSH, there.masks.find((m) => m.id === id)).f : -1;
+    ui.chosen = id; ui.hint = { walk: step, deed, id, turn, f };
+    say(`It would ${[`push this one ${['up', 'to the right', 'down', 'to the left'][f]}`, `turn this one ${['', 'right', 'about', 'left'][turn]}`, 'change places with this one', 'call this one'][deed]}${step ? ', from the green stone' : ''}`);
+}
+/** Does something to a mask; whoever stands too far for it walks there first. */
+function deal(deed, id, turn, f = -1) {
+    const s = room.state, p = me(), m = s.masks.find((o) => o.id === id), to = m && approach(s, p, deed, m, f);
+    ui.hint = null;
+    if (!to) { say(!p.deeds ? 'No deeds left before the bell' : 'You cannot get there before the bell'); return; }
+    if (to.steps) tell(OPS.WALK, to.x, to.y);
+    tell(OPS.DEED, deed, id, turn);
 }
 addEventListener('keydown', (e) => {
     if (!live() || room.state.phase !== PLAY || !$('start').hidden || e.repeat) return;
@@ -127,12 +137,12 @@ addEventListener('keydown', (e) => {
     if (key === 'h') hint();
     if (key === 'escape') ui.chosen = -1;
     const m = s.masks.find((o) => o.id === ui.chosen) || s.masks.find((o) => o.y * WIDE + o.x === ui.square), deed = { f: [PUSH, 1], q: [TURN, 3], e: [TURN, 1], r: [TURN, 2], x: [SWAP, 1], c: [PULL, 1] }[key];
-    if (m && deed) tell(OPS.DEED, deed[0], m.id, deed[1]);
+    if (m && deed && (deed[0] !== PULL || p.role === 3)) deal(deed[0], m.id, deed[1]);
 });
 for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['join', sit], ['again', () => begin()]]) $(id).addEventListener('click', f);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 $('back').addEventListener('click', () => { $('over').hidden = true; $('start').hidden = false; });
-addEventListener('resize', () => view.size());
+addEventListener('resize', () => view?.size());
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');
     const show = () => { for (const o of document.querySelectorAll(`[data-set^="${name}="]`)) o.classList.toggle('on', Number(o.dataset.set.split('=')[1]) === kept[name]); if (name === 'role') $('does').textContent = `${ROLES[kept.role].name} ${ROLES[kept.role].says}.`; };
@@ -141,13 +151,14 @@ for (const b of document.querySelectorAll('[data-set]')) {
 }
 $('name').value = kept.name; $('where').value = kept.where;
 
+if (!view) { $('go').disabled = $('join').disabled = true; menu('The court is drawn in 3D, and this computer has nothing to draw it with (Vulkan 1.3).'); }
+/** What stands behind the first page. */
+const waiting = Object.assign(createState(7, [{ name: '' }, { name: '' }]), { court: 4 });
 function frame() {
     requestAnimationFrame(frame);
-    if (!room) return;
+    if (!room) { view.still(waiting); return; }
     if (page.running) { room.frame(0); news(); }
     if (live()) view.draw(room.state, ui);
 }
 if (globalThis.bro && bro.menu) bro.menu.hide();
-globalThis.bellcourt = page;
-requestAnimationFrame(frame);
-export { COURTS };
+if (view) { globalThis.bellcourt = page; requestAnimationFrame(frame); }

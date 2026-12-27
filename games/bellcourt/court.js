@@ -150,6 +150,24 @@ const FAR = [[PUSH, 1, 1, 1, 1], [TURN, 1, 3, 1, 1], [SWAP, 1, 1, 3, 1], [PULL, 
 /** Whether p could do `deed` to m from where they stand. */
 export const can = (c, p, deed, m) => p.deeds > 0 && FAR[deed][p.role + 1] > 0 && lineTo(c, p, m, FAR[deed][p.role + 1]);
 
+/**
+ * Where p would have to go to do `deed` to m, by the shortest way: { x, y, steps },
+ * 0 steps when they stand right already; null when they cannot get there. `f` 0-3:
+ * only from where a push would move it that way.
+ */
+export function approach(c, p, deed, m, f = -1) {
+    const { x, y } = p;
+    let best = null;
+    for (const [k, steps] of reach(c, p)) {
+        if (best && steps >= best.steps) continue;
+        p.x = k % WIDE; p.y = (k - p.x) / WIDE;
+        const way = can(c, p, deed, m);
+        if (way && (f < 0 || way.f === f) && !(deed === PULL && way.d === 1)) best = { x: p.x, y: p.y, steps };
+    }
+    p.x = x; p.y = y;
+    return best;
+}
+
 /** p does it. `turn` 1 to 3 quarter turns to the right. False when it cannot be done. */
 export function act(c, p, deed, id, turn = 1, log = []) {
     const m = c.masks.find((o) => o.id === id), line = m && can(c, p, deed, m);

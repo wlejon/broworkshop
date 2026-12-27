@@ -1,5 +1,5 @@
 // test_bellcourt.js — the rules by themselves, and the page by its own controls.
-//   bro-headless --no-gpu --grant declared games/bellcourt games/bellcourt/tests/test_bellcourt.js [-- <folder for pictures>]
+//   bro-headless --grant declared games/bellcourt games/bellcourt/tests/test_bellcourt.js [-- <folder for pictures>]
 import { PIKE, FAN, SLING, RAM, RINGER, DRUM, PUSH, TURN, SWAP, PULL, WIDE, ring, strike, act, walk, copy } from '/app/court.js';
 import { createState, order, OPS, PLAY, BELL, DOORS, OVER, faults } from '/app/rules.js';
 import { game } from '/app/game.js';
@@ -58,11 +58,17 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     s.masks = [mask(91, PIKE, 4, 4, 0), mask(92, FAN, 6, 4, 0, 2)]; s.masks[0].id = 91; Object.assign(p, { x: 3, y: 3, role: 0, steps: 3, deeds: 2 }); s.back = [];
     settle();
     square(3, 4); same([p.x, p.y, p.steps], [3, 4, 2], 'a click walks');
-    square(4, 4); settle(); ok(bellcourt.ui.chosen === 91 && view.buttons().length === 5, 'a click on a mask gives what can be done to it'); shot('wheel');
+    square(4, 4); settle(); ok(bellcourt.ui.chosen === 91 && view.buttons().length === 8, 'a click on a mask gives what can be done to it'); shot('wheel');
     const turn = view.buttons().find((b) => b.deed === TURN && b.turn === 1); mouseMove(turn.x, turn.y); settle(); shot('trying');
     same(s.masks[0].face, 0, 'to point at a button only shows it'); tap(turn.x, turn.y); same([s.masks[0].face, p.deeds], [1, 1], 'a click does it');
     press('undo'); same([s.masks[0].face, p.deeds], [0, 2], 'Undo takes it back');
     keyDown('e'); keyUp('e'); go(8); same(s.masks[0].face, 1, 'by its key');
+    // From too far away one walks there first; the push to the left is made from the right.
+    press('undo'); s.masks[0].face = 0; s.back = []; Object.assign(p, { x: 3, y: 4, steps: 4, deeds: 2 }); if (bellcourt.ui.chosen !== 91) square(4, 4); settle();
+    const left_ = view.buttons().find((b) => b.deed === PUSH && b.f === 3); same(left_.to, { x: 5, y: 4, steps: 4 }, 'the way round to the other side'); mouseMove(left_.x, left_.y); settle(); shot('walks');
+    tap(left_.x, left_.y); same([s.masks[0].x, p.x, p.steps, p.deeds], [2, 5, 0, 1], 'one click walks and pushes');
+    press('undo'); press('undo'); same([s.masks[0].x, p.x, p.steps], [4, 3, 4], 'and both can be taken back');
+    s.masks[0].face = 1; bellcourt.ui.chosen = -1;
     s.reserve = [mask(1, FAN, 0, 0, 0)].map(() => FAN); press('done'); go(60); ok(s.phase === BELL || s.phase > PLAY, 'the bell'); go(30); shot('bell');
     for (let i = 0; i < 1500 && s.phase !== PLAY; i++) go(1);
     ok(s.points === 10 && s.bell === 2, 'the pike has felled the fan: ' + s.points);

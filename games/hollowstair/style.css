@@ -11,7 +11,7 @@ header { position: fixed; left: 0; right: 0; top: 0; height: 58px; display: flex
 #keeper b { font-size: 20px; white-space: nowrap; } #keeper u { background: #ffe9e2; } #keeper i { background: #e0553c; }
 #where { padding: 7px 16px; white-space: nowrap; }
 #view { position: fixed; left: 0; top: 0; }
-header, #habits, #side, footer, #bag { text-shadow: 0 1px 4px #000, 0 0 12px #0009; }
+header, #habits, #side, footer, #bag, #out { text-shadow: 0 1px 4px #000, 0 0 12px #0009; }
 #habits { position: fixed; top: 48px; left: 50%; transform: translateX(-50%); padding: 3px 14px; border-radius: 12px; background: #12151cc0; white-space: nowrap; color: #dfe5ea; pointer-events: none; }
 #beats div { pointer-events: none; }
 .far { position: fixed; transform: translate(-50%, -100%); display: flex; justify-content: center; gap: 3px; font-size: 19px; font-weight: 750; white-space: nowrap; }
@@ -40,8 +40,9 @@ b.c0 { color: var(--c0); } b.c1 { color: var(--c1); } b.c2 { color: var(--c2); }
 #seats b { color: var(--text); font-weight: 600; } #seats .ready { color: var(--good); }
 #charms { margin-top: 14px; display: grid; gap: 6px; }
 #charms div { background: #12151cc0; border-radius: 9px; padding: 6px 10px; font-size: 14px; color: var(--soft); } #charms b { display: block; color: var(--text); }
-#bag { position: fixed; left: 24px; bottom: 22px; width: 116px; height: 78px; border-radius: 16px; border: 2px dashed #ffffff70; background: #12151c90; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--soft); }
-#bag b { color: var(--text); font-weight: 600; } #bag.used { opacity: 0.35; }
+#out { bottom: 112px; } #bag { bottom: 22px; }
+#bag, #out { position: fixed; left: 24px; width: 116px; height: 78px; border-radius: 16px; border: 2px dashed #ffffff70; background: #12151c90; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--soft); }
+#bag b, #out b { color: var(--text); font-weight: 600; } #bag.used, #out.used { opacity: 0.35; }
 #hint { position: fixed; left: 152px; bottom: 22px; }
 footer { position: fixed; right: 18px; bottom: 26px; width: 190px; text-align: center; }
 #room { margin-bottom: 10px; color: var(--soft); } #room.full { color: var(--bad); }
