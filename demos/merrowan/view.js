@@ -13,20 +13,20 @@ export async function view(M, { run, say = () => {}, face = serif }) {
     const { L, P, peaks } = M, G = await ground(L), R = [], roads = [], rail = [], ferries = [], signs = [], box = l => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of l) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return [a, b, c, d]; };
     // Each line at four finenesses, so that far off it is not drawn a thousand points to an inch.
     const lines = l => ({ box: box(l), at: [0.12, 0.03, 0.008, 0].map(e => e ? thin(l, e) : l) }), fine = per => per < 12 ? 0 : per < 45 ? 1 : per < 170 ? 2 : 3;
-    // When each thing came, and how much of it is there by now, 0 to 1.
-    let until = 0, fields = Infinity; const SLOW = { rivers: 900, roads: 700, rail: 700, ferries: 700, places: 350, name: 450, fields: 1100 };
-    const come = (o, wait, slow) => { o.born = performance.now() + wait; o.slow = slow; until = Math.max(until, o.born + slow); }, there = o => { if (!o.slow) return 1; const t = (performance.now() - o.born) / o.slow; if (t >= 1) { o.slow = 0; return 1; } return t <= 0 ? 0 : t * (2 - t); };
+    // When each thing came, and how much of it is there by now, 0 to 1. The map is still once it was drawn with all of it there.
+    let until = 0, still = false, fields = Infinity; const SLOW = { rivers: 900, roads: 700, rail: 700, ferries: 700, places: 350, name: 450, fields: 1100 };
+    const come = (o, wait, slow) => { o.born = performance.now() + wait; o.slow = slow; until = Math.max(until, o.born + slow); still = false; }, there = o => { if (!o.slow) return 1; const t = (performance.now() - o.born) / o.slow; if (t >= 1) { o.slow = 0; return 1; } return t <= 0 ? 0 : t * (2 - t); };
     const part = (l, k) => k >= 1 ? l : l.slice(0, Math.max(2, Math.ceil(l.length * k)));
     const far = p => Math.hypot(p[0] - P[0].x, p[1] - P[0].y);
     /** More for the map: rivers, places, roads, rail, ferries. The ways go out from the first town; what is settled is tilled. */
     async function add(kind, things) {
-        if (kind === 'places') { await run(G.settle(things)); things.forEach((p, i) => { come(p, i * 2, SLOW.places); signs.push(p); }); fields = performance.now(); until = Math.max(until, fields + SLOW.fields); return; }
+        if (kind === 'places') { await run(G.settle(things)); things.forEach((p, i) => { come(p, i * 2, SLOW.places); signs.push(p); }); fields = performance.now(); until = Math.max(until, fields + SLOW.fields); still = false; return; }
         if (kind === 'rivers') for (const r of things) { r.lod = lines(r.line); come(r, 0, SLOW.rivers); R.push(r); }
         else { await run(function* () { for (const l of things) { l.lod = lines(l.line); yield; } }()); for (const l of things) come(l, far(l.line[0]) * 9, SLOW[kind]); ({ roads, rail, ferries })[kind].push(...things); }
     }
     const near = new Map(); const waysAt = p => roads.filter(r => r.lod.box[0] < p.x + 3 && r.lod.box[2] > p.x - 3 && r.lod.box[1] < p.y + 3 && r.lod.box[3] > p.y - 3).map(r => r.line);
     // A town looked at before it is planned keeps its ring, and is planned next.
-    const asked = new Set(), planned = i => { if (near.has(i)) return true; if (!asked.has(i)) { asked.add(i); run.first(function* () { yield* planning(i); until = Math.max(until, performance.now()); }()); } return false; };
+    const asked = new Set(), planned = i => { if (near.has(i)) return true; if (!asked.has(i)) { asked.add(i); run.first(function* () { yield* planning(i); still = false; }()); } return false; };
     function* planning(i) {
         let t = near.get(i); if (t) return t; const p = P[i], m = p.radius * 1.6 + 0.3, bits = [];
         for (const r of R) { const b = r.lod.box; if (b[0] > p.x + m || b[2] < p.x - m || b[1] > p.y + m || b[3] < p.y - m) continue; const l = r.lod.at[2]; for (let j = 1; j < l.length; j++) if (Math.min(l[j][0], l[j - 1][0]) < p.x + m && Math.max(l[j][0], l[j - 1][0]) > p.x - m && Math.min(l[j][1], l[j - 1][1]) < p.y + m && Math.max(l[j][1], l[j - 1][1]) > p.y - m) bits.push([...l[j - 1], l[j][0] - l[j - 1][0], l[j][1] - l[j - 1][1]]); }
@@ -59,6 +59,7 @@ export async function view(M, { run, say = () => {}, face = serif }) {
 
     /** Everything at `per` px a km, the sheet's x, y at the top left. */
     function draw(canvas, g, { x, y, per }, wide, high, way = null) {
+        still = performance.now() >= until;
         G.draw(canvas, { x, y, per }, { tilled: Math.max(0, Math.min(1, (performance.now() - fields) / SLOW.fields)) });
         g.clearRect(0, 0, wide, high); g.lineCap = g.lineJoin = 'round'; const f = fine(per), seen = b => b[2] > x - 0.5 && b[0] < x + wide / per + 0.5 && b[3] > y - 0.5 && b[1] < y + high / per + 0.5, km = per / 1000;
         // Built-up ground: every street drawn as wide as its houses reach. It takes over from the round signs.
@@ -103,6 +104,6 @@ export async function view(M, { run, say = () => {}, face = serif }) {
         return n;
 
     }
-    return { draw, add, write, names: N, plan: i => near.get(i), ground: G, changing: () => performance.now() < until + 40 };
+    return { draw, add, write, names: N, plan: i => near.get(i), ground: G, changing: () => !still };
 }
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), mixed = (a, b, t) => { const p = hex(a), q = hex(b); return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * t)).join()})`; };
