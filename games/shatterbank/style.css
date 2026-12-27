@@ -30,6 +30,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 #acts button { pointer-events: auto; min-width: 100px; }
 #acts button:disabled { opacity: 0.4; cursor: default; }
 #done { min-width: 230px !important; font-size: 21px; font-weight: 700; background: #ffd166; color: #2b2107; }
+#done.falls { background: #e0563c; color: #fff; }
 #done.on { background: #3a5a45; color: #dff5e4; }
 section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #17131bf7; }
 /* (Beside the floor, on which the night's gold comes together.) */

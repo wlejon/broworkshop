@@ -31,7 +31,7 @@ export function createState(seed, seats = [], wit = 0.6, fewer = 0) {
         seed: (seed >>> 0) || 1, night: (seed >>> 0) || 1, luck: 1, wit, fewer, runs: 0, frame: 0, phase: PLAY, t: 0, bell: 1, floor: { ground: 0, gold: new Array(TILES).fill(0), cracks: new Array(TILES).fill(0), guards: [], thieves: [], lost: 0, stolen: 0, felled: 0, bears: 0 },
         players: Array.from({ length: SEATS }, (_, i) => ({ i, on: !!seats[i], name: seats[i]?.name || '', computer: !!seats[i]?.computer, hands: 0, done: false, saw: 0, gift: -1, next: null, book: seats[i]?.book || null, before: 0, did: { deeds: 0, smashed: 0, most: 0 } })),
         /** What was done since the bell: the floor before each deed, and by whom. */
-        back: [], /* Tiles whose pile or guard computer partners leave alone. */ held: [], gifts: [], /* Against another house: whether they choose together, what for one waits, the gift the other has taken, and the last of one's own: [bell, which]. */ meets: false, waits: 0, taken: -1, took: [0, -1], show: [], last: null, /* The gold there was after each bell, and how hard all guards hit together. */ sums: [], grown: [], /* How the floor's wager stood after each bell; what this house has won by the last one; and how that went: { kind, mine, theirs, prize }. */ marks: [], prize: 0, wagered: null, /* Gold on its way here from the other house, and what came after the night was over. */ coming: 0, late: 0, /* All that came from there: [the bell it fell at, how much]. */ got: [], best: 0, events: [], nextId: 1, wait: 0,
+        back: [], /* Tiles whose pile or guard computer partners leave alone. */ held: [], gifts: [], /* Against another house: whether they choose together, what for one waits, the gift the other has taken, and the last of one's own: [bell, which]. */ meets: false, waits: 0, taken: -1, took: [0, -1], show: [], last: null, /* The gold there was after each bell, and how hard all guards hit together. */ sums: [], grown: [], /* How the floor's wager stood after each bell; what this house has won by the last one; and how that went: { kind, mine, theirs, prize }. */ marks: [], prize: 0, wagered: null, /* And how each of them went, floor by floor. */ wagers: [], /* Gold on its way here from the other house, and what came after the night was over. */ coming: 0, late: 0, /* All that came from there: [the bell it fell at, how much]. */ got: [], best: 0, events: [], nextId: 1, wait: 0,
     };
     const { floor } = s, many = playing(s);
     // Every night begins another way: the same gold in piles of other sizes, and everything elsewhere in the middle of the floor.
@@ -222,10 +222,10 @@ export const COMES = 1, TURN = 2;
 /** So many gifts, drawn from the house's own luck. */
 export function deal(s, many = 3) { const left = GIFT.map((_, k) => k); s.gifts = Array.from({ length: many }, () => left.splice(chance(s, left.length), 1)[0]); s.waits = 0; s.t = 0; }
 export { say };
-/** What the wager of the first floor brings, and of the second. On the third the gold itself is what it is about. */
-export const PRIZES = [10, 20];
-/** Two houses wager on every floor but the last: on what, follows from the night. `rival`: how the other house stands. */
-export function wager(s) { const { ground } = s.floor; s.floor.blow = 0; s.floor.aim = s.meets && ground < 2 ? { kind: (s.night % 3 + ground) % 3, prize: PRIZES[ground], rival: null } : null; }
+/** What the wager of each floor brings. That of the last is counted with the gold at dawn. */
+export const PRIZES = [10, 20, 30];
+/** Two houses wager on every floor: on what, follows from the night. `rival`: how the other house stands. */
+export function wager(s) { const { ground } = s.floor; s.floor.blow = 0; s.floor.aim = s.meets ? { kind: (s.night % 3 + ground) % 3, prize: PRIZES[ground], rival: null } : null; }
 /** A new floor: whole, with everybody and all the gold where they were. */
 function take(s, k) {
     const { floor } = s, gift = GIFT[k]; s.took = [s.bell, k];

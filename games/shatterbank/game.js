@@ -34,7 +34,7 @@ function newNight(g, partners, wit, mode) {
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 18, seats: SEATS, fps: 60,
+    id: 'shatterbank', version: 19, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many bells of each house have been told to the other. */ rung: [0, 0], at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {
@@ -92,6 +92,9 @@ export const game = {
         });
         if (g.houses.length > 1 && !g.counted && g.houses.every((s) => s.phase === OVER)) {
             g.counted = true;
+            // (The last floor's wager is settled here: its prize is counted with the gold.)
+            const [x, y] = g.houses; settle(x, y); settle(y, x);
+            for (const s of g.houses) { if (!s.won && s.wagered) s.prize = s.wagered.prize = 0; s.sum += s.prize; s.prize = 0; }
             const [a, b] = g.houses.map((s) => s.sum);
             for (const p of everybody(g)) { const d = (p.book ??= { nights: 0, best: {} }).duels ??= { nights: 0, won: 0 }; d.nights++; if (a !== b && (a > b ? 0 : 1) === g.at[p.i]) d.won++; }
         }
@@ -122,8 +125,13 @@ function settle(s, o) {
     const { aim } = s.floor; if (!aim) return;
     const { kind, prize } = aim, mine = s.marks.at(-1), theirs = o.marks[s.bell - 1] ?? null;
     s.prize = theirs === null ? (o.phase === OVER ? prize : 0) : beats(kind, mine, theirs) ? prize : mine === theirs ? prize / 2 : 0;
-    s.wagered = { kind, mine, theirs, prize: s.prize };
+    s.wagered = { kind, mine, theirs, prize: s.prize }; if (theirs !== null) s.wagers.push(s.wagered);
 }
+/**
+ * At the last bell of a floor the shutters of both houses are down until one has rung oneself: what
+ * the other does for the wager is known only once it is settled, whoever rings first.
+ */
+export const shutters = (g, h) => { const s = g.houses[h], o = g.houses[1 - h]; return !!o && s.phase !== GIFTS && s.phase !== OVER && s.bell % ON_FLOOR === 0 && o.bell === s.bell; };
 /** What is to be told of the other house to somebody in house h: never more than they have come to themselves. */
 export function others(g, h) {
     const mine = g.houses[h], s = g.houses[1 - h];

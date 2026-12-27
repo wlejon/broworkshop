@@ -135,13 +135,15 @@ export function createView(canvas) {
             const [x, y] = centre(t), px = x + u * (0.41 - 0.1 * (HOLES - 1 - k)), py = y - u * DEEPNESS * 0.38, r = u * 0.035;
             g.beginPath(); g.moveTo(px - r, py - r); g.lineTo(px + r, py - r); g.lineTo(px, py + r * 1.3); g.closePath(); g.fillStyle = k < floor.cracks[t] ? '#c5301f' : '#fff7e2'; g.fill(); g.strokeStyle = '#2a2430'; g.lineWidth = 1.5; g.stroke();
         }
+        // (What stands on its last crack after this bell may fall at the next: marked, as long as one can still do something about it.)
+        const bears = after ? groundOf(s.bell % ON_FLOOR ? after : { ground: Math.min(2, (after.ground || 0) + 1) }) : null, last = bears && s.bell < BELLS ? (n, t) => n > bears.most || (s.bell % ON_FLOOR && n > bears.heavy && after.cracks[t] === HOLES - 1) : () => false;
         // The numbers, over everything.
         for (let t = 0; t < TILES; t++) {
             const [x, y] = foot(t), n = floor.gold[t] - rest.filter((o) => o.to === t).reduce((a, o) => a + o.n, 0), then = after ? after.gold[t] : n, low = y + u * 0.13;
             // (A pile a partner will carry off is not lost: the arrow says where it goes.)
             if (t === chosen && pile && !trial) { /* its buttons stand there */ }
             else if (n > 0 && (!after || (!look.before.gold[t] && !then))) plate(String(n), x, low);
-            else if (n > 0) plate(then === n ? String(n) : `${n} \u2192 ${look.before.gold[t] && after.cracks[t] >= HOLES ? 'falls' : then}`, x, low, { colour: then === n ? TEXT : then > n ? GREEN : RED });
+            else if (n > 0) { const soon = last(then, t); plate((then === n ? String(n) : `${n} \u2192 ${look.before.gold[t] && after.cracks[t] >= HOLES ? 'falls' : then}`) + (soon ? ' !' : ''), x, low, { colour: then === n ? TEXT : then > n ? GREEN : RED, rim: soon ? '#f0a24a' : undefined }); }
             else if (then > 0) plate(`+${then}`, x, low, { colour: '#ffe08a', back: '#221c2a99' });
             const o = floor.guards.find((q) => q.at === t);
             if (o) plate(o.kind === MIRROR ? `Mirror +${1 + o.grown}` : `${GUARDS[o.kind].name} ${force(floor, o)}`, x, low, { size: Math.max(12, u * 0.115), colour: '#fff', back: GUARD_COLOURS[o.kind] + 'e8' });
@@ -285,7 +287,7 @@ export function createView(canvas) {
                 text(says, x, 592, { size: 14, colour: SOFT, align: 'right' });
                 text('they', x - 132, 620, { size: 15, colour: SOFT, align: 'right' }); text(mark === null ? '\u2013' : String(mark), x - 90, 620, { size: 20, colour: '#9fd0ff', weight: 700, align: 'right' });
                 text('you', x - 42, 620, { size: 15, colour: SOFT, align: 'right' }); text(String(is), x, 620, { size: 20, colour: good ? GREEN : RED, weight: 700, align: 'right' });
-                text(`the better house gets ${aim.prize} gold`, x, 645, { size: 15, colour: SOFT, align: 'right' });
+                text(aim.prize === 30 ? 'the better house gets 30 gold at dawn' : `the better house gets ${aim.prize} gold`, x, 645, { size: 15, colour: SOFT, align: 'right' });
             }
             if (s.coming) text(`+${s.coming} from their floor, at the next bell`, x, 526, { size: 15, colour: '#ffd166', align: 'right', weight: 700 });
         }
@@ -301,7 +303,7 @@ export function createView(canvas) {
         line('stolen', after.stolen, 180, after.stolen ? RED : TEXT); line('falls through', after.lost, 206, after.lost ? RED : TEXT); line('interest', '+' + after.bears, 232, GREEN); line('thieves felled', `${after.felled}/${look.before.thieves.length}`, 258, TEXT);
         // What stands on its last crack then, or is too heavy for any tile, a bell before it falls. (A new floor is whole, but too much is too much there too.)
         const bears = groundOf(s.bell % ON_FLOOR ? after : { ground: Math.min(2, (after.ground || 0) + 1) }), last = s.bell < BELLS ? after.gold.filter((n, t) => n > bears.most || (s.bell % ON_FLOOR && n > bears.heavy && after.cracks[t] === HOLES - 1)) : [];
-        if (last.length) text(`the bell after: ${some(last.length, 'pile')} may fall, ${last.reduce((a, n) => a + n, 0)} gold`, x, 277, { size: 15, colour: '#f0a24a', align: 'right' });
+        if (last.length) text(`! the bell after: ${some(last.length, 'pile')} may fall, ${last.reduce((a, n) => a + n, 0)} gold`, x, 279, { size: 15, colour: '#f0a24a', align: 'right' });
     }
     /** In words, what the pointer rests on. */
     function about(s, floor, ui, after) {

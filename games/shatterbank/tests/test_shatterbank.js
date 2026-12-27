@@ -3,7 +3,7 @@
 import { TILES, HOLES, CARRY, SHIFT, SMASH, THROWER, HAMMER, BELL, MIRROR, SNEAK, TOLL, ring, act, reach, force, growth, interest, tileAt, sum, copy, WAGERS, beats } from '/app/floor.js';
 import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS, playing, lies, roll } from '/app/rules.js';
 import { ahead } from '/app/partner.js';
-import { game, others, ONE, TWO, ALLIES, WITHOUT, ANSWER } from '/app/game.js';
+import { game, shutters, others, ONE, TWO, ALLIES, WITHOUT, ANSWER } from '/app/game.js';
 import { YES, AFTER, NO } from '/lib/together/again.js';
 import { STILL, isStill } from '/lib/together/still.js';
 
@@ -104,7 +104,7 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
         to(x, 50); y.phase = OVER; go(1); same([x.waits, x.gifts.length], [0, 3], 'nobody waits for a house that is over');
     }
     {
-        // On each floor but the last they wager on something: the better house finds the prize on the next floor, even ones share it.
+        // On each floor they wager on something: the better house finds the prize on the next floor, even ones share it; the last prize is counted at dawn.
         const m = at(ONE, ['Ann', 'Ben']), [x, y] = m.houses, go = (n, say = none) => { for (let i = 0; i < n; i++) game.step(m, none, say); };
         same([x.floor.aim, x.floor.aim.prize], [y.floor.aim, 10], 'the same wager in both'); const { kind } = x.floor.aim;
         const meet = (a, b) => { [[x, a], [y, b]].forEach(([s, n]) => Object.assign(s, { phase: GIFTS, bell: 4, t: 0, gifts: [], waits: 1, taken: -1, marks: [0, 0, 0, n], last: { ...s.last, sum: 40 } })); go(1); return [x.prize, y.prize]; };
@@ -113,6 +113,12 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
         const best = kind === 2 ? x : y, other = best === x ? y : x; ok(best.floor.gold.includes(10) && best.prize === 0, 'the prize lies there'); same([best.floor.aim, best.floor.aim.kind === kind, best.floor.aim.prize], [other.floor.aim, false, 20], 'and the next wager is on something else');
         same([beats(0, 3, 2), beats(2, 3, 2), WAGERS[1].of({ gold: [3, 9, 1] }), WAGERS[2].of({ cracks: [1, 3, 5] })], [true, false, 9, 7], 'what is better');
         same(createState(5).floor.aim, undefined, 'one house alone has none');
+        // At a floor's last bell nobody sees what the other does, until one has rung.
+        const see = (p, q, a, b) => { Object.assign(x, { phase: p, bell: a }); Object.assign(y, { phase: q, bell: b }); return shutters(m, 0); };
+        same([see(PLAY, PLAY, 7, 7), see(PLAY, PLAY, 8, 8), see(PLAY, GIFTS, 8, 8), see(GIFTS, PLAY, 8, 8), see(PLAY, PLAY, 8, 7), see(OVER, PLAY, 12, 12)], [false, true, true, false, false, false], 'the shutters');
+        // The last floor's prize.
+        const end = (a, b, won = true) => { [[x, a], [y, b]].forEach(([s, n], h) => { Object.assign(s, { phase: OVER, bell: 12, sum: 100, won: h || won, prize: 0, wagers: [], marks: [...new Array(11).fill(0), n] }); s.floor.aim = { kind: 0, prize: 30, rival: null }; }); m.counted = false; go(1); return [x.sum, y.sum]; };
+        same([end(9, 4), end(4, 9), end(5, 5), end(9, 4, false)], [[130, 100], [100, 130], [115, 115], [100, 100]], 'the last wager is counted with the gold'); go(3); same(x.sum, 100, 'once'); same(x.wagers.length, 1, 'and it is told');
     }
     same([9, 10, 12, 13, 16, 17].map((n, i) => ring({ ...floor({ [A]: n }), ground: i >> 1 }).cracks[A]), [0, 1, 0, 1, 0, 1], 'each floor bears more than the one before');
     // Half of what falls through one floor lies in the other house at its next bell, and is added to a night that is over.

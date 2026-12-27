@@ -52,16 +52,18 @@ Two houses have a night each, with the same thieves, and the one with more gold 
 dawn wins. Each goes at its own pace, but after every fourth bell they meet before the same four
 gifts: the poorer house takes one first, the other one of the three that are left. Nobody waits
 there for a house that is over, or whose people are all away; whoever waits may look in on the others.
-On each floor but the last the two wager on something: the greatest blow, the tallest pile, or the
+At the last bell of a floor the shutters are down: until one has rung oneself one cannot look in on
+the other, so that neither can top what they have seen.
+On each floor the two wager on something: the greatest blow, the tallest pile, or the
 fewest cracks. How it stands is shown at the right, and the better house finds the prize, ten gold
-and then twenty, on its next floor; even ones share it. Half of the gold that falls through the floor of
+and then twenty, on its next floor; the thirty of the last floor are counted at dawn, and even ones
+share it. Half of the gold that falls through the floor of
 one rolls into the other: it is announced, and after the next bell it comes rolling in and
 lies in the middle of the floor there; to a night that is over it is added. A house with nothing left goes
 on as long as some is on its way.
 One sees how much gold the other house had, and how hard its guards hit, after
 each bell one has come to oneself, and what it ended with as soon as it has. One may
-look in on the other house at any time, unless it is a bell ahead: the same thieves
-come to both.
+look in on the other house, unless it is a bell ahead: the same thieves come to both.
 With two in each, people are spread over both houses, or all are in one against the
 computer. A house of computers alone may smash as people do, and has as many things
 to do as the house of people.
