@@ -11,7 +11,7 @@ People come and go while a climb is on. Keepers are fitted to how many are there
 
 - `beats.js` what a set does, the charms, the habits of keepers, and one whole turn worked out in advance. `rules.js` the climb, commands, partners.
 - `places.js` where sets stand. `main.js` the page and the pointer. `tips.js` what somebody new is told, one thing at a time.
-- `forms.js` shapes from distances. `creatures.js` the four kinds. `keeper.js` a keeper from the number of its floor and its habits, shaped in
+- `lib/together/forms.js` shapes from distances. `creatures.js` the four kinds. `keeper.js` a keeper from the number of its floor and its habits, shaped in
   `keeper_worker.js`. `stage.js` the tower, the light, the water and everything that moves; `shaders/` the surfaces.
 - `server.js` holds a table: `bro-server --grant net games/hollowstair`, on the port in `port.js`. It keeps what people brought home, and the climbs.
 
