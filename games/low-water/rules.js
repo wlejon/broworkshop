@@ -116,7 +116,7 @@ function wave(s, o) {
     if (w.storm) { if (w.storm <= BLOWS) { hit(blow(w)); if (w.storm === BLOWS) lean(w, heaviest([...w.foot, ...w.spots.flatMap((q) => q.ids)])); if (o.lamps > 0 && w.storm <= BLOWS) return; } through(s, o); return; }
     if (w.at < w.strikes.length) { hit(strike(w)); if (o.lamps > 0) return; }
     o.out = 5 - w.strikes.filter((_, i) => w.hits[i]).length; if (!o.out && o.lamps < LAMPS) { o.lamps++; w.lit = 1; say('relit', 1); }
-    if (o.lamps > 0 && s.tide >= TIDES) { storm(w, s.tide, weightOf(s, side), s.sea, share(s)); say('storm', 0); return; } through(s, o);
+    if (o.lamps > 0 && s.tide >= TIDES) { storm(w, s.tide, weightOf(s, side), s.sea, share(s)); w.found = o.lamps; say('storm', 0); return; } through(s, o);
 }
 /** How hard the grey one will come after the last tide, called as it is now. It is told while that can still be built for. */
 export const stormAhead = (s) => blowsOf(TIDES, weightOf(s, s.side ?? 0), s.sea, share(s), s.wall.dare);
