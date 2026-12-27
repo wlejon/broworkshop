@@ -10,17 +10,18 @@ const ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (Math.log2(x) - Ma
 const INK = '#2d2a28', WATER = '#2c5f7c', RIVER = '#5f9ab8', serif = "Hearth, 'Iowan Old Style', Georgia, serif";
 
 export async function view(M, { run, say = () => {}, face = serif }) {
-    const { L, P, peaks } = M, G = await ground(L), R = [], roads = [], rail = [], ferries = [], signs = [], box = l => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of l) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return [a, b, c, d]; };
+    const { L, P, peaks } = M, G = await ground(L), R = [], roads = [], rail = [], ferries = [], signs = [], found = [], box = l => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of l) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return [a, b, c, d]; };
     // Each line at four finenesses, so that far off it is not drawn a thousand points to an inch.
     const lines = l => ({ box: box(l), at: [0.12, 0.03, 0.008, 0].map(e => e ? thin(l, e) : l) }), fine = per => per < 12 ? 0 : per < 45 ? 1 : per < 170 ? 2 : 3;
     // When each thing came, and how much of it is there by now, 0 to 1. The map is still once it was drawn with all of it there.
-    let until = 0, still = false, fields = Infinity; const SLOW = { rivers: 900, roads: 700, rail: 700, ferries: 700, places: 350, name: 450, fields: 1100 };
+    let until = 0, still = false, settled = Infinity, fields = Infinity; const SLOW = { rivers: 900, roads: 700, rail: 700, ferries: 700, places: 350, name: 450, fields: 1100 };
     const come = (o, wait, slow) => { o.born = performance.now() + wait; o.slow = slow; until = Math.max(until, o.born + slow); still = false; }, there = o => { if (!o.slow) return 1; const t = (performance.now() - o.born) / o.slow; if (t >= 1) { o.slow = 0; return 1; } return t <= 0 ? 0 : t * (2 - t); };
     const part = (l, k) => k >= 1 ? l : l.slice(0, Math.max(2, Math.ceil(l.length * k)));
     const far = p => Math.hypot(p[0] - P[0].x, p[1] - P[0].y);
     /** More for the map: rivers, places, roads, rail, ferries. The ways go out from the first town; what is settled is tilled. */
     async function add(kind, things) {
-        if (kind === 'places') { await run(G.settle(things)); things.forEach((p, i) => { come(p, i * 2, SLOW.places); signs.push(p); }); fields = performance.now(); until = Math.max(until, fields + SLOW.fields); still = false; return; }
+        if (kind === 'sites') { for (const s of things) { const o = { x: s.x, y: s.y, big: found.length < 90 }; come(o, found.length * 2, SLOW.places); found.push(o); } return; }
+        if (kind === 'places') { await run(G.settle(things)); things.forEach((p, i) => { come(p, i * 2, SLOW.places); signs.push(p); }); fields = performance.now(); settled = fields; until = Math.max(until, fields + SLOW.fields); still = false; return; }
         if (kind === 'rivers') for (const r of things) { r.lod = lines(r.line); come(r, 0, SLOW.rivers); R.push(r); }
         else { await run(function* () { for (const l of things) { l.lod = lines(l.line); yield; } }()); for (const l of things) come(l, far(l.line[0]) * 9, SLOW[kind]); ({ roads, rail, ferries })[kind].push(...things); }
     }
@@ -90,6 +91,11 @@ export async function view(M, { run, say = () => {}, face = serif }) {
             g.fill(); if (!t.square) continue; g.fillStyle = '#f3ead6'; path(g, t.square, x, y, per); g.closePath(); g.fill(); g.stroke();
             const [a, b, q] = t.church; g.save(); g.translate((a - x) * per, (b - y) * per); g.rotate(q); g.scale(per, per); g.fillStyle = '#6d4436'; g.fillRect(-0.016, -0.005, 0.032, 0.010); g.fillRect(0.002, -0.011, 0.008, 0.022); g.restore();
         }
+        g.globalAlpha = 1;
+        // Where somebody settled, until the fields are cleared round them and the places have their signs.
+        const left = settled < Infinity ? 1 - (performance.now() - settled) / SLOW.fields : 1;
+        if (left <= 0) found.length = 0;
+        for (const o of found) { const u = (o.x - x) * per, v = (o.y - y) * per; g.globalAlpha = there(o) * left; g.fillStyle = '#8d4a35'; g.beginPath(); g.arc(u, v, (o.big ? 2.6 : 1.5) * (2 - there(o)), 0, 7); g.fill(); }
         g.globalAlpha = 1;
         // Signs: a ring for a town, while its streets are too small to see. It comes with its name, the greatest before.
         for (const [i, p] of signs.entries()) { const s = Math.max(named[i] ? N.shown(named[i], per) * there(named[i]) : 0, p.rank < 2 ? there(p) : 0) * (!near.has(i) ? 1 : 1 - ease(...(p.rank < 3 ? [24, 44] : p.rank < 4 ? [34, 62] : [60, 110]), per)); if (s <= 0) continue; const u = (p.x - x) * per, v = (p.y - y) * per; if (u < -20 || v < -20 || u > wide + 20 || v > high + 20) continue; g.globalAlpha = s; const r = [6, 4.6, 3.4, 2.4, 1.7][p.rank]; g.beginPath(); g.arc(u, v, r, 0, 7); g.fillStyle = '#fffaf0'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.3; g.stroke(); if (p.rank < 2) { g.beginPath(); g.arc(u, v, r * 0.42, 0, 7); g.fillStyle = INK; g.fill(); } }

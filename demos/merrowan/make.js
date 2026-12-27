@@ -24,7 +24,7 @@ export async function settle(M, { keep, run = async work => whole(work), say = (
     for (const r of R) if (r.long > 9) r.name = N.river(); else if (r.long > 4.5) r.name = N.river() + ' Beck';
     const onRiver = (x, y, r) => { let best = r, hit = null, end = 0; for (const v of R) if (v.name && v.long > 9) for (let i = 0; i < v.line.length; i += 6) { const d = Math.hypot(v.line[i][0] - x, v.line[i][1] - y); if (d < best) { best = d; hit = v; end = (v.line.length - i) / v.line.length; } } return hit && { river: hit, end }; };
     say('Settling the valleys');
-    const towns = await run(sites(L, { count: 90, apart: 8, likes: { harbour: 0.8 } })); P.push(...await run(sites(L, { count: 470, apart: 3.1, keep: towns, open: 1.6, edge: 3 })));
+    const seen = s => add('sites', [s]), towns = await run(sites(L, { count: 90, apart: 8, likes: { harbour: 0.8 } }), seen); P.push(...await run(sites(L, { count: 470, apart: 3.1, keep: towns, open: 1.6, edge: 3 }), seen));
     P.forEach((p, i) => { p.rank = i === 0 ? 0 : i < 7 ? 1 : i < 26 ? 2 : i < 90 ? 3 : 4; p.size = [1, 0.8, 0.5, 0.3, 0.1][p.rank]; p.radius = [1.9, 1.35, 0.8, 0.46, 0.17][p.rank] * (0.85 + 0.3 * N.dice()); });
     await run(function* () { for (const p of P) { const w = onRiver(p.x, p.y, 1.2); p.name = CHIEF[P.indexOf(p)] ? N.take(CHIEF[P.indexOf(p)]) : N.place({ why: p.why, height: p.height, river: w?.river.name ?? null, mouth: w ? w.river.mouth === 'sea' && w.end < 0.06 && p.rank < 4 : false }); p.people = Math.round((p.rank === 0 ? 410000 : [0, 92000, 16000, 3400, 420][p.rank]) * (0.6 + 0.8 * N.dice()) / 10) * 10;  yield; } }());
     await add('places', P);
