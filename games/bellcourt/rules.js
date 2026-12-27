@@ -19,8 +19,10 @@ const PLACES = [[3, 3], [5, 3], [4, 2], [4, 4]], LAMPS = [[2, 1], [6, 1], [2, 5]
 /** Masks known in each court. */
 const KNOWN = [[PIKE, FAN], [PIKE, FAN, SLING], [PIKE, SLING, FAN], [PIKE, FAN, RAM], [RAM, SLING, RINGER, PIKE], [FAN, RINGER, SLING, RAM], [PIKE, DRUM, RAM, FAN], [RINGER, DRUM, SLING, RAM, PIKE], [PIKE, FAN, SLING, RAM, RINGER, DRUM]];
 const GREAT = { 3: TWICE, 6: WHEEL, 9: TIDE };
-/** From which bell on the masks of a court tire: where a great one stands, sooner. */
-export const tiredAt = (s) => (GREAT[s.court] ? 6 : 8);
+/** The great mask of a court, or 0. */
+export const greatOf = (court) => GREAT[court] || 0;
+/** From which bell on the masks of a court tire. */
+export const TIRED = 6;
 /** By how many play: what each has more to do with, and what hearts a great mask has more. */
 const EXTRA = [0, 2, 1, 0, 0], GRAND = [0, -2, 2, 4, 6];
 const NAMES = ['Ilse', 'Corin', 'Maud', 'Piet'];
@@ -252,8 +254,8 @@ function bell(s) {
     if (great) { if (s.masks.length) say(s, 'flees', { x: s.masks[0].x, y: s.masks[0].y, mask: s.masks[0].id, all: true }); s.great = 0; s.masks = []; s.reserve = []; s.coming = []; }
     for (const p of present(s)) if (p.reels) p.did.reeled++;
     if (!s.lamps.some((l) => l.lit)) { end(s, false); return; }
-    // From the eighth bell on the masks tire, a heart at every bell. (Nobody has felled those.)
-    if (s.bell >= tiredAt(s)) { for (const m of s.masks) m.hp--; const gone = s.masks.filter((m) => m.hp <= 0); s.masks = s.masks.filter((m) => m.hp > 0); say(s, 'tire', { masks: gone.map((m) => m.id) }); }
+    // From the sixth bell on the masks tire, a heart at every bell. (Nobody has felled those.)
+    if (s.bell >= TIRED) { for (const m of s.masks) m.hp--; const gone = s.masks.filter((m) => m.hp <= 0); s.masks = s.masks.filter((m) => m.hp > 0); say(s, 'tire', { masks: gone.map((m) => m.id) }); }
     // A great mask calls others for as long as it stands, against one or two people only at every second bell.
     // A last one that is not great runs: nobody is left to strike it.
     if (s.masks.some((m) => MASKS[m.kind].great)) { if (!s.coming.length && (present(s).length > 2 || s.bell % 2 === 0)) { const at = edge(s); if (at) s.coming.push({ kind: KNOWN[s.court - 1][0], ...at }); } } else if (!s.reserve.length && s.masks.length === 1) { say(s, 'flees', { mask: s.masks[0].id, x: s.masks[0].x, y: s.masks[0].y }); s.masks = []; }

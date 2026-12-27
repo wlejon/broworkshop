@@ -3,7 +3,8 @@
 body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #efe9dc; font: 17px/1.45 system-ui, "Helvetica Neue", sans-serif; user-select: none; }
 #night, #court { position: absolute; left: 0; top: 0; }
 #court { touch-action: none; }
-#say { position: absolute; left: 0; right: 0; bottom: 118px; text-shadow: 0 1px 5px #000, 0 0 12px #000; text-align: center; font-size: 18px; color: #f5d9a0; pointer-events: none; }
+#say:empty { display: none; }
+#say { position: absolute; left: 50%; bottom: 116px; width: max-content; max-width: 1100px; transform: translateX(-50%); padding: 2px 14px; border-radius: 9px; background: #120e16d9; text-align: center; font-size: 18px; color: #f5d9a0; pointer-events: none; }
 #talk { position: absolute; left: 24px; bottom: 20px; width: 300px; }
 /* (Whom one waits for, and going on without them, also before the doors and after the run.) */
 #talk { z-index: 1; }
@@ -21,7 +22,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 #done.on { background: #3a5a45; color: #dff5e4; }
 section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #17131bf4; }
 #start { background: radial-gradient(ellipse at center, #17131bee 38%, #17131b8c 78%); }
-#doors { background: #17131bb8; gap: 24px; }
+#doors { background: radial-gradient(ellipse at center, #17131bf2 42%, #17131ba8 80%); gap: 24px; }
 #over { background: #17131bdd; }
 #door-list { display: flex; gap: 20px; }
 .door { width: 250px; height: 372px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 18px; text-align: center; border: 3px solid #0000; }
@@ -39,7 +40,8 @@ p { margin: 0; max-width: 720px; text-align: center; color: #c1bac6; }
 #does { color: #e9d9a6; }
 .pick { display: flex; align-items: center; gap: 8px; }
 label { color: #c1bac6; margin-right: 8px; }
-input { font: inherit; width: 190px; padding: 8px 12px; border: 0; border-radius: 9px; background: #262029; color: #efe9dc; }
+input { font: inherit; width: 190px; padding: 7px 12px; border: 2px solid #75697f; border-radius: 9px; background: #262029; color: #efe9dc; }
+#friends { margin-top: 6px; padding-top: 14px; border-top: 1px solid #75697f; }
 button { font: inherit; padding: 9px 18px; border: 0; border-radius: 9px; background: #342d3a; color: #efe9dc; cursor: pointer; }
 button:hover { background: #443b4b; }
 button.on { background: #e9dfc9; color: #201b24; }

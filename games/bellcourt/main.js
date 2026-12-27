@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { WIDE, BOONS, ROLES, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands } from "./court.js";
-import { PLAY, DOORS, OVER, OPS, COURTS, tiredAt, createState, without } from "./rules.js";
+import { WIDE, BOONS, ROLES, MASKS, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands } from "./court.js";
+import { PLAY, DOORS, OVER, OPS, COURTS, TIRED, greatOf, createState, without } from "./rules.js";
 import { carryOut, sentence } from "./intent.js";
 import { game, ready, WITHOUT } from "./game.js";
 import { search } from "./partner.js";
@@ -17,7 +17,7 @@ const $ = (id) => document.getElementById(id), canvas = $('court'), view = await
 const kept = { partners: 1, wit: 60, role: 0, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('bellcourt') || '{}') };
 const keep = () => localStorage.setItem('bellcourt', JSON.stringify(kept));
 const boonOf = (id) => BOONS.find((b) => b.id === id);
-const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name, points: [], asks: [], says: false, word, speaks: (i) => !!talk && talk.voice.speaks(i) };
+const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name, points: [], asks: [], /* Mask -> what somebody else has done to it since the bell. */ lately: new Map(), says: false, word, speaks: (i) => !!talk && talk.voice.speaks(i) };
 /** The word somebody has just said; to "I can't" the reason, when one can be seen. */
 function word(i) {
     const w = talk && talk.word(i), s = room && room.state, p = s && s.players[i];
@@ -109,9 +109,14 @@ function news() {
             const now = s.players.filter((p) => p.on).length, p = me();
             if (many && now !== many) say(`${now === 1 ? 'You are alone now' : now + ' of you now'}: ${now > many ? 'each has less to do' : 'each has more to do'}, ${p.deeds} deeds at a bell`, 600);
             many = now;
-            if (s.bell === tiredAt(s)) say('The masks tire: from now on each loses a heart at every bell', 600);
+            if (s.bell === TIRED) say('The masks tire: from now on each loses a heart at every bell', 600);
             if (!s.masks.length) say('Nobody stands here. The bell rings by itself');
+            if (s.bell === 1 && s.boons.includes('third')) say(`Third hand: ${p.deeds} deeds at this first bell`, 500);
+            ui.lately.clear();
         }
+        // What somebody else has just done to a mask is written beside it, before one does the same.
+        if (e.what === 'deed') { if (e.p === ui.me) ui.lately.delete(e.mask); else ui.lately.set(e.mask, { by: e.p, deed: e.deed, at: performance.now(), sure: false }); }
+        if (e.what === 'undone') for (const [id, o] of ui.lately) if (o.by === e.p) ui.lately.delete(id);
         if (e.what === 'turn' && s.bell === 1 && s.court % 3 === 0) say('A great mask. It calls others for as long as it stands. Fell it, and the others run', 600);
         if (e.what === 'door') { const b = boonOf(e.boon); say(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${b.name}: ${b.says}`, 600); }
         if (e.what === 'turn' && s.bell === 2 && s.court === 1 && s.players.some((p) => p.on && p.computer)) say('Right click one of the buttons about a mask, and a partner does that. Right click a mask to say you take it', 900);
@@ -146,7 +151,7 @@ function doors(s) {
     }
     s.doors.forEach((d, k) => {
         const b = cards.children[k], boon = boonOf(d.boon), who = s.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name)), thorn = [d.more && 'more masks', d.tough && 'each with a heart more'].filter(Boolean).join(', ');
-        ['', boon.name, boon.says, thorn ? 'But ' + thorn : 'A quiet court', d.worth > 1 ? `Points times ${d.worth}` : 'Points as they are', who.join(', ')].forEach((t, i) => { if (i) b.children[i].textContent = t; });
+        ['', boon.name, boon.says, (greatOf(s.court + 1) ? `${MASKS[greatOf(s.court + 1)].name} stands there${thorn ? ', with ' + thorn : ''}` : thorn ? 'But ' + thorn : 'A quiet court'), d.worth > 1 ? `Points times ${d.worth}` : 'Points as they are', who.join(', ')].forEach((t, i) => { if (i) b.children[i].textContent = t; });
         b.classList.toggle('mild', !thorn);
         b.classList.toggle('on', s.players[ui.me].door === k);
     });
@@ -180,6 +185,15 @@ canvas.addEventListener('pointerdown', (e) => {
     if (gone && performance.now() - gone.at < 1200 && gone.spots.some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('It has just been moved by somebody else: nothing is done'); return; }
     // (Just beside one of the buttons one meant the button.)
     if (view.buttons().some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('Just beside the button: nothing is done'); return; }
+    // On what somebody asks for: the buttons come up about that mask, and the one it is about is marked.
+    const ask = view.askAt(e.clientX, e.clientY);
+    if (ask) {
+        const m = s.masks.find((o) => o.id === ask.id);
+        ui.chosen = ask.id; opened = performance.now(); ui.hint = { walk: null, ...ask };
+        const to = approach(s, p, ask.deed, m, ask.f);
+        say(ask.by === ui.me ? 'This is what you have asked the others to do' : to ? `${s.players[ask.by].name} asks for the marked button: click it to do it` : `${s.players[ask.by].name} asks for this, and you cannot do it: ${p.done ? 'you have rung already' : whyNot(s, p, ask.deed, m, ask.f)}`);
+        return;
+    }
     ui.hint = null;
     const x = ui.square % WIDE, y = (ui.square - x) / WIDE, m = s.masks.find((o) => o.x === x && o.y === y);
     if (m) {
@@ -217,11 +231,15 @@ function hint() {
     const all = copy(s);
     say(`It would ${sentence(carryOut(all, all.players[ui.me], best.words))}${step ? '. It begins on the green stone' : ''}`, 900);
 }
+const DONE = ['pushed', 'turned', 'changed places with', 'called'];
 /** Does something to a mask; whoever stands too far for it walks there first. */
 function deal(deed, id, turn, f = -1) {
     const s = room.state, p = me(), m = s.masks.find((o) => o.id === id), to = m && approach(s, p, deed, m, f);
     ui.hint = null;
     if (!to) { if (m) { const why = p.done ? 'you have rung already' : whyNot(s, p, deed, m, f); say(why[0].toUpperCase() + why.slice(1)); } return; }
+    // (Two people with the same thought, one a moment behind: one is asked before it is done twice.)
+    const o = ui.lately.get(id);
+    if (o && !o.sure && performance.now() - o.at < 4000) { o.sure = true; say(`${s.players[o.by].name} has just ${DONE[o.deed]} it. Once more, if you still want to`); return; }
     if (to.steps) tell(OPS.WALK, to.x, to.y, id, stands(m));
     tell(OPS.DEED, deed, id, turn, stands(m));
     // (The buttons give the court free again.)

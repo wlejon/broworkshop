@@ -35,7 +35,7 @@ export const BOONS = [
     { id: 'spite', name: 'Spite', says: 'masks hit each other for one more' },
     { id: 'burst', name: 'Burst', says: 'a mask that falls takes a heart from those beside it' },
     { id: 'third', name: 'Third hand', says: 'everybody does one thing more on the first bell of a court' },
-    { id: 'arms', name: 'Long arms', says: 'everybody turns a mask from up to two squares away' },
+    { id: 'arms', name: 'Long arms', says: 'everybody turns a mask from up to two squares away, in a straight line' },
     { id: 'feet', name: 'Sure feet', says: 'whoever is struck loses no deed by it' },
     { id: 'shutters', name: 'Shutters', says: 'the first lantern struck in each court stays lit' },
     { id: 'wet', name: 'Wet stone', says: 'masks take one step before they strike, never two' },
@@ -187,7 +187,7 @@ export function whyNot(c, p, deed, m, f = -1) {
     p.steps = 99;
     const to = approach(c, p, deed, m, f);
     p.steps = steps;
-    if (to) return `it takes ${to.steps} steps, you have ${steps}`;
+    if (to) return `the nearest square to do it from is ${to.steps} ${to.steps === 1 ? 'step' : 'steps'} away, and you have ${steps || 'none'}${deed === SWAP || deed === PULL ? '. One stands in line with the mask for it' : ''}`;
     if (deed === PUSH && f >= 0) {
         const x = m.x - DX[f], y = m.y - DY[f];
         if (!inside(x, y)) return 'the wall is where you would stand';

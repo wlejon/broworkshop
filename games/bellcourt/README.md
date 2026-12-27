@@ -33,7 +33,7 @@ are done the bell rings and the masks strike, each other if it was done well.
 ## A run
 
 Nine courts. The last ordinary mask runs away when no other is left or to come;
-from the eighth bell on (in a court with a great mask from the sixth) masks tire. Every third court has a great mask, which
+from the sixth bell on masks tire. Every third court has a great mask, which
 calls others for as long as it stands; when it falls, the others run and the court
 is won. Against one person it has fewer hearts, and against one or two it calls only
 at every second bell. Before an empty court the bell rings by itself. Between two courts everybody points at one
@@ -56,7 +56,9 @@ over from a partner or stands beside the rest; for whoever goes the computer goe
 A right click on a stone points at it for the others to see. On a mask it says "I take
 this one", and partners played by the computer leave that mask alone. On one of the
 buttons about a mask it asks for that deed: a partner played by the computer does it if
-they can, and people see it until the mask stands another way. A second right click takes
+they can, and people see it until the mask stands another way; a click on it brings up
+the buttons with that one marked. A mask somebody else has just moved says so, and whoever
+is about to do something to it in the same moment is asked once. A second right click takes
 either back, and the bell ends both. This also works with computer partners alone.
 Undo takes back one's own last deed, with the walk to it, also after others have acted,
 unless one of them has built on it. When fewer lanterns would hold than when somebody
