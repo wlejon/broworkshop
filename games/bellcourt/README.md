@@ -32,16 +32,29 @@ are done the bell rings and the masks strike, each other if it was done well.
 
 ## A run
 
-Nine courts. The last ordinary mask runs away when no other is left or to come;
-from the eighth bell on (in a court with a great mask from the sixth) masks tire. Every third court has a great mask, which
+Three, six or nine courts, as one chooses; the first three are the same kind of court
+in each. The last ordinary mask runs away when no other is left or to come;
+from the sixth bell on masks tire, a heart at every bell (a great one two, but never its
+last), and the last two run. Every third court has a great mask, which
 calls others for as long as it stands; when it falls, the others run and the court
 is won. Against one person it has fewer hearts, and against one or two it calls only
 at every second bell. Before an empty court the bell rings by itself. Between two courts everybody points at one
 of three doors: a quiet one with oil for the lanterns (a purse when all are lit), or a
 gift for the whole run behind a harder court whose points count twice or three times.
 There are nine such gifts, and none is offered twice. When people point at different
-doors, the one most point at opens; of equals chance takes one, and it is said. With the last
-lantern the run ends. The best points are kept for each number of players.
+doors, the one most point at opens; of equals none does until somebody changes over or
+lets chance decide (`lib/together/votes.js`). With the last
+lantern the run ends. The best points are kept for each number of players and courts.
+
+## Against each other
+
+Two courts, 1 against 1 or 2 against 2, with the same masks at the same places as long
+as the same is done, and the side with more points at the end wins, whether its
+lanterns held or not. Nothing done in one court reaches the other, and each goes at its
+own pace. One sees in which court and at which bell the others are, but their points and
+lanterns only as they were when they had come as far as one is oneself. With two on each
+side, people are spread over both, or all are on one against the computer. Whoever is
+done first may watch the other court to its end.
 
 Click a stone to walk there. Click a mask for what can be done to it, on buttons
 about it; whoever stands too far away walks there first. The hint says what the
@@ -56,15 +69,24 @@ over from a partner or stands beside the rest; for whoever goes the computer goe
 A right click on a stone points at it for the others to see. On a mask it says "I take
 this one", and partners played by the computer leave that mask alone. On one of the
 buttons about a mask it asks for that deed: a partner played by the computer does it if
-they can, and people see it until the mask stands another way. A second right click takes
+they can, and people see it until the mask stands another way; a click on it brings up
+the buttons with that one marked. A mask somebody else has just moved says so, and whoever
+is about to do something to it in the same moment is asked once. A second right click takes
 either back, and the bell ends both. This also works with computer partners alone.
 Undo takes back one's own last deed, with the walk to it, also after others have acted,
 unless one of them has built on it. When fewer lanterns would hold than when somebody
-rang, they are asked again. A few words ("Wait", "Go on", "Well
+rang, or as many and fewer masks would fall, they are asked again. Partners played by the
+computer leave a mask alone that a person has done something to since the bell. A new run
+begins when everybody has asked for one; while one is on that takes all of them, away or
+not, and a wish ends with the bell, when somebody comes or goes, or when it is taken back
+in the menu (`lib/together/again.js`). A few words ("Wait", "Go on", "Well
 done", "I can't") and a microphone, which is off until somebody switches on their
 own, stand at the lower left (`lib/together/talk.js`). "Menu" leads back to the first
 page, where one gets up from the table or goes on. Above them one reads who has come, who has gone, and
-whom one is waiting for (`lib/together/comings.js`).
+whom one is waiting for (`lib/together/comings.js`). When everybody waits for somebody
+who has not stirred for a minute and a quarter, whoever is done may go on without them
+(`lib/together/still.js`): the computer plays for them until their first movement, and
+then they are asked again.
 
 ## Files
 
@@ -83,4 +105,5 @@ whom one is waiting for (`lib/together/comings.js`).
 | `tests/test_bellcourt.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |
 | `tests/test_talk.js` | the page at a table points at a stone and is pointed to |
+| `tests/test_duel.js` | the page against the computer in another court, to the end |
 | `tests/runs.js` | whole runs played by the computer, with their numbers |

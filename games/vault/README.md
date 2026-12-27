@@ -44,7 +44,8 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
 Four locks, one behind the other, and nine bells until dawn. A lock fills with the
 gold everybody picks up, whoever does, for as many bells as it takes: it keeps what
 it has, and what is over goes to the next, only the vault itself begins empty. When it opens it pays each of them, and
-they choose one of three gifts for the rest of the night; the third comes with a
+they choose one of three gifts for the rest of the night. The one most point at is taken;
+of equals none is until somebody changes over or lets chance decide. The third comes with a
 harder lock that pays three times as much. The warden grows stronger with every
 lock that opens, and never because one has held. The fourth lock is the vault:
 when it is open the bell still goes to its last beat, then its gold pours over the
@@ -85,16 +86,20 @@ words. In the sweep the runner goes to the pointer, or by the arrow keys or WASD
 others give that computer's name or address on the first page. Whoever comes takes
 over from a partner, or gets a hand of their own; for whoever goes the computer
 goes on, and what they carried is banked. A new night begins when everybody has
-pressed for one, as whoever did first would have it.
+pressed for one, as whoever did first would have it. While a night is on that takes all
+of them, away or not, and a wish ends with the bell, when somebody comes or goes, or when
+it is taken back in the menu (`lib/together/again.js`).
 
 A right click on a bench gives a few things to say about it ("Look here", "I take this
 one", "Let this one be struck"), on a beat's row at the right the four pieces one can ask
-for, and on a piece one holds it shows that piece. A few words and a microphone of one's
+for, and on a piece one holds it shows that piece. Asked for a piece, a partner played by
+the computer lays it where it fits, or says that it does not or that none of them has it. A few words and a microphone of one's
 own stand at the lower left (`lib/together/talk.js`), and nothing needs them. Above them
 one reads who has come, who has gone, and whom one is waiting for
 (`lib/together/comings.js`).
 
-The bench somebody has a hand on is framed for the others with their name, and is theirs
+A piece somebody drags is seen by the others on its way, framed in that person's colour
+and with their name. The bench somebody has a hand on is framed for the others with their name, and is theirs
 for as long as they are at work there, and a few seconds after they have laid something:
 nobody else moves its pieces. What goes with a circuit somebody has begun may still be
 laid to it. While the pointer is over a bench or the hand, the pieces there stay where

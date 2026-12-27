@@ -78,6 +78,12 @@ function set(circuits, strike, many = 1) {
     order(s, p, [OPS.CLEAR]); order(s, p, [OPS.HANDS, 6]); order(s, p, [OPS.DONE]); order(s, q, [OPS.CLEAR]); order(s, q, [OPS.STAGE, pieceOf(LURE, 2), 6]); same(q.plan.length, 1, 'whoever is done holds nothing');
 }
 {
+    // Two who point at different gifts: none is taken until one changes over, or asks chance.
+    const none = [0, 0, 0, 0], no = [null, null, null, null], at = () => { const s = game.begin(5); game.sit(s, 0, 'Ann', null); game.sit(s, 1, 'Ben', null); Object.assign(s, { phase: DOORS, t: 50, toss: false, doors: [{ gift: 'sharp' }, { gift: 'arms' }, { gift: 'boots', bold: true }] }); s.lock.open = true; for (const p of s.players) p.door = -1; return { s, step: (n, c = no) => { for (let i = 0; i < n; i++) game.step(s, none, c); } }; };
+    const one = at(); one.step(1, [[OPS.DOOR, 0], [OPS.DOOR, 1], null, null]); one.step(200); same([one.s.phase, one.s.gifts], [DOORS, []], 'two gifts pointed at, and none is taken'); one.step(1, [[OPS.DOOR, 1], null, null, null]); one.step(1); same(one.s.gifts, ['arms'], 'one changes over, and it is');
+    const two = at(); two.step(1, [[OPS.DOOR, 9], [OPS.DOOR, 1], null, null]); two.step(1, [[OPS.DOOR, 0], null, null, null]); two.step(5); same(two.s.phase, DOORS, 'chance decides nothing before all have pointed'); two.step(1, [[OPS.DOOR, 9], null, null, null]); two.step(1); ok(['sharp', 'arms'].includes(two.s.gifts[0]), 'and then one of the two');
+}
+{
     // Somebody who has not stirred for long can be gone on without, by whoever is ready; they lose nothing, and their first movement ends it.
     const s = game.begin(5), none = [0, 0, 0, 0], no = [null, null, null, null], step = (n, held = none, c = no) => { for (let i = 0; i < n; i++) game.step(s, held, c); };
     game.sit(s, 0, 'Ann', null); game.sit(s, 1, 'Ben', null); const [a, b] = s.players;
@@ -174,7 +180,7 @@ function set(circuits, strike, many = 1) {
 
 // --- the page --------------------------------------------------------------------------------
 ok(waitUntil(() => globalThis.vault, 20000), 'the page is there');
-shot('start');
+shot('start'); document.getElementById('how').click(); shot('rules');
 document.getElementById('go').click();
 ok(waitUntil(() => vault.state), 'Start starts');
 vault.begin({ partners: 0, seed: 11 });
@@ -261,5 +267,24 @@ vault.running = false;
     ok(s.players.every((p) => p.did.grabbed > 100), 'everybody gets some of the gold: ' + s.players.map((p) => p.did.grabbed));
     ok(waitUntil(() => !document.getElementById('over').hidden), 'the night ends with its sums'); shot('over');
     ok(s.players[0].book.nights >= 1 && JSON.parse(localStorage.getItem('vault')).book.nights === s.players[0].book.nights, 'and goes into the book');
+}
+{
+    // A night that is on is never thrown away by an old wish: not when somebody is gone on without, gets up, or a bell has rung.
+    const none = [null, null, null, null], still = [0, 0, 0, 0], at = () => { const s = game.begin(77); game.sit(s, 0, 'Ann', null); game.sit(s, 1, 'Ben', null); game.step(s, still, [[NIGHT, 0, 50], [NIGHT, 0, 50], null, null]); s.strikes = []; return s; };
+    const step = (s, k, say = none, held = still) => { for (let i = 0; i < k; i++) game.step(s, held, say); }, wants = (i) => none.map((_, k) => (k === i ? [NIGHT, 0, 50] : null));
+    { const s = at(), { nights } = s; step(s, 1, wants(0)); step(s, 1, [[OPS.DONE], null, null, null]); step(s, STILL + 10); step(s, 1, [[WITHOUT, 1], null, null, null]); const { away } = s.players[1]; step(s, 5, none, [1, 0, 0, 0]); same([away, s.nights], [true, nights], 'gone on without somebody, it is the same night'); }
+    { const s = at(), { nights } = s; step(s, 1, wants(0)); game.leave(s, 1); step(s, 5); same([s.nights, s.players[0].next], [nights, null], 'and when the other one gets up'); }
+    { const s = at(), { nights } = s; step(s, 1, wants(0)); s.round++; step(s, 1, wants(1)); same([s.nights, !!s.players[0].next, !!s.players[1].next], [nights, false, true], 'a wish is over with the bell'); }
+    { const s = at(); step(s, 1, wants(0)); step(s, 1, wants(0)); same(s.players[0].next, null, 'said once more it is taken back'); }
+    { const s = at(), { nights } = s; s.phase = OVER; step(s, 1); s.players[1].away = true; step(s, 1, wants(0)); same(s.nights, nights + 1, 'after the end whoever is away is not waited for'); }
+}
+{
+    // A partner played by the computer who is asked for a piece lays it where it fits, or says why not.
+    const ask = (hand, lies) => { const s = set(lies, null, 2); s.players[1].computer = true; for (const id of hand) s.where[id] = 101; order(s, s.players[0], [OPS.WANT, 5, BRACE]); return s; };
+    const brace = pieceOf(BRACE, 5), words = (s) => s.events.filter((e) => e.what === 'cannot').map((e) => e.has);
+    { const s = ask([brace], [run(BRACE, 2, 4)]); same([s.where[brace], words(s), s.players[1].done], [0, [], false], 'to a run it goes on with'); }
+    { const s = ask([brace, pieceOf(DRILL, 5), pieceOf(COIL, 5)], []); ok(s.where[brace] >= 0 && s.where[brace] < 10 && s.where[pieceOf(COIL, 5)] === s.where[brace] && faults(s) === '', 'or with two more of its hand'); }
+    { const s = ask([brace], []); same([s.where[brace], words(s)], [101, [true]], 'it has it, and it fits nowhere'); }
+    same(words(ask([], [])), [false], 'nobody has it');
 }
 console.log(`RESULT ${n} things hold`);

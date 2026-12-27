@@ -21,7 +21,7 @@ export const CHARMS = {
     spring: { name: 'Spring Tide', says: 'Healing beyond full strikes the keeper' },
     needle: { name: 'Needle', says: '◆ Dusk strike too, half as hard' },
     restless: { name: 'Restless', says: 'Each creature that changed its set this turn: +1 on beat 5' },
-    pockets: { name: 'Deep Pockets', says: 'One more creature in every hand, from the next floor on' },
+    pockets: { name: 'Deep Pockets', says: 'One more creature in every hand' },
     lantern: { name: 'Second Lantern', says: 'Twelve more light' },
     wakeful: { name: 'Wakeful', says: 'Your longest set never sleeps', rare: true },
     echo: { name: 'Echo', says: 'What beat 1 strikes, beat 9 strikes again', rare: true },

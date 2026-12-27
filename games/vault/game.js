@@ -2,6 +2,7 @@
 // go, and the computer in the other seats.
 import { createState, tick, order, join, leave, bank, QUIET, SWEEP, DOORS, OVER, SEATS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
+import { fade, wish, agreed } from "/lib/together/again.js";
 import { think } from "./partner.js";
 import { lastOpen, marksOf } from "./houses.js";
 
@@ -20,7 +21,7 @@ export const reach = (state) => Math.max(0, ...people(state).map((p) => lastOpen
 function night(state, seed, house) {
     const seats = state.players.map((p) => (p.on && !p.computer ? { name: p.name } : null)), books = state.players.map((p) => p.book), { nights = 0, partners = 0, wit = 0.5 } = state;
     for (let i = 0, left = Math.min(partners, seats.filter((s) => !s).length); i < SEATS && left; i++) if (!seats[i]) { seats[i] = { name: NAMES[i], computer: true }; left--; }
-    Object.assign(state, createState(seed, seats, house), { nights: nights + 1, partners, wit });
+    Object.assign(state, createState(seed, seats, house), { nights: nights + 1, partners, wit, /* What the night before brought. */ last: state.sum || 0 });
     state.players.forEach((p, i) => { p.book = books[i]; });
 }
 
@@ -44,7 +45,7 @@ function enter(state) {
 }
 
 export const game = {
-    id: 'vault', version: 9, seats: SEATS, fps: 60,
+    id: 'vault', version: 10, seats: SEATS, fps: 60,
     begin(seed) { const s = createState(seed, []); s.partners = 0; s.wit = 0.5; s.nights = 1; return s; },
     sit(state, seat, name, kept) {
         join(state, seat, { name });
@@ -56,16 +57,18 @@ export const game = {
         if (others) { bank(state, p); join(state, seat, { name: NAMES[seat], computer: true }); p.plan = []; p.next = null; p.book = null; } else leave(state, seat);
     },
     step(state, held, commands) {
+        const over = state.phase === OVER;
+        fade(state, people(state), over ? '' : state.round);
         commands.forEach((c, i) => {
             const p = state.players[i];
             if (!c || !p.on) return;
             if (c[0] === WITHOUT) { goWithout(state.players, i, c[1], ready(state, p)); return; }
-            if (c[0] === NIGHT) { p.next = { partners: Math.min(3, c[1]), wit: Math.min(100, c[2]) / 100, house: Math.min(c[3] || 0, reach(state)) }; if (!people(state).some((o) => o !== p && o.next)) state.led = i; } else order(state, p, c);
+            if (c[0] === NIGHT) { p.next = wish(p, over, { partners: Math.min(3, c[1]), wit: Math.min(100, c[2]) / 100, house: Math.min(c[3] || 0, reach(state)) }); if (!people(state).some((o) => o !== p && o.next)) state.led = i; } else order(state, p, c);
         });
         // A new night begins when everybody wants one: as whoever said so first would have it.
         stir(state.players, held, commands, (p) => state.phase !== SWEEP && !ready(state, p));
         const all = people(state).filter((p) => !p.away), led = state.players[state.led ?? -1];
-        if (all.length && all.every((p) => p.next)) { const { next, i } = led && led.next && !led.computer ? led : all[0]; Object.assign(state, { partners: next.partners, wit: next.wit }); night(state, state.seed ^ state.frame * 2654435761, next.house); state.led = i; }
+        if (agreed(people(state), over)) { const { next, i } = led && led.next && !led.computer ? led : all[0]; Object.assign(state, { partners: next.partners, wit: next.wit }); night(state, state.seed ^ state.frame * 2654435761, next.house); state.led = i; }
         const hold = state.players.map((p, i) => (p.on && p.computer ? think(state, p, state.wit) : held[i] || 0)), was = state.phase;
         tick(state, hold);
         if (state.phase === OVER && was !== OVER) enter(state);

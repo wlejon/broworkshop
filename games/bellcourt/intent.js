@@ -3,7 +3,8 @@
 // screen, a partner a frame, and said in words. It is what will happen, as long as
 // nobody changes the court (rules.js, `plan`).
 import { MASKS, PUSH, TURN, SWAP, copy, ring, can, act, walk } from "./court.js";
-import { OPS, plan } from "./rules.js";
+import { OPS, plan, touched } from "./rules.js";
+import { played } from "/lib/together/still.js";
 
 const WAYS = ['up', 'right', 'down', 'left'], TURNS = ['', 'right', 'round', 'left'];
 
@@ -34,16 +35,16 @@ export const sentence = (steps, none = 'stay where they are') => {
     return said.length ? said.join(', then ') : to ? 'only walk' : none;
 };
 
-const keyOf = (s, c) => JSON.stringify([s.court, s.bell, s.wit, s.luck, s.takes, s.asks, c.boons, c.masks.map((m) => [m.id, m.x, m.y, m.face, m.hp]), c.lamps.map((l) => l.lit), c.players.map((p, i) => p.on && [p.x, p.y, p.role, p.steps, p.deeds, s.players[i].computer])]);
+const keyOf = (s, c) => JSON.stringify([s.court, s.bell, s.wit, s.luck, s.takes, s.asks, c.boons, c.masks.map((m) => [m.id, m.x, m.y, m.face, m.hp]), c.lamps.map((l) => l.lit), c.players.map((p, i) => p.on && [p.x, p.y, p.role, p.steps, p.deeds, played(s.players[i])])]);
 
-/** Looks ahead for a page: look(s, c) once a frame, `c` the court that is shown, s itself or one with a deed tried on it. */
+/** Looks ahead for a page: look(s, c, tried) once a frame, `c` the court that is shown, s itself or one with a deed tried on it, to the mask `tried`. */
 export function lookahead() {
     let key = '', job = null, wait = 0, done = null;
     return {
         /** { mates: [{ i, from, steps }], after } or null while it is not known yet. */
-        look(s, c) {
-            const now = keyOf(s, c);
-            if (now !== key) { key = now; done = null; wait = 4; job = { court: copy(c), left: s.players.filter((p) => p.on && p.computer).map((p) => p.i), mates: [] }; return null; }
+        look(s, c, tried = 0) {
+            const theirs = [...touched(s), tried], now = keyOf(s, c) + theirs;
+            if (now !== key) { key = now; done = null; wait = 4; job = { court: { ...copy(c), theirs }, left: s.players.filter((p) => p.on && played(p)).map((p) => p.i), mates: [] }; return null; }
             if (done || --wait > 0) return done;
             const i = job.left.shift();
             if (i !== undefined) { const p = job.court.players[i], from = [p.x, p.y]; job.mates.push({ i, from, steps: carryOut(job.court, p, plan(job.court, p, s.wit, s.luck)) }); }

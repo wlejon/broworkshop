@@ -20,30 +20,36 @@
     <h2 id="ended"></h2>
     <p id="lit"></p>
     <h2>Which court next?</h2>
-    <p id="vote">Everybody points at one, and the one most point at opens</p>
+    <p id="vote"></p>
     <div id="door-list"></div>
+    <button id="toss" hidden>Let chance decide</button>
   </section>
   <section id="start" class="opening">
     <h1>Bellcourt</h1>
     <p>The masks have come for your lanterns, and each shows where it will strike. You have no weapon: push them, turn them, change places with them. Then ring the bell, and let them strike each other.</p>
-    <p>Pushed against something, a mask loses a heart. Many felled at one bell are worth far more than one by one. The run ends with the last lantern, or after nine courts. Take as long as you like.</p>
+    <p>Pushed against something, a mask loses a heart. Many felled at one bell are worth far more than one by one. The run ends with the last lantern, or after the last court. Take as long as you like.</p>
     <div class="pick">You are <button data-set="role=0">Shoulder</button><button data-set="role=1">Wrist</button><button data-set="role=2">Heel</button><button data-set="role=3">Caller</button></div>
     <p id="does"></p>
-    <div class="pick">Partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
-    <div class="pick">They are <button data-set="wit=30">easygoing</button><button data-set="wit=60">steady</button><button data-set="wit=95">sharp</button></div>
+    <div class="pick">Courts <button data-set="courts=3">Three</button><button data-set="courts=6">Six</button><button data-set="courts=9">All nine</button></div>
+    <div class="pick"><button data-set="mode=0">All together</button><button data-set="mode=1">1 against 1</button><button data-set="mode=2">2 against 2</button><button data-set="mode=3">2 against 2, people in one court</button></div>
+    <p id="mode-says"></p>
+    <div class="pick" id="mates">Partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
+    <div class="pick">The computer is <button data-set="wit=30">easygoing</button><button data-set="wit=60">steady</button><button data-set="wit=95">sharp</button></div>
     <div class="pick"><button id="resume" hidden>Go on with the run</button><button id="go">Start</button></div>
-    <div class="pick"><label>Your name <input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <div class="pick" id="friends"><label>Or with friends: your name<input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
     <p id="table-says"></p>
   </section>
   <section id="over" hidden>
     <h2 id="won"></h2>
     <h1 id="sum"></h1>
+    <p id="against"></p>
     <p id="than"></p>
     <table id="table"></table>
     <p id="most"></p>
-    <div class="pick"><button id="again">Again</button><button id="back">Back</button></div>
+    <div class="pick"><button id="again">Again</button><button id="look">Look at the other court</button><button id="back">Menu</button></div>
     <p id="waits"></p>
   </section>
+  <div id="watching" hidden><span id="watched"></span><button id="enough">Back</button></div>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

@@ -14,6 +14,8 @@ alone, three as two or three, two as four), sees what the bell would bring, and
 says done. When all people are done the computer's partners do what was shown,
 and it rings. What is left after the twelfth bell is what the night was worth;
 there are three marks to reach, by how many play. With no gold left it is over.
+Every night begins another way: the piles are of other sizes, and they and the guards
+stand elsewhere.
 
 - **Carry** a pile, or half of one, up to three steps. Piles that meet are one.
 - **Send** a guard up to three steps.
@@ -33,9 +35,10 @@ gold is lost. Nobody crosses a hole.
 
 At every fourth bell comes the Toll, who takes a whole pile at once. After it all
 gold and guards go to a new floor without a crack, and everybody points at one of
-three gifts: another guard, a chest, or growth for all.
+three gifts: another guard, a chest, or growth for all. The one most point at is taken; of
+equals none is until somebody changes over or lets chance decide.
 
-Computer partners have fewer things to do than people, and never smash: to give
+Computer partners have fewer things to do than people, fewest at the first two bells, and never smash: to give
 everybody's gold away is for people to decide.
 
 ## Against each other
@@ -56,7 +59,9 @@ something, as long as that does not rest on it. When the last person rings and t
 gold than when another rang, that other is asked again.
 
 People come and go at any time. The computer goes on for whoever gets up. A new
-night begins when everybody has pressed for one. A right click points at a tile.
+night begins when everybody has pressed for one; while one is on that takes all of
+them, away or not, and a wish ends with the bell, when somebody comes or goes, or when
+it is taken back in the menu (`lib/together/again.js`). A right click points at a tile.
 
 When everybody waits for somebody who has not stirred for a minute and a quarter,
 whoever is done may go on without them (`lib/together/still.js`). The computer plays

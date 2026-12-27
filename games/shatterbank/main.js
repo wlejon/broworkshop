@@ -10,6 +10,8 @@ import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
 import { Comings, list } from "/lib/together/comings.js";
 import { played, watchMoves } from "/lib/together/still.js";
+import { wishes } from "/lib/together/again.js";
+import { tally, asking, CHANCE } from "/lib/together/votes.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('floor'), view = createView(canvas);
 const kept = { partners: 1, wit: 60, mode: TOGETHER, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('shatterbank') || '{}') };
@@ -90,7 +92,7 @@ async function sit() {
     } catch (e) { menu(e.message + '.'); }
 }
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
-function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
+function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; $('go').textContent = !room || room.where === 'here' ? 'Start' : room.seated && me().next && house().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; }
 /** Whether this person has moved: whoever does not for long can be gone on without. */
 const stirs = watchMoves(), held = () => (stirs() ? 1 : 0);
 function step() { room.once(held()); news(); }
@@ -104,7 +106,7 @@ function news() {
     if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.from = -1; ui.hint = null; view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
     ui.they = others(g, at);
     const all = everybody(g), want = all.filter((o) => o.next), first = want.find((o) => o.i === g.led) || want[0];
-    const wish = first ? `${first.i === ui.me ? 'You want' : first.name + ' wants'} a new night. ` + (p.next ? `Waiting for ${list(all.filter((o) => !o.next && !o.away).map((o) => o.name))}` : 'It begins when all of you have pressed for one') : '';
+    const wish = wishes(first, p, list(all.filter((o) => !o.next && !(o.away && s.phase === OVER)).map((o) => o.name)), s.phase === OVER, 'a new night', 'Ask for a new night');
     if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && s.phase !== OVER) say(wish, 600); }
     for (const e of s.events) {
         if (e.id <= seen) continue;
@@ -155,7 +157,9 @@ function meantBy(f, t) {
     return f.guards.some((o) => o.at === from) && reach(f, SHIFT, from).includes(t) ? [SHIFT, from, t, 0] : null;
 }
 function gifts(s, many) {
-    $('vote').hidden = many < 2;
+    const there = s.players.filter((p) => p.on && !p.computer && !p.away), vote = tally(there.map((p) => p.gift));
+    $('vote').hidden = many < 2; $('toss').hidden = !vote?.tied;
+    $('vote').textContent = asking(many, vote, me().gift, list(there.filter((p) => p.gift < 0 && p.i !== ui.me).map((p) => p.name)));
     $('gone').textContent = `Floor ${Math.floor(s.bell / ON_FLOOR)} is behind you`;
     $('left').textContent = `${s.last.sum} gold so far. All of it, and every guard, comes along to a floor without a crack`;
     $('have').textContent = `With you: ${s.floor.guards.map((o) => (o.kind === MIRROR ? `Mirror +${1 + o.grown}` : `${GUARDS[o.kind].name} ${force(s.floor, o)}`)).join(', ') || 'no guard'}`;
@@ -177,6 +181,7 @@ function gifts(s, many) {
         cards.children[n].classList.toggle('on', s.players[ui.me].gift === n);
     });
 }
+$('toss').addEventListener('click', () => tell(OPS.GIFT, CHANCE));
 function finish(s) {
     const on = s.players.filter((p) => p.on), { before } = me(), many = on.length > 1 ? `with ${on.length} playing` : 'alone';
     kept.book = me().book; keep();
@@ -232,6 +237,7 @@ function send(t) {
     const f = house().floor, w = meantBy(f, t);
     if (w) { tell(OPS.DEED, ...w, lies(f, w[1])); ui.from = -1; ui.trial = null; ui.still = true; return true; }
     if (t >= 0 && f.gold[ui.from] && near(ui.from, t) === 1 && f.guards.some((o) => o.at === t)) { say(ui.half ? 'Only the whole pile can be smashed' : 'Fewer than four coins do nothing for a guard'); return true; }
+    if (t >= 0 && f.gold[ui.from] && f.guards.some((o) => o.at === t)) { say('To smash a pile into a guard, bring it onto a tile beside the guard first'); return true; }
     if (t >= 0 && f.gold[t] && !f.gold[ui.from]) say('A guard cannot stand on gold');
     else if (f.thieves.some((q) => q.door === t)) { say('Thieves come in there'); return true; }
     return false;

@@ -3,9 +3,10 @@
 // house is a night by itself (rules.js), and nothing done in one reaches the other.
 import { createState, tick, order, sit, leave, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, SEATS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
+import { fade, wish, agreed } from "/lib/together/again.js";
+import { spread,TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
 
-/** Ways to play: how many are in a house at least, and whether the people share one. */
-export const TOGETHER = 0, ONE = 1, TWO = 2, ALLIES = 3;
+export { TOGETHER, ONE, TWO, ALLIES };
 export const MODES = [
     { name: 'All together', says: 'One house, and all of you in it' },
     { name: '1 against 1', says: 'Two houses with the same thieves, and one in each. More gold at dawn wins' },
@@ -21,16 +22,14 @@ export const WITHOUT = 7;
 export const ready = (g, i) => { const s = houseOf(g, i), p = seatOf(g, i); return s.phase === PLAY ? p.done : s.phase === GIFTS ? p.gift >= 0 : s.phase !== OVER || !!p.next; };
 
 function newNight(g, partners, wit, mode) {
-    const who = everybody(g).map(({ i, name, book }) => ({ i, name, book })), seed = (g.seed ^ (g.frame + 1) * 2654435761) >>> 0 || 1, houses = [[], []];
-    who.forEach((p, k) => { const h = mode === ONE || mode === TWO ? k % 2 : 0; g.at[p.i] = h; houses[h][p.i] = { name: p.name, book: p.book }; });
-    const count = (h) => h.filter(Boolean).length, size = mode ? Math.max(mode === ONE ? 1 : 2, count(houses[0]), count(houses[1])) : Math.min(SEATS, count(houses[0]) + partners);
-    for (const h of houses) for (let i = 0; i < SEATS && count(h) < size; i++) if (!h[i]) h[i] = { name: h === houses[1] ? OTHERS[i] : NAMES[i], computer: true };
-    Object.assign(g, { seed, mode, runs: g.runs + 1, led: -1, counted: false, houses: houses.slice(0, mode ? 2 : 1).map((h, k) => Object.assign(createState(seed, h, wit / 100, mode ? houses[1 - k].filter((p) => p && p.computer).length : 0), { runs: g.runs + 1 })) });
+    const who = everybody(g).map(({ i, name, book }) => ({ i, name, book })), seed = (g.seed ^ (g.frame + 1) * 2654435761) >>> 0 || 1, houses = spread(who, mode, partners, SEATS);
+    houses.forEach((h, k) => h.forEach((p, i) => { if (p && p.computer) p.name = (k ? OTHERS : NAMES)[i]; else if (p) g.at[i] = k; }));
+    Object.assign(g, { seed, mode, runs: g.runs + 1, led: -1, counted: false, houses: houses.map((h, k) => Object.assign(createState(seed, h, wit / 100, mode ? houses[1 - k].filter((p) => p && p.computer).length : 0), { runs: g.runs + 1 })) });
 }
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 7, seats: SEATS, fps: 60,
+    id: 'shatterbank', version: 9, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {
@@ -47,6 +46,9 @@ export const game = {
     leave(g, i) { if (everybody(g).length > 1) sit(houseOf(g, i), i, { name: g.at[i] ? OTHERS[i] : NAMES[i], computer: true }); else leave(houseOf(g, i), i); },
     step(g, held, commands) {
         g.frame++;
+        // (A night is over when it is for all people. With two houses a wish does not end with a bell: each has its own.)
+        const over = g.houses.every((s) => s.phase === OVER || !people(s).length);
+        fade(g, everybody(g), over || g.houses.length > 1 ? '' : g.houses[0].bell);
         const seats = g.at.map((_, i) => seatOf(g, i));
         stir(seats, held, commands, (p) => !ready(g, p.i));
         commands.forEach((c, i) => {
@@ -55,11 +57,11 @@ export const game = {
             if (c[0] === WITHOUT) { goWithout(seats, i, c[1], ready(g, i)); return; }
             if (c[0] !== OPS.RUN) { order(houseOf(g, i), p, c); return; }
             if (!everybody(g).some((o) => o.next)) g.led = i;
-            p.next = [Math.min(3, c[1]), Math.min(100, c[2]), Math.min(3, c[3] || 0)];
+            p.next = wish(p, houseOf(g, i).phase === OVER, [Math.min(3, c[1]), Math.min(100, c[2]), Math.min(3, c[3] || 0)]);
         });
         // A new night begins when everybody wants one: as whoever said so first would have it.
         const all = everybody(g).filter((p) => !p.away), led = all.find((p) => p.i === g.led);
-        if (all.length && all.every((p) => p.next)) newNight(g, ...(led || all[0]).next);
+        if (agreed(everybody(g), over)) newNight(g, ...(led || all[0]).next);
         // (At an empty table nothing goes on.)
         if (!everybody(g).length) return;
         // A house of computers alone does not hurry ahead of the people.

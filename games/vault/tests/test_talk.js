@@ -41,6 +41,11 @@ until('a quiet', () => vault.state.phase === 0);
 const from = vault.state.where.findIndex((w, id) => w >= 0 && w < 10 && view.pieceAt(id).seen), a = view.pieceAt(from), lay = vault.state.where[from];
 mouseMove(a.x, a.y); mouseDown(a.x, a.y); mouseMove(a.x + 9, a.y); mouseMove(a.x + 14, a.y);
 until('and the bench one takes a piece from is one\'s own', () => vault.state.holds[lay]?.[0] === ui.me); mouseUp(a.x + 14, a.y);
+// What one has between one's fingers is seen by the other on its way, and what they have by oneself.
+until('a quiet', () => vault.state.phase === 0); const mine = vault.state.where.findIndex((w, id) => w === 100 + ui.me && view.pieceAt(id).seen), h = view.pieceAt(mine), [hx, hy] = view.toScreen(8, 6.4);
+mouseMove(h.x, h.y); mouseDown(h.x, h.y); mouseMove(h.x + 9, h.y); mouseMove(hx, hy); until('one\'s own hand is told', () => ask(other, { told: 1 }).some((m) => m && m.hold && m.hold.ids[0] === mine && Math.abs(m.hold.x - 8) < 0.1)); mouseMove(h.x, h.y); mouseUp(h.x, h.y);
+until('and that it is empty again', () => ask(other, { told: 1 }).findLast((m) => m && m.hold !== undefined).hold === null);
+let theirs = -1; const [tx, ty] = view.toScreen(7, 6.3); until('a piece in the other\'s hand', () => { theirs = vault.state.phase === 0 ? vault.state.where.indexOf(100 + seat) : -1; if (theirs < 0) return false; ask(other, { pass: { hold: { ids: [theirs], x: 7, y: 6.3 } } }); const a = view.pieceAt(theirs); return a.seen && Math.hypot(a.x - tx, a.y - ty) < 6; }); if (folder) { flush(); screenshot(folder + '/vault-hand.png'); }
 const says = () => document.querySelector('.comings').textContent;
 until('one reads who is there', () => says().includes('Ada is here'));
 if (folder) { flush(); screenshot(folder + '/vault-talk.png'); }

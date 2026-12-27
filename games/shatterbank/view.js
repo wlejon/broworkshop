@@ -2,7 +2,7 @@
 // the bell will bring as things lie, and, while it rings, what it does bring.
 import { WIDE, DEEP, TILES, HOLES, HEAVY, MOST, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, gain, force, interest, sum } from "./floor.js";
 import { PLAY, MATES, RINGS, BELLS, ON_FLOOR, STEP, MARKS } from "./rules.js";
-import { TAU, DEEPNESS, rise, GUARD_COLOURS, slab, hole, stack, guard, thief } from "./shapes.js";
+import { TAU, DEEPNESS, rise, spread, GUARD_COLOURS, slab, hole, stack, guard, thief } from "./shapes.js";
 
 export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
 const TEXT = '#f3ede0', SOFT = '#b9b1c0', RED = '#ff7a66', GREEN = '#8fe0a8', FONT = 'system-ui, "Helvetica Neue", sans-serif';
@@ -29,7 +29,7 @@ export function createView(canvas) {
     function tileOf(x, y, floor, things) {
         if (things) for (let t = TILES - 1; t >= 0; t--) {
             const [fx, fy] = foot(t), high = floor.gold[t] ? rise(u, floor.gold[t]) + u * 0.12 : floor.guards.some((o) => o.at === t) ? u * 0.72 : 0;
-            if (high && Math.abs(x - fx) < u * 0.27 && y < fy + u * 0.14 && y > fy - high) return t;
+            if (high && Math.abs(x - fx) < (floor.gold[t] ? spread(u, floor.gold[t]) + u * 0.03 : u * 0.27) &&y < fy + u * 0.14 && y > fy - high) return t;
         }
         return under(x, y);
     }
@@ -120,6 +120,11 @@ export function createView(canvas) {
         if (ring) for (let i = 0; i < ring.who.length; i++) if (!ring.who[i].on && !s.show.some((e) => e.i === i && e.step <= s.t / STEP)) { const [x, y] = outside(floor, i); thief(g, x, y, u, ring.who[i].kind); }
 
         if (look && look.mates && !rings) for (const m of look.mates) for (const w of m.words) arrow(w.from, w.to, PEOPLE[m.i], w.deed === SMASH);
+        // How cracked a tile is, to be counted: a notch for each crack it can bear, filled for each it has.
+        for (let t = 0; t < TILES; t++) if (floor.cracks[t] && floor.cracks[t] < HOLES) for (let k = 0; k < HOLES; k++) {
+            const [x, y] = centre(t), px = x + u * (0.41 - 0.1 * (HOLES - 1 - k)), py = y - u * DEEPNESS * 0.38, r = u * 0.035;
+            g.beginPath(); g.moveTo(px - r, py - r); g.lineTo(px + r, py - r); g.lineTo(px, py + r * 1.3); g.closePath(); g.fillStyle = k < floor.cracks[t] ? '#c5301f' : '#fff7e2'; g.fill(); g.strokeStyle = '#2a2430'; g.lineWidth = 1.5; g.stroke();
+        }
         // The numbers, over everything.
         for (let t = 0; t < TILES; t++) {
             const [x, y] = foot(t), n = floor.gold[t] - rest.filter((o) => o.to === t).reduce((a, o) => a + o.n, 0), then = after ? after.gold[t] : n, low = y + u * 0.13;
@@ -252,7 +257,7 @@ export function createView(canvas) {
         const say = i >= 0 ? [`${THIEVES[floor.thieves[i].kind].name}, ${some(floor.thieves[i].hearts, 'heart')}`, THIEVES[floor.thieves[i].kind].says, floor.thieves[i].kind === TOLL ? 'the floor cracks where it does' : `carries off up to ${THIEVES[floor.thieves[i].kind].sack}`]
             : ui.from >= 0 ? null
             : o ? [GUARDS[o.kind].name, GUARDS[o.kind].says, o.kind === MIRROR ? `grown by ${o.grown}` : `hits for ${force(floor, o)}, grown by ${o.grown}`]
-            : n ? [some(n, 'coin'), interest(n) ? `bears ${interest(n)} at the bell, if it is still there` : 'bears interest from ten coins on', n > MOST ? (after && after.cracks[ui.tile] < HOLES ? `more than ${MOST} breaks the floor, but by the end of this bell it is lighter` : `more than ${MOST}: the floor breaks at the bell`) : n > HEAVY ? `more than ${HEAVY}: one crack at every bell. More than ${MOST} breaks the floor` : `light enough for the floor, up to ${HEAVY}`,
+            : n ? [some(n, 'coin'), interest(n) ? `bears ${interest(n)} at the bell, if it is still there` : 'bears interest from ten coins on', n > MOST ? (after && after.cracks[ui.tile] < HOLES ? `more than ${MOST} breaks the floor, but by the end of this bell it is lighter` : `more than ${MOST}: the floor breaks at the bell`) : n > HEAVY ? `more than ${HEAVY}: one crack at every bell. More than ${MOST} breaks the floor, with what falls onto it during the bell but without the interest` : `light enough for the floor, up to ${HEAVY}`,
                 growth(n) ? `smashed into a guard: +${growth(n)}, twice that for a Hammer. From ${upTo(n)} coins +${growth(upTo(n))}` : 'too few to smash into a guard: it takes four']
             : c >= HOLES ? ['A hole', 'nobody can cross it'] : c ? [`${some(c, 'crack')}`, `${c === 2 ? 'one more' : 'two more'} and it breaks`] : null;
         if (!say) return;

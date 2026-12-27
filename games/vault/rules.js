@@ -13,7 +13,8 @@
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, pieceOf, isCircuit, isGroup } from "./sets.js";
 import { onBench, handOf, shut, stage, settle, heldBy, helps } from "./plans.js";
 import { BELLS, ROOMS, level, has, openRoom, early, offer, chosen } from "./locks.js";
-import { houseOf, turned } from "./houses.js";
+import { houseOf, askOf, turned } from "./houses.js";
+import { tally, CHANCE } from "/lib/together/votes.js";
 export { onBench, handOf, shut, heldBy };
 
 export const FPS = 60, ROUNDS = BELLS, SEATS = 4;
@@ -43,8 +44,8 @@ export const HABITS = [
 /** Strikes at each level of the night (locks.js), by how many play; and how many of the habits it draws them from. */
 const STRIKES = [[], [1, 1, 2, 2, 2, 3, 3, 4], [1, 2, 2, 2, 3, 3, 4, 5], [1, 2, 3, 3, 4, 4, 5, 6], [1, 2, 3, 4, 4, 5, 6, 7]], KNOWS = [1, 2, 2, 3, 3, 4, 4, 4];
 
-/** STAGE [piece, bench or HOME], CLEAR, DONE, TRADE [piece], BANK, DOOR [which], HANDS [bench]: one has a hand on it. */
-export const OPS = { STAGE: 1, CLEAR: 3, DONE: 4, TRADE: 5, BANK: 6, DOOR: 7, HANDS: 8 };
+/** STAGE [piece, bench or HOME], CLEAR, DONE, TRADE [piece], BANK, DOOR [which], HANDS [bench]: one has a hand on it, WANT [number, kind]: asks the partners played by the computer for a piece. */
+export const OPS = { STAGE: 1, CLEAR: 3, DONE: 4, TRADE: 5, BANK: 6, DOOR: 7, HANDS: 8, WANT: 9 };
 /** So long a bench stays with a person: after their hand was seen on it, after they laid something that is not whole yet, and after something that is. */
 const HANDS = 4 * FPS, OPENED = 12 * FPS, LANDED = 2.5 * FPS;
 /** As a bench: back to one's own hand. */
@@ -82,7 +83,7 @@ export function createState(seed, seats, house = 0) {
     // (One of drills, so that the first bell brings something.)
     for (let i = 0; i < LEAST[playing(state) || 1]; i++) layFresh(state, i === 0);
     for (const p of state.players) if (p.on) deal(state, p, DEAL[playing(state)]);
-    openRoom(state, playing(state), false, houseOf(state).ask);
+    openRoom(state, playing(state), false, askOf(state.house, playing(state)));
     announce(state);
     return state;
 }
@@ -251,6 +252,7 @@ export function forecast(state, where = state.where) {
 
 /** What p says, as bytes: [op, ...]. Only in the quiet, or before the doors; in the sweep there is nothing to think about but running. */
 export function order(state, p, [op, piece = 0, bench = 0]) {
+    if (state.phase === DOORS && op === OPS.DOOR && piece === CHANCE) state.toss = !!tally(state.players.filter((o) => o.on && !o.computer && !o.away).map((o) => o.door))?.tied;
     if (state.phase === DOORS && op === OPS.DOOR && piece < state.doors.length) p.door = p.door === piece ? -1 : piece;
     if (state.phase !== QUIET) return;
     if (op === OPS.DONE) {
@@ -258,6 +260,7 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
         if (p.plan.length) say(state, 'open', { p: p.i }); else p.done = !p.done;
         return;
     }
+    if (op === OPS.WANT) { if (piece >= 1 && piece <= 9 && bench <= COIL) wanted(state, piece, bench); return; }
     if (op === OPS.BANK) { p.banking = !p.banking; return; }
     if (op === OPS.HANDS) { if (piece < 10 && heldBy(state, p, piece) < 0) hold(state, p, piece, HANDS); return; }
     if (op === OPS.STAGE) {
@@ -278,6 +281,19 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
     if (!land(state, p)) return;
     // What others have laid out may have become whole by it, and stands then too.
     while (state.players.some((o) => o !== p && o.on && o.plan.length && land(state, o)));
+}
+/** A person has asked for a piece: a partner played by the computer who holds it lays it where it fits, or one of them says why not. */
+function wanted(state, n, kind) {
+    const mates = state.players.filter((q) => q.on && q.computer), of = (q) => handOf(state, q.i), is = (id) => numberOf(id) === n && kindOf(id) === kind, has = mates.find((q) => of(q).some(is));
+    for (const q of mates) {
+        const id = of(q).find(is), free = BENCHES.map((_, b) => b).filter((b) => !shut(state, b) && heldBy(state, q, b) < 0 && !state.players.some((o) => o.plan.some((m) => m[1] === b || m[2] === b)));
+        if (id === undefined) continue;
+        const rest = of(q).filter((x) => x !== id), at = free.find((b) => onBench(state, b).length && isCircuit([...onBench(state, b), id])), empty = free.find((b) => !onBench(state, b).length);
+        let laid = at !== undefined ? [id] : null;
+        if (!laid && empty !== undefined) for (const a of rest) for (const c of rest) if (!laid && a < c && isCircuit([id, a, c])) laid = [id, a, c];
+        if (laid) { const { done } = q; for (const x of laid) order(state, q, [OPS.STAGE, x, at ?? empty]); q.done = done; return; }
+    }
+    if (mates.length) say(state, 'cannot', { p: (has || mates[0]).i, n, kind, has: !!has });
 }
 /** p is at work on bench b, for so many frames from now at least. */
 function hold(state, p, b, long) { if (b >= 0 && b < 10 && !p.computer && heldBy(state, p, b) < 0) state.holds[b] = [p.i, state.frame + long, false]; }
@@ -347,7 +363,8 @@ const wardenPlace = ([x, y]) => [x, y - 1.1];
 function walkWarden(state, s) {
     if (!s) return;
     const { x, y } = s.locked ? s : foresee(state, s);
-    if (x >= 0) toward(state.warden, ...wardenPlace([x, y]), 0.1, state.phase === SWEEP ? 0.14 : 0.03);
+    // (While people think it keeps to the wall behind the benches, before what it is after, and covers no piece.)
+    if (x >= 0) { if (state.phase === SWEEP) toward(state.warden, ...wardenPlace([x, y]), 0.1, 0.14); else toward(state.warden, x, 0.3, 0.1, 0.05); }
 }
 
 /** The bell. Whoever has said so has what they carry put away, as many times over as they have dared. */
@@ -483,7 +500,7 @@ function endRound(state) {
     say(state, 'swept', state.tally);
     // A lock that has held keeps what it has, and is no harder at the next bell.
     if (!lock.open) { state.tries++; say(state, 'shut', { lacks: lock.need - lock.got }); nextRound(state); return; }
-    state.phase = DOORS; state.t = 0;
+    state.phase = DOORS; state.t = 0; state.toss = false;
     offer(state, (n) => chance(state, n));
     for (const p of state.players) p.door = -1;
 }
@@ -500,7 +517,7 @@ function doors(state) {
 function nextRound(state, bold = false) {
     state.round++; state.phase = QUIET; state.t = 0; state.theirs = []; state.holds = BENCHES.map(() => null);
     state.old = state.where.map((w) => (w >= 0 && w < 10 ? w : -1));
-    if (state.lock.open) { state.room++; state.tries = 0; openRoom(state, playing(state), bold, houseOf(state).ask); }
+    if (state.lock.open) { state.room++; state.tries = 0; openRoom(state, playing(state), bold, askOf(state.house, playing(state))); }
     while (new Set(state.where.filter((w) => w >= 0 && w < 10)).size < LEAST[playing(state) || 1]) { const was = state.seed; layFresh(state); if (state.seed === was) break; }
     for (const p of state.players) if (p.on) {
         const back = p.trade.filter((id) => state.where[id] === 100 + p.i);

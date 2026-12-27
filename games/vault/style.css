@@ -58,6 +58,11 @@ li b { display: inline-block; width: 110px; }
 .pick { display: flex; align-items: center; gap: 8px; }
 .keys { font-size: 14px; }
 .keys b { color: #ece7da; }
+/* (Keys are for whoever knows how it goes.) */
+#rules:not([hidden]) ~ .keys { display: none; }
+#rules p { max-width: none; font-size: 19px; color: #ece7da; }
+#rules p + ul, #rules p + div { margin-bottom: 12px; }
+#rules p b { display: inline-block; width: 28px; margin-right: 8px; border-radius: 50%; background: #ffd166; color: #2b2107; font-size: 17px; line-height: 28px; }
 label { color: #b9c3c5; margin-right: 8px; }
 input { font: inherit; width: 190px; padding: 7px 12px; border: 2px solid #5b6f77; border-radius: 9px; background: #1f2a2e; color: #ece7da; }
 button { font: inherit; padding: 9px 18px; border: 0; border-radius: 9px; background: #2a383e; color: #ece7da; cursor: pointer; }
