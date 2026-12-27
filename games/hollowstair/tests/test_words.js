@@ -28,4 +28,16 @@ assert(/chosen by you and Fay$/.test(note()), 'whose choice it was: ' + note());
     const signs = [...document.querySelectorAll('.far span, .theirs span, .ours b')];
     assert(signs.every((o) => o.dataset.says && o.dataset.says.length > 8), 'a sign without words: ' + signs.filter((o) => !o.dataset.says).map((o) => o.textContent).join());
 }
+// The hand stands still: whoever leaves keeps their place free, and whoever comes takes it. A column is asked for with the right button.
+view.alone(11, 0); run(2500);
+{
+    const h = view.s.seats[0].hand, left = () => h.map((x) => Math.round(view.pieces[x].getBoundingClientRect().left)), was = new Map(h.map((x, k) => [x, left()[k]]));
+    const sorted = [...h].sort((a, b) => a % 36 - b % 36); assert(sorted.every((x, k) => !k || was.get(sorted[k - 1]) < was.get(x)), 'the hand is in order');
+    const [gone] = h.splice(2, 1), fresh = Array.from({ length: 72 }, (_, x) => x).find((x) => x !== gone && !h.includes(x) && !view.s.table.flat().includes(x));
+    const [x, y] = view.spot({ col: 3, row: 6 }); (document.elementFromPoint(x + 30, y + 40) || document.body).dispatchEvent(new PointerEvent('pointerdown', { clientX: x + 30, clientY: y + 40, button: 2, bubbles: true })); run(300);
+    assert(document.querySelector('.ask').textContent.startsWith('You: '), 'one asks for something on a beat');
+    h.push(fresh); document.querySelector('#hint').click(); run(900);
+    assert(h.slice(0, -1).every((o) => Math.abs(Math.round(view.pieces[o].getBoundingClientRect().left) - was.get(o)) < 3), 'nobody else has moved');
+    assert(Math.abs(view.pieces[fresh].getBoundingClientRect().left - was.get(gone)) < 3, 'and the one who came stands in the free place');
+}
 console.log('PASS words');

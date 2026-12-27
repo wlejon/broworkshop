@@ -60,6 +60,15 @@ const stand = (cell) => { const [x, , z] = cellAt({ col: cell.col, row: cell.row
 /** The same on the screen: the left and top of what one can take hold of. */
 const spot = (cell) => { const p = stand(cell), [x, y] = onScreen(p.x, 0.6, p.z); return [x - box.p / 2, y - box.p / 2]; };
 
+/** The places of the hand: whoever leaves keeps theirs free until the turn is over, and whoever comes takes a free one, so that nothing shifts under the pointer. */
+let row = [], rowOfTurn = '';
+function rowOfHand(hand) {
+    const turn = s.floor + ':' + s.keeper.turn + ':' + s.runs + ':' + me;
+    if (s.phase !== 'act' && (turn !== rowOfTurn || s.phase !== 'plan')) { rowOfTurn = s.phase === 'plan' ? turn : ''; row = [...hand].sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b)); }
+    const there = new Set([...hand, ...s.table.flat()]);
+    for (const id of hand) if (!row.includes(id)) { const free = row.findIndex((o) => !there.has(o)), left = free < 0 ? row.findIndex((o) => !hand.includes(o)) : free; if (left < 0) row.push(id); else row[left] = id; }
+    return row;
+}
 const plans = () => [...draft.sets, ...sent.flatMap((o) => o.plan)];
 function why(ids) {
     const numbers = new Set(ids.map(numberOf)), colours = new Set(ids.map(colourOf));
@@ -87,11 +96,12 @@ function draw(wish = null) {
         Object.assign(lights.at(-1), { warm: going, asleep: naps_ });
         if (single) { const l = el('div', 'why on', 'this turn only'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         else if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? (x1 - x0 < 1 ? 'climbs' : 'climbs on') : (x1 - x0 < 1 ? 'home' : 'goes home') + (mine.album.includes(placeOf(o.ids)) ? '' : x1 - x0 < 1 ? ' ★' : '  ★ lights a hut')), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
+        else if (s.phase === 'plan' && draft.sets.some((d) => d.length === o.ids.length && d.every((id) => o.ids.includes(id))) && sets.length > roomFor(s)) { const l = el('div', 'why', 'no room for this one'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         else if (naps_) { const l = el('div', 'why naps', 'asleep'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id) }); });
     }
-    const hand = mine.hand.filter((id) => !out.has(id)).sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b)), step = Math.min(1.3, 10.6 / Math.max(1, hand.length));
-    hand.forEach((id, k) => { out.set(id, { x: (k - (hand.length - 1) / 2) * step, y: -0.32, z: HAND_Z }); mark(id, {}); });
+    const hand = rowOfHand(mine.hand), step = Math.min(1.3, 10.6 / Math.max(1, hand.length));
+    hand.forEach((id, k) => { if (out.has(id) || !mine.hand.includes(id)) return; out.set(id, { x: (k - (hand.length - 1) / 2) * step, y: -0.32, z: HAND_Z }); mark(id, {}); });
     at = out;
     stage.place(at);
     stage.rugs(lights);
@@ -139,7 +149,7 @@ function tell() {
     });
     who();
     const charms = $('#charms');
-    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), CHARMS[c].says); charms.appendChild(d); } }
+    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), says(c, s.charms.filter((o) => o === c).length)); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s);
     const push = t.pushed && s.phase === 'plan';
     $('#room').textContent = push ? `The last ${t.pushed}: pushed over for ${t.pushed * PUSH_COST} light` : n >= most ? 'Full: ' + n + ' sets' : n + ' of ' + most + ' sets';
@@ -176,6 +186,8 @@ function who() {
         seats.appendChild(d);
     });
 }
+/** What a charm does, with the figures it has when it is there twice. */
+const says = (c, times = 1) => CHARMS[c].says.replace(/\+(\d+)/g, (_, n) => '+' + n * (CHARMS[c].at ? Math.max(1, times) : 1));
 /** The next thing somebody new does not know yet. */
 function tip() {
     if (!s.keeper) return;
@@ -270,6 +282,7 @@ function meant(ev) {
 addEventListener('pointerdown', (ev) => {
     const e = meant(ev);
     if (e && s && ev.button === 2) { show(+e.dataset.id); return; }
+    if (s && ev.button === 2 && s.phase === 'plan') { const n = beatAt(ev.clientX, ev.clientY); if (n) askOn(n); return; }
     if (!e || !s || ev.button) return;
     const id = +e.dataset.id, r = e.getBoundingClientRect();
     if (s.phase === 'spoils') { if (s.table.some((t) => t.includes(id))) room.say([SEND, id]); return; }
@@ -357,7 +370,8 @@ function backToHand(id) {
     else if (undone(then, me) && then.seats[me].hand.includes(id)) room.say([UNDO]);
     else note('Its set falls apart without it: take the others out of it first');
 }
-const below = (y) => y > onScreen(0, 0, LANES.front + 0.35)[1];
+const below = (y) => y > below.line();
+below.line = () => onScreen(0, 0, LANES.front + 0.35)[1];
 /** The set that one would join, dropped here: on or beside it as things lie on the floor, and one it could belong to. One it makes whole reaches further, one it is taken from less far. */
 function target(cx, cy, id) {
     const [fx, , fz] = onFloor(cx, cy, 0.6);
@@ -408,7 +422,28 @@ function give(id) {
 function show(id) {
     if (give(id)) return;
     talk.point({ id }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
-function shown(seat, { id }) {
+/** The beat of the column at a place on the screen, on the stair or among the figures before it; 0 for none. */
+function beatAt(x, y) {
+    if (y < onScreen(0, 0, LANES.back)[1] || y > below.line() + 90) return 0;
+    const n = Math.round(onFloor(x, Math.min(y, below.line()), 0)[0] / LANES.width) + 5;
+    return n >= 1 && n <= 9 ? n : 0;
+}
+/** One asks everybody to do something on a beat: guard it where the keeper strikes through, else more of what strikes. */
+function askOn(beat) {
+    const r = forecast(s).beats[beat - 1], guard = !!(r && r.strike);
+    talk.point({ beat, guard });
+    if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); }
+    askedOn(beat, guard, 'You');
+}
+function askedOn(beat, guard, name) {
+    const near = cols[beat - 1].near;
+    near.querySelector('.ask')?.remove();
+    const e = el('div', 'ask', name + (guard ? ': ■ guard ' : ': ▲ strike ') + beat);
+    near.appendChild(e);
+    setTimeout(() => e.remove(), 9000);
+}
+function shown(seat, { id, beat, guard }) {
+    if (Number.isInteger(beat) && beat >= 1 && beat <= 9 && s.seats[seat]) { askedOn(beat, !!guard, s.seats[seat].name); return; }
     if (!Number.isInteger(id) || !pieces[id] || !s.seats[seat]) return;
     if (at.has(id) && !s.seats[me].hand.includes(id)) label(id, s.seats[seat].name);
     else if (s.seats[seat].hand.includes(id)) note(s.seats[seat].name + ' has ' + SHAPES[colourOf(id)] + ' ' + numberOf(id));
@@ -529,7 +564,7 @@ $('#where').onclick = () => home($('#home').hidden);
 $('#who').onclick = () => party($('#party').hidden);
 
 /** Begins at the table of `r`, a Room or what join() gives. */
-export function enter(r) {
+export function enter(r) { rowOfTurn = '';
     if (talk) talk.close();
     talk = new Talk(r, { onpoint: shown, note, change: () => { if (s && s.keeper) who(); } });
     $('#talk').append(talk.bar);

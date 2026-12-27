@@ -4,7 +4,7 @@ export const TIPS = [
     { says: 'Drag creatures onto the stair: one kind in a row, or one number in different kinds. Three make a set.', done: (s, me, n) => n.laid > 0 },
     { says: 'Each acts on the beat of its number. ▲ strikes the keeper, ■ guards you on that beat alone, ● gives light, ◆ makes every ▲ after it stronger.', done: (s, me, n) => n.turns > 0 },
     { says: 'Sets belong to everybody. Add to them, split them, build others out of them. Lay two that belong together, and whoever has the third gives it to you.', done: (s, me, n) => n.laid > 3 || n.turns > 2 },
-    { says: 'Right-click a creature to show it to the others. One that somebody needs goes to them with a plain click. “Wait” and “Go on” are said with a click too.', done: (s, me, n) => !s.seats.some((p) => p.in && !p.mate && p !== me) || n.shown > 0 || n.turns > 9 },
+    { says: 'Right-click a creature to show it to the others, or a column to ask for guard or strikes there. One that somebody needs goes to them with a plain click. “Wait” and “Go on” are said with a click too.', done: (s, me, n) => !s.seats.some((p) => p.in && !p.mate && p !== me) || n.shown > 0 || n.turns > 9 },
     { says: 'The signs at the keeper and beside each number are what it will do on that beat. They change as you move your sets.', done: (s, me, n) => n.turns > 3 },
     { says: 'One that fits nowhere: drop it on Swap for another, twice a turn.', done: (s, me, n) => me.swapped || n.turns > 5 },
     { says: 'Or drop it on Send alone: it acts once, on its beat, and then it is gone.', done: (s, me, n) => me.out >= 0 || n.turns > 7 },
