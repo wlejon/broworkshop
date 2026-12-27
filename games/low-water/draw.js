@@ -34,7 +34,9 @@ export function createDraw(canvas) {
             if (q.wake) { const u = 1 - q.wake / 48; x.fillStyle = 'rgba(255,120,90,0.35)'; x.fillRect(q.x - 24, d > 0 ? q.y : q.y - 560 * u, 48, 560 * u); text('!', q.x, q.y - 40, 34, '#ff7a5a'); }
         }
         for (const q of s.herons) {
-            if (level - heightAt(groundOf(s.seed), q.x, q.y) > 0.1) continue; const up = q.aim || headUp(q), soon = !up && q.t % 222 > 72;
+            if (level - heightAt(groundOf(s.seed), q.x, q.y) > 0.1) continue; const up = q.aim || headUp(q), soon = !up && q.t % 222 > 72, me0 = s.players[me], close = !me0?.here || (me0.x - q.x) ** 2 + (me0.y - q.y) ** 2 < (HERON + 130) ** 2;
+            // Only what is near oneself is drawn in full: many circles over each other tell nobody anything.
+            if (!close && !q.aim) { disc(q.x, q.y, HERON, null, up ? 'rgba(200,40,40,0.28)' : 'rgba(30,50,60,0.12)', 2); if (up) text('◉', q.x, q.y - 104, 20, '#ff5a5a'); continue; }
             if (up) disc(q.x, q.y, HERON, 'rgba(255,90,90,0.10)', 'rgba(200,40,40,0.75)', 3); else disc(q.x, q.y, HERON, null, soon ? 'rgba(200,60,40,0.55)' : 'rgba(30,50,60,0.25)', 2);
             if (up) text('◉', q.x, q.y - 104, 24, '#ff5a5a');
             if (q.aim) { const u = 1 - q.up / 34; disc(q.aim.x, q.aim.y, 34, 'rgba(255,60,60,0.35)', '#ff3c3c', 4); disc(q.aim.x, q.aim.y, 34 * u, 'rgba(255,60,60,0.5)'); }

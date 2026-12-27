@@ -48,6 +48,8 @@ export function planFor(w, hand, { skill = 0.7, seat = 0, keep = [], rest = true
     }
     return rest && (w.at < 0 || w.at >= STRETCHES) ? placeRest(w, [...hand, ...w.foot], skill, keep) : null;
 }
+/** The heaviest set that loose pieces make with one of them, or null. */
+export function gather(id, loose) { const sum = (l) => l.reduce((v, o) => v + numberOf(o), 0); return setsOf([...loose.filter((o) => o !== id), id]).filter((l) => l.includes(id)).sort((a, b) => sum(b) - sum(a))[0] ?? null; }
 /** One or two whole sets from behind the wave, carried on to a stretch that lacks `need`: nothing is taken apart, so nothing is left over. */
 function carry(w, i, need, behind, mine) {
     const open = Array.from({ length: SLOTS }, (_, r) => i * SLOTS + r).filter((p) => !mine.some((s) => s.place === p)), sets = behind.map((s) => [holdsOf(s.ids, w.strikes[i]), s.ids]).filter(([v]) => v).sort((a, b) => a[0] - b[0]);

@@ -5,6 +5,7 @@ import { FPS, H, W } from './shore.js';
 import { BLOWS, DRY, SLOTS, STRETCHES, costOf, holdsOf, mayLand, stretchOf, weakest } from './wall.js';
 import { COLOURS, KINDS, SIGNS } from './draw.js';
 import { EVENTS, LAMPS, ROLES, TIDES, seenBy, stormAhead } from './rules.js';
+import { gather } from './mason.js';
 import { createWallTips, drawTip } from './tips.js';
 
 const INK = '#0c1820', PW = 46, PH = 58, COL = 304, X0 = 40, YS = [262, 372, 482], FOOT = 636, inside = (r, x, y) => r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
@@ -81,7 +82,7 @@ export function createWallView(say, seen) {
         const h = hold; hold = null; if (!h || !night) return;
         if (!h.moved) { if (h.set !== undefined) { const off = carried === h.set; marks = off ? [] : [...h.ids]; carried = off ? null : h.set; say.sound('take'); return; } const slot = marks.length && !marks.includes(h.id) && rects.slots.find((r) => inside(r, mouse.x, mouse.y)); if (slot && !slot.shut) { const there = shown().get(slot.place) ?? []; if (carried !== null && carried !== slot.place || kindOf([...there, ...marks.filter((id) => !there.includes(id))]) && marks.some((id) => !there.includes(id))) { lay(marks, slot); return; } }
             // Clicked, a piece is marked, wherever it is: all that are marked go together. Clicked twice, one from the foot goes where it fits.
-            const twice = last.id === h.id && frame - last.f < 24; last = { id: h.id, f: frame }; if (twice && !onWall(h.id)) { marks = marks.filter((id) => id !== h.id); for (const [p, ids] of shown()) if ((stretchOf(p) >= wall().at || wall().at >= STRETCHES) && kindOf([...ids, h.id])) { put([h.id], p); return; } tell('It fits nowhere by itself'); return; }
+            const twice = last.id === h.id && frame - last.f < 24; last = { id: h.id, f: frame }; if (twice && !onWall(h.id)) { marks = marks.filter((id) => id !== h.id); for (const [p, ids] of shown()) if ((stretchOf(p) >= wall().at || wall().at >= STRETCHES) && kindOf([...ids, h.id])) { put([h.id], p); return; } const set = gather(h.id, footRow().filter((id) => id >= 0)); if (set) { marks = set; carried = null; tell('These go together: now click where'); } else tell('It fits nowhere by itself'); return; }
             carried = null; marks = marks.includes(h.id) ? marks.filter((id) => id !== h.id) : [...marks, h.id]; say.sound('take'); return; }
         const slot = rects.slots.find((r) => inside(r, mouse.x, mouse.y)); marks = []; if (slot?.shut) { tell('Behind the wave nothing can be laid'); return; } if (slot) {
             if (h.set !== undefined && h.set !== slot.place && change(h.set, h.ids, slot.place)) return;

@@ -71,7 +71,8 @@ export function take(s, on, by) { if (s.phase !== 'wall' || s.offer < 0 || s.wal
 /** A place the tide will lay bare between two heights, away from others. */
 function place(s, g, lo, hi, room, others, side = -1) {
     let best = null;
-    for (let k = 0; k < 40; k++) { const o = { x: side < 0 ? 60 + roll(s) * (W - 120) : W * (0.08 + side * 0.46 + roll(s) * 0.38), y: 90 + roll(s) * (WALL - 160) }, h = heightAt(g, o.x, o.y); if (h < lo || h > hi) continue; best = o; if (others.every((q) => far(q, o) > room)) return o; }
+    for (let k = 0; k < 40; k++) { const o = { x: side < 0 ? 60 + roll(s) * (W - 120) : W * (0.08 + side * 0.46 + roll(s) * 0.38), y: 90 + roll(s) * (WALL - 160) }, h = heightAt(g, o.x, o.y); if (h < lo || h > hi || o.x < 225 && o.y < 180 || o.x > 1050 && o.y < 135) continue; // clear of what is written in the corners
+        best = o; if (others.every((q) => far(q, o) > room)) return o; }
     return best;
 }
 /** What a chest holds, taken out of `sea`: of three high ones that make a set two, and one that does not go with them; and the third, that lies somewhere else. */
