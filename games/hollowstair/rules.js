@@ -80,7 +80,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 7, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 8, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -279,8 +279,9 @@ const same = (ids) => [...ids].sort((a, b) => a - b).join();
 /** Who sleeps: a set strikes on the floor's first turn, and again only when somebody has added to it or made it into another. */
 export function asleep(s, table = s.table) {
     if (!s.keeper.turn) return [];
-    const struck = new Set(s.started.map(same));
-    return table.filter((t) => struck.has(same(t))).flat();
+    const struck = new Set(s.started.map(same)), naps = table.filter((t) => struck.has(same(t)));
+    if (s.charms.includes('wakeful') && naps.length) { const most = Math.max(...table.map((t) => t.length)), up = naps.findIndex((t) => t.length === most); if (up >= 0) naps.splice(up, 1); }
+    return naps.flat();
 }
 export const forecast = (s, table = s.table) => turn(table, s.keeper, s.us, s.charms, table.length ? moved(s.started, table) : 0, lone(s), asleep(s, table));
 
@@ -333,10 +334,15 @@ function snatch(s) {
     s.log.push({ t: 'snatched', id });
 }
 
-/** Three charms to choose from, or with a full shelf to keep what is there. */
+/** What stands on the shelf; one that is there twice takes one place. */
+export const shelf = (s) => [...new Set(s.charms)];
+const had = (s, c) => s.charms.filter((o) => o === c).length;
+/** Three charms to choose from, new ones or a second of what is there; after a great keeper rare ones first. With a full shelf one may keep what is there. */
 function offer(s) {
-    s.offer = shuffle(s, Object.keys(CHARMS).filter((c) => !s.charms.includes(c))).slice(0, 3);
-    if (s.charms.length >= CHARMS_MOST) s.offer.push('keep');
+    const all = Object.keys(CHARMS), rare = s.keeper.great ? shuffle(s, all.filter((c) => CHARMS[c].rare && !had(s, c))) : [];
+    const more = shuffle(s, all.filter((c) => !CHARMS[c].rare && !had(s, c))), twice = shuffle(s, all.filter((c) => CHARMS[c].at && had(s, c) === 1));
+    s.offer = [...rare, ...(s.charms.length > 2 ? twice.slice(0, 1) : []), ...more, ...twice].filter((c, i, l) => l.indexOf(c) === i).slice(0, 3);
+    if (shelf(s).length >= CHARMS_MOST) s.offer.push('keep');
 }
 /** What most wanted comes; between equals, whoever's floor it is. A full shelf gives up what one of those said. */
 function choose(s) {
@@ -345,7 +351,8 @@ function choose(s) {
     s.offer = [];
     if (!c || c === 'keep') return;
     const says = in_.find((p) => p.took === c && !p.mate) || in_.find((p) => p.took === c);
-    if (s.charms.length >= CHARMS_MOST) { const [gone] = s.charms.splice(Math.min(says.drop, s.charms.length - 1), 1); if (gone === 'lantern') { s.us.full -= 12; s.us.light = Math.min(s.us.light, s.us.full); } }
+    const there = shelf(s);
+    if (there.length >= CHARMS_MOST && !there.includes(c)) { const gone = there[Math.min(says.drop, there.length - 1)]; s.charms = s.charms.filter((o) => o !== gone); if (gone === 'lantern') { s.us.full -= 12; s.us.light = Math.min(s.us.light, s.us.full); } }
     s.charms.push(c);
     if (c === 'lantern') { s.us.full += 12; s.us.light += 12; }
 }

@@ -5,7 +5,7 @@ import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
 import { CHARMS, HABITS, KINDS, value, sunk, muster } from '/app/beats.js';
-import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, OUT, lone, asleep, strengthLeft, BEAT } from '/app/rules.js';
+import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -127,7 +127,7 @@ function tell() {
     });
     who();
     const charms = $('#charms');
-    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of s.charms) { const d = el('div'); d.append(el('b', '', CHARMS[c].name), CHARMS[c].says); charms.appendChild(d); } }
+    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), CHARMS[c].says); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s);
     $('#room').textContent = n + ' of ' + most + ' sets';
     $('#room').classList.toggle('full', n >= most);
@@ -182,9 +182,9 @@ function over() {
         o.append(el('h2', '', nameOf(s.floor) + ' gives way'));
         if (s.keeper.great) { const news = s.seats[me].news.length; o.append(el('p', 'ask', 'Its story is done. Every creature on the stair has gone home' + (news ? ', and ' + news + ' new place' + (news > 1 ? 's are' : ' is') + ' lit there' : '')), el('p', '', 'Next comes ' + STORIES[storyOf(s.floor + 1)].name + ': a fresh stair, new hands, full light')); }
         const row = el('div', 'offer');
-        s.offer.forEach((c, i) => { const b = el('button', picked === i ? 'on' : ''); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name), c === 'keep' ? 'Nothing changes' : CHARMS[c].says); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => { picked = i; over(); }; row.appendChild(b); });
-        const full = s.charms.length >= CHARMS_MOST && picked >= 0 && s.offer[picked] !== 'keep', gives = el('div', 'offer gives');
-        if (full) { gives.append(el('span', '', 'Which one goes for it?')); s.charms.forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.title = CHARMS[c].says; b.onclick = () => { drop = i; over(); }; gives.appendChild(b); }); }
+        s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Nothing changes' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => { picked = i; over(); }; row.appendChild(b); });
+        const full = shelf(s).length >= CHARMS_MOST && picked >= 0 && s.offer[picked] !== 'keep' && !s.charms.includes(s.offer[picked]), gives = el('div', 'offer gives');
+        if (full) { gives.append(el('span', '', 'Which one goes for it?')); shelf(s).forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.title = CHARMS[c].says; b.onclick = () => { drop = i; over(); }; gives.appendChild(b); }); }
         const up = el('button', 'go', s.seats[me].took ? 'Waiting for the others' : picked < 0 ? 'Choose one' : 'Climb on');
         up.disabled = picked < 0 || !!s.seats[me].took;
         up.onclick = () => room.say([PICK, picked, drop]);

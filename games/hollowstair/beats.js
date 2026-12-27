@@ -7,7 +7,7 @@ import { numberOf, colourOf, kindOf } from '/lib/together/table.js';
 export const EMBER = 0, TIDE = 1, STONE = 2, DUSK = 3;
 export const KINDS = ['Ember', 'Tide', 'Stone', 'Dusk'];
 
-/** What people pick after a floor; it helps everybody at the table. `at` changes a creature's strength. */
+/** What people pick after a floor; it helps everybody at the table. `at` changes a creature's strength, and those with it can be had twice. `rare` ones come from great keepers only. */
 export const CHARMS = {
     longsong: { name: 'Long Song', says: 'Five or more in a row: +2', at: (q, c) => (c.kind === 'run' && c.size >= 5 ? q + 2 : q) },
     choir: { name: 'Choir', says: 'Sets of one number: +2', at: (q, c) => (c.kind === 'group' ? q + 2 : q) },
@@ -23,6 +23,10 @@ export const CHARMS = {
     restless: { name: 'Restless', says: 'Each creature that changed its set this turn: +1 on beat 5' },
     pockets: { name: 'Deep Pockets', says: 'One more creature in every hand' },
     lantern: { name: 'Second Lantern', says: 'Twelve more light' },
+    wakeful: { name: 'Wakeful', says: 'Your longest set never sleeps', rare: true },
+    echo: { name: 'Echo', says: 'What beat 1 strikes, beat 9 strikes again', rare: true },
+    avalanche: { name: 'Avalanche', says: 'Half the ■ guard left over strikes on the next beat', rare: true },
+    undertow: { name: 'Undertow', says: '● Tide strike for what they heal', rare: true },
 };
 
 /** How strongly each creature of a set acts, before charms. */
@@ -97,7 +101,7 @@ export function intent(keeper, beats) {
  */
 export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep = []) {
     const beats = muster(table, charms, lone), plan = intent(keeper, beats), has = (c) => charms.includes(c);
-    let life = keeper.life, light = us.light, mark = 0, over = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false;
+    let life = keeper.life, light = us.light, mark = 0, over = 0, spare = 0, first = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false;
     const out = [], naps = new Set(asleep);
     for (let b = 1; b <= 9 && life > 0 && light > 0; b++) {
         const does = plan[b], now = { beat: b, who: beats[b], does, mark: 0, guard: 0, hit: 0, heal: 0, strike: 0, back: 0, mend: 0, snatch: false };
@@ -110,7 +114,10 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
         let hit = beats[b].reduce((n, c) => n + (naps.has(c.id) ? 0 : c.colour === EMBER ? c.q + Math.min(c.q, Math.floor(mark / 4)) : 1), 0);
         if (has('needle')) hit += Math.floor(of(DUSK).reduce((n, c) => n + (naps.has(c.id) ? 0 : c.q), 0) / 2);
         if (has('restless') && b === 5) hit += changed;
-        for (const c of of(TIDE)) now.heal += Math.ceil(c.q / 2);
+        for (const c of of(TIDE)) { now.heal += Math.ceil(c.q / 2); if (has('undertow') && !naps.has(c.id)) hit += Math.ceil(c.q / 2); }
+        if (has('avalanche')) hit += Math.floor(spare / 2);
+        if (has('echo') && b === 9) hit += first;
+        if (b === 1) first = hit;
         const spill = Math.max(0, light + now.heal - us.full);
         light = Math.min(us.full, light + now.heal);
         if (has('spring')) hit += spill;
@@ -125,6 +132,7 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
             if (does.snatch && !now.guard) now.snatch = snatched = true;
         }
         over = Math.min(own, Math.max(0, now.guard - does.strike));
+        spare = of(STONE).some((c) => !naps.has(c.id)) ? over : 0;
         dealt += now.hit + now.back;
         if (now.hit > worst) { worst = now.hit; sore = b; }
         now.life = Math.max(0, life);
