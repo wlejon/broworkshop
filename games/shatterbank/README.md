@@ -58,6 +58,11 @@ gold than when another rang, that other is asked again.
 People come and go at any time. The computer goes on for whoever gets up. A new
 night begins when everybody has pressed for one. A right click points at a tile.
 
+When everybody waits for somebody who has not stirred for a minute and a quarter,
+whoever is done may go on without them (`lib/together/still.js`). The computer plays
+for them until their first movement; then they are asked again. A house whose people
+are all away stands still.
+
 ## Files
 
 - `floor.js` the floor, what can be done on it, and the bell; plain data and whole

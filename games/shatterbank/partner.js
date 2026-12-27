@@ -2,6 +2,7 @@
 // and keeps the row of them after which the bell and the nights to come look best.
 import { TILES, CARRY, SHIFT, SMASH, GUARDS, HEAVY, MOST, HOLES, reach, act, copy, ring, sum, growth, near } from "./floor.js";
 import { BELLS } from "./rules.js";
+import { played } from "/lib/together/still.js";
 
 /** Everything that can be done on a floor: [deed, from, to, half]. */
 export function deeds(f) {
@@ -53,7 +54,7 @@ export function plan(f, hands, left, wit, draw, { smashes = true, first = hands,
  */
 export function ahead(s, f) {
     // (As rules.js has them do it: one after another, each on what the one before has left.)
-    const g = copy(f), mates = s.players.filter((p) => p.on && p.computer && !p.done).map((p) => {
+    const g = copy(f), mates = s.players.filter((p) => p.on && played(p) && !p.done).map((p) => {
         const words = [];
         for (let hands = p.hands, w; hands > 0 && (w = meant(s, g, p, hands)); hands--) { const [deed, from, to] = w, n = g.gold[from]; act(g, ...w); words.push({ deed, from, to, n }); }
         return { i: p.i, words };

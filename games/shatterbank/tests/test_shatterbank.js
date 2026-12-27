@@ -3,7 +3,8 @@
 import { TILES, HOLES, CARRY, SHIFT, SMASH, THROWER, HAMMER, BELL, MIRROR, SNEAK, TOLL, ring, act, reach, force, growth, interest, tileAt, sum, copy } from '/app/floor.js';
 import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS, playing, lies } from '/app/rules.js';
 import { ahead } from '/app/partner.js';
-import { game, others, ONE, TWO, ALLIES } from '/app/game.js';
+import { game, others, ONE, TWO, ALLIES, WITHOUT } from '/app/game.js';
+import { STILL, isStill } from '/lib/together/still.js';
 
 let n = 0;
 const ok = (is, what) => { if (!is) throw new Error('not so: ' + what); n++; };
@@ -101,6 +102,22 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
         ok(apart < 0, `mode ${mode} stays the same when copied (apart at step ${apart})`);
     }
     same(won, [{ nights: 1, won: a.sum > b.sum ? 1 : 0 }, { nights: 1, won: b.sum > a.sum ? 1 : 0 }], `and the richer has won, ${a.sum} against ${b.sum}`);
+}
+{
+    // Somebody does not stir for long: whoever has rung may go on without them, and the computer plays for them.
+    const none = [null, null, null, null], g = game.begin(9), step = (k, held = [0, 0, 0, 0], say = none) => { for (let i = 0; i < k; i++) game.step(g, held, say); };
+    game.sit(g, 0, 'Ada'); game.sit(g, 1, 'Bo'); step(1, [0, 0, 0, 0], [[OPS.RUN, 0, 60, 0], [OPS.RUN, 0, 60, 0], null, null]); step(20);
+    const s = g.houses[0], b = s.players[1]; ok(s.phase === PLAY && s.bell === 1, 'a night of two');
+    const say = (...w) => [w, null, null, null];
+    step(1, [0, 0, 0, 0], say(OPS.DONE)); step(STILL - 100); step(1, [0, 0, 0, 0], say(WITHOUT, 1)); ok(!b.away, 'not before they have long been still');
+    step(120); ok(isStill(b), 'then they are'); step(1, [0, 0, 0, 0], say(WITHOUT, 1)); ok(b.away, 'and are gone on without');
+    const at = s.bell; for (let i = 0; i < 4000 && s.bell === at; i++) step(1, [1, 0, 0, 0]); ok(s.bell === at + 1 && b.away && b.did.deeds > 0, 'the bell rings, and the computer has played for them: ' + b.did.deeds);
+    step(1, [0, 1, 0, 0]); ok(!b.away && !b.done, 'their first movement brings them back');
+    step(1, [0, 0, 0, 0], say(OPS.DONE)); const now = s.bell; step(600); ok(s.bell === now && s.phase === PLAY, 'and they are waited for again');
+    // Two houses: one whose only person is away stands still.
+    const d = game.begin(9); game.sit(d, 0, 'Ada'); game.sit(d, 1, 'Bo'); game.step(d, [0, 0, 0, 0], [[OPS.RUN, 0, 60, ONE], [OPS.RUN, 0, 60, ONE], null, null]);
+    ok(d.houses.length === 2, 'a duel'); const h = d.houses[d.at[1]], q = h.players[1]; q.still = STILL; d.houses[d.at[0]].players[0].done = true; game.step(d, [0, 0, 0, 0], [[WITHOUT, 1], null, null, null]);
+    ok(q.away, 'in the other house as well'); const bell = h.bell; for (let i = 0; i < 900; i++) game.step(d, [1, 0, 0, 0], none); ok(h.bell === bell && h.phase === PLAY, 'where nothing is done in their name');
 }
 {
     ok(waitUntil(() => globalThis.shatterbank, 60000), 'the page is there');
