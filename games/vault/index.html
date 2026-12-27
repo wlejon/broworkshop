@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>The Vault</title>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <canvas id="room"></canvas>
+  <section id="start">
+    <h1>The Vault</h1>
+    <p>When the bell rings, nine beats go by, and every piece on the benches goes off on its own number. Drills throw out gold. The warden strikes on the beats shown in red.</p>
+    <ul>
+      <li><b class="k0">&#9650; Drill</b> throws out gold, more the longer its circuit</li>
+      <li><b class="k1">&#9632; Brace</b> holds a strike that falls on its beat</li>
+      <li><b class="k2">&#9679; Lure</b> draws a strike on its beat to its own bench</li>
+      <li><b class="k3">&#10010; Coil</b> doubles every drill that goes off with it</li>
+    </ul>
+    <p>A circuit is three or more numbers in a row of one kind, or one number in three or four kinds. Take any circuit apart, as long as everything is in a circuit again. Click a piece to put it where it fits, or drag it.</p>
+    <p>In the sweep you run to the pointer: grab the gold and stay out of the red. Each sweep without a hit makes what you carry worth more. Stand on BANK at the bell to put it away.</p>
+    <div class="pick">Partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
+    <div class="pick">They are <button data-set="wit=0.15">easygoing</button><button data-set="wit=0.5">steady</button><button data-set="wit=0.95">sharp</button></div>
+    <button id="go">Start</button>
+    <p class="keys"><b>Space</b> land now &nbsp; <b>Esc</b> drop the plan &nbsp; <b>R</b> ready &nbsp; <b>S</b> sort the hand &nbsp; <b>Shift</b> several pieces</p>
+  </section>
+  <section id="over" hidden>
+    <h1 id="sum"></h1>
+    <p id="than"></p>
+    <table id="table"></table>
+    <div class="pick"><button id="again">Again</button><button id="back">Back</button></div>
+  </section>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

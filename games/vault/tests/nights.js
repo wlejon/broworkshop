@@ -1,0 +1,47 @@
+// nights.js — whole nights played by the computer, and what they show: what is
+// broken, unwinnable or lopsided. (Whether it is fun they cannot show.)
+//   bro-headless --grant declared,files games/vault games/vault/tests/nights.js -- [nights] [wit]
+import { createState, tick, faults, OVER, SWEEP, ROUNDS, onBench, handOf, foresee } from "/app/rules.js";
+import { best, isRun } from "/app/sets.js";
+import { createPartner, remakings } from "/app/partner.js";
+
+const args = bro.app.argv.slice(bro.app.argv.indexOf('--') + 1), NIGHTS = Number(args[0]) || 12, WIT = Number(args[1]) || 0.8;
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), f = (v, d = 1) => v.toFixed(d);
+
+for (const many of [1, 2, 4]) {
+    const total = [], byRound = Array.from({ length: ROUNDS }, () => []), table = Array.from({ length: ROUNDS }, () => []), held = [], struck = [], hits = [], hand = [], secs = [], spent = [], direct = [], remake = [], stuck = [], benches = [], alarm = [], moved = [], t0 = Date.now();
+    for (let g = 0; g < NIGHTS; g++) {
+        const state = createState(1000 + g * 77 + many, Array.from({ length: 4 }, (_, i) => (i < many ? { team: 0 } : null))), bots = state.players.slice(0, many).map((p) => createPartner(p.i, { wit: WIT, seed: g + 1 }));
+        let was = 0, seen = 0;
+        for (let i = 0; i < 60 * 60 * 12 && state.phase !== OVER; i++) {
+            const phase = state.phase, round = state.round;
+            tick(state, [0, 1, 2, 3].map((k) => (bots[k] ? bots[k](state) : 0)));
+            for (const e of state.events) if (e.id > seen) {
+                seen = e.id;
+                if (e.what === 'held') held.push(1);
+                if (e.what === 'struck' && e.ids.length) { struck.push(e.ids.length); spent.push(e.spent / e.ids.length); }
+            }
+            if (phase !== state.phase) {
+                const wrong = faults(state); if (wrong) throw new Error(`night ${g} round ${state.round}: ${wrong}`);
+                if (state.phase === SWEEP) {
+                    table[round - 1].push(state.where.filter((w) => w >= 0 && w < 10).length);
+                    benches.push(new Set(state.where.filter((w) => w >= 0 && w < 10)).size);
+                } else {
+                    const now = state.players.reduce((a, p) => a + p.did.grabbed, 0);
+                    byRound[round - 1].push(now - was); was = now;
+                    // What was just dealt: does a piece go straight down, only by remaking, or not at all?
+                    if (g < 4) for (const p of state.players.slice(0, many)) for (const id of handOf(state, p.i)) {
+                        const lies = state.where.map((w, k) => (w >= 0 && w < 10 ? k : -1)).filter((k) => k >= 0);
+                        if (remakings(state, [id]).some((m) => m.length === 1 && m[0][0] === id)) direct.push(1);
+                        else if (best(lies, [id], 10)?.laid === 1) remake.push(1); else stuck.push(1);
+                    }
+                }
+            }
+        }
+        if (state.phase !== OVER) throw new Error('a night that does not end');
+        total.push(state.players.reduce((a, p) => a + p.bank, 0)); secs.push(state.frame / 60); alarm.push(state.alarm);
+        for (const p of state.players.slice(0, many)) { hits.push(p.did.hit); hand.push(handOf(state, p.i).length); moved.push(p.did.moved); }
+    }
+    const all = direct.length + remake.length + stuck.length;
+    console.log(`RESULT ${many} playing: banked ${f(mean(total), 0)} (${Math.min(...total)}-${Math.max(...total)}), a night ${f(mean(secs) / 60)} min; by round ${byRound.map((r) => f(mean(r), 0)).join(' ')}; pieces down at the bell ${table.map((r) => f(mean(r), 0)).join(' ')} on ${f(mean(benches))} benches; held ${f(held.length / NIGHTS)}, struck ${f(struck.length / NIGHTS)} of ${f(mean(struck))} pieces, ${f(100 * mean(spent), 0)}% gone off before; hit ${f(mean(hits))} each, alarm ${f(mean(alarm))}; hand at the end ${f(mean(hand))}; pieces moved ${f(mean(moved))} each; a piece in hand goes down straight ${f(100 * direct.length / all, 0)}%, by remaking ${f(100 * remake.length / all, 0)}%, not at all ${f(100 * stuck.length / all, 0)}%; ${f((Date.now() - t0) / 1000)} s`);
+}
