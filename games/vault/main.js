@@ -239,7 +239,7 @@ function news() {
     const wish = state.phase !== OVER ? '' : wishes(first, me(), list(people.filter((p) => !p.next && !p.away).map((p) => p.name)), first && what(first.next));
     if (wish !== wished) { wished = wish; $('waits').textContent = wish; }
     // (Nobody waits for the other vault while the night is on.)
-    if (room.where !== 'here') comings.look(g.at.map((_, i) => seatOf(g, i)), ui.me, state.phase !== SWEEP, (p) => (state.phase === OVER ? !!p.next : !housemate(p.i) || ready(g, p.i)));
+    if (room.where !== 'here') { comings.look(g.at.map((_, i) => seatOf(g, i)), ui.me, state.phase !== SWEEP, (p) => (state.phase === OVER ? !!p.next : !housemate(p.i) || ready(g, p.i))); talk.among(comings.others); }
     rivals(other(g, g.at[ui.me]));
     if (quiet && !--quiet) say('');
     if (!quiet && tips.length && state.phase === QUIET) { const text = tips.shift(); say(text, 330); }

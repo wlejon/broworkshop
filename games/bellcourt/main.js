@@ -170,7 +170,7 @@ function news() {
     }
     watch(s); sending(s);
     // (Of the people in the other court only those are waited for who are wanted for a new run.)
-    if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : !housemate(i) || ready(g, i) })), ui.me, s.phase === PLAY || s.phase === DOORS || s.phase === OVER);
+    if (room.where !== 'here') { comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : !housemate(i) || ready(g, i) })), ui.me, s.phase === PLAY || s.phase === DOORS || s.phase === OVER); talk.among(comings.others); }
     if (watching && !ui.they) watch_(false);
     // (What the last bell there brought is seen for a while before the last page comes back.)
     if (watching) { put($('watched'), `{eye} ${list(ui.they.names)}   ${ui.they.over ? `{ok} ${ui.they.points}${ui.they.more ? '+' : ''}` : `{court}${ui.they.court}  {bell}${ui.they.bell}`}`); if (!ui.they.over) lingers = LINGERS; else if (!--lingers) { watch_(false); shown = ''; } }
