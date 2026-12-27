@@ -101,7 +101,8 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #home .hill.c3 { --k: var(--c3); }
 .half #light, .half #keeper span, .half .ours, .half .theirs { opacity: 0.62; }
 .piece.busy b { box-shadow: 0 0 0 3px #ffd479; }
-.piece[data-busy]::after { content: attr(data-busy); position: absolute; left: 50%; bottom: -36px; transform: translateX(-50%); padding: 0 8px; border-radius: 9px; background: #ffd479; color: #2b2008; font-size: 14px; font-weight: 650; white-space: nowrap; pointer-events: none; }
+.piece[data-busy]::after { content: attr(data-busy); position: absolute; left: 50%; top: -20px; transform: translateX(-50%); padding: 0 8px; border-radius: 9px; background: #ffd479; color: #2b2008; font-size: 14px; font-weight: 650; white-space: nowrap; pointer-events: none; }
+.piece[data-by]::after { display: none; }
 #note.kind { color: #ffe6a8; }
 .rest { display: flex; gap: 8px; margin-bottom: 3vh; } .rest button { padding: 7px 12px; font-size: 14px; }
 .near .ask { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); padding: 3px 12px; border-radius: 10px; background: #ffd479; color: #2b2008; font-size: 17px; font-weight: 700; white-space: nowrap; }
