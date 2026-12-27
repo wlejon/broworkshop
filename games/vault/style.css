@@ -55,7 +55,7 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 #done { grid-column: 1 / 4; font-size: 22px; font-weight: 700; background: #ffd166; color: #2b2107; }
 #done.on { background: #3a5a45; color: #dff5e4; }
 #bank, #hint, #out { font-size: 14px; }
-#bank { font-size: 13px; line-height: 1.15; }
+#bank { font-size: 13px; line-height: 1.15; white-space: pre-line; }
 #bank.on { background: #d9c48a; color: #2b2107; }
 #doors { background: #12181be0; gap: 20px; }
 #door-list { display: flex; gap: 20px; }
@@ -81,8 +81,9 @@ li b { display: inline-block; width: 110px; }
 .keys { font-size: 14px; }
 .keys b { color: #ece7da; }
 /* (Keys are for whoever knows how it goes.) */
-#rules:not([hidden]) ~ .keys { display: none; }
-#rules p { max-width: none; font-size: 19px; color: #ece7da; }
+/* (While one reads how it goes, there is nothing to set.) */
+#rules:not([hidden]) ~ :is(.keys, .sets, #mates, #mode-says) { display: none; }
+#rules p { max-width: 900px; font-size: 19px; color: #ece7da; }
 #rules p + ul, #rules p + div { margin-bottom: 12px; }
 #rules p b { display: inline-block; width: 28px; margin-right: 8px; border-radius: 50%; background: #ffd166; color: #2b2107; font-size: 17px; line-height: 28px; }
 label { color: #b9c3c5; margin-right: 8px; }

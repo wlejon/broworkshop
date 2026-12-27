@@ -109,7 +109,8 @@ is over when somebody comes or goes or when it is taken back in the menu
 
 A right click on a bench gives a few things to say about it ("Look here", "I take this
 one", "Let this one be struck"), on a beat's row at the right the four pieces one can ask
-for, and on a piece one holds it shows that piece. Asked for a piece, a partner played by
+for, and on a piece one holds it shows that piece. While a person is still building, a partner
+played by the computer begins at the other end of the free benches and leaves the last one free. Asked for a piece, a partner played by
 the computer lays it where it fits, or says that it does not or that none of them has it. A few words and a microphone of one's
 own stand at the lower left (`lib/together/talk.js`), and nothing needs them. Above them
 one reads who has come, who has gone, and whom one is waiting for

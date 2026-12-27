@@ -1,6 +1,6 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { createState, aimAt, forecast, worn, onBench, handOf, shut, heldBy, thanks, forces, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
+import { createState, aimAt, forecast, worn, onBench, handOf, shut, heldBy, thanks, forces, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, DRAW, WIDE, DEEP } from "./rules.js";
 import { GIFTS, ROOMS, early, needOf } from "./locks.js";
 import { HOUSES, MARKS, marksOf, lastOpen, askOf, turned } from "./houses.js";
 import { KIND_NAMES, DRILL, kindOf, numberOf, isCircuit, sorted } from "./sets.js";
@@ -182,7 +182,8 @@ function news() {
             const bare = state.strikes.filter((s) => s.bare).length;
             if (bare) { if (!kept.told?.bare) tips.length = 0; tip(`You held ${state.held} blows, and the warden has learned: ${bare === 1 ? 'one comes' : bare + ' come'} now that no brace holds, marked in yellow. A Lure of its number still draws it where you like. Keep out of its way`, 'bare'); }
             if (state.round > 1) {
-                tip('A circuit that nothing new has come to since the last bell pays half, also with a piece fewer. Lay one to it that was not in it, and it pays all', 'worn');
+                tip('A row pays half if the same numbers of the same kinds stood together at the last bell, on any bench. With one that was not among them it pays all', 'worn');
+                { const n = DRAW[state.players.filter((o) => o.on).length]; tip(`At every bell you get ${n} new pieces, one more for each row the hammer broke, up to three, and as many as you gave back`, 'draw'); }
                 if (me().haul) tip(`You carry ${me().haul}, and it counts ${times(me().times)}. Bank puts that away at the bell, and the multiplier you give up strikes the lock. Carried on it counts for more after each run without a hit, and for less after one`, 'bank');
                 { const { lock } = state, lacks = lock.need - lock.got - forecast(state).coins, on = state.players.filter((o) => o.on && !o.banking), all = on.reduce((a, o) => a + forces(state, o), 0); if (lacks > 0 && all >= lacks && me().haul) tip(on.length > 1 ? `The lock lacks about ${lacks} at this bell. If you bank together, that strikes it for ${all}` : `The lock lacks about ${lacks} at this bell. Banking would strike it for ${all}`, 'force' + state.room); }
                 tip('Rest the pointer on a red row at the right: it says what the warden is after, and what stops it', 'rows');
@@ -194,7 +195,7 @@ function news() {
         else if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
         if (e.what === 'shut') tip(`The lock keeps what it has: ${e.lacks} more ${e.lacks === 1 ? 'opens' : 'open'} it`);
         if (e.what === 'hit' && mine) say((e.drops ? `Hit: ${e.drops} of your gold falls down about you` : 'Hit: you stand still for a moment') + (e.times > 2 && e.haul ? `, and the rest counts ${times(e.now)}, not ${times(e.times)}` : ''), 200);
-        if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); tips.length = 0; tip(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${gift.name}: ${gift.says}`); if (state.room === ROOMS) tip('The last lock is the vault itself. It begins empty. When it opens the night is won, and what you carry is banked for you, as many times as it counts'); }
+        if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); tips.length = 0; tip(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${gift.name}: ${gift.says}`); if (state.room === ROOMS - 1) tip('Behind this lock comes the vault itself, and that begins empty: what you gather over what this lock asks is not carried on to it'); if (state.room === ROOMS) tip('The last lock is the vault itself. It begins empty. When it opens the night is won, and what you carry is banked for you, as many times as it counts'); }
         if (e.what === 'banked' && mine && state.phase === SWEEP) tip('The lock counts all gold you pick up, banked or not', 'counts');
         if (e.what === 'unlocked') say(e.last ? 'The vault is open! Gather on: when the last beat is over it pours out' : `The lock is open: ${e.pays} for each of you`, e.last ? 480 : 260);
         if (e.what === 'pours') say('Nothing strikes any more: gather what you can', 480);
@@ -217,7 +218,7 @@ function news() {
     $('done').disabled = !open; $('bank').disabled = !open || !p.haul;
     $('done').textContent = p.done ? 'I\u2019m not done' : 'Done';
     $('done').classList.toggle('on', p.done); $('bank').classList.toggle('on', p.banking);
-    $('bank').textContent = p.haul ? (p.banking ? 'Banking ' : 'Bank ') + Math.floor(p.haul * p.times / 2) + (p.times > 2 ? `, lock +${forces(state, p)}` : '') : 'Bank';
+    $('bank').textContent = p.haul ? (p.banking ? 'Banking ' : 'Bank ') + Math.floor(p.haul * p.times / 2) + (p.times > 2 ? `\nlock +${forces(state, p)}` : '') : 'Bank';
     $('doors').hidden = state.phase !== DOORS;
     if (state.phase === DOORS) doors(state);
     if (state.phase === OVER) finish();
@@ -385,7 +386,7 @@ for (const id of ['bank', 'done', 'hint']) $(id).addEventListener('pointerleave'
 /** Of a circuit that pays half: why, and what would change it. */
 function aboutWorn(b) {
     const state = here(), ids = onBench(state, b);
-    return !ids.some((id) => kindOf(id) === DRILL) || !worn(state, ids) ? '' : 'This circuit pays half: all its pieces were together in one circuit at the last bell, on this bench or another. One piece to it that was not among them, from your hand or from another bench, and it pays all';
+    return !ids.some((id) => kindOf(id) === DRILL) || !worn(state, ids) ? '' : `This row pays half: the same numbers of the same kinds stood together at the last bell, on this bench or another. A second piece of the same number and kind is not new. ${ids.length === 9 ? 'Nothing can be laid to a run from 1 to 9: taken apart, and its drills laid with other kinds, they pay all again' : 'With one that was not among them it pays all'}`;
 }
 /** Of a row of the beats: what the warden is after on it, and what can be done about it. */
 function aboutBeat(row) {

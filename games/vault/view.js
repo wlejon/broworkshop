@@ -191,7 +191,7 @@ export async function createView(canvas, under_) {
             const long = (tags.get(b) || []).length < 2;
             if (bad) write(lacks(ids), ...beside, 17, '#f5b56a', 'left', 650);
             else if (lost.has(b) && !touched) write(`${long ? `all lost on ${lost.get(b)}` : 'all lost'}${mute.has(b) ? `, ${mute.get(b).n} unused` : ''}`, ...beside, 17, '#ff9a8a', 'left', 650);
-            else if (f && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids)) write(long ? 'nothing new: pays half' : 'pays half', ...beside, 17, '#d9c48a', 'left', 650);
+            else if (f && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids)) write(long ? 'as at the last bell: pays half' : 'pays half', ...beside, 17, '#d9c48a', 'left', 650);
             // The strikes that would fall here, as things lie: on which number.
             (tags.get(b) || []).forEach((s, k) => {
                 const tx = sx(x) + w / 2 - 14 - k * 27, ty = sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15);

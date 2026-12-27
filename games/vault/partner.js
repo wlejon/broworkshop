@@ -12,8 +12,10 @@ import { BENCHES, QUIET, SWEEP, LEAD, BEAT, BLAST, OPS, FPS, TRADES, WIDE, DEEP,
 import { ROOMS } from "./locks.js";
 
 /** Remakings worth a look: lists of [piece, to], each leaving nothing but circuits. */
-export function remakings(state, hand, limit = 400) {
+export function remakings(state, hand, limit = 400, last = false) {
+    // (`last`: of the free benches the last, where people begin with the first.)
     const benches = BENCHES.map((_, b) => onBench(state, b)), free = benches.map((ids, b) => (ids.length || shut(state, b) ? -1 : b)).filter((b) => b >= 0), out = [];
+    if (last) free.reverse();
     const add = (moves) => { if (out.length < limit) out.push(moves); };
     // What can be taken from a bench and leave a circuit or nothing.
     const spare = [];
@@ -123,7 +125,9 @@ const wantsOut = (state, p) => {
 
 /** The remaking after which things look best to somebody of this much wit, or null. `draw()` gives chance, 0 to 1. */
 export function choose(state, p, wit, draw) {
-    const hand = handOf(state, p.i), ways = remakings(state, hand);
+    // While people still build the computer begins at the other end of the free benches, and leaves them the last one.
+    const building = p.computer && state.players.some((o) => o.on && !o.computer && !o.away && !o.done), open = (where) => BENCHES.filter((_, b) => !shut(state, b) && !where.includes(b)).length;
+    const hand = handOf(state, p.i), ways = remakings(state, hand, 400, building), bare = open(state.where);
     let best = null, most = wit * value(state, state.where) + (1 - wit) * (2 * down(state.where) + 5) + 0.8;
     // Benches at which a person is laying something out are left alone.
     const busy = new Set(state.players.filter((o) => o !== p && o.on).flatMap((o) => o.plan.flatMap(([, from, to]) => [from, to])).concat(BENCHES.flatMap((_, b) => (heldBy(state, p, b) < 0 ? [] : [b]))));
@@ -144,6 +148,7 @@ export function choose(state, p, wit, draw) {
         if (p.computer && moves.some(([id]) => state.theirs.includes(state.where[id]))) continue;
         const where = [...state.where];
         for (const [id, b] of moves) where[id] = b;
+        if (building && bare && !open(where)) continue;
         // (The less wit, the less it sees of what the sweep will do; it only gets rid of pieces.)
         const v = wit * value(state, where) + (1 - wit) * (2 * down(where) + 6 * draw()) - 0.15 * moves.length;
         if (v > most) { most = v; best = moves; }
