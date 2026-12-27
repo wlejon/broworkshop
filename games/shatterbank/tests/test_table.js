@@ -39,7 +39,7 @@ if (folder) { flush(); screenshot(folder + '/shatter-asked.png'); }
 document.querySelectorAll('.asking button')[1].click(); until('after this one', () => document.querySelector('.asking p')?.textContent.startsWith('After this one'));
 if (folder) { flush(); screenshot(folder + '/shatter-table.png'); }
 $('out').click(); assert(!$('start').hidden && !$('resume').hidden, 'the menu'); $('resume').click(); assert($('start').hidden && !$('acts').hidden && shatterbank.room.seated, 'and on with the night');
-$('out').click(); $('join').click(); assert($('table-says').textContent.startsWith('You have got up'), 'one gets up there');
+$('out').click(); $('join').click(); assert($('table-says').textContent.startsWith('You have left the table'), 'one leaves it there');
 until('and the computer goes on', () => !ask(a).kinds.slice(1).includes('p'));
 // Two houses against each other: who comes takes the computer's place in the other one.
 ask(a, { say: [OPS.RUN, 0, 40, 1] });

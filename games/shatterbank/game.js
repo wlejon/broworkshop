@@ -32,7 +32,7 @@ function newNight(g, partners, wit, mode) {
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 14, seats: SEATS, fps: 60,
+    id: 'shatterbank', version: 16, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many bells of each house have been told to the other. */ rung: [0, 0], at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {
@@ -80,7 +80,7 @@ export const game = {
             if (s.sums.length === g.rung[h]) return;
             g.rung[h] = s.sums.length;
             const n = Math.floor(s.last.lost / 2);
-            if (n) roll(g.houses[1 - h], n);
+            if (n) roll(g.houses[1 - h], n, s.sums.length);
         });
         if (g.houses.length > 1 && !g.counted && g.houses.every((s) => s.phase === OVER)) {
             g.counted = true;

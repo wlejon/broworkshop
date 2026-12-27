@@ -2,7 +2,8 @@
 [hidden] { display: none !important; }
 /* (Its place stays, so that no button moves away from under the pointer.) */
 #mates[hidden] { display: flex !important; visibility: hidden; }
-#watching { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 22px; border-radius: 12px; background: #17131be8; }
+/* (Not where the bell is rung: a second click must not ring it.) */
+#watching { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 22px; border-radius: 12px; background: #17131be8; }
 #peek { position: absolute; right: 24px; top: 578px; }
 .loudness { display: flex; align-items: center; gap: 10px; }
 #peek:disabled { opacity: 0.55; cursor: default; }
@@ -36,6 +37,8 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 #over > * { pointer-events: auto; }
 #over p { text-align: left; }
 #over h2 { max-width: 640px; }
+#over #than { max-width: 560px; }
+#over .them { color: #8fc4f2; }
 #over td { min-width: 84px; padding-left: 14px; }
 #gifts { background: #17131bf2; gap: 22px; }
 #gift-list { display: flex; gap: 20px; }

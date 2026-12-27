@@ -36,7 +36,7 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
         whole.sit(d, 1, 'Cid', null); go(5); same(runOf(d, 1).players[1].name, 'Cid', 'and whoever comes then sits in it'); }
     // The same with the wish said before the other gets up: it is not forgotten.
     { const d = whole.begin(6), go = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(d, none, say); }; whole.sit(d, 0, 'Ann', null); whole.sit(d, 1, 'Ben', null); go(1, [run, run, null, null]); go(20); d.counted = true; for (const s of d.runsOf) s.phase = OVER; go(5);
-        const { runs } = d; go(1, [null, [OPS.RUN, 1, 60, 0, 3], null, null]); go(30); same(d.runs, runs, 'one waits for the other'); whole.leave(d, 0); go(30); same([d.runs, runOf(d, 1).phase], [runs + 1, PLAY], 'who gets up is waited for no longer'); }
+        const { runs } = d; go(1, [null, [OPS.RUN, 1, 60, 0, 3], null, null]); go(30); same(d.runs, runs, 'one waits for the other'); whole.leave(d, 0); go(30); same([d.runs, runOf(d, 1).phase], [runs, OVER], 'nothing begins by itself because somebody goes'); go(1, [null, [OPS.RUN, 1, 60, 0, 3], null, null]); go(30); same([d.runs, runOf(d, 1).phase], [runs + 1, PLAY], 'and who is left need only ask'); }
     // The last mask of one court runs to the other: seen there a bell ahead, worth more, and no further.
     const r = whole.begin(12), hop = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(r, none, say); }; whole.sit(r, 0, 'Ann', null); whole.sit(r, 1, 'Ben', null); hop(1, [run, run, null, null]);
     const [a, b] = r.runsOf, lone = (s, x) => { s.reserve = []; s.coming = []; s.masks = [{ ...mask(90, PIKE, x, 0, 0), stray: false }]; };

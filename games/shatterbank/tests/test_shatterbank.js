@@ -203,6 +203,6 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
         if (s.phase === GIFTS && s.players[0].gift < 0) document.querySelectorAll('.gift')[0]?.click();
         page.step(); if (s.phase === OVER && !page.room.state.counted && i % 40 === 0) go();
     }
-    go(2); ok(page.room.state.counted && !$('against').hidden && $('against').textContent.includes(' against '), 'and who has won is said: ' + $('against').textContent); shot('against-over'); page.running = true;
+    go(2); ok(page.room.state.counted && !$('against').hidden && $('against').textContent.includes(' against '), 'and who has won is said: ' + $('against').textContent); same(document.querySelectorAll('.who').length, 2, 'with a column for each'); const got = page.room.state.houses.flatMap((h) => h.got); ok(got.length ? got.every(([bell, c]) => $('than').textContent.includes(`${c} at bell ${bell}`)) : $('than').textContent.startsWith('No gold rolled'), 'and what rolled from one house to the other: ' + $('than').textContent); shot('against-over'); page.running = true;
 }
 console.log(`RESULT ${n} things hold`);

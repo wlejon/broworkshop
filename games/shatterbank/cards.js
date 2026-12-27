@@ -48,7 +48,12 @@ export function course(canvas, sums, { marks = [], they = null, names = '', bell
         for (let i = 1; i < all.length; i++) { g.strokeStyle = all[i] < all[i - 1] ? fall : colour; g.beginPath(); g.moveTo(x(i), y(all[i - 1])); g.lineTo(x(i + 1), y(all[i])); g.stroke(); }
         all.forEach((n, i) => { g.fillStyle = i && n < all[i - 1] ? fall : colour; g.beginPath(); g.arc(x(i + 1), y(n), wide, 0, TAU); g.fill(); });
     };
-    if (they && they.length) { line(they, '#8fc4f2', '#8fc4f2', 2); g.textAlign = 'right'; g.fillText(names, x(they.length) + 4, y(they.at(-1)) + (y(they.at(-1)) > low - 26 ? -16 : 18)); }
+    if (they && they.length) {
+        line(they, '#8fc4f2', '#8fc4f2', 2);
+        // (Their name stands where the two lines are farthest apart, on the side away from one's own.)
+        const own = (i) => sums[Math.min(i, sums.length - 1)] || 0, k = they.reduce((a, n, i) => (i > 1 && i < bells - 1 && Math.abs(n - own(i)) >= Math.abs(they[a] - own(a)) ? i : a), Math.min(2, they.length - 1));
+        g.textAlign = 'center'; g.fillText(names, x(k + 1), y(they[k]) + (they[k] >= own(k) || y(they[k]) > low - 26 ? -16 : 18));
+    }
     line(sums, '#ffd166', '#ff7a66', 4);
     // The most there was, said at its place.
     const peak = sums.indexOf(Math.max(...sums));

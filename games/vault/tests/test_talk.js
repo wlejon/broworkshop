@@ -37,10 +37,20 @@ until('and on a piece of the hand shows it', () => ask(other, { told: 1 }).some(
 if (folder) { flush(); screenshot(folder + '/vault-asks.png'); }
 // Which bench one has a hand on is seen by the others, both ways.
 until('one sees where the other is at work', () => { ask(other, { say: [OPS.HANDS, 8] }); return vault.state.phase === 0 && vault.state.holds[8]?.[0] === seat; }); if (folder) { flush(); screenshot(folder + '/vault-busy.png'); }
-until('a quiet', () => vault.state.phase === 0);
-const from = vault.state.where.findIndex((w, id) => w >= 0 && w < 10 && view.pieceAt(id).seen), a = view.pieceAt(from), lay = vault.state.where[from];
-mouseMove(a.x, a.y); mouseDown(a.x, a.y); mouseMove(a.x + 9, a.y); mouseMove(a.x + 14, a.y);
-until('and the bench one takes a piece from is one\'s own', () => vault.state.holds[lay]?.[0] === ui.me); mouseUp(a.x + 14, a.y);
+{
+    // (A partner may take the piece away just before: then another is tried.)
+    let a = null, lay = -1, since = -1e9;
+    until('and the bench one takes a piece from is one\'s own', () => {
+        if (vault.state.phase !== 0) return false;
+        if (a && vault.state.holds[lay]?.[0] === ui.me) return true;
+        if (Date.now() - since < 1500) return false;
+        if (a) mouseUp(a.x + 14, a.y);
+        const from = vault.state.where.findIndex((w, id) => w >= 0 && w < 10 && !vault.state.holds[w] && view.pieceAt(id).seen); if (from < 0) return false;
+        since = Date.now(); a = view.pieceAt(from); lay = vault.state.where[from];
+        mouseMove(a.x, a.y); mouseDown(a.x, a.y); mouseMove(a.x + 9, a.y); mouseMove(a.x + 14, a.y); return false;
+    });
+    mouseUp(a.x + 14, a.y);
+}
 // What one has between one's fingers is seen by the other on its way, and what they have by oneself.
 until('a quiet', () => vault.state.phase === 0); const mine = vault.state.where.findIndex((w, id) => w === 100 + ui.me && view.pieceAt(id).seen), h = view.pieceAt(mine), [hx, hy] = view.toScreen(8, 6.4);
 mouseMove(h.x, h.y); mouseDown(h.x, h.y); mouseMove(h.x + 9, h.y); mouseMove(hx, hy); until('one\'s own hand is told', () => ask(other, { told: 1 }).some((m) => m && m.hold && m.hold.ids[0] === mine && Math.abs(m.hold.x - 8) < 0.1)); mouseMove(h.x, h.y); mouseUp(h.x, h.y);

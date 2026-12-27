@@ -190,7 +190,7 @@ export async function createView(canvas, under) {
             if (deed === PUSH) arrow(x, y, f, r * 0.95, '#1b1720'); else write(d.sign, x, y + 1, d.sign.length > 1 ? r * 0.6 : r * 1.3, '#1b1720', 'center', 800);
             // (With nobody but partners one reads whether one of them will do it.)
             const no = by === ui.me && plan && plan.mates.length && !s.players.some((p) => p.on && p !== me && !p.computer) && !plan.mates.some((o) => o.steps.some((q) => q.says && q.id === id));
-            plate(`${by === ui.me ? 'You' : s.players[by].name}: ${d.name[0].toLowerCase() + d.name.slice(1)}?${no ? ' None of them can' : ''}`, x, y - r - 16, 17, PEOPLE[by]);
+            plate(`${by === ui.me ? 'You' : s.players[by].name}: ${d.name[0].toLowerCase() + d.name.slice(1)}?${no ? ' None of them will' : ''}`, x, y - r - 16, 17, PEOPLE[by]);
         });
         for (const { by, square, at } of ui.points) {
             const t = (now - at) / 1000 - 4; if (t > 5 || !s.players[by]?.on) continue;
@@ -284,6 +284,7 @@ export async function createView(canvas, under) {
         if (s.won && clock - left.rung > 4) { left.rung = clock; stage.happen({ what: 'bell' }); }
         const c = { ...s, masks: left.masks, players: s.players.map((p) => { if (!p.on) return p; const [x, y] = STAND[n.indexOf(p)]; return { ...p, x, y }; }) };
         stage.show(c, dt, { light: () => OFF, falls: new Set(), chosen: -1, reeling: [] });
+        if (s.won) for (const m of left.masks) { const [X, Y] = onScreen(m.x, m.y + 0.62); plate(`${MASKS[m.kind].name}, felled`, X, Y, 16, '#e9d9a6'); }
         for (const p of n) { const [x, y] = stage.personAt(p.i), [X, Y] = onScreen(x, y + 0.5); plate(p.i === me ? 'You' : p.name, X, Y, 19, PEOPLE[p.i]); plate(best.get(p.i), X, Y + 31, 16, TEXT); }
     }
     /** The court without a word on it, behind the first page. */
