@@ -12,7 +12,7 @@ export const STRETCHES = 5, SLOTS = 3, stretchOf = (place) => Math.floor(place /
 /** The sea remembers the wall it left (`spots`): the strongest stretches it meets with the habit they withstand worst, from tide to tide more of them. So a
  *  wall that only stands there is not enough, and nothing has to be brought to mend that: its sets have to change places, or be made into others. */
 export function makeWave(roll, tide, people, sea = 1, spots = [], share = 1, fewest = people) {
-    const base = baseOf(tide, people, sea) * share * (sea ? RISE[tide - 1] ?? 1 : 1), strikes = [];
+    const base = baseOf(tide, people, sea) * share * ((sea ? RISE : CALM)[tide - 1] ?? 1), strikes = [];
     for (let i = 0; i < STRETCHES; i++) {
         const s = { weight: Math.round(base * (0.55 + 0.17 * i + roll() * 0.3)), no: -1, half: '', soft: 0 }, u = roll();
         if (tide > 1) { if (u < 0.12 + tide * 0.03) s.no = Math.floor(roll() * 4); else if (u < 0.2 + tide * 0.06) s.half = roll() < 0.5 ? 'run' : 'group'; else if (u > 0.9) { s.soft = 1; s.weight = Math.round(s.weight * 1.4); } }
@@ -27,7 +27,8 @@ export function makeWave(roll, tide, people, sea = 1, spots = [], share = 1, few
 }
 const PLAIN = { no: -1, half: '' }, HABITS = [0, 1, 2, 3].map((no) => ({ no, half: '' })).concat({ no: -1, half: 'run' }, { no: -1, half: 'group' }), BLOW = [0.34, 0.42], CALLED = [1, 1.4, 1.7], GROW = [8, 2.4, 0.25], SEA = [0.5, 0.7, 0.8],
     /** What is brought home adds up faster than the sea grows: without this nothing would be at stake in the middle of a night, and too much at its end. */
-    RISE = [1, 1.2, 1.25, 1.14, 1, 0.88, 0.8];
+    // The calm sea is gentle for three tides, while one learns, and then grows to what the strong one asks; its grey one is by END stronger.
+    RISE = [1, 1.2, 1.25, 1.14, 1, 0.88, 0.8], CALM = [1, 1, 1.05, 1.25, 1.4, 1.3, 1.2], END = 1.4;
 /** What a set withstands of a strike. */
 export function holdsOf(ids, strike) { let v = 0; for (const id of ids) if (colourOf(id) !== strike.no) v += numberOf(id); return strike.half && kindOf(ids) === strike.half ? Math.floor(v / 2) : v; }
 export const strengthOf = (w, i) => w.spots.reduce((v, s) => v + (stretchOf(s.place) === i ? holdsOf(s.ids, w.strikes[i]) : 0), 0);
@@ -65,7 +66,7 @@ export function clampOn(w, place) { if (w.clamped.includes(place)) { w.clamped =
  * time it stays where it is, with far more weight, and everything goes to that one stretch. It has no habits. */
 export const BLOWS = 3, weakest = (w) => { if (w.aim >= 0) return w.aim; let at = 0; for (let i = 1; i < STRETCHES; i++) if (strengthOf(w, i) < strengthOf(w, at)) at = i; return at; };
 /** The last is for one stretch, which holds three sets and no more: so it does not double when the wave was called twice as high. */
-export const blowsOf = (tide, people, sea, share, dare) => { const base = baseOf(tide, people, sea); return [...BLOW.map((v) => Math.round(base * share * dare * v)), Math.round((base * 0.9 + 8) * share * CALLED[dare - 1])]; };
+export const blowsOf = (tide, people, sea, share, dare) => { const base = baseOf(tide, people, sea) * (sea ? 1 : END); return [...BLOW.map((v) => Math.round(base * share * dare * v)), Math.round((base * 0.9 + 8) * share * CALLED[dare - 1])]; };
 export function storm(w, tide, people, sea, share = 1) { w.blows = blowsOf(tide, people, sea, share, w.dare); w.storm = 1; w.found = 0; w.aim = -1; w.last = null; w.hits = []; brace(w); }
 function brace(w) { w.at = -1; w.landed = [0, 0, 0, 0]; if (w.storm === BLOWS) w.aim = weakest(w); w.strikes = Array.from({ length: STRETCHES }, (_, i) => ({ weight: w.aim < 0 || w.aim === i ? w.blows[w.storm - 1] : 0, no: -1, half: '', soft: 0 })); }
 /** The last blow asks for what the wall really has: at least what was said beforehand, and more where more could stand. */
