@@ -3,6 +3,7 @@
 // down again where it was it stays, and says so. Two who send the same set up mean the same.
 import { view } from '/app/main.js';
 import { game, send } from '/app/rules.js';
+import { crowding } from '/app/places.js';
 
 const go = (ms) => { for (let t = 0; t < ms; t += 50) { advanceTime(50); flush(); } };
 const ev = (t, x, y) => (document.elementFromPoint(x, y) || document.body).dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0 }));
@@ -61,6 +62,21 @@ for (const part of [0.5, 0.7, 1]) {
     quick(four, beside(4)); quick(six, where[5]); quick(nine, [where[7][0] + (where[7][0] - where[6][0]), where[7][1]]); go(600);
     const has = (...ids) => t.table.some((o) => o.length === ids.length && ids.every((x) => o.includes(x)));
     assert(has(four, fire[4], fire[5]) && has(six, fire[6], fire[7], nine) && has(...fire.slice(0, 4)), 'all five drags come out as they were meant: ' + JSON.stringify(t.table));
+}
+
+// A set that grew right before another covers it. While somebody plans nothing shifts; when a
+// new turn begins the sets make room for each other.
+{
+    view.alone(3, 0); go(800);
+    const t = view.s, stones = [id(2, 4), id(2, 5), id(2, 6)], fours = [id(0, 4), id(1, 4), id(3, 4)];
+    t.table = [stones, fours].map((o) => [...o]); t.started = t.table.map((o) => [...o]); t.keeper.life = t.keeper.full = 500; t.us.light -= 1;
+    go(200);
+    const [x1, x2] = view.places.at; x2.row = x1.row + x1.high; x2.cells.forEach((c) => { c.row = x2.row + c.down; });
+    assert(crowding(view.places.at) === 1, 'the fours stand before the run');
+    t.us.light -= 1; go(300);
+    assert(crowding(view.places.at) === 1, 'and stay there while one plans');
+    t.keeper.turn++; t.us.light -= 1; go(300);
+    assert(crowding(view.places.at) === 0, 'the next turn finds them apart: ' + view.places.at.map((o) => o.row));
 }
 
 // Dropped on a name, one of the hand goes to whoever it is.
