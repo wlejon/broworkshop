@@ -25,7 +25,8 @@ are done the bell rings and the masks strike, each other if it was done well.
 
 Nine courts. The last ordinary mask runs away when no other is left or to come;
 from the eighth bell on, masks tire. Every third court has a great mask, which
-calls others for as long as it stands. Between two courts everybody points at one
+calls others for as long as it stands; against one person it has fewer hearts and
+calls only at every second bell. Between two courts everybody points at one
 of three doors: a quiet one with oil for the lanterns, or a gift for the whole run
 behind a harder court whose points count twice or three times. With the last
 lantern the run ends. The best points are kept for each number of players.

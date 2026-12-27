@@ -1,6 +1,6 @@
 // runs.js — whole runs played by the computer, and what they show: what is
 // broken, unwinnable or lopsided. (Whether it is fun they cannot show.)
-//   bro-headless --no-gpu --grant declared games/bellcourt games/bellcourt/tests/runs.js -- [runs] [wit 0-100] [players]
+//   bro-headless --no-gpu --grant declared games/bellcourt games/bellcourt/tests/runs.js -- [runs] [wit 0-100] [players] [role of the first, 0-3]
 import { createState, tick, faults, OVER, BELL, COURTS } from "/app/rules.js";
 import { MASKS } from "/app/court.js";
 
@@ -10,7 +10,7 @@ for (const many of WHO) {
     const points = [], courts = [], won = [], bells = [], chains = {}, deaths = {}, out = Array(COURTS + 1).fill(0), kinds = {}, t0 = Date.now();
     let longest = 0;
     for (let g = 0; g < RUNS; g++) {
-        const s = createState(500 + g * 91 + many, Array.from({ length: 4 }, (_, i) => (i < many ? { computer: true, role: (i + g) % 4 } : null)), { wit: WIT });
+        const s = createState(500 + g * 91 + many, Array.from({ length: 4 }, (_, i) => (i < many ? { computer: true, role: args[3] !== undefined && !i ? args[3] : (i + g) % 4 } : null)), { wit: WIT });
         let seen = 0, n = 0;
         for (let i = 0; i < 400000 && s.phase !== OVER; i++) {
             const from = Date.now(), was = s.phase;
