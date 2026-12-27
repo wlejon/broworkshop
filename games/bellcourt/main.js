@@ -164,6 +164,8 @@ function doors(s) {
     $('vote').textContent = asking(all.length, vote, me().door, list(there.filter((p) => p.door < 0 && p.i !== ui.me).map((p) => p.name)));
     $('ended').textContent = `Court ${s.court} is clear`;
     $('lit').textContent = `${lit} ${lit === 1 ? 'lantern' : 'lanterns'} lit: +${got}.${again ? ' One more is lit again.' : ''} ${s.courts - s.court === 1 ? 'One court' : s.courts - s.court + ' courts'} to go`;
+    const great = MASKS[greatOf(s.court + 1)]; $('great').hidden = !great;
+    if (great) $('great').textContent = `Behind each of them stands ${great.name}, a great mask: it ${great.says}`;
     // (The cards stay the same ones while people point: a new one would lose the click that is on its way.)
     const cards = $('door-list'), key = JSON.stringify([s.runs, s.court, s.doors]);
     if (cards.dataset.key !== key) {
@@ -173,7 +175,7 @@ function doors(s) {
     }
     s.doors.forEach((d, k) => {
         const b = cards.children[k], boon = boonOf(d.boon), who = s.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name)), thorn = [d.more && 'more masks', d.tough && 'each with a heart more'].filter(Boolean).join(', ');
-        ['', boon.name, boon.says, (greatOf(s.court + 1) ? `${MASKS[greatOf(s.court + 1)].name} stands there: it ${MASKS[greatOf(s.court + 1)].says}${thorn ? '. And ' + thorn : ''}` : thorn ? 'But ' + thorn : 'A quiet court'), d.worth > 1 ? `Points times ${d.worth}` : 'Points as they are', who.join(', ')].forEach((t, i) => { if (i) b.children[i].textContent = t; });
+        ['', boon.name, boon.says, thorn ? 'But ' + thorn : 'No more masks than usual', d.worth > 1 ? `Points times ${d.worth}` : 'Points as they are', who.join(', ')].forEach((t, i) => { if (i) b.children[i].textContent = t; });
         b.classList.toggle('mild', !thorn);
         b.classList.toggle('on', s.players[ui.me].door === k);
     });

@@ -23,7 +23,7 @@ const STAND = [[4, 3], [6, 3], [8, 3], [5, 5]];
 /** By seat, what each did best in a run; as long as there is something else, nobody is told the same as another. */
 export function feats(players) {
     const left = players.filter((p) => p.on), out = new Map();
-    for (const [of, least, say] of [[(d) => d.felled, 2, (n) => `felled ${n} by hand`], [(d) => (d.reeled ? 0 : 1), 1, () => 'was never struck'], [(d) => d.deeds, 1, (n) => `did ${n} deeds`]]) {
+    for (const [of, least, say] of [[(d) => d.felled, 2, (n) => `felled ${n} by hand`], [(d) => (d.reeled ? 0 : 1), 1, () => 'never struck'], [(d) => d.deeds, 1, (n) => `did ${n} deeds`]]) {
         const p = left.reduce((a, o) => (!a || of(o.did) > of(a.did) ? o : a), null);
         if (p && of(p.did) >= least) { out.set(p.i, say(of(p.did))); left.splice(left.indexOf(p), 1); }
     }
@@ -274,7 +274,7 @@ export async function createView(canvas, under) {
         } else if (!s.reserve.length && !s.masks.length) return;
         else if (s.great && s.masks.some((m) => MASKS[m.kind].great)) { write(`${MASKS[s.great].name} calls more as long as it stands`, W - 24, 100, 16, '#e9d9a6', 'right'); write('Fell it: 100 points, and after the bell the others run', W - 24, 124, 16, SOFT, 'right'); }
         else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s) + 1 && !s.great) write(s.masks.length === 1 ? 'The last one runs at the bell' : s.masks.length <= runners(s) ? 'The last two run at the bell' : runners(s) > 1 ? 'Fell one, and the other two run at the bell' : 'Two are left: fell one, and the other runs at the bell', W - 24, 100, 16, '#e9d9a6', 'right');
-        else write(`${s.reserve.length || 'No more'} still to come${s.reserve.length ? `, ${s.coming.filter((n) => !n.stray).length} next` : ''}`, W - 24, 100, 16, SOFT, 'right');
+        else write(s.reserve.length ? `${s.reserve.length} still to come, ${s.coming.filter((n) => !n.stray).length} next` : 'No more to come', W - 24, 100, 16, SOFT, 'right');
     }
 
     /** After a run: everybody among the lanterns, under each what they did best, and if it was won the bell rings and the great masks stand there as trophies. */
