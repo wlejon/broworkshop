@@ -22,6 +22,8 @@ export function carryOut(c, p, words) {
     }
     return out;
 }
+/** In a few words what became of a mask that ran to the other court (game.js, `sentOf`). */
+export const fate = (o) => ({ way: 'is on its way', came: 'stands there', fell: `fell there: ${o.cost} for them`, stays: 'was not felled' })[o.what] + (o.out ? `, ${o.out} ${o.out === 1 ? 'lantern' : 'lanterns'} out` : '') + (o.brought ? `: +${o.brought} for you` : '');
 /** Those in one sentence, or what is said when there is nothing. */
 export const sentence = (steps, none = 'stay where they are') => {
     const did = steps.filter((o) => o.says), said = [], to = steps.some((o) => o.to);

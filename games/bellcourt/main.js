@@ -1,9 +1,9 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { WIDE, BOONS, ROLES, MASKS, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands } from "./court.js";
-import { PLAY, DOORS, OVER, OPS, TIRED, STRAY_PAYS, LOOT, greatOf, createState, without } from "./rules.js";
-import { carryOut, sentence } from "./intent.js";
-import { game, ready, runOf, seatOf, everybody, others, byCourt, MODES, WITHOUT, ANSWER } from "./game.js";
+import { PLAY, DOORS, OVER, OPS, TIRED, STRAY_PAYS, LOOT, THROUGH, greatOf, createState, without } from "./rules.js";
+import { carryOut, sentence, fate } from "./intent.js";
+import { game, ready, runOf, seatOf, everybody, others, sentOf, byCourt, MODES, WITHOUT, ANSWER } from "./game.js";
 import { TOGETHER } from "/lib/together/sides.js";
 import { search } from "./partner.js";
 import { SIGNS } from "./signs.js";
@@ -46,7 +46,9 @@ export function begin({ partners = kept.partners, wit = kept.wit, mode = kept.mo
     tell(OPS.RUN, partners, wit, mode, courts); tell(OPS.ROLE, kept.role);
     enter();
 }
-/** Somebody points at a stone: all see it for a while. */
+/** Once more what has just been played, whoever of those at the table had wished for it. */
+function again() { const { partners, wit, courts } = court(); begin({ partners, wit, courts, mode: room.state.mode }); }
+/** Somebody points at a stone:all see it for a while. */
 function pointed(by, { square = -1 } = {}) {
     if (!(square >= 0 && square < WIDE * 7) || !housemate(by)) return;
     ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, square, at: performance.now() });
@@ -107,12 +109,12 @@ function news() {
     ui.they = others(g, g.at[ui.me]);
     // What a mask that ran from here has done over there.
     if (heardOf.run !== s.runs) heardOf = { run: s.runs, n: ui.they?.told.length || 0 };
-    while (ui.they && heardOf.n < ui.they.told.length) { const o = ui.they.told[heardOf.n++], name = `The ${MASKS[o.kind].name} that ran from you`, where = `${list(ui.they.names)}\u2019s court`; say(o.what === 'out' ? `${name} has put out a lantern in ${where}: ${LOOT} points for you` : `${name} has fallen in ${where}: ${o.got} points for them`, 700); }
+    while (ui.they && heardOf.n < ui.they.told.length) { const o = ui.they.told[heardOf.n++], name = `The ${MASKS[o.kind].name} that ran from you`, where = `${list(ui.they.names)}\u2019s court`; say({ came: `${name} stands in ${where} now, and strikes at the next bell`, out: `${name} has put out a lantern in ${where}: ${LOOT} points for you`, fell: `${name} has fallen in ${where}: ${o.got} points for them`, stays: `${name} was never felled in ${where}: ${THROUGH} points for you` }[o.what], 900); }
     // Who wants another run, and whom that waits for.
     const people = everybody(g), first = firstOf(g, people), what = (next) => `a new run, ${MODES[next[2]].name.toLowerCase()}, over ${next[3]} courts`;
     wants?.look(g, people, me(), s.phase === OVER, what, (p) => runOf(g, p.i).phase === OVER);
     const wish = s.phase !== OVER ? '' : wishes(first, me(), list(people.filter((p) => !p.next && !p.away).map((p) => p.name)), first && what(first.next));
-    if (wish !== wished) { wished = wish; $('waits').textContent = wish; }
+    if (wish !== wished) { const lapsed = !wish && s.phase === OVER && wished.startsWith('You want'); wished = wish; $('waits').textContent = lapsed ? 'Somebody has come or gone meanwhile. Press \u201cAgain\u201d once more' : wish; }
     for (const e of s.events) {
         if (e.id <= seen) continue;
         seen = e.id; sound.hear(e, s, ui.me);
@@ -130,11 +132,13 @@ function news() {
             if (s.bell === 1 && s.boons.includes('third')) say(`Third hand: ${p.deeds} deeds at this first bell`, 500);
             ui.lately.clear();
         }
+        if (e.what === 'rears') say('It has lost half its hearts and rears up: nothing hurts it more before the next bell', 700);
+        if (e.what === 'flees' && e.over && ui.they) say(`The ${MASKS[e.over - 1].name} runs to ${list(ui.they.names)}. Each lantern it puts out there brings you ${LOOT} points, and ${THROUGH} if nobody fells it`, 900);
         // What somebody else has just done to a mask is written beside it, before one does the same.
         if (e.what === 'deed') { if (e.p === ui.me) ui.lately.delete(e.mask); else ui.lately.set(e.mask, { by: e.p, deed: e.deed, at: performance.now(), sure: false }); }
         if (e.what === 'deed' && s.phase === PLAY && !s.masks.length) say('All of them have fallen: the bell rings by itself');
         if (e.what === 'undone') for (const [id, o] of ui.lately) if (o.by === e.p) ui.lately.delete(id);
-        if (e.what === 'turn' && s.bell === 1 && s.court % 3 === 0) say('A great mask. It calls others for as long as it stands. Fell it, and once the bell has rung out the others run', 600);
+        if (e.what === 'turn' && s.bell === 1 && s.court % 3 === 0) say('A great mask. It calls others for as long as it stands. Fell it, and once the bell has rung out the others run. At half its hearts it rears up, and nothing hurts it more before the next bell', 1100);
         if (e.what === 'door') { const b = boonOf(e.boon); say(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${b.name}: ${b.says}`, 600); }
         if (e.what === 'turn' && s.bell === 2 && s.court === 1 && s.players.some((p) => p.on && p.computer)) say('Right click one of the buttons about a mask, and a partner does that. Right click a mask to say you take it', 900);
         if (e.what === 'turn' && s.bell === 1 && s.court === 1) say('Click a mask for what you can do to it. You walk there by yourself', 900);
@@ -144,7 +148,9 @@ function news() {
     watch(s);
     // (Of the people in the other court only those are waited for who are wanted for a new run.)
     if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : !housemate(i) || ready(g, i) })), ui.me, s.phase === PLAY || s.phase === DOORS || s.phase === OVER);
-    if (watching) $('watched').textContent = `${list(ui.they.names)}, court ${ui.they.court}, bell ${ui.they.bell}`;
+    if (watching && !ui.they) watch_(false);
+    // (What the last bell there brought is seen for a while before the last page comes back.)
+    if (watching) { $('watched').textContent = ui.they.over ? `${list(ui.they.names)}: at the end, with ${ui.they.points}` : `${list(ui.they.names)}, court ${ui.they.court}, bell ${ui.they.bell}`; if (!ui.they.over) lingers = LINGERS; else if (!--lingers) { watch_(false); shown = ''; } }
     if (quiet && !--quiet) $('say').textContent = '';
     // (How the court ended is seen first; then the doors stand before it.)
     const p = me(), mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, s.phase === DOORS && s.t > 80, p.done, mine, s.court, s.players.map((o) => o.door), s.phase === OVER && ui.they && [ui.they.court, ui.they.over, g.counted, s.points]]);
@@ -190,7 +196,7 @@ function finish(s) {
     $('than').textContent = !before ? `Your first run ${many}` : s.points > before ? `The best yet ${many}: before it was ${before}` : `The best ${many} is ${before}`;
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Role', (p) => ROLES[p.role].name) + row('Deeds', (p) => p.did.deeds) + row('Felled by hand', (p) => p.did.felled) + row('Times struck', (p) => p.did.reeled);
-    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(on[k].past || []), on[k].i === ui.me ? 'you' : on[k].name].join(', then ').replace(/^you$/, 'You'); });
+    $('table').querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(on[k].past || []), on[k].i === ui.me ? 'you' : on[k].name].join(', then ').replace(/^you$/, 'You'); });
     $('most').textContent = `Most felled at one bell: ${s.best}`;
     // Against another court: who has more, once both have come to the end.
     const { they } = ui, duels = me().book?.duels, verb = they && they.names.length > 1;
@@ -200,14 +206,22 @@ function finish(s) {
     if (!they || they.by) {
         const sides = they ? they.by : [byCourt(s)], n = sides[0].length;
         $('courts').innerHTML = (they ? '<tr><th></th><td class="who"></td><td class="who"></td></tr>' : '') + sides[0].map((_, k) => (sides.every((a) => a[k] === '-') ? '' : `<tr><th>${k === n - 1 ? 'Lanterns at the end' : 'Court ' + (k + 1)}</th>${sides.map((a) => `<td>${a[k]}</td>`).join('')}</tr>`)).join('');
+        // (Which door each took, and what the masks did that ran from one to the other: that is where a run is won.)
+        if (they) {
+            const { taken } = s, card = (list_, k) => (list_[k] ? boonOf(list_[k].boon).name + (list_[k].worth > 1 ? ` \u00d7${list_[k].worth}` : '') : '');
+            [...$('courts').querySelectorAll('tr')].slice(2).forEach((tr, k) => { if (k + 1 < n - 1) [they.taken, taken].forEach((l, i) => { if (card(l, k)) { const em = document.createElement('small'); em.textContent = card(l, k) + ' '; tr.children[i + 1].prepend(em); } }); });
+            const back = sentOf(room.state, 1 - room.state.at[ui.me]), told = [...they.sent.map((o) => `Your ${MASKS[o.kind].name} ${fate(o)}`), ...back.map((o) => `The ${MASKS[o.kind].name} from ${list(they.names)} ${{ fell: `fell in your court: ${o.cost} for you`, stays: 'was not felled by you' }[o.what] || 'came to you'}${o.brought ? `, ${o.brought} for them` : ''}`)];
+            $('ran').textContent = told.join('. ');
+        }
+        $('ran').hidden = !they || !$('ran').textContent;
         $('courts').querySelectorAll('.who').forEach((td, k) => { td.textContent = k ? 'You' : list(they.names); });
     }
-    $('courts').hidden = they && !they.by; if (they) $('than').textContent = '';
-    if (they && they.over) watch_(false);
+    $('courts').hidden = they && !they.by; if (!they || !they.by) $('ran').hidden = true; if (they) $('than').textContent = '';
     $('over').hidden = watching; $('acts').hidden = true; if (!watching) say('');
 }
 /** Whoever is done with their run may watch the other court until that is done too. */
-let watching = false;
+const LINGERS = 240;
+let watching = false, lingers = LINGERS;
 function watch_(on) {
     if (on === watching) return;
     watching = on; say('');
@@ -309,7 +323,7 @@ addEventListener('keydown', (e) => {
     const m = s.masks.find((o) => o.id === ui.chosen) || s.masks.find((o) => o.y * WIDE + o.x === ui.square), deed = { f: [PUSH, 1], q: [TURN, 3], e: [TURN, 1], r: [TURN, 2], x: [SWAP, 1], c: [PULL, 1] }[key];
     if (m && deed && (deed[0] !== PULL || p.role === 3)) deal(deed[0], m.id, deed[1]);
 });
-for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['join', sit], ['again', () => begin()]]) $(id).addEventListener('click', f);
+for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['join', sit], ['again', again]]) $(id).addEventListener('click', f);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 /** What the first page's buttons do while one has a run or sits at a table. */
 function labels() {

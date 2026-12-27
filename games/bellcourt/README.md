@@ -39,7 +39,8 @@ in each. For somebody alone the first bell of all is one at which every lantern 
 from the sixth bell on masks tire, a heart at every bell (a great one two, but never its
 last), and the last two run. Every third court has a great mask, which
 calls others for as long as it stands; when it falls, the others run and the court
-is won. Against one person it has fewer hearts, and against one or two it calls only
+is won. At half its hearts it rears up, and nothing takes more from it before the next
+bell: it never falls at one bell alone. Against one person it has fewer hearts, and against one or two it calls only
 at every second bell. Before an empty court the bell rings by itself. Between two courts everybody points at one
 of three doors: a quiet one with oil for the lanterns (a purse when all are lit), or a
 gift for the whole run behind a harder court whose points count twice or three times.
@@ -55,11 +56,13 @@ as the same is done, and the side with more points at the end wins, whether its
 lanterns held or not. Each goes at its own pace. Where the last ordinary masks run, one of
 them gets to the other court: it is seen there a bell before it comes, and whoever fells it
 has 20 points more (as many times as the door said), but each lantern it puts out brings 50
-to the side it ran from. From there it gets no further, and no court sends a second one before
-one has come back. Whoever it ran from hears when it puts out a lantern there or falls. Nothing
+to the side it ran from, and 25 when nobody there has felled it by the end. From there it gets
+no further, and no court sends a second one before one has come back. Whoever it ran from hears
+when it runs, when it stands there, when it puts out a lantern, and what became of it. Nothing
 else done in one court reaches the other. One sees in which court and at which bell the others
-are, and the points and lanterns of both as they stood at the last bell that both have come to;
-once the others are at the end, what they ended with. The last page says what each court brought both. With two on each
+are, their points and the door they took, and the points and lanterns of both as they stood at
+the last bell that both have come to. The last page says what each court brought both, behind
+which door, and what the masks did that ran. "Again" asks for the same once more. With two on each
 side, people are spread over both, or all are on one against the computer. Whoever is
 done first may watch the other court to its end.
 
@@ -115,5 +118,6 @@ then they are asked again.
 | `tests/test_table.js` | two people at a table, one of whom goes |
 | `tests/test_talk.js` | the page at a table points at a stone and is pointed to |
 | `tests/test_duel.js` | the page against the computer in another court, to the end |
+| `tests/test_again.js` | a duel at a table to its end, and another asked for while the other goes |
 | `tests/duels.js` | whole runs of two courts against each other, with their numbers |
 | `tests/runs.js` | whole runs played by the computer, with their numbers |

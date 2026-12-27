@@ -28,5 +28,6 @@ if (theirs().phase !== OVER) {
     waitUntil(() => theirs().phase !== DOORS, 4000); shot('watching'); $('enough').click(); assert(!$('over').hidden && $('watching').hidden, 'and goes back'); $('look').click(); bellcourt.running = false;
 }
 for (let i = 0; i < 20000 && theirs().phase !== OVER; i++) go(6);
-go(3); assert(!$('over').hidden && $('watching').hidden && $('look').hidden, 'at the end one is back at the sums'); assert(/win/.test($('against').textContent) || /Even/.test($('against').textContent), 'which say who has won'); console.log($('against').textContent); shot('end');
+if (!$('watching').hidden) { go(3); assert(!$('watching').hidden, 'the last bell is seen to its end'); shot('last'); go(250); }
+go(3); assert(!$('over').hidden && $('watching').hidden && $('look').hidden, 'at the end one is back at the sums'); assert(document.querySelectorAll('#courts small').length > 0, 'which say what doors were taken'); assert(/win/.test($('against').textContent) || /Even/.test($('against').textContent), 'which say who has won'); console.log($('against').textContent); shot('end');
 console.log('RESULT one against another, to the end');
