@@ -169,7 +169,11 @@ export async function createStage(canvas) {
     const lane = scene.createMesh({ mesh: flat, color: [1, 1, 1, 0.99], castsShadow: false, roughness: 1, scale: [LANE, 1, ROW * 7] });
     lane.setShader({ module: rug, file: 'rug.bk', uniforms: { half: [LANE / 2, ROW * 3.5], tint: [1, 0.72, 0.3], open: 0, strength: 1.4 } });
     const MOTES = 64, motes = [], swarm = shining(scene.createInstancedMesh({ mesh: shape((x, y, z) => Math.hypot(x, y, z) - 0.12, { from: [-0.16, -0.16, -0.16], to: [0.16, 0.16, 0.16], cell: 0.04, paint: () => [1, 1, 1] }), instances: rows(Array.from({ length: MOTES }, () => [none])), castsShadow: false }), 7, true);
-    const throwMote = (from, to, tint, wait, high = 2.2) => { if (motes.length < MOTES) motes.push({ from, to, tint, t: -wait, high }); };
+    const throwMote = (from, to, tint, wait, high = 2.2, big = 1) => { if (motes.length < MOTES) motes.push({ from, to, tint, t: -wait, high, big }); };
+    // What a mote leaves behind it and bursts into, and the dust of a hand coming down.
+    const sparks = scene.createParticles3D({ maxParticles: 1400, seed: 5, blend: 'additive', space: 'world', lifetime: { min: 0.25, max: 0.6 }, size: { start: 0.2, end: 0.02 }, color: { start: [1, 1, 1, 1], end: [1, 1, 1, 0] }, gravity: [0, -5, 0], drag: 0.25 });
+    const dust = scene.createParticles3D({ maxParticles: 300, seed: 9, blend: 'normal', space: 'world', lifetime: { min: 0.5, max: 1.1 }, size: { start: 0.35, end: 1.3 }, color: { start: [0.5, 0.48, 0.42, 0.4], end: [0.4, 0.4, 0.38, 0] }, gravity: [0, 0.4, 0], drag: 0.1, softness: 0.5 });
+    const bright = (tint, k) => [tint[0] * k, tint[1] * k, tint[2] * k, 1];
 
     let clock = 0, brightness = 1, ring = [0, 0, 9, 0], actedLane = 0;
     const stage = {
@@ -186,21 +190,37 @@ export async function createStage(canvas) {
         /** Beat `n` begins: those on it leap, and the keeper does what it does. */
         beat(r) {
             actedLane = r.beat;
-            for (const c of r.who) { const b = beings[c.id], from = [b.x, 1.5, b.z]; b.leap = 1; if (b.kind === 1) throwMote(from, [0, 5.4, 3.4], LOOKS[1].light, 0.12, 0.6); else if (b.kind !== 2 && !r.does.shell) throwMote(from, [(b.x) * 0.12, 3.2, -6], LOOKS[b.kind].light, 0.12 + (c.id % 5) * 0.025); }
+            for (const c of r.who) { const b = beings[c.id], from = [b.x, 1.5, b.z]; b.leap = 1; if (b.kind === 1) throwMote(from, [0, 5.4, 3.4], LOOKS[1].light, 0.12, 0.6); else if (b.kind !== 2 && !r.does.shell) throwMote(from, [(b.x) * 0.12, 3.2, -6], LOOKS[b.kind].light, 0.12 + (c.id % 5) * 0.025, 2.2, 1 + Math.min(1.2, c.q / 10)); }
             if (!keeper) return;
             if (r.hit || r.back) keeper.hurt = Math.min(1, 0.35 + (r.hit + r.back) / 60);
             if (r.does.strike) { const side = r.beat <= 5 ? 1 : 0; keeper.slam[side] = { t: 0, x: (r.beat - 5) * LANE, held: !r.strike, rung: false }; }
         },
         rest() { actedLane = 0; },
         get sinking() { return !!keeper && keeper.gone < 0.6; },
-        fall() { if (keeper && !keeper.gone) keeper.gone = 0.001; },
+        fall() {
+            if (!keeper || keeper.gone) return;
+            const q = keeper, at = [q.x || 0, (q.y || 0) + 2.4 * q.size, -6];
+            q.gone = 0.001; q.hurt = 1;
+            // Its fire bursts out of the seams, and the water leaps where it goes under.
+            sparks.emit({ count: 320, position: at, direction: [0, 0.6, 1], spread: 260, speed: 8, speedSpread: 6, sizeScale: 2, lifeScale: 2.4, tint: bright(q.k.fire, 3) });
+            for (const x of [-2, 0, 2]) dust.emit({ count: 26, position: [at[0] + x, WATER + 0.3, -5.6], direction: [0, 1, 0.3], spread: 80, speed: 4, speedSpread: 2.5, sizeScale: 1.8, lifeScale: 1.5, tint: [1.2, 1.5, 1.7, 1] });
+            ring = [at[0], -6, 0, 1];
+        },
         /** @param {number} dt s @param {number} light 0..1 */
         draw(dt, light) {
             clock += dt;
             arrive();
             const seen = turning(dt);
             moon.intensity = STORIES[story].bright * seen;
-            for (let i = 0; i < MOTES; i++) { const o = motes[i]; if (o) o.t += dt * 2.4; if (!o || o.t < 0) { swarm.setInstanceTransform(i, none); continue; } const u = Math.min(1, o.t), g = (1.5 - u * 0.7) * (o.t > 1 ? 0.001 : 1); swarm.setInstanceTransform(i, matrix(mix(o.from[0], o.to[0], u), mix(o.from[1], o.to[1], u) + Math.sin(u * Math.PI) * o.high, mix(o.from[2], o.to[2], u), 0, g, g, g)); swarm.setInstanceColor(i, o.tint); }
+            for (let i = 0; i < MOTES; i++) { const o = motes[i]; if (o) o.t += dt * 2.4; if (!o || o.t < 0) { swarm.setInstanceTransform(i, none); continue; }
+                const u = Math.min(1, o.t), g = (1.9 - u * 0.6) * o.big * (o.t > 1 ? 0.001 : 1), p = [mix(o.from[0], o.to[0], u), mix(o.from[1], o.to[1], u) + Math.sin(u * Math.PI) * o.high, mix(o.from[2], o.to[2], u)];
+                swarm.setInstanceTransform(i, matrix(...p, 0, g, g, g)); swarm.setInstanceColor(i, o.tint);
+                // Between two pictures it has come some way: the trail is laid along all of it.
+                const was = o.was || p, n = Math.max(1, Math.min(8, Math.ceil(Math.hypot(p[0] - was[0], p[1] - was[1], p[2] - was[2]) / 0.14)));
+                for (let k = 0; k < n; k++) sparks.emit({ count: 1, position: [0, 1, 2].map((a) => mix(was[a], p[a], (k + 1) / n)), direction: [0, 1, 0], spread: 360, speed: 0.35, sizeScale: 1.1 * o.big, lifeScale: 0.7, tint: bright(o.tint, 2.2) });
+                o.was = p;
+                if (o.t >= 1) sparks.emit({ count: Math.round(14 * o.big), position: p, direction: [0, 0.35, 1], spread: 150, speed: 4.5, speedSpread: 3, sizeScale: 0.9 * o.big, tint: bright(o.tint, 3) });
+            }
             for (let i = motes.length - 1; i >= 0; i--) if (motes[i].t > 1) motes.splice(i, 1);
             brightness += (light - brightness) * Math.min(1, dt * 3);
             const flick = 1 + 0.05 * Math.sin(clock * 9) + 0.035 * Math.sin(clock * 23.7);
@@ -247,7 +267,7 @@ export async function createStage(canvas) {
                         const lift = ease(0, 0.2, a.t), down = ease(0.24, 0.34, a.t), back = ease(0.5, 1.0, a.t), goal = [a.x, 0.02, BACK - 1.5];
                         p = [0, 1, 2].map((k) => mix(mix(home[k], goal[k], lift), home[k], back)); p[1] += (lift - down) * 2.7;
                         pitch = -(lift - down) * 0.7;
-                        if (down >= 1 && !a.rung) { a.rung = true; ring = [a.x, BACK - 2.5, 0, 1]; }
+                        if (down >= 1 && !a.rung) { a.rung = true; ring = [a.x, BACK - 2.5, 0, 1]; dust.emit({ count: 26, position: [a.x, 0.1, BACK - 0.4], direction: [0, 0.5, 1], spread: 170, speed: 2.4, speedSpread: 1.6 }); if (a.held) sparks.emit({ count: 40, position: [a.x, 0.7, BACK - 0.2], direction: [0, 0.8, 1], spread: 160, speed: 4, speedSpread: 3, tint: bright(LOOKS[2].light, 2.5) }); }
                         if (a.t > 1) q.slam[i] = null;
                     }
                     n.position = p; n.scale = [q.size * 1.05, q.size * 1.05, q.size * 1.05]; n.rotation = quat(pitch, a ? 0 : -s * 0.25, 0);
