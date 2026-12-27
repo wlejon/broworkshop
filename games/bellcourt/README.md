@@ -64,7 +64,10 @@ rang, they are asked again. A few words ("Wait", "Go on", "Well
 done", "I can't") and a microphone, which is off until somebody switches on their
 own, stand at the lower left (`lib/together/talk.js`). "Menu" leads back to the first
 page, where one gets up from the table or goes on. Above them one reads who has come, who has gone, and
-whom one is waiting for (`lib/together/comings.js`).
+whom one is waiting for (`lib/together/comings.js`). When everybody waits for somebody
+who has not stirred for a minute and a quarter, whoever is done may go on without them
+(`lib/together/still.js`): the computer plays for them until their first movement, and
+then they are asked again.
 
 ## Files
 

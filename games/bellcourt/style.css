@@ -5,6 +5,10 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 #court { touch-action: none; }
 #say { position: absolute; left: 0; right: 0; bottom: 118px; text-shadow: 0 1px 5px #000, 0 0 12px #000; text-align: center; font-size: 18px; color: #f5d9a0; pointer-events: none; }
 #talk { position: absolute; left: 24px; bottom: 20px; width: 300px; }
+/* (Whom one waits for, and going on without them, also before the doors and after the run.) */
+#talk { z-index: 1; }
+.without { margin: 6px 0; padding: 7px 12px; font-size: 15px; line-height: 1.25; text-align: left; background: #ffd166; color: #2b2107; }
+.without:hover { background: #ffdf94; }
 .comings { margin-bottom: 12px; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
 .comings p { margin-top: 4px; text-align: left; font-size: 15px; color: #d8d1dc; }
 .comings .waits { font-size: 17px; font-weight: 650; color: #ffd166; }

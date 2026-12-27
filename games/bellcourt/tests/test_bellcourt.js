@@ -3,7 +3,8 @@
 import { PIKE, FAN, SLING, RAM, RINGER, DRUM, PUSH, TURN, SWAP, PULL, WIDE, ring, reach, strike, act, can, walk, copy, stands } from '/app/court.js';
 import { lookahead } from '/app/intent.js';
 import { createState, order, plan, tick, OPS, PLAY, BELL, MOVE, DOORS, OVER, faults } from '/app/rules.js';
-import { game } from '/app/game.js';
+import { game, WITHOUT } from '/app/game.js';
+import { STILL, isStill } from '/lib/together/still.js';
 import { search } from '/app/partner.js';
 
 let n = 0;
@@ -157,6 +158,14 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     ok(document.getElementById('doors').hidden, 'first one sees how the court ended'); go(90); ok(document.getElementById('lit').textContent.includes('lit: +'), 'and is told'); shot('doors'); const door = document.querySelectorAll('.door')[1].getBoundingClientRect(); tap(door.left + 60, door.top + 60);
     for (let i = 0; i < 60 && s.court === 1; i++) go(1);
     ok(s.court === 2 && s.worth === 2 && s.boons.length === 1, 'the door one points at opens');
+}
+{
+    // Somebody does not stir for long: whoever has rung may go on without them, and the computer plays for them.
+    const none = [null, null, null, null], s = game.begin(9), step = (k, held = [0, 0, 0, 0], say = none) => { for (let i = 0; i < k; i++) game.step(s, held, say); }, say = (...w) => [w, null, null, null];
+    game.sit(s, 0, 'Ada'); game.sit(s, 1, 'Bo'); step(1, [0, 0, 0, 0], [[OPS.RUN, 0, 90], [OPS.RUN, 0, 90], null, null]); step(30); const b = s.players[1];
+    step(1, [0, 0, 0, 0], say(OPS.DONE)); step(1, [0, 0, 0, 0], say(WITHOUT, 1)); ok(!b.away, 'not before they have long been still'); step(STILL + 2); ok(isStill(b) && s.phase === PLAY, 'one waits for them');
+    const at = s.bell, did = b.did.deeds; step(1, [0, 0, 0, 0], say(WITHOUT, 1)); for (let i = 0; i < 4000 && s.bell === at && s.phase !== OVER; i++) step(1, [1, 0, 0, 0]); ok(s.bell === at + 1 && b.away && b.did.deeds > did, 'the bell rings, and the computer has played for them');
+    step(1, [0, 1, 0, 0]); ok(!b.away && !b.done, 'their first movement brings them back'); step(30); step(1, [0, 0, 0, 0], say(OPS.DONE)); step(600); ok(s.phase === PLAY && s.bell === at + 1, 'and they are waited for again');
 }
 {
     // With partners: what they are going to do is on the court and in words. A click on a stone walks, also with a mask chosen.

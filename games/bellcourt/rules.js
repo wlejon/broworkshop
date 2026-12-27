@@ -7,6 +7,7 @@
 // take new places and new ones come), DOORS (which court next), OVER.
 import { WIDE, DEEP, MASKS, BOONS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, WHEEL, TIDE, PULL, free, strike, advance, act, walk, copy, ring, stands } from "./court.js";
 import { choose } from "./partner.js";
+import { played } from "/lib/together/still.js";
 
 export const PLAY = 0, MATES = 1, BELL = 2, MOVE = 3, DOORS = 4, OVER = 5;
 export const COURTS = 9, SEATS = 4, STEPS = 3, DEEDS = 2, STRIKE_LONG = 42, MATE_LONG = 34, GREAT_PAYS = 100, PURSE = 100;
@@ -34,6 +35,8 @@ function chance(s, n) {
 const say = (s, what, more) => { s.events.push({ ...more, what, id: s.nextId++ }); if (s.events.length > 60) s.events.shift(); };
 export const present = (s) => s.players.filter((p) => p.on);
 export const people = (s) => s.players.filter((p) => p.on && !p.computer);
+/** Those of them who are waited for: for whoever is away the computer plays (lib/together/still.js). */
+export const awaited = (s) => people(s).filter((p) => !p.away);
 
 export function createState(seed, seats = [], { partners = 0, wit = 60, runs = 0 } = {}) {
     const s = {
@@ -135,7 +138,7 @@ export function order(s, p, [op, a = 0, b = 0, c = 1, d = 0, e = 0], again = fal
     }
     if (op === OPS.DONE) {
         p.done = !p.done;
-        const all = people(s);
+        const all = awaited(s);
         if (!p.done || all.length < 2) return;
         // Whoever rang when more lanterns would have held is asked again: they have agreed to something else.
         p.saw = outlook(s);
@@ -205,7 +208,7 @@ function doIt(s, p, [op, a, b, c]) {
 
 export function tick(s) {
     s.frame++; s.t++;
-    if (s.phase === PLAY && s.t > 10 && people(s).length && people(s).every((p) => p.done)) { s.phase = MATES; s.t = 0; s.back = []; }
+    if (s.phase === PLAY && s.t > 10 && awaited(s).length && awaited(s).every((p) => p.done)) { s.phase = MATES; s.t = 0; s.back = []; }
     // Before an empty court nobody has to say so: there is nothing to be done.
     if (s.phase === PLAY && !s.masks.length && s.t > 90) { s.phase = MATES; s.t = 0; s.back = []; }
     // (With nobody but the computer at the table, for tests, it plays on.)
@@ -223,14 +226,14 @@ export const plan = (c, p, wit, luck) => { const own = { seed: (luck ^ (p.i + 1)
 /** How many lanterns will be lit after the bell as things stand, once the partners have done what they will do. */
 function outlook(s) {
     const c = copy(s);
-    for (const { i } of s.players.filter((o) => o.on && o.computer)) for (const [op, a, b, turn] of plan(c, c.players[i], s.wit, s.luck)) { if (op === OPS.WALK) walk(c, c.players[i], a, b); else act(c, c.players[i], a, b, turn); }
+    for (const { i } of s.players.filter((o) => o.on && played(o))) for (const [op, a, b, turn] of plan(c, c.players[i], s.wit, s.luck)) { if (op === OPS.WALK) walk(c, c.players[i], a, b); else act(c, c.players[i], a, b, turn); }
     return ring(c).court.lamps.filter((l) => l.lit).length;
 }
 /** One after another the partners do what they have thought of. */
 function mates(s) {
     if (s.t % MATE_LONG !== 1) return;
     if (s.queue.length) { const { i, say: words } = s.queue.shift(); if (s.players[i].on) doIt(s, s.players[i], words); return; }
-    const p = s.players.find((o) => o.on && o.computer && !o.done);
+    const p = s.players.find((o) => o.on && played(o) && !o.done);
     if (p) { p.done = true; s.queue = plan(s, p, s.wit, s.luck).map((words) => ({ i: p.i, say: words })); return; }
     s.phase = BELL; s.t = 0; s.log = [];
     s.queue = s.masks.map((m) => m.id);
@@ -280,7 +283,7 @@ function after(s) {
 function light(s, n) { for (const l of s.lamps) if (!l.lit && n > 0) { l.lit = true; n--; } }
 /** Everybody points at a door; when all people do, the one most point at opens. */
 function doors(s) {
-    const who = people(s);
+    const who = awaited(s);
     if (s.t < 30 || (who.length && who.some((p) => p.door < 0))) return;
     const votes = s.doors.map((_, k) => who.filter((p) => p.door === k).length), most = Math.max(...votes), tied = votes.map((v, k) => (v === most ? k : -1)).filter((k) => k >= 0);
     // (Of doors with as many, chance takes one. The computer alone: the quiet one when lanterns are out.)
