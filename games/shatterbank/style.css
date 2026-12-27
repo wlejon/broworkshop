@@ -4,7 +4,7 @@
 #mates[hidden] { display: flex !important; visibility: hidden; }
 /* (Not where the bell is rung: a second click must not ring it.) */
 #watching { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 22px; border-radius: 12px; background: #17131be8; }
-#between { position: absolute; right: 24px; top: 656px; display: flex; gap: 10px; }
+#between { position: absolute; right: 24px; top: 624px; display: flex; gap: 10px; }
 #between button { padding: 6px 13px; font-size: 16px; }
 .loudness { display: flex; align-items: center; gap: 10px; }
 #peek:disabled { opacity: 0.55; cursor: default; }
@@ -16,7 +16,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 #talk { z-index: 1; }
 .without { margin: 6px 0; padding: 7px 12px; font-size: 15px; line-height: 1.25; text-align: left; background: #ffd166; color: #2b2107; }
 .without:hover { background: #ffdf94; }
-#hold { min-width: 180px !important; }
+#hold { min-width: 66px !important; }
 .asking { margin-bottom: 12px; }
 .asking p { text-align: left; font-size: 16px; line-height: 1.3; font-weight: 650; color: #ffd166; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
 .asking .without { margin-right: 6px; }
@@ -26,7 +26,9 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 .talk { display: flex; flex-wrap: wrap; gap: 8px; }
 .talk button { padding: 7px 13px; font-size: 15px; }
 .talk button.on { background: #3a5a45; color: #dff5e4; }
-.how { flex: 1 0 100%; text-align: left; font-size: 14px; line-height: 1.3; color: #d8d1dc; }
+.how { display: none; }
+.sign { display: inline-block; vertical-align: -0.33em; }
+#tip { position: absolute; z-index: 3; max-width: 330px; padding: 7px 13px; border-radius: 9px; background: #2f2836f5; box-shadow: 0 3px 14px #000a; font-size: 15px; line-height: 1.35; font-weight: 600; color: #efe9dc; pointer-events: none; }
 #acts { position: absolute; left: 0; right: 0; bottom: 16px; height: 54px; display: flex; justify-content: center; gap: 12px; pointer-events: none; }
 #acts button { pointer-events: auto; min-width: 100px; }
 #acts button:disabled { opacity: 0.4; cursor: default; }
@@ -43,15 +45,28 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 #over #than { max-width: 560px; }
 #over .them { color: #8fc4f2; }
 #over td { min-width: 84px; padding-left: 14px; }
+#start { background: #17131bd4; gap: 20px; }
+#start i { font-style: normal; font-size: 20px; }
+#start .pick .pick { margin: 0 14px; }
+#tale { margin: 6px 0; }
+#modes button { font-size: 19px; padding: 9px 20px; }
 #gifts { background: #17131bf2; gap: 22px; }
+#gone { font-size: 34px; }
+#left, #have, #bet, #turn { font-size: 21px; font-weight: 650; }
+#wagers { font-size: 18px; font-weight: 650; }
 #gift-list { display: flex; gap: 20px; }
 #have { color: #ffe9a6; }
 #bet { color: #ffd166; font-weight: 600; }
 #turn { color: #9fd0ff; }
 .gift:disabled { opacity: 0.55; cursor: default; }
-.gift { width: 250px; height: 330px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 18px; text-align: center; border: 3px solid #0000; }
+.gift { width: 250px; height: 350px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 18px; text-align: center; border: 3px solid #0000; }
 .gift strong { font-size: 24px; }
 .gift em { font-style: normal; color: #d9d2df; font-size: 15px; }
+.gift canvas { flex: none; }
+#table-says:empty { display: none; }
+#have { white-space: pre; }
+.gift span { font-size: 20px; font-weight: 650; }
+.reach { display: block; margin: 2px auto 0; }
 .gift small { margin-top: auto; font-size: 15px; color: #9ad8a6; min-height: 22px; }
 .gift.on { border-color: #ffd166; background: #3d3444; color: #efe9dc; }
 h1, h2 { margin: 0; font-weight: 700; }
@@ -73,22 +88,20 @@ button.on { background: #e9dfc9; color: #201b24; }
 #start.opening > * { visibility: hidden; }
 #start.opening > h1 { visibility: visible; }
 #sum { font-size: 72px; color: #ffe08a; }
-#mode-says { color: #e9d9a6; min-height: 5.8em; } /* (As tall as the longest of what may stand there: "Start" stays where it is.) */
+
 #against { color: #9fd0ff; }
-#marks {white-space: pre; font-size: 20px; color: #ffd166; }
+#marks { white-space: pre; font-size: 22px; font-weight: 650; color: #ffd166; }
+#won, #against, #wagers, #than { white-space: pre-wrap; }
+th .sign { width: 30px; height: 30px; }
 table {border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: #a39fa8; padding: 5px 26px 5px 0; }
 td { text-align: right; min-width: 96px; padding: 5px 0; font-weight: 600; }
 td.who { color: #ffe08a; }
 /* The last page: what one can say lies in a corner of its own, not over the buttons. */
 body.ended #talk { left: auto; right: 24px; bottom: 12px; width: 580px; }
-body.ended #talk .how { display: none; }
+
 /* A low window: the first page has to fit. */
 @media (max-height: 860px) {
-    #start { gap: 7px; font-size: 15px; line-height: 1.3; }
-    #mode-says { min-height: 3.9em; }
-    #start h1 { font-size: 30px; }
-    #start p { max-width: 980px; }
-    #start button, #start input { padding: 5px 12px; }
-    #start #go { font-size: 18px; padding: 7px 40px; }
+    #start { gap: 13px; }
+    #start h1 { font-size: 38px; }
 }

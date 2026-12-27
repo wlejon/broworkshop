@@ -1,6 +1,8 @@
 // cards.js — the small pictures on the pages between and after: what a gift is, and
 // how the gold went up and down through the night.
-import { TAU, guard, stack } from "./shapes.js";
+import { TAU, GUARD_COLOURS, guard, stack } from "./shapes.js";
+import { GUARDS, near, WIDE } from "./floor.js";
+import { FLOORS, line as signs } from "./signs.js";
 
 const sheet = (canvas, w, h) => {
     const k = globalThis.devicePixelRatio || 1;
@@ -23,6 +25,12 @@ export function portrait(canvas, gift) {
     for (const [a, from, to] of [[-0.95, 38, 50], [-0.7, 38, 56], [-0.45, 38, 48]]) { g.beginPath(); g.moveTo(w / 2 + Math.cos(a) * from, y - 44 + Math.sin(a) * from); g.lineTo(w / 2 + Math.cos(a) * to, y - 44 + Math.sin(a) * to); g.stroke(); }
 }
 
+/** Which tiles about it a guard reaches: it stands in the middle. */
+export function reachOf(canvas, kind) {
+    const a = 17, g = sheet(canvas, a * 5, a * 5), at = 3 * WIDE + 4;
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) { const d = near((y + 1) * WIDE + x + 2, at); g.fillStyle = !d ? '#fff' : d <= GUARDS[kind].reach ? GUARD_COLOURS[kind] : '#ffffff14'; g.beginPath(); g.roundRect(x * a + 1, y * a + 1, a - 2, a - 2, 3); g.fill(); }
+}
+
 /**
  * The gold after each bell. `marks`: the sums a night is measured by; `they`: the
  * other house's, if there is one, and `names` who lives there. What was lost at a bell is red.
@@ -36,12 +44,12 @@ export function course(canvas, sums, { marks = [], they = null, names = '', bell
     for (let k = 0; k * floor < bells; k++) {
         const a = k ? x(k * floor + 0.5) : x(1) - 14, b = (k + 1) * floor < bells ? x((k + 1) * floor + 0.5) : x(bells) + 14;
         g.fillStyle = k % 2 ? '#ffffff08' : '#ffffff12'; g.fillRect(a, top - 12, b - a, low - top + 20);
-        g.fillStyle = '#a79fae'; g.textAlign = 'center'; g.fillText(`Floor ${k + 1}`, (a + b) / 2, h - 9);
+        signs(g, `{${FLOORS[k]}}`, (a + b) / 2, h - 9, 13, { align: 'center' });
     }
     g.textAlign = 'left';
     for (const n of marks) if (n <= high) {
         g.strokeStyle = '#8f8797'; g.lineWidth = 1; g.setLineDash([4, 5]); g.beginPath(); g.moveTo(x(1) - 14, y(n)); g.lineTo(x(bells) + 14, y(n)); g.stroke(); g.setLineDash([]);
-        g.fillStyle = '#a79fae'; g.fillText(`\u25CB ${n}`, x(bells) + 20, y(n));
+        signs(g, `{mark}${n}`, x(bells) + 17, y(n), 14, { colour: '#a79fae' });
     }
     const line = (all, colour, fall, wide) => {
         g.lineWidth = wide;
@@ -52,7 +60,7 @@ export function course(canvas, sums, { marks = [], they = null, names = '', bell
         line(they, '#8fc4f2', '#8fc4f2', 2);
         // (Their name stands where the two lines are farthest apart, on the side away from one's own.)
         const own = (i) => sums[Math.min(i, sums.length - 1)] || 0, k = they.reduce((a, n, i) => (i > 1 && i < bells - 1 && Math.abs(n - own(i)) >= Math.abs(they[a] - own(a)) ? i : a), Math.min(2, they.length - 1));
-        g.textAlign = 'center'; g.fillText(names, x(k + 1), y(they[k]) + (they[k] >= own(k) || y(they[k]) > low - 26 ? -16 : 18));
+        g.textAlign = 'center'; g.fillStyle = '#8fc4f2'; g.fillText(names, x(k + 1), y(they[k]) + (they[k] >= own(k) || y(they[k]) > low - 26 ? -16 : 18));
     }
     line(sums, '#ffd166', '#ff7a66', 4);
     // The most there was, said at its place.

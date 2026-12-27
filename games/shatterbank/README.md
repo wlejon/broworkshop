@@ -107,6 +107,8 @@ are all away stands still.
 - `ahead_worker.js` asks that beside the picture
 - `game.js` one or two houses at a table (`lib/together`), `server.js`, `port.js`
 - `sound.js` what one hears, all of it made in code (`lib/together/sound.js`)
+- `signs.js` the signs that stand where words would, on the canvas and in the page, and the few words
+  that come up beside what one points at; `tale.js` the four small scenes of the first page
 - `main.js` the page, `view.js` the picture, `shapes.js` its shapes, `hall.js` the bank
   at night about it; a flat canvas, which needs no graphics card. `cards.js` draws the gifts, and after the night how
   the gold went up and down; `finale.js` is what stands beside that: the gold that is left in one heap, the guards,
