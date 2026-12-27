@@ -14,6 +14,8 @@ alone, three as two or three, two as four), sees what the bell would bring, and
 says done. When all people are done the computer's partners do what was shown,
 and it rings. What is left after the twelfth bell is what the night was worth;
 there are three marks to reach, by how many play. With no gold left it is over.
+Every night begins another way: the piles are of other sizes, and they and the guards
+stand elsewhere.
 
 - **Carry** a pile, or half of one, up to three steps. Piles that meet are one.
 - **Send** a guard up to three steps.
@@ -36,7 +38,7 @@ gold and guards go to a new floor without a crack, and everybody points at one o
 three gifts: another guard, a chest, or growth for all. The one most point at is taken; of
 equals none is until somebody changes over or lets chance decide.
 
-Computer partners have fewer things to do than people, and never smash: to give
+Computer partners have fewer things to do than people, fewest at the first two bells, and never smash: to give
 everybody's gold away is for people to decide.
 
 ## Against each other

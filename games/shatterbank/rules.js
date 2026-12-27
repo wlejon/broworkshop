@@ -10,8 +10,8 @@ import { tally, CHANCE } from "/lib/together/votes.js";
 export const BELLS = 12, ON_FLOOR = 4, SEATS = 4, PLAY = 0, RINGS = 1, GIFTS = 2, OVER = 3, MATES = 4;
 export const NAMES =['Osk', 'Mirre', 'Tavi', 'Brann'];
 export const OPS = { DEED: 1, DONE: 2, UNDO: 3, GIFT: 4, RUN: 5, HOLD: 6 };
-/** Things each may do before a bell, by how many play; a computer partner does fewer, so that it helps and does not play the night by itself. */
-const HANDS = [0, 4, 3, 3, 2], FEWER = [0, 4, 2, 1, 1], handsOf = (s, p) => (p.computer && (people(s).length || s.players.filter((o) => o.on && o.i > p.i).length < s.fewer) ? FEWER : HANDS)[playing(s)];
+/** Things each may do before a bell, by how many play; a computer partner does fewer, and at the first two bells one less again, so that it helps and does not play the night by itself. */
+const HANDS = [0, 4, 3, 3, 2], FEWER = [0, 4, 2, 1, 1], handsOf = (s, p) => (p.computer && (people(s).length || s.players.filter((o) => o.on && o.i > p.i).length < s.fewer) ? FEWER[playing(s)] - (playing(s) > 1 && s.bell < 3 ? 1 : 0) : HANDS[playing(s)]);
 /** What a night is measured by: three marks, by how many play. */
 export const MARKS = [0, [90, 150, 200], [120, 180, 250], [150, 220, 300], [170, 250, 330]], reached = (many, sum) => MARKS[many].filter((n) => sum >= n).length;
 /** How slowly thieves grow from bell to bell. */
@@ -33,9 +33,13 @@ export function createState(seed, seats = [], wit = 0.6, fewer = 0) {
         back: [], /* Tiles whose pile or guard computer partners leave alone. */ held: [], gifts: [], show: [], last: null, /* The gold there was after each bell, and how much all guards had grown. */ sums: [], grown: [], best: 0, events: [], nextId: 1, wait: 0,
     };
     const { floor } = s, many = playing(s);
-    [[2, 3], [4, 2], [6, 3], [4, 4]].slice(0, 2 + (many > 2)).forEach(([x, y]) => { floor.gold[tileAt(x, y)] = 8; });
+    // Every night begins another way: the same gold in piles of other sizes, and everything elsewhere in the middle of the floor.
+    const inner = []; for (let y = 1; y < DEEP - 1; y++) for (let x = 2; x < WIDE - 2; x++) inner.push(tileAt(x, y));
+    const spot = (far) => { const free = inner.filter((t) => !something(floor, t) && !inner.some((o) => something(floor, o) && near(o, t) < far)); return free[chance(s, free.length)]; }, piles = 2 + (many > 2);
+    const sizes = new Array(piles).fill(8); for (let k = 0; k + 1 < piles; k++) { const n = chance(s, 5); sizes[k] += n; sizes[k + 1] -= n; }
+    for (const n of sizes) floor.gold[spot(2)] = n;
     // Two guards at least; the more people, the more.
-    [[THROWER, 4, 3], [HAMMER, 3, 1], [THROWER, 5, 5], [BELL, 2, 5]].slice(0, Math.max(2, many)).forEach(([kind, x, y]) => floor.guards.push({ kind, at: tileAt(x, y), grown: 0 }));
+    [THROWER, HAMMER, THROWER, BELL].slice(0, Math.max(2, many)).forEach((kind) => floor.guards.push({ kind, at: spot(1), grown: 0 }));
     begin(s);
     return s;
 }
