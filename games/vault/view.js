@@ -3,7 +3,7 @@
 // frames, the beats, the lock, the people. What is only for the eye (where a piece
 // is on its way to, numbers that rise) is kept here.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit } from "./sets.js";
-import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, LEAD, BEAT, HABITS, blastOf, onBench, handOf, foresee, forecast } from "./rules.js";
+import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, LEAD, BEAT, HABITS, blastOf, onBench, handOf, foresee, forecast, worn } from "./rules.js";
 import { laidOut, lacks } from "./plans.js";
 import { BELLS, ROOMS, GIFTS, roomOf } from "./locks.js";
 import { createStage } from "./stage.js";
@@ -32,7 +32,7 @@ export async function createView(canvas, under_) {
     /** Of every piece: where it is drawn now, how large, and since when it glows. */
     const at = Array.from({ length: PIECES }, () => ({ x: 0, y: 0, seen: false, flash: -1e9, fell: -1e9 }));
     const pops = [], rings = [];
-    let seen = 0, clock = 0, handBox = null, chute = null, door = null;
+    let seen = 0, clock = 0, handBox = null, chute = null, door = null, beats = null;
 
     function size() {
         const k = globalThis.devicePixelRatio || 1;
@@ -47,8 +47,11 @@ export async function createView(canvas, under_) {
         handBox = { x: 28, y: H - 128, w: W - 476, h: 112 };
         chute = { x: W - 420, y: H - 128, w: 180, h: 112 };
         // The door of the lock, in what is left at the right.
-        const left = ox + u * WIDE + 14, r = Math.min(76, (W - left - 14) * 0.38, H * 0.09);
-        door = { x: (left + W - 14) / 2, y: 152 + r, r };
+        const left = ox + u * WIDE + 14, r = Math.min(76, (W - left - 14) * 0.36, H * 0.08);
+        door = { x: (left + W - 14) / 2, y: 58 + r, r };
+        // Under it, down to the buttons, the nine beats.
+        const top = door.y + r + 88;
+        beats = { x: left, y: top + 40, w: W - 14 - left, h: (H - 146 - top - 40) / 9 };
         stage.layout({ W, H, u, ox, oy, tw, hand: handBox, chute, door });
     }
     const sx = (x) => ox + x * u, sy = (y) => oy + y * u;
@@ -59,17 +62,18 @@ export async function createView(canvas, under_) {
     const fits = (n) => Math.min(1, u * 3.3 / (n * (tw + 2))), slot = (b, k, n) => { const w = (tw + 2) * fits(n); return [sx(BENCHES[b][0]) + (k - (n - 1) / 2) * w, sy(BENCHES[b][1])]; };
 
     /** A piece about (x, y): the thing itself, and at its foot a plate with its number and its kind's mark. */
-    function piece(id, x, y, { scale = 1, ghost = '', bad = false, held = false, tip = 0 } = {}) {
+    function piece(id, x, y, { scale = 1, ghost = '', bad = false, mute = false, held = false, tip = 0 } = {}) {
         const w = tw * scale - 2, h = th * scale, k = kindOf(id), glow = Math.max(0, 1 - (clock - at[id].flash) / 34), high = w * 0.56, top = y + h / 2 - high;
         stage.piece(id, x, y + h * 0.1, scale, { lift: held ? 0.4 : 0.075, glow, tip });
         if (tip) return;
         round(x - w / 2, top, w, high, 6 * scale);
-        g.fillStyle = glow > 0 ? KIND[k].glow : bad ? '#f0b36a' : '#f4efe2'; g.fill();
+        g.fillStyle = glow > 0 ? KIND[k].glow : bad ? '#f0b36a' : mute ? '#dba198' : '#f4efe2'; g.fill();
         if (ghost) { g.lineWidth = 3; g.strokeStyle = ghost; round(x - w / 2 - 1.5, top - 1.5, w + 3, high + 3, 7 * scale); g.stroke(); }
         g.fillStyle = KIND[k].ink;
         g.font = `750 ${Math.round(w * 0.55)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(String(numberOf(id)), x - w * 0.18, top + high * 0.53);
         mark(g, k, x + w * 0.23, top + high * 0.5, w * 0.155);
+        if (mute) { g.lineWidth = 2.5; g.strokeStyle = '#8e2415'; g.beginPath(); g.moveTo(x - w * 0.42, top + high * 0.82); g.lineTo(x + w * 0.42, top + high * 0.18); g.stroke(); }
     }
 
     /** What has happened since the last picture, as things for the eye. */
@@ -86,7 +90,7 @@ export async function createView(canvas, under_) {
             if (e.what === 'unlocked') { rise(EXIT[0], 3.2, e.last ? 'The vault is open' : 'The lock is open', '#ffe9b0', 44); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
             if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'hit', '#ff7a66', 24); }
             if (e.what === 'banked') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'banked ' + e.v, '#ffe9b0', 28); }
-            if (e.what === 'landed' && e.moved) { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.moved + ' remade', PEOPLE[e.p], 18); }
+            if (e.what === 'landed' && e.moved) { const p = state.players[e.p]; rise(p.x + (p.x < WIDE / 2 ? -0.95 : 0.95), p.y + 0.2, e.moved + ' remade', PEOPLE[e.p], 18); }
         }
     }
 
@@ -123,6 +127,10 @@ export async function createView(canvas, under_) {
 
         g.restore();
 
+        // In the quiet: what the bell would bring, and what would be struck before its own beat comes.
+        const f = state.phase === QUIET ? forecast(state) : null, mute = new Map(), silent = new Set();
+        if (f) for (const { beat, target, held } of f.falls) if (!held && target >= 0) for (const id of onBench(state, target)) if (numberOf(id) > beat && !silent.has(id)) { silent.add(id); mute.set(target, { beat, n: (mute.get(target)?.n || 0) + 1 }); }
+
         const tags = new Map();
         for (const s of state.strikes) if (!s.done) { const { target } = s.locked ? s : foresee(state, s); if (target >= 0) tags.set(target, [...(tags.get(target) || []), s]); }
 
@@ -137,9 +145,12 @@ export async function createView(canvas, under_) {
                 const [px, py] = slot(b, k, ids.length);
                 go(id, px, py);
                 if (ui.drag && ui.drag.ids.includes(id)) return;
-                piece(id, at[id].x, at[id].y, { scale: fits(ids.length), ghost: ui.hint && ui.hint.ids.has(id) ? '#7fe0c0' : ui.picked.has(id) ? '#fff' : by.get(id) || '', bad: odd.includes(id) });
+                piece(id, at[id].x, at[id].y, { scale: fits(ids.length), ghost: ui.hint && ui.hint.ids.has(id) ? '#7fe0c0' : ui.picked.has(id) ? '#fff' : by.get(id) || '', bad: odd.includes(id), mute: silent.has(id) });
             });
-            if (bad) write(lacks(ids), sx(x) - w / 2 + 10, sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15), 15, '#f5b56a', 'left', 650);
+            const beside = [sx(x) - w / 2 + 10, sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15)];
+            if (bad) write(lacks(ids), ...beside, 15, '#f5b56a', 'left', 650);
+            else if (mute.has(b) && !touched) write(`struck on ${mute.get(b).beat}, before ${mute.get(b).n === 1 ? 'one goes' : mute.get(b).n + ' go'} off`, ...beside, 15, '#ff9a8a', 'left', 650);
+            else if (f && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids)) write('as before: pays half', ...beside, 15, '#d9c48a', 'left', 650);
             // The strikes that would fall here, as things lie: on which beat.
             (tags.get(b) || []).forEach((s, k) => {
                 const tx = sx(x) + w / 2 - 14 - k * 27, ty = sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15);
@@ -148,6 +159,8 @@ export async function createView(canvas, under_) {
             });
         }
 
+        // One's own way: from the runner to where the pointer is.
+        if (state.phase === SWEEP && !ui.keys && ui.y > oy && ui.y < oy + u * DEEP && Math.hypot(ui.x - sx(me.x), ui.y - sy(me.y)) > u * 0.6) { g.setLineDash([3, 9]); g.lineCap = 'round'; g.lineWidth = 3; g.strokeStyle = '#ffffff90'; g.beginPath(); g.moveTo(sx(me.x), sy(me.y)); g.lineTo(ui.x, ui.y); g.stroke(); g.setLineDash([]); g.lineCap = 'butt'; }
         for (const p of state.players) if (p.on) runner(p, p === me);
 
         for (const r of rings) { const k = (clock - r.t) / 26; if (k > 1) continue; g.globalAlpha = 1 - k; g.lineWidth = 7 * (1 - k) + 1; g.strokeStyle = r.colour; g.beginPath(); g.arc(r.x, r.y, r.r * (0.35 + 0.75 * k), 0, TAU); g.stroke(); if (r.full) { g.globalAlpha = 0.35 * (1 - k); g.fillStyle = r.colour; g.fill(); } g.globalAlpha = 1; }
@@ -159,7 +172,7 @@ export async function createView(canvas, under_) {
         for (let id = 0; id < PIECES; id++) { const k = (clock - at[id].fell) / 24; if (k < 1 && !seen_.has(id)) piece(id, at[id].x + 26 * k * ((id * 7) % 5 - 2), at[id].y - 90 * k * (1 - k) + 34 * k * k, { scale: 1 - 0.55 * k, tip: 0.01 + 5 * k }); }
 
         hand(state, me, ui, seen_);
-        track(state);
+        track(state, f);
         people(state, ui);
         if (ui.drag) ui.drag.ids.forEach((id, k) => { at[id].x = ui.x + (k - ui.drag.ids.indexOf(ui.drag.id)) * (tw + 3); at[id].y = ui.y; piece(id, at[id].x, at[id].y, { scale: 1.12, held: true }); });
         for (let id = 0; id < PIECES; id++) at[id].seen = seen_.has(id);
@@ -181,7 +194,7 @@ export async function createView(canvas, under_) {
         if (mine) { g.beginPath(); g.ellipse(X, Y, u * 0.4, u * 0.31, 0, -0.35, Math.PI + 0.35); g.lineWidth = 3.5; g.strokeStyle = '#fff'; g.stroke(); }
         g.beginPath(); g.arc(X, Y + u * 0.31, r, 0, TAU); g.fillStyle = c; g.fill(); g.lineWidth = 2; g.strokeStyle = '#12181b'; g.stroke();
         write('ABCD'[p.i], X, Y + u * 0.31 + 1, r * 1.45, INK, 'center', 800);
-        if (p.haul) write(String(p.haul), X, Y - u * 0.76, 17, c, 'center', 750);
+        if (p.haul) write(String(p.haul), X, Y - u * 0.96, 19, c, 'center', 750);
     }
 
     /** What lies in the hand to be seen: without what is laid out, with what is being taken back. */
@@ -199,60 +212,63 @@ export async function createView(canvas, under_) {
         me.trade.forEach((id, k) => { seen_.add(id); go(id, chute.x + chute.w / 2 + (k - 1) * (tw * 0.9 + 5), chute.y + 66); if (!ui.drag || !ui.drag.ids.includes(id)) piece(id, at[id].x, at[id].y, { scale: 0.9 }); });
     }
 
-    /** The nine beats along the top: what goes off on each, what it brings, and where the warden comes. */
-    function track(state) {
-        const w = Math.min(92, (W - 520) / 9), x0 = W / 2 - 4.5 * w, y0 = 14, h = 80, { where } = state;
-        const f = state.phase === SWEEP ? null : forecast(state), beat = state.phase === SWEEP ? (state.t - LEAD) / BEAT + 1 : 0;
+    /** The nine beats, one under the other: what goes off on each, what it brings, and where the warden comes. */
+    function track(state, f) {
+        const { x, w, h } = beats, tall = Math.min(h, 72), { where } = state, high = tall * 0.31, low = tall * 0.68;
+        const beat = state.phase === SWEEP ? (state.t - LEAD) / BEAT + 1 : 0;
         for (let n = 1; n <= 9; n++) {
-            const x = x0 + (n - 1) * w, s = state.strikes.find((q) => q.beat === n), live = [0, 0, 0, 0];
+            const y = beats.y + (n - 1) * tall, s = state.strikes.find((q) => q.beat === n), live = [0, 0, 0, 0];
             for (let id = 0; id < PIECES; id++) if (where[id] >= 0 && where[id] < 10 && numberOf(id) === n) live[kindOf(id)]++;
-            const on = beat >= n && beat < n + 1, past = beat >= n + 1;
-            round(x + 2, y0, w - 4, h, 8); g.fillStyle = on ? '#4a5f55' : s && !s.done ? '#3d2322' : '#1f2a2e'; g.globalAlpha = past ? 0.45 : 1; g.fill();
-            write(String(n), x + 15, y0 + 17, 19, s ? '#ffb3a6' : TEXT, 'center', 750);
+            const on = beat >= n && beat < n + 1, past = beat >= n + 1, many = live[0] + live[1] + live[2] + live[3], gap = Math.min(15, (w - 84) / Math.max(1, many));
+            round(x, y, w, tall - 4, 8); g.fillStyle = on ? '#4a5f55' : s && !s.done ? '#4a2523' : '#1f2a2e'; g.globalAlpha = past ? 0.5 : 1; g.fill();
+            write(String(n), x + 19, y + tall / 2 - 1, Math.min(28, tall * 0.55), s ? '#ffb3a6' : TEXT, 'center', 750);
             let k = 0;
-            for (let kind = 0; kind < 4; kind++) for (let i = 0; i < live[kind]; i++, k++) { g.fillStyle = KIND[kind].glow; mark(g, kind, x + 34 + (k % 4) * 14, y0 + 13 + Math.floor(k / 4) * 13, 5); }
+            for (let kind = 0; kind < 4; kind++) for (let i = 0; i < live[kind]; i++, k++) { g.fillStyle = KIND[kind].glow; mark(g, kind, x + 46 + k * gap, y + high, Math.min(6, tall * 0.13)); }
             if (s) {
-                const held = live[BRACE] >= s.need;
+                const held = live[BRACE] >= s.need, a = Math.min(12, tall * 0.26);
                 // As many squares as braces are needed, filled for those that are there.
-                for (let i = 0; i < s.need; i++) { g.fillStyle = g.strokeStyle = KIND[BRACE].glow; g.lineWidth = 1.5; g.beginPath(); g.rect(x + w - 19 - i * 14, y0 + 59, 10, 10); if (live[BRACE] > i) g.fill(); else g.stroke(); }
-                write(HABITS[s.habit].name, x + w / 2, y0 + 43, 13, held ? KIND[BRACE].glow : '#ff9a8a', 'center', 700);
+                for (let i = 0; i < s.need; i++) { g.fillStyle = g.strokeStyle = KIND[BRACE].glow; g.lineWidth = 2; g.beginPath(); g.rect(x + w - 10 - a - i * (a + 5), y + low - a / 2, a, a); if (live[BRACE] > i) g.fill(); else g.stroke(); }
+                write(HABITS[s.habit].name, x + 40, y + low, Math.min(17, tall * 0.38), held ? KIND[BRACE].glow : '#ff9a8a', 'left', 700);
             }
-            if (f && f.by[n]) write('+' + f.by[n], x + 9, y0 + 64, 14, '#ffd98a', 'left', 700);
+            if (f && f.by[n]) write('+' + f.by[n], x + w - 9, y + (s ? high : tall / 2 - 1), Math.min(18, tall * 0.4), '#ffd98a', 'right', 700);
             g.globalAlpha = 1;
         }
-        write(`Room ${roomOf(state.round)} of ${ROOMS}`, x0 - 70, y0 + 28, 20, TEXT, 'center', 700);
-        write(state.round % BELLS ? 'first bell' : 'last bell', x0 - 70, y0 + 53, 15, state.round % BELLS ? SOFT : '#ffd98a');
         lock(state, f);
-        if (f) { write(String(f.coins), x0 + 9 * w + 62, y0 + 30, 34, '#ffd98a', 'center', 750); write('gold at this bell', x0 + 9 * w + 62, y0 + 60, 13, SOFT); }
-        else write('Run!', x0 + 9 * w + 62, y0 + 40, 26, '#ff9a8a', 'center', 750);
+        const mid = x + w / 2, over = beats.y - 21;
+        if (f) { g.font = `750 28px ${FONT}`; const a = g.measureText(String(f.coins)).width, all = a + 100; write(String(f.coins), mid - all / 2, over, 28, '#ffd98a', 'left', 750); write('at this bell', mid - all / 2 + a + 9, over + 2, 16, TEXT, 'left', 600); }
+        else write('Run!', mid, over, 28, '#ff9a8a', 'center', 750);
     }
 
     /** The room's lock: a ring about its door that fills with the gold picked up; lighter, what the next bell can bring. */
     function lock(state, f) {
         const { need, got, open, pays } = state.lock, { x, y, r } = door, R = r + 15, low = y + R;
         const arc = (v, colour, wide = 13) => { if (v <= 0) return; g.beginPath(); g.arc(x, y, R, -TAU / 4, -TAU / 4 + TAU * Math.min(1, v / need)); g.lineWidth = wide; g.strokeStyle = colour; g.stroke(); };
-        write(roomOf(state.round) === ROOMS ? 'The vault' : 'The lock', x, y - R - 22, 18, TEXT, 'center', 700);
+        write(roomOf(state.round) === ROOMS ? 'The vault' : 'The lock', x, y - R - 20, 18, TEXT, 'center', 700);
         arc(need, '#0c1214d9', 19); arc(need, '#26343a');
-        if (f && !open) arc(got + f.coins, '#80693a');
+        // (Paler: what the bell would bring; in the sweep, what still lies on the floor.)
+        if (!open) arc(got + (f ? f.coins : state.coins.reduce((a, c) => a + c.v, 0)), f ? '#80693a' : '#b9964a');
         arc(open ? need : got, open ? '#9ad8a6' : '#ffcf5c');
         write(open ? 'open' : `${got} of ${need}`, x, low + 27, 21, open ? '#9ad8a6' : TEXT, 'center', 700);
-        write(open ? `paid ${pays} each` : `pays ${pays} each`, x, low + 53, 15, SOFT);
-        state.gifts.forEach((id, k) => write(GIFTS.find((o) => o.id === id).name, x, low + 94 + k * 24, 16, '#e7c9f2', 'center', 600));
+        write(open ? `paid ${pays} each` : `pays ${pays} each`, x, low + 51, 16, TEXT);
     }
 
+    /** At the left: which room it is, everybody, and what they have been given. */
     function people(state, ui) {
-        let y = 128;
+        write(`Room ${roomOf(state.round)} of ${ROOMS}`, 14, 32, 23, TEXT, 'left', 700);
+        write(state.round % BELLS ? 'first bell' : 'last bell', 14, 60, 18, state.round % BELLS ? TEXT : '#ffd98a', 'left', 600);
+        let y = 116;
         for (const p of state.players) {
             if (!p.on) continue;
             const x = 14;
-            g.beginPath(); g.arc(x + 13, y, 12, 0, TAU); g.fillStyle = PEOPLE[p.i]; g.fill(); write('ABCD'[p.i], x + 13, y + 1, 14, INK, 'center', 800);
-            write(p.i === ui.me ? 'You' : p.name, x + 34, y, 15, TEXT, 'left', 650);
-            write('banked ' + p.bank, x, y + 26, 15, TEXT, 'left', 600);
-            write(`carries ${p.haul}`, x, y + 46, 14, SOFT, 'left');
-            write(`\u00d7${p.times / 2}`, x + 100, y + 46, 17, '#ffd98a', 'left', 750);
-            if (p.done) write('done', x + 100, y, 14, '#9ad8a6', 'left', 700);
-            y += 78;
+            g.beginPath(); g.arc(x + 15, y, 14, 0, TAU); g.fillStyle = PEOPLE[p.i]; g.fill(); write('ABCD'[p.i], x + 15, y + 1, 17, INK, 'center', 800);
+            write(p.i === ui.me ? 'You' : p.name, x + 38, y, 19, TEXT, 'left', 700);
+            write('banked ' + p.bank, x, y + 29, 17, TEXT, 'left', 600);
+            write(`carries ${p.haul}`, x, y + 52, 17, TEXT, 'left', 600);
+            write(`\u00d7${p.times / 2}`, x + 112, y + 52, 20, '#ffd98a', 'left', 750);
+            if (p.done) write('done', x + 112, y, 17, '#9ad8a6', 'left', 700);
+            y += 92;
         }
+        state.gifts.forEach((id, k) => write(GIFTS.find((o) => o.id === id).name, 14, y + 4 + k * 25, 17, '#e7c9f2', 'left', 600));
     }
 
     /** What is under a point of the screen: the place, and the piece, taken where it is seen, also on its way. */

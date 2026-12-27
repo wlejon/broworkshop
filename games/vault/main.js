@@ -1,6 +1,6 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { createState, aimAt, onBench, handOf, QUIET, SWEEP, OVER, DOORS, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
+import { createState, aimAt, forecast, onBench, handOf, QUIET, SWEEP, OVER, DOORS, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
 import { GIFTS, ROOMS } from "./locks.js";
 import { kindOf, numberOf, isCircuit, sorted } from "./sets.js";
 import { laidOut } from "./plans.js";
@@ -16,7 +16,7 @@ const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
 
 /** What only this person's screen knows. */
 const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort };
-let room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false;
+let room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, told = false, brings = null;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
@@ -49,11 +49,31 @@ async function sit() {
 }
 function menu(text) { $('table-says').textContent = text; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
 
-/** Where the runner is to go: to the pointer, in the sweep. */
+/** The keys that steer, held now; and whether they do, or the pointer: whichever was used last. */
+const WAY = { arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0], arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1] }, down = new Set();
+/** Where the runner is to go in the sweep: to the pointer, or where the keys say. */
 function held() {
     if (room.state.phase !== SWEEP) return 0;
+    const inside = (x, y) => aimAt(Math.max(0.3, Math.min(WIDE - 0.3, x)), Math.max(0.3, Math.min(DEEP - 0.3, y)));
+    if (ui.keys) {
+        const p = me();
+        let x = p.x, y = p.y;
+        for (const k of down) { x += WAY[k][0] * 2; y += WAY[k][1] * 2; }
+        return inside(x, y);
+    }
     const [x, y] = view.toRoom(ui.x, ui.y);
-    return y < DEEP + 0.4 && y > -0.4 ? aimAt(Math.max(0.3, Math.min(WIDE - 0.3, x)), Math.max(0.3, Math.min(DEEP - 0.3, y))) : 0;
+    return y < DEEP + 0.4 && y > -0.4 ? inside(x, y) : 0;
+}
+/** Why the bell would bring less than before, in a few words. */
+function less(was, now) {
+    const by = `${was.coins - now.coins} less: `;
+    for (const f of now.falls) {
+        const o = was.falls.find((q) => q.beat === f.beat);
+        if (!o) continue;
+        if (o.held && !f.held) return by + `the strike on ${f.beat} is not held any more`;
+        if (!f.held && o.target !== f.target) return by + `the strike on ${f.beat} goes for another circuit now`;
+    }
+    return by + 'the drills pay less as they lie now';
 }
 /** One frame of the game, whatever the time is: for tests. */
 function step() { room.once(held()); news(); }
@@ -63,7 +83,7 @@ function news() {
     const { state } = room;
     if (room.where !== 'here' && !room.seated) return;
     if (alone && room.where !== 'here') { alone = false; if (room.who.filter(Boolean).length === 1) tell(NIGHT, kept.partners, kept.wit); }
-    if (state.nights !== night) { night = state.nights; seen = 0; shown = ''; view.fresh(); if (!$('over').hidden) { $('over').hidden = true; $('acts').hidden = false; } }
+    if (state.nights !== night) { night = state.nights; seen = 0; told = false; brings = null; shown = ''; view.fresh(); if (!$('over').hidden) { $('over').hidden = true; $('acts').hidden = false; } }
     const late = [];
     for (const e of state.events) {
         if (e.id <= seen) continue;
@@ -71,13 +91,19 @@ function news() {
         const mine = e.p === ui.me;
         if (e.what === 'open' && mine) say('Something is laid out that is no circuit yet: finish it, or press Esc to take it back');
         if (e.what === 'taken' && mine) say(`${state.players[e.by].name} was quicker: a piece you had laid out is in another circuit now`);
-        if (e.what === 'quiet') { ui.hint = null; say(state.round === 2 ? 'New pieces. Remake as long as you like' : ''); }
+        if (e.what === 'quiet') {
+            ui.hint = null; brings = null;
+            if (!told && me().haul) { told = true; say(`You carry ${me().haul}. Bank puts it away at the bell; carried on, it is worth more after every run without a hit`, 700); }
+            else say(state.round === 2 ? 'New pieces. A circuit that stays as it was pays half' : '', 500);
+        }
+        if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
         // (Said last, over whatever the new round says.)
         if (e.what === 'shut') late.push('The lock has held. The warden comes once more at every bell');
         if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); late.push(`${gift.name}: ${gift.says}`); }
         if (e.what === 'unlocked') late.push(`${e.last ? 'The vault is open' : 'The lock is open'}: ${e.pays} for each of you`);
-        if (e.what === 'bell') { ui.hint = null; ui.drag = null; ui.picked.clear(); say('Run to the gold, and out of the red', 150); }
+        if (e.what === 'bell') { ui.hint = null; ui.drag = null; ui.picked.clear(); say(state.round < 3 ? 'Run! You go where the pointer is, or by the arrow keys: to the gold, and out of the red' : 'Run to the gold, and out of the red', state.round < 3 ? 420 : 150); }
     }
+    if (state.phase === QUIET) brings = forecast(state);
     for (const e of late) say(e);
     if (quiet && !--quiet) $('say').textContent = '';
     const p = me(), open = state.phase === QUIET, now = [open, p.done, p.banking, p.haul, p.times, state.phase, state.players.map((o) => o.door)].join();
@@ -130,7 +156,7 @@ function hint() {
 }
 
 canvas.addEventListener('pointermove', (e) => {
-    ui.x = e.clientX; ui.y = e.clientY;
+    ui.x = e.clientX; ui.y = e.clientY; ui.keys = false;
     if (!room || room.state.phase !== QUIET) return;
     if (ui.down && !ui.drag && ui.down.id !== undefined && Math.hypot(e.clientX - ui.down.x, e.clientY - ui.down.y) > 5) {
         const { id, ids } = ui.down;
@@ -179,7 +205,10 @@ addEventListener('pointerup', (e) => {
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 const done = () => tell(OPS.DONE), bank = () => { if (me().haul) tell(OPS.BANK); };
+addEventListener('keyup', (e) => down.delete(e.key.toLowerCase()));
+addEventListener('blur', () => down.clear());
 addEventListener('keydown', (e) => {
+    if (room && room.state.phase === SWEEP && WAY[e.key.toLowerCase()]) { down.add(e.key.toLowerCase()); ui.keys = true; e.preventDefault(); return; }
     if (!room || room.state.phase !== QUIET || !$('start').hidden || e.repeat) return;
     const key = e.key.toLowerCase();
     if (e.key === 'Escape') { tell(OPS.CLEAR); ui.picked.clear(); ui.drag = ui.down = ui.hint = null; }

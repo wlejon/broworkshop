@@ -6,7 +6,7 @@
 export const BELLS = 2, ROOMS = 4;
 export const roomOf = (round) => Math.ceil(round / BELLS);
 /** The gold each room's lock asks for, by how many play. */
-const NEED = [[], [50, 110, 150, 180], [80, 170, 290, 380], [110, 260, 420, 550], [140, 350, 560, 720]];
+const NEED = [[], [50, 110, 150, 180], [80, 155, 260, 360], [110, 260, 420, 550], [140, 350, 560, 720]];
 
 export const GIFTS = [
     { id: 'sharp', name: 'Sharp drills', says: 'every drill throws two gold more' },
