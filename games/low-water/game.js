@@ -2,7 +2,7 @@
 import { KEYS, ROLE, away, createNight, seenBy, take, tell, tick, winner, enough } from './rules.js';
 import { mateKeys, newMind } from './mates.js';
 import { planFor } from './mason.js';
-import { DRY, STRETCHES, unlay, ahead, build, clampOn, dareTo, strengthOf, stretchOf, weakest } from './wall.js';
+import { DRY, STRETCHES, unlay, build, clampOn, dareTo, strengthOf, stretchOf, weakest, holding } from './wall.js';
 import { before, beforeLanding, landed, newMarks, watch } from './feats.js';
 import { H, W } from './shore.js';
 import { goWithout, isStill as still, stir } from '/lib/together/still.js';
@@ -33,13 +33,16 @@ function ask(s, seat, [, a, b]) {
 }
 
 /** What a person does at the wall. Who has said "let it come" has said it, whatever others still lay: the wave waits for those too. Only a higher call asks
- * everybody again, and a landing after which fewer stretches hold than before: that is not what they agreed to. */
+ * everybody again, and a change after which a stretch no longer holds that held before: that is not what they agreed to. Nor does a word count that is said
+ * in the moment somebody else has done that (`LOOK`): whoever said it was looking at the wall as it stood before. */
+const LOOK = 60;
 function atWall(s, seat, c) {
-    const side = sideOf(s, seat), n = seenBy(s.night, side), w = n.wall, turns = s.turns[side], calm = () => n.players.forEach((p, i) => { if (!n.other || p.side === side) n.ready[i] = 0; }); if (n.phase !== 'wall' || n.rest || n.done) return; if (c[0] === READY) n.ready[seat] = c[1] ? 1 : 0; if (c[0] === HUSH) s.hush = s.hush.with(side, c[1] ? 1 : 0); if (c[0] === CLAMP && clampOn(w, c[1])) n.ready[seat] = 0;
+    const side = sideOf(s, seat), n = seenBy(s.night, side), w = n.wall, turns = s.turns[side], calm = () => n.players.forEach((p, i) => { if (!n.other || p.side === side) n.ready[i] = 0; }); if (n.phase !== 'wall' || n.rest || n.done) return; const shake = (was) => { if (holding(w).some((h, i) => !h && was[i])) { calm(); w.shaken = { seat, f: s.night.frame }; } };
+    if (c[0] === READY) n.ready[seat] = c[1] && !(w.shaken && w.shaken.seat !== seat && s.night.frame - w.shaken.f < LOOK) ? 1 : 0; if (c[0] === HUSH) s.hush = s.hush.with(side, c[1] ? 1 : 0); if (c[0] === CLAMP && clampOn(w, c[1])) n.ready[seat] = 0;
     if (c[0] === DARE && dareTo(w, c[1])) { w.caller = seat; calm(); }
-    if (c[0] === UNLAY) { const n1 = unlay(w, seat); if (n1 >= 0) { n.players[seat].laid -= n1; turns.people = Math.max(0, turns.people - 1); turns.wait = 600; n.ready[seat] = 0; } }
+    if (c[0] === UNLAY) { const held = holding(w), n1 = unlay(w, seat); if (n1 >= 0) { n.players[seat].laid -= n1; turns.people = Math.max(0, turns.people - 1); turns.wait = 600; n.ready[seat] = 0; shake(held); } }
     if (c[0] === TAKE && take(s.night, c[1], seat)) calm();
-    if (c[0] === LAND) { const was = beforeLanding(w), held = ahead(w), r = build(w, seat, [], spotsFromBytes(c.slice(1))); if (r.ok) { landed(w, s.marks, was, r, seat); n.players[seat].laid += r.laid.length; turns.people++; turns.wait = 600; turns.quiet = 0; n.ready[seat] = 0; if (ahead(w) < held) calm(); turns.own = [...new Set([...turns.own, ...spotsFromBytes(c.slice(1)).map((o) => o.place)])]; } }
+    if (c[0] === LAND) { const was = beforeLanding(w), held = holding(w), r = build(w, seat, [], spotsFromBytes(c.slice(1))); if (r.ok) { landed(w, s.marks, was, r, seat); n.players[seat].laid += r.laid.length; turns.people++; turns.wait = 600; turns.quiet = 0; n.ready[seat] = 0; shake(held); turns.own = [...new Set([...turns.own, ...spotsFromBytes(c.slice(1)).map((o) => o.place)])]; } }
 }
 /** Mates at the wall answer: one landing for each of the people's, and one to begin with when nobody has built for a while. While somebody has a piece in hand
  * they wait. They only add then, and only small pieces: the high ones, and moving what stands, are the people's. Once all people are ready, they see to it that
@@ -71,7 +74,7 @@ function swap(s, a, b) {
 }
 
 export const game = {
-    id: 'low-water', version: 35, seats: SEATS, fps: 60,
+    id: 'low-water', version: 36, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), sat: Array(SEATS).fill(0), late: Array(SEATS).fill(0), errands: Array(SEATS).fill(null), calls: Array.from({ length: SEATS }, newCall), mated: 0, wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
     /** Who comes into a running night is one more: the mate whose place it is goes on in a free one, and the sea asks no more of the wall for them. Only with no
      *  place free do they go on for the mate. Who sits down in a mate's place begins with nothing brought in: that was the mates'. Where people have sat before, it stays with the place. */

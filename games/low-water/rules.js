@@ -34,7 +34,7 @@ const piece = (id, x, y) => ({ id, x: Math.round(x), y: Math.round(y), kind: col
 
 /** A night. `seats` up to four; who is not here holds nobody up. */
 export function createNight({ seed = 1, seats = 4, sea = 1, here = [], walls = 0, mates = [] } = {}) {
-    const s = { seed, sea, swell: 0, high: 0, rng: Math.imul(seed, 48271) | 0, frame: 0, tide: 0, offer: -1, taken: 0, taker: -1, event: -1, wreck: null, f: 0, phase: 'run', rest: 0, over: 0, lamps: LAMPS, done: 0, out: 0, next: 1, walls, wall: createWall(), other: walls ? { wall: createWall(), lamps: LAMPS, rest: 0, done: 0, out: 0 } : null, ready: [0, 0, 0, 0], players: [], items: [], herons: [], seals: [], planks: [], posts: [], grey: null, tracks: new Array(32).fill(0), moments: [], sums: [] };
+    const s = { seed, sea, swell: 0, high: 0, rng: Math.imul(seed, 48271) | 0, frame: 0, stay: 0, tide: 0, offer: -1, taken: 0, taker: -1, event: -1, wreck: null, f: 0, phase: 'run', rest: 0, over: 0, lamps: LAMPS, done: 0, out: 0, next: 1, walls, wall: createWall(), other: walls ? { wall: createWall(), lamps: LAMPS, rest: 0, done: 0, out: 0 } : null, ready: [0, 0, 0, 0], players: [], items: [], herons: [], seals: [], planks: [], posts: [], grey: null, tracks: new Array(32).fill(0), moments: [], sums: [] };
     for (let i = 0; i < seats; i++) s.players.push({ here: 0, mate: mates[i] ? 1 : 0, side: 0, role: i, x: W / 2 + (i - 1.5) * 90, y: WALL + 40, dx: 0, dy: -1, moving: 0, load: [], posts: [], busy: 0, held: 0, enough: 0, cool: 0, dash: 0, loud: 0, planks: 3, was: 0, bank: 0, got: 0, laid: 0, wet: 0, best: 0, rode: 0 });
     for (const mate of [0, 1]) s.players.forEach((p, i) => { if (here[i] && p.mate === mate) { choose(s, p); p.here = 1; } }); turn(s); return s;
 }
@@ -235,6 +235,7 @@ function grey(s, q, part, level, g) {
 export function away(s, n) { const p = s.players[n]; if (!p.here) return; p.here = 0; s.ready[n] = 0; store(s, p, n); }
 
 /** Whether all people have had enough of this tide; the mates then come home too. */
+const STAY = 90 * FPS;
 export const ENOUGH = 30, enough = (s) => s.players.some((p) => p.here && !p.mate) && s.players.every((p) => !p.here || p.mate || p.enough >= ENOUGH);
 export function tick(s, inputs) {
     s.frame++; if (s.over) { for (const o of partsOf(s)) if (o.rest) o.rest--; return; }
@@ -253,6 +254,8 @@ export function tick(s, inputs) {
     // Who is home and holds the take key there has had enough of this tide. When all people have, and everybody is home, it need not be waited out.
     s.players.forEach((p) => { p.enough = !p.here || p.mate || part === 'ebb' || p.y <= WALL || p.load.length ? 0 : p.enough >= ENOUGH ? ENOUGH : p.was & KEYS.act ? p.enough + 1 : 0; });
     if (enough(s) && s.players.every((p) => !p.here || p.y > WALL && !p.load.length)) { s.f = lengthOf(s.tide) - tideOf(s.tide).rest + FPS; settle(s); return; }
+    // On a calm sea nobody's first tide runs away while they still find out what to do: the sea waits at its lowest until everybody has taken a first piece.
+    if (!s.sea && s.tide === 1 && s.f === tideOf(1).ebb && s.stay < STAY && s.players.some((p) => p.here && !p.mate && !p.got && !p.load.length)) { s.stay++; return; }
     // A calm sea takes its time: half as long again for the same way. Whoever runs is as quick as ever.
     if (!s.sea && s.frame % 3 === 0) return;
     if (s.f === tideOf(s.tide).ebb + tideOf(s.tide).slack - BELL + 1) tell(s, 'bell', -1, W / 2, WALL);

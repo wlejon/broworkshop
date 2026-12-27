@@ -43,6 +43,8 @@ export function sight(w, strikes) { w.strikes = strikes; w.dare = 1; w.caller = 
 export function dareTo(w, times) { if (w.at >= 0 || w.storm || times < 1 || times > 3) return false; for (const s of w.strikes) s.weight = Math.round(s.weight / w.dare) * times; w.dare = times; return true; }
 /** Whether a seat may land now: as often as it likes before the wave and after it, once between two strikes. */
 /** How many stretches the wave has still to come to would hold as they stand. */
+/** Which stretches still before the wave hold. */
+export const holding = (w) => w.strikes.map((q, i) => i >= w.at && strengthOf(w, i) >= q.weight);
 export const ahead = (w) => w.strikes.filter((q, i) => i >= w.at && strengthOf(w, i) >= q.weight).length;
 export const mayLand = (w, seat) => w.at < 0 || w.at >= STRETCHES || !w.landed[seat];
 /** Lays a plan down with a seat's own pieces and those at the wall's foot. Gives what landAt() gives; `hand` is then the seat's. */
