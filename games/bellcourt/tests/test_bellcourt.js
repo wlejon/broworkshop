@@ -1,6 +1,7 @@
 // test_bellcourt.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --grant declared games/bellcourt games/bellcourt/tests/test_bellcourt.js [-- <folder for pictures>]
-import { PIKE, FAN, SLING, RAM, RINGER, DRUM, PUSH, TURN, SWAP, PULL, WIDE, ring, strike, act, walk, copy } from '/app/court.js';
+import { PIKE, FAN, SLING, RAM, RINGER, DRUM, PUSH, TURN, SWAP, PULL, WIDE, ring, reach, strike, act, walk, copy } from '/app/court.js';
+import { lookahead } from '/app/intent.js';
 import { createState, order, OPS, PLAY, BELL, DOORS, OVER, faults } from '/app/rules.js';
 import { game } from '/app/game.js';
 import { search } from '/app/partner.js';
@@ -45,6 +46,29 @@ const left = (c) => c.masks.map((m) => [m.id, m.hp]);
     order(s, p, [OPS.UNDO]); same([p.x, p.y, p.steps], [...was, 4], 'taken back');
 }
 
+{
+    // What a page shows of the partners beforehand is what they do, and what the bell then brings.
+    const still = [null, null, null, null], seen = (s) => JSON.stringify([s.masks.map((m) => [m.id, m.x, m.y, m.face, m.hp]), s.lamps.map((l) => l.lit), s.players.map((p) => [p.x, p.y])]);
+    let bells = 0, longest = 0; const wrong = [];
+    for (const wit of [30, 60, 95]) {
+        const s = game.begin(40 + wit); game.sit(s, 0, 'Ann', null); game.step(s, still, [[OPS.RUN, 3, wit], null, null, null]);
+        for (let turn = 0; turn < 7 && s.phase !== OVER; turn++) {
+            for (let i = 0; i < 3000 && s.phase !== PLAY && s.phase !== OVER; i++) game.step(s, still, [s.phase === DOORS && s.t === 40 ? [OPS.DOOR, 1] : null, null, null, null]);
+            if (s.phase === OVER) break;
+            const view = lookahead(); let plan = null;
+            while (!plan) { const t = Date.now(); plan = view.look(s, s); longest = Math.max(longest, Date.now() - t); }
+            for (const w of plan.mates.flatMap((m) => m.steps)) if (!w.to && !w.says) wrong.push('a step without a word');
+            game.step(s, still, [[OPS.DONE], null, null, null]);
+            for (let i = 0; i < 3000 && s.phase !== BELL; i++) game.step(s, still, still);
+            const after = ring(s).court; bells++;
+            if (seen(after) !== seen(plan.after.court)) wrong.push(`wit ${wit}, turn ${turn}`);
+        }
+    }
+    same(wrong, [], `partners do what was shown, at ${bells} bells`); console.log(`the longest thought of a partner: ${longest.toFixed(0)} ms`);
+    const s = createState(3, [{ name: 'Ann' }]); Object.assign(s, { great: 6, masks: [], reserve: [FAN], fell: 1, worth: 2, phase: BELL, t: 19, queue: [], points: 0 });
+    game.step(s, still, still); same([s.points, s.great], [220, 0], 'a great mask is worth a hundred more');
+}
+
 // --- the page ---------------------------------------------------------------------------------
 ok(waitUntil(() => globalThis.bellcourt, 20000), 'the page is there'); shot('start');
 document.getElementById('go').click();
@@ -77,9 +101,17 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     // A court cleared: the doors.
     s.masks = []; s.reserve = []; s.coming = []; press('done');
     for (let i = 0; i < 600 && s.phase !== DOORS; i++) go(1);
-    go(40); shot('doors'); const door = document.querySelectorAll('.door')[1].getBoundingClientRect(); tap(door.left + 60, door.top + 60);
+    ok(document.getElementById('doors').hidden, 'first one sees how the court ended'); go(90); ok(document.getElementById('lit').textContent.includes('lit: +'), 'and is told'); shot('doors'); const door = document.querySelectorAll('.door')[1].getBoundingClientRect(); tap(door.left + 60, door.top + 60);
     for (let i = 0; i < 60 && s.court === 1; i++) go(1);
     ok(s.court === 2 && s.worth === 2 && s.boons.length === 1, 'the door one points at opens');
+}
+{
+    // With partners: what they are going to do is on the court and in words. A click on a stone walks, also with a mask chosen.
+    bellcourt.begin({ partners: 2, wit: 60, seed: 8 }); for (let i = 0; i < 90; i++) { bellcourt.step(); advanceTime(17); flush(); }
+    shot('mates');
+    const s = bellcourt.state, p = s.players[0], stone = [...reach(s, p)].find(([, d]) => d === 1)[0], at = bellcourt.view.centre(stone % 9, Math.floor(stone / 9)).slice(0, 2);
+    bellcourt.ui.chosen = s.masks[0].id; for (let i = 0; i < 4; i++) { bellcourt.step(); advanceTime(17); flush(); }
+    if (!bellcourt.view.buttonAt(...at)) { mouseMove(...at); click(...at); for (let i = 0; i < 9; i++) bellcourt.step(); same([p.y * 9 + p.x, bellcourt.ui.chosen], [stone, -1], 'one click walks, whatever was chosen'); }
 }
 {
     // A whole run, the person's seat played by the computer through the same words.

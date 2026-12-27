@@ -1,7 +1,8 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { WIDE, BOONS, ROLES, PUSH, TURN, SWAP, PULL, reach, approach, can, copy, walk } from "./court.js";
-import { PLAY, DOORS, OVER, OPS, createState } from "./rules.js";
+import { PLAY, DOORS, OVER, OPS, COURTS, createState } from "./rules.js";
+import { carryOut, sentence } from "./intent.js";
 import { game } from "./game.js";
 import { search } from "./partner.js";
 import { createView } from "./view.js";
@@ -14,7 +15,7 @@ const kept = { partners: 1, wit: 60, role: 0, name: '', where: '', book: null, .
 const keep = () => localStorage.setItem('bellcourt', JSON.stringify(kept));
 const boonOf = (id) => BOONS.find((b) => b.id === id);
 const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
-let talk = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false;
+let talk = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, struck = false;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 const me = () => room.state.players[ui.me], tell = (...bytes) => room.say(bytes), live = () => room && (room.where === 'here' || room.seated);
@@ -58,27 +59,32 @@ function news() {
         if (e.id <= seen) continue;
         seen = e.id;
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has done something since: only the last thing can be taken back`);
-        if (e.what === 'clear') say(`The court is clear: ${e.lit} ${e.lit === 1 ? 'lantern' : 'lanterns'} lit, +${e.got}`);
+        if (e.what === 'reel' && e.p === ui.me && !struck) { struck = true; say('You were struck: one deed fewer at the next bell', 600); }
         if (e.what === 'turn' && s.bell === 1 && s.court % 3 === 0) say('A great mask. It calls others for as long as it stands');
         if (e.what === 'turn' && s.bell === 1 && s.court === 1) say('Click a mask for what you can do to it. You walk there by yourself', 900);
         if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
     }
     if (quiet && !--quiet) $('say').textContent = '';
-    const p = me(), now = JSON.stringify([s.phase, p.done, s.back.length, s.back.at(-1)?.by, s.court, s.players.map((o) => o.door)]);
+    // (How the court ended is seen first; then the doors stand before it.)
+    const p = me(), now = JSON.stringify([s.phase, s.phase === DOORS && s.t > 80, p.done, s.back.length, s.back.at(-1)?.by, s.court, s.players.map((o) => o.door)]);
     if (now === shown) return;
     shown = now;
     const play = s.phase === PLAY;
     $('done').disabled = $('hint').disabled = !play; $('undo').disabled = !play || s.back.at(-1)?.by !== ui.me;
     $('done').textContent = !play ? 'The bell' : p.done ? 'Not yet' : 'Ring the bell'; $('done').classList.toggle('on', p.done);
-    $('doors').hidden = s.phase !== DOORS;
+    $('doors').hidden = s.phase !== DOORS || s.t <= 80;
     if (s.phase === DOORS) doors(s);
     if (s.phase === OVER) finish(s);
 }
 function doors(s) {
+    const { lit, got, again } = s.ended;
+    $('ended').textContent = `Court ${s.court} is clear`;
+    $('lit').textContent = `${lit} ${lit === 1 ? 'lantern' : 'lanterns'} lit: +${got}.${again ? ' One more is lit again.' : ''} ${COURTS - s.court === 1 ? 'One court' : COURTS - s.court + ' courts'} to go`;
     const list = s.doors.map((d, k) => {
         const b = document.createElement('button'), boon = boonOf(d.boon), who = s.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name)), thorn = [d.more && 'more masks', d.tough && 'each with a heart more'].filter(Boolean).join(', ');
         b.className = 'door'; b.innerHTML = '<strong></strong><span></span><em></em><i></i><small></small>';
         [boon.name, boon.says, thorn ? 'But ' + thorn : 'A quiet court', d.worth > 1 ? `Points times ${d.worth}` : 'Points as they are', who.join(', ')].forEach((t, i) => { b.children[i].textContent = t; });
+        b.classList.toggle('mild', !thorn);
         b.classList.toggle('on', s.players[ui.me].door === k);
         b.addEventListener('click', () => tell(OPS.DOOR, k));
         return b;
@@ -100,17 +106,17 @@ function finish(s) {
 
 // --- the hands -----------------------------------------------------------------------------------
 
-canvas.addEventListener('pointermove', (e) => { ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e); });
-const squareAt = (e) => { const s = live() && room.state, p = s && me(); return view.squareAt(e.clientX, e.clientY, s, s && s.phase === PLAY && p.on && !p.done && ui.chosen < 0 ? reach(s, p) : null); };
+canvas.addEventListener('pointermove', (e) => { ui.still = false; ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e); });
+const squareAt = (e) => { const s = live() && room.state, p = s && me(); return view.squareAt(e.clientX, e.clientY, s, s && s.phase === PLAY && p.on && !p.done ? reach(s, p) : null); };
 canvas.addEventListener('pointerdown', (e) => {
     ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e);
     if (!live() || room.state.phase !== PLAY || e.button) return;
     const { state: s } = room, b = view.buttonAt(e.clientX, e.clientY), p = me();
-    if (b) { deal(b.deed, b.id, b.turn, b.f); return; }
+    if (b) { deal(b.deed, b.id, b.turn, b.f); ui.still = true; return; }
     ui.hint = null;
     const x = ui.square % WIDE, y = (ui.square - x) / WIDE, m = s.masks.find((o) => o.x === x && o.y === y);
     if (m) { ui.chosen = ui.chosen === m.id ? -1 : m.id; return; }
-    if (ui.chosen >= 0) { ui.chosen = -1; return; }
+    ui.chosen = -1;
     if (ui.square >= 0 && (x !== p.x || y !== p.y)) { if (reach(s, p).has(ui.square)) tell(OPS.WALK, x, y); else say(p.steps ? 'Too far to walk before the bell' : 'No steps left before the bell'); }
 });
 canvas.addEventListener('contextmenu', (e) => {
@@ -129,7 +135,9 @@ function hint() {
     if (step) walk(there, p, ...step);
     const f = deed === PUSH ? can(there, p, PUSH, there.masks.find((m) => m.id === id)).f : -1;
     ui.chosen = id; ui.hint = { walk: step, deed, id, turn, f };
-    say(`It would ${[`push this one ${['up', 'to the right', 'down', 'to the left'][f]}`, `turn this one ${['', 'right', 'about', 'left'][turn]}`, 'change places with this one', 'call this one'][deed]}${step ? ', from the green stone' : ''}`);
+    // The whole of it in words; on the court, its beginning.
+    const all = copy(s);
+    say(`It would ${sentence(carryOut(all, all.players[ui.me], best.words))}${step ? '. It begins on the green stone' : ''}`, 900);
 }
 /** Does something to a mask; whoever stands too far for it walks there first. */
 function deal(deed, id, turn, f = -1) {

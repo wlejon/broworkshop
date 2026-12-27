@@ -9,7 +9,7 @@ import { WIDE, DEEP, MASKS, BOONS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, W
 import { choose } from "./partner.js";
 
 export const PLAY = 0, MATES = 1, BELL = 2, MOVE = 3, DOORS = 4, OVER = 5;
-export const COURTS = 9, SEATS = 4, STEPS = 3, DEEDS = 2, TIRED = 8, STRIKE_LONG = 42, MATE_LONG = 34;
+export const COURTS = 9, SEATS = 4, STEPS = 3, DEEDS = 2, TIRED = 8, STRIKE_LONG = 42, MATE_LONG = 34, GREAT_PAYS = 100;
 export const OPS = { WALK: 1, DEED: 2, UNDO: 3, DONE: 4, DOOR: 5, ROLE: 6, RUN: 7 };
 /** Where people begin, and the lanterns stand. */
 const PLACES = [[3, 3], [5, 3], [4, 2], [4, 4]], LAMPS = [[2, 1], [6, 1], [2, 5], [6, 5]];
@@ -63,7 +63,9 @@ function openCourt(s) {
     for (const p of s.players) if (p.on) { p.x = p.y = -1; }
     for (const p of present(s)) place(s, p);
     const start = Array.from({ length: first }, () => known[chance(s, known.length)]);
-    if (GREAT[s.court]) start[0] = GREAT[s.court];
+    /** The kind of the great mask that stands here still, or 0. */
+    s.great = GREAT[s.court] || 0;
+    if (s.great) start[0] = s.great;
     for (const kind of start) { const at = edge(s); if (at) arrive(s, { kind, ...at }); }
     settle(s);
     begin(s, true);
@@ -87,6 +89,7 @@ function settle(s) {
 }
 function begin(s, first = false) {
     s.phase = PLAY; s.t = 0; s.bell++; s.back = []; s.fell = 0;
+    s.luck = chance(s, 1 << 30);
     for (const p of present(s)) {
         // (Fewer people have more to do each: alone one has twice as much.)
         p.steps = STEPS + (s.boons.includes('legs') ? 1 : 0) + EXTRA[present(s).length];
@@ -143,12 +146,18 @@ export function tick(s) {
     else if (s.phase === BELL) bell(s);
     else if (s.phase === MOVE) { if (s.t >= 40) after(s); } else if (s.phase === DOORS) doors(s);
 }
+/**
+ * What partner p would do as court c stands. What it overlooks at this bell is
+ * settled when the bell begins (`luck`), so the same court gives the same answer:
+ * what a page shows of it beforehand is what will happen.
+ */
+export const plan = (c, p, wit, luck) => { const own = { seed: (luck ^ (p.i + 1) * 2654435761) >>> 0 || 1 }; return choose(c, p, wit / 100, (n) => chance(own, n)); };
 /** One after another the partners do what they have thought of. */
 function mates(s) {
     if (s.t % MATE_LONG !== 1) return;
     if (s.queue.length) { const { i, say: words } = s.queue.shift(); if (s.players[i].on) doIt(s, s.players[i], words); return; }
     const p = s.players.find((o) => o.on && o.computer && !o.done);
-    if (p) { p.done = true; s.queue = choose(s, p, s.wit / 100, (n) => chance(s, n)).map((words) => ({ i: p.i, say: words })); return; }
+    if (p) { p.done = true; s.queue = plan(s, p, s.wit, s.luck).map((words) => ({ i: p.i, say: words })); return; }
     s.phase = BELL; s.t = 0; s.log = [];
     s.queue = s.masks.map((m) => m.id);
     say(s, 'bell');
@@ -158,10 +167,11 @@ function bell(s) {
     let m = null;
     while (s.queue.length && !m) { const id = s.queue.shift(); m = s.masks.find((o) => o.id === id && o.kind !== DRUM); }
     if (m) { for (const e of strike(s, m)) say(s, e.what, { ...e, id: undefined, mask: e.id }); return; }
-    // The bell has rung out. Many felled at once are worth far more than one by one.
-    const n = s.fell, got = n * n * 10 * s.worth;
-    s.points += got; s.best = Math.max(s.best, n);
-    if (n) say(s, 'sum', { n, got });
+    // The bell has rung out. Many felled at once are worth far more than one by one, and a great one a hundred more.
+    const n = s.fell, great = s.great && !s.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS * s.worth : 0, got = n * n * 10 * s.worth;
+    s.points += got + great; s.best = Math.max(s.best, n);
+    if (n) say(s, 'sum', { n, got: got + great, great: great ? s.great : 0 });
+    if (great) s.great = 0;
     for (const p of present(s)) if (p.reels) p.did.reeled++;
     if (!s.lamps.some((l) => l.lit)) { end(s, false); return; }
     // From the eighth bell on the masks tire, a heart at every bell. (Nobody has felled those.)
@@ -183,6 +193,8 @@ function after(s) {
     s.points += got;
     say(s, 'clear', { lit, got });
     if (s.court >= COURTS) { end(s, true); return; }
+    /** How the court ended, for the page before the doors. */
+    s.ended = { lit, got, again: lit < s.lamps.length };
     light(s, 1);
     s.phase = DOORS; s.t = 0;
     const left = BOONS.filter((b) => b.id !== 'oil' && !s.boons.includes(b.id)).map((b) => b.id), draw = () => (left.length ? left.splice(chance(s, left.length), 1)[0] : 'oil');
