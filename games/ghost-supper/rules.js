@@ -71,7 +71,7 @@ function day(s) {
     for (const p of present(s)) p.late = false;
     parts(s);
     for (const p of present(s)) {
-        if (s.night > 1) { const c = income(s, p); p.got = c; p.coins += c.base + c.saved + c.streak + c.patron; }
+        if (s.night > 1) { const c = income(s, p); p.got = { ...c, shared: p.shared }; p.coins += c.base + c.saved + c.streak + c.patron; }
         ready(s, p); if (!p.hold) offer(s, p); p.hold = false;
         // What was ordered is there, whatever chance has brought.
         if (p.order >= 0) { p.offers[p.offers.includes(-1) ? p.offers.indexOf(-1) : 0] = p.order; p.order = -1; }

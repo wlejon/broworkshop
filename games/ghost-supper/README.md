@@ -55,7 +55,8 @@ those for guests filled and for lanterns that still burn.
 
 `stalls.js` what there is, and what a stall is worth where it stands; `street.js` a night; `rules.js`
 the days, coins and seats; `partner.js` the computer players; `game.js` the table's shape for
-`lib/together/room.js`; `view.js` and `shapes.js` the picture; `sound.js` what is heard, all of it made in
+`lib/together/room.js`; `view.js` and `shapes.js` the picture, `scene.js` what lies about
+the street in it, from the sky to the wet stones; `sound.js` what is heard, all of it made in
 code; `main.js` the page.
 
     bro-headless --no-gpu --grant declared games/ghost-supper games/ghost-supper/tests/test_supper.js     rules and page

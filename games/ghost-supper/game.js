@@ -27,7 +27,7 @@ function begin(g, partners, wit, mode) {
 }
 
 export const game = {
-    id: 'ghost-supper', version: 1, seats: PEOPLE, fps: 60,
+    id: 'ghost-supper', version: 2, seats: PEOPLE, fps: 60,
     begin: (seed) => ({ seed, frame: 0, led: -1, s: createState(seed) }),
     sit(g, i, name, kept) { sit(g.s, i, { name, book: kept || null }); },
     // The computer goes on for whoever goes, as long as somebody is left.
