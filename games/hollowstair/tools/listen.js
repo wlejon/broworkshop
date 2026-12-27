@@ -1,5 +1,5 @@
 // listen.js — every sound looked at by bro.ear, and one turn mixed to turn.wav in the app's folder:
-//   bro-headless --no-gpu games/hollowstair games/hollowstair/tools/listen.js
+//   bro-headless --grant declared,files games/hollowstair games/hollowstair/tools/listen.js
 import { VOICES, OTHERS, RATE, tower, pitch } from '/app/sound.js';
 const t0 = performance.now(), all = [...VOICES.flatMap((f, k) => [1, 5, 9].map((n) => ['kind ' + k + ' note ' + n, f(n)])), ...Object.entries(OTHERS).map(([k, f]) => [k, f()])];
 for (const [name, d] of all) { let peak = 0, e = 0; for (const v of d) { peak = Math.max(peak, Math.abs(v)); e += v * v; } const q = bro.ear.quality(d, { sampleRate: RATE }), want = name.startsWith('kind') ? pitch(+name.at(-1), [293.66, 293.66, 146.83, 293.66][+name[5]]) : 0; console.log(name.padEnd(14), 'rms ' + Math.sqrt(e / d.length).toFixed(3), 'f0 ' + (q.f0Hz ? q.f0Hz.toFixed(1) : '-') + (want ? ' of ' + want.toFixed(1) : ''), 'low/mid/pres/air', Object.values(q.bands).map((v) => v.toFixed(0)).join(' '), 'noise ' + q.noisePercent.toFixed(0) + '%', q.text); }
