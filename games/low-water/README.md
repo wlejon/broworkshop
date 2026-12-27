@@ -7,7 +7,8 @@ low water. Seven tides make a night; alone, or with up to three others, people o
 - `rules.js` the night: `tick(state, inputs)`, one whole number per player and frame. The same keys give the same night on every computer.
 - `shore.js` the ground and the tide. `hand.js` how good a load is.
 - `wall.js` the wall, the wave and its habits, what the sea remembers of the last wall, clamps, and the bet of calling it higher. It uses the shared table, `lib/together/table.js`.
-- `mates.js` computer players on the sand, `mason.js` at the wall. They answer as a person does, and see nothing a person cannot.
+- `feats.js` the thirty-six things in the book, `book.js` one's own copy of it, kept on this computer.
+- `mates.js` computer players on the sand, who bring in the small pieces and leave the chests and the deep to people, `mason.js` at the wall. They answer as a person does, and see nothing a person cannot.
 - `game.js` a night as a room plays it (`lib/together/room.js`): who sits where, mates in the empty places, what is said at the wall.
 - `stage.js` the shore in depth: sand, sea, light, from evening into night; `wallstage.js` the wall and the waves before it; `figures.js` the shapes, `shaders/` their surfaces.
 - `draw.js`, `wallview.js`, `sound.js`, `tips.js`, `main.js` the picture, the wall's page, the sounds, what is explained when it first turns up, the keys.

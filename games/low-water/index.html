@@ -7,7 +7,7 @@
 <main id="start">
     <h1>Low Water</h1>
     <p class="lead">The sea draws back. Run out for salvage, make a good hand of it, and be home before the water is.</p>
-    <button id="go">Go out</button>
+    <button id="go">Go out</button> <button id="read"></button>
     <div class="row" id="role" role="radiogroup" aria-label="Your role"></div>
     <p id="does"></p>
     <div class="row"><span>Out there, with you</span><span id="mates" role="radiogroup" aria-label="How many, with you"></span><span>Computer mates are</span><span id="skill" role="radiogroup" aria-label="How good they are"></span></div>
@@ -16,7 +16,9 @@
     <p id="table" role="status"></p>
     <p class="keys">Move: arrows or W A S D. Hold <kbd>Space</kbd> to take, open and light. <kbd>Shift</kbd> or <kbd>E</kbd>: your power. <kbd>P</kbd> or <kbd>Esc</kbd>: pause. <button id="tips">Explain everything again</button></p>
 </main>
-<section id="end" hidden><h2></h2><table></table><p id="best"></p><button id="again">Another night</button> <button id="change">Change roles</button></section>
+<section id="end" hidden><h2></h2><table></table><p id="best"></p><p id="tonight"></p><button id="again">Another night</button> <button id="change">Change roles</button></section>
+<section id="book" hidden><h2></h2><button>Close the book</button><div></div></section>
+<p id="note" role="status" hidden></p>
 <script type="module" src="/app/main.js"></script>
 </body>
 </html>
