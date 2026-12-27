@@ -1,6 +1,6 @@
 // One's own last change is taken back, whatever the others have done since elsewhere; what
 // climbs on arrives asleep where two or more play; a fast win rouses the next keeper.
-import { game, lay, undo, undoable, takeBack, asleep, forecast, PICK, READY, SEATS } from '/app/rules.js';
+import { game, changedBy, lay, undo, undoable, takeBack, sendOut, asleep, forecast, PICK, READY, SEATS } from '/app/rules.js';
 
 const id = (colour, number, copy = 0) => copy * 36 + colour * 9 + number - 1, look = (t) => JSON.stringify(t.map((o) => [...o].sort((a, b) => a - b)).sort((a, b) => a[0] - b[0]));
 const none = Array(SEATS).fill(null), step = (s, c = []) => game.step(s, [0, 0, 0, 0], none.map((_, i) => c[i] || null));
@@ -20,8 +20,28 @@ assert(!undoable(s, 0) && !undo(s, 0), 'what somebody has built on stays');
 assert(undo(s, 1) && undo(s, 0) && look(s.table) === first, 'until they take theirs back');
 assert(lay(s, 0, [[...fire, id(0, 5)]]).ok && takeBack(s, 0, id(0, 5)) && look(s.table) === first, 'back to the hand');
 assert(undo(s, 0) && s.table.some((t) => t.includes(id(0, 5))) && !s.seats[0].hand.includes(id(0, 5)), 'and that is undone too');
+assert(sendOut(s, 0, id(3, 1)) && s.seats[0].out === id(3, 1) && undo(s, 0) && s.seats[0].out === -1 && s.seats[0].hand.includes(id(3, 1)), 'one sent alone comes back as well');
+assert(sendOut(s, 0, id(3, 1)) && takeBack(s, 0, id(3, 1)) && !s.past.some((e) => e.out), 'dragged back there is nothing of it to undo');
 const all = [...s.table.flat(), ...s.seats[0].hand, ...s.seats[1].hand];
 assert(new Set(all).size === all.length && all.length === 14, 'nobody is lost or there twice');
+
+// Whoever is ready is asked again when somebody makes the turn end with much less light.
+{
+    const g = game.begin(5); game.sit(g, 0, 'Ada', null); game.sit(g, 1, 'Bo', null);
+    const lit = [id(1, 7), id(1, 8), id(1, 9)], hit = [id(0, 1), id(0, 2), id(0, 3)];
+    Object.assign(g, { table: [hit, lit], started: [], charms: [], past: [] });
+    g.keeper = { ...g.keeper, habits: [], life: 500, full: 500, turn: 0 }; g.us.light = g.us.full * 0.6; g.seats[0].hand = [id(3, 1)]; g.seats[1].hand = [id(2, 1)];
+    let asked = 0, kept = 0;
+    for (const less of [0.02, 0.5]) {
+        g.seats[0].ready = true; g.us.light = g.us.full * 0.6;
+        const was = { ...forecast(g), light: forecast(g).light + g.us.full * less };
+        changedBy(g, 1, was);
+        if (g.seats[0].ready) kept++; else asked++;
+    }
+    assert(kept === 1 && asked === 1, 'a little less light asks nobody again, much less does');
+    const word = g.log.findLast((o) => o.t === 'worse');
+    assert(word && word.who === 1 && word.light[0] > word.light[1], 'and says who and how much');
+}
 
 const climb = (people) => {
     const g = game.begin(9);
