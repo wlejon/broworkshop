@@ -14,6 +14,9 @@ const keep = () => localStorage.setItem('common-table', JSON.stringify(kept));
 let s = null, places = null, unit = 44, hold = null, shownUntil = 0, handOrder = [];
 const draft = new Draft(), picked = new Set(), fresh = new Map(), hint = new Set();
 
+const notes = document.createElement('div');
+notes.id = 'notes';
+document.body.appendChild(notes);
 const pieces = Array.from({ length: PIECES }, (_, id) => {
     const el = document.createElement('div');
     el.className = 'piece c' + colourOf(id);
@@ -45,7 +48,14 @@ function draw(wish = null) {
     const sets = withPlan(s.table, draft.sets), spots = places.settle(sets.map((o) => o.ids), wish);
     const own = new Set(s.seats[YOU].hand), out = new Set(), theirs = new Map(), now = performance.now();
     s.seats.forEach((p, i) => { if (p.plan) for (const id of p.plan.flat()) theirs.set(id, i); });
+    notes.textContent = '';
     spots.forEach((spot, j) => {
+        if (!kindOf(sets[j].ids)) {
+            const [x, y] = pointOnTable(spot.x, spot.row), n = document.createElement('span');
+            n.textContent = why(sets[j].ids);
+            n.style.transform = `translate(${x}px, ${y + unit * 1.36}px)`;
+            notes.appendChild(n);
+        }
         const open = !kindOf(sets[j].ids), odd = open ? strays(sets[j].ids) : [];
         spot.ids.forEach((id, k) => {
             out.add(id);
@@ -69,14 +79,27 @@ function put(id, x, y, how) {
 }
 
 // --- what one does ---------------------------------------------------------------------------
-/** A plan that is whole lands by itself: nothing is lost by it, since what lies can be remade. */
+/** Whatever is whole lands by itself, set by set: nothing is lost by it, since what lies can be remade. */
 function changed(wish) {
     hint.clear();
-    if (draft.state(s.table, s.seats[YOU].hand).ready) {
-        const r = lay(s, YOU, draft.sets);
-        if (r.ok) { draft.clear(); picked.clear(); news(); }
+    for (let part; !s.over && (part = draft.part(s.table, s.seats[YOU].hand));) {
+        if (!lay(s, YOU, part).ok) break;
+        draft.sets = draft.sets.filter((o) => !part.includes(o));
+        draft.past = [];
+        draft.follow(s.table, s.seats[YOU].hand);
+        picked.clear();
+        news();
     }
     draw(wish);
+    seats();
+}
+/** In few words, why three or more pieces are no set. */
+function why(ids) {
+    const numbers = new Set(ids.map(numberOf)), colours = new Set(ids.map(colourOf));
+    if (ids.length < 3) return 'needs ' + (3 - ids.length) + ' more';
+    if (numbers.size === 1) return 'one colour twice';
+    if (colours.size === 1) return numbers.size < ids.length ? 'one number twice' : 'not in a row';
+    return numbers.size < colours.size ? 'numbers differ' : 'colours differ';
 }
 /** Puts one of the hand where it fits as things lie. */
 function fits(id) {

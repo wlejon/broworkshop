@@ -27,6 +27,7 @@ footer { flex: none; height: calc(var(--u) * 2.5); position: relative; margin: 0
 .piece.fresh { background: #fff; box-shadow: 0 0 0 4px var(--w), 0 2px 0 #b9b19c; }
 .piece.no { animation: no 0.25s; }
 @keyframes no { 30% { translate: -5px 0; } 70% { translate: 5px 0; } }
+#notes span { position: fixed; left: 0; top: 0; z-index: 30; color: var(--bad); font-size: 15px; white-space: nowrap; pointer-events: none; }
 #start { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 30px; background: #161f24f0; text-align: center; }
 #start h1 { margin: 0; font-size: 44px; font-weight: 650; }
 #start p { margin: 0; max-width: 640px; color: var(--soft); }

@@ -55,10 +55,30 @@ export class Draft {
         this.tidy(table);
     }
 
-    /** { ready, laid, bad }: whether it would land, how many pieces of the hand it lays, the sets that are none. */
-    state(table, hand) {
-        const own = new Set(hand), laid = this.sets.flat().filter((id) => own.has(id)).length;
-        const bad = withPlan(table, this.sets).filter((s) => !kindOf(s.ids)).map((s) => s.ids);
+    /**
+     * A part of the plan that can land by itself, whatever is unfinished besides: one
+     * set, or several that share what they take apart. Null when there is none.
+     */
+    part(table, hand) {
+        const good = (plan) => (this.look(table, hand, plan).ready ? plan : null);
+        for (const s of this.sets) if (good([s])) return [s];
+        const left = new Set(this.sets);
+        while (left.size) {
+            const [first] = left, plan = [first], touched = new Set();
+            left.delete(first);
+            for (let i = 0; i < plan.length; i++) for (const t of table) if (!touched.has(t) && plan[i].some((id) => t.includes(id))) {
+                touched.add(t);
+                for (const o of left) if (o.some((id) => t.includes(id))) { left.delete(o); plan.push(o); }
+            }
+            if (good(plan)) return plan;
+        }
+        return null;
+    }
+
+    /** { ready, laid, bad }: whether a plan would land, how many pieces of the hand it lays, the sets that are none. */
+    look(table, hand, plan = this.sets) {
+        const own = new Set(hand), laid = plan.flat().filter((id) => own.has(id)).length;
+        const bad = withPlan(table, plan).filter((s) => !kindOf(s.ids)).map((s) => s.ids);
         return { ready: laid > 0 && !bad.length, laid, bad };
     }
 }

@@ -8,7 +8,7 @@
 import { PIECES, numberOf, kindOf, sorted, land, find } from '/lib/together/table.js';
 
 export const TICKS = 60;                         // a second
-export const HAND = 8, BEGUN = 4;
+export const HAND = 8, FULL = 10, BEGUN = 4;     // no more pieces come to a hand that is FULL
 const FIRST = 0.115, LAST = 0.07;                // between two pieces, at the start and at the bell, as a share of the round
 
 /** How computer players play: seconds between two looks, how many sets they take apart, how long they show a plan. */
@@ -77,7 +77,7 @@ export function step(s) {
     if (--s.next <= 0) {
         s.next = pace(s);
         // (Together, a hand that is empty stays empty: its player helps the others by remaking.)
-        for (const p of s.seats) if (s.bag.length && (s.mode === 'race' || p.hand.length)) p.hand.push(s.bag.pop());
+        for (const p of s.seats) if (s.bag.length && p.hand.length < FULL && (s.mode === 'race' || p.hand.length)) p.hand.push(s.bag.pop());
     }
     for (let i = 0; i < s.seats.length && !s.over; i++) if (s.seats[i].level) think(s, i);
     if (!s.over && s.tick >= s.round) finish(s, 'bell');
