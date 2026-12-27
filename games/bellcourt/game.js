@@ -1,7 +1,7 @@
 // game.js — Bellcourt as lib/together's room.js wants it: one run together, or two
 // with the same masks and doors, each at its own pace, of which the one with more
-// points wins. Each is a run by itself (rules.js), and nothing done in one reaches
-// the other.
+// points wins. Each is a run by itself (rules.js); all that goes from one to the other
+// is a mask that runs away.
 import { createState, tick, order, sit, leave, moveSeat, people, present, NAMES, OPS, PLAY, DOORS, OVER, SEATS, COURTS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
 import { fade, wish, agreed } from "/lib/together/again.js";
@@ -9,7 +9,7 @@ import { spread, TOGETHER, ALLIES } from "/lib/together/sides.js";
 
 export const MODES = [
     { name: 'All together', says: 'One court, and all of you in it' },
-    { name: '1 against 1', says: 'Two courts with the same masks, and one of you in each. More points at the end win' },
+    { name: '1 against 1', says: 'Two courts with the same masks, and one of you in each. A last mask that runs gets to the other court. More points at the end win' },
     { name: '2 against 2', says: 'Two courts with the same masks, and two in each. People are spread over both' },
     { name: '2 against 2, people in one', says: 'Two courts with the same masks. All people are in one, computers in the other' },
 ];
@@ -35,14 +35,14 @@ function newRun(g, partners, wit, mode, courts) {
         });
         return Object.assign(g.runsOf[h] || {}, createState(seed, side, { partners, wit, runs: g.runs, courts }));
     });
-    Object.assign(g, { seed, mode, led: -1, counted: false });
+    Object.assign(g, { seed, mode, led: -1, counted: false, sent: [0, 0] });
 }
 /** How far a run has come, as a number that grows with every bell. */
 const far = (s) => (s.phase === OVER ? 1e6 : s.court * 1000 + s.bell);
 
 export const game = {
-    id: 'bellcourt', version: 11, seats: SEATS, fps: 60,
-    begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, at: Array(SEATS).fill(0), runsOf: [createState(seed)] }),
+    id: 'bellcourt', version: 12, seats: SEATS, fps: 60,
+    begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many masks have run from each court to the other. */ sent: [0, 0], at: Array(SEATS).fill(0), runsOf: [createState(seed)] }),
     sit(g, i, name, kept) {
         g.at[i] = 0;
         if (g.runsOf.length > 1) {
@@ -78,6 +78,13 @@ export const game = {
         // (At an empty table nothing goes on.)
         if (!everybody(g).length) return;
         // A side of computers alone does not hurry ahead of the people; once those are done, nobody waits long for it.
+        // A mask that runs from one court gets to the other, as long as that is played, and none does a
+        // second time before one has come back: it is a gain to have one, and whoever is slower would get them all.
+        g.runsOf.forEach((s, h) => {
+            const o = g.runsOf[1 - h];
+            if (o) { o.guests.push(...s.ran); g.sent[h] += s.ran.length; }
+            s.ran = []; s.beside = !!o && o.phase !== OVER && g.sent[h] <= g.sent[1 - h];
+        });
         const most = Math.max(...g.runsOf.filter((s) => people(s).length).map(far));
         for (const s of g.runsOf) {
             if (people(s).length) tick(s);

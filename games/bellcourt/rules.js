@@ -11,7 +11,7 @@ import { played } from "/lib/together/still.js";
 import { tally, CHANCE } from "/lib/together/votes.js";
 
 export const PLAY = 0, MATES = 1, BELL = 2, MOVE = 3, DOORS = 4, OVER = 5;
-export const COURTS = 9, SEATS = 4, STEPS = 3, DEEDS = 2, STRIKE_LONG = 42, MATE_LONG = 34, GREAT_PAYS = 100, PURSE = 100;
+export const COURTS = 9, SEATS = 4, STEPS = 3, DEEDS = 2, STRIKE_LONG = 42, MATE_LONG = 34, GREAT_PAYS = 100, STRAY_PAYS = 50, PURSE = 100;
 /** Gifts that are for once: they are not carried through the run. */
 const ONCE = ['oil', 'purse'];
 export const OPS = { WALK: 1, DEED: 2, UNDO: 3, DONE: 4, DOOR: 5, ROLE: 6, RUN: 7, TAKE: 8, ASK: 9 };
@@ -56,6 +56,8 @@ export function createState(seed, seats = [], { partners = 0, wit = 60, runs = 0
         takes: [0, 0, 0, 0], asks: [null, null, null, null],
         /** Masks still to come, and where the next ones will stand: [{ kind, x, y }]. */
         reserve: [], coming: [], worth: 1, thorn: null,
+        /** Of two courts: whether a mask that runs from here gets to the other; those that have, until game.js takes them there; those that came from there and wait; and how many of these stand here at this bell. */
+        beside: false, ran: [], guests: [], strays: 0,
         points: 0, best: 0, doors: [], back: [], queue: [], nextMask: 1, nextId: 1, events: [], log: [],
         players: Array.from({ length: SEATS }, (_, i) => player(i, seats[i])),
     };
@@ -98,10 +100,18 @@ function edge(s) {
     const [x, y] = all[chance(s, all.length)];
     return { x, y };
 }
-function arrive(s, { kind, x, y }) {
+/** How many masks from the other court stand among these. */
+export const strays = (masks) => masks.filter((m) => m.stray).length;
+/** One of those that run gets to the other court, if there is one. (Not a great one, and none that has run before.) */
+function run(s) {
+    const m = s.beside && s.masks.find((o) => !o.stray && !MASKS[o.kind].great);
+    if (m) s.ran.push(m.kind);
+    return !!m;
+}
+function arrive(s, { kind, x, y, stray = false }) {
     // (Heavy hands would fell a great mask in two bells: it has more hearts against them.)
     const hp = MASKS[kind].hp + (s.thorn?.tough ? 1 : 0) + (MASKS[kind].great ? GRAND[present(s).length] + (s.boons.includes('heavy') ? 4 : 0) : 0);
-    s.masks.push({ id: s.nextMask++, kind, x, y, face: 0, hp, most: hp });
+    s.masks.push({ id: s.nextMask++, kind, x, y, face: 0, hp, most: hp, stray });
 }
 /** Every mask takes its place, in the order in which it will strike. */
 function settle(s) {
@@ -123,6 +133,10 @@ function begin(s, first = false) {
     const many = Math.min(s.reserve.length, Math.max(1, Math.ceil(present(s).length / 2)));
     s.coming = [];
     for (let k = 0; k < many; k++) { const at = edge(s); if (at) s.coming.push({ kind: s.reserve[k], ...at }); }
+    // One from the other court is seen a bell before as well.
+    s.strays = strays(s.masks);
+    // (Where it stands uses up no chance: whatever else comes is to stay the same for both courts.)
+    if (s.guests.length) { const { seed } = s, at = edge(s); s.seed = seed; if (at) s.coming.push({ kind: s.guests.shift(), ...at, stray: true }); }
     say(s, 'turn');
 }
 
@@ -258,22 +272,25 @@ function bell(s) {
     while (s.queue.length && !m) { const id = s.queue.shift(); m = s.masks.find((o) => o.id === id && o.kind !== DRUM); }
     if (m) { for (const e of strike(s, m)) say(s, e.what, { ...e, id: undefined, mask: e.id }); return; }
     // The bell has rung out. Many felled at once are worth far more than one by one, and a great one a hundred more.
-    const n = s.fell, great = s.great && !s.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS * s.worth : 0, got = n * n * 10 * s.worth;
+    // So does one that had run here from the other court.
+    const n = s.fell, great = s.great && !s.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS * s.worth : 0, stray = s.strays - strays(s.masks), got = (n * n * 10 + stray * STRAY_PAYS) * s.worth;
     s.points += got + great; s.best = Math.max(s.best, n);
-    if (n) say(s, 'sum', { n, got: got + great, great: great ? s.great : 0 });
+    if (n) say(s, 'sum', { n, got: got + great, great: great ? s.great : 0, stray });
     // With the great one down the others run, and the court is won.
-    if (great) { if (s.masks.length) say(s, 'flees', { x: s.masks[0].x, y: s.masks[0].y, mask: s.masks[0].id, all: true }); s.great = 0; s.masks = []; s.reserve = []; s.coming = []; }
+    if (great) { if (s.masks.length) say(s, 'flees', { x: s.masks[0].x, y: s.masks[0].y, mask: s.masks[0].id, all: true, over: run(s) }); s.guests.unshift(...s.coming.filter((c) => c.stray).map((c) => c.kind)); s.great = 0; s.masks = []; s.reserve = []; s.coming = []; }
     for (const p of present(s)) if (p.reels) p.did.reeled++;
     if (!s.lamps.some((l) => l.lit)) { end(s, false); return; }
     // From the sixth bell on the masks tire, a heart at every bell, and a great one two but never the last. (Nobody has felled those.)
     if (s.bell >= TIRED) { for (const m of s.masks) m.hp = MASKS[m.kind].great ? Math.min(m.hp, Math.max(1, m.hp - 2)) : m.hp - 1; const gone = s.masks.filter((m) => m.hp <= 0); s.masks = s.masks.filter((m) => m.hp > 0); say(s, 'tire', { masks: gone.map((m) => m.id) }); }
     // A great mask calls others for as long as it stands, against one or two people only at every second bell.
     // A last one that is not great runs: nobody is left to strike it. Once they tire the last two do, for by then all is decided.
-    if (s.masks.some((m) => MASKS[m.kind].great)) { if (!s.coming.length && (present(s).length > 2 || s.bell % 2 === 0)) { const at = edge(s); if (at) s.coming.push({ kind: KNOWN[s.court - 1][0], ...at }); } } else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s)) { say(s, 'flees', { mask: s.masks[0].id, x: s.masks[0].x, y: s.masks[0].y, all: s.masks.length > 1 }); s.masks = []; }
+    if (s.masks.some((m) => MASKS[m.kind].great)) { if (!s.coming.some((c) => !c.stray) && (present(s).length > 2 || s.bell % 2 === 0)) { const at = edge(s); if (at) s.coming.push({ kind: KNOWN[s.court - 1][0], ...at }); } } else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s)) { say(s, 'flees', { mask: s.masks[0].id, x: s.masks[0].x, y: s.masks[0].y, all: s.masks.length > 1, over: run(s) }); s.masks = []; }
     // New ones come in, and all take their places.
-    const come = s.coming.map((c) => ({ ...c }));
-    s.reserve.splice(0, come.length); s.coming = [];
-    for (const c of come) { const at = free(s, c.x, c.y) ? c : edge(s); if (at) arrive(s, { kind: c.kind, x: at.x, y: at.y }); }
+    // (One from the other court alone does not hold up a court that is clear: it waits for the next.)
+    const own = s.coming.filter((c) => !c.stray), alone = !s.masks.length && !own.length && !s.reserve.length, come = alone ? own : s.coming;
+    if (alone) s.guests.unshift(...s.coming.map((c) => c.kind));
+    s.reserve.splice(0, own.length); s.coming = [];
+    for (const c of come) { const at = free(s, c.x, c.y) ? c : edge(s); if (at) arrive(s, { kind: c.kind, x: at.x, y: at.y, stray: c.stray }); }
     settle(s);
     s.phase = MOVE; s.t = 0;
 }

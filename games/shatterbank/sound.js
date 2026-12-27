@@ -18,7 +18,7 @@ export const SOUNDS = {
     /** A pile smashed into a guard: it bursts, and the guard rings with it. */
     smash: () => make(1.7, (out) => { ring(out, 74, 0.8, 0.1, { bend: 1 }); breath(out, 11, 800, 0.9, (t) => 0.6 * Math.exp(-t * 24)); stone(out, 53, 0.3, 0.01, 0.4); coins(out, 13, 60, 0.9, 2.2, 0.26); modes(out, 196, [[1, 0.24, 0.5], [2.02, 0.12, 0.4], [3.4, 0.05, 0.2]], { from: 0.05, rise: 0.02 }); }),
     /** The hand bell on the counter. */
-    bell: () => make(2.2, (out) => { modes(out, 784, [[1, 0.5, 0.7], [1.003, 0.3, 0.7], [2.41, 0.3, 0.4], [3.9, 0.2, 0.2], [5.8, 0.1, 0.1]]); breath(out, 15, 5200, 0.5, (t) => 0.25 * Math.exp(-t * 140)); }),
+    bell: () => make(2.2, (out) => { modes(out, 523, [[0.5, 0.16, 0.8], [1, 0.5, 0.6], [1.003, 0.3, 0.6], [2.41, 0.14, 0.25], [3.9, 0.05, 0.1]], { rise: 0.003 }); }),
     /** One step of whoever comes: soft soles. */
     step: () => make(0.16, (out) => { ring(out, 190, 0.5, 0.018, { bend: 0.4 }); breath(out, 17, 900, 0.9, (t) => 0.5 * Math.exp(-t * 70)); }),
     /** And of the Toll: a crown's weight. */
@@ -61,7 +61,8 @@ export function createSound(loud) {
         bell(s, at) {
             if (of !== s.show) { of = s.show; last = -1; }
             if (!ears.on) { last = at; return; }
-            let paid = 0; const walked = new Set();
+            // (What the piles bring is two notes, from another place at each bell: always the same tune is a till.)
+            let paid = 0; const walked = new Set(), from = (s.bell * 3) % 5;
             for (const e of s.show) {
                 const step = e.step < 99 ? e.step : s.steps + 0.4;
                 if (step > at || step <= last) continue;
@@ -74,7 +75,7 @@ export function createSound(loud) {
                 if (e.what === 'out' && e.n) play('gone', { g: 0.42 });
                 if (e.what === 'crack') play('crack', { g: 0.4, pan });
                 if (e.what === 'fell') play('fell', { g: 0.75, pan, wait: 0.05, wet: 0.45 });
-                if (e.what === 'bears' && paid < 5) play('note' + Math.min(8, 3 + paid), { g: 0.26, pan, wait: 0.35 + 0.1 * paid++, wet: 0.4 });
+                if (e.what === 'bears' && paid < 2) play('note' + (from + 2 * paid), { g: 0.2, pan, wait: 0.35 + 0.13 * paid++, wet: 0.4 });
             }
             last = at;
         },

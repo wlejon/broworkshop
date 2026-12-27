@@ -18,15 +18,15 @@ export const SOUNDS = {
     /** Feet on stone. */
     walk: () => make(0.42, (out) => { for (const from of [0, 0.16]) { ring(out, 150, 0.3, 0.025, { from, bend: 0.5 }); ring(out, 610, 0.08, 0.012, { from }); } breath(out, 5, 1500, 0.8, (t) => 0.2 * (Math.exp(-t * 60) + (t > 0.16 ? Math.exp(-(t - 0.16) * 60) : 0))); }),
     /** A mask pushed: wood that slides over stone, and stops. */
-    push: () => make(0.5, (out) => { breath(out, 7, 520, 0.7, (t) => 0.9 * Math.min(1, t / 0.03) * Math.exp(-Math.max(0, t - 0.12) * 26) * (0.7 + 0.3 * Math.sin(TAU * 63 * t))); wood(out, 340, 0.5, 0.17); }),
+    push: () => make(0.5, (out) => { breath(out, 7, 520, 0.95, (t) => 0.6 * Math.min(1, t / 0.03) * Math.exp(-Math.max(0, t - 0.12) * 26)); wood(out, 340, 0.5, 0.17); }),
     /** Turned: cloth, and a joint that catches. */
-    turn: () => make(0.45, (out) => { whoosh(out, 9, 200, 800, 0.24, 0.5); wood(out, 520, 0.4, 0.2); }),
+    turn: () => make(0.45, (out) => { whoosh(out, 9, 380, 0.22, 0.12); wood(out, 330, 0.12, 0.05); wood(out, 520, 0.4, 0.2); }),
     /** Two change places: air drawn one way and back. */
-    swap: () => make(0.6, (out) => { whoosh(out, 11, 180, 600, 0.22, 0.5); whoosh(out, 13, 240, 900, 0.26, 0.5, { from: 0.16 }); wood(out, 420, 0.35, 0.38); }),
-    pike: () => make(0.5, (out) => { whoosh(out, 15, 260, 1300, 0.16, 0.45); wood(out, 560, 0.55, 0.09); ring(out, 130, 0.4, 0.03, { from: 0.09, bend: 0.4 }); }),
-    fan: () => make(0.6, (out) => { whoosh(out, 17, 150, 700, 0.34, 0.6); for (let k = 0; k < 5; k++) wood(out, 480 + 40 * k, 0.12 + 0.05 * k, 0.1 + k * 0.034); }),
+    swap: () => make(0.6, (out) => { whoosh(out, 11, 340, 0.36, 0.13); wood(out, 340, 0.25, 0.04); wood(out, 420, 0.35, 0.38); }),
+    pike: () => make(0.5, (out) => { whoosh(out, 15, 420, 0.14, 0.14); wood(out, 430, 0.6, 0.09); wood(out, 270, 0.4, 0.094); ring(out, 118, 0.4, 0.03, { from: 0.09 }); }),
+    fan: () => make(0.6, (out) => { whoosh(out, 17, 300, 0.22, 0.12); for (const [hz, l, from] of [[500, 0.16, 0.07], [430, 0.2, 0.1], [520, 0.22, 0.126], [390, 0.3, 0.15], [300, 0.45, 0.17]]) wood(out, hz, l, from); }),
     /** Leather whirled about, let go, and a stone that lands. */
-    sling: () => make(0.6, (out) => { whoosh(out, 19, 150, 500, 0.12, 0.4); whoosh(out, 20, 200, 800, 0.12, 0.5, { from: 0.09 }); wood(out, 640, 0.5, 0.18); wood(out, 300, 0.6, 0.27); ring(out, 120, 0.3, 0.03, { from: 0.27, bend: 0.5 }); }),
+    sling: () => make(0.6, (out) => { whoosh(out, 19, 320, 0.2, 0.12); wood(out, 640, 0.5, 0.18); wood(out, 300, 0.6, 0.27); ring(out, 120, 0.3, 0.03, { from: 0.27, bend: 0.5 }); }),
     ram: () => make(0.8, (out) => { ring(out, 52, 0.9, 0.12, { bend: 1 }); breath(out, 21, 240, 0.9, (t) => 0.9 * Math.exp(-t * 20)); wood(out, 210, 0.4, 0.01); }),
     /** What the great ones strike with. */
     great: () => make(1.5, (out) => { ring(out, 44, 1, 0.26, { bend: 1.2, rise: 0.003 }); ring(out, 92, 0.4, 0.16, { bend: 0.4 }); breath(out, 23, 210, 0.9, (t) => 1.1 * Math.exp(-t * 11)); breath(out, 25, 1500, 0.8, (t) => 0.3 * Math.exp(-t * 20)); }),
@@ -45,7 +45,7 @@ export const SOUNDS = {
         breath(out, 41, 1250, 0.9, at); breath(out, 43, 420, 0.9, (t) => 0.6 * at(t)); for (let k = 0; k < 13; k += 1) wood(out, 420 + 90 * ((k * 5) % 4), 0.1 * 0.86 ** k, 0.02 + k * 0.088);
     }),
     /** The next ones take their places. */
-    move: () => make(0.8, (out) => { many(37, 9, 0.5, (from, one) => wood(out, 240 + 260 * one(), 0.25 + 0.3 * one(), from)); breath(out, 39, 700, 0.9, (t) => 0.25 * Math.min(1, t / 0.1) * Math.exp(-t * 5)); }),
+    move: () => make(0.8, (out) => { many(37, 9, 0.5, (from, one) => wood(out, 240 + 260 * one(), 0.25 + 0.3 * one(), from)); }),
 };
 for (let k = 0; k < 9; k++) SOUNDS['note' + k] = () => make(1.8, (out) => bar(out, note(k), 0.4));
 const STRIKES = []; Object.assign(STRIKES, { [PIKE]: 'pike', [FAN]: 'fan', [SLING]: 'sling', [RAM]: 'ram', [RINGER]: 'fan', [TWICE]: 'great', [WHEEL]: 'great', [TIDE]: 'great' });

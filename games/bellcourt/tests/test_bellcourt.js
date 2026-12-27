@@ -30,6 +30,15 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
     whole.sit(g, 2, 'Cid', null); same([g.runsOf.map((s) => s.players.filter((p) => p.on).length), g.at[2]], [[2, 2], 0], 'whoever comes makes both sides one more');
     whole.sit(g, 3, 'Dot', null); same([g.runsOf.map((s) => s.players.filter((p) => p.on && !p.computer).length), g.at[3]], [[2, 2], 1], 'or takes the computer\'s place, where fewer people are'); ok(!g.runsOf.some(faults), 'and all is in order');
     whole.leave(g, 3); same(g.runsOf[1].players.filter((p) => p.on).map((p) => p.computer), [false, true], 'and it goes on for whoever goes');
+    // The last mask of one court runs to the other: seen there a bell ahead, worth more, and no further.
+    const r = whole.begin(12), hop = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(r, none, say); }; whole.sit(r, 0, 'Ann', null); whole.sit(r, 1, 'Ben', null); hop(1, [run, run, null, null]);
+    const [a, b] = r.runsOf, lone = (s, x) => { s.reserve = []; s.coming = []; s.masks = [{ ...mask(90, PIKE, x, 0, 0), stray: false }]; };
+    hop(20); lone(a, 8); hop(1, [[OPS.DONE], null, null, null]); hop(600);
+    ok(a.phase === DOORS && a.events.some((e) => e.what === 'flees' && e.over), 'the last one runs, and it is said where to'); same([b.guests, r.sent], [[PIKE], [1, 0]], 'and waits before the other court');
+    hop(1, [null, [OPS.DONE], null, null]); hop(600); same(b.coming.filter((o) => o.stray).map((o) => o.kind), [PIKE], 'where it is seen a bell ahead');
+    b.masks = [{ ...mask(91, PIKE, 0, 0, 0), stray: false }, { ...mask(92, PIKE, 8, 6, 0), stray: false }]; hop(1, [null, [OPS.DONE], null, null]); hop(600);
+    const over = b.masks.find((m) => m.stray); ok(over && b.strays === 1,'then it stands there'); const had = b.points; b.masks = b.masks.filter((m) => m !== over); b.fell = 1; hop(1, [null, [OPS.DONE], null, null]); hop(600);
+    ok(b.events.some((e) => e.what === 'sum' && e.stray === 1 && e.got >= 60) && b.points >= had + 60, 'and whoever fells it has fifty more'); ok(!r.runsOf.some(faults), 'all is in order');
     // Against the computer, to the end: it waits for people, and the one with more points wins.
     const h = whole.begin(31), on = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(h, none, say); }; whole.sit(h, 0, 'Ann', null); on(1, [[OPS.RUN, 0, 95, 1, 3], null, null, null]); on(3000);
     same(h.runsOf.map((s) => [s.court, s.bell]), [[1, 1], [1, 2]], 'the computer does not hurry ahead');

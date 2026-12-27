@@ -11,6 +11,7 @@ export function value(c) {
     let v = LANTERNS[court.lamps.filter((l) => l.lit).length];
     v += 7 * (hearts(c) - hearts(court)) - 7 * hearts(c);
     v += 14 * court.fell * court.fell;
+    v -= 40 * court.masks.filter((m) => m.stray).length;
     v -= 16 * log.filter((e) => e.what === 'reel').length;
     return v;
 }
