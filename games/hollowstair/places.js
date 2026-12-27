@@ -3,6 +3,9 @@
 // group two: it stands two by two in its column.
 import { numberOf, kindOf, sorted } from '/lib/together/table.js';
 
+/** As many rows as the stair has before it has to grow. */
+const ROWS = 8;
+
 export class Places {
     constructor() { this.at = []; }
     /**
@@ -25,11 +28,18 @@ export class Places {
             return { ids, cells, high, from: Math.min(...cols), to: Math.max(...cols), run: kindOf(ids) === 'run' };
         };
         const free = (o, row) => { for (let r = row; r < row + o.high; r++) for (let c = o.from; c <= o.to; c++) if (taken.has(r + ':' + c)) return false; return true; };
+        /** On how many sides somebody stands right before or behind it. */
+        const tight = (o, row) => [row - 1, row + o.high].filter((r) => { for (let c = o.from; c <= o.to; c++) if (taken.has(r + ':' + c)) return true; return false; }).length;
         const order = sets.map((_, j) => j).sort((a, b) => (from[b] ? 1 : 0) - (from[a] ? 1 : 0) || (from[a] ? (from[a].ids.length === sets[a].length ? 0 : 1) - (from[b].ids.length === sets[b].length ? 0 : 1) : 0));
         for (const j of order) {
             const o = shape(sets[j]), want = from[j] ? from[j].row : wish === null ? 0 : wish;
             let row = 0, least = Infinity;
-            for (let r = 0; r < 16; r++) if (free(o, r) && Math.abs(r - want) < least) { least = Math.abs(r - want); row = r; }
+            // Those who stand keep their row; one that comes, or grows, keeps clear of the rows beside it.
+            const stays = from[j] && from[j].high === o.high;
+            for (let r = 0; r < 16; r++) if (free(o, r)) {
+                const far = Math.abs(r - want) + (stays ? 0 : tight(o, r) * 6) + Math.max(0, r + o.high - ROWS) * 4;
+                if (far < least) { least = far; row = r; }
+            }
             for (let r = row; r < row + o.high; r++) for (let c = o.from; c <= o.to; c++) taken.add(r + ':' + c);
             out[j] = { ...o, row, cells: o.cells.map((c) => ({ id: c.id, col: c.col, row: row + c.down, down: c.down, high: o.high })) };
         }
