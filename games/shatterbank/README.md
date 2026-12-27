@@ -66,10 +66,16 @@ is done or used up. One's own last deed can be taken back also after others have
 something, as long as that does not rest on it. When the last person rings and the bell would leave clearly less
 gold than when another rang, that other is asked again.
 
-People come and go at any time. The computer goes on for whoever gets up. A new
-night begins when everybody has pressed for one; while one is on that takes all of
-them, away or not, and a wish ends with the bell, when somebody comes or goes, or when
-it is taken back in the menu (`lib/together/again.js`). A right click points at a tile.
+What somebody has picked up, and where they are about to put it, the others in the
+house see as it happens. A right click points at a tile, a drag with the right button
+from one to another; that stays until something is done there, or the bell. The page
+says a bell ahead which piles will then stand on a tile's last crack.
+
+People come and go at any time. The computer goes on for whoever gets up, and what
+each did stays under their name on the last page. A new night begins when everybody
+wants one. While a night is on, whoever is asked says yes, no, or "after this one"; an
+unanswered wish waits for the end of the night, and is over when somebody comes or
+goes or when it is taken back in the menu (`lib/together/again.js`).
 
 When everybody waits for somebody who has not stirred for a minute and a quarter,
 whoever is done may go on without them (`lib/together/still.js`). The computer plays

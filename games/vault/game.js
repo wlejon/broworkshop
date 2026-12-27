@@ -4,15 +4,15 @@
 // reaches the other.
 import { createState, tick, order, join, leave, moveSeat, bank, QUIET, SWEEP, DOORS, OVER, SEATS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
-import { fade, wish, agreed } from "/lib/together/again.js";
+import { fade, ask, answer, agreed, firstOf } from "/lib/together/again.js";
 import { spread, TOGETHER, ALLIES } from "/lib/together/sides.js";
 import { think } from "./partner.js";
 import { lastOpen, marksOf } from "./houses.js";
 
 /** A command besides those of rules.js: a new night, [NIGHT, partners, their wit in hundredths, the house, one of MODES]. */
 export const NIGHT = 20;
-/** And going on without somebody who has not stirred for long, [WITHOUT, seat]. */
-export const WITHOUT = 21;
+/** And going on without somebody who has not stirred for long, [WITHOUT, seat]; and what one says to somebody's wish for a new night, [ANSWER, YES, AFTER or NO]. */
+export const WITHOUT = 21, ANSWER = 22;
 export const MODES = [
     { name: 'All together', says: 'One vault, and all of you in it' },
     { name: '1 against 1', says: 'The same house twice, and one of you in each. More gold banked at the end wins' },
@@ -71,7 +71,7 @@ function go(state, held, g, h) {
 }
 
 export const game = {
-    id: 'vault', version: 13, seats: SEATS, fps: 60,
+    id: 'vault', version: 14, seats: SEATS, fps: 60,
     begin(seed) { return { seed, frame: 0, nights: 1, mode: TOGETHER, led: -1, counted: false, at: Array(SEATS).fill(0), vaults: [Object.assign(createState(seed, []), { partners: 0, wit: 0.5, nights: 1 })] }; },
     sit(g, i, name, kept) {
         g.at[i] = 0;
@@ -94,21 +94,20 @@ export const game = {
     },
     step(g, held, commands) {
         g.frame++;
-        // (A night is over when it is for all people. With two vaults a wish does not end with a bell: each has its own.)
+        // (A night is over when it is for all people.)
         const over = g.vaults.every((s) => s.phase === OVER || !people(s).length), seats = g.at.map((_, i) => seatOf(g, i));
-        fade(g, everybody(g), over || g.vaults.length > 1 ? '' : g.vaults[0].round);
+        fade(g, everybody(g), over);
         commands.forEach((c, i) => {
             const p = seats[i], s = nightOf(g, i);
             if (!c || !p.on || p.computer) return;
             if (c[0] === WITHOUT) { goWithout(seats, i, c[1], ready(g, i)); return; }
+            if (c[0] === ANSWER) { answer(g, everybody(g), p, c[1]); return; }
             if (c[0] !== NIGHT) { order(s, p, c); return; }
-            if (!everybody(g).some((o) => o !== p && o.next)) g.led = i;
-            p.next = wish(p, s.phase === OVER, { partners: Math.min(3, c[1]), wit: Math.min(100, c[2]) / 100, house: Math.min(c[3] || 0, reach(g)), mode: Math.min(3, c[4] || 0) });
+            ask(g, everybody(g), p, s.phase === OVER, { partners: Math.min(3, c[1]), wit: Math.min(100, c[2]) / 100, house: Math.min(c[3] || 0, reach(g)), mode: Math.min(3, c[4] || 0) });
         });
         stir(seats, held, commands, (p) => nightOf(g, p.i).phase !== SWEEP && !ready(g, p.i));
         // A new night begins when everybody wants one: as whoever said so first would have it.
-        const all = everybody(g).filter((p) => !p.away), led = all.find((p) => p.i === g.led && p.next);
-        if (agreed(everybody(g), over)) { const first = led || all[0]; newNight(g, first.next); g.led = first.i; }
+        if (agreed(everybody(g), over)) { const first = firstOf(g, everybody(g).filter((p) => !p.away)); newNight(g, first.next); g.led = first.i; }
         // A side of computers alone does not hurry ahead of the people; once those are done, nobody waits long for it.
         const theirs = g.vaults.filter((s) => people(s).length), most = theirs.length ? Math.max(...theirs.map(far)) : 1e6;
         g.vaults.forEach((s, h) => {

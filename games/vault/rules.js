@@ -299,7 +299,9 @@ function wanted(state, n, kind) {
         if (!laid && empty !== undefined) for (const a of rest) for (const c of rest) if (!laid && a < c && isCircuit([id, a, c])) laid = [id, a, c];
         if (laid) { const { done } = q; for (const x of laid) order(state, q, [OPS.STAGE, x, at ?? empty]); q.done = done; return; }
     }
-    if (mates.length) say(state, 'cannot', { p: (has || mates[0]).i, n, kind, has: !!has });
+    // (Without it, one who has another piece of that number says which.)
+    const same = (q) => [...new Set(of(q).filter((id) => numberOf(id) === n).map(kindOf))], who = has || mates.find((q) => same(q).length) || mates[0];
+    if (who) say(state, 'cannot', { p: who.i, n, kind, has: !!has, other: has ? [] : same(who) });
 }
 /** p is at work on bench b, for so many frames from now at least. */
 function hold(state, p, b, long) { if (b >= 0 && b < 10 && !p.computer && heldBy(state, p, b) < 0) state.holds[b] = [p.i, state.frame + long, false]; }
@@ -550,6 +552,8 @@ function nextRound(state, bold = false) {
 /** Somebody comes: as strong as the rest from now on. Whoever sits down where the computer played goes on with what it held. */
 export function join(state, i, seat = {}) {
     const was = state.players[i];
+    // (Whoever did something at this seat before is on the last page too.)
+    if (was.on && was.name !== (seat.name || '') && was.did.laid + was.did.grabbed > (was.since || 0)) { was.past = [...(was.past || []), was.name]; was.since = was.did.laid + was.did.grabbed; }
     if (was.on) { was.computer = !!seat.computer; was.name = seat.name || ''; was.done = false; return; }
     const others = state.players.filter((p) => p.on), p = state.players[i] = player(i, seat);
     p.times = others.length ? Math.min(...others.map((o) => o.times)) : 2;

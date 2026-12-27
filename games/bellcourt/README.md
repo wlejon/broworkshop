@@ -81,9 +81,9 @@ Undo takes back one's own last deed, with the walk to it, also after others have
 unless one of them has built on it. When fewer lanterns would hold than when somebody
 rang, or as many and fewer masks would fall, they are asked again. Partners played by the
 computer leave a mask alone that a person has done something to since the bell. A new run
-begins when everybody has asked for one; while one is on that takes all of them, away or
-not, and a wish ends with the bell, when somebody comes or goes, or when it is taken back
-in the menu (`lib/together/again.js`). A few words ("Wait", "Go on", "Well
+begins when everybody wants one. While a run is on, whoever is asked says yes, no, or
+"after this one"; an unanswered wish waits for the end of the run, and is over when
+somebody comes or goes or when it is taken back in the menu (`lib/together/again.js`). A few words ("Wait", "Go on", "Well
 done", "I can't") and a microphone, which is off until somebody switches on their
 own, stand at the lower left (`lib/together/talk.js`). "Menu" leads back to the first
 page, where one gets up from the table or goes on. Above them one reads who has come, who has gone, and

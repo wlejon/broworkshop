@@ -5,7 +5,8 @@ import { pieceOf, isCircuit, DRILL, BRACE, LURE, COIL } from '/app/sets.js';
 import { lacks } from '/app/plans.js';
 import { think } from '/app/partner.js';
 import { feats } from '/app/finale.js';
-import { game as whole, NIGHT, WITHOUT, others } from '/app/game.js';
+import { game as whole, NIGHT, WITHOUT, ANSWER, others } from '/app/game.js';
+import { YES, NO } from '/lib/together/again.js';
 import { STILL, isStill } from '/lib/together/still.js';
 
 let n = 0;
@@ -311,12 +312,12 @@ vault.running = false;
     ok(s.players[0].book.nights >= 1 && JSON.parse(localStorage.getItem('vault')).book.nights === s.players[0].book.nights, 'and goes into the book');
 }
 {
-    // A night that is on is never thrown away by an old wish: not when somebody is gone on without, gets up, or a bell has rung.
+    // A night that is on is never thrown away by somebody's wish: not when another is gone on without, gets up, or has not answered.
     const none = [null, null, null, null], still = [0, 0, 0, 0], at = () => { const s = game.begin(77); game.sit(s, 0, 'Ann', null); game.sit(s, 1, 'Ben', null); game.step(s, still, [[NIGHT, 0, 50], [NIGHT, 0, 50], null, null]); s.strikes = []; return s; };
     const step = (s, k, say = none, held = still) => { for (let i = 0; i < k; i++) game.step(s, held, say); }, wants = (i) => none.map((_, k) => (k === i ? [NIGHT, 0, 50] : null));
     { const s = at(), { nights } = s; step(s, 1, wants(0)); step(s, 1, [[OPS.DONE], null, null, null]); step(s, STILL + 10); step(s, 1, [[WITHOUT, 1], null, null, null]); const { away } = s.players[1]; step(s, 5, none, [1, 0, 0, 0]); same([away, s.nights], [true, nights], 'gone on without somebody, it is the same night'); }
     { const s = at(), { nights } = s; step(s, 1, wants(0)); game.leave(s, 1); step(s, 5); same([s.nights, s.players[0].next], [nights, null], 'and when the other one gets up'); }
-    { const s = at(), { nights } = s; step(s, 1, wants(0)); s.round++; step(s, 1, wants(1)); same([s.nights, !!s.players[0].next, !!s.players[1].next], [nights, false, true], 'a wish is over with the bell'); }
+    { const s = at(), { nights } = s; step(s, 1, wants(0)); s.round++; step(s, 3); same([s.nights, !!s.players[0].next], [nights, true], 'a wish waits, also after a bell'); step(s, 1, [null, [ANSWER, NO], null, null]); same([s.nights, s.players[0].next], [nights, null], 'until somebody says no'); step(s, 1, wants(0)); step(s, 1, [null, [ANSWER, YES], null, null]); same(s.nights, nights + 1, 'or yes'); }
     { const s = at(); step(s, 1, wants(0)); step(s, 1, wants(0)); same(s.players[0].next, null, 'said once more it is taken back'); }
     { const s = at(), { nights } = s; s.phase = OVER; step(s, 1); s.players[1].away = true; step(s, 1, wants(0)); same(s.nights, nights + 1, 'after the end whoever is away is not waited for'); }
 }

@@ -4,7 +4,7 @@
 // is a mask that runs away.
 import { createState, tick, order, sit, leave, moveSeat, people, present, NAMES, OPS, PLAY, DOORS, OVER, SEATS, COURTS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
-import { fade, wish, agreed } from "/lib/together/again.js";
+import { fade, ask, answer, agreed, firstOf } from "/lib/together/again.js";
 import { spread, TOGETHER, ALLIES } from "/lib/together/sides.js";
 
 export const MODES = [
@@ -14,8 +14,8 @@ export const MODES = [
     { name: '2 against 2, people in one', says: 'Two courts with the same masks. All people are in one, computers in the other' },
 ];
 const OTHERS = ['Edda', 'Joris', 'Wil', 'Nanna'];
-/** A command besides those of rules.js: going on without somebody who has not stirred for long, [WITHOUT, seat]. */
-export const WITHOUT = 21;
+/** Commands besides those of rules.js: going on without somebody who has not stirred for long, [WITHOUT, seat]; and what one says to somebody's wish for a new run, [ANSWER, YES, AFTER or NO]. */
+export const WITHOUT = 21, ANSWER = 22;
 /** The run seat i belongs to, and who sits there. */
 export const runOf = (g, i) => g.runsOf[g.at[i]], seatOf = (g, i) => runOf(g, i).players[i];
 export const everybody = (g) => g.runsOf.flatMap((s, h) => people(s).filter((p) => g.at[p.i] === h));
@@ -41,7 +41,7 @@ function newRun(g, partners, wit, mode, courts) {
 const far = (s) => (s.phase === OVER ? 1e6 : s.court * 1000 + s.bell);
 
 export const game = {
-    id: 'bellcourt', version: 12, seats: SEATS, fps: 60,
+    id: 'bellcourt', version: 13, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many masks have run from each court to the other. */ sent: [0, 0], at: Array(SEATS).fill(0), runsOf: [createState(seed)] }),
     sit(g, i, name, kept) {
         g.at[i] = 0;
@@ -59,22 +59,21 @@ export const game = {
     leave(g, i) { if (everybody(g).length > 1) sit(runOf(g, i), i, { name: (g.at[i] ? OTHERS : NAMES)[i], computer: true }); else leave(runOf(g, i), i); },
     step(g, held, commands) {
         g.frame++;
-        // (A run is over when it is for all people. With two courts a wish does not end with a bell: each has its own.)
+        // (A run is over when it is for all people.)
         const over = g.runsOf.every((s) => s.phase === OVER || !people(s).length);
-        fade(g, everybody(g), over || g.runsOf.length > 1 ? '' : [runOf(g, 0).court, runOf(g, 0).bell]);
+        fade(g, everybody(g), over);
         const seats = g.at.map((_, i) => seatOf(g, i));
         stir(seats, held, commands, (p) => !ready(g, p.i));
         commands.forEach((c, i) => {
             const p = seats[i];
             if (!c || !p.on || p.computer) return;
             if (c[0] === WITHOUT) { goWithout(seats, i, c[1], ready(g, i)); return; }
+            if (c[0] === ANSWER) { answer(g, everybody(g), p, c[1]); return; }
             if (c[0] !== OPS.RUN) { order(runOf(g, i), p, c); return; }
-            if (!everybody(g).some((o) => o.next)) g.led = i;
-            p.next = wish(p, runOf(g, i).phase === OVER, [Math.min(3, c[1]), Math.min(100, c[2]), Math.min(3, c[3] || 0), c[4] >= 3 && c[4] < COURTS ? c[4] : COURTS]);
+            ask(g, everybody(g), p, runOf(g, i).phase === OVER, [Math.min(3, c[1]), Math.min(100, c[2]), Math.min(3, c[3] || 0), c[4] >= 3 && c[4] < COURTS ? c[4] : COURTS]);
         });
         // A new run begins when everybody wants one: as whoever said so first would have it.
-        const all = everybody(g).filter((p) => !p.away), led = all.find((p) => p.i === g.led);
-        if (agreed(everybody(g), over)) newRun(g, ...(led || all[0]).next);
+        if (agreed(everybody(g), over)) newRun(g, ...firstOf(g, everybody(g).filter((p) => !p.away)).next);
         // (At an empty table nothing goes on.)
         if (!everybody(g).length) return;
         // A side of computers alone does not hurry ahead of the people; once those are done, nobody waits long for it.

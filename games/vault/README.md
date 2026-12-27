@@ -99,10 +99,11 @@ words. In the sweep the runner goes to the pointer, or by the arrow keys or WASD
 others give that computer's name or address on the first page. If the table goes away in
 the middle of a night, each goes on alone from there, with the computer for the others. Whoever comes takes
 over from a partner, or gets a hand of their own; for whoever goes the computer
-goes on, and what they carried is banked. A new night begins when everybody has
-pressed for one, as whoever did first would have it. While a night is on that takes all
-of them, away or not, and a wish ends with the bell, when somebody comes or goes, or when
-it is taken back in the menu (`lib/together/again.js`).
+goes on, and what they carried is banked. A new night begins when everybody
+wants one, as whoever asked first would have it. While a night is on, whoever is asked
+says yes, no, or "after this one"; an unanswered wish waits for the end of the night, and
+is over when somebody comes or goes or when it is taken back in the menu
+(`lib/together/again.js`).
 
 A right click on a bench gives a few things to say about it ("Look here", "I take this
 one", "Let this one be struck"), on a beat's row at the right the four pieces one can ask
