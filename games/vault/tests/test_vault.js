@@ -1,8 +1,8 @@
 // test_vault.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --grant declared games/vault games/vault/tests/test_vault.js [-- <folder for pictures>]
-import { createState, tick, order, forces, forecast, foresee, join, leave, faults, onBench, handOf, aimAt, OPS, HOME, SWEEP, QUIET, OVER, DOORS, BENCHES } from '/app/rules.js';
+import { createState, tick, order, forces, forecast, foresee, whyNotUp, join, leave, faults, onBench, handOf, aimAt, OPS, HOME, SWEEP, QUIET, OVER, DOORS, BENCHES } from '/app/rules.js';
 import { pieceOf, isCircuit, DRILL, BRACE, LURE, COIL } from '/app/sets.js';
-import { lacks } from '/app/plans.js';
+import { lacks, asLaidOut } from '/app/plans.js';
 import { think } from '/app/partner.js';
 import { feats } from '/app/finale.js';
 import { game as whole, NIGHT, WITHOUT, ANSWER, others } from '/app/game.js';
@@ -56,6 +56,26 @@ function set(circuits, strike, many = 1) {
     ok(isCircuit(run(DRILL, 1, 4)) && isCircuit([0, 1, 2].map((k) => pieceOf(k, 5))) && !isCircuit([pieceOf(0, 5), pieceOf(0, 5, 1), pieceOf(1, 5)]), 'what a circuit is');
     same(forecast(set([run(DRILL, 1, 4)])).coins, 16, 'four drills in one circuit give four each');
     same(forecast(set([run(DRILL, 1, 4), run(COIL, 2, 4)])).coins, 28, 'a coil doubles its beat');
+    {   // Two halves of a circuit, from two hands, are one; and each may take back what was theirs.
+        const s = set([run(DRILL, 1, 4)], null, 3), [a, b, c] = [DRILL, BRACE, COIL].map((k) => pieceOf(k, 7)), give = (id, i) => { s.where[id] = 100 + i; }; give(a, 0); give(b, 0); give(c, 1);
+        order(s, s.players[0], [OPS.STAGE, a, 5]); order(s, s.players[0], [OPS.STAGE, b, 5]); same([onBench(s, 5).length, s.players[0].plan.length], [0, 2], 'two of three lie there as laid out');
+        same([forecast(s).coins, forecast(s, asLaidOut(s)).coins], [16, 16], 'and count for nothing yet');
+        order(s, s.players[1], [OPS.STAGE, c, 5]); same([onBench(s, 5).length, s.players[0].plan.length, s.players[1].plan.length], [3, 0, 0], 'the third, from another hand, makes it whole');
+        same([s.players[0].did.laid, s.players[1].did.laid, s.events.findLast((e) => e.what === 'landed').with], [2, 1, [0]], 'each has laid their own');
+        order(s, s.players[1], [OPS.STAGE, c, HOME]); same(onBench(s, 5).length, 3, 'one of them alone cannot break it');
+        s.players[1].plan = []; for (const id of [a, b, c]) order(s, s.players[id === c ? 1 : 0], [OPS.STAGE, id, HOME]); same([s.where[a], s.where[c], onBench(s, 5).length], [100, 101, 0], 'both together take it back, each into their own hand');
+        // Three hands, one piece each; and a piece that two want on different benches stands on neither.
+        give(b, 2); s.players.slice(0, 3).forEach((p, i) => order(s, p, [OPS.STAGE, [a, c, b][i], 6])); same(onBench(s, 6).length, 3, 'three hands make one too'); ok(!faults(s), 'and nothing is broken');
+        const t = set([run(LURE, 1, 4)], null, 2), end = pieceOf(LURE, 4); t.where[pieceOf(DRILL, 4)] = 100; t.where[pieceOf(BRACE, 4)] = 101;
+        order(t, t.players[0], [OPS.STAGE, end, 5]); t.players[1].plan = [[end, 0, 6]]; order(t, t.players[0], [OPS.STAGE, pieceOf(DRILL, 4), 5]); order(t, t.players[1], [OPS.STAGE, pieceOf(BRACE, 4), 5]); ok(onBench(t, 5).length === 0 && !faults(t), 'a piece that two lay on different benches holds both up');
+    }
+    {   // A row that has gone off as it lies can be taken up, one by each at every bell.
+        const s = set([run(DRILL, 1, 4), run(LURE, 2, 5), run(BRACE, 1, 3)], null, 2), p = s.players[0]; order(s, p, [OPS.UP, 0]); same(onBench(s, 0).length, 4, 'a new row stays');
+        s.old = [...s.where]; same([forecast(s).coins, whyNotUp(s, p, 0)], [8, ''], 'an old one pays half'); order(s, p, [OPS.UP, 0]); same([onBench(s, 0).length, handOf(s, 0).length, p.fresh.length], [0, 4, 0], 'and comes into the hand');
+        order(s, p, [OPS.UP, 1]); same(onBench(s, 1).length, 4, 'one at each bell'); order(s, s.players[1], [OPS.UP, 1]); same(handOf(s, 1).length, 4, 'and one for each player');
+        order(s, p, [OPS.STAGE, pieceOf(DRILL, 4), 2]); ok(whyNotUp(s, s.players[1], 2).length > 0, 'none from under somebody\'s hand'); ok(!faults(s), 'nothing is broken');
+        const full = set([run(DRILL, 1, 9)]); full.old = [...full.where]; for (const id of run(LURE, 1, 6)) full.where[id] = 100; ok(whyNotUp(full, full.players[0], 0).includes('14'), 'nor more than a hand holds');
+    }
     const again = set([run(DRILL, 1, 4)]); again.old = [...again.where];
     same(forecast(again).coins, 8, 'the same circuit gives half the second time');
     { const less = { ...again, where: [...again.where] }, more = { ...again, where: [...again.where] }; less.where[pieceOf(DRILL, 4)] = -1; more.where[pieceOf(DRILL, 5)] = 0; same([forecast(less).coins, forecast(more).coins], [6, 25], 'also with a piece fewer, but all with one more'); }
@@ -281,7 +301,7 @@ vault.running = false;
     for (let i = 0; i < 900 && state.phase === SWEEP; i++) { const c = state.coins[0]; if (c) { const [cx, cy] = view.toScreen(c.x, c.y); mouseMove(cx, cy); } if (i === 330) { settle(); shot('sweep'); } if (i % 6) vault.step(); else go(1); got = Math.max(got, me().haul); }
     ok(got > 10, 'the runner follows the pointer to the gold');
     ok(state.phase === QUIET && state.round === 2, 'and the next round begins');
-    keyDown('h'); keyUp('h'); go(4); ok(vault.ui.hint || said().includes('Nothing better'), 'a hint'); settle(); shot('hint');
+    keyDown('h'); keyUp('h'); go(4); ok(vault.ui.hint || said().includes('finds no single move'), 'a hint'); settle(); shot('hint');
 }
 {
     // A whole night: the person's seat played by the computer too, seen through the page.

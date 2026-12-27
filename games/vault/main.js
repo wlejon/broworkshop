@@ -1,6 +1,6 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { createState, aimAt, forecast, worn, onBench, handOf, shut, heldBy, thanks, forces, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, DRAW, WIDE, DEEP } from "./rules.js";
+import { createState, aimAt, forecast, worn, onBench, handOf, shut, heldBy, whyNotUp, thanks, forces, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, DRAW, WIDE, DEEP } from "./rules.js";
 import { GIFTS, ROOMS, early, needOf } from "./locks.js";
 import { HOUSES, MARKS, marksOf, lastOpen, askOf, turned } from "./houses.js";
 import { KIND_NAMES, DRILL, kindOf, numberOf, isCircuit, sorted } from "./sets.js";
@@ -53,13 +53,21 @@ export function begin({ partners = kept.partners, wit = kept.wit, house = kept.h
     enter();
 }
 /** What one can say of a bench. */
-const OF_BENCH = ['Look here', 'I take this one', 'Let this one be struck'];
+const OF_BENCH = ['Look here', 'I take this one', 'Let this one be struck', 'Take this back'];
 /** Somebody points at a bench, and says one of those: all see it for a while. */
 function pointed(by, b, say = 0) { if (b >= 0 && b < 10) { ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, b, text: OF_BENCH[say] || OF_BENCH[0], at: performance.now() }); } }
+/** "Take that back" means what whoever says it has just pointed at, or else what somebody else has laid, moved or taken up last. */
+function backWhat(seat, word, at) {
+    const state = room && here(); if (word !== 'back' || !state || state.phase !== QUIET || !housemate(seat)) return;
+    const e = at && at.bench >= 0 ? null : state.events.findLast((o) => (o.what === 'landed' || o.what === 'up') && o.p !== seat && !state.players[o.p].computer);
+    if (!e && !(at && at.bench >= 0)) return;
+    pointed(seat, e ? e.b ?? e.benches[0] : at.bench, 3);
+    if (e) say(`${seat === ui.me ? 'You ask' : `${state.players[seat].name} asks`} ${e.p === ui.me ? 'you' : state.players[e.p].name} to take back what ${e.p === ui.me ? 'you' : 'they'} did last`, 420);
+}
 /** A few things to say to the others, beside the pointer: a click on one says it. */
 function offer(x, y, wishes) {
     const box = $('wish');
-    box.replaceChildren(...wishes.map(([text, what]) => { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', () => { box.hidden = true; if (talk) talk.point(what); heard(ui.me, what); if (what.kind !== undefined) tell(OPS.WANT, turned(here(), what.beat), what.kind); }); return b; }));
+    box.replaceChildren(...wishes.map(([text, what]) => { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', () => { box.hidden = true; if (typeof what === 'function') { what(); return; } if (talk) talk.point(what); heard(ui.me, what); if (what.kind !== undefined) tell(OPS.WANT, turned(here(), what.beat), what.kind); }); return b; }));
     box.hidden = false;
     const { width, height } = box.getBoundingClientRect();
     box.style.left = `${Math.min(x + 6, innerWidth - width - 8)}px`; box.style.top = `${Math.max(8, Math.min(y - 12, innerHeight - height - 8))}px`;
@@ -76,7 +84,7 @@ const stirs = watchMoves();
 function hush() { if (talk) talk.close(); talk = comings = wants = null; $('talk').replaceChildren(); ui.points = []; ui.asks.clear(); }
 /** The room is there to be played in. */
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: heard, note: say, how: 'Right click a bench to say something about it, a beat at the right to ask for a piece, a piece you hold to show it' }); comings = new Comings({ goesOn: true, without: (seat) => tell(WITHOUT, seat) }); wants = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(wants.box, comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: heard, note: say, onsaid: backWhat, how: 'Right click a bench to say something about it, a beat at the right to ask for a piece, a piece you hold to show it' }); comings = new Comings({ goesOn: true, without: (seat) => tell(WITHOUT, seat) }); wants = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(wants.box, comings.box, talk.bar); }
     ui.me = room.seat; ui.drag = ui.down = ui.hint = null; ui.picked.clear(); night = -1; say('');
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
@@ -98,12 +106,13 @@ const WHERE = `Friends at another computer? Give its name or address, such as 10
 function menu(text) { $('table-says').textContent = text || WHERE; const there = room && room.where !== 'here'; $('join').textContent = there ? 'Leave the table' : 'Sit down'; $('go').textContent = !there ? 'Start' : room.seated && me().next && here().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; $('resume').textContent = room && here() && here().phase === OVER ? 'Back to the last night' : 'Go on with the night'; }
 
 /** Somebody asks for something at a beat, or shows a piece they hold: it stands beside them for a while. */
-function asked(by, { beat, have, kind, fall }) {
+function asked(by, { beat, have, kind, fall, bank }) {
+    if (bank) { ui.asks.set(by, { beat: 0, text: 'Shall we bank?', at: performance.now() }); return; }
     const state = here(), s = beat >= 1 && beat <= 9 && state.strikes.find((q) => q.beat === beat), held = have >= 0 && state.where[have] === 100 + by, n = beat >= 1 && beat <= 9 && turned(state, beat);
     if (!s && !held && !n) return;
     ui.asks.set(by, { beat: n ? beat : 0, text: held ? `I have ${KIND_NAMES[kindOf(have)]} ${numberOf(have)}` : fall && s ? `Let the ${n} fall` : `${KIND_NAMES[kind] || (s ? (s.bare ? 'Lure' : 'Brace') : 'Drill')} ${n}, please`, at: performance.now() });
 }
-const heard = (seat, to) => !housemate(seat) || (to.beat || to.have !== undefined ? asked(seat, to) : pointed(seat, to.bench, to.say));
+const heard = (seat, to) => !housemate(seat) || (to.beat || to.bank || to.have !== undefined ? asked(seat, to) : pointed(seat, to.bench, to.say));
 /** The keys that steer, held now; and whether they do, or the pointer: whichever was used last. */
 const WAY = { arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0], arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1] }, down = new Set();
 /** Where the runner is to go in the sweep: to the pointer, or where the keys say. */
@@ -169,6 +178,10 @@ function news() {
             const why = [...ui.wrong.values()];
             say(`Not done yet. Framed in orange: ${why.join('; ')}. Finish it, or press Esc to take it back`, 420);
         }
+        if (e.what === 'landed' && e.with.length && (mine || e.with.includes(ui.me))) say(`${list([e.p, ...e.with].filter((i) => i !== ui.me).map((i) => state.players[i].name))} and you have made a circuit together`);
+        if (e.what === 'up') say(mine ? `${e.many} pieces are in your hand again: lay them otherwise, and they pay all` : `${state.players[e.p].name} took a row of ${e.many} up, to build with it anew`, 320);
+        // (Banking is everybody's matter: the lock hears it.)
+        if (e.what === 'banks' && !mine && e.v) say(e.on ? `${state.players[e.p].name} banks ${e.v} at this bell` : `${state.players[e.p].name} carries on after all`, 320);
         if (e.what === 'hands' && mine) say(`${state.players[e.by].name} is at work on that bench: it is free again in a moment`);
         if (e.what === 'theirs' && mine) say(`${state.players[e.by].name} is still at work with that one: only they can move it`);
         if (e.what === 'taken' && mine) say(`${state.players[e.by].name} was quicker: a piece you had laid out is in another circuit now`);
@@ -186,6 +199,7 @@ function news() {
                 { const n = DRAW[state.players.filter((o) => o.on).length]; tip(`At every bell you get ${n} new pieces, one more for each row the hammer broke, up to three, and as many as you gave back`, 'draw'); }
                 if (me().haul) tip(`You carry ${me().haul}, and it counts ${times(me().times)}. Bank puts that away at the bell, and the multiplier you give up strikes the lock. Carried on it counts for more after each run without a hit, and for less after one`, 'bank');
                 { const { lock } = state, lacks = lock.need - lock.got - forecast(state).coins, on = state.players.filter((o) => o.on && !o.banking), all = on.reduce((a, o) => a + forces(state, o), 0); if (lacks > 0 && all >= lacks && me().haul) tip(on.length > 1 ? `The lock lacks about ${lacks} at this bell. If you bank together, that strikes it for ${all}` : `The lock lacks about ${lacks} at this bell. Banking would strike it for ${all}`, 'force' + state.room); }
+                { const all = BENCHES.map((_, b) => b).filter((b) => !shut(state, b)), old = all.filter((b) => { const ids = onBench(state, b); return ids.length && worn(state, ids); }); if (old.length > 5 && all.filter((b) => !onBench(state, b).length).length < 3) tip('The benches fill up with rows that pay half. Right click one to take it up into your hand, one at each bell: laid otherwise its pieces pay all again', 'up'); }
                 tip('Rest the pointer on a red row at the right: it says what the warden is after, and what stops it', 'rows');
             }
         }
@@ -287,7 +301,7 @@ function hint() {
     // (Never one after which the bell would bring less: that is what one reads beside it.)
     const { coins } = forecast(state), after = (list) => { const where = [...state.where]; for (const [id, b] of list) where[id] = b; return forecast(state, where).coins; };
     for (let k = 0; k < 6 && !moves; k++) { moves = choose({ ...state, where: [...state.where] }, me(), 1, Math.random); if (moves && after(moves) < coins) moves = null; }
-    if (!moves) { say('Nothing better comes to mind. Swap what fits nowhere, and Done'); return; }
+    if (!moves) { say('The computer finds no single move that brings more. What it cannot see is a remaking of many rows at once: that is where people are better', 420); return; }
     ui.hint = { moves: new Map(moves), ids: new Set(moves.map((m) => m[0])), benches: new Set(moves.map((m) => m[1])) };
 }
 
@@ -345,12 +359,16 @@ addEventListener('pointerup', (e) => {
 });
 canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    const others = room && talk && talk.voice.with, to = others ? view.under(here(), me(), e.clientX, e.clientY) : {}, beat = room && here().phase === QUIET && (others || here().players.some((p) => p.on && p.computer)) ? view.rowAt(e.clientX, e.clientY) : 0;
+    const others = room && talk && talk.voice.with, to = room && here().phase === QUIET ? view.under(here(), me(), e.clientX, e.clientY) : {}, beat = room && here().phase === QUIET && (others || here().players.some((p) => p.on && p.computer)) ? view.rowAt(e.clientX, e.clientY) : 0;
     $('wish').hidden = true;
     if (beat) {
         const n = turned(here(), beat), s = here().strikes.find((q) => q.beat === beat);
         offer(e.clientX, e.clientY, [...KIND_NAMES.map((name, kind) => [`${name} ${n}, please`, { beat, kind }]), ...(s ? [[`Let the ${n} fall`, { beat, fall: 1 }]] : [])]);
-    } else if (to.id !== undefined && here().where[to.id] === 100 + ui.me) { talk.point({ have: to.id }); asked(ui.me, { have: to.id }); } else if (to.b !== undefined) offer(e.clientX, e.clientY, OF_BENCH.map((text, say) => [text, { bench: to.b, say }]));
+    } else if (to.id !== undefined && here().where[to.id] === 100 + ui.me) { if (others) { talk.point({ have: to.id }); asked(ui.me, { have: to.id }); } } else if (to.b !== undefined) {
+        // (A row that pays half may be taken up; why not, if not, is said when one tries.)
+        const ids = onBench(here(), to.b), up = ids.length && worn(here(), ids) ? [['Take this row up into my hand', () => { const why = whyNotUp(here(), me(), to.b); if (why) say(why, 360); else tell(OPS.UP, to.b); }]] : [], all = [...up, ...(others ? OF_BENCH.map((text, say) => [text, { bench: to.b, say }]) : [])];
+        if (all.length) offer(e.clientX, e.clientY, all); else if (ids.length) say('Only a row that lay together like this at the last bell can be taken up into the hand', 300);
+    }
 });
 addEventListener('pointerdown', (e) => { if (!$('wish').hidden && !$('wish').contains(e.target)) $('wish').hidden = true; }, true);
 const done = () => tell(OPS.DONE), bank = () => { if (me().haul) tell(OPS.BANK); };
@@ -371,6 +389,7 @@ addEventListener('keydown', (e) => {
 $('done').addEventListener('click', done);
 $('bank').addEventListener('click', bank);
 $('hint').addEventListener('click', hint);
+$('bank').addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); if (room && here().phase === QUIET && talk && talk.voice.with) { talk.point({ bank: 1 }); asked(ui.me, { bank: 1 }); } });
 
 /** What the pointer rests on, in words; gone when it moves on. */
 let about = '';
@@ -378,7 +397,7 @@ function explain(text) { if (text === about) return; if (text) say(text, 1e9); e
 const times = (v) => `\u00d7${v / 2}`;
 $('bank').addEventListener('pointerenter', () => {
     const p = me();
-    explain(p.haul ? `Bank at the bell: ${p.haul} ${times(p.times)} is ${Math.floor(p.haul * p.times / 2)}, safe. ${p.times > 2 ? `The multiplier you give up strikes the lock: ${forces(here(), p)} of the ${here().lock.need} it asks for` : 'With a higher multiplier it would strike the lock as well'}; then you begin again at \u00d71. Carried on, a run without a hit makes it ${times(Math.min(8, p.times + 1))}${p.times >= 8 ? ', which is the most' : ''}; a hit, ${times(2 + Math.floor((p.times - 2) / 2))} and a quarter less. If the vault is shut at dawn, all you carry stays behind` : 'Nothing to bank yet: first run for some gold');
+    explain(p.haul ? `Bank at the bell: ${p.haul} ${times(p.times)} is ${Math.floor(p.haul * p.times / 2)}, safe. ${p.times > 2 ? `The multiplier you give up strikes the lock: ${forces(here(), p)} of the ${here().lock.need} it asks for` : 'With a higher multiplier it would strike the lock as well'}; then you begin again at \u00d71. Carried on, a run without a hit makes it ${times(Math.min(8, p.times + 1))}${p.times >= 8 ? ', which is the most' : ''}; a hit, ${times(2 + Math.floor((p.times - 2) / 2))} and a quarter less. If the vault is shut at dawn, all you carry stays behind${talk && talk.voice.with ? '. A right click asks the others whether you all bank' : ''}` : 'Nothing to bank yet: first run for some gold');
 });
 $('done').addEventListener('pointerenter', () => explain('The bell rings when everybody is done'));
 $('hint').addEventListener('pointerenter', () => explain('Shows a move the computer would make: which pieces, and to which bench'));
@@ -386,7 +405,7 @@ for (const id of ['bank', 'done', 'hint']) $(id).addEventListener('pointerleave'
 /** Of a circuit that pays half: why, and what would change it. */
 function aboutWorn(b) {
     const state = here(), ids = onBench(state, b);
-    return !ids.some((id) => kindOf(id) === DRILL) || !worn(state, ids) ? '' : `This row pays half: the same numbers of the same kinds stood together at the last bell, on this bench or another. A second piece of the same number and kind is not new. ${ids.length === 9 ? 'Nothing can be laid to a run from 1 to 9: taken apart, and its drills laid with other kinds, they pay all again' : 'With one that was not among them it pays all'}`;
+    return !ids.some((id) => kindOf(id) === DRILL) || !worn(state, ids) ? '' : `This row pays half: the same numbers of the same kinds stood together at the last bell, on this bench or another. A second piece of the same number and kind is not new. ${ids.length === 9 ? 'Nothing can be laid to a run from 1 to 9: taken apart, and its drills laid with other kinds, they pay all again' : 'With one that was not among them it pays all'}. A right click takes the row up into your hand, one at each bell`;
 }
 /** Of a row of the beats: what the warden is after on it, and what can be done about it. */
 function aboutBeat(row) {
@@ -394,7 +413,7 @@ function aboutBeat(row) {
     if (!s) return '';
     if (s.bare) return `The warden strikes on ${s.n}, at ${HABITS[s.habit].says}. No brace holds this one, for you held many at the last bell. A Lure ${s.n} draws it to its own bench: choose what it may have`;
     const what = s.need === 2 ? `Both Braces ${s.n}, on any bench, hold it and throw` : `A Brace ${s.n} on any bench holds it and throws`;
-    return `The warden strikes on ${s.n}, at ${HABITS[s.habit].says}${HABITS[s.habit].name === 'Newest' ? ' (a piece laid there or taken away; out and back again is no change)' : ''}. ${what} out ${thanks(state, s)}. A Lure ${s.n} draws it to its own bench, and of two the one on the bench changed last`;
+    return `The warden strikes on ${s.n}, at ${HABITS[s.habit].says}${HABITS[s.habit].name === 'Newest' ? ' (a piece laid there or taken away; out and back again is no change)' : ''}. ${what} out ${thanks(state, s)}. A Lure ${s.n} draws it to its own bench, and of two the one on the bench changed last. Of benches that are equal it takes the first, from the top left`;
 }
 addEventListener('resize', () => view?.size());
 

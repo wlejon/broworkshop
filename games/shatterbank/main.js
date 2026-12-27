@@ -87,8 +87,9 @@ function pointed(by, { tile = -1, from = -1 } = {}) {
     if (!isTile(tile) || !housemate(by)) return;
     ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, tile, from: isTile(from) ? from : -1, at: performance.now() });
 }
-/** "Take that back" means the last thing somebody else in the house did: it is ringed for all, and named. */
-function backWhat(seat, word) {
+/** "Take that back" means what whoever says it has just pointed at, or else the last thing somebody else in the house did: it is ringed for all, and named. */
+function backWhat(seat, word, at) {
+    if (at && word === 'back' && live() && house().phase === PLAY && housemate(seat)) { pointed(seat, at); say(`${seat === ui.me ? 'You ask' : `${house().players[seat].name} asks`} to take back what was done where ${seat === ui.me ? 'you point' : 'they point'}`, 700); return; }
     const s = live() && house(), e = word === 'back' && s && s.phase === PLAY && housemate(seat) && s.back.findLast((o) => o.by !== seat && !s.players[o.by].computer); if (!e) return;
     const [deed, from, to] = e.words; pointed(seat, { tile: to, from });
     say(`${seat === ui.me ? 'You ask' : `${s.players[seat].name} asks`} ${e.by === ui.me ? 'you' : s.players[e.by].name} to take back ${deed === SMASH ? 'the blow' : 'the last move'} there`, 700);

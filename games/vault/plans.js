@@ -2,7 +2,7 @@
 // and every part of it that leaves nothing but circuits counts at once, by
 // itself; the rest stays laid out, with a word on what it lacks, until it is
 // finished or taken back.
-import { PIECES, KIND_NAMES, kindOf, numberOf, sorted, isCircuit } from "./sets.js";
+import { PIECES, KIND_NAMES, kindOf, numberOf, sorted, isCircuit, misfits } from "./sets.js";
 import { houseOf } from "./houses.js";
 
 const BENCHES = 10, HOME = 15;
@@ -44,6 +44,28 @@ export function parts(state, p) {
 
 /** All of it in one: Map(b -> ids) of the benches that would be others. */
 export const laidOut = (state, p) => new Map(parts(state, p).flatMap((part) => [...part.benches]));
+
+/**
+ * What several have laid out, taken together: parts as above, each with `by`, the players it is
+ * made of. A piece that two have laid on different benches keeps its part from standing, and lies
+ * where the first of `who` has it.
+ */
+export function jointly(state, who) {
+    const plan = [], owner = new Map(), clash = new Set();
+    for (const o of who) for (const m of o.plan) {
+        if (!owner.has(m[0])) { owner.set(m[0], o); plan.push(m); } else if (plan.find((x) => x[0] === m[0])[2] !== m[2]) clash.add(m[0]);
+    }
+    return parts(state, { plan }).map((part) => ({ ...part, ok: part.ok && !part.moves.some((m) => clash.has(m[0])), by: who.filter((o) => part.moves.some((m) => owner.get(m[0]) === o)) }));
+}
+/** Where every piece would be with all that anybody has laid out, counting on each of those benches only what is a circuit already. */
+export function asLaidOut(state) {
+    const where = [...state.where];
+    for (const { benches, moves } of jointly(state, state.players.filter((p) => p.on && p.plan.length))) {
+        for (const [id, , to] of moves) where[id] = to;
+        for (const ids of benches.values()) { const odd = misfits(ids), whole = isCircuit(ids.filter((id) => !odd.includes(id))); for (const id of whole ? odd : ids) where[id] = -1; }
+    }
+    return where;
+}
 
 /** What pieces lack to be a circuit, in a few words; '' when they are one. */
 export function lacks(ids) {
@@ -95,23 +117,28 @@ function cut(state, p, b) {
 }
 
 /**
- * Every part of what p has laid out that is whole now stands. Gives
- * { laid, moved, back, benches } or null; and takes out of the others' what is no longer there.
+ * Every part of what those of `who` have laid out, taken together, that is whole now stands. Gives
+ * { laid, moved, back, benches, by } or null, `by` being whoever had a piece in it; and takes out
+ * of the others' what is no longer there.
  */
-export function settle(state, p) {
+export function settle(state, who) {
     let laid = 0, moved = 0, back = 0;
-    const benches = [];
-    for (const part of parts(state, p)) {
+    const benches = [], by = new Set();
+    for (const part of jointly(state, who)) {
         if (!part.ok) continue;
+        for (const o of part.by) by.add(o);
         for (const [id, from, to] of part.moves) {
             state.where[id] = to;
-            if (to >= 100) { back++; p.fresh = p.fresh.filter((x) => x !== id); } else if (from >= 100) { laid++; p.fresh.push(id); } else moved++;
+            // (Whoever's piece it was may take it back.)
+            const o = state.players[(to >= 100 ? to : from) - 100];
+            if (to >= 100) { back++; o.did.laid--; o.fresh = o.fresh.filter((x) => x !== id); } else if (from >= 100) { laid++; o.did.laid++; o.fresh.push(id); } else moved++;
         }
         for (const b of part.benches.keys()) { state.touched[b] = state.frame; benches.push(b); }
-        p.plan = p.plan.filter((m) => !part.moves.includes(m));
+        const gone = new Set(part.moves.map((m) => m[0]));
+        for (const o of who) o.plan = o.plan.filter((m) => !gone.has(m[0]));
     }
     if (!benches.length) return null;
     const lost = [];
-    for (const o of state.players) if (o !== p) o.plan = o.plan.filter(([id, from]) => { if (state.where[id] === from) return true; lost.push([o.i, id]); return false; });
-    return { laid, moved, back, benches, lost };
+    for (const o of state.players) if (!by.has(o)) o.plan = o.plan.filter(([id, from]) => { if (state.where[id] === from) return true; lost.push([o.i, id]); return false; });
+    return { laid, moved, back, benches, lost, by: [...by] };
 }

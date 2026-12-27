@@ -28,6 +28,8 @@ until('a day', () => supper.state.phase === 0 && (supper.state.t > 60 || supper.
 if (folder) { flush(); screenshot(folder + '/supper-table.png'); }
 ask(a, { pass: { point: { of: seat, at: 10 } } });
 until('one is pointed at a plot', () => supper.ui.points.some((o) => o.by === 0 && o.of === seat && o.at === 10));
+ask(a, { pass: { word: 'back' } }); until('"Take that back" is about what they have just pointed at', () => $('say').textContent.includes('take back what was done where they point'));
+{ const end = performance.now() + 12500; while (performance.now() < end) { wallSleep(50); advanceTime(50); } }
 $('gong').click(); until('the gong is heard by all', () => supper.state.players[seat].gong);
 ask(a, { pass: { word: 'back' } }); until('and what is to be taken back is named', () => $('say').textContent.includes('asks you to take back a stroke of the gong'));
 $('done').click(); if (!supper.state.players[seat].done) { flush(); advanceTime(30); if (document.getElementById('say').textContent.includes('Press once more')) $('done').click(); }

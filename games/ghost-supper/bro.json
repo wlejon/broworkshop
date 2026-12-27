@@ -3,7 +3,7 @@
     "name": "Ghost Supper",
     "title": "Ghost Supper",
     "description": "Hungry ghosts come down the street. Nobody fights them: send them home full",
-    "version": "0.4.1",
+    "version": "0.4.2",
     "shelf": {
         "facts": ["1 to 4 together, 1 against 1, 2 against 2", "No clock by day", "Come and go any time"],
         "how": [

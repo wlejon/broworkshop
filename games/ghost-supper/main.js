@@ -49,10 +49,11 @@ function pointed(by, o) {
     if (!o || !Number.isInteger(o.of) || !Number.isInteger(o.at) || !st().players[o.of]?.on || o.at < 0 || o.at >= ON_STREET + 2 * COLS || st().players[o.of].street !== st().players[by].street) return;
     ui.points = ui.points.filter((q) => q.by !== by); ui.points.push({ by, of: o.of, at: o.at, when: performance.now() });
 }
-/** "Take that back" means the last thing somebody else did: it is ringed for all, and named. */
+/** "Take that back" means what whoever says it has just pointed at, or else the last thing somebody else did: it is ringed for all, and named. */
 let lately = [];
-function backWhat(seat, word) {
+function backWhat(seat, word, at) {
     if (word !== 'back' || !live() || st().phase !== DAY) return;
+    if (at) { if (st().players[seat]?.street !== me().street) return; pointed(seat, at); say(`${seat === ui.me ? 'You ask' : `${st().players[seat].name} asks`} to take back what was done where ${seat === ui.me ? 'you point' : 'they point'}`, 900, true); return; }
     const e = lately.findLast((o) => o.p !== seat && !st().players[o.p]?.computer && st().players[o.p]?.street === st().players[seat]?.street); if (!e) return;
     const who = seat === ui.me ? 'You ask' : `${st().players[seat].name} asks`, whom = e.p === ui.me ? 'you' : st().players[e.p].name;
     if (e.at >= ON_STREET) pointed(seat, { of: e.p, at: e.at });

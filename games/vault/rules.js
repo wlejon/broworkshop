@@ -47,7 +47,7 @@ export const HABITS = [
 const STRIKES = [[], [1, 1, 2, 2, 2, 3, 3, 4], [1, 2, 2, 2, 3, 3, 4, 5], [1, 2, 3, 3, 4, 4, 5, 6], [1, 2, 3, 4, 4, 5, 6, 7]], KNOWS = [1, 2, 2, 3, 3, 4, 4, 4];
 
 /** STAGE [piece, bench or HOME], CLEAR, DONE, TRADE [piece], BANK, DOOR [which], HANDS [bench]: one has a hand on it, WANT [number, kind]: asks the partners played by the computer for a piece. */
-export const OPS = { STAGE: 1, CLEAR: 3, DONE: 4, TRADE: 5, BANK: 6, DOOR: 7, HANDS: 8, WANT: 9 };
+export const OPS = { STAGE: 1, CLEAR: 3, DONE: 4, TRADE: 5, BANK: 6, DOOR: 7, HANDS: 8, WANT: 9, UP: 10 };
 /** So long a bench stays with a person: after their hand was seen on it, after they laid something that is not whole yet, and after something that is. */
 const HANDS = 4 * FPS, OPENED = 12 * FPS, LANDED = 2.5 * FPS;
 /** As a bench: back to one's own hand. */
@@ -102,6 +102,8 @@ function player(i, seat) {
         fresh: [],
         /** The computer's: how often it has laid something since the bell, and what it has in mind (partner.js). */
         turns: 0, mind: null,
+        /** The bell before which they last took a row up into the hand. */
+        up: 0,
         /** Pieces of the hand to be given back at the end of the sweep for as many others. */
         trade: [],
         /** For how long everybody has waited for them without a movement, and whether the others go on without them (lib/together/still.js). */
@@ -267,11 +269,13 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
         return;
     }
     if (op === OPS.WANT) { if (piece >= 1 && piece <= 9 && bench <= COIL) wanted(state, piece, bench); return; }
-    if (op === OPS.BANK) { p.banking = !p.banking; return; }
+    if (op === OPS.BANK) { p.banking = !p.banking; say(state, 'banks', { p: p.i, on: p.banking, v: Math.floor(p.haul * p.times / 2) }); return; }
+    if (op === OPS.UP) { if (piece < 10 && !whyNotUp(state, p, piece)) takeUp(state, p, piece); return; }
     if (op === OPS.HANDS) { if (piece < 10 && heldBy(state, p, piece) < 0) hold(state, p, piece, HANDS); return; }
     if (op === OPS.STAGE) {
         // (A bench on which somebody is at work is theirs for as long as they are.)
-        const from = state.where[piece], b = [from, bench].find((o) => heldBy(state, p, o) >= 0 && !(from >= 100 && helps(state, state.players[heldBy(state, p, o)], o, piece)));
+        // (To take back one's own is no hindrance: it leaves only once what stays is whole.)
+        const from = state.where[piece], b = [from, bench].find((o) => heldBy(state, p, o) >= 0 && !(bench === HOME && p.fresh.includes(piece)) && !(from >= 100 && helps(state, state.players[heldBy(state, p, o)], o, piece)));
         if (b !== undefined) { say(state, 'hands', { p: p.i, by: heldBy(state, p, b), b }); return; }
         // (Nor does the computer lay anything where a person has something open, however long they take.)
         if (p.computer && state.players.some((o) => o.on && !o.computer && !o.away && o.plan.some((m) => [m[1], m[2]].some((w) => w < 10 && (w === from || w === bench))))) return;
@@ -289,6 +293,22 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
     if (!land(state, p)) return;
     // What others have laid out may have become whole by it, and stands then too.
     while (state.players.some((o) => o !== p && o.on && o.plan.length && land(state, o)));
+}
+/** Why p cannot take the row on bench b up into the hand, in words; '' when they can. */
+export function whyNotUp(state, p, b) {
+    const ids = onBench(state, b);
+    if (!ids.length || !worn(state, ids)) return 'Only a row that lay together like this at the last bell can be taken up';
+    if (p.up === state.round) return 'One row at each bell can be taken up, and you have taken yours';
+    if (heldBy(state, p, b) >= 0 || state.players.some((o) => o.on && o.plan.some((m) => m[1] === b || m[2] === b))) return 'Somebody is at work on that bench';
+    return handOf(state, p.i).length + ids.length > HAND ? `Your hand holds ${HAND} pieces, and this row does not fit in any more` : '';
+}
+/** A row that has gone off as it lies comes into p's hand, to be built with anew. */
+function takeUp(state, p, b) {
+    const ids = onBench(state, b);
+    for (const id of ids) state.where[id] = 100 + p.i;
+    p.up = state.round; p.done = false; state.touched[b] = state.frame;
+    if (!p.computer) { state.turns++; state.laid = state.frame; hold(state, p, b, OPENED); }
+    say(state, 'up', { p: p.i, b, many: ids.length });
 }
 /** A person has asked for a piece: a partner played by the computer who holds it lays it where it fits, or one of them says why not. */
 function wanted(state, n, kind) {
@@ -309,16 +329,21 @@ function wanted(state, n, kind) {
 function hold(state, p, b, long) { if (b >= 0 && b < 10 && !p.computer && heldBy(state, p, b) < 0) state.holds[b] = [p.i, state.frame + long, false]; }
 /** What is whole of what p has laid out stands, and all hear of it. False when nothing is. */
 function land(state, p) {
-    const got = settle(state, p);
+    // (By itself; or with what one of the others has laid out on the same benches; or with what all have.)
+    const others = p.plan.length ? state.players.filter((o) => o !== p && o.on && o.plan.length) : [];
+    let got = settle(state, [p]);
+    for (const o of others) got ??= settle(state, [p, o]);
+    if (others.length > 1) got ??= settle(state, [p, ...others]);
     if (!got) return false;
     // (Nobody takes it from under their hand the moment it lies.)
-    if (!p.computer) for (const b of got.benches) if (heldBy(state, p, b) < 0) state.holds[b] = [p.i, state.frame + LANDED, true];
+    // (But where several have built together any of them may go on at once.)
+    if (got.by.length > 1) for (const b of got.benches) state.holds[b] = null;
+    else if (!p.computer) for (const b of got.benches) if (heldBy(state, p, b) < 0) state.holds[b] = [p.i, state.frame + LANDED, true];
     if (got.laid || got.moved) {
         if (!p.computer) { state.turns++; state.laid = state.frame; for (const b of got.benches) if (!state.theirs.includes(b)) state.theirs.push(b); }
         p.did.landed++; p.did.moved += got.moved; p.did.best = Math.max(p.did.best, got.moved);
-        say(state, 'landed', { p: p.i, benches: got.benches, laid: got.laid, moved: got.moved });
+        say(state, 'landed', { p: p.i, benches: got.benches, laid: got.laid, moved: got.moved, with: got.by.filter((o) => o !== p).map((o) => o.i) });
     }
-    p.did.laid += got.laid - got.back;
     for (const [i, id] of got.lost) say(state, 'taken', { p: i, id, by: p.i });
     return true;
 }
@@ -561,7 +586,7 @@ function nextRound(state, bold = false) {
 export function join(state, i, seat = {}) {
     const was = state.players[i];
     // (Whoever did something at this seat before is on the last page too.)
-    if (was.on && was.name !== (seat.name || '') && was.did.laid + was.did.grabbed > (was.since || 0)) { was.past = [...(was.past || []), was.name]; was.since = was.did.laid + was.did.grabbed; }
+    if (was.on && was.name !== (seat.name || '') && was.did.laid + was.did.grabbed > (was.since || 0) && !(was.computer && state.round === 1)) { was.past = [...(was.past || []), was.name]; was.since = was.did.laid + was.did.grabbed; }
     if (was.on) { was.computer = !!seat.computer; was.name = seat.name || ''; was.done = false; return; }
     const others = state.players.filter((p) => p.on), p = state.players[i] = player(i, seat);
     p.times = others.length ? Math.min(...others.map((o) => o.times)) : 2;

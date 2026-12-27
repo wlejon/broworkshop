@@ -20,6 +20,7 @@ assert(!$('say').textContent.includes('was quicker'), 'what happened before is n
 
 ask(other, { pass: { point: { bench: 6 } } }); ask(other, { pass: { word: 'wait' } });
 until('the other points, and says a word', () => ui.points.some((o) => o.by === seat && o.b === 6) && ui.word(seat) === 'Wait');
+ask(other, { pass: { word: 'back' } }); until('what is to be taken back is what they pointed at', () => ui.points.some((o) => o.by === seat && o.b === 6 && o.text === 'Take this back'));
 const [x, y] = view.toScreen(13.4, 1.7);
 mouseMove(x, y); $('room').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true }));
 const choose = (text) => { const b = until('one can say ' + text, () => [...document.querySelectorAll('#wish button')].find((o) => o.textContent.includes(text) && !$('wish').hidden)); if (folder) { flush(); screenshot(`${folder}/vault-wish-${text.slice(0, 4)}.png`); } b.click(); };

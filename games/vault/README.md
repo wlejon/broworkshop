@@ -19,12 +19,17 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   the run it leaves people the gold beside them, and for the first while whatever
   they could still run to. The bell rings when all are done. Menu goes to the
   first page and back; the night waits.
+- **Together.** What several lay out on one bench lies there together, and stands as soon as it is
+  whole: one lays two sevens, another the third. While something is laid out that is not whole, a
+  second figure over the beats says what the bell would bring with as much of it as is a circuit.
 - **Kinds.** A Drill throws out gold on its beat, as much as its circuit is long.
   A Coil doubles the drills that go off with it, a second one trebles them. A
   Brace holds a strike on its beat. A Lure draws a strike to its own bench.
 - **Worn circuits.** A circuit that has gone off gives half from then on, until a
   piece comes to it. To take one away changes nothing, nor to cut it in two, to carry
-  it to another bench, or to put the other copy of a piece in its place.
+  it to another bench, or to put the other copy of a piece in its place. A worn row can be taken up
+  into the hand by a right click, one by each player at every bell, if the hand holds it: that frees
+  the bench, and laid otherwise its pieces give all again.
 - **The warden.** Each strike shows its beat, what it goes for (the longest, the
   richest or the newest circuit, or whoever carries the most) and how many braces
   hold it. What it strikes goes back into the bag, and gold that lies there is
@@ -38,7 +43,7 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
 - **The bet.** Each sweep without a hit makes what is carried worth half as much
   again, up to four times. Whoever banks puts it away at the next bell, and the
   multiplier begins anew; what is given up of it strikes the lock, 6 % of it for each half, shared
-out among those who play. So one banks to open a lock a bell sooner, or saves the blow for the
+out among those who play. All are told who banks, and a right click on Bank asks the others to. So one banks to open a lock a bell sooner, or saves the blow for the
 last one. What is carried when the vault opens is banked; if dawn
   comes and the vault is shut, it stays behind. And from the third lock on one blow
   is always after whoever carries the most, and stops following them only just

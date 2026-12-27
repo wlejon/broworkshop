@@ -55,7 +55,7 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 #done { grid-column: 1 / 4; font-size: 22px; font-weight: 700; background: #ffd166; color: #2b2107; }
 #done.on { background: #3a5a45; color: #dff5e4; }
 #bank, #hint, #out { font-size: 14px; }
-#bank { font-size: 13px; line-height: 1.15; white-space: pre-line; }
+#bank { font-size: 12px; line-height: 1.15; white-space: pre-line; }
 #bank.on { background: #d9c48a; color: #2b2107; }
 #doors { background: #12181be0; gap: 20px; }
 #door-list { display: flex; gap: 20px; }

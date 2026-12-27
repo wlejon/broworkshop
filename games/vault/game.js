@@ -72,7 +72,7 @@ function go(state, held, g, h) {
 }
 
 export const game = {
-    id: 'vault', version: 19, seats: SEATS, fps: 60,
+    id: 'vault', version: 20, seats: SEATS, fps: 60,
     begin(seed) { return { seed, frame: 0, nights: 1, mode: TOGETHER, led: -1, counted: false, at: Array(SEATS).fill(0), vaults: [Object.assign(createState(seed, []), { partners: 0, wit: 0.5, nights: 1 })] }; },
     sit(g, i, name, kept) {
         g.at[i] = 0;

@@ -5,7 +5,7 @@
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit } from "./sets.js";
 import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, OVER, LEAD, BEAT, HABITS, HUNTER, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, forces, worn } from "./rules.js";
 import { houseOf, turned } from "./houses.js";
-import { laidOut, lacks } from "./plans.js";
+import { jointly, asLaidOut, laidOut, lacks } from "./plans.js";
 import { BELLS, ROOMS, GIFTS } from "./locks.js";
 import { createStage } from "./stage.js";
 import { createFinale, feats } from "./finale.js";
@@ -114,10 +114,11 @@ export async function createView(canvas, under_) {
             if (e.what === 'struck') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: '#ff5a48', t: clock, full: true }); for (const id of e.ids) at[id].fell = clock; }
             if (e.what === 'unlocked') { rise(EXIT[0], 3.2, e.last ? 'The vault is open' : 'The lock is open', '#ffe9b0', 44); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
             if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.times > 2 ? `hit: \u00d7${e.times / 2} is now \u00d7${e.now / 2}` : 'hit', '#ff7a66', e.p === me ? 40 : 24); if (e.p === me) hurt = clock; }
+            if (e.what === 'up' && e.p !== me) deeds.push({ b: e.b, p: e.p, t: clock, text: `${state.players[e.p].name} took this row up` });
             if (e.what === 'forced' && e.v) { rise(EXIT[0] + (e.p % 2 ? 1.2 : -1.2), 2.2 - 0.5 * (e.p >> 1), `lock +${e.v}`, '#ffd98a', 32); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 3 * u, colour: '#ffd98a', t: clock }); }
             if (e.what === 'banked') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'banked ' + e.v, '#ffe9b0', 28); }
             // What another has laid or moved is framed for a while, with their name: nothing changes unseen.
-            if (e.what === 'landed' && e.p !== me && (e.laid || e.moved)) e.benches.forEach((b, k) => deeds.push({ b, p: e.p, t: clock, text: k ? '' : `${state.players[e.p].name}: ${[e.laid && `${e.laid} laid`, e.moved && `${e.moved} moved`].filter(Boolean).join(', ')}` }));
+            if (e.what === 'landed' && e.p !== me && (e.laid || e.moved)) e.benches.forEach((b, k) => deeds.push({ b, p: e.p, t: clock, text: k ? '' : `${[e.p, ...e.with].map((i) => (i === me ? 'you' : state.players[i].name)).join(' and ')}: ${[e.laid && `${e.laid} laid`, e.moved && `${e.moved} moved`].filter(Boolean).join(', ')}` }));
         }
     }
 
@@ -136,7 +137,8 @@ export async function createView(canvas, under_) {
         room(state);
         // What anybody has laid out is seen by all, in their colour; one's own comes before another's.
         const me = state.players[ui.me], seen_ = new Set(), others = state.players.filter((p) => p.on && p !== me && p.plan.length), plans = new Map(), by = new Map();
-        for (const p of [...others, me]) for (const [b, ids] of laidOut(state, p)) plans.set(b, { ids, p });
+        // (Where several have laid something on one bench it lies there together, and stands as soon as it is whole.)
+        for (const part of jointly(state, [me, ...others])) for (const [b, ids] of part.benches) { const on = part.by.filter((p) => p.plan.some((m) => m[1] === b || m[2] === b)); plans.set(b, { ids, on, p: on[0] || part.by[0] }); }
         for (const p of [...others, me]) for (const [id] of p.plan) by.set(id, PEOPLE[p.i]);
 
         // What the others have between their fingers now, on its way to somewhere: { p, ids, x, y } in the room's measure.
@@ -189,7 +191,7 @@ export async function createView(canvas, under_) {
             const beside = [sx(x) - w / 2 + 10, sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15)];
             // (Short where the numbers of many strikes stand beside it.)
             const long = (tags.get(b) || []).length < 2;
-            if (bad) write(lacks(ids), ...beside, 17, '#f5b56a', 'left', 650);
+            if (bad) write((touched.on.length > 1 ? 'together: ' : '') + lacks(ids), ...beside, 17, '#f5b56a', 'left', 650);
             else if (lost.has(b) && !touched) write(`${long ? `all lost on ${lost.get(b)}` : 'all lost'}${mute.has(b) ? `, ${mute.get(b).n} unused` : ''}`, ...beside, 17, '#ff9a8a', 'left', 650);
             else if (f && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids)) write(long ? 'as at the last bell: pays half' : 'pays half', ...beside, 17, '#d9c48a', 'left', 650);
             // The strikes that would fall here, as things lie: on which number.
@@ -258,7 +260,7 @@ export async function createView(canvas, under_) {
         for (let id = 0; id < PIECES; id++) { const k = (clock - at[id].fell) / 24; if (k < 1 && !seen_.has(id)) piece(id, at[id].x + 26 * k * ((id * 7) % 5 - 2), at[id].y - 90 * k * (1 - k) + 34 * k * k, { scale: 1 - 0.55 * k, tip: 0.01 + 5 * k }); }
 
         hand(state, me, ui, seen_);
-        track(state, f);
+        track(state, f, f && plans.size ? forecast(state, asLaidOut(state)).coins : -1);
         people(state, ui);
         // (Hit oneself: the edges of the picture go red for a moment.)
         const ache = 1 - (clock - hurt) / 50;
@@ -325,7 +327,7 @@ export async function createView(canvas, under_) {
     }
 
     /** The nine beats, one under the other: what goes off on each, what it brings, and where the warden comes. */
-    function track(state, f) {
+    function track(state, f, laid) {
         const { x, w, h } = beats, tall = Math.min(h, 72), { where } = state, high = tall * 0.31, low = tall * 0.68;
         const beat = state.phase === SWEEP ? (state.t - LEAD) / BEAT + 1 : 0;
         for (let row = 1; row <= 9; row++) {
@@ -350,7 +352,9 @@ export async function createView(canvas, under_) {
         }
         lock(state, f);
         const mid = x + w / 2, over = beats.y - 21;
-        if (f) { g.font = `750 28px ${FONT}`; const a = g.measureText(String(f.coins)).width, all = a + 100; write(String(f.coins), mid - all / 2, over, 28, '#ffd98a', 'left', 750); write('at this bell', mid - all / 2 + a + 9, over + 2, 16, TEXT, 'left', 600); }
+        if (f) { g.font = `750 28px ${FONT}`; // (While something lies there that is not whole yet: what the bell would bring, going by what of it is.)
+            const a = g.measureText(String(f.coins)).width, b = laid >= 0 ? `now, ${laid} as laid` : 'at this bell'; g.font = `600 16px ${FONT}`; const all = a + 9 + g.measureText(b).width;
+            write(String(f.coins), mid - all / 2, over, 28, '#ffd98a', 'left', 750); write(b, mid - all / 2 + a + 9, over + 2, 16, laid < 0 || laid === f.coins ? TEXT : laid < f.coins ? '#ff9a8a' : '#9ad8a6', 'left', 600); }
         else write(state.flood ? 'Gather!' : 'Run!', mid, over, 28, state.flood ? '#ffd98a' : '#ff9a8a', 'center', 750);
     }
 
