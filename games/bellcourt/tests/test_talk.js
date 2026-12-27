@@ -32,7 +32,7 @@ until('the other asks for a deed', () => ui.asks.some((o) => o.by === seat && o.
 if (folder) { flush(); screenshot(folder + '/bell-proposed.png'); }
 {
     const down = (x, y) => $('court').dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y, button: 0, bubbles: true })), spot = () => { for (let a = 0; a < innerWidth; a += 12) for (let b = 0; b < innerHeight; b += 12) if (view.askAt(a, b)) return [a, b]; return null; };
-    down(...until('its sign can be found', spot)); assert(ui.chosen === target.id && ui.hint && ui.hint.deed === TURN && $('say').textContent.startsWith('Ada asks'), 'a click on it brings up the buttons, and says whose wish it is: ' + $('say').textContent);
+    down(...until('its sign can be found', spot)); assert(ui.chosen === target.id && ui.hint && ui.hint.deed === TURN && $('say').dataset.said.startsWith('Ada: {cw}{'), 'a click on it brings up the buttons, and says whose wish it is: ' + $('say').textContent);
     for (let i = 0; i < 12; i++) { wallSleep(8); advanceTime(16); flush(); } if (folder) screenshot(folder + '/bell-asked.png'); ui.chosen = -1; ui.hint = null;
 }
 ui.chosen = target.id; const b = until('the buttons stand about a mask', () => view.buttons()[0]), before = JSON.stringify(bellcourt.state.masks);
@@ -64,7 +64,7 @@ assert(JSON.stringify(bellcourt.state.masks) === before && ui.chosen === -1, 'an
         if (!again) console.log('(the page cannot get to that mask in this court: asking once is not tried)'); else {
         const hit = () => $('court').dispatchEvent(new PointerEvent('pointerdown', { clientX: again.x, clientY: again.y, button: 0, bubbles: true })), deeds = s().players[ui.me].deeds;
         mouseMove(again.x, again.y); for (let i = 0; i < 150; i++) { wallSleep(2); advanceTime(2); } hit(); for (let i = 0; i < 20; i++) { wallSleep(8); advanceTime(8); flush(); }
-        assert(s().players[ui.me].deeds === deeds && $('say').textContent.includes('Once more'), 'the first click asks: ' + $('say').textContent);
+        assert(s().players[ui.me].deeds === deeds && $('say').textContent.includes('Again?'), 'the first click asks: ' + $('say').textContent);
         hit(); until('the second does it', () => s().players[ui.me].deeds === deeds - 1); }
     }
 }

@@ -23,7 +23,7 @@ assert(theirs().bell <= 2 && theirs().court === 1, 'the computer waits'); assert
 // A mask is sent over also when no deed is left: the button first, then the mask.
 {
     on(() => s().phase === PLAY && s().t > 5 && s().masks.some((m) => mayRun(s(), m))); const m = s().masks.find((o) => mayRun(s(), o)), { deeds } = s().players[0]; s().players[0].deeds = 0;
-    $('send').click(); go(2); assert(/Which one/.test($('send').textContent) && /50 points/.test($('say').textContent), 'it says what sending does'); shot('send');
+    $('send').click(); go(2); assert($('send').dataset.said === '{mask}?' && /\{out\} \+50/.test($('say').dataset.said), 'it says what sending does'); shot('send');
     { const [x, y] = bellcourt.view.centre(m.x, m.y); mouseMove(x, y); click(x, y); } go(8); assert(s().send === m.id, 'that one runs'); $('send').click(); go(2); assert(!s().send, 'or stays after all'); s().players[0].deeds = deeds;
     s().beside = false; const was = $('send').disabled; assert(!was, 'the button can be asked why it is not one\u2019s turn');
 }
@@ -36,5 +36,5 @@ if (theirs().phase !== OVER) {
 }
 for (let i = 0; i < 20000 && theirs().phase !== OVER; i++) go(6);
 if (!$('watching').hidden) { go(3); assert(!$('watching').hidden, 'the last bell is seen to its end'); shot('last'); go(250); }
-go(3); assert(!$('over').hidden && $('watching').hidden && $('look').hidden, 'at the end one is back at the sums'); assert(document.querySelectorAll('#courts small').length > 0, 'which say what doors were taken'); assert(/win/.test($('against').textContent) || /dead heat/.test($('against').textContent), 'which say who has won'); console.log($('against').textContent); shot('end');
+go(3); assert(!$('over').hidden && $('watching').hidden && $('look').hidden, 'at the end one is back at the sums'); assert(document.querySelectorAll('#courts small').length > 0, 'which say what doors were taken'); assert(/^\{cup\}\S+ +\d+ : \d+/.test($('against').dataset.said) || /^\d+ = \d+/.test($('against').dataset.said), 'which say who has won'); console.log($('against').textContent); shot('end');
 console.log('RESULT one against another, to the end');

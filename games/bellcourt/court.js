@@ -199,24 +199,6 @@ export function approach(c, p, deed, m, f = -1) {
     return best;
 }
 
-/** Why p cannot do `deed` to m before the bell, in a few words. */
-export function whyNot(c, p, deed, m, f = -1) {
-    if (!p.deeds) return 'you have no deeds left';
-    if (deed === PUSH && f >= 0) { const o = playerAt(c, m.x + DX[f], m.y + DY[f]); if (o) return `${o.i === p.i ? 'you stand' : 'somebody stands'} where it would go`; }
-    const { steps } = p;
-    p.steps = 99;
-    const to = approach(c, p, deed, m, f);
-    p.steps = steps;
-    if (to) return `the nearest square to do it from is ${to.steps} ${to.steps === 1 ? 'step' : 'steps'} away, and you have ${steps || 'none'}${deed === SWAP || deed === PULL || (deed === TURN && (p.role === 1 || c.boons.includes('arms'))) ? '. One stands in line with the mask for it' : ''}`;
-    if (deed === PUSH && f >= 0) {
-        const x = m.x - DX[f], y = m.y - DY[f];
-        if (!inside(x, y)) return 'the wall is where you would stand';
-        return `${lampAt(c, x, y) ? 'a lantern' : maskAt(c, x, y) ? 'a mask' : playerAt(c, x, y) ? 'somebody' : 'something'} stands where you would`;
-    }
-    if (deed === PULL || (deed === SWAP && p.role === 2) || (deed === TURN && (p.role === 1 || has(c, 'arms')))) return 'there is no stone you can get to that is in a straight line with it, near enough and with nothing between';
-    return 'there is no free stone beside it that you can get to';
-}
-
 /** p does it. `turn` 1 to 3 quarter turns to the right. False when it cannot be done. */
 export function act(c, p, deed, id, turn = 1, log = []) {
     const m = c.masks.find((o) => o.id === id), line = m && can(c, p, deed, m);

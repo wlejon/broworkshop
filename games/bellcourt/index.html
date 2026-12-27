@@ -13,33 +13,28 @@
   <div id="talk"></div>
   <div id="acts" hidden>
     <button id="undo">Undo</button>
-    <button id="done">Ring the bell</button>
+    <button id="done">Ring</button>
     <button id="hint">Hint</button>
-    <button id="send" hidden>Let one run over</button>
+    <button id="send" hidden></button>
     <button id="out">Menu</button>
   </div>
   <section id="doors" hidden>
     <h2 id="ended"></h2>
     <p id="lit"></p>
-    <h2>Which court next?</h2>
-    <p id="great"></p>
-    <p id="vote"></p>
     <div id="door-list"></div>
-    <button id="toss" hidden>Let chance decide</button>
+    <p id="next"></p>
+    <p id="vote"></p>
+    <button id="toss" hidden data-put="{die}" data-says="Let chance decide"></button>
   </section>
   <section id="start" class="opening">
     <h1>Bellcourt</h1>
-    <p>The masks have come for your lanterns, and each shows where it will strike. You have no weapon: push them, turn them, change places with them. Then ring the bell, and let them strike each other.</p>
-    <p>Pushed against something, a mask loses a heart, but a wall hurts it only once a bell; two masks pushed together both lose one, every time. Several felled at one bell bring far more than one at a time, and those felled by other masks more still. With the last lantern the run ends. Take as long as you like.</p>
-    <div class="pick">You are <button data-set="role=0">Shoulder</button><button data-set="role=1">Wrist</button><button data-set="role=2">Heel</button><button data-set="role=3">Caller</button></div>
-    <p id="does"></p>
-    <div class="pick">Courts <button data-set="courts=3">Three</button><button data-set="courts=6">Six</button><button data-set="courts=9">All nine</button></div>
-    <div class="pick"><button data-set="mode=0">All together</button><button data-set="mode=1">1 against 1</button><button data-set="mode=2">2 against 2</button><button data-set="mode=3">2 against 2, people in one court</button></div>
-    <p id="mode-says"></p>
-    <div class="pick" id="mates">Computer partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
-    <div class="pick">The computer is <button data-set="wit=30">easygoing</button><button data-set="wit=60">steady</button><button data-set="wit=95">sharp</button></div>
-    <div class="pick"><button id="resume" hidden>Go on with the run</button><button id="go">Start</button></div>
-    <div class="pick" id="friends"><label>Or with friends: your name<input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <canvas id="tale" role="img"></canvas>
+    <div class="pick"><button data-set="role=0"></button><button data-set="role=1"></button><button data-set="role=2"></button><button data-set="role=3"></button></div>
+    <div class="pick"><button data-set="courts=3" data-put="{court} 3"></button><button data-set="courts=6" data-put="{court} 6"></button><button data-set="courts=9" data-put="{court} 9"></button></div>
+    <div class="pick"><button data-set="mode=0" data-put="{p0}{p1}"></button><button data-set="mode=1" data-put="{p0} : {p1}"></button><button data-set="mode=2" data-put="{p0}{p2} : {p1}{p3}"></button><button data-set="mode=3" data-put="{p0}{p1} : {pc}{pc}"></button></div>
+    <div class="pick"><span class="pick" id="mates" data-says="Computers on your side"><i data-put="{pc}"></i><button data-set="partners=0">0</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></span><span class="pick" data-says="How well computers play"><i data-put="{pc}{best}"></i><button data-set="wit=30">Easy</button><button data-set="wit=60">Steady</button><button data-set="wit=95">Sharp</button></span></div>
+    <div class="pick"><button id="resume" hidden>Go on</button><button id="go">Start</button></div>
+    <div class="pick"><input id="name" maxlength="16" placeholder="Your name" aria-label="Your name"><input id="where" placeholder="Friend: 10.1.0.8" aria-label="The computer that holds the table" data-says="Name or address of the computer that holds the table"><button id="join">Join</button></div>
     <p id="table-says"></p>
   </section>
   <section id="over" hidden>
@@ -50,11 +45,12 @@
     <p id="ran" hidden></p>
     <p id="than"></p>
     <table id="table"></table>
-    <p id="most"></p>
-    <div class="pick"><button id="again">Again</button><button id="look">Look at the other court</button><button id="back">Menu</button></div>
+    <p id="most" data-says="Most felled at one bell"></p>
+    <div class="pick"><button id="again">Again</button><button id="look" data-put="{eye}" data-says="Look at the other court"></button><button id="back">Menu</button></div>
     <p id="waits"></p>
   </section>
   <div id="watching" hidden><span id="watched"></span><button id="enough">Back</button></div>
+  <div id="tip" hidden></div>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

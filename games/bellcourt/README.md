@@ -23,7 +23,7 @@ are done the bell rings and the masks strike, each other if it was done well.
 - **Ringing.** When the last person rings and fewer lanterns would hold than when
   another rang, that other is asked again before the bell rings.
 - **Partners** played by the computer act after people are done. What they are going
-  to do stands on the court beforehand, in their colour and in words, and changes
+  to do stands on the court beforehand, in their colour and as signs, and changes
   with what people do; what the bell is said to bring has it in it.
 - **Points.** Those felled at one bell count their number times itself times ten, and
   twenty more for each that fell by another mask's strike; a great mask is worth a hundred
@@ -70,6 +70,12 @@ the last bell that both have come to. The last page says what each court brought
 which door, and what the masks did that ran. "Again" asks for the same once more. With two on each
 side, people are spread over both, or all are on one against the computer. Whoever is
 done first may watch the other court to its end.
+
+The page speaks in signs, names and numbers (`marks.js`); what a sign means comes up in a
+few words beside the pointer. The first page plays four small scenes of what the game is, and at the first
+bell of a run a hand shows a first deed until one has done something. At the right stands
+what one, two, three or four masks felled at one bell bring; pointing at a mask shows there which
+squares it strikes, how hard, and in what turn.
 
 Click a stone to walk there. Click a mask for what can be done to it, on buttons
 about it; whoever stands too far away walks there first. The hint says what the
@@ -118,6 +124,8 @@ then they are asked again.
 | `view.js`, `main.js` | what is written over the court, and one person's hands on it |
 | `sound.js` | what one hears, all of it made in code (`lib/together/sound.js`): each mask that falls at one bell sounds a note higher than the one before |
 | `signs.js` | the small pictures on the door cards |
+| `marks.js` | the drawn signs that stand where words would, on the canvas and in the page, and the box beside the pointer |
+| `tale.js` | the four small scenes of the first page |
 | `tools/portraits.js` | a picture of all the figures side by side |
 | `tests/test_bellcourt.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |

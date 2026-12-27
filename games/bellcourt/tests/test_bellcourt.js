@@ -228,11 +228,11 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     s.reserve = [mask(1, FAN, 0, 0, 0)].map(() => FAN); press('done'); go(60); ok(s.phase === BELL || s.phase > PLAY, 'the bell'); go(30); shot('bell');
     for (let i = 0; i < 1500 && s.phase !== PLAY; i++) go(1);
     ok(s.points === 30 && s.bell === 2, 'the pike has felled the fan: ' + s.points);
-    press('hint'); ok(document.getElementById('say').textContent.startsWith('The hint would'), 'a hint');
+    press('hint'); ok(/^\{hint\} .*\{(n|e|s|w|cw|ccw|round|swap)\}\{\w+\}/.test(document.getElementById('say').dataset.said), 'a hint, with what it would do: ' + document.getElementById('say').dataset.said);
     // A court cleared: the doors.
     s.masks = []; s.reserve = []; s.coming = []; press('done');
     for (let i = 0; i < 600 && s.phase !== DOORS; i++) go(1);
-    ok(document.getElementById('doors').hidden, 'first one sees how the court ended'); go(90); ok(document.getElementById('lit').textContent.includes('lit: +'), 'and is told'); shot('doors'); const door = document.querySelectorAll('.door')[1].getBoundingClientRect(); tap(door.left + 60, door.top + 60);
+    ok(document.getElementById('doors').hidden, 'first one sees how the court ended'); go(90); ok(/^\{lantern\}4 \+100/.test(document.getElementById('lit').dataset.said), 'and is told: ' + document.getElementById('lit').dataset.said); shot('doors'); const door = document.querySelectorAll('.door')[1].getBoundingClientRect(); tap(door.left + 60, door.top + 60);
     for (let i = 0; i < 60 && s.court === 1; i++) go(1);
     ok(s.court === 2 && s.worth === 2 && s.boons.length === 1, 'the door one points at opens');
 }

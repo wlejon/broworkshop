@@ -1,12 +1,33 @@
 // intent.js — what the computer's partners will do once the bell is asked for, and
 // what the bell then brings: worked out on a copy of the court that is on the
-// screen, a partner a frame, and said in words. It is what will happen, as long as
-// nobody changes the court (rules.js, `plan`).
-import { MASKS, PUSH, TURN, SWAP, copy, ring, can, act, walk } from "./court.js";
+// screen, a partner a frame, and said in signs (marks.js). It is what will happen, as
+// long as nobody changes the court (rules.js, `plan`).
+import { DX, DY, PUSH, TURN, SWAP, PULL, copy, ring, can, act, walk, approach, inside, lampAt, maskAt, playerAt } from "./court.js";
+import { FACES } from "./marks.js";
 import { OPS, plan, touched } from "./rules.js";
 import { played } from "/lib/together/still.js";
 
-const WAYS = ['up', 'right', 'down', 'left'], TURNS = ['', 'right', 'round', 'left'];
+const WAYS = ['{n}', '{e}', '{s}', '{w}'], TURNS = ['', '{cw}', '{round}', '{ccw}'];
+/** The sign of a deed: `f` the way of a push, `turn` how far a mask is turned. */
+export const signOf = (deed, turn, f) => (deed === PUSH ? WAYS[f] : deed === TURN ? TURNS[turn] : deed === SWAP ? '{swap}' : '{call}');
+/** Why p cannot do it, in signs; '' when nothing is known to stand against it. `f`: the way of a push. */
+export function whyNot(c, p, deed, m, f = -1) {
+    if (p.done) return '{bell}{ok}';
+    if (!p.deeds) return '{hand}0';
+    if (deed === PUSH && f >= 0) { const o = playerAt(c, m.x + DX[f], m.y + DY[f]); if (o) return `{no}{p${o.i}}`; }
+    const { steps } = p;
+    p.steps = 99;
+    const to = approach(c, p, deed, m, f);
+    p.steps = steps;
+    if (to) return `{foot}${to.steps} > ${steps}`;
+    if (deed === PUSH && f >= 0) {
+        const x = m.x - DX[f], y = m.y - DY[f];
+        if (!inside(x, y)) return '{no}{wall}';
+        const o = playerAt(c, x, y);
+        return `{no}${lampAt(c, x, y) ? '{lantern}' : maskAt(c, x, y) ? FACES[maskAt(c, x, y).kind] : o ? `{p${o.i}}` : '{foot}'}`;
+    }
+    return deed === PULL || deed === SWAP || deed === TURN ? '{no}{foot}' : '';
+}
 
 /** Does `words` on court c for p. Gives each deed: { deed, id, turn, f, x, y, says }, and where p walks: { to }. */
 export function carryOut(c, p, words) {
@@ -15,26 +36,25 @@ export function carryOut(c, p, words) {
         if (op === OPS.WALK) { if (walk(c, p, a, b)) out.push({ to: [a, b] }); continue; }
         const m = c.masks.find((o) => o.id === b), line = m && can(c, p, a, m);
         if (!line) continue;
-        const name = MASKS[m.kind].name.replace('The ', ''), { x, y } = m;
-        const says = a === PUSH ? `push the ${name} ${WAYS[line.f]}` : a === TURN ? `turn the ${name} ${TURNS[turn]}` : a === SWAP ? `change places with the ${name}` : `call the ${name} closer`;
+        const { x, y } = m, says = signOf(a, turn, line.f) + FACES[m.kind];
         act(c, p, a, b, turn);
         out.push({ deed: a, id: b, turn, f: line.f, x, y, says });
     }
     return out;
 }
-/** In a few words what became of a mask that ran to the other court (game.js, `sentOf`). */
-export const fate = (o) => ({ way: 'is on its way', came: 'stands there', fell: `fell there: ${o.cost} for them`, stays: 'was not felled' })[o.what] + (o.out ? `, ${o.out} ${o.out === 1 ? 'lantern' : 'lanterns'} out` : '') + (o.brought ? `: +${o.brought} for you` : '');
-/** Those in one sentence, or what is said when there is nothing. */
-export const sentence = (steps, none = 'stay where they are') => {
+/** What became of a mask that ran to the other court (game.js, `sentOf`). */
+export const fate = (o) => ({ way: '{slow}', came: '{eye}', fell: '{broken}', stays: '{ok}' })[o.what] + (o.out ? ` {out}${o.out}` : '') + (o.brought ? ` +${o.brought}` : '');
+/** Those in one line, or what is said when there is nothing. */
+export const sentence = (steps, none = '{no}') => {
     const did = steps.filter((o) => o.says), said = [], to = steps.some((o) => o.to);
     // (The same thing to the same mask over and over is said once.)
     for (let k = 0; k < did.length;) {
         let n = 1;
         while (did[k + n] && did[k + n].id === did[k].id && did[k + n].says === did[k].says) n++;
-        said.push(did[k].says + ['', '', ' twice', ' three times', ' four times', ' five times'][n]);
+        said.push(did[k].says + (n > 1 ? `\u00d7${n}` : ''));
         k += n;
     }
-    return said.length ? said.join(', then ') : to ? 'only walk' : none;
+    return said.length ? said.join('  ') : to ? '{foot}' : none;
 };
 
 const keyOf = (s, c) => JSON.stringify([s.court, s.bell, s.wit, s.luck, s.takes, s.asks, c.boons, c.masks.map((m) => [m.id, m.x, m.y, m.face, m.hp]), c.lamps.map((l) => l.lit), c.players.map((p, i) => p.on && [p.x, p.y, p.role, p.steps, p.deeds, played(s.players[i])])]);

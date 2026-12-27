@@ -8,10 +8,10 @@ import { fade, ask, answer, agreed, firstOf } from "/lib/together/again.js";
 import { spread, TOGETHER, ALLIES } from "/lib/together/sides.js";
 
 export const MODES = [
-    { name: 'All together', says: 'One court, and all of you in it' },
-    { name: '1 against 1', says: 'Two courts with the same masks, and one of you in each. A last mask that runs gets to the other court, or one you choose, and each lantern it puts out there brings you points. More points at the end win' },
-    { name: '2 against 2', says: 'Two courts with the same masks, and two in each. People are spread over both' },
-    { name: '2 against 2, people in one', says: 'Two courts with the same masks. All people are in one, computers in the other' },
+    { name: 'All together', says: 'One court for all of you' },
+    { name: '1 against 1', says: 'A court each, with the same masks. More points win' },
+    { name: '2 against 2', says: 'Two in each court, with the same masks. More points win' },
+    { name: '2 against 2, people in one', says: 'People in one court, computers in the other' },
 ];
 /** What a mask that ran to the other court brings those it ran from, for what it does there. */
 const BRINGS = { out: LOOT, stays: THROUGH };
