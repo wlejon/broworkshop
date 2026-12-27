@@ -7,13 +7,14 @@ import { search } from "./partner.js";
 import { createView } from "./view.js";
 import { PORT } from "./port.js";
 import { Room, join } from "/lib/together/room.js";
+import { Talk, WORDS } from "/lib/together/talk.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('court'), view = await createView(canvas, $('night'));
 const kept = { partners: 1, wit: 60, role: 0, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('bellcourt') || '{}') };
 const keep = () => localStorage.setItem('bellcourt', JSON.stringify(kept));
 const boonOf = (id) => BOONS.find((b) => b.id === id);
-const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name };
-let room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false;
+const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
+let talk = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 const me = () => room.state.players[ui.me], tell = (...bytes) => room.say(bytes), live = () => room && (room.where === 'here' || room.seated);
@@ -24,18 +25,22 @@ export function begin({ partners = kept.partners, wit = kept.wit, seed = 1 + Mat
     tell(OPS.RUN, partners, wit); tell(OPS.ROLE, kept.role);
     enter();
 }
+/** Somebody points at a stone: all see it for a while. */
+function pointed(by, square) { if (square >= 0 && square < WIDE * 7) { ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, square, at: performance.now() }); } }
+function hush() { if (talk) talk.close(); talk = null; ui.points = []; }
 function enter() {
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.square), note: say }); $('talk').append(talk.bar); }
     ui.me = room.seat; ui.chosen = -1; run = -1; say('');
     $('start').hidden = $('over').hidden = true; $('acts').hidden = false;
 }
 async function sit() {
-    if (room && room.where !== 'here') { room.close(); room = null; menu(''); return; }
+    if (room && room.where !== 'here') { hush(); room.close(); room = null; menu(''); return; }
     kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); keep();
     if (!kept.where) { menu('Where? Give the name or address of the computer that holds the table.'); $('where').focus(); return; }
     const [host, port] = kept.where.split(':');
     menu(`Going to ${host}\u2026`);
     try {
-        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { room = null; $('over').hidden = $('acts').hidden = $('doors').hidden = true; $('start').hidden = false; menu(why); } });
+        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { hush(); room = null; $('over').hidden = $('acts').hidden = $('doors').hidden = true; $('start').hidden = false; menu(why); } });
         arrived = true; menu(''); enter();
     } catch (e) { menu(e.message + '.'); }
 }
@@ -48,7 +53,7 @@ function news() {
     const { state: s } = room;
     // Whoever comes to an empty table begins a run there; to others one goes along.
     if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) { tell(OPS.RUN, kept.partners, kept.wit); tell(OPS.ROLE, kept.role); } }
-    if (s.runs !== run) { run = s.runs; seen = 0; shown = ''; ui.chosen = -1; view.fresh(); $('over').hidden = true; $('acts').hidden = false; }
+    if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.chosen = -1; view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
     for (const e of s.events) {
         if (e.id <= seen) continue;
         seen = e.id;
@@ -108,7 +113,12 @@ canvas.addEventListener('pointerdown', (e) => {
     if (ui.chosen >= 0) { ui.chosen = -1; return; }
     if (ui.square >= 0 && (x !== p.x || y !== p.y)) { if (reach(s, p).has(ui.square)) tell(OPS.WALK, x, y); else say(p.steps ? 'Too far to walk before the bell' : 'No steps left before the bell'); }
 });
-canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); ui.chosen = -1; });
+canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (ui.chosen >= 0) { ui.chosen = -1; return; }
+    const square = live() ? view.squareAt(e.clientX, e.clientY, room.state) : -1;
+    if (square >= 0 && talk && talk.voice.with) { talk.point({ square }); pointed(ui.me, square); }
+});
 const done = () => { ui.chosen = -1; tell(OPS.DONE); }, undo = () => tell(OPS.UNDO);
 /** The first thing the computer would do in one's place, shown on the court: where to stand, and which button. */
 function hint() {

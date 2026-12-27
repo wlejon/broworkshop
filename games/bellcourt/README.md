@@ -41,6 +41,9 @@ swaps, C calls; Z takes back, H hints, Enter rings.
 `bro-server --grant net games/bellcourt` holds a table, on the port in `port.js`;
 others give that computer's name or address on the first page. Whoever comes takes
 over from a partner or stands beside the rest; for whoever goes the computer goes on.
+A right click points at a stone for the others to see; "Wait", "Go on" and a
+microphone, which is off until somebody switches on their own, stand at the lower
+left (`lib/together/talk.js`).
 
 ## Files
 
@@ -56,4 +59,5 @@ over from a partner or stands beside the rest; for whoever goes the computer goe
 | `tools/portraits.js` | a picture of all the figures side by side |
 | `tests/test_bellcourt.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |
+| `tests/test_talk.js` | the page at a table points at a stone and is pointed to |
 | `tests/runs.js` | whole runs played by the computer, with their numbers |

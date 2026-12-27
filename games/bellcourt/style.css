@@ -4,6 +4,8 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 #night, #court { position: absolute; left: 0; top: 0; }
 #court { touch-action: none; }
 #say { position: absolute; left: 0; right: 0; bottom: 118px; text-shadow: 0 1px 5px #000, 0 0 12px #000; text-align: center; font-size: 18px; color: #f5d9a0; pointer-events: none; }
+#talk { position: absolute; left: 24px; bottom: 20px; }
+.talk { display: flex; gap: 8px; } .talk button { padding: 7px 13px; font-size: 15px; } .talk button.on { background: #3a5a45; color: #dff5e4; }
 #acts { position: absolute; left: 0; right: 0; bottom: 20px; height: 54px; display: flex; justify-content: center; gap: 12px; pointer-events: none; }
 #acts button { pointer-events: auto; min-width: 100px; }
 #acts button:disabled { opacity: 0.4; cursor: default; }

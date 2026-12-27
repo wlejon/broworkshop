@@ -125,6 +125,14 @@ export async function createView(canvas, under) {
             if (after && after.court.players[p.i].reels) { const [hx, hy] = onScreen(at[0], at[1], 1.5); plate('struck', hx, hy, 15, '#ff9a8a'); }
             if (mine && play && !me.done) plate(`${p.steps} ${p.steps === 1 ? 'step' : 'steps'}, ${p.deeds} ${p.deeds === 1 ? 'deed' : 'deeds'}`, x, y + u * 0.24, Math.max(12, u * 0.13), p.deeds ? TEXT : SOFT, 600);
         }
+        // Where somebody points, and what they have said.
+        for (const { by, square, at } of ui.points) {
+            const t = (now - at) / 1000; if (t > 5 || !s.players[by]?.on) continue;
+            const x = square % WIDE, y = (square - x) / WIDE, beat = 0.5 - 0.06 * Math.sin(t * 6), corner = [[-beat, -beat], [beat, -beat], [beat, beat], [-beat, beat]].map(([a, b]) => onScreen(x + a, y + b));
+            g.globalAlpha = Math.min(1, (5 - t) * 2); g.beginPath(); for (const [a, b] of corner) g.lineTo(a, b); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = PEOPLE[by]; g.stroke();
+            const [a, b] = onScreen(x, y, [...c.masks, ...c.lamps, ...c.players.filter((p) => p.on)].some((o) => o.x === x && o.y === y) ? 1.8 : 0); plate(by === ui.me ? 'You point here' : s.players[by].name + ': here', a, b, 17, PEOPLE[by]); g.globalAlpha = 1;
+        }
+        for (const p of c.players) if (p.on && ui.word(p.i)) { const [a, b] = onScreen(p.x, p.y, 1.75); plate(ui.word(p.i), a, b, 20, PEOPLE[p.i], 800); }
         if (chosen) drawWheel(ui);
         for (const p of pops) { const long = p.long || 1.05, k = (clock - p.t) / long; if (k >= 1) continue; const y = p.y - 40 * k; g.globalAlpha = 1 - k ** 3; g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = '#17131bdd'; font(p.px, 800); g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(p.text, p.x, y); write(p.text, p.x, y, p.px, p.colour, 'center', 800); g.globalAlpha = 1; }
         for (let i = pops.length - 1; i >= 0; i--) if (clock - pops[i].t > (pops[i].long || 1.05)) pops.splice(i, 1);
@@ -151,6 +159,7 @@ export async function createView(canvas, under) {
             write(ROLES[p.role].name, 58, y + 24, 15, '#e9d9a6', 'left');
             const did = p.done ? 'done' : p.computer ? 'goes after you' : s.phase === PLAY ? `${p.deeds} ${p.deeds === 1 ? 'deed' : 'deeds'} left` : '';
             write(did, 58, y + 45, 15, p.done ? '#9ad8a6' : SOFT, 'left');
+            if (ui.speaks(p.i)) { g.beginPath(); g.arc(36, y, 16, 0, TAU); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
             y += 82;
         }
         if (s.boons.length) { write('This run', 24, y + 6, 15, SOFT, 'left'); s.boons.forEach((b, k) => write(ui.boon(b), 24, y + 31 + k * 23, 16, '#dcc8e8', 'left')); }
@@ -182,7 +191,8 @@ export async function createView(canvas, under) {
         }
         return stone;
     }
-    function fresh() { seen = 0; pops.length = 0; stage.fresh(); }
+    /** Another run; what happened up to `upto` is no news to whoever has just come. */
+    function fresh(upto = 0) { seen = upto; pops.length = 0; stage.fresh(); }
     size();
     return { draw, still, size, fresh, squareAt, stage, centre: (x, y) => onScreen(x, y, 0.1), buttonAt: (x, y) => buttons.find((b) => Math.hypot(x - b.x, y - b.y) < b.r) || null, buttons: () => buttons };
 }
