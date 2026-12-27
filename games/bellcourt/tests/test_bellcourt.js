@@ -193,6 +193,18 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
     s.masks = []; s.t = 0; for (let i = 0; i < 95; i++) game.step(s, none, none); ok(s.phase !== PLAY, 'with nobody standing there nobody has to ring');
 }
 
+{
+    // Of two ways to the same a partner takes the shorter: The Twice, which strikes to both sides alike, is turned once and not three times.
+    let turned = 0;
+    for (let x = 0; x < 9; x++) for (let y = 0; y < 7; y++) for (const face of [0, 1]) {
+        const c = court([{ ...mask(1, TWICE, 4, 3, face, 7), rears: 7 }], [[x, y, 1]], face ? [[2, 3], [6, 3]] : [[4, 1], [4, 5]]); c.players[0].steps = 4; c.players[0].deeds = 3;
+        if ((x === 4 && y === 3) || c.lamps.some((l) => l.x === x && l.y === y)) continue;
+        const turns = search(c, c.players[0], 5).words.filter((w) => w[0] === OPS.DEED && w[1] === TURN).length; turned = Math.max(turned, turns);
+        ok(turns < 2, `from ${x},${y} it is turned ${turns} times`);
+    }
+    same(turned, 1, 'it is turned at all');
+}
+
 // --- the page ---------------------------------------------------------------------------------
 ok(waitUntil(() => globalThis.bellcourt, 20000), 'the page is there'); shot('start');
 document.getElementById('go').click();

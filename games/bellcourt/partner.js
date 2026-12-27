@@ -36,17 +36,18 @@ export function deeds(c, p) {
 
 /** The best that can be done in one turn, looked for deed by deed with the `wide` best kept. */
 export function search(c, p, wide, skip = () => false) {
-    let beam = [{ c: copy(c), words: [], v: value(c) }], best = beam[0];
+    // (`cost`: a little for every step and deed of the whole way, so that of two ways to the same the shorter is taken.)
+    let beam = [{ c: copy(c), words: [], cost: 0, v: value(c) }], best = beam[0];
     const looks = (from) => {
         const out = [], me = from.c.players[p.i];
         for (const [k, d] of reach(from.c, me)) {
-            const x = k % WIDE, y = (k - x) / WIDE, there = copy(from.c), who = there.players[p.i], words = d ? [...from.words, [1, x, y]] : from.words;
+            const x = k % WIDE, y = (k - x) / WIDE, there = copy(from.c), who = there.players[p.i], words = d ? [...from.words, [1, x, y]] : from.words, cost = from.cost + 0.2 * d;
             who.x = x; who.y = y; who.steps -= d;
-            if (d && !skip()) out.push({ c: there, words, v: value(there) - 0.2 * d });
+            if (d && !skip()) out.push({ c: there, words, cost, v: value(there) - cost });
             for (const [deed, id, turn] of deeds(there, who)) {
                 if (skip()) continue;
                 const after = copy(there);
-                if (act(after, after.players[p.i], deed, id, turn)) out.push({ c: after, words: [...words, [2, deed, id, turn]], v: value(after) - 0.2 * d - 0.5 });
+                if (act(after, after.players[p.i], deed, id, turn)) out.push({ c: after, words: [...words, [2, deed, id, turn]], cost: cost + 0.5, v: value(after) - cost - 0.5 });
             }
         }
         return out;
