@@ -20,6 +20,7 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 .door strong { font-size: 24px; }
 .door em, .door i, .door small { font-style: normal; }
 .door em { color: #ff9d8b; }
+.door.mild em { color: #9ad8a6; }
 .door i { color: #ffe08a; font-weight: 700; }
 .door small { margin-top: auto; font-size: 15px; color: #9ad8a6; min-height: 22px; }
 .door.on { border-color: #ffd166; background: #3d3444; color: #efe9dc; }

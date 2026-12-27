@@ -16,8 +16,11 @@ are done the bell rings and the masks strike, each other if it was done well.
 - **Before the bell** the page shows what it would bring: hearts lost, who falls,
   which lantern goes out. Pointing at a deed shows the court as it would be after.
   One's own last deed can be taken back.
-- **Partners** played by the computer act after people are done.
-- **Points.** Those felled at one bell count their number times itself times ten.
+- **Partners** played by the computer act after people are done. What they are going
+  to do stands on the court beforehand, in their colour and in words, and changes
+  with what people do; what the bell is said to bring has it in it.
+- **Points.** Those felled at one bell count their number times itself times ten; a
+  great mask is worth a hundred more.
 - A person who is struck has a deed less at the next bell. No person can hurt or
   move another against their will.
 
@@ -32,8 +35,8 @@ behind a harder court whose points count twice or three times. With the last
 lantern the run ends. The best points are kept for each number of players.
 
 Click a stone to walk there. Click a mask for what can be done to it, on buttons
-about it; whoever stands too far away walks there first. The hint shows on the
-court where to stand and which button. Keys: arrows walk; on the chosen mask F pushes, Q and E turn, R turns about, X
+about it; whoever stands too far away walks there first. The hint says what the
+computer would do in one's place, and shows on the court how it begins. Keys: arrows walk; on the chosen mask F pushes, Q and E turn, R turns it round, X
 swaps, C calls; Z takes back, H hints, Enter rings.
 
 ## Together
@@ -52,6 +55,7 @@ left (`lib/together/talk.js`).
 | `court.js` | the masks, their strikes, and what can be done to them |
 | `rules.js` | bells, courts, doors and runs |
 | `partner.js` | how the computer finds its turn, and the hints |
+| `intent.js` | what the partners are going to do and what the bell then brings, worked out beforehand for the page |
 | `game.js`, `server.js`, `port.js` | the game as `lib/together/room.js` wants it, and a table for it |
 | `stage.js`, `shaders/` | the court at night in 3D: stones, lanterns, bell, and how everybody moves |
 | `figures.js`, `figures_worker.js` | the masks and the rest, carved from distance functions (`lib/together/forms.js`) |

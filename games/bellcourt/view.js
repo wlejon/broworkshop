@@ -2,7 +2,8 @@
 // its turn, what one can do to it, what the bell will bring. It also says how the
 // stones are lit: red where a strike falls, pale where one can walk.
 import { WIDE, DEEP, DX, DY, MASKS, ROLES, PUSH, TURN, SWAP, PULL, DRUM, TIDE, copy, ring, strikes, reach, act, walk, approach, hurtOf } from "./court.js";
-import { PLAY, MATES, BELL, COURTS, TIRED } from "./rules.js";
+import { PLAY, MATES, COURTS, TIRED, GREAT_PAYS } from "./rules.js";
+import { lookahead, sentence } from "./intent.js";
 import { createStage, onScreen, onGround } from "./stage.js";
 
 export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
@@ -13,7 +14,7 @@ const WAYS = ['up', 'to the right', 'down', 'to the left'], OFF = [0, 0, 0, 0];
 const DEEDS = [
     ...[0, 1, 2, 3].map((f) => ({ deed: PUSH, turn: 1, f, dx: DX[f] * 0.86, dy: f === 2 ? 1.12 : DY[f] * 0.92, name: `Push it ${WAYS[f]}` })),
     { deed: TURN, turn: 3, f: -1, dx: -0.74, dy: -0.74, sign: '\u21BA', name: 'Turn it left' }, { deed: TURN, turn: 1, f: -1, dx: 0.74, dy: -0.74, sign: '\u21BB', name: 'Turn it right' },
-    { deed: TURN, turn: 2, f: -1, dx: -0.74, dy: 0.74, sign: 'About', name: 'Turn it about' }, { deed: SWAP, turn: 1, f: -1, dx: 0.74, dy: 0.74, sign: 'Swap', name: 'Change places with it' },
+    { deed: TURN, turn: 2, f: -1, dx: -0.74, dy: 0.74, sign: '180\u00b0', name: 'Turn it round' }, { deed: SWAP, turn: 1, f: -1, dx: 0.74, dy: 0.74, sign: 'Swap', name: 'Change places with it' },
     { deed: PULL, turn: 1, f: -1, dx: 0, dy: 1.75, sign: 'Call', name: 'Call it a square closer' },
 ];
 
@@ -21,7 +22,7 @@ export async function createView(canvas, under) {
     const g = canvas.getContext('2d'), stage = await createStage(under);
     if (!stage) return null;
     let W = 0, H = 0, clock = 0, seen = 0, then = 0;
-    const pops = [], buttons = [];
+    const pops = [], buttons = [], ahead = lookahead();
 
     function size() {
         const k = globalThis.devicePixelRatio || 1;
@@ -51,7 +52,7 @@ export async function createView(canvas, under) {
             if (e.what === 'reel') pop('reels', '#ff9a8a', 22);
             if (e.what === 'flees') pop('the last one runs', '#ffe08a', 26);
             if (e.what === 'sum') for (let i = pops.length; i--;) if (pops[i].long) pops.splice(i, 1);
-            if (e.what === 'sum') pops.push({ x: W / 2, y: H * 0.42, text: e.n > 1 ? `${e.n} at one bell: +${e.got}` : `+${e.got}`, colour: '#ffe08a', px: 30 + 8 * Math.min(5, e.n), t: clock, long: 1.7 });
+            if (e.what === 'sum') pops.push({ x: W / 2, y: H * 0.42, text: e.great ? `${MASKS[e.great].name} is down: +${e.got}` : e.n > 1 ? `${e.n} at one bell: +${e.got}` : `+${e.got}`, colour: '#ffe08a', px: 30 + 8 * Math.min(5, e.n), t: clock, long: 1.7 });
         }
     }
 
@@ -78,8 +79,9 @@ export async function createView(canvas, under) {
         buttons.length = 0;
         for (const d of DEEDS) {
             if (d.deed === PULL && me.role !== 3) continue;
-            const to = me.done ? null : approach(s, me, d.deed, m, d.f), [x, y, u] = onScreen(m.x + d.dx, m.y + d.dy, 0.35), r = Math.max(21, u * 0.235);
-            buttons.push({ ...d, id: m.id, x, y, r: r + 3, ok: !!to, to, over: Math.hypot(ui.x - x, ui.y - y) < r + 3 });
+            const to = me.done ? null : approach(s, me, d.deed, m, d.f), [x, low, u] = onScreen(m.x + d.dx, m.y + d.dy, 0.35), r = Math.max(21, u * 0.235), y = Math.min(low, H - 114 - r);
+            // (Right after a deed the pointer still lies on its button: what a second one would do is shown once it moves.)
+            buttons.push({ ...d, id: m.id, x, y, r: r + 3, ok: !!to, to, over: !ui.still && Math.hypot(ui.x - x, ui.y - y) < r + 3 });
         }
         return old;
     }
@@ -107,7 +109,8 @@ export async function createView(canvas, under) {
             const b = buttons.find((o) => o.over && o.ok);
             if (b) { const there = copy(s), p = there.players[me.i]; if (b.to.steps) walk(there, p, b.to.x, b.to.y); if (act(there, p, b.deed, b.id, b.turn)) { c = there; trying = b; } }
         } else buttons.length = 0;
-        const quiet = s.phase === PLAY || s.phase === MATES, after = quiet ? ring(c) : null, light = new Map(), add = (k, l) => { const was = light.get(k); if (!was || was[3] < l[3]) light.set(k, l); };
+        // (With partners who go after one, what the bell brings is what it brings once they have been at it.)
+        const quiet = s.phase === PLAY || s.phase === MATES, plan = s.phase === PLAY ? ahead.look(s, c) : null, after = plan ? plan.after : quiet ? ring(c) : null, light = new Map(), add = (k, l) => { const was = light.get(k); if (!was || was[3] < l[3]) light.set(k, l); };
         if (play && !me.done && !chosen) for (const [k, d] of reach(s, me)) if (d) add(k, k === ui.square ? [1, 0.75, 0.3, 0.9] : [0.75, 0.62, 0.42, 0.13]);
         if (quiet) { const hits = new Map(); for (const m of c.masks) if (m.kind !== DRUM) for (const [x, y] of strikes(c, m)) hits.set(y * WIDE + x, (hits.get(y * WIDE + x) || 0) + 1); for (const [k, n] of hits) add(k, [1, 0.1, 0.05, 0.3 + 0.13 * Math.min(3, n)]); }
         const look = chosen || s.masks.find((m) => m.y * WIDE + m.x === ui.square), looked = look && c.masks.find((o) => o.id === look.id);
@@ -125,6 +128,7 @@ export async function createView(canvas, under) {
             if (after && after.court.players[p.i].reels) { const [hx, hy] = onScreen(at[0], at[1], 1.5); plate('struck', hx, hy, 15, '#ff9a8a'); }
             if (mine && play && !me.done) plate(`${p.steps} ${p.steps === 1 ? 'step' : 'steps'}, ${p.deeds} ${p.deeds === 1 ? 'deed' : 'deeds'}`, x, y + u * 0.24, Math.max(12, u * 0.13), p.deeds ? TEXT : SOFT, 600);
         }
+        if (plan) for (const mate of plan.mates) intent(c, mate);
         // Where somebody points, and what they have said.
         for (const { by, square, at } of ui.points) {
             const t = (now - at) / 1000; if (t > 5 || !s.players[by]?.on) continue;
@@ -136,18 +140,36 @@ export async function createView(canvas, under) {
         if (chosen) drawWheel(ui);
         for (const p of pops) { const long = p.long || 1.05, k = (clock - p.t) / long; if (k >= 1) continue; const y = p.y - 40 * k; g.globalAlpha = 1 - k ** 3; g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = '#17131bdd'; font(p.px, 800); g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(p.text, p.x, y); write(p.text, p.x, y, p.px, p.colour, 'center', 800); g.globalAlpha = 1; }
         for (let i = pops.length - 1; i >= 0; i--) if (clock - pops[i].t > (pops[i].long || 1.05)) pops.splice(i, 1);
-        around(s, ui, after, looked, look);
+        around(s, ui, after, looked, look, plan);
         return trying;
     }
 
-    function around(s, ui, after, m, look) {
+    /** What a partner is going to do: their way as a dotted line in their colour, and on each mask a round sign of it. */
+    function intent(c, { i, from, steps }) {
+        const colour = PEOPLE[i], on = new Map();
+        let at = from;
+        g.save(); g.lineCap = 'round'; g.lineWidth = 5; g.strokeStyle = colour; g.setLineDash([1, 11]);
+        for (const { to } of steps) if (to) { const [a, b] = onScreen(...at), [x, y] = onScreen(...to); g.beginPath(); g.moveTo(a, b); g.lineTo(x, y); g.stroke(); at = to; }
+        g.restore();
+        for (const o of steps) {
+            if (!o.says) continue;
+            const m = c.masks.find((q) => q.id === o.id) || o, k = on.get(o.id) || 0, [x, y, u] = onScreen(m.x, m.y, 1.12), r = Math.max(13, u * 0.15), X = x + u * 0.3 + k * (2 * r + 3);
+            on.set(o.id, k + 1);
+            g.beginPath(); g.arc(X, y, r, 0, TAU); g.fillStyle = colour; g.fill(); g.lineWidth = 2; g.strokeStyle = '#1b1720'; g.stroke();
+            if (o.deed === PUSH) arrow(X, y, o.f, r * 0.95, '#1b1720'); else write(o.deed === TURN ? ['', '\u21BB', '180\u00b0', '\u21BA'][o.turn] : o.deed === SWAP ? '\u21C4' : '\u21E3', X, y + 1, o.deed === TURN && o.turn === 2 ? r * 0.8 : r * 1.4, '#1b1720', 'center', 800);
+        }
+    }
+
+    function around(s, ui, after, m, look, plan) {
         write(`Court ${s.court} of ${COURTS}`, 24, 34, 24, TEXT, 'left', 750);
         write(`Bell ${s.bell}${s.bell >= TIRED ? ': the masks tire' : ''}`, 24, 63, 16, SOFT, 'left');
         write(String(s.points), W - 24, 34, 28, '#ffe08a', 'right', 800);
         write(s.worth > 1 ? `points, here times ${s.worth}` : 'points', W - 24, 63, 15, SOFT, 'right');
         if (after) {
             const n = after.court.fell, out = s.lamps.filter((l, i) => l.lit && !after.court.lamps[i].lit).length;
-            const a = n ? `${n} ${n === 1 ? 'falls' : 'fall'}: +${n * n * 10 * s.worth}` : 'Nobody falls', b = out ? `${out} ${out === 1 ? 'lantern goes' : 'lanterns go'} out` : 'All lanterns hold', y = H - 92;
+            const great = s.great && !after.court.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS : 0, mates = s.players.filter((p) => p.on && p.computer).map((p) => p.name);
+            const a = n ? `${n} ${n === 1 ? 'falls' : 'fall'}: +${(n * n * 10 + great) * s.worth}` : 'Nobody falls', b = out ? `${out} ${out === 1 ? 'lantern goes' : 'lanterns go'} out` : 'All lanterns hold', y = H - 92;
+            if (mates.length && s.phase === PLAY) { const w = plan ? `With ${mates.slice(0, -1).join(', ')}${mates.length > 1 ? ' and ' : ''}${mates.at(-1)}` : 'You alone'; font(16, 600); const wide = g.measureText(w).width; box(W / 2 - 245 - wide, y - 19, wide + 24, 38, 11); g.fillStyle = '#120e16cc'; g.fill(); write(w, W / 2 - 233, y + 1, 16, plan ? '#e9d9a6' : SOFT, 'right'); }
             box(W / 2 - 215, y - 19, 430, 38, 11); g.fillStyle = '#120e16cc'; g.fill();
             write(a, W / 2 - 14, y + 1, 19, n ? '#ffe08a' : SOFT, 'right', 750); write(b, W / 2 + 14, y + 1, 19, out ? '#ff9a8a' : '#9ad8a6', 'left', 750);
         }
@@ -157,9 +179,11 @@ export async function createView(canvas, under) {
             g.beginPath(); g.arc(36, y, 12, 0, TAU); g.fillStyle = PEOPLE[p.i]; g.fill();
             write(p.i === ui.me ? 'You' : p.name, 58, y + 1, 18, TEXT, 'left', 700);
             write(ROLES[p.role].name, 58, y + 24, 15, '#e9d9a6', 'left');
-            const did = p.done ? 'done' : p.computer ? 'goes after you' : s.phase === PLAY ? `${p.deeds} ${p.deeds === 1 ? 'deed' : 'deeds'} left` : '';
-            write(did, 58, y + 45, 15, p.done ? '#9ad8a6' : SOFT, 'left');
+            const mate = plan && plan.mates.find((o) => o.i === p.i);
             if (ui.speaks(p.i)) { g.beginPath(); g.arc(36, y, 16, 0, TAU); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
+            if (mate) { y = lines('Will ' + sentence(mate.steps), 58, y + 45, 15, 178, PEOPLE[p.i]) + 28; continue; }
+            const did = s.phase === MATES && s.queue.some((o) => o.i === p.i) ? 'at it' : p.done ? 'done' : p.computer ? 'goes after you' : s.phase === PLAY ? `${p.deeds} ${p.deeds === 1 ? 'deed' : 'deeds'} left` : '';
+            write(did, 58, y + 45, 15, p.done ? '#9ad8a6' : SOFT, 'left');
             y += 82;
         }
         if (s.boons.length) { write('This run', 24, y + 6, 15, SOFT, 'left'); s.boons.forEach((b, k) => write(ui.boon(b), 24, y + 31 + k * 23, 16, '#dcc8e8', 'left')); }
@@ -171,7 +195,9 @@ export async function createView(canvas, under) {
             write(MASKS[m.kind].name, x, y, 23, TEXT, 'left', 750);
             y = lines(MASKS[m.kind].says[0].toUpperCase() + MASKS[m.kind].says.slice(1), x, y + 31, 17, 236, TEXT);
             if (k >= 0) { write(`Takes ${hurtOf(s, look)} ${hurtOf(s, look) === 1 ? 'heart' : 'hearts'}`, x, y + 6, 17, '#ff9d8b', 'left', 650); write(`Strikes ${nth(k)} of ${s.masks.filter((o) => o.kind !== DRUM).length}`, x, y + 31, 17, '#efe6d2', 'left', 650); }
-        } else write(`${s.reserve.length} still to come${s.coming.length && s.reserve.length ? `, ${s.coming.length} next` : ''}`, W - 24, 100, 16, SOFT, 'right');
+        } else if (!s.reserve.length && !s.masks.length) return;
+        else if (!s.reserve.length && s.masks.length < 3 && !s.great) write(s.masks.length === 1 ? 'The last one runs at the bell' : 'Fell one, and the last one runs', W - 24, 100, 16, '#e9d9a6', 'right');
+        else write(`${s.reserve.length} still to come${s.coming.length && s.reserve.length ? `, ${s.coming.length} next` : ''}`, W - 24, 100, 16, SOFT, 'right');
     }
 
     /** The court without a word on it, behind the first page. */

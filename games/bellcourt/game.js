@@ -2,7 +2,7 @@
 import { createState, tick, order, sit, leave, newRun, people, NAME_OF, OPS, OVER, SEATS } from "./rules.js";
 
 export const game = {
-    id: 'bellcourt', version: 1, seats: SEATS, fps: 60,
+    id: 'bellcourt', version: 2, seats: SEATS, fps: 60,
     begin: (seed) => createState(seed),
     sit(s, seat, name, kept) { sit(s, seat, { name, book: kept || null }); },
     // The computer goes on for whoever goes, as long as somebody is left.
