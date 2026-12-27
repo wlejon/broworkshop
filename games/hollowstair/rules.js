@@ -56,10 +56,11 @@ function meet(s, roll = [chance(s, 99), chance(s, 99), chance(s, 99)]) {
     const f = s.floor, within = (f - 1) % 10, story = Math.floor((f - 1) / 10), n = Math.max(1, people(s)), great = f % 10 === 0;
     // Fitted to what tables of that floor do in a turn, so that a keeper lasts two or three.
     const w = waits(s, f), habits = habitsOf(w), many = [1, 1, 1.5, 2.1, 2.5][n], hard = [1, 1, 1.12, 1.35, 1.5][n];
-    // Whoever comes up from the story below brings its charms along: the first floors of the next are fitted to that.
-    const more = story ? Math.min(6, shelf(s).length) * (great ? 0.4 : 0.6 * (1 - within / 12)) : 0, up = within + more;
+    // Whoever comes up from the story below brings its charms along, and whoever wakes keepers has more than others: floors are fitted to that,
+    // by less than a charm is worth. The first floor of a story, on a fresh stair, is gentler.
+    const kit = s.charms.length, more = story ? Math.min(12, kit) * (great || !within ? 0.5 : 0.75 * (1 - within / 16)) : Math.max(0, kit - within) * 0.8, up = within + more;
     const full = round((f === 1 ? (n > 2 ? 30 : 18) : n > 2 ? 46 + up * 5 : 28 + up * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s) * (1 + ROUSED_LIFE * s.roused) * (s.dared ? 1 + (great ? WOKEN_LAST : WOKEN_LIFE) : 1));
-    s.keeper = { floor: f, who: w, roused: s.roused, woken: !!s.dared, drowsy: n > 1 && within > 0, great, habits, fears: fearsOf(w), life: full, full, might: round((f === 1 ? 5 : 10 + up * 0.9 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + ROUSED_MIGHT * s.roused) * (s.dared ? 1 + WOKEN_MIGHT : 1)), roll, turn: 0, sore: 0 };
+    s.keeper = { floor: f, who: w, few: n === 1, roused: s.roused, woken: !!s.dared, drowsy: n > 1 && within > 0, great, habits, fears: fearsOf(w), life: full, full, might: round((f === 1 ? 5 : 10 + up * 0.9 + story * (within ? 4 : 2.5)) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + ROUSED_MIGHT * s.roused) * (s.dared ? 1 + WOKEN_MIGHT : 1)), roll, turn: 0, sore: 0 };
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
     s.past = [];
@@ -106,7 +107,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 23, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 24, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], whose: [], extra: 0, skip: 0, twice: 0, mixed: 0, dared: false, past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -478,9 +479,9 @@ function snatch(s) {
 /** What stands on the shelf; one that is there twice takes one place. */
 export const shelf = (s) => [...new Set(s.charms)];
 const had = (s, c) => s.charms.filter((o) => o === c).length;
-/** Three charms to choose from, new ones or a second of what is there; after a great keeper rare ones first. With a full shelf one may keep what is there. */
+/** Three charms to choose from, new ones or a second of what is there; after a great keeper, or one that was woken, rare ones first. With a full shelf one may keep what is there. */
 function offer(s) {
-    const all = Object.keys(CHARMS), rare = s.keeper.great ? shuffle(s, all.filter((c) => CHARMS[c].rare && !had(s, c))) : [];
+    const all = Object.keys(CHARMS), rare = s.keeper.great || s.keeper.woken && !s.skip ? shuffle(s, all.filter((c) => CHARMS[c].rare && !had(s, c))) : [];
     const more = shuffle(s, all.filter((c) => !CHARMS[c].rare && !had(s, c))), twice = shuffle(s, all.filter((c) => CHARMS[c].at && had(s, c) === 1));
     s.offer = [...rare, ...(s.charms.length > 2 ? twice.slice(0, 1) : []), ...more, ...twice].filter((c, i, l) => l.indexOf(c) === i).slice(0, s.keeper.roused || s.keeper.woken ? 4 : 3);
     if (shelf(s).length >= placesFor(s)) s.offer.push('keep');

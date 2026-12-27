@@ -62,7 +62,7 @@ export const HABITS = {
     pound: { says: 'Strikes twice, and stands open after', mark(plan, k) { const a = 2 + k.roll[0] % 3, b = 6 + k.roll[1] % 3; plan[a].strike += k.might; plan[b].strike += k.might; plan[a + 1].open = plan[b + 1].open = true; } },
     crowd: { says: 'Strikes the beat with the most creatures', mark(plan, k, beats) { plan[most(beats, (b) => b.length) || 5].strike += k.might * 1.6; } },
     shell: { says: 'Armoured, but for three beats, and strikes at the last of them', mark(plan, k) { const a = 1 + k.roll[2] % 7; for (let b = 1; b <= 9; b++) if (b < a || b > a + 2) plan[b].shell = true; plan[a + 2].strike += k.might * 1.2; } },
-    gaps: { says: 'Strikes wherever nobody acts', mark(plan, k, beats) { for (let b = 1; b <= 9; b++) if (!beats[b].length) plan[b].strike += k.might * 0.5; } },
+    gaps: { says: 'Strikes wherever nobody acts', mark(plan, k, beats) { for (let b = 1; b <= 9; b++) if (!beats[b].length) plan[b].strike += k.might * (k.few ? 0.3 : 0.5); } },
     weigh: { says: 'The longer your longest run, the harder', mark(plan, k, beats) { plan[8].strike += k.might * 0.3 * Math.max(3, ...beats.flat().filter((c) => c.kind === 'run').map((c) => c.size)); } },
     swarm: { says: 'Many small strikes', mark(plan, k) { for (let b = 1; b <= 9; b++) if ((b + k.roll[0]) % 2) plan[b].strike += k.might * 0.38; } },
     snatch: { says: 'Sends the end of your longest run home, unless guarded', mark(plan, k) { plan[3 + k.roll[1] % 5].snatch = true; } },
@@ -72,7 +72,7 @@ export const HABITS = {
     twin: { says: 'Strikes the two beats where you guard least', mark(plan, k, beats) {
         const guard = (b) => beats[b].reduce((n, c) => n + (c.colour === STONE ? c.q : 0), 0);
         const by = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort((a, b) => guard(a) - guard(b) || (a * 7 + k.roll[0]) % 9 - (b * 7 + k.roll[0]) % 9);
-        plan[by[0]].strike += k.might * 0.8; plan[by[1]].strike += k.might * 0.8;
+        for (const b of by.slice(0, 2)) plan[b].strike += k.might * (k.few ? 0.6 : 0.8);
     } },
 };
 
@@ -94,7 +94,7 @@ export function intent(keeper, beats) {
 /**
  * One whole turn.
  * @param {number[][]} table
- * @param {Object} keeper { life, full, might, habits, roll, turn, sore, fears }: `fears` is the kind that strikes it, embers if there is none
+ * @param {Object} keeper { life, full, might, habits, roll, turn, sore, fears, few }: `fears` is the kind that strikes it, embers if there is none; `few`: one hand alone cannot be on every beat, and it is easier on them
  * @param {{ light: number, full: number }} us
  * @param {string[]} charms
  * @param {number} [changed] how many creatures changed their set this turn

@@ -121,5 +121,6 @@ lib/tailor/tests/test_tailor_drape.js       grant=files
 lib/tailor/tests/test_tailor_drape_more.js  grant=files
 lib/circuit/tests/test_circuit_firmware.js  grant=files,spawn
 lib/circuit/tests/test_circuit_peers.js     grant=files,spawn
+lib/together/tests/test_broke.js            grant=net
 lib/together/tests/test_room.js             grant=net
 lib/together/tests/test_voice.js            grant=net,mic
