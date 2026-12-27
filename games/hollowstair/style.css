@@ -47,7 +47,7 @@ b.c0 { color: var(--c0); } b.c1 { color: var(--c1); } b.c2 { color: var(--c2); }
 #hint { position: fixed; left: 152px; bottom: 22px; }
 #undo { position: fixed; left: 152px; bottom: 76px; } #undo:disabled { opacity: 0.4; }
 footer { position: fixed; right: 18px; bottom: 26px; width: 190px; text-align: center; }
-#room { margin-bottom: 10px; color: var(--soft); } #room.full { color: var(--bad); }
+#room { margin-bottom: 10px; color: var(--soft); } #room.full { color: #fff; }
 button { font: inherit; text-shadow: none; color: var(--text); background: #323a49; border: 0; border-radius: 11px; padding: 11px 20px; cursor: pointer; }
 button:hover { background: #3f495c; } button.on { background: var(--text); color: #171a21; }
 :focus-visible { outline: 3px solid var(--good); outline-offset: 2px; }
@@ -102,3 +102,4 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 .half #light, .half #keeper span, .half .ours, .half .theirs { opacity: 0.4; }
 .piece.busy b { box-shadow: 0 0 0 3px #ffd479; }
 .piece[data-busy]::after { content: attr(data-busy); position: absolute; left: 50%; bottom: -36px; transform: translateX(-50%); padding: 0 8px; border-radius: 9px; background: #ffd479; color: #2b2008; font-size: 14px; font-weight: 650; white-space: nowrap; pointer-events: none; }
+#note.kind { color: #ffe6a8; }

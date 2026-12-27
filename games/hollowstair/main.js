@@ -142,7 +142,7 @@ function tell() {
     if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), CHARMS[c].says); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s);
     const push = t.pushed && s.phase === 'plan';
-    $('#room').textContent = push ? `The last ${t.pushed}: pushed over for ${t.pushed * PUSH_COST} light` : n + ' of ' + most + ' sets';
+    $('#room').textContent = push ? `The last ${t.pushed}: pushed over for ${t.pushed * PUSH_COST} light` : n >= most ? 'Full: ' + n + ' sets' : n + ' of ' + most + ' sets';
     $('#room').classList.toggle('push', !!push);
     $('#room').classList.toggle('full', n >= most);
     const mine = s.seats[me];
@@ -230,7 +230,7 @@ function mates() {
 }
 
 // --- what one does ---------------------------------------------------------------------------
-function note(text) { $('#note').textContent = text; clearTimeout(note.t); note.t = setTimeout(() => { $('#note').textContent = ''; }, 2200 + text.length * 45); }
+function note(text) { $('#note').textContent = text; $('#note').classList.toggle('kind', text.startsWith('Those that shine')); clearTimeout(note.t); note.t = setTimeout(() => { $('#note').textContent = ''; }, 2200 + text.length * 45); }
 /** Whether the stair has room for a part of the plan. */
 function holds(part) { const after = withPlan(s.table, [...part, ...sent.flatMap((o) => o.plan)]).length; return after <= roomFor(s) || after <= s.table.length; }
 /** What of the plan can be laid now: a part of it, or, where that is a set too many, all that is whole together, or another part that makes room. */
@@ -389,7 +389,7 @@ function help() {
     if (s.phase !== 'plan') return;
     const got = find(s.table, s.seats[me].hand, { deep: 3, tries: 4000 });
     hint.clear();
-    if (got) for (const id of got.plan.flat()) hint.add(id); else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note('Nothing of your hand goes down as it is' + (more ? ': ' + more : ': move those on the stair, or strike')); }
+    if (got) { for (const id of got.plan.flat()) hint.add(id); note('Those that shine make sets together'); } else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note((p.hand.length ? 'Nothing of your hand goes down as it is' : 'All of your hand is down') + (more ? ': ' + more : ': move those on the stair, or strike')); }
     draw();
 }
 /** Gives one of the hand to whoever needs it for a set they have begun, if anybody does. */
