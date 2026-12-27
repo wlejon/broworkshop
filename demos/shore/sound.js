@@ -5,15 +5,15 @@
 import { wanderer } from "/lib/nature/wind.js";
 import { seasonal } from "/lib/nature/year.js";
 import { random, smooth, landAt, soilAt, STACKS } from "/app/land.js";
-import { createWaves } from "/app/waves.js";
+import { carried, createWaves, FULL } from "/app/waves.js";
 
 // Who calls when: the share of their calling by the sun's elevation, and of
 // that in spring, summer, autumn and winter; the level of one at `near` m.
 const CALLERS = {
     // (From where one is flying.)
-    gull: { when: (el) => 0.9 * smooth(0, 6, el), of: [1.2, 1.1, 0.8, 0.7], loud: 0.5, near: 9 },
+    gull: { when: (el) => 0.9 * smooth(0, 6, el), of: [1.2, 1.1, 0.8, 0.7], loud: 0.45, near: 5 },
     // (From the skerries.)
-    oystercatcher: { when: (el) => 0.25 * smooth(-4, 2, el), of: [1.2, 0.9, 0.8, 0.8], loud: 0.5, near: 12 },
+    oystercatcher: { when: (el) => 0.06 * smooth(-4, 2, el), of: [1.2, 0.9, 0.8, 0.8], loud: 0.5, near: 12 },
     // (As they go up.)
     sanderling: { when: () => 0, loud: 0.3, near: 4 },
     // (From the land behind, most as the light goes.)
@@ -30,12 +30,14 @@ export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings 
     ctx.setLimiterThreshold(-1);
     ctx.setSpatialPanningModel('HRTF');
     scene.bindAudioListenerToCamera(true);
-    ctx.masterGain = 2.5;
+    ctx.masterGain = 2;
 
     const out = ctx.createBus(), echo = ctx.createBus();
     ctx.setBusConvolutionImpulse(echo, ctx.createClip(made.glen[0], 2));
     ctx.setBusConvolutionMix(echo, 1);
+    ctx.setBusConvolutionSpread(echo, 1);
     ctx.setBusConvolutionEnabled(echo, true);
+    for (const bus of [out, echo]) ctx.setBusGain(bus, FULL);
 
     const waves = createWaves(ctx, clips, sea, random(911));
 
@@ -50,15 +52,15 @@ export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings 
         if (sent) ctx.setPlaybackSend(pb, echo, sent);
         return pb;
     };
-    const loop = (id, at, near) => {
-        const pb = place(ctx.playClip(id, 0, true), at, near, 0);
+    const loop = (id, at, near, sent = 0) => {
+        const pb = place(ctx.playClip(id, 0, true), at, near, sent);
         ctx.seekPlayback(pb, rnd() * 10);  // no two of a loop in step
         return pb;
     };
 
     const lengths = Array.from({ length: LENGTHS }, (_, i) => {
         const at = [partAt((i + 0.5) * each - 0.5), 0.3, -10];
-        return { at, roll: loop(clips.roll[i % 3], at, 9), crash: loop(clips.crash[(i + 1) % 3], at, 6), wash: loop(clips.wash[i % 3], [at[0], 0.05, 0], 2.2), hard: 0, late: 1, runs: 0, was: 0, struck: 0 };
+        return { at, roll: loop(clips.roll[i % 3], at, 9, 0.1), crash: loop(clips.crash[(i + 1) % 3], at, 6, 0.12), wash: loop(clips.wash[i % 3], [at[0], 0.05, 0], 2.2), hard: 0, late: 1, runs: 0, was: 0, struck: 0 };
     });
     const far = [[-60, -70], [60, -70]].map(([x, z], i) => ({ pb: loop(clips.far[i], [x, 2, z], 60), slow: wanderer(rnd, 9) }));
     const airs = [-1, 1].map((side, i) => ({ pb: loop(clips.air[i], [0, 0, 0], 5), side, slow: wanderer(rnd, 10), quick: wanderer(rnd, 1.4) }));
@@ -67,13 +69,14 @@ export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings 
     const pours = [[-5, -4], [5, 4]].map(([x, z], i) => ({ pb: loop(clips.pours[i], [0, 0, 0], Math.hypot(x, z)), x, z }));
 
     const from = {
-        gull: () => { const { birds } = gulls.flocks.gull; return birds[Math.floor(rnd() * birds.length)].p; },
+        // (One off over the water or the land, not the one overhead.)
+        gull: (eye) => { const off = ({ p }) => Math.hypot(p[0] - eye[0], p[2] - eye[2]), far = [...gulls.flocks.gull.birds].sort((a, b) => off(b) - off(a)); return far[Math.floor(rnd() * 0.6 * far.length)].p; },
         oystercatcher: () => { const [x, z] = STACKS[2 + Math.floor(rnd() * 3)]; return [x, 1.2, z]; },
         sanderling: () => sanderlings.at,
         curlew: (eye) => { const a = (rnd() - 0.5) * 2.4, x = eye[0] + 90 * Math.sin(a), z = Math.max(60, eye[2] + 40) + 60 * Math.cos(a); return [x, landAt(x, z) + 6, z]; },
     };
 
-    let until = 2.5, muted = false;
+    let until = 9, calls = 0, muted = false;
     const sound = {
         ctx, out, lengths, waves,
         /** The last to call: { kind, at }. */
@@ -81,14 +84,15 @@ export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings 
         get muted() { return muted; },
         mute(on = !muted) {
             muted = on;
-            ctx.setBusGain(out, muted ? 0 : 1, 0.4);
-            ctx.setBusGain(echo, muted ? 0 : 1, 0.4);
+            for (const bus of [out, echo]) ctx.setBusGain(bus, muted ? 0 : FULL, 0.4);
             waves.mute(muted);
         },
         /** Let kind call once, from where it is. */
         sing(kind, eye) {
             const { loud, near } = CALLERS[kind], at = [...from[kind](eye)];
-            place(ctx.playClip(clips[kind][Math.floor(rnd() * 4)], loud * (0.7 + 0.3 * rnd()), false), at, near, kind === 'sanderling' ? 0.02 : 0.07);
+            const pb = place(ctx.playClip(clips[kind][calls++ % 4], loud * (0.5 + 0.5 * rnd()), false), at, near, kind === 'sanderling' ? 0.02 : 0.3);
+            ctx.setPlaybackSpatialAirAbsorption(pb, true);
+            ctx.setPlaybackRate(pb, 0.93 + 0.14 * rnd());
             sound.last = { kind, at };
         },
         update(dt, eye) {
@@ -113,9 +117,11 @@ export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings 
                 ctx.setPlaybackSpatialPosition(l.roll, ...l.at);
                 ctx.setPlaybackSpatialPosition(l.crash, ...l.at);
                 ctx.setPlaybackSpatialPosition(l.wash, l.at[0], 0.05, edge - 0.7);
-                ctx.setPlaybackGain(l.roll, 0.35 * l.hard ** 2 + 1.1 * l.struck, 0.08);
-                ctx.setPlaybackGain(l.crash, 0.1 * l.hard ** 2 + 0.9 * l.struck ** 1.3, 0.06);
-                ctx.setPlaybackGain(l.wash, 0.4 * l.runs, 0.12);
+                const here = carried(eye, l.at);
+                ctx.setPlaybackGain(l.roll, here * (0.35 * l.hard ** 2 + 1.1 * l.struck), 0.08);
+                // (The farther off, the more of its highs the air has had.)
+                ctx.setPlaybackGain(l.crash, here ** 1.4 * (0.16 * l.hard ** 2 + 1.5 * l.struck ** 1.3), 0.06);
+                ctx.setPlaybackGain(l.wash, 0.55 * l.runs, 0.12);
             }
             waves.update(dt, eye);
             for (const { pb, slow } of far) ctx.setPlaybackGain(pb, 0.2 * sea.fullness * (1 + 0.15 * slow(dt)), 0.3);
@@ -142,7 +148,8 @@ export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings 
             let pick = rnd() * all, i = 0;
             while (i < kinds.length - 1 && (pick -= share[i]) > 0) i++;
             if (all > 0.05) sound.sing(kinds[i], eye);
-            until = 3 + (6 + 14 * rnd()) / Math.max(0.5, all);
+            // (One is often answered; then there is none for a good while, no telling how long.)
+            until = rnd() < 0.3 ? 0.7 + 2.6 * rnd() : 12 - 45 * Math.log(1 - 0.95 * rnd()) / Math.max(0.5, all);
         },
     };
     sanderlings.onFlush = () => sound.sing('sanderling');

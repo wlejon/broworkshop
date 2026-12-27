@@ -45,6 +45,13 @@ fn froth_of(x: f32, left: f32, s: f32, foot: f32) -> f32 {
     return lumps(x, left, s) + 0.18 * (c.w - 0.5) + 0.08 * (d.w - 0.5);
 }
 
+// 0..1, like nothing near it (pcg); as a u32 it is mixed on with the next.
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     // instance_color: x the column, y the crest's slot in it. The strip goes
@@ -88,8 +95,9 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     // White once it has landed, from the foot up.
     let landed = smoothstep(0.0, 0.3, age - falls * (1.15 - 0.45 * clamp(s / falls, 0.0, 1.0)));
     let time = v_in.time;
-    let heap = smoothstep(0.0, 0.12, s) * landed * (lumps(x, time - s, s) - 0.32) * min(0.55 * tall, 0.5);
-    let round_ = landed * 0.14 * tall * sin(3.1416 * clamp(s / falls, 0.0, 1.0));
+    // (Its strips are too far apart to carry steep heaps: those are the froth's own shading.)
+    let heap = smoothstep(0.0, 0.12, s) * landed * (lumps(x, time - s, s) - 0.32) * min(0.2 * tall, 0.18);
+    let round_ = landed * 0.1 * tall * sin(3.1416 * clamp(s / falls, 0.0, 1.0));
     // What has come down is soon lost in the roller it makes (sea.bk's own white).
     let spent = smoothstep(0.25, 0.9, age - falls);
     if (spent >= 1.0) { v.pos = vec3<f32>(0.0, -1000.0, 0.0); return v; }
@@ -100,7 +108,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     v.uv = vec2<f32>(x, s);
     v.v0 = vec4<f32>(long, landed, way.x, throw_);
     v.v1 = vec4<f32>(time - s, falls, there, tall);
-    v.v2 = vec4<f32>(spent, 0.0, 0.0, 0.0);
+    v.v2 = vec4<f32>(spent, age - falls * (1.1 - 0.35 * clamp(s / falls, 0.0, 1.0)), 0.0, 0.0);
     return v;
 }
 
@@ -123,22 +131,36 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     // (None of it is under water: it is the water by then.)
     let at = v.world_pos + scene::camera.eye_world.xyz;
     let surface = surf.sample_lod(custom::linear, vec3<f32>((at.xz - params.corner + vec2<f32>(0.5 * params.cell)) / params.size, 0.0), 0.0).x;
-    out.alpha = select(rim > 0.0 && long > 0.015 && at.y > surface - 0.03 + 0.3 * v.v1.w * v.v2.x, 1.0, 0.0);
+    // As it lands it breaks up, from between its heaps, and the white of the
+    // roller (sea.bk's) is there under it.
+    let gone = smoothstep(0.02, 0.42, v.v2.y);
+    let holds = clamp(1.7 * (h - 0.42) + 0.5, 0.0, 1.0) > gone * 1.02 - 0.01;
+    // (Back over the crest it goes over into the wave it is rooted in, grain by grain.)
+    let fine = floor(at.xz * 160.0);
+    let grain = ((pcg((fine.x as i32) as u32 + pcg((fine.y as i32) as u32 + pcg((scene::camera.wind_params.x * 60.0) as u32))) >> 8u) as f32) / 16777216.0;
+    let rooted = s > -BEFORE * grain * smoothstep(-0.1, 1.0, grain);
+    out.alpha = select(rim > 0.0 && holds && rooted && long > 0.015 && at.y > surface - 0.03 + 0.3 * v.v1.w * v.v2.x, 1.0, 0.0);
 
     // White at the rim, in streaks up from it, and all over once it has landed.
     let streak = field.sample_lod(custom::repeat, vec3<f32>(x / 0.55, left * 0.5, 0.3 + x / 1.44), 0.0).y;
     let much = max(landed * 1.5, smoothstep(0.16, 0.0, long - s) * 0.95 + 0.5 * smoothstep(0.2, 0.9, s / falls) * streak);
-    let white = smoothstep(0.42, 0.72, much + 0.7 * (h - 0.42));
+    // (Its edge is frayed fine, and it is milky before it is white.)
+    let fray = field.sample_lod(custom::repeat, vec3<f32>(x / 0.16, left * 5.0, s * 1.5 + x / 0.43), log2(max(foot * 128.0 / 0.16, 1.0))).w - 0.5;
+    let turned = much + 0.45 * (h - 0.42) + 0.5 * fray;
+    let white = smoothstep(0.2, 0.75, turned);
+    let airy = 1.0 - smoothstep(0.45, 1.15, turned + 0.6 * (h - 0.42));
 
     let e = max(0.012, 1.5 * foot);
     let speed = max(length(vec2<f32>(v.v0.w, breaker::G * max(s, 0.0))), 0.5);
     let by_x = (froth_of(x + e, left, s, foot) - h) / e;
     let by_s = (froth_of(x, left - e / speed, s + e / speed, foot) - h) / e;
-    var n = normalize(v.normal);
+    // (Landed it is a part of the heap it fell on, and is lit as that is: up and outward.)
+    let up_out = normalize(vec3<f32>(way.x * 0.6, 1.0, way.y * 0.6));
+    var n = normalize(mix(normalize(v.normal), up_out, 0.85 * landed));
     let along = normalize(vec3<f32>(way.y, 0.0, -way.x));
     let down = normalize(cross(n, along));
     let down_ = down * select(down.y > 0.0, -1.0, 1.0);
-    n = normalize(n - (along * by_x + down_ * by_s) * mix(0.02, 0.3, white));
+    n = normalize(n - (along * by_x + down_ * by_s) * mix(0.02, 0.1, white));
     if (dot(n, view) < 0.0) { n = n - view * (2.0 * dot(n, view)); }
 
     // Glass: what little light a thin sheet keeps is green, the more with the sun behind it.
@@ -153,7 +175,9 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     let froth = mix(clamp(1.5 * h - 0.3, 0.0, 1.0) * (0.25 + 0.75 * open_) - 0.4 * (1.0 - open_), 0.65, 0.8 * v.v2.x);
     // (Froth passes the sun's light about in itself: it is bright a way round from it.)
     out.normal = normalize(n + to_sun * (0.55 * (1.0 - 0.8 * max(to_sun.y, 0.0)) * white));
-    out.base_color = mix(vec3<f32>(0.01, 0.025, 0.022), mix(vec3<f32>(0.6, 0.71, 0.74), vec3<f32>(0.86, 0.88, 0.88), clamp(froth, 0.0, 1.0)) * (0.6 + 0.45 * froth), white);
+    // (Water full of air as sea.bk's.)
+    let froths = mix(vec3<f32>(0.6, 0.71, 0.74), vec3<f32>(0.86, 0.88, 0.88), clamp(froth, 0.0, 1.0)) * (0.6 + 0.45 * froth);
+    out.base_color = mix(vec3<f32>(0.01, 0.025, 0.022), mix(froths, vec3<f32>(0.2, 0.41, 0.37), airy), white);
     out.emissive = glass * (1.0 - white);
     out.sky_visibility = mix(0.9, 0.5 + 0.5 * froth, white);
     out.roughness = mix(0.12, 0.9, white);

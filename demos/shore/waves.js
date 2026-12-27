@@ -4,6 +4,11 @@
 import { smooth } from "/app/land.js";
 import { createFalls } from "/app/falls.js";
 
+/** The gain of the buses all of it goes through. */
+export const FULL = 1.8;
+/** What sand and the low air over it keep of a sound on its way from `at` to the ear, beside its spreading out: nothing within 20 m. */
+export const carried = (eye, [x, , z]) => (20 / Math.max(20, Math.hypot(x - eye[0], z - eye[2]))) ** 0.9;
+
 /** The washes, m along the shore from the ear; how many lengths of wave are heard at once; how loud it all is beside the surf. */
 const WASHES = [-9, 0.5, 10], MOST = 26, LOUD = 1.12;
 
@@ -12,7 +17,9 @@ export function createWaves(ctx, clips, sea, rnd) {
     const out = ctx.createBus(), echo = ctx.createBus();
     ctx.setBusConvolutionImpulse(echo, clips.cove[0]);
     ctx.setBusConvolutionMix(echo, 1);
+    ctx.setBusConvolutionSpread(echo, 1);
     ctx.setBusConvolutionEnabled(echo, true);
+    for (const bus of [out, echo]) ctx.setBusGain(bus, FULL);
     // (A fall is heavy, but it is no thunder.)
     for (const bus of [out, echo]) for (const [hz, q, gain] of [[70, 0.6, -12], [140, 1, -5]]) {
         const slot = ctx.allocateBusFilterSlot(bus);
@@ -41,11 +48,11 @@ export function createWaves(ctx, clips, sea, rnd) {
     };
     const washes = WASHES.map((off, i) => ({ off, run: loop(clips.fizz[i % 3], [off, 0.05, 0], 2.2, 0.03), edge: NaN, up: 0 }));
     const gather = createFalls(), falling = [], played = new Map();
-    let time = 0;
+    let time = 0, ear = [0, 0, 0];
     const waves = {
         /** Lengths of wave heard to fall so far. */
         fallen: 0,
-        mute(on) { for (const bus of [out, echo]) ctx.setBusGain(bus, on ? 0 : 1, 0.4); },
+        mute(on) { for (const bus of [out, echo]) ctx.setBusGain(bus, on ? 0 : FULL, 0.4); },
         /** A length of wave comes down: { x, z, tall, wide }. */
         fall({ x, z, tall, wide }) {
             while (falling.length && !ctx.isClipPlaying(falling[0])) falling.shift();
@@ -55,7 +62,8 @@ export function createWaves(ctx, clips, sea, rnd) {
             const rested = [...kind].sort((a, b) => (played.get(a) ?? -1) - (played.get(b) ?? -1)), clip = rested[Math.floor(rnd() * Math.min(2, rested.length))];
             if (time - (played.get(clip) ?? -9) < 0.6) return;
             played.set(clip, time);
-            const pb = place(ctx.playClip(clip, LOUD * 2 * tall ** 2.2 * (0.5 + 0.5 * wide) * (0.75 + 0.5 * rnd()), false), [x, 0.3, z], 14, 1.7, 0.16);
+            const at = [x, 0.3, z], loud = LOUD * 7 * tall ** 2.2 * (0.5 + 0.5 * wide) * (0.75 + 0.5 * rnd()) * carried(ear, at);
+            const pb = place(ctx.playClip(clip, loud, false), at, 5, 1.1, 0.26);
             ctx.setPlaybackSpatialPropagationDelay(pb, true);
             ctx.setPlaybackRate(pb, (1.2 - 0.28 * heavy) * (0.92 + 0.16 * rnd()));
             falling.push(pb);
@@ -63,7 +71,7 @@ export function createWaves(ctx, clips, sea, rnd) {
         },
         update(dt, eye) {
             const ease = (t) => 1 - Math.exp(-dt / t), shut = (v) => v * smooth(0.03, 0.5, v);
-            time += dt;
+            time += dt; ear = eye;
             for (const w of gather(time, sea.fallen())) waves.fall(w);
             for (const w of washes) {
                 const x = eye[0] + w.off, edge = sea.edgeAt(x);

@@ -25,7 +25,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let quick = length(go);
     let up = select(quick > 0.05, go / max(quick, 1e-3), normalize(cross(dir, vec3<f32>(1.0, 0.0, 0.0))));
     let side = normalize(cross(up, dir));
-    v.pos = a.xyz + (side * v_in.pos.x + up * (v_in.pos.y * (1.0 + min(0.4 * quick, 1.8)))) * wide;
+    v.pos = a.xyz + (side * v_in.pos.x + up * (v_in.pos.y * (1.0 + min(0.2 * quick, 0.8)))) * wide;
     let comes = smoothstep(0.0, 0.08, a.w) * smoothstep(1.0, 0.6, a.w) * smoothstep(0.8, 2.6, far);
     v.v0 = vec4<f32>(comes * (size * size) / (wide * wide), own, 0.0, 0.0);
     return v;
@@ -36,10 +36,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let p = v.uv * 2.0 - vec2<f32>(1.0);
     let own = v.v0.y;
     var there: f32 = 0.0;
-    for (var k: i32 = 0; k < 6; k += 1) {
+    for (var k: i32 = 0; k < 12; k += 1) {
         let t = fract(vec3<f32>(own * 91.7, own * 57.3, own * 33.1) * ((k + 1) as f32) + vec3<f32>(0.13, 0.57, 0.81) * (k as f32));
         let at = (t.xy * 2.0 - vec2<f32>(1.0)) * 0.72;
-        let r = 0.1 + 0.2 * t.z * t.z;
+        let r = 0.05 + 0.17 * t.z * t.z * t.z;
         there = max(there, smoothstep(r, 0.4 * r, length(p - at)));
     }
     out.base_color = vec3<f32>(0.0);
