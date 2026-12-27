@@ -19,32 +19,33 @@ function choose(ids, strike, need, slots, tries) {
     }; look(ids, 0, 0, []); return best;
 }
 /** Whole sets that change places, one with another or into an empty slot, so that more stretches hold than did: it costs nothing. Up to `steps` changes. */
-function shuffle(w, from, steps) {
+function shuffle(w, from, steps, keep) {
     const at = new Map(w.spots.filter((s) => stretchOf(s.place) >= from).map((s) => [s.place, s.ids])), value = () => { let n = 0; for (let i = from; i < STRETCHES; i++) { let v = 0; for (let r = 0; r < SLOTS; r++) { const ids = at.get(i * SLOTS + r); if (ids) v += holdsOf(ids, w.strikes[i]); } n += v >= w.strikes[i].weight ? 4 : v / w.strikes[i].weight; } return n; };
     const first = value(); let now = first; const swap = (a, b) => { const x = at.get(a), y = at.get(b); if (y) at.set(a, y); else at.delete(a); if (x) at.set(b, x); else at.delete(b); };
-    for (let n = 0; n < steps; n++) { let best = null, most = now + 0.01; for (const a of [...at.keys()].sort((x, y) => x - y)) for (let b = from * SLOTS; b < STRETCHES * SLOTS; b++) { if (stretchOf(a) === stretchOf(b) || (at.has(b) && b < a)) continue; swap(a, b); const v = value(); swap(a, b); if (v > most) { most = v; best = [a, b]; } } if (!best) break; swap(...best); now = most; }
+    for (let n = 0; n < steps; n++) { let best = null, most = now + 0.01; for (const a of [...at.keys()].sort((x, y) => x - y)) for (let b = from * SLOTS; b < STRETCHES * SLOTS; b++) { if (stretchOf(a) === stretchOf(b) || (at.has(b) && b < a) || keep.includes(a) || keep.includes(b)) continue; swap(a, b); const v = value(); swap(a, b); if (v > most) { most = v; best = [a, b]; } } if (!best) break; swap(...best); now = most; }
     if (now < first + 2) return null; const plan = [...at].filter(([p, ids]) => w.spots.find((s) => s.place === p)?.ids !== ids).map(([place, ids]) => ({ place, ids })).sort((a, b) => a.place - b.place); return plan.length ? plan : null;
 }
-/** A landing for this seat: [{ place, ids }], or null when there is nothing it would better. */
-export function planFor(w, hand, { skill = 0.7, seat = 0 } = {}) {
+/** A landing for this seat: [{ place, ids }], or null when there is nothing it would better. The sets on the places in `keep` stay as they are; `rest`: once
+ * every stretch holds, what is left over is laid too. */
+export function planFor(w, hand, { skill = 0.7, seat = 0, keep = [], rest = true } = {}) {
     if (!mayLand(w, seat)) return null;
-    const from = Math.max(0, w.at), behind = w.spots.filter((s) => stretchOf(s.place) < from), free = [...hand, ...w.foot, ...behind.flatMap((s) => s.ids)];
-    if (w.at < STRETCHES) { const moved = shuffle(w, from, skill < 0.4 ? 0 : skill < 0.8 ? 1 : 6); if (moved) return moved; }
+    const from = Math.max(0, w.at), behind = w.spots.filter((s) => stretchOf(s.place) < from && !keep.includes(s.place)), free = [...hand, ...w.foot, ...behind.flatMap((s) => s.ids)];
+    if (w.at < STRETCHES) { const moved = shuffle(w, from, skill < 0.4 ? 0 : skill < 0.8 ? 1 : 6, keep); if (moved) return moved; }
     for (let i = from; i < STRETCHES; i++) {
         const mine = w.spots.filter((s) => stretchOf(s.place) === i), now = mine.reduce((v, s) => v + holdsOf(s.ids, w.strikes[i]), 0), need = w.strikes[i].weight; if (now >= need) continue;
         // First what can be set beside it; then the whole stretch made anew.
-        const free1 = choose(free, w.strikes[i], need - now, SLOTS - mine.length, { n: 60 + 400 * skill }), anew = free1?.ok || skill < 0.4 ? null : choose([...free, ...mine.flatMap((s) => s.ids)], w.strikes[i], need, SLOTS, { n: 100 + 700 * skill });
+        const free1 = choose(free, w.strikes[i], need - now, SLOTS - mine.length, { n: 60 + 400 * skill }), anew = free1?.ok || skill < 0.4 || mine.some((s) => keep.includes(s.place)) ? null : choose([...free, ...mine.flatMap((s) => s.ids)], w.strikes[i], need, SLOTS, { n: 100 + 700 * skill });
         const add = free1?.ok ? free1 : null, pick = add ?? (anew?.ok ? anew : null); if (!pick) continue;
         const used = new Set(pick.sets.flat()), taken = add ? mine.map((s) => s.place) : []; let slot = i * SLOTS; const plan = pick.sets.map((ids) => { while (taken.includes(slot)) slot++; return { place: slot++, ids }; });
         // What a used set behind the wave leaves over has to stay a set, or come along: otherwise look at the next stretch.
         if (settleRest(w, plan, used)) return plan;
     }
-    return w.at < 0 || w.at >= STRETCHES ? placeRest(w, [...hand, ...w.foot], skill) : null;
+    return rest && (w.at < 0 || w.at >= STRETCHES) ? placeRest(w, [...hand, ...w.foot], skill, keep) : null;
 }
 /** Every stretch holds, or cannot be made to: then what is left over finds a place, for what has none the sea takes. */
-function placeRest(w, loose, skill) {
-    if (!loose.length) return null; const got = find(w.spots.map((s) => s.ids), loose, { deep: skill > 0.8 ? 3 : skill > 0.4 ? 2 : 1, tries: 200 + 1200 * skill }); if (!got) return null;
-    const used = new Set(got.plan.flat()), touched = w.spots.filter((s) => s.ids.some((id) => used.has(id))), free = touched.map((s) => s.place); for (let p = STRETCHES * SLOTS - 1; p >= 0; p--) if (!w.spots.some((s) => s.place === p)) free.push(p);
+function placeRest(w, loose, skill, keep) {
+    if (!loose.length) return null; const spots = w.spots.filter((s) => !keep.includes(s.place)), got = find(spots.map((s) => s.ids), loose, { deep: skill > 0.8 ? 3 : skill > 0.4 ? 2 : 1, tries: 200 + 1200 * skill }); if (!got) return null;
+    const used = new Set(got.plan.flat()), touched = spots.filter((s) => s.ids.some((id) => used.has(id))), free = touched.map((s) => s.place); for (let p = STRETCHES * SLOTS - 1; p >= 0; p--) if (!w.spots.some((s) => s.place === p)) free.push(p);
     if (got.plan.length > free.length) return null; const plan = [], sets = [...got.plan];
     for (const s of touched) { let best = -1, most = -1; sets.forEach((o, i) => { const n = o.filter((id) => s.ids.includes(id)).length; if (n > most) { most = n; best = i; } }); if (best >= 0) plan.push({ place: s.place, ids: sets.splice(best, 1)[0] }); }
     const rest = free.filter((p) => !plan.some((s) => s.place === p)); for (const ids of sets) plan.push({ place: rest.shift(), ids }); return plan;

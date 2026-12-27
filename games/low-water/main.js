@@ -45,7 +45,7 @@ function go() {
     sound.begin(); $('start').hidden = $('end').hidden = true; paused = false; view.focus(); const s = room.state; if (s.on && !s.night.over) return;
     if (room.where === 'here') wished(); room.say([GO]); told = s.nights;
 }
-const input = () => { let v = KEYS.here | kept.role << ROLE; if ($('start').hidden) for (const k of down) v |= KEYS[k]; return v; };
+const input = () => { let v = KEYS.here | kept.role << ROLE; if ($('start').hidden) { if (walling()) v |= wall.busy ? KEYS.act : 0; else for (const k of down) v |= KEYS[k]; } return v; };
 function finish(s) {
     const n = seen(s.night), key = `${s.wish.all} ${s.wish.sea}${n.other ? ` ${s.wish.walls}` : ''}`, total = n.wall.held, old = kept.best[key] ?? 0; told = s.nights; sound.quiet(); kept.nights++; kept.best[key] = Math.max(old, total); save();
     $('end').querySelector('h2').textContent = n.other ? `${{ [-1]: 'Even', [mySide(s.night)]: 'Your wall has it' }[winner(s.night)] ?? 'The other wall has it'}: ${n.lamps} lamps to ${n.theirs.lamps}${n.lamps === n.theirs.lamps ? `, ${n.wall.held} held back to ${n.theirs.wall.held}` : ''}.` : n.lamps > 0 ? `The wall stands: ${n.lamps} lamps burning after ${TIDES} tides.` : `Dark after ${n.sums.length} tides.`;

@@ -2,8 +2,10 @@
 import { createNight, tick, KEYS, headUp, seenBy, under, winner } from '../rules.js';
 import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
 import { kindOf, numberOf } from '/lib/together/table.js';
-import { planFor } from '../mason.js';
+import { planFor, setsOf } from '../mason.js';
 import { blow, makeWave, storm, weakest } from '../wall.js';
+import { game } from '../game.js';
+import { spotsToBytes } from '/lib/together/commands.js';
 import { createMate } from '../mates.js';
 import { FPS, WALL, floodsAt, levelAt, lengthOf, tideOf } from '../shore.js';
 
@@ -78,5 +80,11 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 {   // The sea remembers what stood: it comes against it, and two sets that change places hold again.
     const spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }], quiet = () => 0.5; assert(makeWave(quiet, 1, 1, 0, spots).every((s) => !s.kept), 'nothing to remember at first'); const s = makeWave(quiet, 3, 1, 0, spots); assert(s[0].kept && s[0].no === 0 && s[1].kept && s[1].no === 1, 'against each its colour');
     const w = createWall(); w.spots = spots; sight(w, s); assert(!strengthOf(w, 0) && !strengthOf(w, 1), 'as they stand they withstand nothing'); const plan = planFor(w, [], { skill: 0.6, seat: 0 }); assert(build(w, 0, [], plan).ok && strengthOf(w, 0) && strengthOf(w, 1), 'changed about they do');
+}
+{   // Mates at the wall answer: nothing while somebody has a piece in hand, one landing for one, and what a person laid stays.
+    const s = game.begin(5); game.sit(s, 0); game.step(s, [0, 0, 0, 0], [[2, 3, 2, 0], 0, 0, 0]); game.step(s, [0, 0, 0, 0], [[1], 0, 0, 0]); let g = 0; while (s.night.phase !== 'wall' && g++ < 60 * 200) game.step(s, [0, 0, 0, 0], [0, 0, 0, 0]);
+    const w = s.night.wall, on = (hand, frames) => { for (let i = 0; i < frames; i++) game.step(s, [hand, 0, 0, 0], [0, 0, 0, 0]); }; w.foot = [0, 1, 2, 3, 4, 9, 10, 11, 12, 18, 19, 20, 21, 27, 28, 29]; on(16, 60 * 30); assert(w.spots.length === 0, 'nobody lays while a piece is in hand'); on(0, 200); assert(w.spots.length === 1, 'then one begins'); on(0, 60 * 8); assert(w.spots.length === 1, 'and waits');
+    const free = setsOf(w.foot)[0], place = [14, 13].find((p) => !w.spots.some((o) => o.place === p)); game.step(s, [0, 0, 0, 0], [[3, ...spotsToBytes([{ place, ids: free }])], 0, 0, 0]); assert(w.spots.some((o) => o.place === place), 'a person lays');
+    on(0, 60 * 60); assert(free.every((id) => w.spots.find((o) => o.place === place)?.ids.includes(id)), 'what a person laid stays'); game.step(s, [0, 0, 0, 0], [[4, 1], 0, 0, 0]); g = 0; while (w.at < 0 && g++ < 3000) on(0, 1); assert(w.at === 1, 'and once ready is said, the wave comes');
 }
 console.log('low water: rules hold');
