@@ -17,7 +17,7 @@
   "height": 960,
   "minWidth": 1100,
   "minHeight": 700,
-  "permissions": ["net"],
+  "permissions": ["net", "mic"],
   "splash": false,
   "lib": "../../lib"
 }

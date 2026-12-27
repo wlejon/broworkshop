@@ -35,10 +35,10 @@ export class Places {
         for (const j of order) {
             const o = shape(sets[j]), want = from[j] ? from[j].row : wish === null ? 0 : wish;
             let row = 0, least = Infinity;
-            // Those who stand keep their row; one that comes, or grows, keeps clear of the rows beside it.
+            // Those who stand keep their row; one that comes keeps clear of the rows beside it, and one that grows stays where people look for it.
             const stays = from[j] && from[j].ids.length === o.ids.length;
             for (let r = 0; r < 16; r++) if (free(o, r)) {
-                const far = Math.abs(r - want) + (stays ? 0 : tight(o, r) * 6 + beside(o, r) * 3) + Math.max(0, r + o.high - ROWS) * 4;
+                const far = Math.abs(r - want) + (stays ? 0 : from[j] ? tight(o, r) * 0.4 : tight(o, r) * 6 + beside(o, r) * 3) + Math.max(0, r + o.high - ROWS) * 4;
                 if (far < least) { least = far; row = r; }
             }
             for (let r = row; r < row + o.high; r++) for (let c = o.from; c <= o.to; c++) taken.add(r + ':' + c);

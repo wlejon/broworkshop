@@ -46,7 +46,7 @@ b.c0 { color: var(--c0); } b.c1 { color: var(--c1); } b.c2 { color: var(--c2); }
 #hint { position: fixed; left: 152px; bottom: 22px; }
 footer { position: fixed; right: 18px; bottom: 26px; width: 190px; text-align: center; }
 #room { margin-bottom: 10px; color: var(--soft); } #room.full { color: var(--bad); }
-button { font: inherit; color: var(--text); background: #323a49; border: 0; border-radius: 11px; padding: 11px 20px; cursor: pointer; }
+button { font: inherit; text-shadow: none; color: var(--text); background: #323a49; border: 0; border-radius: 11px; padding: 11px 20px; cursor: pointer; }
 button:hover { background: #3f495c; } button.on { background: var(--text); color: #171a21; }
 :focus-visible { outline: 3px solid var(--good); outline-offset: 2px; }
 #ready { width: 100%; font-size: 22px; font-weight: 700; background: #ffd479; color: #2a1f05; padding: 16px; } #ready.waits { background: #55604a; color: var(--text); }
@@ -83,3 +83,8 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 .theirs .strike { color: #ff9a86; } .theirs .held { color: var(--good); } .theirs .shell { color: #c5d0e2; } .theirs .open { color: #ffe27a; }
 #over .ask { font-size: 20px; color: var(--text); } #over .go:disabled { opacity: 0.55; }
 .arrive { position: fixed; left: 0; right: 0; top: 17%; z-index: 30; text-align: center; font-size: 58px; font-weight: 700; letter-spacing: 0.02em; text-shadow: 0 2px 14px #000, 0 0 60px #000; pointer-events: none; animation: arrive 5s both; } @keyframes arrive { 0%, 14% { opacity: 0; } 34%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.piece.joins b { background: #2f5c4a; box-shadow: 0 0 0 3px var(--good); }
+.piece[data-by]::before { content: attr(data-by); position: absolute; left: 50%; top: -20px; transform: translateX(-50%); padding: 0 8px; border-radius: 9px; background: var(--good); color: #10241b; font-size: 14px; font-weight: 700; white-space: nowrap; }
+#seats i { font-style: normal; font-weight: 700; padding: 0 8px; border-radius: 9px; background: var(--good); color: #10241b; } #seats .speaks b::after { content: " ))"; color: var(--good); }
+.talk { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .talk button { padding: 5px 11px; font-size: 14px; } .talk button.on { background: var(--good); color: #10241b; } .talk button:first-child { flex: 1 0 100%; }
+#ready.unwhole { background: #4a3b22; color: var(--bad); font-size: 17px; }
