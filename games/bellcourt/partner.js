@@ -71,5 +71,9 @@ export function choose(s, p, wit, chance) {
         if (to.steps) { walk(there, me, to.x, to.y); first.push([1, to.x, to.y]); }
         act(there, me, deed, id, turn); first.push([2, deed, id, turn]);
     }
-    return [...first, ...search(there, me, wit > 0.8 ? 5 : wit > 0.4 ? 2 : 1, () => miss > 0 && chance(100) < miss).words];
+    const wide = wit > 0.8 ? 5 : wit > 0.4 ? 2 : 1, skip = () => miss > 0 && chance(100) < miss, asked = search(there, me, wide, skip);
+    if (!first.length) return asked.words;
+    // (But no lantern is given up for it that would burn on if the partner did as it thinks best.)
+    const own = search(copy(s), s.players[p.i], wide, skip), lit = (c) => ring(c).court.lamps.filter((l) => l.lit).length;
+    return lit(own.c) > lit(asked.c) ? own.words : [...first, ...asked.words];
 }

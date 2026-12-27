@@ -77,7 +77,7 @@ If the table itself goes away in the middle of a run, each goes on alone from th
 A right click on a stone points at it for the others to see. On a mask it says "I take
 this one", and partners played by the computer leave that mask alone. On one of the
 buttons about a mask it asks for that deed: a partner played by the computer does it if
-they can, and people see it until the mask stands another way; a click on it brings up
+they can and no lantern goes out for it that would have burned on, and people see it until the mask stands another way; a click on it brings up
 the buttons with that one marked. A mask somebody else has just moved says so, and whoever
 is about to do something to it in the same moment is asked once. A second right click takes
 either back, and the bell ends both. This also works with computer partners alone.
