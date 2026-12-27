@@ -7,4 +7,4 @@ import { PARTS, SOUNDS } from "/app/parts.js";
 import { createSound } from "/app/sound.js";
 import { landAt } from "/app/land.js";
 
-globalThis.shore = await visit({ create: createShore, parts: PARTS, sounds: SOUNDS, createSound, views: VIEWS, landAt });
+globalThis.shore = await visit({ create: createShore, parts: PARTS, sounds: SOUNDS, singer: new URL('./singer.js', import.meta.url), createSound, views: VIEWS, landAt });

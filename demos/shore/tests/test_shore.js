@@ -139,6 +139,7 @@ test('it is heard, each wave as it falls', () => {
     const late = level.slice(6).sort((a, b) => a - b);
     check(late[0] > -60, `never silent: ${late[0].toFixed(0)} dB`);
     check(late.at(-3) - late[2] > 3, `from ${late[2].toFixed(0)} to ${late.at(-3).toFixed(0)} dB`);
+    check(sound.waves.fallen > 20, `${sound.waves.fallen} lengths of wave heard to fall`);
     for (const kind of ['gull', 'oystercatcher', 'sanderling', 'curlew']) {
         sound.sing(kind, cam.eye);
         check(sound.last.kind === kind && sound.last.at.every(Number.isFinite), `${kind} at ${sound.last.at}`);

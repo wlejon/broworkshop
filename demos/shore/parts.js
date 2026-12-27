@@ -17,6 +17,12 @@ export const SOUNDS = {
     roll: each(3, (i) => ['surf', 101 + 2 * i, { seconds: 11 + 2 * i, low: 60, high: 700, tilt: 0.8, fizz: 0.04, quick: 4 }]),
     crash: each(3, (i) => ['surf', 111 + 2 * i, { seconds: 12 + 2 * i, low: 180, high: 3600, tilt: 0.65, fizz: 0.3, quick: 7 }]),
     wash: each(3, (i) => ['surf', 121 + 2 * i, { seconds: 10 + 3 * i, low: 900, high: 5200, tilt: 0.3, fizz: 1.1, quick: 8 }]),
+    // A length of a wave falling, the heavy and the light; the wash that is near, and the foam it leaves; how the cove answers.
+    heavy: each(8, (i) => ['fall', 201 + i, { big: 0.72 + 0.036 * i, spread: 0.3 + 0.05 * i, seconds: 5 }]),
+    light: each(8, (i) => ['fall', 221 + i, { big: 0.1 + 0.044 * i, spread: 0.16 + 0.038 * i, seconds: 3 }]),
+    fizz: each(3, (i) => ['surf', 121 + 2 * i, { seconds: 10 + 3 * i, low: 700, high: 8500, tilt: 0.35, fizz: 0.8, quick: 9 }]),
+    foam: each(2, (i) => ['seethe', 141 + i, { seconds: 13 + 4 * i, ticks: 5000 }]),
+    cove: [['cove', 5]],
     // The sea all along the coast, which is never still.
     far: [['air', 131, { seconds: 23, low: 45, high: 330 }], ['air', 132, { seconds: 19, low: 55, high: 420 }]],
     air: [['air', 21, { seconds: 19, low: 160, high: 620 }], ['air', 22, { seconds: 23, low: 190, high: 760 }]],

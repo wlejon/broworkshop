@@ -1,9 +1,11 @@
 // sound.js — what is heard on the shore: the surf, each length of the shore
 // heard from where it breaks as hard as it does (sea.js's parts), the wash on
-// the sand by the ear, the wind, the rain, and the birds.
+// the sand by the ear, each wave as it falls (waves.js), the wind, the rain, and
+// the birds.
 import { wanderer } from "/lib/nature/wind.js";
 import { seasonal } from "/lib/nature/year.js";
 import { random, smooth, landAt, soilAt, STACKS } from "/app/land.js";
+import { createWaves } from "/app/waves.js";
 
 // Who calls when: the share of their calling by the sun's elevation, and of
 // that in spring, summer, autumn and winter; the level of one at `near` m.
@@ -23,7 +25,7 @@ const LENGTHS = 16;
 /** `made`: the sounds choir.js has made at the rate of `ctx`. */
 export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings }, ctx, made) {
     const rnd = random(4177), { parts, partAt } = sea, each = parts.length / 4 / LENGTHS;
-    const clips = Object.fromEntries(Object.entries(made).map(([name, list]) => [name, list.map((samples) => ctx.createClip(samples, 1))]));
+    const clips = Object.fromEntries(Object.entries(made).map(([name, list]) => [name, list.map((samples) => ctx.createClip(samples, name === 'cove' ? 2 : 1))]));
     ctx.setLimiterEnabled(true);
     ctx.setLimiterThreshold(-1);
     ctx.setSpatialPanningModel('HRTF');
@@ -34,6 +36,8 @@ export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings 
     ctx.setBusConvolutionImpulse(echo, ctx.createClip(made.glen[0], 2));
     ctx.setBusConvolutionMix(echo, 1);
     ctx.setBusConvolutionEnabled(echo, true);
+
+    const waves = createWaves(ctx, clips, sea, random(911));
 
     // One sound at a place: `near` is how close (m) it is at its full level.
     const place = (pb, [x, y, z], near, sent) => {
@@ -71,7 +75,7 @@ export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings 
 
     let until = 2.5, muted = false;
     const sound = {
-        ctx, out, lengths,
+        ctx, out, lengths, waves,
         /** The last to call: { kind, at }. */
         last: null,
         get muted() { return muted; },
@@ -79,6 +83,7 @@ export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings 
             muted = on;
             ctx.setBusGain(out, muted ? 0 : 1, 0.4);
             ctx.setBusGain(echo, muted ? 0 : 1, 0.4);
+            waves.mute(muted);
         },
         /** Let kind call once, from where it is. */
         sing(kind, eye) {
@@ -112,6 +117,7 @@ export function createSound({ scene, day, year, breeze, sea, gulls, sanderlings 
                 ctx.setPlaybackGain(l.crash, 0.1 * l.hard ** 2 + 0.9 * l.struck ** 1.3, 0.06);
                 ctx.setPlaybackGain(l.wash, 0.4 * l.runs, 0.12);
             }
+            waves.update(dt, eye);
             for (const { pb, slow } of far) ctx.setPlaybackGain(pb, 0.2 * sea.fullness * (1 + 0.15 * slow(dt)), 0.3);
             const blows = breeze.strength, over = Math.max(0.5, eye[1] - Math.max(0, landAt(eye[0], eye[2])));
             for (const { pb, side, slow, quick } of airs) {

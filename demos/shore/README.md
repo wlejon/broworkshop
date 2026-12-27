@@ -23,5 +23,7 @@ season, the rain, the sound and the places to stand.
 | `gulls.js` | herring gulls by day, along the surf and the cliffs |
 | `sanderlings.js` | a flock at the edge of the wash: down after each wave, pecking, and up again before the next; they run from one who comes near, and fly from one who comes nearer; by night and in the rain they are off round the head |
 | `parts.js`, `sound.js` | what is said as it loads, and what is heard: each length of the surf from where it breaks, louder as a wave falls there; the wash on the sand; the gulls from where they fly, oystercatchers on the skerries, a curlew inland as the light goes |
+| `waves.js`, `falls.js` | each wave heard as it falls: the columns of water whose lip has come down (`sea.js`'s `fallen`) gathered into lengths of wave, each sounding once from where it fell, heavier the further it fell; and by the ear the wash as it runs up and the foam as it draws back |
+| `breaking.js`, `singer.js` | the voices of that, made sample by sample: a fall (the plunge, the sloshing, the bubbles that rise after it, what rolls on), foam ticking away on wet sand, how a cove answers |
 | `tests/look.js` | stills of its views, with their GPU time |
 | `tests/test_shore.js` | that it stands up, sounds, and keeps its hours |
