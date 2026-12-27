@@ -9,6 +9,7 @@ import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, 
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
+import { Comings } from '/lib/together/comings.js';
 import { STORIES, storyOf } from '/app/stories.js';
 import { createSound } from '/app/sound.js';
 import { placeOf, glow, PLACES } from '/app/album.js';
@@ -24,7 +25,7 @@ const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
 /** For whom a partner of the computer's plays on. */
 const gone = new Map();
-let at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = 0, seated = [], asked = '';
+let comings = null, at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = 0, seated = [], asked = '';
 const sound = createSound(kept.loud);
 addEventListener('pointerdown', () => sound.begin(), { capture: true }); addEventListener('keydown', () => sound.begin(), { capture: true });
 const draft = new Draft({ remake: true }), places = new Places(), hint = new Set();
@@ -376,16 +377,12 @@ function shown(seat, { id }) {
     else if (s.seats[seat].hand.includes(id)) note(s.seats[seat].name + ' has ' + SHAPES[colourOf(id)] + ' ' + numberOf(id));
 }
 function label(id, name, ms = 9000) { clearTimeout(pointed.get(id)); pieces[id].dataset.by = name; pointed.set(id, setTimeout(() => { delete pieces[id].dataset.by; pointed.delete(id); }, ms)); }
-/** Who came and who went since the last look. */
+/** Who came and who went, long enough to be read; and for whom a partner plays on. */
 function goings() {
     const now = s.seats.map((p) => (p.in && !p.mate ? p.name : ''));
-    now.forEach((name, i) => {
-        const was = seated[i];
-        if (was === undefined || was === name || i === me) return;
-        if (name) note(name + ' sits down with you'); else if (s.seats[i].mate) gone.set(i, was);
-        if (name) gone.delete(i); else if (s.seats[i].mate) note(was + ' has left. ' + s.seats[i].name + ' plays on for them'); else note(was + ' has left');
-    });
+    now.forEach((name, i) => { if (name) gone.delete(i); else if (seated[i] && s.seats[i].mate) gone.set(i, seated[i]); });
     seated = now;
+    if (room.where !== 'here') comings.look(s.seats.map((p) => ({ on: p.in, computer: p.mate, name: p.name, done: p.ready })), me, false);
 }
 /** What the others lay has their name for a moment, and whoever makes the turn worse is named. */
 function laid() {
@@ -495,6 +492,9 @@ export function enter(r) {
     $('#talk').append(talk.bar);
     heard = 0;
     seated = [];
+    gone.clear();
+    comings = new Comings({ goesOn: true });
+    $('#comings').replaceChildren(comings.box);
     room = r; me = r.seat; s = r.state; draft.clear(); sent = []; places.at = []; told = drawn = '';
     measure();
     if (s.keeper) draw();
