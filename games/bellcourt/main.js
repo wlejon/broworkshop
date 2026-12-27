@@ -330,7 +330,7 @@ function firstDeed(s, p) {
 function hint() {
     const s = court(), best = search(s, me(), 5), first = best.words.find((w) => w[0] === OPS.DEED), step = best.words[0]?.[0] === OPS.WALK ? best.words[0].slice(1) : null;
     ui.hint = null;
-    if (!first) { ui.chosen = -1; if (step) ui.hint = { walk: step }; say(`{hint} ${step ? '{foot}' : ''}{to}{bell}`, 500); return; }
+    if (!first) { ui.chosen = -1; if (step) ui.hint = { walk: step }; const n = view.outs(); say(`{hint} ${step ? '{foot}' : ''}{to}{bell}${n ? `   {out}${n}   Nothing better` : ''}`, n ? 900 : 500); return; }
     const [, deed, id, turn] = first, there = copy(s), p = there.players[ui.me];
     if (step) walk(there, p, ...step);
     const f = deed === PUSH ? can(there, p, PUSH, there.masks.find((m) => m.id === id)).f : -1;

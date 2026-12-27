@@ -142,7 +142,7 @@ export async function createView(canvas, under) {
         if (b) { const under = Math.max(...buttons.map((o) => o.y)) + b.r + 20, low = under < H - 150 ? under : Math.min(...buttons.map((o) => o.y)) - b.r - 20, lost = `\u2212${heavy ? 2 : 1}{heart}`; plate(b.name + (!b.ok ? '  ' + b.why : b.reared ? '  {held}' : b.bumps ? (b.again ? '  \u22120{heart}' : `  ${lost}${b.both ? ' ' + lost : ''}`) : '') + (ui.again && b.deed === PUSH && ui.again.id === b.id && ui.again.f === b.f ? '   Again?' : ''), Math.max(200, Math.min(W - 200, b.x)), low, 18, b.ok ? TEXT : '#ffb3a6'); }
     }
     /** What the last picture showed as if it were done already. */
-    let tried = null;
+    let tried = null, /* How many lanterns the bell puts out, as the strip above it says. */ outs = 0;
     const soon = () => 0.7 + 0.3 * Math.sin(clock * 5);
     /** The hand of the first deed: how far it is in its round, and whether it rests on the button before it presses. */
     const LESSON = 3.4, resting = () => { const f = (clock % LESSON) / LESSON; return f > 0.36 && f < 0.86; };
@@ -296,6 +296,7 @@ export async function createView(canvas, under) {
         { const w = write(`${s.points}`, W - 24, 34, 32, GOLD, 'right', 800); zone(W - 26 - w, 14, w + 8, 40, 'Points'); }
         if (after) {
             const n = after.court.fell, out = s.lamps.filter((l, i) => l.lit && !after.court.lamps[i].lit).length;
+            outs = out;
             const great = s.great && !after.court.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS : 0, stray = (s.strays - strays(after.court.masks)) * STRAY_PAYS, mates = s.players.filter((p) => p.on && p.computer);
             // (Whose deeds are in it: with nobody but oneself nothing is said of that.)
             const a = `{broken}${n}${n ? ` +${(pays(n, after.court.struck) + great) * s.worth + stray}` : ''}`, b = out ? `{out}${out}` : '{lantern}{ok}', who = mates.length && s.phase === PLAY ? s.players.filter((p) => p.on && (!p.computer || plan)).map((p) => `{p${p.i}}`).join('') : '', y = H - 98, all = `{bell}{to} ${who ? who + '   ' : ''}`;
@@ -379,5 +380,5 @@ export async function createView(canvas, under) {
     /** Another run; what happened up to `upto` is no news to whoever has just come. */
     function fresh(upto = 0) { seen = upto; pops.length = 0; stage.fresh(); }
     size();
-    return { draw, still, trying: () => tried, size, fresh, squareAt, stage, /** What the sign at (x, y) means, or ''. */ saysAt: (x, y) => (buttons.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 8) ? '' : zones.find((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h)?.says) || '', /** The masks that strike the lantern under the pointer. */ aims: () => aims, centre: (x, y) => onScreen(x, y, 0.1), /** What somebody asks for, where its sign stands. */ askAt: (x, y) => asked.find((o) => Math.hypot(x - o.x, y - o.y) < o.r) || null, buttonAt: (x, y) => buttons.find((b) => Math.hypot(x - b.x, y - b.y) < b.r) || null, buttons: () => buttons };
+    return { draw, still, trying: () => tried, outs: () => outs, size, fresh, squareAt, stage, /** What the sign at (x, y) means, or ''. */ saysAt: (x, y) => (buttons.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 8) ? '' : zones.find((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h)?.says) || '', /** The masks that strike the lantern under the pointer. */ aims: () => aims, centre: (x, y) => onScreen(x, y, 0.1), /** What somebody asks for, where its sign stands. */ askAt: (x, y) => asked.find((o) => Math.hypot(x - o.x, y - o.y) < o.r) || null, buttonAt: (x, y) => buttons.find((b) => Math.hypot(x - b.x, y - b.y) < b.r) || null, buttons: () => buttons };
 }

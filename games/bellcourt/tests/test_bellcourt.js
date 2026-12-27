@@ -233,6 +233,8 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     // Another mask under a button that can do nothing is what the click means.
     { const { x, y, steps } = p, two = s.masks[1], [a, b] = [two.x, two.y]; Object.assign(p, { x: 0, y: 0, steps: 0 }); Object.assign(two, { x: 5, y: 4 }); settle(); square(5, 4); same(bellcourt.ui.chosen, two.id, 'a click on the next mask chooses it, though the buttons of the first are open'); square(4, 4); Object.assign(p, { x, y, steps }); Object.assign(two, { x: a, y: b }); if (bellcourt.ui.chosen !== 91) square(4, 4); settle(); }
     keyDown('e'); keyUp('e'); go(8); same(s.masks[0].face, 1, 'by its key');
+    // With no hand left the hint is to ring, and says what that costs.
+    { const { deeds, x, y } = p, m = s.masks[0], had = [m.x, m.y, m.face]; keyDown('Escape'); keyUp('Escape'); Object.assign(m, { x: 2, y: 3, face: 2 }); p.deeds = 0; settle(); same(view.outs(), 1, 'a lantern will go out'); press('hint'); const told = document.getElementById('say').dataset.said || document.getElementById('say').textContent; ok(told.includes('Nothing better'), 'the hint knows of the lantern: ' + told); p.deeds = deeds; Object.assign(p, { x, y }); [m.x, m.y, m.face] = had; bellcourt.ui.hint = null; settle(); }
     // From too far away one walks there first; the push to the left is made from the right.
     press('undo'); s.masks[0].face = 0; s.back = []; Object.assign(p, { x: 3, y: 4, steps: 4, deeds: 2 }); if (bellcourt.ui.chosen !== 91) square(4, 4); settle();
     const left_ = view.buttons().find((b) => b.deed === PUSH && b.f === 3); same(left_.to, { x: 5, y: 4, steps: 4 }, 'the way round to the other side'); mouseMove(left_.x, left_.y); settle(); shot('walks');
