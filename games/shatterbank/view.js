@@ -1,6 +1,6 @@
 // view.js — the floor of Shatterbank as it is seen: what lies and stands on it, what
 // the bell will bring as things lie, and, while it rings, what it does bring.
-import { WIDE, DEEP, TILES, HOLES, ground as groundOf, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, gain, force, interest, sum, WAGERS } from "./floor.js";
+import { WIDE, DEEP, TILES, HOLES, ground as groundOf, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, gain, blow, force, interest, sum, WAGERS } from "./floor.js";
 import { PLAY, MATES, RINGS, OVER, BELLS, ON_FLOOR, STEP, MARKS } from "./rules.js";
 import { TAU, DEEPNESS, rise, spread, GUARD_COLOURS, slab, hole, stack, guard, thief } from "./shapes.js";
 import { createHall, moonlight, veins } from "./hall.js";
@@ -130,7 +130,7 @@ export function createView(canvas) {
         for (let i = 0; waits && i < floor.thieves.length; i++) if (yOf(floor.thieves[i].door) !== 0) wait(floor, i, look);
         if (ring) for (let i = 0; i < ring.who.length; i++) if (!ring.who[i].on && !s.show.some((e) => e.i === i && e.step <= s.t / STEP)) { const [x, y] = outside(floor, i); thief(g, x, y, u, ring.who[i].kind); }
 
-        if (look && look.mates && !rings) for (const m of look.mates) for (const w of m.words) arrow(w.from, w.to, PEOPLE[m.i], w.deed === SMASH);
+        if (look && look.mates && !rings) for (const m of look.mates) m.words.forEach((w, k) => { arrow(w.from, w.to, PEOPLE[m.i], w.deed === SMASH); if (!k && chosen < 0) { const [ax, ay] = centre(w.from), [bx, by] = centre(w.to); plate(s.players[m.i].name, ax + (bx - ax) * 0.3, ay + (by - ay) * 0.3 - u * 0.16, { colour: PEOPLE[m.i], size: Math.max(11, u * 0.11) }); } });
         // How cracked a tile is, to be counted: a notch for each crack it can bear, filled for each it has.
         for (let t = 0; t < TILES; t++) if (floor.cracks[t] && floor.cracks[t] < HOLES) for (let k = 0; k < HOLES; k++) {
             const [x, y] = centre(t), px = x + u * (0.41 - 0.1 * (HOLES - 1 - k)), py = y - u * DEEPNESS * 0.38, r = u * 0.035;
@@ -150,7 +150,9 @@ export function createView(canvas) {
             if (o) plate(o.kind === MIRROR ? `{hits}+${1 + o.grown}` : `{hits}${force(floor, o)}`, x, low, { size: Math.max(13, u * 0.14), colour: '#fff', back: GUARD_COLOURS[o.kind] + 'e8' });
             if (s.held.includes(t) && !trial && !rings) lock(x - u * 0.36, y - u * 0.36);
         }
-        for (const o of beside) { const [x, y] = foot(o.at), n = gain(o.kind, real.gold[chosen]); frameOf(o.at, '#ffb347', 5); buttons.push({ to: o.at, ...round(x, y + u * 0.1, `{smash} +${n}`, '#ffb347', o.at === hover) }); }
+        // (What it hits with now, and will from then on; and what the smash does to the tile the pile lies on.)
+        for (const o of beside) { const [x, y] = foot(o.at), n = gain(o.kind, real.gold[chosen]), now = o.kind === MIRROR ? 1 + o.grown : force(real, o); frameOf(o.at, '#ffb347', 5); buttons.push({ to: o.at, ...round(x, y + u * 0.1, `{hits}${o.kind === MIRROR ? '+' : ''}${now} \u2192 ${now + n}`, '#ffb347', o.at === hover) }); }
+        if (beside.length) { const [x, y] = foot(chosen), c = real.cracks[chosen] + blow(real.gold[chosen]); plate(`{smash} {to} ${c >= HOLES ? '{hole}' : '{crack}'}`, x, y - u * 0.4, { size: Math.max(11, u * 0.11), colour: c >= HOLES ? RED : '#ffb347', rim: c >= HOLES ? RED : undefined }); }
         if (pile && real.gold[chosen] > 1) { const [x, y] = foot(chosen), n = real.gold[chosen], low = y + u * 0.11; buttons.push({ half: false, ...round(x - u * 0.255, low, `${n}`, PEOPLE[ui.me], !ui.half) }, { half: true, ...round(x + u * 0.255, low,`\u00BD ${n >> 1}`, PEOPLE[ui.me], ui.half) }); }
         if (ring) for (const e of ring.now) told(e, ring);
         for (const o of rolls) rolling(o);
@@ -330,7 +332,7 @@ export function createView(canvas) {
             : ui.from >= 0 ? null
             : o ? [`${GUARDS[o.kind].name}  {hits}${o.kind === MIRROR ? `+${1 + o.grown}` : force(floor, o)}`, ...DOES[o.kind]]
             : n ? [`{coin} ${n}`, interest(n) ? `{ring} {bears}+${interest(n)}` : `{pile}10 {to} {bears}`, n > MOST ? (after && after.cracks[ui.tile] < HOLES ? '{ok} lighter by then' : `>${MOST} {hole}`) : n > HEAVY ? `>${HEAVY} {crack}   >${MOST} {hole}` : `{ok} up to ${HEAVY}`,
-                growth(n) ? `{pile} {smash} {hammer}  {hits}+${growth(n)}` : '{smash} from {pile}4']
+                growth(n) ? `{pile} {smash} {to} {thrower} {hits}+${gain(0, n)}   {hammer} {hits}+${gain(1, n)}   ${c + blow(n) >= HOLES ? '{hole}' : '{crack}'}` : '{pile}4 or more: {smash}']
             : c >= HOLES ? ['{hole} {no}', 'Nobody crosses it'] : c ? [`{crack} ${c} / ${HOLES}`] : null;
         // (It has a place of its own at the left: beside the pointer it would cover the numbers one looks at.)
         if (say) say.filter(Boolean).forEach((t, k) => text(t, 24, 414 + k * 32, { size: k ? 17 : 22, colour: k ? TEXT : '#ffd166' }));

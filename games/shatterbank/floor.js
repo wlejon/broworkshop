@@ -62,6 +62,9 @@ export const growth = (n) => (n < 4 ? 0 : n < 8 ? 1 : n < 12 ? 3 : n < 16 ? 5 : 
 /** By how much more a guard of this kind then hits. */
 export const gain = (kind, n) => growth(n) * (GUARDS[kind].twice ? 2 : 1);
 
+/** How many cracks the tile takes when a pile of so many is smashed on it. */
+export const blow = (n) => (n >= 12 ? HOLES : 1);
+
 export const copy = (f) => ({ ...f, gold: [...f.gold], cracks: [...f.cracks], guards: f.guards.map((g) => ({ ...g })), thieves: f.thieves.map((t) => ({ ...t })) });
 export const sum = (f) => f.gold.reduce((a, b) => a + b, 0);
 /** What two houses wager on, a floor at a time: what counts, once the floor's last bell has rung. None of it takes anything from anybody. */
@@ -172,6 +175,6 @@ export function act(f, deed, from, to, half = false) {
     // The pile bursts into the guard beside it, and the tile takes the blow: the bigger, the harder.
     const n = f.gold[from];
     g.grown += growth(n); f.gold[from] = 0; f.blow = Math.max(f.blow || 0, n);
-    for (let k = n >= 12 ? HOLES : 1; k > 0; k--) crack(f, from, () => {});
+    for (let k = blow(n); k > 0; k--) crack(f, from, () => {});
     return true;
 }
