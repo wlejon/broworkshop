@@ -303,15 +303,20 @@ export async function createView(canvas, under_) {
     }
 
     /** The first move, shown and not told: a pointer takes pieces of the hand up and brings them to a bench, again and again. */
-    function lesson({ moves }, state) {
-        const all = moves.filter(([id]) => at[id].seen && state.where[id] >= 100); if (!all.length) return;
-        const k = clock % 170 / 170, ease = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, go_ = ease((k - 0.12) / 0.6), fade = Math.min(1, k / 0.1, (1 - k) / 0.12);
+    function shownWays({ moves }, state) {
+        const all = moves.filter(([id]) => at[id].seen && state.where[id] >= 100); if (!all.length) return [];
         const [bx, by] = BENCHES[all[0][1]], there = onBench(state, all[0][1]).length, n = there + all.length;
+        return all.map(([id], i) => ({ id, from: [at[id].x, at[id].y - th * 0.95], to: [there ? sx(bx) + u * 1.3 - (all.length - 1 - i) * tw : slot(all[0][1], i, n)[0], sy(by)] }));
+    }
+    function lesson({ moves }, state) {
+        const all = shownWays({ moves }, state); if (!all.length) return;
+        const k = clock % 170 / 170, ease = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, go_ = ease((k - 0.12) / 0.6), fade = Math.min(1, k / 0.1, (1 - k) / 0.12);
+        const [bx, by] = BENCHES[moves[0][1]];
         let px = 0, py = 0;
         g.globalAlpha = 0.9 * fade;
         round(sx(bx) - u * 1.71, sy(by) - (th + 22) / 2, u * 3.42, th + 22, 8); g.lineWidth = 4; g.setLineDash([12, 8]); g.strokeStyle = '#fff'; g.stroke(); g.setLineDash([]);
-        all.forEach(([id], i) => {
-            const x0 = at[id].x, y0 = at[id].y - th * 0.95, x1 = there ? sx(bx) + u * 1.3 - (all.length - 1 - i) * tw : slot(all[0][1], i, n)[0], x = x0 + (x1 - x0) * go_, y = y0 + (sy(by) - y0) * go_ - 50 * Math.sin(Math.PI * go_);
+        all.forEach(({ id, from: [x0, y0], to: [x1, y1] }, i) => {
+            const x = x0 + (x1 - x0) * go_, y = y0 + (y1 - y0) * go_ - 50 * Math.sin(Math.PI * go_);
             sign(g, `${numberOf(id)}${'dblc'[kindOf(id)]}`, x, y, tw * 0.95); if (!i) { px = x; py = y; }
         });
         sign(g, 'pointer', px + tw * 0.35, py + tw * 0.55, tw * 0.8); g.globalAlpha = 1;
@@ -487,5 +492,5 @@ export async function createView(canvas, under_) {
     function fresh(upto = 0) { stage.fresh(); seen = upto; pops.length = rings.length = deeds.length = 0; for (const a of at) { a.seen = false; a.flash = a.fell = -1e9; } }
     /** Which of the nine beats is at a point of the screen, or 0. */
     const rowAt = (x, y) => { const k = Math.floor((y - beats.y) / Math.min(beats.h, 72)); return x >= beats.x && k >= 0 && k < 9 ? k + 1 : 0; };
-    return { draw, still, stage, size, fresh, under, rowAt, tellAt, toRoom: (x, y) => [(x - ox) / u, (y - oy) / u], toScreen: (x, y) => [sx(x), sy(y)], pieceAt: (id) => at[id], chuteAt: () => [chute.x + chute.w / 2, chute.y + chute.h / 2] };
+    return { draw, still, stage, shownWays, size, fresh, under, rowAt, tellAt, toRoom: (x, y) => [(x - ox) / u, (y - oy) / u], toScreen: (x, y) => [sx(x), sy(y)], pieceAt: (id) => at[id], chuteAt: () => [chute.x + chute.w / 2, chute.y + chute.h / 2] };
 }
