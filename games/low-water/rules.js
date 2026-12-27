@@ -80,7 +80,7 @@ function chestOf(s, sea) { for (let k = 0; k < 60; k++) { const c = Math.floor(r
 /** A new tide: what lies out there, and who stands about. */
 function turn(s) {
     even(s); s.event = s.taken ? s.offer : -1; s.tide++; s.offer = offerOf(s); s.taken = 0; s.taker = -1; s.wreck = null; const ev = s.event; s.f = 0; s.phase = 'run'; const g = groundOf(s.seed), t = tideOf(s.tide), here = Math.max(1, hereOf(s)), low = t.low + 0.03, all = [];
-    const from = s.rng; partsOf(s).forEach((o, side) => { s.rng = from; o.done = o.rest = 0; o.wall.by = {}; o.wall.masons = {}; o.wall.came = o.wall.surf = 0; sight(o.wall, makeWave(() => roll(s), s.tide, weightOf(s, side), s.sea, o.wall.spots, share(s) * (EVENTS[ev]?.heavy ?? 1))); });
+    const from = s.rng; partsOf(s).forEach((o, side) => { s.rng = from; o.done = o.rest = 0; o.wall.by = {}; o.wall.masons = {}; o.wall.came = o.wall.surf = 0; sight(o.wall, makeWave(() => roll(s), s.tide, weightOf(s, side), s.sea, o.wall.spots, share(s) * (EVENTS[ev]?.heavy ?? 1), Math.min(...partsOf(s).map((_, i) => weightOf(s, i))))); });
     s.planks = []; s.items = []; const away = new Set(partsOf(s).flatMap(({ wall }) => [...wall.foot, ...wall.spots.flatMap((o) => o.ids)])), sea = [];
     for (let id = 0; id < PIECES; id++) if (!away.has(id)) sea.push(id);
     // A chest holds three that make a set, from deeper than the sea goes back.

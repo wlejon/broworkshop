@@ -11,7 +11,7 @@ export const STRETCHES = 5, SLOTS = 3, stretchOf = (place) => Math.floor(place /
 /** `people` may be a fraction: a mate that takes its time counts as part of one. */
 /** The sea remembers the wall it left (`spots`): the strongest stretches it meets with the habit they withstand worst, from tide to tide more of them. So a
  *  wall that only stands there is not enough, and nothing has to be brought to mend that: its sets have to change places, or be made into others. */
-export function makeWave(roll, tide, people, sea = 1, spots = [], share = 1) {
+export function makeWave(roll, tide, people, sea = 1, spots = [], share = 1, fewest = people) {
     const base = baseOf(tide, people, sea) * share * (sea ? RISE[tide - 1] ?? 1 : 1), strikes = [];
     for (let i = 0; i < STRETCHES; i++) {
         const s = { weight: Math.round(base * (0.55 + 0.17 * i + roll() * 0.3)), no: -1, half: '', soft: 0 }, u = roll();
@@ -19,8 +19,8 @@ export function makeWave(roll, tide, people, sea = 1, spots = [], share = 1) {
         // Three sets are all a stretch has room for: more than they can well come to is never asked.
         s.weight = Math.min(s.weight, s.no >= 0 || s.half ? 46 : 58); strikes.push(s);
     }
-    // One alone brings too little home at first for five sets: two stretches stay calm then, and one the next time.
-    for (let calm = people <= 1 && share >= 1 ? 3 - tide : 0; calm > 0; calm--) { const open = strikes.filter((q) => q.weight); open[Math.floor(roll() * open.length)].weight = 0; }
+    // `fewest`: with two walls, how many are at the smaller side; both have the same calm. One alone brings too little home at first for five sets: two stretches stay calm then, and one the next time.
+    for (let calm = fewest <= 1 ? 3 - tide : 0; calm > 0; calm--) { const open = strikes.filter((q) => q.weight); open[Math.floor(roll() * open.length)].weight = 0; }
     const stood = strikes.map((_, i) => { const sets = spots.filter((o) => stretchOf(o.place) === i).map((o) => o.ids), sum = (how) => sets.reduce((v, ids) => v + holdsOf(ids, how), 0); return { i, sets, sum, all: sum(PLAIN) }; }).filter((o) => o.all).sort((a, b) => b.all - a.all || a.i - b.i);
     for (const o of stood.slice(0, Math.max(0, tide - 1))) { let worst = PLAIN, least = o.all; for (const how of HABITS) { const v = o.sum(how); if (v < least) { least = v; worst = how; } } Object.assign(strikes[o.i], worst, { soft: 0, kept: 1 }); }
     return strikes;
