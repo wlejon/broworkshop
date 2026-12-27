@@ -10,6 +10,7 @@ import { createStage } from './stage.js';
 import { createSound } from './sound.js';
 import { createBook } from './book.js';
 import { createTips } from './tips.js';
+import { createAmong } from './among.js';
 
 import { PORT } from './port.js';
 const $ = (id) => document.getElementById(id), view = $('view'), draw = createDraw(view), stage = await createStage($('shore')), sound = createSound();
@@ -18,6 +19,7 @@ const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', Arr
 const save = () => localStorage.setItem('low-water', JSON.stringify(kept)), own = () => new Room(game, { seed: Date.now() % 1e6, name: kept.name || 'You' });
 const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), sound: (kind) => sound.play(kind) }, kept.seen);
 const book = createBook(kept.book, save);
+const among = createAmong($('talk'), { note: (t) => { $('table').textContent = t; }, heard: (kind) => sound.play(kind) });
 let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, nights = 0, told = 0, before = 0;
 
 const wished = () => room.say([WISH, kept.all, kept.skill, kept.sea, kept.walls]);
@@ -64,11 +66,13 @@ function frame(now) {
     const night = seen(s.night); stage.draw(walling && wall.peeking ? seenBy(night, 1 - night.side) : night, room.seat, paused ? 0 : dt, !walling); stage.resize(w, h, Math.min(w / W, h / H));
     if (walling) wall.draw(view.getContext('2d'), w, h, night, room.seat, names);
     else draw(night, $('start').hidden ? room.seat : -1, names, $('start').hidden && s.on ? tips.look(night, room.seat) : null);
+    among.at(room); $('talk').hidden = !among.company || !$('start').hidden || !$('end').hidden; $('talk').className = walling ? 'wall' : ''; if ($('start').hidden && s.on && !s.night.over) among.draw(view.getContext('2d'), w, h, night, room.seat, names);
     if (paused) { const g = view.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `600 ${32 * k}px system-ui`; g.textAlign = 'center'; g.fillText('Paused. P goes on, M leaves.', w / 2, h / 2); }
     requestAnimationFrame(frame);
 }
 const spot = (e) => [e.clientX * (devicePixelRatio || 1), e.clientY * (devicePixelRatio || 1)], walling = () => room.state.on && room.state.night.phase === 'wall' && !room.state.night.over && !paused;
-view.addEventListener('pointerdown', (e) => { if (walling() && !e.button) wall.down(...spot(e)); }); addEventListener('pointermove', (e) => { if (walling()) wall.move(...spot(e)); }); addEventListener('pointerup', () => { if (walling()) wall.up(); });
+view.addEventListener('contextmenu', (e) => e.preventDefault());
+view.addEventListener('pointerdown', (e) => { if (e.button === 2 && room.state.on && !room.state.night.over) { const [a, b] = spot(e), k = Math.min(view.width / W, view.height / H); among.point((a - (view.width - W * k) / 2) / k, (b - (view.height - H * k) / 2) / k); } if (walling() && !e.button) wall.down(...spot(e)); }); addEventListener('pointermove', (e) => { if (walling()) wall.move(...spot(e)); }); addEventListener('pointerup', () => { if (walling()) wall.up(); });
 addEventListener('keydown', (e) => {
     if (!$('book').hidden) { if (e.key === 'Escape') $('book').querySelector('button').click(); return; }
     if (e.target.tagName === 'INPUT') { if (e.key === 'Enter') sit(); return; } const n = KEY[e.key] ?? KEY[e.key.toLowerCase()], out = $('start').hidden && $('end').hidden; if (out && n) { down.add(n); e.preventDefault(); }
@@ -80,4 +84,4 @@ addEventListener('keyup', (e) => { const n = KEY[e.key] ?? KEY[e.key.toLowerCase
 addEventListener('blur', () => { down.clear(); if (room.where === 'here' && room.state.on && !room.state.night.over && $('start').hidden) { paused = true; sound.quiet(); } });
 $('go').onclick = $('again').onclick = go; $('change').onclick = () => { $('end').hidden = true; $('start').hidden = false; menu(); }; $('join').onclick = sit; $('read').onclick = () => book.open(); $('book').querySelector('button').onclick = () => { $('book').hidden = true; $('read').focus(); }; $('tips').onclick = () => { kept.seen.length = 0; tips = createTips(kept.seen); wall.again(); save(); $('table').textContent = 'Everything will be explained again as it turns up.'; }; $('name').value = kept.name; $('where').value = kept.where;
 wished(); room.once(); menu(); requestAnimationFrame(frame);
-globalThis.page = { wall, get seen() { return kept.seen; }, get room() { return room; }, step(held) { room.once(held ?? input()); follow(); } };
+globalThis.page = { wall, among, get seen() { return kept.seen; }, get room() { return room; }, step(held) { room.once(held ?? input()); follow(); } };

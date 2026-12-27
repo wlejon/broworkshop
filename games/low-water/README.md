@@ -18,3 +18,6 @@ strikes both, everybody runs on the same sand, and the wall with more lamps burn
 People come and go while a night is on; what who leaves carried goes to the wall, and a mate takes the place.
 
 `tests/test_rules.js` holds the rules to their word, `tests/test_table.js` has two people at a table, one of whom leaves.
+
+`among.js` is for the others at the table: "Wait" and "Go on", a finger to point with (right mouse button), and voices that come from where people stand.
+`tests/test_among.js` tries it with two.
