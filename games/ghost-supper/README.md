@@ -70,7 +70,8 @@ those for guests filled and for lanterns that still burn.
 the days, coins and seats; `partner.js` the computer players; `game.js` the table's shape for
 `lib/together/room.js`; `view.js` and `shapes.js` the picture, `scene.js` what lies about
 the street in it, from the sky to the wet stones; `sound.js` what is heard, all of it made in
-code; `main.js` the page.
+code; `main.js` the page; `signs.js` a line of small pictures: the page shows with signs and numbers what happens and
+what a button does, and says it in words only where the pointer rests.
 
     bro-headless --no-gpu --grant declared games/ghost-supper games/ghost-supper/tests/test_supper.js     rules and page
     bro-headless --no-gpu --grant declared games/ghost-supper games/ghost-supper/tests/test_table.js      a table people come to and leave

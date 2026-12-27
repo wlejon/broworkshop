@@ -28,11 +28,11 @@ until('a day', () => supper.state.phase === 0 && (supper.state.t > 60 || supper.
 if (folder) { flush(); screenshot(folder + '/supper-table.png'); }
 ask(a, { pass: { point: { of: seat, at: 10 } } });
 until('one is pointed at a plot', () => supper.ui.points.some((o) => o.by === 0 && o.of === seat && o.at === 10));
-ask(a, { pass: { word: 'back' } }); until('"Take that back" is about what they have just pointed at', () => $('say').textContent.includes('take back what was done where they point'));
+ask(a, { pass: { word: 'back' } }); until('"Take that back" is about what they have just pointed at', () => $('say').textContent.includes('Ada') && $('say').dataset.signs.includes('{back} {plot}'));
 { const end = performance.now() + 12500; while (performance.now() < end) { wallSleep(50); advanceTime(50); } }
 $('gong').click(); until('the gong is heard by all', () => supper.state.players[seat].gong);
-ask(a, { pass: { word: 'back' } }); until('and what is to be taken back is named', () => $('say').textContent.includes('asks you to take back a stroke of the gong'));
-$('done').click(); if (!supper.state.players[seat].done) { flush(); advanceTime(30); if (document.getElementById('say').textContent.includes('Press once more')) $('done').click(); }
+ask(a, { pass: { word: 'back' } }); until('and what is to be taken back is named', () => $('say').textContent.includes('you') && $('say').dataset.signs.includes('{back} {gong}'));
+$('done').click(); if (!supper.state.players[seat].done) { flush(); advanceTime(30); if ($('done').classList.contains('asked')) $('done').click(); }
 until('and the night comes', () => supper.state.phase !== 0);
 $('out').click(); $('join').click(); assert($('table-says').textContent.startsWith('You have left the table'), 'one leaves it: ' + $('table-says').textContent);
 until('and the computer goes on', () => ask(table).kinds[seat] === 'c');
