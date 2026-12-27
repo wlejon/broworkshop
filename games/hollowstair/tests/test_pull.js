@@ -90,5 +90,14 @@ view.alone(3, 1); go(1200);
 const g = game.begin(4); game.sit(g, 0, 'Ada', null); game.sit(g, 1, 'Bo', null);
 g.table = [[...tide]]; g.carry = []; g.phase = 'spoils'; g.keeper.great = false;
 assert(send(g, 0, blue - 1, 1) && !send(g, 1, blue - 2, 1) && g.carry.length === 1, 'both send it up, and up it goes');
-assert(send(g, 1, blue - 1, 2) && !g.carry.length, 'and home again');
+assert(!send(g, 1, blue - 1, 2) && send(g, 0, blue - 1, 2) && !g.carry.length, 'and home again, if whoever chose it says so');
+
+// Somebody else's creature dragged to one's hand changes nothing, least of all one's own plan.
+view.alone(3, 0); go(800);
+{
+    const t = view.s, theirs = t.table[0][0];
+    t.seats[0].fresh = []; const before = JSON.stringify([t.table, t.seats[0].hand]);
+    drag(theirs, [960, 1040]);
+    assert(JSON.stringify([t.table, t.seats[0].hand]) === before && document.querySelector('#note').textContent.startsWith('Only what you laid'), 'one reads why');
+}
 console.log('PASS pull');
