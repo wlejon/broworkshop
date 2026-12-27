@@ -1,6 +1,6 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { createState, aimAt, forecast, worn, onBench, handOf, shut, heldBy, thanks, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
+import { createState, aimAt, forecast, worn, onBench, handOf, shut, heldBy, thanks, forces, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
 import { GIFTS, ROOMS, early, needOf } from "./locks.js";
 import { HOUSES, MARKS, marksOf, lastOpen, askOf, turned } from "./houses.js";
 import { KIND_NAMES, DRILL, kindOf, numberOf, isCircuit, sorted } from "./sets.js";
@@ -183,7 +183,8 @@ function news() {
             if (bare) { if (!kept.told?.bare) tips.length = 0; tip(`You held ${state.held} blows, and the warden has learned: ${bare === 1 ? 'one comes' : bare + ' come'} now that no brace holds, marked in yellow. A Lure of its number still draws it where you like. Keep out of its way`, 'bare'); }
             if (state.round > 1) {
                 tip('A circuit that nothing new has come to since the last bell pays half, also with a piece fewer. Lay one to it that was not in it, and it pays all', 'worn');
-                if (me().haul) tip(`You carry ${me().haul}, and it counts ${times(me().times)}. Bank puts that away at the bell. Carried on it counts for more after each run without a hit, and only once after a hit`, 'bank');
+                if (me().haul) tip(`You carry ${me().haul}, and it counts ${times(me().times)}. Bank puts that away at the bell, and the multiplier you give up strikes the lock. Carried on it counts for more after each run without a hit, and for less after one`, 'bank');
+                { const { lock } = state, lacks = lock.need - lock.got - forecast(state).coins, on = state.players.filter((o) => o.on && !o.banking), all = on.reduce((a, o) => a + forces(state, o), 0); if (lacks > 0 && all >= lacks && me().haul) tip(on.length > 1 ? `The lock lacks about ${lacks} at this bell. If you bank together, that strikes it for ${all}` : `The lock lacks about ${lacks} at this bell. Banking would strike it for ${all}`, 'force' + state.room); }
                 tip('Rest the pointer on a red row at the right: it says what the warden is after, and what stops it', 'rows');
             }
         }
@@ -216,7 +217,7 @@ function news() {
     $('done').disabled = !open; $('bank').disabled = !open || !p.haul;
     $('done').textContent = p.done ? 'I\u2019m not done' : 'Done';
     $('done').classList.toggle('on', p.done); $('bank').classList.toggle('on', p.banking);
-    $('bank').textContent = p.haul ? (p.banking ? 'Banking ' : 'Bank ') + Math.floor(p.haul * p.times / 2) : 'Bank';
+    $('bank').textContent = p.haul ? (p.banking ? 'Banking ' : 'Bank ') + Math.floor(p.haul * p.times / 2) + (p.times > 2 ? `, lock +${forces(state, p)}` : '') : 'Bank';
     $('doors').hidden = state.phase !== DOORS;
     if (state.phase === DOORS) doors(state);
     if (state.phase === OVER) finish();
@@ -376,7 +377,7 @@ function explain(text) { if (text === about) return; if (text) say(text, 1e9); e
 const times = (v) => `\u00d7${v / 2}`;
 $('bank').addEventListener('pointerenter', () => {
     const p = me();
-    explain(p.haul ? `Bank at the bell: ${p.haul} ${times(p.times)} is ${Math.floor(p.haul * p.times / 2)}, safe, and you begin again at \u00d71. Carried on, a run without a hit makes it ${times(Math.min(8, p.times + 1))}${p.times >= 8 ? ', which is the most' : ''}; a hit, ${times(2 + Math.floor((p.times - 2) / 2))} and a quarter less. If the vault is shut at dawn, all you carry stays behind` : 'Nothing to bank yet: first run for some gold');
+    explain(p.haul ? `Bank at the bell: ${p.haul} ${times(p.times)} is ${Math.floor(p.haul * p.times / 2)}, safe. ${p.times > 2 ? `The multiplier you give up strikes the lock: ${forces(here(), p)} of the ${here().lock.need} it asks for` : 'With a higher multiplier it would strike the lock as well'}; then you begin again at \u00d71. Carried on, a run without a hit makes it ${times(Math.min(8, p.times + 1))}${p.times >= 8 ? ', which is the most' : ''}; a hit, ${times(2 + Math.floor((p.times - 2) / 2))} and a quarter less. If the vault is shut at dawn, all you carry stays behind` : 'Nothing to bank yet: first run for some gold');
 });
 $('done').addEventListener('pointerenter', () => explain('The bell rings when everybody is done'));
 $('hint').addEventListener('pointerenter', () => explain('Shows a move the computer would make: which pieces, and to which bench'));

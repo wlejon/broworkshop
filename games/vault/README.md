@@ -37,7 +37,9 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   the gold falls down about them for whoever picks it up.
 - **The bet.** Each sweep without a hit makes what is carried worth half as much
   again, up to four times. Whoever banks puts it away at the next bell, and the
-  multiplier begins anew. What is carried when the vault opens is banked; if dawn
+  multiplier begins anew; what is given up of it strikes the lock, 6 % of it for each half, shared
+out among those who play. So one banks to open a lock a bell sooner, or saves the blow for the
+last one. What is carried when the vault opens is banked; if dawn
   comes and the vault is shut, it stays behind. And from the third lock on one blow
   is always after whoever carries the most, and stops following them only just
   before it falls.

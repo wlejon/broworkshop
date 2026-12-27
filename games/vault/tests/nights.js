@@ -1,13 +1,15 @@
 // nights.js — whole nights played by the computer, and what they show: what is
 // broken, unwinnable or lopsided. (Whether it is fun they cannot show.)
-//   bro-headless --grant declared,files games/vault games/vault/tests/nights.js -- [nights] [wit] [house, 0 to 5] [person | slow | stands]
+//   bro-headless --grant declared,files games/vault games/vault/tests/nights.js -- [nights] [wit] [house, 0 to 5] [person | slow | stands] [bank=2..9]
 // With `person` the first seat counts as one, whom the others wait for and leave gold to; with
 // `slow` they stand and look for most of the sweep.
 import { createState, tick, order, faults, OPS, DOORS, OVER, SWEEP, ROUNDS, BENCHES, aimAt, onBench, handOf, foresee } from "/app/rules.js";
 import { best, isRun, kindOf, DRILL } from "/app/sets.js";
-import { think, remakings } from "/app/partner.js";
+import { think, remakings, dares } from "/app/partner.js";
 
 const args = bro.app.argv.slice(bro.app.argv.indexOf('--') + 1), NIGHTS = Number(args[0]) || 12, WIT = Number(args[1]) || 0.8, HOUSE = Number(args[2]) || 0, SLOW = args[3] === 'slow', PERSON = SLOW || args[3] === 'person', STANDS = args[3] === 'stands';
+// (`bank=4` as the last word: all bank from that multiplier on, in halves; 9 is never.)
+const from_ = /^bank=(\d)$/.exec(args.at(-1)); if (from_) dares.fill(Number(from_[1]));
 /** With `stands` nobody runs: each goes to the bench (of those left) that drills most and stays there, to see what running is worth. */
 function stands(state, p) {
     const by = BENCHES.map(([x, y], b) => ({ x, y, v: onBench(state, b).filter((id) => kindOf(id) === DRILL).length })).sort((a, b) => b.v - a.v)[p.i];

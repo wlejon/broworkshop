@@ -3,7 +3,7 @@
 // frames, the beats, the lock, the people. What is only for the eye (where a piece
 // is on its way to, numbers that rise) is kept here.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit } from "./sets.js";
-import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, OVER, LEAD, BEAT, HABITS, HUNTER, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, worn } from "./rules.js";
+import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, OVER, LEAD, BEAT, HABITS, HUNTER, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, forces, worn } from "./rules.js";
 import { houseOf, turned } from "./houses.js";
 import { laidOut, lacks } from "./plans.js";
 import { BELLS, ROOMS, GIFTS } from "./locks.js";
@@ -114,6 +114,7 @@ export async function createView(canvas, under_) {
             if (e.what === 'struck') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: '#ff5a48', t: clock, full: true }); for (const id of e.ids) at[id].fell = clock; }
             if (e.what === 'unlocked') { rise(EXIT[0], 3.2, e.last ? 'The vault is open' : 'The lock is open', '#ffe9b0', 44); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
             if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.times > 2 ? `hit: \u00d7${e.times / 2} is now \u00d7${e.now / 2}` : 'hit', '#ff7a66', e.p === me ? 40 : 24); if (e.p === me) hurt = clock; }
+            if (e.what === 'forced' && e.v) { rise(EXIT[0] + (e.p % 2 ? 1.2 : -1.2), 2.2 - 0.5 * (e.p >> 1), `lock +${e.v}`, '#ffd98a', 32); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 3 * u, colour: '#ffd98a', t: clock }); }
             if (e.what === 'banked') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'banked ' + e.v, '#ffe9b0', 28); }
             // What another has laid or moved is framed for a while, with their name: nothing changes unseen.
             if (e.what === 'landed' && e.p !== me && (e.laid || e.moved)) e.benches.forEach((b, k) => deeds.push({ b, p: e.p, t: clock, text: k ? '' : `${state.players[e.p].name}: ${[e.laid && `${e.laid} laid`, e.moved && `${e.moved} moved`].filter(Boolean).join(', ')}` }));
@@ -360,6 +361,9 @@ export async function createView(canvas, under_) {
         write(state.room === ROOMS ? 'The vault' : 'The lock', x, y - R - 20, 18, TEXT, 'center', 700);
         arc(need, '#0c1214d9', 19); arc(need, '#26343a');
         // (Paler: what the bell would bring; in the sweep, what still lies on the floor.)
+        // (And before the bell, reddish, the blow of those who bank.)
+        const blow = state.phase === QUIET ? state.players.reduce((a, p) => a + (p.on && p.banking ? forces(state, p) : 0), 0) : 0;
+        if (!open && blow) arc(got + (f ? f.coins : 0) + blow, '#c8744a');
         if (!open) arc(got + (f ? f.coins : state.coins.reduce((a, c) => a + c.v, 0)), f ? '#80693a' : '#b9964a');
         arc(open ? need : got, open ? '#9ad8a6' : '#ffcf5c');
         write(open ? 'open' : `${got} of ${need}`, x, low + 27, 21, open ? '#9ad8a6' : TEXT, 'center', 700);
