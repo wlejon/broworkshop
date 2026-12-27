@@ -93,7 +93,7 @@ export async function createStage(canvas) {
             scene.createInstancedMesh({ mesh: k.eyes, ...many, castsShadow: false, roughness: 0.04 }),
         ] };
     });
-    const beings = Array.from({ length: 72 }, (_, id) => ({ id, kind: colourOf(id), slot: (id % 9) + (id >= 36 ? 9 : 0), n: numberOf(id), x: 0, y: 0, z: 9, vx: 0, vz: 0, hop: 0, on: false, size: 0, to: null, turn: 0, wait: (id * 37 % 100) / 100, leap: 0, nap: 0, dim: -1 }));
+    const beings = Array.from({ length: 72 }, (_, id) => ({ id, kind: colourOf(id), slot: (id % 9) + (id >= 36 ? 9 : 0), n: numberOf(id), x: 0, y: 0, z: 9, vx: 0, vz: 0, hop: 0, on: false, size: 0, close: 1, to: null, turn: 0, wait: (id * 37 % 100) / 100, leap: 0, nap: 0, dim: -1 }));
 
     // --- the keeper ------------------------------------------------------------------------------
     let keeper = null, wanted = 0;
@@ -199,7 +199,7 @@ export async function createStage(canvas) {
                 if (Math.abs(b.nap - b.dim) > 0.01) { b.dim = b.nap; const w = 1 - 0.62 * b.nap, g = 1 - 0.88 * b.nap; herd.nodes[0].setInstanceColor(b.slot, [w, w, w * (1 + 0.12 * b.nap), b.slot / 18]); herd.nodes[1].setInstanceColor(b.slot, [g, g, g, b.slot / 18]); }
                 b.leap = Math.max(0, b.leap - dt * 2.1);
                 const nap = ease(0, 1, b.nap), go = clock * (2.1 - 1.1 * b.nap) + b.wait * 6.28, breath = (0.022 + 0.03 * nap) * Math.sin(go), hop = Math.abs(Math.sin(clock * 11 + b.id)) * 0.3 * b.hop, u = 1 - b.leap, jump = b.leap > 0 ? Math.sin(Math.min(1, u * 1.35) * Math.PI) * 0.95 : 0, crouch = b.leap > 0 ? 0.24 * ease(0.16, 0, Math.abs(u - 0.02)) + 0.2 * ease(0.14, 0, Math.abs(u - 0.8)) : 0;
-                const idle = b.kind === 3 ? (0.05 + 0.04 * Math.sin(go * 1.3)) * (1 - nap) : 0, s = BIG * ease(0, 1, b.size), tall = 1 + breath - crouch - 0.24 * nap + (t && t.held ? 0.08 * Math.sin(clock * 14) : 0), round = 1 - breath * 0.6 + crouch * 0.5 + 0.08 * nap;
+                const idle = b.kind === 3 ? (0.05 + 0.04 * Math.sin(go * 1.3)) * (1 - nap) : 0, s = BIG * ease(0, 1, b.size) * (b.close += ((t && t.close ? 0.8 : 1) - b.close) * Math.min(1, dt * 8)), tall = 1 + breath - crouch - 0.24 * nap + (t && t.held ? 0.08 * Math.sin(clock * 14) : 0), round = 1 - breath * 0.6 + crouch * 0.5 + 0.08 * nap;
                 const m = matrix(b.x, b.y + hop + jump + idle, b.z - jump * 0.35, b.turn, s * round, s * tall, s * round, t && t.held ? 0.2 : -jump * 0.25 + 0.3 * nap);
                 herd.nodes.forEach((n, i) => n.setInstanceTransform(b.slot, i === 2 && b.nap > 0.5 ? none : m));
             }
