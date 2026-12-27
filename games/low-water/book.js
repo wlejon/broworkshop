@@ -9,7 +9,7 @@ export function createBook(kept, save) {
         get count() { return Object.keys(kept).length; },
         of: FEATS.length,
         /** Tonight's, so far: { name, fresh }. */
-        get tonight() { return [...noted].map((i) => ({ name: FEATS[i][1], fresh: fresh.includes(i) })); },
+        get tonight() { return [...noted].map((i) => ({ name: FEATS[i][1], how: FEATS[i][2], fresh: fresh.includes(i) })); },
         begin() { noted = new Set(); fresh = []; },
         /** The night is over: its page says the rest. */
         hush() { queue.length = 0; note.hidden = true; },

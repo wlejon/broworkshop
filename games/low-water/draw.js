@@ -11,7 +11,7 @@ const clamp = (v) => Math.min(1, Math.max(0, v)), INK = '#0c1820';
 /** What one should have time to read. */
 const SLOW = ['swept', 'struck', 'yes', 'busy', 'cannot', 'loose'];
 export function createDraw(canvas) {
-    const x = canvas.getContext('2d'), flown = [];      // words that rise from where something happened
+    const x = canvas.getContext('2d'), flown = []; let night = -1;      // words that rise from where something happened
     const text = (t, a, b, size = 18, col = '#fff', align = 'center') => { x.font = `600 ${size}px system-ui, sans-serif`; x.textAlign = align; x.textBaseline = 'middle'; x.fillStyle = col; x.fillText(t, a, b); };
     const disc = (a, b, r, fill, line, w = 2) => { x.beginPath(); x.arc(a, b, r, 0, 7); if (fill) { x.fillStyle = fill; x.fill(); } if (line) { x.strokeStyle = line; x.lineWidth = w; x.stroke(); } };
 
@@ -46,6 +46,7 @@ export function createDraw(canvas) {
             if (!p.here) return; const r = 17; if (n === me) disc(p.x, p.y, r + 8, null, '#fff', 3); if (p.loud) disc(p.x, p.y, 40 + (80 - p.loud) * 4, null, 'rgba(255,255,255,0.6)', 4);
             if (p.held) text('✶', p.x, p.y - 78, 28, '#fff'); if (p.load.length) { p.load.forEach((i, a) => disc(p.x - (p.load.length - 1) * 5 + a * 10, p.y + r + 11, 6, KINDS[i.kind], INK, 2)); text(String(p.load.length), p.x + r + 16, p.y - 14, n === me ? 24 : 18, '#fff'); if (n === me && p.load.length >= holds(p)) text('full', p.x, p.y - 78, 18, '#ffd166'); }
         });
+        if (night !== s.seed) { night = s.seed; flown.length = 0; }
         for (const m of s.moments) if (m.f > (flown.at(-1)?.f ?? -1) || (m.f === flown.at(-1)?.f && !flown.some((q) => q.f === m.f && q.kind === m.kind && q.player === m.player))) { flown.push({ ...m }); if (flown.length > 40) flown.shift(); }
         const SAYS = { haul: (m) => `Haul! +${m.n}`, home: (m) => `+${m.n}`, struck: (m) => (m.n > 10 ? `the grey one: ${m.n - 10} dropped` : m.n === 10 ? 'the grey one!' : m.n ? 'the heron: 1 dropped' : 'the heron!'), swept: (m) => { const load = m.n % 100, clamps = Math.floor(m.n / 100); return load ? `the water: ${load} lost${clamps ? `, and ${clamps} clamp${clamps > 1 ? 's' : ''}` : ''}` : 'the water: swept home'; }, yes: (m) => `${ROLES[s.players[m.player].role].name}: I'll get it`, busy: (m) => `${ROLES[s.players[m.player].role].name}: one thing at a time`, cannot: (m) => `${ROLES[s.players[m.player].role].name}: I can't, not in time`, loose: () => 'no clamp: it takes three pieces brought home', lure: () => 'a lure!', open: () => 'open!', beak: () => 'the heron opened it!', missed: () => 'it missed!', rode: () => 'riding the seal!', shoved: (m) => `the seal brought it in! +${m.n}`, post: (m) => `${m.n} clamp${m.n > 1 ? 's' : ''}, if it gets home`, clamp: (m) => `${m.n} clamp${m.n > 1 ? 's' : ''} for the wall`, dark: (m) => `${m.n} lamp${m.n > 1 ? 's' : ''} out`, relit: () => 'a lamp lit again' };
         for (const m of flown) { const a = (f - m.f) / (SLOW.includes(m.kind) ? 200 : 80); if (a < 0 || a > 1 || !SAYS[m.kind]) continue; x.globalAlpha = 1 - a * a; const big = m.kind === 'haul' || m.kind === 'dark'; text(SAYS[m.kind](m), Math.max(130, Math.min(W - 130, m.x)), Math.min(m.y, WALL + 10) - 44 - a * 36, big ? 34 : 24, m.kind === 'dark' || m.kind === 'swept' || m.kind === 'struck' ? '#ff8f7a' : '#fff'); x.globalAlpha = 1; }
