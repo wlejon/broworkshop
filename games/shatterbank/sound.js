@@ -1,0 +1,82 @@
+// sound.js — what one hears in the bank: coins, how many of them, the floor, and feet that
+// should not be there. The bell is heard step by step, as the page shows it.
+import { make, ring, modes, breath, many, createEars } from "/lib/together/sound.js";
+import { WIDE, THROWER, HAMMER, TOLL, CARRY, SMASH, SHIFT, xOf } from "./floor.js";
+
+/** Notes that go together, G major without its half steps. */
+const STEPS = [0, 2, 4, 7, 9, 12, 14, 16, 19], note = (k) => 392 * 2 ** (STEPS[Math.max(0, Math.min(8, k))] / 12);
+const COIN = [[1, 0.5, 0.045], [1.47, 0.32, 0.028], [2.09, 0.16, 0.016], [2.56, 0.07, 0.01]];
+const coins = (out, seed, count, seconds, thick, loud, low = 1250) => many(seed, count, seconds, (from, one) => modes(out, low * (1 + one()), COIN.map(([k, l, t]) => [k, l * loud * (0.25 + 0.75 * one() ** 2), t * (0.6 + one())]), { from }), thick);
+const stone = (out, seed, loud, from, seconds) => many(seed, 24, seconds, (at, one) => { const hz = 260 + 1300 * one() ** 2; modes(out, hz, [[1, loud * one(), 0.02 + 0.02 * one()], [2.3, loud * 0.4 * one(), 0.012]], { from: from + at }); }, 1.7);
+
+export const SOUNDS = {
+    /** A few coins, a pile, a heap set down. */
+    few: () => make(0.4, (out) => { coins(out, 3, 7, 0.16, 1.2, 0.5); ring(out, 210, 0.45, 0.025, { bend: 0.4 }); breath(out, 49, 600, 0.9, (t) => 0.5 * Math.exp(-t * 55)); }),
+    pile: () => make(0.7, (out) => { coins(out, 5, 26, 0.34, 1.3, 0.34); ring(out, 150, 0.6, 0.04, { bend: 0.4 }); breath(out, 51, 480, 0.9, (t) => 0.55 * Math.exp(-t * 40)); }),
+    heap: () => make(1, (out) => { coins(out, 7, 70, 0.55, 1.3, 0.26, 1100); ring(out, 98, 0.6, 0.06, { bend: 0.5 }); breath(out, 9, 300, 0.9, (t) => 0.4 * Math.exp(-t * 28)); }),
+    /** A guard goes to another tile: iron feet. */
+    shift: () => make(0.4, (out) => { for (const from of [0, 0.13]) modes(out, 260, [[1, 0.4, 0.03], [2.76, 0.2, 0.025], [5.4, 0.1, 0.015]], { from }); }),
+    /** A pile smashed into a guard: it bursts, and the guard rings with it. */
+    smash: () => make(1.7, (out) => { ring(out, 74, 0.8, 0.1, { bend: 1 }); breath(out, 11, 1900, 0.9, (t) => 0.7 * Math.exp(-t * 24)); coins(out, 13, 90, 0.9, 2.2, 0.28); modes(out, 196, [[1, 0.35, 0.5], [2, 0.3, 0.45], [3.01, 0.22, 0.35], [4.2, 0.12, 0.2]], { from: 0.05, rise: 0.02 }); }),
+    /** The hand bell on the counter. */
+    bell: () => make(2.2, (out) => { modes(out, 784, [[1, 0.5, 0.7], [1.003, 0.3, 0.7], [2.41, 0.3, 0.4], [3.9, 0.2, 0.2], [5.8, 0.1, 0.1]]); breath(out, 15, 5200, 0.5, (t) => 0.25 * Math.exp(-t * 140)); }),
+    /** One step of whoever comes: soft soles. */
+    step: () => make(0.16, (out) => { ring(out, 190, 0.5, 0.018, { bend: 0.4 }); breath(out, 17, 900, 0.9, (t) => 0.5 * Math.exp(-t * 70)); }),
+    /** And of the Toll: a crown's weight. */
+    toll: () => make(0.8, (out) => { ring(out, 46, 0.9, 0.13, { bend: 0.9 }); breath(out, 19, 200, 0.9, (t) => 0.8 * Math.exp(-t * 20)); modes(out, 520, [[1, 0.07, 0.12], [2.7, 0.05, 0.08]], { from: 0.05 }); }),
+    take: () => make(0.5, (out) => { breath(out, 21, 700, 0.8, (t) => 0.8* Math.sin(Math.PI * Math.min(1, t / 0.14)) ** 2); coins(out, 23, 9, 0.2, 1, 0.5); }),
+    thrown: () => make(0.3, (out) => { breath(out, 25, 1300, 0.7, (t) => 0.4 * Math.min(1, t / 0.02) * Math.exp(-t * 40)); modes(out, 620, [[1, 0.5, 0.035], [2.5, 0.16, 0.018]], { from: 0.04 }); ring(out, 180, 0.3, 0.03, { from: 0.04 }); }),
+    hammer: () => make(0.6, (out) => { ring(out, 88, 0.9, 0.07, { bend: 0.9 }); modes(out, 330, [[1, 0.3, 0.06], [2.6, 0.2, 0.05]]); breath(out, 27, 700, 0.9, (t) => 0.6 * Math.exp(-t * 50)); }),
+    /** A thief goes down, and what they carried rolls about. */
+    down: () => make(0.9, (out) => { ring(out, 118, 0.7, 0.05, { bend: 0.6 }); breath(out, 29, 480, 0.9, (t) => 0.6 * Math.exp(-t * 34)); coins(out, 31, 12, 0.5, 1.5, 0.35); }),
+    /** Gone, with a sack: a door, and coins getting fainter. */
+    gone: () => make(0.9, (out) => { modes(out, 175, [[1, 0.5, 0.05], [2.6, 0.2, 0.03]]); for (const [k, from] of [[5, 0.08], [2, 0.26]]) ring(out, note(k) / 2, 0.26, 0.18, { from, rise: 0.006 }); }),
+    crack: () => make(0.6, (out) => { breath(out, 33, 1100, 0.9, (t) => 0.9 * Math.exp(-t * 60)); stone(out, 35, 0.4, 0.01, 0.35); }),
+    /** The floor gives way: stone, a long way down, and all the gold after it. */
+    fell: () => make(2.4, (out) => { ring(out, 39, 0.9, 0.35, { bend: 0.9, rise: 0.004 }); breath(out, 37, 170, 0.9, (t) => 1.1 * Math.min(1, t / 0.02) * Math.exp(-t * 4.5)); breath(out, 39, 1000, 0.9, (t) => 0.45 * Math.exp(-t * 11)); stone(out, 41, 0.35, 0.03, 0.9); many(43, 60, 1.7, (from, one) => modes(out, 2600 * (1 - 0.35 * from) * (0.8 + 0.7 * one()), COIN.map(([k, l, t]) => [k, l * 0.22 * (1 - from / 2) * one(), t]), { from: 0.1 + from }), 1.2); }),
+    /** Gold from the other house comes rolling in. */
+    rolled: () => make(1.6, (out) => { coins(out, 45, 60, 1.2, 0.9, 0.3); breath(out, 47, 420, 0.8, (t) => 0.4 * Math.sin(Math.PI * Math.min(1, t / 1.2)) ** 2); }),
+};
+for (let k = 0; k < 9; k++) SOUNDS['note' + k] = () => make(1.3, (out) => modes(out, note(k), [[1, 0.5, 0.35], [2, 0.12, 0.2], [2.76, 0.12, 0.12], [5.4, 0.06, 0.04]], { rise: 0.002 }));
+
+/** `hear(e, state, me)`: something has happened between the bells. `bell(s, at)`: how far the bell has come, in steps; what is new since is heard. */
+export function createSound(loud) {
+    const ears = createEars({ loud, tail: 1.3, dark: 0.5 }), side = (t) => (t === undefined || t < 0 ? 0 : (xOf(t) / (WIDE - 1) - 0.5) * 1.2), play = (name, o) => ears.play(name, SOUNDS[name], { tuned: name.startsWith('note'), ...o }), size = (n) => (n > 20 ? 'heap' : n > 6 ? 'pile' : 'few');
+    let of = null, last = -1;
+    return {
+        ...ears,
+        hear(e, s, me) {
+            if (!ears.on) return;
+            const own = e.p === undefined || e.p === me ? 1 : 0.55;
+            if (e.what === 'deed' && e.deed === CARRY) play(size(e.n), { g: 0.36 * own, pan: side(e.to) });
+            if (e.what === 'deed' && e.deed === SHIFT) play('shift', { g: 0.36 * own, pan: side(e.to) });
+            if (e.what === 'deed' && e.deed === SMASH) play('smash', { g: 0.7 * own, pan: side(e.to), wait: 0.25, wet: 0.4 });
+            if (e.what === 'undo') play('few', { g: 0.2 * own, rate: 0.8 });
+            if (e.what === 'bell') play('bell', { g: 0.45, wet: 0.45 });
+            if (e.what === 'gift') [2, 4, 5].forEach((k, i) => play('note' + k, { g: 0.32, wait: i * 0.1, wet: 0.4 }));
+            if (e.what === 'rolls') play('fell', { g: 0.18, pan: 0.8, wet: 0.9, rate: 0.85 });
+            if (e.what === 'rolled') play('rolled', { g: 0.45 });
+            if (e.what === 'over') [0, 2, 4, 5, 7, 8].forEach((k, i) => play('note' + k, { g: 0.36, wait: 0.2 + i * 0.13, wet: 0.45 }));
+        },
+        bell(s, at) {
+            if (of !== s.show) { of = s.show; last = -1; }
+            if (!ears.on) { last = at; return; }
+            let paid = 0; const walked = new Set();
+            for (const e of s.show) {
+                const step = e.step < 99 ? e.step : s.steps + 0.4;
+                if (step > at || step <= last) continue;
+                const pan = side(e.at), kind = s.before.thieves[e.i]?.kind, by = e.what === 'hit' ? s.before.guards.find((g) => g.at === e.by)?.kind : -1;
+                // (However many walk, they are heard as two or three.)
+                if ((e.what === 'step' || e.what === 'in') && !walked.has(kind) && walked.size < 3) { walked.add(kind); play(kind === TOLL ? 'toll' : 'step', { g: kind === TOLL ? 0.5 : 0.14, pan, rate: 0.85 + ((e.i * 5) % 7) * 0.06 }); }
+                if (e.what === 'take') play('take', { g: 0.34, pan, wait: 0.06 });
+                if (e.what === 'hit') play(by === HAMMER ? 'hammer' : 'thrown', { g: by === THROWER ? 0.32 : 0.42, pan, wait: 0.1 });
+                if (e.what === 'down') play('down', { g: 0.46, pan, wait: 0.16 });
+                if (e.what === 'out' && e.n) play('gone', { g: 0.42 });
+                if (e.what === 'crack') play('crack', { g: 0.4, pan });
+                if (e.what === 'fell') play('fell', { g: 0.75, pan, wait: 0.05, wet: 0.45 });
+                if (e.what === 'bears' && paid < 5) play('note' + Math.min(8, 3 + paid), { g: 0.26, pan, wait: 0.35 + 0.1 * paid++, wet: 0.4 });
+            }
+            last = at;
+        },
+    };
+}

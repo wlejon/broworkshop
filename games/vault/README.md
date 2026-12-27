@@ -33,7 +33,7 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   marked in yellow; a Lure still says where it falls, and whoever is there runs.
 - **Running.** In the sweep nothing is remade; the gold has to be picked up. It flies
   further than one can reach: who stands still has a small part of it. A
-  runner who is hit stands still a moment, loses the multiplier, and a quarter of
+  runner who is hit stands still a moment, loses half of what the multiplier had grown, and a quarter of
   the gold falls down about them for whoever picks it up.
 - **The bet.** Each sweep without a hit makes what is carried worth half as much
   again, up to four times. Whoever banks puts it away at the next bell, and the
@@ -133,6 +133,7 @@ table and `test_table.js` and `nights.js` run without.
 | `stage.js`, `shaders/` | the room in 3D, from a slant and without perspective, so that a place of the room is always the same place on the screen |
 | `figures.js` | pieces, warden, people, benches, the lock's door, carved from distance functions (`lib/together/forms.js`) |
 | `view.js`, `main.js` | where each piece lies on the screen and what is written over the room, and one person's hands on it |
+| `sound.js` | what one hears, all of it made in code (`lib/together/sound.js`): every kind of piece has a voice, every number a note |
 | `tools/portraits.js` | a picture of everything that stands in the room |
 | `tests/test_vault.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |

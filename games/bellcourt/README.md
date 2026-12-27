@@ -101,6 +101,7 @@ then they are asked again.
 | `stage.js`, `shaders/` | the court at night in 3D: stones, lanterns, bell, and how everybody moves |
 | `figures.js`, `figures_worker.js` | the masks and the rest, carved from distance functions (`lib/together/forms.js`) |
 | `view.js`, `main.js` | what is written over the court, and one person's hands on it |
+| `sound.js` | what one hears, all of it made in code (`lib/together/sound.js`): each mask that falls at one bell sounds a note higher than the one before |
 | `signs.js` | the small pictures on the door cards |
 | `tools/portraits.js` | a picture of all the figures side by side |
 | `tests/test_bellcourt.js` | the rules, and the page by its real controls |

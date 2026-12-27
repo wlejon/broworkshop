@@ -8,6 +8,8 @@ import { TOGETHER } from "/lib/together/sides.js";
 import { search } from "./partner.js";
 import { SIGNS } from "./signs.js";
 import { createView } from "./view.js";
+import { createSound, SOUNDS } from "./sound.js";
+import { slider } from "/lib/together/sound.js";
 import { PORT } from "./port.js";
 import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
@@ -17,8 +19,10 @@ import { wishes } from "/lib/together/again.js";
 import { tally, asking, CHANCE } from "/lib/together/votes.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('court'), view = await createView(canvas, $('night'));
-const kept = { partners: 1, wit: 60, role: 0, mode: TOGETHER, courts: 3, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('bellcourt') || '{}') };
+const kept = { partners: 1, wit: 60, role: 0, mode: TOGETHER, courts: 3, loud: 0.7, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('bellcourt') || '{}') };
 const keep = () => localStorage.setItem('bellcourt', JSON.stringify(kept));
+const sound = createSound(kept.loud); for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => sound.begin(), true);
+$('table-says').after(slider(kept.loud, (v) => { kept.loud = v; sound.loud(v); keep(); }, () => sound.play('bell', SOUNDS.bell, { g: 0.5, wet: 0.5 })));
 const boonOf = (id) => BOONS.find((b) => b.id === id);
 const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id, long) => boonOf(id)[long ? 'says' : 'name'], points: [], asks: [], /* Mask -> what somebody else has done to it since the bell. */ lately: new Map(), says: false, /* What is to be told of the other court. */ they: null, word, speaks: (i) => !!talk && housemate(i) && talk.voice.speaks(i) };
 /** The run this person plays in; and whether the person in seat i plays in it too. */
@@ -105,7 +109,7 @@ function news() {
     if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && s.phase !== OVER) say(wish, 600); }
     for (const e of s.events) {
         if (e.id <= seen) continue;
-        seen = e.id;
+        seen = e.id; sound.hear(e, s, ui.me);
         if (e.what === 'again' && e.p === ui.me) say(`${e.fewer ? `${e.fewer === 1 ? 'A lantern goes' : e.fewer + ' lanterns go'} out now that held when you rang` : `When you rang ${e.fell} would have fallen, and now ${e.falls || 'none'}`}. Look again, then ring`, 900);
         if (e.what === 'moved' && e.p === ui.me) say('Somebody has just moved it: nothing is done');
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has built on it since: it cannot be taken back`);

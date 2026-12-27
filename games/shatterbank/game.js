@@ -2,7 +2,7 @@
 // houses with the same thieves, each at its own pace, of which the richer wins. Each
 // house is a night by itself (rules.js); all that goes from one to the other is half
 // of the gold that falls through its floor.
-import { createState, tick, order, sit, leave, roll, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, SEATS } from "./rules.js";
+import { createState, tick, order, sit, leave, roll, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, RINGS, SEATS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
 import { fade, wish, agreed } from "/lib/together/again.js";
 import { spread,TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
@@ -94,6 +94,7 @@ export const game = {
 export function others(g, h) {
     const mine = g.houses[h], s = g.houses[1 - h];
     if (!s) return null;
-    const rung = Math.min(mine.sums.length, s.sums.length), ended = s.phase === OVER && mine.phase === OVER;
-    return { names: s.players.filter((p) => p.on).map((p) => p.name), many: playing(s), bell: s.bell, over: s.phase === OVER, rung, gold: rung ? s.sums[rung - 1] : 0, mine: rung ? mine.sums[rung - 1] : 0, grown: rung ? [s.grown[rung - 1], mine.grown[rung - 1]] : [0, 0], ended, sum: s.sum };
+    // (What a bell brings is known as it begins, and told only when it is over.)
+    const told = (o) => o.sums.length - (o.phase === RINGS ? 1 : 0), rung = Math.min(told(mine), told(s)), ended = s.phase === OVER && mine.phase === OVER;
+    return { names: s.players.filter((p) => p.on).map((p) => p.name), many: playing(s), bell: s.bell, over: s.phase === OVER, rung, gold: rung ? s.sums[rung - 1] : 0, mine: rung ? mine.sums[rung - 1] : 0, grown: rung ? [s.grown[rung - 1], mine.grown[rung - 1]] : [0, 0], ended, sum: s.sum, late: s.late };
 }

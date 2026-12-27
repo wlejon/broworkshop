@@ -8,6 +8,8 @@ import { laidOut, parts, lacks } from "./plans.js";
 import { game, NIGHT, WITHOUT, MODES, ready, nightOf, seatOf, everybody, others as other } from "./game.js";
 import { choose } from "./partner.js";
 import { createView } from "./view.js";
+import { createSound } from "./sound.js";
+import { slider } from "/lib/together/sound.js";
 import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
 import { Comings, list } from "/lib/together/comings.js";
@@ -17,8 +19,10 @@ import { tally, asking, CHANCE } from "/lib/together/votes.js";
 import { PORT } from "./port.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('room'), view = await createView(canvas, $('hall'));
-const kept = { partners: 1, wit: 50, house: 0, mode: 0, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('vault') || '{}') };
+const kept = { partners: 1, wit: 50, house: 0, mode: 0, loud: 0.7, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('vault') || '{}') };
 const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
+const sound = createSound(kept.loud); for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => sound.begin(), true);
+$('table-says').after(slider(kept.loud, (v) => { kept.loud = v; sound.loud(v); keep(); }, () => sound.touch(4)));
 
 /** What only this person's screen knows. */
 const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], asks: new Map(), wrong: new Map(), wrongAt: -1e9, word: (i) => (talk && housemate(i) && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && housemate(i) && talk.voice.speaks(i), held: (i) => talk && housemate(i) && talk.held(i) };
@@ -155,7 +159,7 @@ function news() {
     missed = me().away;
     for (const e of state.events) {
         if (e.id <= seen) continue;
-        seen = e.id;
+        seen = e.id; sound.hear(e, state, ui.me);
         const mine = e.p === ui.me;
         if (e.what === 'open' && mine) {
             // Which benches, and what each lacks.
@@ -184,7 +188,7 @@ function news() {
         if (e.what === 'swept' && e.thrown > e.got) { const lay = e.thrown - e.got - e.crushed; tip(`Of ${e.thrown} gold you picked up ${e.got} together. ${[e.crushed && `${e.crushed} lay under the hammer`, lay > 0 && `${lay} was left lying`].filter(Boolean).join(', ')}`); }
         if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
         if (e.what === 'shut') tip(`The lock keeps what it has: ${e.lacks} more ${e.lacks === 1 ? 'opens' : 'open'} it`);
-        if (e.what === 'hit' && mine) say((e.drops ? `Hit: ${e.drops} of your gold falls down about you` : 'Hit: you stand still for a moment') + (e.times > 2 && e.haul ? `, and the rest counts once again, not ${times(e.times)}` : ''), 200);
+        if (e.what === 'hit' && mine) say((e.drops ? `Hit: ${e.drops} of your gold falls down about you` : 'Hit: you stand still for a moment') + (e.times > 2 && e.haul ? `, and the rest counts ${times(e.now)}, not ${times(e.times)}` : ''), 200);
         if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); tips.length = 0; tip(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${gift.name}: ${gift.says}`); if (state.room === ROOMS) tip('The last lock is the vault itself. It begins empty. When it opens the night is won, and what you carry is banked for you, as many times as it counts'); }
         if (e.what === 'banked' && mine && state.phase === SWEEP) tip('The lock counts all gold you pick up, banked or not', 'counts');
         if (e.what === 'unlocked') say(e.last ? 'The vault is open! Gather on: when the last beat is over it pours out' : `The lock is open: ${e.pays} for each of you`, e.last ? 480 : 260);
@@ -219,7 +223,7 @@ function rivals(they) {
     const { names, round, over, then, mine } = they, verb = names.length > 1, who = list(names), put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
     put('rival-names', who); put('rival-at', over ? `at the end, with ${they.sum}` : `now at bell ${round}`); if (here().phase === OVER) put('than', '');
     $('rival-sums').hidden = !then;
-    if (then) for (const [id, v] of [['rival-bell', `after bell ${mine.round}`], ['their-locks', then.opened], ['my-locks', mine.opened], ['their-gold', then.gold], ['my-gold', mine.gold]]) put(id, String(v));
+    if (then) for (const [id, v] of [['rival-bell', `after bell ${mine.round}`], ['their-locks', then.opened], ['my-locks', mine.opened], ['their-gold', then.gold], ['my-gold', mine.gold], ['their-thrown', then.thrown], ['my-thrown', mine.thrown], ['their-hits', then.hit], ['my-hits', mine.hit]]) put(id, String(v));
     const duels = me().book?.duels, { sum } = here();
     put('against', !they.ended ? `${who} ${verb ? 'are' : 'is'} still at bell ${round}` : (sum > they.sum ? `You win, ${sum} against ${they.sum}` : sum < they.sum ? `${who} ${verb ? 'win' : 'wins'}, ${they.sum} against ${sum}` : 'Even') + (duels ? `. You have won ${duels.won} of ${duels.nights}` : ''));
 }
@@ -319,6 +323,7 @@ addEventListener('pointerup', (e) => {
         for (const id of traded) tell(OPS.TRADE, id);
         const rest = drag.ids.filter((id) => !traded.includes(id) && !(state.where[id] === 100 + ui.me && !p.plan.some((m) => m[0] === id)));
         // (Dropped on the floor it goes back to where it lay.)
+        if (to.place !== 'hand' && !traded.length && !drag.ids.some((id) => p.plan.some((m) => m[0] === id))) say('That was beside the bench: let go of it over one');
         if (to.place === 'hand') { if (rest.length) takeBack(rest); } else for (const id of rest) if (p.plan.some((m) => m[0] === id)) tell(OPS.STAGE, id, state.where[id] < 100 ? state.where[id] : HOME);
         return;
     }
@@ -365,7 +370,7 @@ function explain(text) { if (text === about) return; if (text) say(text, 1e9); e
 const times = (v) => `\u00d7${v / 2}`;
 $('bank').addEventListener('pointerenter', () => {
     const p = me();
-    explain(p.haul ? `Bank at the bell: ${p.haul} ${times(p.times)} is ${Math.floor(p.haul * p.times / 2)}, safe, and you begin again at \u00d71. Carried on, a run without a hit makes it ${times(Math.min(8, p.times + 1))}${p.times >= 8 ? ', which is the most' : ''}; a hit, \u00d71 and a quarter less. If the vault is shut at dawn, all you carry stays behind` : 'Nothing to bank yet: first run for some gold');
+    explain(p.haul ? `Bank at the bell: ${p.haul} ${times(p.times)} is ${Math.floor(p.haul * p.times / 2)}, safe, and you begin again at \u00d71. Carried on, a run without a hit makes it ${times(Math.min(8, p.times + 1))}${p.times >= 8 ? ', which is the most' : ''}; a hit, ${times(2 + Math.floor((p.times - 2) / 2))} and a quarter less. If the vault is shut at dawn, all you carry stays behind` : 'Nothing to bank yet: first run for some gold');
 });
 $('done').addEventListener('pointerenter', () => explain('The bell rings when everybody is done'));
 $('hint').addEventListener('pointerenter', () => explain('Shows a move the computer would make: which pieces, and to which bench'));
@@ -398,7 +403,7 @@ function finish() {
     $('again').textContent = $('on').hidden ? 'Again' : 'Here again';
     town();
     const spare = ROUNDS - state.round;
-    $('locks').textContent = `${HOUSES[state.house].name}. ` + (state.opened < ROOMS ? `Dawn. ${state.opened} of ${ROOMS} locks are open, and the next lacked ${Math.max(0, state.lock.need - state.lock.got)}` : 'The vault is open' + (spare ? `, with ${spare === 1 ? 'one bell' : spare + ' bells'} to spare: ${spare * early(state)} more for each` : ' at the last bell'));
+    $('locks').textContent = `${HOUSES[state.house].name}. ` + (state.opened < ROOMS ? `Dawn. ${state.opened} of ${ROOMS} locks are open` + (state.lock.got < state.lock.need ? `, and the next lacked ${state.lock.need - state.lock.got}` : '') : 'The vault is open' + (spare ? `, with ${spare === 1 ? 'one bell' : spare + ' bells'} to spare: ${spare * early(state)} more for each` : ' at the last bell'));
     $('sum').textContent = state.sum;
     const many = on.length > 1 ? `with ${on.length} playing` : 'alone';
     $('than').textContent = !before ? `Your first night here ${many}` : state.sum > before ? `The best yet ${many}: before it was ${before}` : `The best ${many} is ${before}`;

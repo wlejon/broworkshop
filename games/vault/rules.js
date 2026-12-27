@@ -489,13 +489,15 @@ function strike(state, s, live) {
         p.haul -= drops;
 
         for (let i = 0; i < many; i++) state.coins.push({ id: state.nextId++, x: Math.max(0.5, Math.min(WIDE - 0.5, p.x + (chance(state, 31) - 15) / 10)), y: Math.max(0.5, Math.min(DEEP - 0.5, p.y + (chance(state, 21) - 10) / 10)), v: Math.floor(drops / many) + (i < drops % many ? 1 : 0), left: 4 * FPS, again: true });
-        say(state, 'hit', { p: p.i, times: p.times, haul: p.haul, drops });
-        p.stun = STUN; p.clean = false; p.times = 2; p.did.hit++; p.tx = -1;
+        // (Half of what the multiplier had grown is gone: all of it, near the end, left a night with nothing more to play for.)
+        const now = 2 + Math.floor((p.times - 2) / 2);
+        say(state, 'hit', { p: p.i, times: p.times, now, haul: p.haul, drops });
+        p.stun = STUN; p.clean = false; p.times = now; p.did.hit++; p.tx = -1;
         state.alarm++;
     }
 }
 
-const count = (state) => { state.sums.push({ round: state.round, opened: state.opened, gold: state.players.reduce((a, p) => a + (p.on ? p.bank + Math.floor(p.haul * p.times / 2) : 0), 0) }); };
+const count = (state) => { state.sums.push({ round: state.round, opened: state.opened, thrown: state.tally.thrown, hit: state.players.reduce((a, p) => a + (p.on ? p.did.hit : 0), 0), gold: state.players.reduce((a, p) => a + (p.on ? p.bank + Math.floor(p.haul * p.times / 2) : 0), 0) }); };
 function endRound(state) {
     for (const p of state.players) if (p.on && p.clean && p.haul) p.times = Math.min(8, p.times + 1);
     const { lock } = state, won = lock.open && state.room === ROOMS;
