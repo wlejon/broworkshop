@@ -554,7 +554,7 @@ function give(id) {
 function show(id) {
     if (give(id)) return;
     if (s.table.some((t) => t.includes(id))) room.say([ASK, 0, id]);
-    talk.point({ id }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
+    talk.point({ id }); showed.set(me, { id, f: s.frame }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
 /** The beat of the column at a place on the screen, on the stair or among the figures before it; 0 for none. */
 function beatAt(x, y) {
     if (y < onScreen(0, 0, LANES.back)[1] || y > below.line() + 90) return 0;
@@ -582,6 +582,7 @@ function askedOn(beat, guard, name) {
 function shown(seat, { id, beat, guard }) {
     if (Number.isInteger(beat) && beat >= 1 && beat <= 9 && s.seats[seat]) { askedOn(beat, !!guard, s.seats[seat].name); return; }
     if (!Number.isInteger(id) || !pieces[id] || !s.seats[seat]) return;
+    showed.set(seat, { id, f: s.frame });
     if (at.has(id) && !s.seats[me].hand.includes(id)) label(id, s.seats[seat].name);
     else if (s.seats[seat].hand.includes(id)) note(s.seats[seat].name + ' has ' + SHAPES[colourOf(id)] + ' ' + numberOf(id));
 }
@@ -614,9 +615,13 @@ function laid() {
         else if (o.t === 'lay' && by && at.has(o.laid[0])) label(o.laid[0], by, 4500);
     }
 }
-/** “Take that back” means the last thing that anybody but the one who says it has laid: it is named and marked. */
+/** What each has pointed at last, and when. */
+const showed = new Map(), JUST = 12 * 60;
+/** “Take that back” means what the one who says it has just pointed at, else the last thing that anybody but them has laid: it is named and marked. */
 function backWhat(seat) {
-    const o = s.phase === 'plan' && s.log.findLast((l) => l.t === 'lay' && l.who !== seat && s.seats[l.who] && s.seats[l.who].in && l.laid.some((id) => at.has(id)));
+    if (s.phase !== 'plan') return;
+    const theirs = s.log.filter((l) => l.t === 'lay' && l.who !== seat && s.seats[l.who] && s.seats[l.who].in && l.laid.some((id) => at.has(id))), to = showed.get(seat), set = to && s.frame - to.f < JUST ? s.table.find((t) => t.includes(to.id)) : null;
+    const o = set && theirs.findLast((l) => l.laid.some((id) => set.includes(id))) || theirs.at(-1);
     if (!o) return;
     const what = [...o.laid].sort((a, b) => numberOf(a) - numberOf(b)).map((id) => SHAPES[colourOf(id)] + numberOf(id)).join(' ');
     note((seat === me ? 'You ask ' : s.seats[seat].name + ' asks ') + (o.who === me ? 'you' : s.seats[o.who].name) + ' to take back ' + what);
@@ -858,4 +863,4 @@ function look() {
 }
 requestAnimationFrame(frame);
 alone();
-export const view = { leave, get held() { return hold ? hold.id : -1; }, home, stage, party, kept, get room() { return room; }, get s() { return s; }, places, pieces, draft, spot, enter, alone, KINDS, BEAT };
+export const view = { leave, backWhat, showed, get held() { return hold ? hold.id : -1; }, home, stage, party, kept, get room() { return room; }, get s() { return s; }, places, pieces, draft, spot, enter, alone, KINDS, BEAT };
