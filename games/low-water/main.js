@@ -36,11 +36,12 @@ let shownFor = '', entering = false, overAt = 0; const at = () => JSON.stringify
 /** A row of buttons of which one is chosen. */
 /** The buttons stay the same ones: a click on its way must not fall on nothing because somebody else at the table has just chosen. */
 function choice(id, list, value, pick) { const box = $(id); while (box.children.length < list.length) { const b = document.createElement('button'); b.setAttribute('role', 'radio'); box.append(b); } list.forEach(([v, name], i) => { const b = box.children[i]; if (b.textContent !== name) b.textContent = name; b.setAttribute('aria-checked', String(value === v)); b.onclick = () => pick(v); }); }
+let paged = false;                                    // opened over a night one is in
 function menu() {
     $('read').textContent = `Your book: ${book.count} of ${book.of}`; const w = room.state.wish, wish = (o) => { Object.assign(kept, o); save(); wished(); if (room.where === 'here') room.once(); menu(); }, here = room.where === 'here' ? kept : w;
     choice('role', ROLES.map((r, i) => [i, r.name]), kept.role, (role) => { kept.role = role; save(); menu(); }); const r = ROLES[kept.role]; $('does').textContent = `${r.power}: ${r.does}.`;
     choice('mates', [1, 2, 3, 4].map((n) => [n, String(n)]), here.all, (all) => wish({ all })); choice('skill', [[0, 'new to it'], [1, 'steady'], [2, 'sharp']], here.skill, (skill) => wish({ skill })); choice('walls', [[0, 'one wall, all together'], [1, 'two walls: we against each other'], [2, 'two walls: we against the mates']], here.all > 1 ? here.walls : 0, (walls) => wish({ walls, all: Math.max(walls ? 2 : 1, here.all) })); choice('sea', [[0, 'calm: more time, fewer herons'], [1, 'strong'], [2, 'wild']], here.sea, (sea) => wish({ sea }));
-    const people = room.who.filter(Boolean); $('table').textContent = room.where === 'here' ? $('table').textContent : !people.length ? 'Sitting down…' : `At the table: ${people.join(', ')}.${room.state.on && !room.state.night.over ? ' The night has begun: press Go out and go along.' : ' Press Go out: it begins for everybody.'}`; shownFor = at(); $('join').textContent = room.where === 'here' ? 'Sit down' : 'Get up';
+    const people = room.who.filter(Boolean); $('table').textContent = room.where === 'here' ? $('table').textContent : !people.length ? 'Sitting down…' : `At the table: ${people.join(', ')}.${room.state.on && !room.state.night.over ? (paged ? ' The night goes on meanwhile: press Go out to go back in, or get up.' : ' The night has begun: press Go out and go along.') : ' Press Go out: it begins for everybody.'}`; shownFor = at(); $('join').textContent = room.where === 'here' ? 'Sit down' : 'Get up';
 }
 async function sit() {
     if (room.where !== 'here') { room.close(); room = own(); $('table').textContent = ''; menu(); return; }
@@ -88,7 +89,7 @@ addEventListener('keydown', (e) => {
     if (!$('book').hidden) { if (e.key === 'Escape') $('book').querySelector('button').click(); return; }
     if (e.target.tagName === 'INPUT') { if (e.key === 'Enter') sit(); return; } const n = KEY[e.key] ?? KEY[e.key.toLowerCase()], out = $('start').hidden && $('end').hidden; if (out && n) { down.add(n); e.preventDefault(); }
     // Alone one can stop the sea. With others it goes on: the page to leave by opens over it.
-    if (out && !e.repeat && (e.key === 'Escape' || e.key.toLowerCase() === 'p')) { down.clear(); if (room.where === 'here') { paused = !paused; if (paused) sound.quiet(); } else { $('start').hidden = false; menu(); } }
+    if (out && !e.repeat && (e.key === 'Escape' || e.key.toLowerCase() === 'p')) { down.clear(); if (room.where === 'here') { paused = !paused; if (paused) sound.quiet(); } else { $('start').hidden = false; paged = true; menu(); } }
     if (paused && e.key.toLowerCase() === 'm') { paused = false; room = own(); nights = 0; $('start').hidden = false; menu(); }
 });
 addEventListener('keyup', (e) => { const n = KEY[e.key] ?? KEY[e.key.toLowerCase()]; if (n) down.delete(n); });
