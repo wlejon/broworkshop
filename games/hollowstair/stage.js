@@ -204,6 +204,7 @@ export async function createStage(canvas) {
             // Its fire bursts out of the seams, and the water leaps where it goes under.
             sparks.emit({ count: 320, position: at, direction: [0, 0.6, 1], spread: 260, speed: 8, speedSpread: 6, sizeScale: 2, lifeScale: 2.4, tint: bright(q.k.fire, 3) });
             for (const x of [-2, 0, 2]) dust.emit({ count: 26, position: [at[0] + x, WATER + 0.3, -5.6], direction: [0, 1, 0.3], spread: 80, speed: 4, speedSpread: 2.5, sizeScale: 1.8, lifeScale: 1.5, tint: [1.2, 1.5, 1.7, 1] });
+            for (const x of [-1, 1]) dust.emit({ count: 34, position: [x * (LANE * 4.5 + 1.3), WATER + 0.3, BACK - 3], direction: [0, 1, 0.2], spread: 90, speed: 4.4, speedSpread: 2.5, sizeScale: 1.6, lifeScale: 1.4, tint: [1.2, 1.5, 1.7, 1] });
             ring = [at[0], -6, 0, 1];
         },
         /** @param {number} dt s @param {number} light 0..1 */
@@ -270,6 +271,8 @@ export async function createStage(canvas) {
                         if (down >= 1 && !a.rung) { a.rung = true; ring = [a.x, BACK - 2.5, 0, 1]; dust.emit({ count: 26, position: [a.x, 0.1, BACK - 0.4], direction: [0, 0.5, 1], spread: 170, speed: 2.4, speedSpread: 1.6 }); if (a.held) sparks.emit({ count: 40, position: [a.x, 0.7, BACK - 0.2], direction: [0, 0.8, 1], spread: 160, speed: 4, speedSpread: 3, tint: bright(LOOKS[2].light, 2.5) }); }
                         if (a.t > 1) q.slam[i] = null;
                     }
+                    // Falling, an arm tips over backwards: its end goes under first, and the hand reaches out of the water last.
+                    if (sink) { const over = ease(0, 0.55, q.gone); pitch = mix(pitch, FALLS, over); p[1] = home[1] + 5 * sink + 1.1 * Math.sin(over * Math.PI) - 4.6 * ease(0.4, 1, q.gone); p[2] -= 1.6 * over; }
                     n.position = p; n.scale = [q.size * 1.05, q.size * 1.05, q.size * 1.05]; n.rotation = quat(pitch, a ? 0 : -s * 0.25, 0);
                 });
             }
@@ -279,4 +282,5 @@ export async function createStage(canvas) {
     };
     return stage;
 }
+const FALLS = -1.75;
 function quat(x, y, z) { const a = Math.sin(x / 2), b = Math.cos(x / 2), c = Math.sin(y / 2), d = Math.cos(y / 2), e = Math.sin(z / 2), f = Math.cos(z / 2); return [a * d * f + b * c * e, b * c * f - a * d * e, b * d * e - a * c * f, b * d * f + a * c * e]; }
