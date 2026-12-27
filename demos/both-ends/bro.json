@@ -1,5 +1,8 @@
 {
+    "id": "both-ends",
+    "name": "Both Ends",
     "title": "Both Ends",
+    "description": "A deck of cards to hold, turn round and play patience with.",
     "width": 1280,
     "height": 860,
     "lib": "../../lib"

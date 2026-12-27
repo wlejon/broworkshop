@@ -1,5 +1,8 @@
 {
+    "id": "somebody-began",
+    "name": "Somebody Began",
     "title": "Somebody Began",
+    "description": "A sketchbook where every page has one line on it already.",
     "width": 1280,
     "height": 860,
     "lib": "../../lib"

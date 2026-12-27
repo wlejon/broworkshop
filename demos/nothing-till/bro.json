@@ -1,5 +1,8 @@
 {
+    "id": "nothing-till",
+    "name": "Nothing Till",
     "title": "Nothing Till",
+    "description": "Cook a whole supper, told one thing at a time.",
     "width": 1180,
     "height": 820,
     "lib": "../../lib"
