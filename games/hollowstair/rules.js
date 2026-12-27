@@ -111,7 +111,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 32, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 33, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], whose: [], extra: 0, skip: 0, twice: 0, mixed: 0, dared: false, past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -523,7 +523,9 @@ function offer(s) {
     const several = s.seats.filter((p) => p.in).length > 1, all = Object.keys(CHARMS).filter((c) => several || !CHARMS[c].two), rare = (s.skip ? s.floor > 10 : s.keeper.great || s.keeper.woken) ? shuffle(s, all.filter((c) => CHARMS[c].rare && !had(s, c))) : [];
     const more = shuffle(s, all.filter((c) => !CHARMS[c].rare && !had(s, c))), twice = shuffle(s, all.filter((c) => CHARMS[c].at && had(s, c) === 1));
     const full = shelf(s).length >= placesFor(s);
-    s.offer = [...rare, ...twice.slice(0, full ? 2 : s.charms.length > 2 ? 1 : 0), ...more, ...twice].filter((c, i, l) => l.indexOf(c) === i).slice(0, s.keeper.roused || s.keeper.woken ? 4 : 3);
+    // What only works together is there to be found early by those who play together.
+    const pair = !s.skip && s.floor > 1 && s.floor < 4 && !had(s, 'hands') && s.seats.filter((p) => p.in && !p.mate).length > 1 ? ['hands'] : [];
+    s.offer = [...pair, ...rare, ...twice.slice(0, full ? 2 : s.charms.length > 2 ? 1 : 0), ...more, ...twice].filter((c, i, l) => l.indexOf(c) === i).slice(0, s.keeper.roused || s.keeper.woken ? 4 : 3);
     if (full) s.offer.push('keep');
 }
 /** What most wanted comes; between equals, whoever's floor it is. A full shelf gives up what one of those said. */
@@ -556,7 +558,7 @@ export function above(s, dared, c = '') {
     meet(t, [0, 0, 0], straight);
     // (What lies on a new stair is drawn only up there, and a keeper is never too weak for it.)
     const plain = structuredClone(t); plain.table = []; meet(plain, [0, 0, 0], straight);
-    return { life: t.keeper.life, might: t.keeper.might, sets: t.keeper.life > plain.keeper.life, least: straight || t.floor % 10 === 1 };
+    return { life: t.keeper.life, might: t.keeper.might, sets: Math.max(0, t.keeper.life - plain.keeper.life), least: straight || t.floor % 10 === 1 };
 }
 function onward(s) {
     s.dared = daring(s);

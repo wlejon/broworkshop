@@ -15,4 +15,12 @@ view.showed.set(0, { id: id(0, 3), f: s.frame });
 view.backWhat(0); assert(said().includes('▲2') && !said().includes('●6'), 'the one pointed at: ' + said());
 view.showed.set(0, { id: id(0, 3), f: s.frame - 13 * 60 });
 view.backWhat(0); assert(said().includes('●6'), 'but not what was pointed at long ago: ' + said());
+// Said first and clicked after: what is clicked is meant, also one that was sent out alone.
+const ev = (t, x, y) => (document.elementFromPoint(x, y) || document.body).dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0 }));
+const click = (i) => { const r = view.pieces[i].firstChild.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; ev('pointerdown', x, y); ev('pointerup', x, y); go(100); };
+view.showed.clear(); view.asksBack(0);
+assert(said().includes('●6') && said().includes('click what you mean'), 'the last one, unless one says otherwise: ' + said());
+click(id(0, 3)); assert(said().includes('▲2 ▲3 ▲4') && !said().includes('●6'), 'the one clicked: ' + said());
+s.seats[other].out = id(2, 9); go(400);
+click(id(2, 9)); assert(said().includes('■9') && !said().includes('▲2'), 'one sent out alone: ' + said());
 console.log('PASS back');

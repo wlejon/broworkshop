@@ -69,7 +69,7 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 .why.picks { pointer-events: auto; cursor: pointer; } .why.on { background: #ffd479; color: #2a1f05; font-weight: 700; } .why.home { color: #a8d8ff; }
 .loud { display: flex; align-items: center; gap: 14px; color: var(--soft); } .loud input { width: 190px; padding: 0; accent-color: #ffd479; }
 #home { position: fixed; inset: 0; z-index: 75; background: #0d0f15; }
-.offer u { display: block; margin-top: 6px; text-decoration: none; color: #ff9a8a; font-size: 14px; }
+.offer .on u { color: #a5341f !important; font-weight: 700; } .offer u { display: block; margin-top: 6px; text-decoration: none; color: #ff9a8a; font-size: 14px; }
 #ready.falls { background: #e2563f; color: #fff; }
 #over.late { animation: late 1.5s; } @keyframes late { 0%, 80% { opacity: 0; } 100% { opacity: 1; } }
 .near .theirs { min-height: 24px; font-size: 15px; font-weight: 750; } .near .theirs span { padding: 0 5px; margin: 0 1px; border-radius: 7px; background: #12151cd9; }

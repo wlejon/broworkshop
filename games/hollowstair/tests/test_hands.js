@@ -24,4 +24,9 @@ for (const people of [1, 3]) {
     for (let seed = 0; seed < 60; seed++) { const g = game.begin(seed); for (let i = 0; i < people; i++) game.sit(g, i, 'p' + i, null); g.keeper.life = 1; g.table = [run(0, 1, 5)]; g.started = []; for (let n = 0; n < 900 && g.phase !== 'spoils'; n++) game.step(g, [2, 2, 2, 0], g.phase === 'plan' ? none.map((_, i) => (i < people ? [READY, 1] : null)) : none); if (g.offer.includes('hands')) seen++; }
     assert(people > 1 ? seen > 0 : seen === 0, people + ' people: offered ' + seen + ' times');
 }
+for (const people of [1, 2]) for (const floor of [2, 3]) {
+    let seen = 0;
+    for (let seed = 0; seed < 12; seed++) { const g = game.begin(seed); for (let i = 0; i < people; i++) game.sit(g, i, 'p' + i, null); g.floor = floor; g.keeper.great = false; g.keeper.life = 1; g.table = [run(0, 1, 5)]; g.started = []; for (let n = 0; n < 900 && g.phase !== 'spoils'; n++) game.step(g, [2, people > 1 ? 2 : 0, 0, 0], g.phase === 'plan' ? [[READY, 1], people > 1 ? [READY, 1] : null, null, null] : none); if (g.offer.includes('hands')) seen++; }
+    assert(seen === (people > 1 ? 12 : 0), people + ' people on floor ' + floor + ': offered ' + seen + ' of 12 times');
+}
 console.log('PASS offered');
