@@ -117,7 +117,7 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
     const beats = muster(table, charms, lone), plan = intent(keeper, beats), has = (c) => charms.includes(c);
     let life = keeper.life, light = us.light, mark = 0, over = 0, spare = 0, first = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false, reared = false;
     const half = rearsAt(keeper);
-    const out = [], naps = new Set(asleep), dream = new Set(half_), fade = 2 ** Math.max(1, (keeper.turn || 0) + (keeper.drowsy ? 1 : 0)), soft = (c, n) => (dream.has(c.id) ? Math.ceil(n / fade) : n), fears = keeper.fears || EMBER;
+    const out = [], naps = new Set(asleep), dream = new Set(half_), fade = 2 ** Math.max(1, (keeper.turn || 0) + (keeper.drowsy ? 1 : 0)), soft = (c, n) => (dream.has(c.id) ? (fade > 2 ? Math.floor(n / fade) : Math.ceil(n / 2)) : n), fears = keeper.fears || EMBER;
     const blow = (c) => (c.colour === fears ? c.q + Math.min(c.q, Math.floor(mark / 4)) : c.colour === EMBER ? Math.ceil(c.q / 2) : 1);
     for (let b = 1; b <= 9 && life > 0 && light > 0; b++) {
         const does = plan[b], now = { beat: b, who: beats[b], does, mark: 0, guard: 0, hit: 0, heal: 0, strike: 0, back: 0, mend: 0, snatch: false };

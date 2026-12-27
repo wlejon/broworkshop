@@ -5,7 +5,7 @@ import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
 import { CHARMS, HABITS, KINDS, PUSH_COST, sunk, muster, intent, rearsAt, REARED_MIGHT } from '/app/beats.js';
-import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, REST, wakeful, placesFor, DARE, wokenMight, wokenLife, PLACES_MOST, FIRST_CHARMS, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, ASK, fearsOf, BEAT } from '/app/rules.js';
+import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, REST, above as above_, wakeful, placesFor, DARE, wokenMight, wokenLife, PLACES_MOST, FIRST_CHARMS, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, ASK, fearsOf, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -298,6 +298,9 @@ function over() {
         // Who waits above is told whole: what one takes along, chooses and dares hangs on it.
         const next_ = el('div', 'above');
         next_.append(el('b', '', 'Above waits ' + nameOf(above)), ...(fear ? [el('p', 'fear c' + fear, 'Fears ' + SHAPES[fear] + ' ' + KINDS[fear].toLowerCase() + 's: take some along')] : []), ...habitsOf(above).map((h) => el('p', '', HABITS[h].says)));
+        // What it will have, as things are chosen now: with it one can tell what waking it costs.
+        const chosen_ = picked >= 0 ? s.offer[picked] : '', calm = s.skip > 1 ? null : above_(s, false, chosen_), wild = s.skip > 1 ? null : above_(s, true, chosen_);
+        if (calm) next_.append(el('p', '', 'Life ' + calm.life + (calm.least ? ' or more' : '') + ', strikes of about ' + calm.might + (s.roused && !s.skip ? '. Your quick wins have roused it: that is in it' : '')));
         o.append(next_);
         const row = el('div', 'offer');
         s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'None of them' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Your charms stay, and ' + REST + ' more light comes back' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who || s.seats.filter((p) => p.in && !p.mate).length > 1) b.append(el('i', '', who || '\u00a0')); b.onclick = () => { picked = i; pressing = false; over(); }; row.appendChild(b); });
@@ -318,7 +321,7 @@ function over() {
         rest.append(home_);
         if (room.where !== 'here') { const l = el('button', '', 'Leave the table'); l.onclick = leave; rest.append(l); }
         const dare = el('button', 'dare' + (s.seats[me].dares ? ' on' : '')), others = s.seats.filter((p, j) => p.in && !p.mate && !p.late && j !== me);
-        dare.append(el('b', '', 'Wake the next one'), Math.round(wokenLife(s.floor + 1) * 100) + '% more life, and strikes ' + Math.round(wokenMight(s.floor + 1) * 100) + '% harder. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : ''), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
+        dare.append(el('b', '', 'Wake the next one'), (wild ? 'Life ' + wild.life + (wild.least ? ' or more' : '') + ' instead of ' + calm.life + ', strikes of about ' + wild.might + ' instead of ' + calm.might : '') + '. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : ''), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
         dare.onclick = () => { pressing = false; room.say([DARE, s.seats[me].dares ? 0 : 1]); };
         o.classList.toggle('many', s.offer.length > 3 || tight);
         o.classList.toggle('full', tight);
@@ -586,7 +589,10 @@ function goings() {
     if (room.where !== 'here') comings.look(s.seats.map((p) => ({ on: p.in, computer: p.mate, name: p.name, done: p.ready })), me, false);
 }
 /** What the others lay has their name for a moment, and whoever makes the turn worse is named. */
+let worse = null;
 function laid() {
+    // Mended since: then it is no longer said.
+    if (worse) { const now = s.phase === 'plan' && forecast(s); if (!now || (worse.light ? now.light >= worse.light[0] : now.won)) { if (/ would (be left|stand|go out)/.test($('#note').textContent)) $('#note').textContent = ''; worse = null; } }
     const news = s.log.filter((o) => o.f > heard);
     for (const o of news) {
         heard = Math.max(heard, o.f);
@@ -595,7 +601,7 @@ function laid() {
         if (o.t === 'charm') for (const e of pieces) delete e.dataset.by;
         if (o.t === 'charm' && s.frame - o.f < 60 && s.seats.filter((p) => p.in && !p.mate).length > 1) { note(CHARMS[o.c].name + ' comes along, chosen by ' + o.by.map((i) => (i === me ? 'you' : s.seats[i].name)).join(' and ') + (o.turn >= 0 && s.seats[o.turn] ? '. You chose differently, and between two floors one of you decides in turn' : '')); continue; }
         if (o.t === 'theirs' && o.who === me && s.frame - o.f < 60) note(s.seats[o.whom].name + ' wants that to climb: it stays');
-        if (o.t === 'worse' && s.frame - o.f < 60) note((by ? by + ' has changed something: ' : 'With that ') + (o.light ? 'light ' + o.light[1] + ' would be left, not ' + o.light[0] + '. Strike again if that is right' : o.won ? nameOf(s.keeper.who) + ' would stand, with ' + o.life + ' left' : 'the light would go out'));
+        if (o.t === 'worse' && s.frame - o.f < 60) { worse = o; note((by ? by + ' has changed something: ' : 'With that ') + (o.light ? 'light ' + o.light[1] + ' would be left, not ' + o.light[0] + '. Strike again if that is right' : o.won ? nameOf(s.keeper.who) + ' would stand, with ' + o.life + ' left' : 'the light would go out')); }
         else if (o.t === 'carry' && by && at.has(o.id)) label(o.id, by + (o.on ? ': climbs' : ': goes home'));
         else if (o.t === 'cannot' && s.frame - o.f < 60) { if (talk) talk.say(o.who, 'cannot'); note(s.seats[o.who].name + ' has nothing that would help there'); }
         else if (o.t === 'without' && s.frame - o.f < 60 && o.whom !== me) note((by || 'You') + (by ? ' goes' : ' go') + ' on without ' + s.seats[o.whom].name + ' until they are back');

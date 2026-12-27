@@ -16,8 +16,7 @@ for (const people of [1, 2, 3]) for (const charms of [[], ['wakeful'], ['wakeful
     // Nor turn after turn: what strikes in its sleep does so half as hard each time.
     if (people > 1) {
         let sum = 0;
-        w.keeper.habits = [];
-        for (let n = 0; n < 6; n++) { w.keeper.turn = n; sum += forecast(w).dealt; }
+        for (let n = 0; n < 6; n++) { w.keeper.turn = n; w.keeper.roll = [n, n * 2 + floor, n + floor]; w.keeper.life = 9999; sum += forecast(w).dealt; }
         assert(sum < w.keeper.full, people + ' people, floor ' + floor + ', ' + charms + ': six turns asleep do ' + sum + ' of ' + w.keeper.full);
     }
 }
