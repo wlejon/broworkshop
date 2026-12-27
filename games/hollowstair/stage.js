@@ -152,9 +152,9 @@ export async function createStage(canvas) {
     }
     worker.onmessage = ({ data }) => { if (data.story !== undefined) dressed.set(data.story, data); else made.set(data.floor, data); };
     /** Whoever keeps `floor` comes up out of the water, as soon as it is shaped. */
-    function meet(floor, habits, great, fears = 0) { wanted = floor; floorNext = floor; next = storyOf(floor); wantStory(next); if (!keeper || keeper.floor !== floor) ask(floor, habits, great, fears); }
+    function meet(floor, habits, great, fears = 0) { wanted = floor; floorNext = floor; next = storyOf(floor); wantStory(next); if (!keeper || keeper.floor !== floor || keeper.gone) ask(floor, habits, great, fears); }
     function arrive() {
-        if (!made.has(wanted) || (keeper && (keeper.floor === wanted || (keeper.gone > 0 && keeper.gone < 1)))) return;
+        if (!made.has(wanted) || (keeper && ((keeper.floor === wanted && !keeper.gone) || (keeper.gone > 0 && keeper.gone < 1)))) return;
         if (keeper) for (const n of keeper.nodes) scene.destroyNode(n);
         const { k, body, eyes, right, left } = made.get(wanted), nodes = [];
         made.delete(wanted); asked.delete(wanted);
