@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { WIDE, BOONS, ROLES, MASKS, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands } from "./court.js";
-import { PLAY, DOORS, OVER, OPS, TIRED, greatOf, createState, without } from "./rules.js";
+import { PLAY, DOORS, OVER, OPS, TIRED, STRAY_PAYS, greatOf, createState, without } from "./rules.js";
 import { carryOut, sentence } from "./intent.js";
 import { game, ready, runOf, seatOf, everybody, others, MODES, WITHOUT } from "./game.js";
 import { TOGETHER } from "/lib/together/sides.js";
@@ -132,6 +132,7 @@ function news() {
         if (e.what === 'door') { const b = boonOf(e.boon); say(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${b.name}: ${b.says}`, 600); }
         if (e.what === 'turn' && s.bell === 2 && s.court === 1 && s.players.some((p) => p.on && p.computer)) say('Right click one of the buttons about a mask, and a partner does that. Right click a mask to say you take it', 900);
         if (e.what === 'turn' && s.bell === 1 && s.court === 1) say('Click a mask for what you can do to it. You walk there by yourself', 900);
+        if (e.what === 'turn') { const n = s.coming.find((o) => o.stray); if (n) say(`A ${MASKS[n.kind].name} has run from ${list(ui.they?.names || [])} and comes here next. Fell it for ${STRAY_PAYS * s.worth} points more`, 900); }
         if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
     }
     watch(s);

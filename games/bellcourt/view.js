@@ -2,7 +2,7 @@
 // its turn, what one can do to it, what the bell will bring. It also says how the
 // stones are lit: red where a strike falls, pale where one can walk.
 import { WIDE, DEEP, DX, DY, MASKS, ROLES, PUSH, TURN, SWAP, PULL, DRUM, TIDE, copy, ring, strikes, reach, act, walk, approach, whyNot, free, playerAt, hurtOf } from "./court.js";
-import { PLAY, MATES, OVER, TIRED, runners,GREAT_PAYS } from "./rules.js";
+import { PLAY, MATES, OVER, TIRED, runners, strays, GREAT_PAYS, STRAY_PAYS } from "./rules.js";
 import { lookahead, sentence } from "./intent.js";
 import { createStage, onScreen, onGround } from "./stage.js";
 
@@ -66,7 +66,7 @@ export async function createView(canvas, under) {
             if (e.what === 'shut') pop('the shutters hold', '#ffe08a', 22, 1.5);
             if (e.what === 'out') pop('a lantern is out', '#ff9a8a', 22, 1.5);
             if (e.what === 'reel') pop('reels', '#ff9a8a', 22);
-            if (e.what === 'flees') pop(e.all ? 'the others run' : 'the last one runs', '#ffe08a', 26);
+            if (e.what === 'flees') pop((e.all ? 'the others run' : 'the last one runs') + (e.over ? e.all ? ', one of them to the other court' : ' to the other court' : ''), '#ffe08a', 26);
             if (e.what === 'sum') for (let i = pops.length; i--;) if (pops[i].long) pops.splice(i, 1);
             if (e.what === 'sum') pops.push({ x: W / 2, y: H * 0.42, text: e.great ? `${MASKS[e.great].name} is down: +${e.got}` : e.n > 1 ? `${e.n} at one bell: +${e.got}` : `+${e.got}`, colour: '#ffe08a', px: 30 + 8 * Math.min(5, e.n), t: clock, long: 1.7 });
         }
@@ -75,7 +75,7 @@ export async function createView(canvas, under) {
     /** The name, turn and hearts of a mask, at its feet. */
     function label(m, k, how) {
         const at = stage.maskAt(m.id); if (!at) return;
-        const [mid, low, u] = onScreen(at[0], at[1] + 0.42, 0), px = Math.max(12, Math.round(u * 0.135)), name = MASKS[m.kind].name.replace('The ', ''), dot = Math.min(px * 0.66, u * 0.8 / m.most);
+        const [mid, low, u] = onScreen(at[0], at[1] + 0.42, 0), px = Math.max(12, Math.round(u * 0.135)), name = MASKS[m.kind].name.replace('The ', '') + (m.stray ? `  +${STRAY_PAYS * how.worth}` : ''), dot = Math.min(px * 0.66, u * 0.8 / m.most);
         font(px, 700);
         const wide = Math.max(g.measureText(name).width + (m.kind === DRUM ? 0 : px * 1.6), dot * m.most) + px, high = px * 2.35, [x, y] = spot(mid, low, wide, high);
         tags.push({ x, y, wide, high, square: m.y * WIDE + m.x });
@@ -83,7 +83,7 @@ export async function createView(canvas, under) {
         if (how.chosen) { g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); }
         const left = x - wide / 2 + px * 0.5;
         if (m.kind !== DRUM) { g.beginPath(); g.arc(left + px * 0.6, y - px * 0.5, px * 0.66, 0, TAU); g.fillStyle = '#efe6d2'; g.fill(); write(String(k + 1), left + px * 0.6, y - px * 0.46, px * 0.95, '#1b1720', 'center', 800); }
-        write(name, m.kind === DRUM ? x : left + px * 1.6, y - px * 0.48, px, TEXT, m.kind === DRUM ? 'center' : 'left', 700);
+        write(name, m.kind === DRUM ? x : left + px * 1.6, y - px * 0.48, px, m.stray ? '#ffe08a' : TEXT, m.kind === DRUM ? 'center' : 'left', 700);
         // (More hearts than can be told apart are a number.)
         if (m.most > 6) { const left = m.hp - (how.falls ? m.hp : how.lose || 0); write(left < m.hp ? `${m.hp} \u2192 ${left}\u2665` : `${m.hp}\u2665`, x, y + px * 0.55, px * 1.05, '#ff9d8b', 'center', 800); } else for (let i = 0; i < m.most; i++) { g.beginPath(); g.arc(x + (i - (m.most - 1) / 2) * dot, y + px * 0.6, dot * 0.36, 0, TAU); g.fillStyle = i < m.hp - (how.lose || 0) && !how.falls ? '#ff9d8b' : i < m.hp ? '#ffffff' : '#4a434f'; g.fill(); }
         const [hx, hy] = onScreen(at[0], at[1], 1.55);
@@ -144,13 +144,13 @@ export async function createView(canvas, under) {
         const falls = new Set(after ? c.masks.filter((m) => !after.court.masks.some((o) => o.id === m.id)).map((m) => m.id) : []);
         stage.show(c, dt, { light: (k) => light.get(k) || OFF, falls, chosen: chosen ? chosen.id : -1, reeling: c.players.map((p) => p.on && p.reels) });
 
-        for (const n of s.coming) { const [x, y, u] = onScreen(n.x, n.y); const [ax, ay] = onScreen(n.x - 0.4, n.y - 0.4), [bx, by] = onScreen(n.x + 0.4, n.y - 0.4), [dx, dy] = onScreen(n.x + 0.4, n.y + 0.4), [ex, ey] = onScreen(n.x - 0.4, n.y + 0.4); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(dx, dy); g.lineTo(ex, ey); g.closePath(); g.setLineDash([7, 6]); g.lineWidth = 2; g.strokeStyle = '#d3b9e2'; g.stroke(); g.setLineDash([]); write(MASKS[n.kind].name.replace('The ', ''), x, y - u * 0.07, u * 0.17, '#e4d3ee', 'center', 700); write('comes', x, y + u * 0.13, u * 0.14, '#c3b2cd'); taken.push({ x, y: y + u * 0.03, w: u * 0.6, h: u * 0.36 }); }
+        for (const n of s.coming) { const [x, y, u] = onScreen(n.x, n.y); const [ax, ay] = onScreen(n.x - 0.4, n.y - 0.4), [bx, by] = onScreen(n.x + 0.4, n.y - 0.4), [dx, dy] = onScreen(n.x + 0.4, n.y + 0.4), [ex, ey] = onScreen(n.x - 0.4, n.y + 0.4); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(dx, dy); g.lineTo(ex, ey); g.closePath(); g.setLineDash([7, 6]); g.lineWidth = 2; g.strokeStyle = n.stray ? '#ffe08a' : '#d3b9e2'; g.stroke(); g.setLineDash([]); write(MASKS[n.kind].name.replace('The ', ''), x, y - u * 0.07, u * 0.17, n.stray ? '#ffe08a' : '#e4d3ee', 'center', 700); write(n.stray ? `comes: +${STRAY_PAYS * s.worth}` : 'comes', x, y + u * 0.13, u * 0.14, n.stray ? '#ffe08a' : '#c3b2cd'); taken.push({ x, y: y + u * 0.03, w: u * 0.6, h: u * 0.36 }); }
         // (Nor on one of the buttons, which would hide it.)
         for (const o of buttons) taken.push({ x: o.x, y: o.y, w: o.r * 2, h: o.r * 2 });
         // (No tag on a face: that of whoever stands behind gives way.)
         for (const o of [...c.masks, ...c.players.filter((p) => p.on)]) { const [x, y, u] = onScreen(o.x, o.y, 1.02); taken.push({ x, y, w: u * 0.4, h: u * 0.36 }); }
         if (after) s.lamps.forEach((l, i) => { if (l.lit && !after.court.lamps[i].lit) { const [x, y] = onScreen(l.x, l.y, 1.45); plate('goes out', x, y, 16, '#ff9a8a'); } });
-        if (quiet) c.masks.forEach((m, k) => { const o = after.court.masks.find((q) => q.id === m.id); label(m, k, { me: ui.me, takers: play ? s.players.filter((p) => p.on && s.takes[p.i] === m.id) : [], chosen: chosen && chosen.id === m.id, falls: !o, lose: o ? m.hp - o.hp : 0 }); });
+        if (quiet) c.masks.forEach((m, k) => { const o = after.court.masks.find((q) => q.id === m.id); label(m, k, { me: ui.me, worth: s.worth, takers: play ? s.players.filter((p) => p.on && s.takes[p.i] === m.id) : [], chosen: chosen && chosen.id === m.id, falls: !o, lose: o ? m.hp - o.hp : 0 }); });
         for (const p of c.players) if (p.on) {
             const at = stage.personAt(p.i), [x, y, u] = onScreen(at[0], at[1] + 0.44), mine = p.i === ui.me, o = s.players[p.i];
             // (While the buttons stand about a mask one's own tags stay out from under them.)
@@ -219,8 +219,8 @@ export async function createView(canvas, under) {
         write(s.worth > 1 ? `points, here times ${s.worth}` : 'points', W - 24, 63, 15, SOFT, 'right');
         if (after) {
             const n = after.court.fell, out = s.lamps.filter((l, i) => l.lit && !after.court.lamps[i].lit).length;
-            const great = s.great && !after.court.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS : 0, mates = s.players.filter((p) => p.on && p.computer).map((p) => p.name);
-            const a = n ? `${n} ${n === 1 ? 'falls' : 'fall'}: +${(n * n * 10 + great) * s.worth}` : 'Nobody falls', b = out ? `${out} ${out === 1 ? 'lantern goes' : 'lanterns go'} out` : 'All lanterns hold', y = H - 92;
+            const great = s.great && !after.court.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS : 0, stray = (s.strays - strays(after.court.masks)) * STRAY_PAYS, mates = s.players.filter((p) => p.on && p.computer).map((p) => p.name);
+            const a = n ? `${n} ${n === 1 ? 'falls' : 'fall'}: +${(n * n * 10 + great + stray) * s.worth}` : 'Nobody falls', b = out ? `${out} ${out === 1 ? 'lantern goes' : 'lanterns go'} out` : 'All lanterns hold', y = H - 92;
             if (mates.length && s.phase === PLAY) { const w = plan ? `With ${mates.slice(0, -1).join(', ')}${mates.length > 1 ? ' and ' : ''}${mates.at(-1)}` : 'You alone'; font(16, 600); const wide = g.measureText(w).width; box(W / 2 - 245 - wide, y - 19, wide + 24, 38, 11); g.fillStyle = '#120e16cc'; g.fill(); write(w, W / 2 - 233, y + 1, 16, plan ? '#e9d9a6' : SOFT, 'right'); }
             box(W / 2 - 215, y - 19, 430, 38, 11); g.fillStyle = '#120e16cc'; g.fill();
             write(a, W / 2 - 14, y + 1, 19, n ? '#ffe08a' : SOFT, 'right', 750); write(b, W / 2 + 14, y + 1, 19, out ? '#ff9a8a' : '#9ad8a6', 'left', 750);
@@ -240,7 +240,7 @@ export async function createView(canvas, under) {
         }
         if (s.boons.length) { write('This run', 24, y + 6, 15, SOFT, 'left'); s.boons.forEach((b, k) => { const spent = b === 'shutters' && !s.shut; write(ui.boon(b) + (spent ? ', used here' : ''), 24, y + 31 + k * 23, 16, spent ? SOFT : '#dcc8e8', 'left'); if (!ui.still && ui.x < 210 && Math.abs(ui.y - (y + 31 + k * 23)) < 12) { const w = ui.boon(b, true); g.font = `600 16px ${FONT}`; plate(w, 216 + g.measureText(w).width / 2 + 8, y + 31 + k * 23, 16, TEXT, 600); } }); }
         // The other court, as far as one has come oneself.
-        if (ui.they) {
+        if (ui.they && !(look && m && m.stray)) {
             const { names, court, bell, over, then, mine } = ui.they, X = W - 24, THEIRS = '#9fd0ff', row = (label, a, b, v) => { write(label, X - 130, v, 15, SOFT, 'right'); write(String(a), X - 64, v, 19, THEIRS, 'right', 700); write(String(b), X, v, 19, b >= a ? '#9ad8a6' : '#ff9a8a', 'right', 700); };
             box(X - 248, 270, 262, then ? 164 : 76, 12); g.fillStyle = '#120e16cc'; g.fill();
             write(names.join(' and '), X, 294, 18, THEIRS, 'right', 700); write(over ? `at the end, with ${ui.they.points}` : `now in court ${court}, bell ${bell}`, X, 320, 15, SOFT, 'right');
@@ -250,14 +250,16 @@ export async function createView(canvas, under) {
         y = 116;
         if (look && m) {
             const k = s.masks.filter((o) => o.kind !== DRUM).findIndex((o) => o.id === look.id);
-            box(x - 16, y - 24, 264, 164, 12); g.fillStyle = '#120e16cc'; g.fill();
+            // (One from the other court has a line more; the sums of that court then give way.)
+            box(x - 16, y - 24, 264, m.stray ? 190 : 164, 12); g.fillStyle = '#120e16cc'; g.fill();
             write(MASKS[m.kind].name, x, y, 23, TEXT, 'left', 750); write(`${m.hp} of ${m.most} hearts`, x + 232, y, 16, '#ff9d8b', 'right', 650);
+            if (m.stray) write(`From the other court: +${STRAY_PAYS * s.worth}`, x, 252, 17, '#ffe08a', 'left', 650);
             y = lines(MASKS[m.kind].says[0].toUpperCase() + MASKS[m.kind].says.slice(1), x, y + 31, 17, 236, TEXT);
             if (k >= 0) { write(`Takes ${hurtOf(s, look)} ${hurtOf(s, look) === 1 ? 'heart' : 'hearts'}`, x, y + 6, 17, '#ff9d8b', 'left', 650); write(`Strikes ${nth(k)} of ${s.masks.filter((o) => o.kind !== DRUM).length}`, x, y + 31, 17, '#efe6d2', 'left', 650); }
         } else if (!s.reserve.length && !s.masks.length) return;
         else if (s.great && s.masks.some((m) => MASKS[m.kind].great)) { write(`${MASKS[s.great].name} calls more as long as it stands`, W - 24, 100, 16, '#e9d9a6', 'right'); write('Fell it: 100 points, and the others run', W - 24, 124, 16, SOFT, 'right'); }
         else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s) + 1 && !s.great) write(s.masks.length === 1 ? 'The last one runs at the bell' : s.masks.length <= runners(s) ? 'The last two run at the bell' : `Fell one, and the last ${runners(s) > 1 ? 'two run' : 'one runs'}`, W - 24, 100, 16, '#e9d9a6', 'right');
-        else write(`${s.reserve.length || 'No more'} still to come${s.coming.length && s.reserve.length ? `, ${s.coming.length} next` : ''}`, W - 24, 100, 16, SOFT, 'right');
+        else write(`${s.reserve.length || 'No more'} still to come${s.reserve.length ? `, ${s.coming.filter((n) => !n.stray).length} next` : ''}`, W - 24, 100, 16, SOFT, 'right');
     }
 
     /** The court without a word on it, behind the first page. */

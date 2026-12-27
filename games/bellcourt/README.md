@@ -50,8 +50,10 @@ lantern the run ends. The best points are kept for each number of players and co
 
 Two courts, 1 against 1 or 2 against 2, with the same masks at the same places as long
 as the same is done, and the side with more points at the end wins, whether its
-lanterns held or not. Nothing done in one court reaches the other, and each goes at its
-own pace. One sees in which court and at which bell the others are, but their points and
+lanterns held or not. Each goes at its own pace. Where the last ordinary masks run, one of
+them gets to the other court: it is seen there a bell before it comes, and whoever fells it
+has 50 points more. From there it gets no further, and no court sends a second one before
+one has come back. Nothing else done in one court reaches the other. One sees in which court and at which bell the others are, but their points and
 lanterns only as they were when they had come as far as one is oneself; once they are at the end,
 what they ended with. The last page says what each court brought both. With two on each
 side, people are spread over both, or all are on one against the computer. Whoever is
@@ -109,4 +111,5 @@ then they are asked again.
 | `tests/test_table.js` | two people at a table, one of whom goes |
 | `tests/test_talk.js` | the page at a table points at a stone and is pointed to |
 | `tests/test_duel.js` | the page against the computer in another court, to the end |
+| `tests/duels.js` | whole runs of two courts against each other, with their numbers |
 | `tests/runs.js` | whole runs played by the computer, with their numbers |
