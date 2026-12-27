@@ -12,7 +12,7 @@ there is no clock.
 Twelve bells on three floors. Before each bell everybody does a few things (four
 alone, three as two or three, two as four), sees what the bell would bring, and
 says done. When all people are done the computer's partners do what was shown,
-and it rings. What is left after the twelfth bell is what the night was worth;
+and it rings. While it does, all people of a house together can make it go quicker. What is left after the twelfth bell is what the night was worth;
 there are three marks to reach, by how many play. With no gold left it is over.
 Every night begins another way: the piles are of other sizes, and they and the guards
 stand elsewhere.
@@ -45,12 +45,13 @@ everybody's gold away is for people to decide.
 
 Two houses have a night each, with the same thieves, and the one with more gold at
 dawn wins. Each goes at its own pace. Half of the gold that falls through the floor of
-one rolls into the other: it is announced, and at the next bell it lies in the middle
-of the floor there; to a night that is over it is added. A house with nothing left goes
+one rolls into the other: it is announced, and after the next bell it comes rolling in and
+lies in the middle of the floor there; to a night that is over it is added. A house with nothing left goes
 on as long as some is on its way.
 One sees how much gold the other house had, and how far its guards had grown, after
-each bell one has come to oneself, and what it ended with as soon as it has. Whoever is
-done may look at the other house.
+each bell one has come to oneself, and what it ended with as soon as it has. One may
+look in on the other house at any time, unless it is a bell ahead: the same thieves
+come to both.
 With two in each, people are spread over both houses, or all are in one against the
 computer. A house of computers alone may smash as people do, and has as many things
 to do as the house of people.
@@ -81,8 +82,9 @@ are all away stands still.
   and what the bell then brings
 - `ahead_worker.js` asks that beside the picture
 - `game.js` one or two houses at a table (`lib/together`), `server.js`, `port.js`
-- `main.js` the page, `view.js` the picture, `shapes.js` its shapes; a flat canvas,
-  which needs no graphics card. `cards.js` draws the gifts, and after the night how
+- `sound.js` what one hears, all of it made in code (`lib/together/sound.js`)
+- `main.js` the page, `view.js` the picture, `shapes.js` its shapes, `hall.js` the bank
+  at night about it; a flat canvas, which needs no graphics card. `cards.js` draws the gifts, and after the night how
   the gold went up and down
 - `tests/test_shatterbank.js` rules and page, `tests/test_table.js` people at a table,
   `tests/nights.js` whole nights by the computer, for balance, `tests/ways.js` simple

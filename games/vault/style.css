@@ -30,7 +30,7 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 #my-locks, #my-gold { font-size: 18px; font-weight: 700; color: #ffd166; }
 #against { color: #9fd0ff; font-size: 22px; font-weight: 700; }
 #mode-says { color: #ffe2a6; }
-#places .pick { justify-content: center; }
+.loudness { color: #cfd6d8; display: flex; align-items: center; gap: 10px; }
 .without { margin: 6px 0; padding: 7px 12px; font-size: 15px; line-height: 1.25; text-align: left; background: #ffd166; color: #2b2107; }
 .without:hover { background: #ffdf94; }
 .comings { margin-bottom: 10px; text-shadow: 0 1px 4px #000, 0 0 10px #000; }

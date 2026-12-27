@@ -23,8 +23,8 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   A Coil doubles the drills that go off with it, a second one trebles them. A
   Brace holds a strike on its beat. A Lure draws a strike to its own bench.
 - **Worn circuits.** A circuit that has gone off gives half from then on, until a
-  piece comes to it or goes from it. To carry it to another bench changes nothing,
-  nor does the other copy of a piece in its place.
+  piece comes to it. To take one away changes nothing, nor to cut it in two, to carry
+  it to another bench, or to put the other copy of a piece in its place.
 - **The warden.** Each strike shows its beat, what it goes for (the longest, the
   richest or the newest circuit, or whoever carries the most) and how many braces
   hold it. What it strikes goes back into the bag, and gold that lies there is
@@ -33,7 +33,7 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   marked in yellow; a Lure still says where it falls, and whoever is there runs.
 - **Running.** In the sweep nothing is remade; the gold has to be picked up. It flies
   further than one can reach: who stands still has a small part of it. A
-  runner who is hit stands still a moment, loses the multiplier, and a quarter of
+  runner who is hit stands still a moment, loses half of what the multiplier had grown, and a quarter of
   the gold falls down about them for whoever picks it up.
 - **The bet.** Each sweep without a hit makes what is carried worth half as much
   again, up to four times. Whoever banks puts it away at the next bell, and the
@@ -133,6 +133,7 @@ table and `test_table.js` and `nights.js` run without.
 | `stage.js`, `shaders/` | the room in 3D, from a slant and without perspective, so that a place of the room is always the same place on the screen |
 | `figures.js` | pieces, warden, people, benches, the lock's door, carved from distance functions (`lib/together/forms.js`) |
 | `view.js`, `main.js` | where each piece lies on the screen and what is written over the room, and one person's hands on it |
+| `sound.js` | what one hears, all of it made in code (`lib/together/sound.js`): every kind of piece has a voice, every number a note |
 | `tools/portraits.js` | a picture of everything that stands in the room |
 | `tests/test_vault.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |

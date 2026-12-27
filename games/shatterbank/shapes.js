@@ -14,13 +14,15 @@ export const rise = (u, n) => u * (COIN * Math.min(COLUMN, n) + 0.13 * Math.max(
 export const spread = (u, n) => u * (ROUND + 0.1525 * (Math.min(3, Math.ceil(n / COLUMN)) - 1));
 
 /** The same small chances for the same tile, always. */
-const dice = (n) => { let x = (n + 1) * 2654435761 >>> 0; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; };
+export const dice = (n) => { let x = (n + 1) * 2654435761 >>> 0; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; };
 
-export function slab(g, x, y, u, { light = false, open = false, tint = null, cracks = 0, seed = 0 } = {}) {
+export function slab(g, x, y, u, { light = false, open = false, tint = null, cracks = 0, seed = 0, veined = null } = {}) {
     const w = u * 0.97, h = u * DEEPNESS * 0.96, l = x - w / 2, t = y - h / 2;
     if (open) { const s = g.createLinearGradient(0, t + h, 0, t + h + u * THICK); s.addColorStop(0, '#8d8574'); s.addColorStop(1, '#3c3a3e'); g.fillStyle = s; g.fillRect(l, t + h - 1, w, u * THICK); }
-    g.fillStyle = light ? '#dcd3bd' : '#c9bfa8'; g.fillRect(l, t, w, h);
-    g.fillStyle = '#fff6df55'; g.fillRect(l, t, w, 2);
+    g.fillStyle = light ? '#ddd3bb' : '#c4b89e'; g.fillRect(l, t, w, h);
+    if (veined) veined(g, seed * 53 + 7, l + 2, t + 2, w - 4, h - 4, light ? '#a08f6c2e' : '#7d6c4c33');
+    // (A stone is a little round at its edges: light above, dark below.)
+    g.fillStyle = '#fff8e680'; g.fillRect(l, t, w, 2); g.fillStyle = '#fff8e630'; g.fillRect(l, t, 2, h); g.fillStyle = '#5a48304d'; g.fillRect(l, t + h - 2.5, w, 2.5); g.fillRect(l + w - 2, t, 2, h);
     if (tint) { g.fillStyle = tint; g.fillRect(l, t, w, h); }
     if (!cracks) return;
     // One crack runs across; the second makes a net of it.
@@ -64,9 +66,9 @@ const body = (g, x, y, w, h, top, colour, dark) => {
 const ball = (g, x, y, r, colour, dark = '#0005') => { const s = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); s.addColorStop(0, '#fff8'); s.addColorStop(0.25, colour); s.addColorStop(1, colour); g.fillStyle = colour; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.fillStyle = s; g.fill(); g.strokeStyle = dark; g.lineWidth = 1; g.stroke(); };
 const eyes = (g, x, y, r, colour = '#fff') => { g.fillStyle = colour; for (const d of [-1, 1]) { g.beginPath(); g.ellipse(x + d * r * 1.5, y, r, r * 1.25, 0, 0, TAU); g.fill(); } };
 
-/** A guard; it is bigger the more it has grown, and `blow` 0 to 1 is how far it is into its blow. */
+/** A guard; it is bigger the more it has grown, but never hides what lies behind it. `blow` 0 to 1 is how far it is into its blow. */
 export function guard(g, x, y, u, { kind, grown }, blow = 0) {
-    const k = u * (0.8 + Math.min(14, grown) * 0.022), colour = GUARD_COLOURS[kind], lift = Math.sin(blow * Math.PI);
+    const k = u * (0.78 + Math.min(20, grown) * 0.007), colour = GUARD_COLOURS[kind], lift = Math.sin(blow * Math.PI);
     shadow(g, x, y, k * 0.24);
     if (kind === BELL) {
         // A bell that swings.
@@ -84,16 +86,16 @@ export function guard(g, x, y, u, { kind, grown }, blow = 0) {
         const s = g.createLinearGradient(x - k * 0.2, y - k * 0.8, x + k * 0.2, y - k * 0.2); s.addColorStop(0, '#f6f1ff'); s.addColorStop(0.5, '#cfc2ee'); s.addColorStop(1, '#8f7cc0'); g.fillStyle = s; g.beginPath(); g.ellipse(x, y - k * 0.5, k * 0.185, k * 0.26, 0, 0, TAU); g.fill();
         eyes(g, x, y - k * 0.5, k * 0.032, '#3b2d59'); return;
     }
-    const wide = kind === HAMMER ? 0.25 : 0.18, high = kind === HAMMER ? 0.42 : 0.56;
+    const wide = kind === HAMMER ? 0.25 : 0.18, high = kind === HAMMER ? 0.4 : 0.45;
     body(g, x, y, k * wide, k * high, 0.6, colour, kind === HAMMER ? '#8e3a27' : '#2c5f92');
     ball(g, x, y - k * (high + 0.07), k * 0.135, '#f0d9bb'); eyes(g, x, y - k * (high + 0.07), k * 0.026, '#2b2430');
     if (kind === HAMMER) {
-        g.save(); g.translate(x + k * 0.2, y - k * 0.3); g.rotate(-0.5 + lift * 1.9);
+        g.save(); g.translate(x + k * 0.2, y - k * 0.16); g.rotate(0.3 - lift * 1.5);
         g.strokeStyle = '#7a5a3a'; g.lineWidth = k * 0.055; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -k * 0.42); g.stroke();
         g.fillStyle = '#8c8f9c'; g.fillRect(-k * 0.15, -k * 0.56, k * 0.3, k * 0.17); g.fillStyle = '#c3c6d2'; g.fillRect(-k * 0.15, -k * 0.56, k * 0.3, k * 0.05); g.restore();
     } else {
-        const a = 0.75 + lift * 1.3, hx = x + k * 0.16 + Math.sin(a) * k * 0.2, hy = y - k * 0.42 - Math.cos(a) * k * 0.2;
-        g.strokeStyle = colour; g.lineWidth = k * 0.075; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + k * 0.12, y - k * 0.42); g.lineTo(hx, hy); g.stroke(); ball(g, hx, hy - k * 0.05, k * 0.08, '#dfe6ee');
+        const a = 0.75 + lift * 1.3, hx = x + k * 0.16 + Math.sin(a) * k * 0.2, hy = y - k * 0.35 - Math.cos(a) * k * 0.18;
+        g.strokeStyle = colour; g.lineWidth = k * 0.075; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + k * 0.12, y - k * 0.36); g.lineTo(hx, hy); g.stroke(); ball(g, hx, hy - k * 0.05, k * 0.08, '#dfe6ee');
     }
 }
 /** A thief: hooded, dark, with bright eyes; `sack` is what it carries. */
@@ -110,7 +112,12 @@ export function thief(g, x, y, u, kind, { sack = 0, hop = 0 } = {}) {
 /** Where a slab was: the dark under the floor, with its broken edge. */
 export function hole(g, x, y, u, seed) {
     const w = u * 0.97, h = u * DEEPNESS * 0.96, r = dice(seed + 500);
-    g.fillStyle = '#0d0a12'; g.fillRect(x - w / 2, y - h / 2, w, h);
-    g.fillStyle = '#5b5348'; for (let i = 0; i < 7; i++) { const px = x - w / 2 + w * i / 7; g.beginPath(); g.moveTo(px, y - h / 2); g.lineTo(px + w / 7, y - h / 2); g.lineTo(px + w * (0.02 + r() * 0.1), y - h / 2 + h * (0.06 + r() * 0.16)); g.fill(); }
+    // Far down is the cellar, with a little light, and what has fallen there.
+    const s = g.createRadialGradient(x, y + h * 0.3, 0, x, y + h * 0.3, w * 0.55); s.addColorStop(0, '#4a3418'); s.addColorStop(0.5, '#1f1611'); s.addColorStop(1, '#0b080f'); g.fillStyle = s; g.fillRect(x - w / 2, y - h / 2, w, h);
+    for (let i = 0; i < 16; i++) { const a = r() * TAU, f = Math.sqrt(r()); g.fillStyle = i % 3 ? '#a87a2a' : '#e0b04c'; g.beginPath(); g.ellipse(x + Math.cos(a) * f * w * 0.27, y + h * 0.27 + Math.sin(a) * f * h * 0.14, u * 0.022, u * 0.012, 0, 0, TAU); g.fill(); }
+    // The stone is as thick at the back as in front.
+    const deep = g.createLinearGradient(0, y - h / 2, 0, y - h / 2 + u * THICK); deep.addColorStop(0, '#8d8574'); deep.addColorStop(1, '#2a2520'); g.fillStyle = deep; g.fillRect(x - w / 2, y - h / 2, w, u * THICK * 0.8);
+    g.fillStyle = '#c4b89e'; for (let i = 0; i < 7; i++) { const px = x - w / 2 + w * i / 7; g.beginPath(); g.moveTo(px, y - h / 2); g.lineTo(px + w / 7, y - h / 2); g.lineTo(px + w * (0.02 + r() * 0.1), y - h / 2 + h * (0.03 + r() * 0.12)); g.fill(); }
+    g.fillStyle = '#8d8574'; for (const side of [-1, 1]) for (let i = 0; i < 4; i++) { const py = y - h / 2 + h * i / 4, px = x + side * w / 2; g.beginPath(); g.moveTo(px, py); g.lineTo(px, py + h / 4); g.lineTo(px - side * w * (0.02 + r() * 0.06), py + h * (0.05 + r() * 0.15)); g.fill(); }
 }
 export { HOLES };

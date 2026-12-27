@@ -15,7 +15,7 @@ export const HOUSES = [
     { name: 'The Mirror House', says: 'The beats run from nine down to one', down: true },
     { name: 'The Foundry', says: 'A group pays three times, a run as ever', groups: 3, ask: [1.35, 1.5, 1.3, 1.1] },
     { name: 'The Narrow House', says: 'Three of the benches are shut', shut: [1, 5, 8], ask: [0.55, 0.55, 0.55, 0.55] },
-    { name: 'The Restless House', says: 'Every strike goes for the circuit changed last', newest: true, ask: [1.3, 1.3, 1.15, 1] },
+    { name: 'The Restless House', says: 'Every strike goes for the circuit changed last', newest: true, ask: [1.2, 1.1, 1.1, 1] },
     { name: 'The Deep Vault', says: 'Every strike needs both braces, and pays four times when it is held', heavy: 4, ask: [0.8, 1, 1, 1] },
 ];
 export const MARKS = [

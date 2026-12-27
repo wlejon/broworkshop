@@ -3,6 +3,9 @@
 /* (Its place stays, so that no button moves away from under the pointer.) */
 #mates[hidden] { display: flex !important; visibility: hidden; }
 #watching { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 22px; border-radius: 12px; background: #17131be8; }
+#peek { position: absolute; right: 24px; top: 578px; }
+.loudness { display: flex; align-items: center; gap: 10px; }
+#peek:disabled { opacity: 0.55; cursor: default; }
 body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #efe9dc; font: 17px/1.45 system-ui, "Helvetica Neue", sans-serif; user-select: none; }
 #floor { position: absolute; left: 0; top: 0; touch-action: none; }
 #say { position: absolute; left: 0; right: 0; bottom: 78px; text-shadow: 0 1px 5px #000, 0 0 12px #000; text-align: center; font-size: 18px; font-weight: 600; color: #f5d9a0; pointer-events: none; }

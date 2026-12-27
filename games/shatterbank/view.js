@@ -3,6 +3,7 @@
 import { WIDE, DEEP, TILES, HOLES, HEAVY, MOST, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, gain, force, interest, sum } from "./floor.js";
 import { PLAY, MATES, RINGS, BELLS, ON_FLOOR, STEP, MARKS } from "./rules.js";
 import { TAU, DEEPNESS, rise, spread, GUARD_COLOURS, slab, hole, stack, guard, thief } from "./shapes.js";
+import { createHall, moonlight, veins } from "./hall.js";
 
 export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
 const TEXT = '#f3ede0', SOFT = '#b9b1c0', RED = '#ff7a66', GREEN = '#8fe0a8', FONT = 'system-ui, "Helvetica Neue", sans-serif';
@@ -12,7 +13,7 @@ const some = (n, one) => `${n} ${n === 1 ? one : one + 's'}`;
 
 export function createView(canvas) {
     const g = canvas.getContext('2d');
-    let W = 0, H = 0, u = 100, ox = 0, oy = 0, clock = 0, seen = 0;
+    let W = 0, H = 0, u = 100, ox = 0, oy = 0, clock = 0, seen = 0, hall = null;
     const buttons = [], pops = [];
     function size() {
         const k = globalThis.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
@@ -20,6 +21,7 @@ export function createView(canvas) {
         // (A tile's width all round for those who wait outside.)
         u = Math.min((W - 500) / (WIDE + 1.9), (H - 120) / ((DEEP + 2.1) * DEEPNESS));
         ox = W / 2 - WIDE * u / 2; oy = Math.max(1.25 * u * DEEPNESS + 8, (H - 84 - DEEP * u * DEEPNESS) / 2);
+        hall = createHall({ W, H, k, u, ox, oy });
     }
     size();
     const centre = (t) => [ox + (xOf(t) + 0.5) * u, oy + (yOf(t) + 0.5) * u * DEEPNESS];
@@ -52,7 +54,7 @@ export function createView(canvas) {
     function outside(floor, i) {
         const { door } = floor.thieves[i], [x, y] = foot(door), k = floor.thieves.slice(0, i).filter((t) => t.door === door).length, row = Math.floor(k / 3), col = [0, -1, 1][k % 3];
         const dx = xOf(door), dy = yOf(door), down = dy === DEEP - 1, up = dy === 0, side = dx === 0 ? -1 : 1;
-        if (up || down) return [x + col * u * 0.36, y + (up ? -1 : 1) * u * DEEPNESS * (0.86 + row * 0.42) + (up ? 0.05 : 0.1) * u];
+        if (up || down) return [x + col * u * 0.36, y + (up ? -1 : 1) * u * DEEPNESS * (0.86 + row * (up ? 0.42 : 0.62)) + (up ? 0.05 : 0.1) * u];
         return [x + side * u * (0.76 + (k % 3) * 0.35), y + row * u * 0.68];
     }
     /** The floor in the middle of a bell: `at` in steps. Follows the bell's own account of itself. */
@@ -79,14 +81,14 @@ export function createView(canvas) {
     /** Draws it all. `ui`: { me, tile, from, half, x, y, look, trial, hint, points, word }. */
     function draw(s, ui) {
         clock++; buttons.length = 0;
-        const back = g.createRadialGradient(W / 2, H / 2, 100, W / 2, H / 2, W * 0.62); back.addColorStop(0, '#2c2838'); back.addColorStop(1, '#131018'); g.fillStyle = back; g.fillRect(0, 0, W, H);
+        g.drawImage(hall.canvas, 0, 0, W, H);
         events(s);
         const rings = s.phase === RINGS, ring = rings ? during(s, s.t / STEP) : null, play = s.phase === PLAY, trial = play && ui.trial;
         const floor = ring ? ring.f : trial || s.floor, look = (play || s.phase === MATES) && ui.look, after = play && look && look.after;
         // (What is chosen, and where it can go, stays to be seen while one tries a place.)
         const { floor: real } = s, chosen = play && ui.from >= 0 ? ui.from : -1, pile = chosen >= 0 && real.gold[chosen] > 0, sent = chosen >= 0 && !pile && floor.guards.find((o) => o.at === (trial ? ui.tile : chosen));
         const lit = chosen < 0 ? [] : reach(real, pile ? CARRY : SHIFT, chosen), beside = pile && !ui.half && growth(real.gold[chosen]) ? real.guards.filter((o) => near(o.at, chosen) === 1) : [];
-        const rest = pops.filter((o) => o.what === 'carry' && clock - o.at < 16), moved = pops.filter((o) => o.what === 'shift' && clock - o.at < 16);
+        const rolls = pops.filter((o) => o.what === 'roll' && clock - o.at < 200), rest = [...pops.filter((o) => o.what === 'carry' && clock - o.at < 16), ...rolls.filter((o) => clock - o.at < 112).map((o) => ({ to: o.to, n: o.n - come(o, clock - o.at) }))], moved = pops.filter((o) => o.what === 'shift' && clock - o.at < 16);
         const hover = ui.tile, shown = sent || (play && floor.guards.find((o) => o.at === hover)) || null;
 
         // The floor.
@@ -94,8 +96,11 @@ export function createView(canvas) {
             const [x, y] = centre(t), gone = floor.cracks[t] >= HOLES;
             if (gone) { hole(g, x, y, u, t); continue; }
             const tint = lit.includes(t) ? (t === hover ? '#4fd0a0aa' : '#7fe0c04d') : shown && GUARDS[shown.kind].reach >= near(t, shown.at) ? '#5b8fd433' : null;
-            slab(g, x, y, u, { light: (xOf(t) + yOf(t)) % 2 === 0, open: yOf(t) === DEEP - 1 || floor.cracks[t + WIDE] >= HOLES, tint, cracks: floor.cracks[t], seed: t });
+            slab(g, x, y, u, { light: (xOf(t) + yOf(t)) % 2 === 0, open: yOf(t) === DEEP - 1 || floor.cracks[t + WIDE] >= HOLES, tint, cracks: floor.cracks[t], seed: t, veined: veins });
         }
+        // Moonlight and lamplight lie over it.
+        g.save(); g.beginPath(); g.rect(ox, oy, WIDE * u, DEEP * u * DEEPNESS); g.clip(); moonlight(g, { W, u, wall: hall.wall }, 0.4);
+        const lamp = g.createRadialGradient(W / 2, oy + DEEP * u * DEEPNESS * 0.45, u, W / 2, oy + DEEP * u * DEEPNESS * 0.45, u * 5.2); lamp.addColorStop(0, '#ffcf8a2b'); lamp.addColorStop(0.55, '#ffbe7010'); lamp.addColorStop(1, '#1a12304d'); g.fillStyle = lamp; g.fillRect(ox, oy, WIDE * u, DEEP * u * DEEPNESS); g.restore();
         // What will crack at the bell, and what will break.
         if (after) for (let t = 0; t < TILES; t++) if (look.before.cracks[t] < HOLES && after.cracks[t] > look.before.cracks[t]) frameOf(t, after.cracks[t] >= HOLES ? '#ff5a48' : '#f0a24a', after.cracks[t] >= HOLES ? 5 : 3, after.cracks[t] >= HOLES ? [] : [8, 6]);
         if (chosen >= 0) frameOf(chosen, PEOPLE[ui.me], 4);
@@ -115,7 +120,7 @@ export function createView(canvas) {
             if (o) { const m = moved.find((q) => q.to === t), f = m ? 1 - (clock - m.at) / 16 : 0, [bx, by] = m ? foot(m.from) : [x, y], bump = pops.some((q) => q.what === 'grow' && q.to === t && clock - q.at < 20); guard(g, x + (bx - x) * f, y + (by - y) * f, u * (bump ? 1.08 : 1), o, ring && ring.blows[t] !== undefined ? ring.blows[t] : 0); }
             if (ring) ring.who.forEach((w, i) => { if (w.on && w.at === t) walks(w, i, s.t / STEP); });
         }
-        for (const o of rest) { const f = (clock - o.at) / 16, [ax, ay] = foot(o.from), [bx, by] = foot(o.to); stack(g, ax + (bx - ax) * f, ay + (by - ay) * f - Math.sin(f * Math.PI) * u * 0.3, u, o.n); }
+        for (const o of rest) if (o.what === 'carry') { const f = (clock - o.at) / 16, [ax, ay] = foot(o.from), [bx, by] = foot(o.to); stack(g, ax + (bx - ax) * f, ay + (by - ay) * f - Math.sin(f * Math.PI) * u * 0.3, u, o.n); }
         for (let i = 0; waits && i < floor.thieves.length; i++) if (yOf(floor.thieves[i].door) !== 0) wait(floor, i, look);
         if (ring) for (let i = 0; i < ring.who.length; i++) if (!ring.who[i].on && !s.show.some((e) => e.i === i && e.step <= s.t / STEP)) { const [x, y] = outside(floor, i); thief(g, x, y, u, ring.who[i].kind); }
 
@@ -141,8 +146,9 @@ export function createView(canvas) {
         for (const o of beside) { const [x, y] = foot(o.at), n = gain(o.kind, real.gold[chosen]); frameOf(o.at, '#ffb347', 5); buttons.push({ to: o.at, ...round(x, y + u * 0.1, `Smash: +${n}`, '#ffb347', o.at === hover) }); }
         if (pile && real.gold[chosen] > 1) { const [x, y] = foot(chosen), n = real.gold[chosen], low = y + u * 0.11; buttons.push({ half: false, ...round(x - u * 0.255, low, `All ${n}`, PEOPLE[ui.me], !ui.half) }, { half: true, ...round(x + u * 0.255, low,`Half ${n >> 1}`, PEOPLE[ui.me], ui.half) }); }
         if (ring) for (const e of ring.now) told(e, ring);
+        for (const o of rolls) rolling(o, ui.they && ui.they.names.join(' and '));
         pointing(); flying();
-        left(s, ui); right(s, floor, look, trial);
+        left(s, ui); right(s, ui, floor, look, trial);
         if (play && !trial) about(s, floor, ui, after);
     }
     const round = (x, y, s, colour, on) => { const p = plate(s, x, y, { colour: on ? '#221c2a' : colour, back: on ? colour : '#221c2af2', rim: colour, size: Math.max(12, u * 0.115) }); return p; };
@@ -190,13 +196,26 @@ export function createView(canvas) {
     function events(s) {
         for (const e of s.events) if (e.id > seen) {
             seen = e.id;
-            if (e.what === 'rolled') pops.push({ what: 'grow', at: clock, to: e.at, n: e.n });
+            if (e.what === 'rolled') pops.push({ what: 'roll', at: clock, to: e.at, n: e.n });
             if (e.what !== 'deed') continue;
             if (e.deed === CARRY) pops.push({ what: 'carry', at: clock, from: e.from, to: e.to, n: s.floor.gold[e.to] ? Math.min(s.floor.gold[e.to], e.n - s.floor.gold[e.from]) : 0 });
             if (e.deed === SHIFT) pops.push({ what: 'shift', at: clock, from: e.from, to: e.to });
             if (e.deed === SMASH) { pops.push({ what: 'burst', at: clock, from: e.from, to: e.to, n: e.n }, { what: 'grow', at: clock + 22, to: e.to, n: gain(s.floor.guards.find((q) => q.at === e.to)?.kind ?? 0, e.n) }); }
         }
-        while (pops.length && clock - pops[0].at > 110) pops.shift();
+        while (pops.length && clock - pops[0].at > (pops[0].what === 'roll' ? 220 : 110)) pops.shift();
+    }
+    /** Coins from the other house: each on its edge, in from the right, one after another. How many have come after `age`. */
+    const come = (o, age) => Math.max(0, Math.min(o.n, Math.floor((age - 50) / 60 * o.n)));
+    function rolling(o, names) {
+        const age = clock - o.at, [bx, by] = foot(o.to), from = ox + WIDE * u + u * 1.6;
+        for (let i = 0; i < o.n; i++) {
+            const f = (age - i * 60 / o.n) / 50; if (f <= 0 || f >= 1) continue;
+            const x = from + (bx - from) * (1 - (1 - f) ** 1.6), y = by + ((i * 7) % 9 - 4) * u * 0.05 * (1 - f) - Math.abs(Math.sin(f * 9 + i)) * u * 0.1 * (1 - f), r = u * 0.075, turn = x / r + i;
+            g.fillStyle = '#1b162055'; g.beginPath(); g.ellipse(x, by + ((i * 7) % 9 - 4) * u * 0.05 * (1 - f) + 2, r, r * 0.3, 0, 0, TAU); g.fill();
+            g.fillStyle = '#a8761c'; g.beginPath(); g.ellipse(x + 2, y - r, r, r, 0, 0, TAU); g.fill(); g.fillStyle = i % 3 ? '#f6c548' : '#ffd970'; g.beginPath(); g.ellipse(x, y - r, r, r, 0, 0, TAU); g.fill();
+            g.strokeStyle = '#a8761c'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - Math.cos(turn) * r * 0.55, y - r - Math.sin(turn) * r * 0.55); g.lineTo(x + Math.cos(turn) * r * 0.55, y - r + Math.sin(turn) * r * 0.55); g.stroke();
+        }
+        if (age < 200) { g.globalAlpha = Math.min(1, age / 15, (200 - age) / 30); plate(`+${o.n}${names ? ` from ${names}` : ''}`, bx, by - u * 0.72, { size: u * 0.2, colour: '#ffcf70', rim: '#ffcf70' }); g.globalAlpha = 1; }
     }
     function flying() {
         for (const o of pops) {
@@ -221,7 +240,7 @@ export function createView(canvas) {
             y += 60;
         }
     }
-    function right(s, floor, look, trial) {
+    function right(s, ui, floor, look, trial) {
         const x = W - 24, now = sum(floor), line = (label, n, y, colour) => { text(label, x - 58, y, { size: 16, colour: SOFT, align: 'right' }); text(String(n), x, y, { size: 18, colour, align: 'right', weight: 700 }); };
         text('Gold', x, 30, { size: 17, colour: SOFT, align: 'right' }); text(String(now), x, 64, { size: 44, colour: '#ffd166', align: 'right', weight: 800 });
         // The three marks of a night, and how far it is to them.
@@ -264,7 +283,8 @@ export function createView(canvas) {
             : c >= HOLES ? ['A hole', 'nobody can cross it'] : c ? [`${some(c, 'crack')}`, `${c === 2 ? 'one more' : 'two more'} and it breaks`] : null;
         if (!say) return;
         // (It has a place of its own at the left: beside the pointer it would cover the numbers one looks at.)
-        const wide = Math.min(330, ox - 48); let y = 410; g.font = `600 15px ${FONT}`;
+        // (And it ends before those who wait at the left door.)
+        const wide = Math.min(330, ox - u * 1.78 - 36); let y = 410; g.font = `600 15px ${FONT}`;
         say.forEach((t, k) => {
             const rows = ['']; g.font = `600 15px ${FONT}`;
             for (const word of t.split(' ')) { const longer = (rows.at(-1) + ' ' + word).trim(); if (g.measureText(longer).width > wide && rows.at(-1)) rows.push(word); else rows[rows.length - 1] = longer; }

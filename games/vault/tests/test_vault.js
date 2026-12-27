@@ -52,6 +52,7 @@ function set(circuits, strike, many = 1) {
     same(forecast(set([run(DRILL, 1, 4), run(COIL, 2, 4)])).coins, 28, 'a coil doubles its beat');
     const again = set([run(DRILL, 1, 4)]); again.old = [...again.where];
     same(forecast(again).coins, 8, 'the same circuit gives half the second time');
+    { const less = { ...again, where: [...again.where] }, more = { ...again, where: [...again.where] }; less.where[pieceOf(DRILL, 4)] = -1; more.where[pieceOf(DRILL, 5)] = 0; same([forecast(less).coins, forecast(more).coins], [6, 25], 'also with a piece fewer, but all with one more'); }
     again.where = again.where.map((w) => (w === 0 ? 5 : w));
     same(forecast(again).coins, 8, 'and on another bench too');
     again.where[pieceOf(DRILL, 2)] = -1; again.where[pieceOf(DRILL, 2, 1)] = 5;
@@ -140,7 +141,7 @@ function set(circuits, strike, many = 1) {
     // Hit: a quarter falls down, and the lock has had it already.
     const s = set([], { beat: 2, n: 2, habit: 3 }), [p] = s.players; p.haul = 40; p.times = 4; s.phase = SWEEP; s.t = 0;
     for (let i = 0; i < 400 && !p.did.hit; i++) tick(s, [0, 0, 0, 0]);
-    same([p.haul, p.times, s.coins.reduce((a, c) => a + c.v, 0)], [30, 2, 10], 'a quarter of what one carries falls down, and the rest counts once');
+    same([p.haul, p.times, s.coins.reduce((a, c) => a + c.v, 0)], [30, 3, 10], 'a quarter of what one carries falls down, and half of what the multiplier had grown is gone');
     p.stun = 0; Object.assign(s.coins[0], { x: p.x, y: p.y }); tick(s, [0, 0, 0, 0]);
     ok(p.haul > 30 && s.lock.got === 0, 'it can be picked up again, and is not new to the lock');
 }

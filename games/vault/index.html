@@ -13,7 +13,7 @@
   <div id="wish" hidden></div>
   <div id="rivals" hidden>
     <span>The other vault</span><b id="rival-names"></b><span id="rival-at"></span>
-    <table id="rival-sums"><tr><td id="rival-bell"></td><td>they</td><td>you</td></tr><tr><td>locks</td><td id="their-locks"></td><td id="my-locks"></td></tr><tr><td>gold</td><td id="their-gold"></td><td id="my-gold"></td></tr></table>
+    <table id="rival-sums"><tr><td id="rival-bell"></td><td>they</td><td>you</td></tr><tr><td>locks</td><td id="their-locks"></td><td id="my-locks"></td></tr><tr><td>gold</td><td id="their-gold"></td><td id="my-gold"></td></tr><tr><td>thrown</td><td id="their-thrown"></td><td id="my-thrown"></td></tr><tr><td>hits so far</td><td id="their-hits"></td><td id="my-hits"></td></tr></table>
   </div>
   <div id="acts" hidden>
     <button id="done">Done</button>
@@ -43,17 +43,18 @@
       <li><b class="k1">&#9632; Brace</b> holds the warden's hammer</li>
       <li><b class="k2">&#9679; Lure</b> draws it to its own bench</li>
     </ul>
-    <p><b>3</b> Run for the gold, and out of the red. It opens four locks, if you are done before dawn.</p>
+    <p><b>3</b> Run for the gold, and out of the red. It opens four locks, the last of them the vault.</p>
+    <p><b>4</b> Carry it on, and each bell without a hit makes it worth more. Banked it is safe. With the vault shut at dawn, what you carry is lost.</p>
     <button id="known">The houses</button>
     </div>
     <div id="places" hidden>
     <div id="town"></div>
     <p id="house-says"></p>
     <ul id="to-win"></ul>
-    <div class="pick"><button data-set="mode=0">All together</button><button data-set="mode=1">1 against 1</button><button data-set="mode=2">2 against 2</button><button data-set="mode=3">2 against 2, people in one vault</button></div>
-    <p id="mode-says"></p>
     <button id="how">How it goes</button>
     </div>
+    <div class="pick"><button data-set="mode=0">All together</button><button data-set="mode=1">1 against 1</button><button data-set="mode=2">2 against 2</button><button data-set="mode=3">2 against 2, people in one vault</button></div>
+    <p id="mode-says"></p>
     <div class="pick" id="mates">Partners played by the computer <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
     <div class="pick">Computers are <button data-set="wit=15">easygoing</button><button data-set="wit=50">steady</button><button data-set="wit=95">sharp</button></div>
     <div class="pick"><button id="resume" hidden>Go on with the night</button><button id="go" disabled>Opening&hellip;</button></div>

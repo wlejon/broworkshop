@@ -92,6 +92,8 @@ export function leave(s, i) { s.players[i].on = false; s.back = []; }
 export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0, saw = 0]) {
     if (s.phase === GIFTS && op === OPS.GIFT && a === CHANCE) s.toss = !!tally(people(s).filter((o) => !o.away).map((o) => o.gift))?.tied;
     if (s.phase === GIFTS && op === OPS.GIFT && a < s.gifts.length) p.gift = p.gift === a ? -1 : a;
+    // (Whoever has seen enough of the bell says so; when all people have, it goes by quickly.)
+    if (s.phase === RINGS && op === OPS.DONE) p.done = !p.done;
     if (s.phase !== PLAY || !p.on) return;
     if (op === OPS.DONE) {
         p.done = !p.done;
@@ -164,7 +166,10 @@ export function tick(s) {
         const w = p.hands && meant(s, s.floor, p, p.hands);
         if (!w) { p.done = true; s.t = 27; return; }
         deed(s, p, w);
-    } else if (s.phase === RINGS && s.t > (s.steps + 3) * STEP) after(s);
+    } else if (s.phase === RINGS) {
+        if (people.length && people.every((p) => p.done)) s.t += 5;
+        if (s.t > (s.steps + 3) * STEP) after(s);
+    }
     else if (s.phase === GIFTS && s.t > 20) {
         const vote = tally(people.map((p) => p.gift));
         if (people.length && (!vote || (vote.tied && !s.toss))) return;
@@ -176,7 +181,7 @@ function bell(s) {
     s.show = []; s.before = copy(s.floor);
     ring(s.floor, (e) => s.show.push(e));
     s.steps = s.show.reduce((a, e) => (e.step < 99 ? Math.max(a, e.step) : a), 0) + 1;
-    s.phase = RINGS; s.t = 0; s.back = [];
+    s.phase = RINGS; s.t = 0; s.back = []; for (const p of s.players) p.done = false;
     const { stolen, lost, bears, felled } = s.floor;
     s.last = { stolen, lost, bears, felled, sum: sum(s.floor) }; s.best = Math.max(s.best, s.last.sum); s.sums.push(s.last.sum); s.grown.push(s.floor.guards.reduce((a, g) => a + g.grown, 0));
     say(s, { what: 'bell', ...s.last });
