@@ -15,7 +15,8 @@ ask(a, { say: [MATES, 1] });
 until('a partner beside them', () => /^pc/.test(who(ask(a))));
 ask(b, { join: PORT, name: 'Bo' });
 const seat = until('who comes takes a seat', () => { const s = ask(b); return s.seated && who(s)[s.seat] === 'p' && s; }).seat;
-until('they win a floor together', () => { const s = ask(table); return s.floor > 1 && s.seats[seat].laid > 0; });
+let seen = '', turns = 0;
+try { until('they win a floor together', () => { const s = ask(table); if (s.turn !== seen.turn) turns++; seen = s; return s.floor > 1 && s.seats[seat].laid > 0; }); } catch (e) { throw new Error(e.message + ': ' + turns + ' turns, ' + JSON.stringify(seen)); }
 ask(b, { close: 1 });
 until('whoever goes holds nobody up', () => who(ask(a))[seat] !== 'p');
 const f = ask(table);
