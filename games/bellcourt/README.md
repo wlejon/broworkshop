@@ -31,7 +31,9 @@ of three doors: a quiet one with oil for the lanterns, or a gift for the whole r
 behind a harder court whose points count twice or three times. With the last
 lantern the run ends. The best points are kept for each number of players.
 
-Keys: arrows walk; on the chosen mask F pushes, Q and E turn, R turns about, X
+Click a stone to walk there. Click a mask for what can be done to it, on buttons
+about it; whoever stands too far away walks there first. The hint shows on the
+court where to stand and which button. Keys: arrows walk; on the chosen mask F pushes, Q and E turn, R turns about, X
 swaps, C calls; Z takes back, H hints, Enter rings.
 
 ## Together
@@ -48,7 +50,10 @@ over from a partner or stands beside the rest; for whoever goes the computer goe
 | `rules.js` | bells, courts, doors and runs |
 | `partner.js` | how the computer finds its turn, and the hints |
 | `game.js`, `server.js`, `port.js` | the game as `lib/together/room.js` wants it, and a table for it |
-| `view.js`, `main.js` | the court as it is seen, and one person's hands on it |
+| `stage.js`, `shaders/` | the court at night in 3D: stones, lanterns, bell, and how everybody moves |
+| `figures.js`, `figures_worker.js` | the masks and the rest, carved from distance functions (`lib/forms.js`) |
+| `view.js`, `main.js` | what is written over the court, and one person's hands on it |
+| `tools/portraits.js` | a picture of all the figures side by side |
 | `tests/test_bellcourt.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |
 | `tests/runs.js` | whole runs played by the computer, with their numbers |
