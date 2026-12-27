@@ -106,3 +106,4 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #note.kind { color: #ffe6a8; }
 .rest { display: flex; gap: 8px; margin-bottom: 3vh; } .rest button { padding: 7px 12px; font-size: 14px; }
 .near .ask { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); padding: 3px 12px; border-radius: 10px; background: #ffd479; color: #2b2008; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.after { opacity: 0.4; } .far .strike.out, .theirs .strike.out { background: #c8402c; color: #fff; }
