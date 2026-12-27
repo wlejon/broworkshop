@@ -11,10 +11,21 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #12181b; color: #
 section#over { right: auto; width: 800px; padding: 60px 150px 0 44px; align-items: flex-start; justify-content: flex-start; background: linear-gradient(90deg, #12181bfc 74%, #12181b00 96%); }
 #over #marks { flex-direction: column; gap: 4px; }
 #over .pick { flex-wrap: wrap; }
+/* The night's bells side by side, each with the gold it threw out. */
+#story { display: flex; align-items: flex-end; gap: 6px; }
+#story div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 62px; font-size: 13px; line-height: 1.25; color: #b9c3c5; }
+#story i { width: 34px; margin: 2px 0 3px; border-radius: 3px 3px 0 0; background: #6d7f86; }
+#story b { font-weight: 400; }
+#story small { height: 32px; font-size: 12px; text-align: center; color: #f2a48c; }
+#story .best span { color: #ffd98a; font-weight: 700; }
+#story .best i { background: #ffd166; }
+#story .opened small { color: #9fe0b0; }
 #go:disabled { background: #2a383e; color: #94a3a8; cursor: default; }
 section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background-color: #12181be6; }
 #say { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 940px; bottom: 134px; padding: 5px 16px; border-radius: 9px; background: #12181be6; text-align: center; font-size: 19px; font-weight: 600; color: #ffe2a6; pointer-events: none; }
 #say:empty { display: none; }
+/* (What is said of a bench in the lower half stands above, so that it does not cover the bench.) */
+#say.high { bottom: auto; top: 14px; }
 #talk { position: absolute; left: 14px; bottom: 150px; width: 200px; }
 /* (Whom one waits for, and going on without them, also while a door is chosen and after the night.) */
 #talk { z-index: 1; }
@@ -128,4 +139,5 @@ td.who { color: #ffd98a; }
     #start p { max-width: 980px; }
     #start button, #start input { padding: 5px 12px; }
     #start #go { font-size: 18px; padding: 7px 40px; }
+    #say { max-width: 790px; font-size: 17px; }
 }
