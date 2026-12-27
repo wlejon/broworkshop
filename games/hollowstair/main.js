@@ -5,7 +5,7 @@ import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
 import { CHARMS, HABITS, KINDS, PUSH_COST, value, sunk, muster } from '/app/beats.js';
-import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, BEAT } from '/app/rules.js';
+import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -147,7 +147,7 @@ function tell() {
     $('#room').classList.toggle('full', n >= most);
     const mine = s.seats[me];
     const falls = !t.won && t.light <= 0;
-    $('#ready').textContent = mine.ready ? waiting('ready') : !draft.empty && s.phase === 'plan' ? (draft.sets.every(kindOf) ? 'One set too many' : 'A set is not whole') : t.won ? 'Strike and win' : falls ? 'Strike and fall' : 'Strike';
+    $('#ready').textContent = mine.ready ? waiting('ready') : !draft.empty && s.phase === 'plan' ? (withPlan(s.table, plans()).every((o) => kindOf(o.ids)) ? 'One set too many' : 'A set is not whole') : t.won ? 'Strike and win' : falls ? 'Strike and fall' : 'Strike';
     $('#ready').classList.toggle('falls', falls && s.phase === 'plan');
     $('#ready').classList.toggle('waits', mine.ready);
     // (The numbers at the top are those of the whole sets; they are faint while one is not.)
@@ -323,9 +323,9 @@ addEventListener('pointerup', (ev) => {
         return;
     }
     if (below(cy)) {
-        if (inPlan) draft.back([h.id], s.table);
-        else if (mine.fresh.includes(h.id) || mine.out === h.id) room.say([BACK, h.id]);
-        else if (!inHand) note('Only what you laid this turn goes back to your hand');
+        if (inPlan && !mine.fresh.includes(h.id)) { draft.back([h.id], s.table); if (!inHand && !withPlan(s.table, plans()).some((o) => o.ids.includes(h.id) && kindOf(o.ids))) rejoin(h.id); }
+        else if (mine.fresh.includes(h.id) || mine.out === h.id) backToHand(h.id);
+        else if (!inHand && !rejoin(h.id)) note('Only what you laid this turn goes back to your hand');
         draw();
         return;
     }
@@ -337,6 +337,21 @@ addEventListener('pointerup', (ev) => {
     draft.put([h.id], to && to.ids[0], s.table);
     changed(Math.max(0, Math.round(rowOf(onFloor(cx, cy, 0.6)[2]))));
 });
+/** What the plan has taken out of the set that `id` lies in on the stair goes back into it. */
+function rejoin(id) {
+    const t = s.table.find((o) => o.includes(id)), away = t ? draft.sets.flat().filter((x) => t.includes(x)) : [];
+    if (away.length) draft.back(away, s.table);
+    return away.length > 0;
+}
+/** One laid this turn goes back to the hand, or one reads why it cannot. */
+function backToHand(id) {
+    rejoin(id);
+    const then = structuredClone(s);
+    if (takeBack(structuredClone(s), me, id)) room.say([BACK, id]);
+    // Laid with others from the stair: they go back to where they were, and it to the hand.
+    else if (undone(then, me) && then.seats[me].hand.includes(id)) room.say([UNDO]);
+    else note('Its set falls apart without it: take the others out of it first');
+}
 const below = (y) => y > onScreen(0, 0, LANES.front + 0.35)[1];
 /** The set that one would join, dropped here: on or beside it as things lie on the floor, and one it could belong to. One it makes whole reaches further, one it is taken from less far. */
 function target(cx, cy, id) {
@@ -415,7 +430,8 @@ function laid() {
 }
 /** The last thing laid on the stair is taken back: first what is not whole yet, then one's own last change. */
 function undo() {
-    if (!draft.empty) { draft.undo(); draft.follow(s.table, s.seats[me].hand); draw(); }
+    // Part of a plan may have been laid since: what is left of it then goes back as a whole.
+    if (!draft.empty) { if (draft.past.length) draft.undo(); else draft.clear(); draft.follow(s.table, s.seats[me].hand); draw(); }
     else if (s.phase === 'plan' && undoable(s, me)) room.say([UNDO]);
 }
 $('#undo').onclick = undo;
