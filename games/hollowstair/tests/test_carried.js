@@ -1,5 +1,5 @@
 // What was carried up never wins by itself: with several people it sleeps, and the one set that
-// Wakeful keeps awake does two thirds at the most. And a sign on a set picks it like its creatures do.
+// Wakeful lets strike on does it half as hard each turn. And a sign on a set picks it like its creatures do.
 import { view } from '/app/main.js';
 import { forecast, game } from '/app/rules.js';
 const go = (ms) => { for (let t = 0; t < ms; t += 50) { advanceTime(50); flush(); } };
@@ -13,6 +13,13 @@ for (const people of [1, 2, 3]) for (const charms of [[], ['wakeful'], ['wakeful
     game.step(w, [2, 2, 2, 0], [null, null, null, null]);
     assert(w.phase === 'plan' && w.floor === floor && w.table.length === 2, 'up on floor ' + floor);
     assert(!forecast(w).won, people + ' people, floor ' + floor + ', ' + charms + ': nobody has moved, and it falls');
+    // Nor turn after turn: what strikes in its sleep does so half as hard each time.
+    if (people > 1) {
+        let sum = 0;
+        w.keeper.habits = [];
+        for (let n = 0; n < 6; n++) { w.keeper.turn = n; sum += forecast(w).dealt; }
+        assert(sum < w.keeper.full, people + ' people, floor ' + floor + ', ' + charms + ': six turns asleep do ' + sum + ' of ' + w.keeper.full);
+    }
 }
 
 view.alone(5, 0); go(800);

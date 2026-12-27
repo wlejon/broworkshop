@@ -28,3 +28,21 @@ assert(sore > 0 && then.beats[sore - 1].does.shell && !then.beats[sore - 1].hit,
 s.keeper.turn = 2;
 assert(!forecast(s).beats[sore - 1].does.shell && asleep(s).length === 18, 'for that one turn');
 console.log('PASS wakes');
+
+// However strong what stood there was: untouched, it does not bring it down on the next turn.
+for (const charms of [[], ['flint', 'flint', 'longsong', 'longsong'], ['wakeful', 'undertow', 'avalanche', 'needle', 'midnight', 'dawn']]) for (const extra of [[], [row(2, 1, 9)], [row(3, 1, 9), row(1, 1, 9)]]) {
+    const w = game.begin(9);
+    game.sit(w, 0, 'a', { bank: 0, best: 0, album: [] });
+    w.charms = [...charms];
+    w.table = [...sets, ...extra].map((o) => [...o]); w.started = w.table.map((o) => [...o]);
+    Object.assign(w.keeper, { great: true, habits: ['pound'], might: 1, life: 9999, full: 9999 });
+    const does = forecast(w).dealt;
+    w.keeper.life = w.keeper.full = Math.round(does * 1.2);
+    const go = (c) => game.step(w, Array(SEATS).fill(2), [c, ...none].slice(0, SEATS));
+    go([READY, 1]);
+    for (let n = 0; n < 3000 && !(w.phase === 'plan' && w.keeper.turn === 1); n++) go(null);
+    const t = forecast(w);
+    assert(w.keeper.reared === 1 && !t.won, charms + ': ' + w.keeper.life + ' left, ' + t.dealt + ' done by what stands there, armoured ' + w.keeper.hides);
+    assert(t.dealt > 0 && w.keeper.hides.length <= 5, 'and it is not all in vain');
+}
+console.log('PASS hides');

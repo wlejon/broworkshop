@@ -71,8 +71,8 @@ function meet(s, roll = dice(s)) {
     // Nothing gives way to what was carried up alone: untouched, it does two thirds at the most.
     const k = s.keeper;
     k.life = k.full = 9999;
-    const alone = turn(s.table, k, { light: 9999, full: 9999 }, s.charms, 0, [], asleep(s)).dealt;
-    k.life = k.full = Math.max(full, round(alone * 1.5));
+    const alone = turn(s.table, k, { light: 9999, full: 9999 }, s.charms, 0, [], asleep(s), wakeful(s)).dealt;
+    k.life = k.full = Math.max(full, round(alone * (k.drowsy ? 3 : 1.5)));
 }
 
 /** At the foot of a story: all creatures back in the bag, new hands, a table to begin with. */
@@ -110,7 +110,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 30, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 31, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], whose: [], extra: 0, skip: 0, twice: 0, mixed: 0, dared: false, past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -417,14 +417,21 @@ export function asleep(s, table = s.table) {
     const struck = s.started.map(same), whole = new Set(s.started.map((t) => [...t].sort().join()));
     // (One of twin sets that struck, one that is new: the one that stood there sleeps.)
     const naps = [...table].sort((a, b) => whole.has([...b].sort().join()) - whole.has([...a].sort().join())).filter((t) => { const i = struck.indexOf(same(t)); if (i >= 0) struck.splice(i, 1); return i >= 0; });
-    if (s.charms.includes('wakeful') && naps.length) {
-        // The longest; of several as long, the one with most of those that strike.
-        const most = Math.max(...table.map((t) => t.length)), bites = (t) => t.filter((id) => colourOf(id) === (s.keeper.fears || EMBER)).length, up = naps.filter((t) => t.length === most).sort((a, b) => bites(b) - bites(a))[0];
-        if (up) naps.splice(naps.indexOf(up), 1);
-    }
-    return naps.flat();
+    const up = s.charms.includes('wakeful') ? longest(s, table, naps) : null;
+    return naps.filter((t) => t !== up).flat();
 }
-export const forecast = (s, table = s.table) => turn(table, s.keeper, s.us, s.charms, table.length && s.charms.includes('restless') ? changed(s.started, table) : 0, lone(s), asleep(s, table));
+/** The longest; of several as long, the one with most of those that strike. Null where the longest of all is awake anyway. */
+function longest(s, table, naps) {
+    const most = Math.max(0, ...table.map((t) => t.length)), bites = (t) => t.filter((id) => colourOf(id) === (s.keeper.fears || EMBER)).length;
+    return naps.filter((t) => t.length === most).sort((a, b) => bites(b) - bites(a))[0] || null;
+}
+/** Who would sleep, but strikes on half as hard: the set that Wakeful keeps. */
+export function wakeful(s, table = s.table) {
+    if (!s.charms.includes('wakeful')) return [];
+    const still = new Set(asleep(s, table));
+    return asleep({ ...s, charms: [] }, table).filter((id) => !still.has(id));
+}
+export const forecast = (s, table = s.table) => turn(table, s.keeper, s.us, s.charms, table.length && s.charms.includes('restless') ? changed(s.started, table) : 0, lone(s), asleep(s, table), wakeful(s, table));
 
 function act(s) {
     s.turn = forecast(s);
@@ -465,10 +472,22 @@ function after(s) {
         s.phase = 'plan';
         s.started = s.table.map((o) => [...o]);
         s.past = [];
+        if (k.reared === k.turn) k.hides = hides(s);
         for (const p of s.seats) if (p.in) { p.ready = false; p.fresh = []; p.swapped = 0; p.moves = 0; p.show = []; draw(s, p, p.hand.length && s.seats.filter((o) => o.in).length > 1 ? 2 : 3); }
         // (One more goes round the table, so that few have as much to do as many.)
         const in_ = s.seats.filter((p) => p.in);
         draw(s, in_[k.turn % in_.length], 1);
+    }
+}
+
+/** The beats a keeper that has reared up armours: the one that hurt it most, and more of them until what stands there would not do for the rest of its life. */
+const HIDES_MOST = 5;
+function hides(s) {
+    const k = { ...s.keeper, life: 9999, full: 9999, hides: [s.keeper.sore] };
+    for (;;) {
+        const t = turn(s.table, k, { light: 9999, full: 9999 }, s.charms), worst = t.beats.reduce((a, b) => (b.hit > a.hit ? b : a));
+        if (t.dealt < s.keeper.life * 0.8 || k.hides.length >= HIDES_MOST || !worst.hit) return k.hides.filter(Boolean).sort((a, b) => a - b);
+        k.hides.push(worst.beat);
     }
 }
 
@@ -486,6 +505,8 @@ function snatch(s) {
     s.log.push({ t: 'snatched', id });
 }
 
+/** So much light comes back to those who take none of the charms. */
+export const REST = 10;
 /** What stands on the shelf; one that is there twice takes one place. */
 export const shelf = (s) => [...new Set(s.charms)];
 const had = (s, c) => s.charms.filter((o) => o === c).length;
@@ -493,14 +514,16 @@ const had = (s, c) => s.charms.filter((o) => o === c).length;
 function offer(s) {
     const all = Object.keys(CHARMS), rare = (s.skip ? s.floor > 10 : s.keeper.great || s.keeper.woken) ? shuffle(s, all.filter((c) => CHARMS[c].rare && !had(s, c))) : [];
     const more = shuffle(s, all.filter((c) => !CHARMS[c].rare && !had(s, c))), twice = shuffle(s, all.filter((c) => CHARMS[c].at && had(s, c) === 1));
-    s.offer = [...rare, ...(s.charms.length > 2 ? twice.slice(0, 1) : []), ...more, ...twice].filter((c, i, l) => l.indexOf(c) === i).slice(0, s.keeper.roused || s.keeper.woken ? 4 : 3);
-    if (shelf(s).length >= placesFor(s)) s.offer.push('keep');
+    const full = shelf(s).length >= placesFor(s);
+    s.offer = [...rare, ...twice.slice(0, full ? 2 : s.charms.length > 2 ? 1 : 0), ...more, ...twice].filter((c, i, l) => l.indexOf(c) === i).slice(0, s.keeper.roused || s.keeper.woken ? 4 : 3);
+    if (full) s.offer.push('keep');
 }
 /** What most wanted comes; between equals, whoever's floor it is. A full shelf gives up what one of those said. */
 function choose(s) {
     const in_ = s.seats.filter((p) => p.in), chose = in_.filter((p) => p.took), first = chose.length ? chose[(s.floor + s.skip) % chose.length].took : '', votes = (c) => in_.filter((p) => p.took === c).length + (c === first ? 0.5 : 0), turn_ = chose.length ? s.seats.indexOf(chose[(s.floor + s.skip) % chose.length]) : -1;
     const c = [...s.offer].sort((a, b) => votes(b) - votes(a))[0];
     s.offer = [];
+    if (c === 'keep') s.rests = (s.rests || 0) + 1;
     if (!c || c === 'keep') return;
     const says = in_.find((p) => p.took === c && !p.mate) || in_.find((p) => p.took === c);
     const there = shelf(s);
@@ -523,7 +546,8 @@ function onward(s) {
         else { gather(s); meet(s); }
         return;
     }
-    s.us.light = Math.min(s.us.full, s.us.light + round((s.us.full - s.us.light) * 0.5));
+    s.us.light = Math.min(s.us.full, s.us.light + round((s.us.full - s.us.light) * 0.5) + REST * (s.rests || 0));
+    s.rests = 0;
     if (s.floor % 10 === 0) { s.from = Math.max(s.from, s.floor + 1); s.tired = 0; s.us.light = s.us.full; }
     s.floor++;
     if (s.floor > 100) { s.floor = 100; s.from = 91; }
@@ -572,7 +596,8 @@ const QUIET = 25 * 60;
  * A partner beside people. The turn is theirs: it gives what somebody's begun set needs, does
  * what it is asked to or says that it cannot, adds to the stair out of its own hand as often as
  * they do, when they rest or while the light would go out, and leaves every set as it was made.
- * After the strike is called it changes nothing, but to save the light.
+ * After the strike is called it changes nothing, but to save the light, and that only where somebody
+ * has done something this turn: it helps those who play, it does not play for them.
  */
 function along(s, i, who) {
     const p = s.seats[i];
@@ -587,13 +612,13 @@ function along(s, i, who) {
         return;
     }
     if (p.ready) return;
-    const dark = ending(forecast(s)) === 0;
+    const dark = ending(forecast(s)) === 0, did = who.reduce((n, o) => n + o.moves + (o.out >= 0) + o.swapped, 0), most = did ? 6 : 0;
     if (who.every((o) => o.ready || away(s, o))) {
-        if (dark && p.tries++ < 6) { rescue(s, i); return; }
-        if (!dark || p.tries >= 6) { if (dark) s.log.push({ t: 'cannot', who: i, f: s.frame }); p.ready = true; p.tries = 0; }
+        if (dark && p.tries++ < most) { rescue(s, i); return; }
+        if (!dark || p.tries >= most) { if (dark) s.log.push({ t: 'cannot', who: i, f: s.frame }); p.ready = true; p.tries = 0; }
         return;
     }
-    if (s.quiet < 30 || !dark && s.quiet < QUIET && p.moves >= who.reduce((n, o) => n + o.moves, 0)) return;
+    if (s.quiet < 30 || p.moves >= did + (s.quiet >= QUIET || dark && did > 0)) return;
     if (!add(s, i) && p.hand.length > 5) swap(s, i, p.hand[chance(s, p.hand.length)]);
 }
 /** Whether that one would only make a set of somebody's whole again as it was, and so asleep: they took one out to wake it. */
