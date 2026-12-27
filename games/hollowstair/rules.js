@@ -42,6 +42,11 @@ function meet(s) {
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
     for (const p of s.seats) { p.ready = false; p.fresh = []; p.show = []; p.swapped = 0; }
+    // Nothing gives way to what was carried up alone: untouched, it does two thirds at the most.
+    const k = s.keeper;
+    k.life = k.full = 9999;
+    const alone = turn(s.table, k, { light: 9999, full: 9999 }, s.charms).dealt;
+    k.life = k.full = Math.max(full, round(alone * 1.5));
 }
 
 /** At the foot of a story: all creatures back in the bag, new hands, a table to begin with. */
@@ -73,7 +78,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 3, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 4, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, table: [], bag: [], started: [], home: [], carry: [], charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
