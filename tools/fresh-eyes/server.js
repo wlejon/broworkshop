@@ -8,6 +8,7 @@
 //
 //   GET  /all                 { briefs: [{ id, purpose, brief, kind, alike, measures, items }], answers }, less what is put away
 //   GET  /all?away            with that too; such a brief says away: true
+//   GET  /all?shots           with the pictures kept with what was said, megabytes each
 //   GET  /file/<item>         the item's file
 //   POST /brief               { id, purpose, brief, kind, alike?, measures }
 //   POST /item?<meta>         add one to a brief; the body is its file (an app has none)
@@ -54,11 +55,12 @@ const appRe = /^(ai|demos|games|tools)\/[a-z0-9-]+$/;
 
 const routes = {
     'GET /all': (body, q) => {
+        const said = (body) => { const a = JSON.parse(body); if (a.marks && !q.has('shots')) for (const m of a.marks) delete m.shot; return a; };
         const items = db.prepare('SELECT * FROM items ORDER BY rowid').all().map(({ at, ...i }) => ({ ...i, made: JSON.parse(i.made) }));
         const briefs = db.prepare('SELECT * FROM briefs ORDER BY rowid').all().filter((b) => !b.away || q.has('away')), there = new Set(briefs.map((b) => b.id));
         return {
             briefs: briefs.map(({ away, ...b }) => ({ ...b, ...(away ? { away: true } : {}), alike: !!b.alike, measures: JSON.parse(b.measures), items: items.filter((i) => i.brief === b.id) })),
-            answers: db.prepare('SELECT * FROM answers ORDER BY id').all().filter((a) => there.has(a.brief)).map((a) => ({ ...JSON.parse(a.body), brief: a.brief, person: a.person, at: a.at })),
+            answers: db.prepare('SELECT * FROM answers ORDER BY id').all().filter((a) => there.has(a.brief)).map((a) => ({ ...said(a.body), brief: a.brief, person: a.person, at: a.at })),
         };
     },
     'POST /brief': (body) => {

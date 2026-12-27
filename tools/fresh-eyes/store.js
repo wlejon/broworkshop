@@ -21,9 +21,9 @@ export const store = {
     get host() { return argument('--server') || prefs.data.server || kept; },
     get base() { const h = this.host; return 'http://' + (/:\d+$/.test(h) ? h : h + ':8765'); },
 
-    /** What people are shown, less the apps this copy came without; `away` adds the briefs that were put away. */
-    async load(away) {
-        const all = await ask(this.base + '/all' + (away ? '?away' : ''));
+    /** What people are shown, less the apps this copy came without; `more` is for the report: '?shots', '?away&shots' (server.js). */
+    async load(more = '') {
+        const all = await ask(this.base + '/all' + more);
         this.briefs = all.briefs.map((b) => ({ ...b, items: b.items.filter((i) => !i.app || has(i.app)) })).filter((b) => b.items.length);
         this.answers = all.answers;
     },

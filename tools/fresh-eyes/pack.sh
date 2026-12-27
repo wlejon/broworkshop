@@ -14,13 +14,13 @@ OUT="$(cd "$2" && pwd)"
 cd "$(dirname "$0")/../.."
 BRO="${BRO:-../bro}"
 
-ALL="$(curl -sf "http://$SERVER:8765/all")" || { echo "error: nothing answers at $SERVER" >&2; exit 1; }
+NAMES="$(curl -sf "http://$SERVER:8765/all" | grep -oE '"app":"[^"]+"' | cut -d'"' -f4 | sort -u)" || { echo "error: nothing answers at $SERVER, or it has no apps" >&2; exit 1; }
 APPS=() WITH=()
 while read -r app; do
     [[ -z "$(git status --porcelain -- "$app")" ]] || { echo "error: $app has changes that are not committed" >&2; exit 1; }
     APPS+=("'$app': '$(git rev-parse --short=12 "HEAD:$app")'")
     WITH+=(--with "$app")
-done < <(grep -oE '"app":"[^"]+"' <<< "$ALL" | cut -d'"' -f4 | sort -u)
+done <<< "$NAMES"
 
 (cd "$BRO" && scripts/bundle-app.sh "$OLDPWD/tools/fresh-eyes" --name "Fresh Eyes" --out "$OUT" --headless --no-zip "${WITH[@]}")
 {
