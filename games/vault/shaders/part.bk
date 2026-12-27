@@ -1,0 +1,23 @@
+module hook;
+import mesh;
+import scene;
+// What stands in the room. An instance's colour tints it and its `w` is how much it
+// glows just now; what is painted over 1 always shines, `shine` strong. (What is no
+// instance has a `w` of 1 that says nothing: `one` is 1 for it, and `own` its glow.)
+struct Params { shine: f32, own: f32, one: f32 }
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v: mesh::Vertex) -> mesh::Vertex {
+  var out = v;
+  out.v0 = vec4<f32>(v.instance_color.w, 0.0, 0.0, 0.0);
+  return out;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+  var out = s;
+  let c: vec3<f32> = v.color.xyz * v.instance_color.xyz;
+  let over: vec3<f32> = max(v.color.xyz - vec3<f32>(1.0, 1.0, 1.0), vec3<f32>(0.0, 0.0, 0.0));
+  out.base_color = min(c, vec3<f32>(1.0, 1.0, 1.0));
+  out.emissive = over * params.shine + c * (v.v0.x * 2.2 * (1.0 - params.one) + params.own);
+  return out;
+}

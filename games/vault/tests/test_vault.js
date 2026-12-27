@@ -1,5 +1,5 @@
 // test_vault.js — the rules by themselves, and the page by its own controls.
-//   bro-headless --no-gpu --grant declared games/vault games/vault/tests/test_vault.js [-- <folder for pictures>]
+//   bro-headless --grant declared games/vault games/vault/tests/test_vault.js [-- <folder for pictures>]
 import { createState, tick, order, forecast, foresee, join, leave, faults, onBench, handOf, OPS, HOME, SWEEP, QUIET, OVER, DOORS, BENCHES } from '/app/rules.js';
 import { pieceOf, isCircuit, DRILL, BRACE, LURE, COIL } from '/app/sets.js';
 import { lacks } from '/app/plans.js';

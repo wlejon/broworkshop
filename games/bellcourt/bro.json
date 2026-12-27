@@ -4,6 +4,15 @@
     "title": "Bellcourt",
     "description": "The masks show where they will strike. Push, turn and swap them until they strike each other",
     "version": "0.2.0",
+    "shelf": {
+        "facts": ["1 to 4, all on one side", "No clock", "Come and go any time"],
+        "how": [
+            "Masks have come to put out your lanterns. Red stones show where each will strike, and numbers in what order.",
+            "You have no weapon. Push them, turn them, or change places with them.",
+            "Ring the bell, and they strike each other instead.",
+            "Many felled at one bell are worth far more than one by one."
+        ]
+    },
     "width": 1440,
     "height": 900,
     "minWidth": 1000,
