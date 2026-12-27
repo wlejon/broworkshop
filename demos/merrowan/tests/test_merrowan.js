@@ -2,9 +2,13 @@
 //
 // Run: bro-headless --grant files,declared demos/merrowan demos/merrowan/tests/test_merrowan.js
 import { check, eq, test, done } from '/lib/kit/test.js';
+import { shipped, version } from '../keep.js';
 const $ = id => document.getElementById(id), m = await (async () => { assert(waitUntil(() => globalThis.merrowan, 120000), 'the map opens'); return globalThis.merrowan; })();
 const land = () => assert(waitUntil(() => !m.busy(), 20000), 'the flight lands');
 const put = (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event('change', { bubbles: true })); };
+
+const of = await version(), own = await Promise.all(['land', 'ways'].map(n => shipped(n, of)));
+test('the land and its roads come with the app, as its sources make them', () => { check(own.every(Boolean), 'made/ is of older sources: run tests/remake.js'); });
 
 test('the whole country, then one place', () => {
   check(!$('ask').hidden && !$('foot').hidden, 'the panels are there');

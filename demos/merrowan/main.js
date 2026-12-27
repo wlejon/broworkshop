@@ -8,8 +8,8 @@ const $ = id => document.getElementById(id), ground = $('ground'), ink = $('ink'
 const say = async what => { $('doing').textContent = what; await frame(); await frame(); };
 document.fonts.add(await new FontFace('Hearth', 'url(/lib/type/hearth/Hearth-Regular.ttf)').load());
 
-// The land and its roads take a while to make, and come out the same each time: they are kept for the next.
-const keep = await keeper(['/app/country.js', '/app/make.js', '/lib/atlas/land.js', '/lib/atlas/lines.js', '/lib/atlas/routes.js', '/lib/atlas/names.js']);
+// The land and its roads take a while to make, and come out the same each time: they come with the app.
+const keep = await keeper();
 const M = await make({ say, keep }), V = await view(M, { say }), { P } = M, g = ink.getContext('2d');
 let wide = 0, high = 0, dirty = true, shown = null, flight = null; const now = { x: 0, y: 0, per: FROM }, want = { ...now }, least = () => Math.min(TO, Math.min((wide - 60) / M.WIDE, (high - 60) / M.HIGH)), held = () => { want.per = Math.max(least(), Math.min(TO, want.per)); want.x = Math.max(0, Math.min(M.WIDE, want.x)); want.y = Math.max(0, Math.min(M.HIGH, want.y)); };
 function fit() { const d = devicePixelRatio; wide = innerWidth; high = innerHeight; for (const c of [ground, ink]) { c.width = Math.round(wide * d); c.height = Math.round(high * d); } g.setTransform(d, 0, 0, d, 0, 0); held(); dirty = true; }
