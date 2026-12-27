@@ -4,7 +4,7 @@ import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } fr
 import { kindOf, numberOf } from '/lib/together/table.js';
 import { planFor, setsOf } from '../mason.js';
 import { blow, makeWave, storm, weakest } from '../wall.js';
-import { game } from '../game.js';
+import { STILL, game } from '../game.js';
 import { spotsToBytes } from '/lib/together/commands.js';
 import { createMate } from '../mates.js';
 import { FPS, WALL, floodsAt, levelAt, lengthOf, tideOf } from '../shore.js';
@@ -92,6 +92,15 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
     game.step(s, held, [[4, 1], 0, 0, 0]); assert(v.ready[0] === 1); game.step(s, held, [0, [3, ...spotsToBytes([{ place: 3, ids: [9, 10, 11] }])], 0, 0]); assert(w.spots.length === 2 && v.ready[0] === 1, 'ready went although more holds');
     game.step(s, held, [0, [3, ...spotsToBytes([{ place: 0, ids: [] }, { place: 4, ids: [0, 1, 2] }].slice(1))], 0, 0]); assert(w.spots.some((o) => o.place === 4), 'the set moved'); assert(v.ready[0] === 0, 'ready stayed although less holds');
     w.at = 1; w.landed = [0, 0, 0, 0]; w.spots = [{ place: 0, ids: [0, 1, 2] }, { place: 3, ids: [9, 10, 11] }]; game.step(s, held, [[4, 1], 0, 0, 0]); game.step(s, held, [0, [3, ...spotsToBytes([{ place: 6, ids: [0, 1, 2] }])], 0, 0]); assert(w.spots.some((o) => o.place === 6) && v.ready[0] === 1, 'what stands behind the wave may go on without asking again');
+}
+{   // The others may go on without somebody who has not stirred for long, and not before; whoever stirs is asked again.
+    const none = [0, 0, 0, 0], here = [KEYS.here, KEYS.here, 0, 0], awake = [KEYS.here, KEYS.here | KEYS.power, 0, 0], s = game.begin(5); game.sit(s, 0); game.sit(s, 1); game.step(s, none, [[2, 2, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]);
+    const v = s.night, ask = (k) => game.step(s, k, [[8, 1], 0, 0, 0]), let_ = () => game.step(s, here, [[4, 1], 0, 0, 0]); v.phase = 'wall'; v.rest = 0; v.wall.at = -1; v.wall.strikes = Array.from({ length: 5 }, () => ({ weight: 1, no: -1, half: '', soft: 0 }));
+    let_(); ask(here); assert(!s.off[1] && v.wall.at === -1, 'gone on without somebody who was only just there');
+    for (let i = 0; i < STILL; i++) game.step(s, i % 600 ? here : awake, [0, 0, 0, 0]); ask(here); assert(!s.off[1], 'gone on without somebody who stirs now and then');
+    for (let i = 0; i < STILL; i++) game.step(s, here, [0, 0, 0, 0]); assert(v.wall.at === -1, 'went on by itself, without anybody asking'); ask(here); assert(s.off[1] && v.rest > 0, 'the wave did not come');
+    while (v.rest) game.step(s, here, [0, 0, 0, 0]); const at = v.wall.at; let_(); assert(v.rest > 0 || v.wall.at > at, 'the next strike waited for them'); while (v.rest) game.step(s, here, [0, 0, 0, 0]);
+    game.step(s, awake, [0, 0, 0, 0]); assert(!s.off[1] && !v.ready[1], 'back, but not asked'); const then = v.wall.at; let_(); game.step(s, here, [0, 0, 0, 0]); assert(v.wall.at === then && !v.rest, 'not waited for, though back');
 }
 {   // A calm sea takes half as long again over a tide.
     const last = (sea) => { const s = createNight({ seed: 3, seats: 1, here: [1], sea }); let n = 0; while (s.phase === 'run' && n++ < 60 * 200) tick(s, [KEYS.here]); return n; }, long = last(0) / last(1); assert(long > 1.45 && long < 1.55, `a calm tide: ${long.toFixed(2)} times as long`);

@@ -2,7 +2,7 @@
 import { Room, join } from '/lib/together/room.js';
 import { H, HIGH, SURGES, W, levelAt, partOf, surgeAt, tideOf } from './shore.js';
 import { KEYS, ROLE, ROLES, TIDES, seenBy, winner } from './rules.js';
-import { CLAMP, DARE, GO, HUSH, LAND, READY, WISH, game, isMate } from './game.js';
+import { CLAMP, DARE, GO, HUSH, WITHOUT, LAND, READY, WISH, game, isMate, isStill } from './game.js';
 import { createWallView } from './wallview.js';
 import { spotsToBytes } from '/lib/together/commands.js';
 import { createDraw } from './draw.js';
@@ -17,7 +17,7 @@ const $ = (id) => document.getElementById(id), view = $('view'), draw = createDr
 const kept = { role: 0, all: 3, skill: 1, sea: 0, walls: 0, name: '', where: '', best: {}, book: {}, nights: 0, seen: [], ...JSON.parse(localStorage.getItem('low-water') ?? '{}') };
 const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ' ': 'act', Shift: 'power', e: 'power' }, down = new Set();
 const save = () => localStorage.setItem('low-water', JSON.stringify(kept)), own = () => new Room(game, { seed: Date.now() % 1e6, name: kept.name || 'You' });
-const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), hush: (on) => room.say([HUSH, on ? 1 : 0]), sound: (kind) => sound.play(kind) }, kept.seen);
+const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), hush: (on) => room.say([HUSH, on ? 1 : 0]), without: (seat) => room.say([WITHOUT, seat]), sound: (kind) => sound.play(kind) }, kept.seen);
 const book = createBook(kept.book, save);
 const among = createAmong($('talk'), { note: (t) => { $('table').textContent = t; }, heard: (kind) => sound.play(kind) });
 let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, nights = 0, told = 0, before = 0;
@@ -53,7 +53,9 @@ function go() {
     sound.begin(); $('start').hidden = $('end').hidden = true; paused = false; view.focus(); const s = room.state; if (s.on && !s.night.over) return;
     if (room.where === 'here') wished(); room.say([GO]); told = s.nights;
 }
-const input = () => { let v = KEYS.here | kept.role << ROLE; if ($('start').hidden) { if (walling()) v |= wall.busy ? KEYS.act : 0; else for (const k of down) v |= KEYS[k]; } return v; };
+/** When somebody last moved the pointer or pressed something here. Only while they do not may the others go on without them. */
+let stirred = 0; for (const kind of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(kind, () => { stirred = performance.now(); }, { capture: true, passive: true });
+const input = () => { let v = KEYS.here | kept.role << ROLE; if ($('start').hidden) { if (walling()) v |= (wall.busy ? KEYS.act : 0) | (performance.now() - stirred < 1000 ? KEYS.power : 0); else for (const k of down) v |= KEYS[k]; } return v; };
 function finish(s) {
     const n = seen(s.night), key = `${s.wish.all} ${s.wish.sea}${n.other ? ` ${s.wish.walls}` : ''}`, total = n.wall.held, old = kept.best[key] ?? 0; told = s.nights; sound.quiet(); kept.nights++; kept.best[key] = Math.max(old, total); save();
     $('end').querySelector('h2').textContent = n.other ? `${{ [-1]: 'Even', [mySide(s.night)]: 'Your wall has it' }[winner(s.night)] ?? 'The other wall has it'}: ${n.lamps} lamps to ${n.theirs.lamps}${n.lamps === n.theirs.lamps ? `, ${n.wall.held} held back to ${n.theirs.wall.held}` : ''}.` : n.lamps > 0 ? `The wall stands: ${n.lamps} lamps burning after ${TIDES} tides.` : `Dark after ${n.sums.length} tides.`;
@@ -72,7 +74,7 @@ function frame(now) {
     if (!paused) room.frame(input()); if (entering && room.who[room.seat]) { entering = false; if (room.state.on && !room.state.night.over) go(); } if (!$('start').hidden && room.where !== 'here' && at() !== shownFor) menu(); follow(); const s = room.state;
     const names = room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), walling = s.on && s.night.phase === 'wall' && $('start').hidden, dt = Math.min(0.05, (now - before) / 1000 || 0); before = now;
     const night = gliding(seen(s.night), dt); stage.draw(walling && wall.peeking ? seenBy(night, 1 - night.side) : night, room.seat, paused ? 0 : dt, !walling); stage.resize(w, h, Math.min(w / W, h / H));
-    if (walling) wall.draw(view.getContext('2d'), w, h, night, room.seat, names, s.night.players.some((p, i) => isMate(s, i) && p.side === mySide(s.night)) ? s.hush[mySide(s.night)] : -1, among.minds(night, room.seat));
+    if (walling) wall.draw(view.getContext('2d'), w, h, night, room.seat, names, s.night.players.some((p, i) => isMate(s, i) && p.side === mySide(s.night)) ? s.hush[mySide(s.night)] : -1, among.minds(night, room.seat), { still: s.people.map((_, i) => isStill(s, i)), off: s.off });
     else draw(night, $('start').hidden ? room.seat : -1, names, $('start').hidden && s.on ? tips.look(night, room.seat) : null);
     among.at(room); if (walling && !wall.peeking) among.mind(wall.mind); $('talk').hidden = !among.company || !$('start').hidden || !$('end').hidden; $('talk').className = walling ? 'wall' : ''; if ($('start').hidden && s.on && !s.night.over) among.draw(view.getContext('2d'), w, h, night, room.seat, names);
     if (paused) { const g = view.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `600 ${32 * k}px system-ui`; g.textAlign = 'center'; g.fillText('Paused. P goes on, M leaves.', w / 2, h / 2); }
