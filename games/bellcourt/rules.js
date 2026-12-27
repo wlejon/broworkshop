@@ -42,7 +42,7 @@ function chance(s, n) {
     s.seed = x;
     return x % n;
 }
-const say = (s, what, more) => { s.events.push({ ...more, what, id: s.nextId++ }); if (s.events.length > 60) s.events.shift(); };
+export const say = (s, what, more) => { s.events.push({ ...more, what, id: s.nextId++ }); if (s.events.length > 60) s.events.shift(); };
 export const present = (s) => s.players.filter((p) => p.on);
 export const people = (s) => s.players.filter((p) => p.on && !p.computer);
 /** Those of them who are waited for: for whoever is away the computer plays (lib/together/still.js). */
@@ -129,7 +129,8 @@ const unfelled = (s, kinds) => s.told.push(...kinds.map((kind) => ({ what: 'stay
 const strayKinds = (list) => list.filter((m) => m.stray).map((m) => m.kind);
 function arrive(s, { kind, x, y, stray = false }) {
     // (Heavy hands would fell a great mask in two bells: it has more hearts against them.)
-    const hp = MASKS[kind].hp + (s.thorn?.tough ? 1 : 0) + (MASKS[kind].great ? GRAND[present(s).length] + (s.boons.includes('heavy') ? 4 : 0) : 0);
+    // (One from the other court has a heart more: it is sent to be trouble, not as a present.)
+    const hp = MASKS[kind].hp + (s.thorn?.tough ? 1 : 0) + (stray ? 1 : 0) + (MASKS[kind].great ? GRAND[present(s).length] + (s.boons.includes('heavy') ? 4 : 0) : 0);
     s.masks.push({ id: s.nextMask++, kind, x, y, face: 0, hp, most: hp, rears: 0, stray });
     if (stray) s.told.push({ what: 'came', kind });
 }
@@ -300,8 +301,8 @@ function bell(s) {
     if (m) { for (const e of strike(s, m)) { say(s, e.what, { ...e, id: undefined, mask: e.id }); if (m.stray && e.what === 'out') s.told.push({ what: 'out', kind: m.kind }); } return; }
     // The bell has rung out. Many felled at once are worth far more than one by one, and a great one a hundred more.
     // So does one that had run here from the other court.
-    const n = s.fell, great = s.great && !s.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS * s.worth : 0, stray = s.strays - strays(s.masks), got = (pays(n, s.struck) + stray * STRAY_PAYS) * s.worth;
-    if (stray > 0) s.told.push({ what: 'fell', kind: s.strayKind, got: stray * STRAY_PAYS * s.worth });
+    const n = s.fell, great = s.great && !s.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS * s.worth : 0, stray = s.strays - strays(s.masks), got = pays(n, s.struck) * s.worth + stray * STRAY_PAYS;
+    if (stray > 0) s.told.push({ what: 'fell', kind: s.strayKind, got: stray * STRAY_PAYS });
     s.points += got + great; s.best = Math.max(s.best, n);
     if (n) say(s, 'sum', { n, got: got + great, great: great ? s.great : 0, stray });
     // With the great one down the others run, and the court is won.
@@ -326,7 +327,7 @@ function bell(s) {
 }
 /** How things stand after this bell. */
 function mark(s) {
-    const now = { court: s.court, bell: s.bell, points: s.points, lit: s.lamps.filter((l) => l.lit).length }, last = s.sums.at(-1);
+    const now = { court: s.court, bell: s.bell, points: s.points, lit: s.lamps.filter((l) => l.lit).length, fell: s.fell }, last = s.sums.at(-1);
     if (last && last.court === now.court && last.bell === now.bell) s.sums.pop();
     s.sums.push(now);
 }
@@ -360,7 +361,7 @@ function doors(s) {
     openCourt(s);
 }
 function end(s, won) {
-    s.phase = OVER; s.won = won;
+    s.phase = OVER; s.won = won; s.t = 0;
     unfelled(s, [...strayKinds(s.masks), ...strayKinds(s.coming), ...s.guests]); s.guests = [];
     // (Told apart on the last page from what the last court brought.)
     s.last = won ? LAST_PAYS * s.lamps.filter((l) => l.lit).length : 0;

@@ -1,9 +1,9 @@
 // test_shatterbank.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --no-gpu --grant declared games/shatterbank games/shatterbank/tests/test_shatterbank.js [-- <folder for pictures>]
-import { TILES, HOLES, CARRY, SHIFT, SMASH, THROWER, HAMMER, BELL, MIRROR, SNEAK, TOLL, ring, act, reach, force, growth, interest, tileAt, sum, copy, WAGERS, beats } from '/app/floor.js';
+import { TILES, HOLES, CARRY, SHIFT, SMASH, THROWER, HAMMER, BELL, MIRROR, SNEAK, TOLL, ring, act, reach, force, growth, interest, tileAt, sum, copy, WAGERS } from '/app/floor.js';
 import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS, playing, lies, roll } from '/app/rules.js';
 import { ahead } from '/app/partner.js';
-import { game, shutters, others, ONE, TWO, ALLIES, WITHOUT, ANSWER } from '/app/game.js';
+import { RAISE, mayRaise, game, shutters, others, ONE, TWO, ALLIES, WITHOUT, ANSWER } from '/app/game.js';
 import { YES, AFTER, NO } from '/lib/together/again.js';
 import { STILL, isStill } from '/lib/together/still.js';
 
@@ -108,16 +108,23 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
         const m = at(ONE, ['Ann', 'Ben']), [x, y] = m.houses, go = (n, say = none) => { for (let i = 0; i < n; i++) game.step(m, none, say); };
         same([x.floor.aim, x.floor.aim.prize], [y.floor.aim, 10], 'the same wager in both'); const { kind } = x.floor.aim;
         const meet = (a, b) => { [[x, a], [y, b]].forEach(([s, n]) => Object.assign(s, { phase: GIFTS, bell: 4, t: 0, gifts: [], waits: 1, taken: -1, marks: [0, 0, 0, n], last: { ...s.last, sum: 40 } })); go(1); return [x.prize, y.prize]; };
-        same(meet(3, 3), [5, 5], 'even'); same(meet(2, 5), kind === 2 ? [10, 0] : [0, 10], 'the better one'); same(x.wagered.theirs, 5, 'and it is told');
+        same(meet(3, 3), [5, 5], 'even'); same(meet(2, 5), [0, 10], 'the better one'); same(x.wagered.theirs, 5, 'and it is told');
         for (let i = 0; i < 400 && (x.phase === GIFTS || y.phase === GIFTS); i++) go(1, [x, y].map((s, h) => (s.phase === GIFTS && !s.waits && s.players[h].gift < 0 ? [OPS.GIFT, 0] : null)).concat(null, null));
-        const best = kind === 2 ? x : y, other = best === x ? y : x; ok(best.floor.gold.includes(10) && best.prize === 0, 'the prize lies there'); same([best.floor.aim, best.floor.aim.kind === kind, best.floor.aim.prize], [other.floor.aim, false, 20], 'and the next wager is on something else');
-        same([beats(0, 3, 2), beats(2, 3, 2), WAGERS[1].of({ gold: [3, 9, 1] }), WAGERS[2].of({ cracks: [1, 3, 5] })], [true, false, 9, 7], 'what is better');
+        const best = y, other = x; ok(best.floor.gold.includes(10) && best.prize === 0, 'the prize lies there'); same([best.floor.aim, best.floor.aim.kind === kind, best.floor.aim.prize], [other.floor.aim, false, 20], 'and the next wager is on something else');
+        same([WAGERS[1].of({ gold: [3, 9, 1] }), WAGERS[2].of({ gold: [10, 9, 24] })], [9, 2], 'what counts');
+        // Each house may raise a floor's wager once, not at its last bell; the other hears of it, also one that comes to the floor later.
+        {
+            const r = at(ONE, ['Ann', 'Ben']), [a, b] = r.houses, step = (say) => game.step(r, none, say), quiet = [null, null, null, null]; a.phase = b.phase = PLAY; a.bell = 3; b.bell = 1;
+            step([[RAISE], null, null, null]); step(quiet); same([a.floor.aim.prize, b.floor.aim.prize, mayRaise(r, 0), mayRaise(r, 1)], [20, 20, false, true], 'one raises, and both have it');
+            same([a, b].map((s) => s.events.findLast((e) => e.what === 'raised')?.own), [true, false], 'both hear whose it was'); step([[RAISE], [RAISE], null, null]); step(quiet); same([a.floor.aim.prize, b.floor.aim.prize], [30, 30], 'the other may as well, nobody twice');
+            r.raised = [0, 0, 0]; b.bell = 4; step([null, [RAISE], null, null]); same(r.raised, [0, 0, 0], 'not at the last bell of a floor');
+        }
         same(createState(5).floor.aim, undefined, 'one house alone has none');
         // At a floor's last bell nobody sees what the other does, until one has rung.
         const see = (p, q, a, b) => { Object.assign(x, { phase: p, bell: a }); Object.assign(y, { phase: q, bell: b }); return shutters(m, 0); };
         same([see(PLAY, PLAY, 7, 7), see(PLAY, PLAY, 8, 8), see(PLAY, GIFTS, 8, 8), see(GIFTS, PLAY, 8, 8), see(PLAY, PLAY, 8, 7), see(OVER, PLAY, 12, 12)], [false, true, true, false, false, false], 'the shutters');
         // The last floor's prize.
-        const end = (a, b, won = true) => { [[x, a], [y, b]].forEach(([s, n], h) => { Object.assign(s, { phase: OVER, bell: 12, sum: 100, won: h || won, prize: 0, wagers: [], marks: [...new Array(11).fill(0), n] }); s.floor.aim = { kind: 0, prize: 30, rival: null }; }); m.counted = false; go(1); return [x.sum, y.sum]; };
+        const end = (a, b, won = true) => { [[x, a], [y, b]].forEach(([s, n], h) => { Object.assign(s, { phase: OVER, bell: 12, sum: 100, won: h || won, prize: 0, wagers: [], marks: [...new Array(11).fill(0), n] }); s.floor.ground = 2; s.floor.aim = { kind: 0, prize: 30, rival: null }; }); m.counted = false; go(1); return [x.sum, y.sum]; };
         same([end(9, 4), end(4, 9), end(5, 5), end(9, 4, false)], [[130, 100], [100, 130], [115, 115], [100, 100]], 'the last wager is counted with the gold'); go(3); same(x.sum, 100, 'once'); same(x.wagers.length, 1, 'and it is told');
     }
     same([9, 10, 12, 13, 16, 17].map((n, i) => ring({ ...floor({ [A]: n }), ground: i >> 1 }).cracks[A]), [0, 1, 0, 1, 0, 1], 'each floor bears more than the one before');
@@ -208,7 +215,8 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     const o = s.floor.guards[0], side = [o.at - 1, o.at + 1, o.at - 9, o.at + 9].find((q) => !s.floor.gold[q] && !s.floor.guards.some((g) => g.at === q)); s.floor.gold[t] = 0; s.floor.gold[side] = 14; go();
     { const [sx, sy] = view.foot(side); click(sx, sy - 6); ok(ui.from === side && looked(), 'a pile beside a guard'); shot('smash'); const b = view.buttons().find((q) => q.to === o.at); ok(b, 'has a button to smash it'); click(b.x, b.y); go(3); ok(o.grown === growth(14) || s.floor.guards[0].grown === growth(14), 'and the guard grows'); go(6); shot('burst'); go(40); }
     const g = s.floor.guards[1], [gx, gy] = view.foot(g.at); click(gx, gy - 8); ok(ui.from === g.at, 'a guard is chosen'); shot('guard'); const spot = reach(s.floor, SHIFT, g.at)[0]; click(...view.centre(spot)); go(3); ok(s.floor.guards.some((q) => q.at === spot), 'and sent: ' + JSON.stringify([spot, ui.tile, ui.from, p.hands, $('say').textContent]));
-    $('hint').click(); ok(waitUntil(() => { go(); wallSleep(3); return $('say').textContent && !$('say').textContent.startsWith('Looking'); }, 20000), 'the hint answers: ' + $('say').textContent); ok(/^The hint (sees nothing|would .*: )/.test($('say').textContent), 'and says why: ' + $('say').textContent); shot('hint');
+    $('hint').click(); ok(waitUntil(() => { go(); wallSleep(3); return $('say').textContent && !$('say').textContent.startsWith('Looking'); }, 20000), 'the hint answers: ' + $('say').textContent); ok(/^(The hint sees nothing|Think about )/.test($('say').textContent), 'first it only points: ' + $('say').textContent); shot('nudge');
+    if ($('say').textContent.startsWith('Think')) { $('hint').click(); go(); ok(/^The hint would .*: /.test($('say').textContent), 'and pressed once more says what and why: ' + $('say').textContent); } shot('hint');
     looked(); $('done').click(); go(3);
     for (let i = 0; i < 2000 && s.phase !== RINGS; i++) { page.step(); if (i % 20 === 0) go(); } ok(s.phase === RINGS, 'the bell rings'); shot('bell');
     for (const f of [0.3, 0.6, 0.9]) { while (s.t < f * (s.steps + 3) * 16) page.step(); go(); shot('bell-' + f); }

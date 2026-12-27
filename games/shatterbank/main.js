@@ -4,7 +4,7 @@ import { TILES, HOLES, CARRY, SHIFT, SMASH, MIRROR, GUARDS, act, copy, reach, ne
 import { createSound, SOUNDS } from "./sound.js";
 import { slider } from "/lib/together/sound.js";
 import { PLAY, MATES, RINGS, STEP, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, COMES, TURN, createState, follow, lies, without } from "./rules.js";
-import { game, shutters, MODES, TOGETHER, WITHOUT, ANSWER, houseOf, seatOf, everybody, others, ready } from "./game.js";
+import { game, shutters, mayRaise, RAISE, MORE, MODES, TOGETHER, WITHOUT, ANSWER, houseOf, seatOf, everybody, others, ready } from "./game.js";
 import { createView } from "./view.js";
 import { portrait, course } from "./cards.js";
 import { PORT } from "./port.js";
@@ -60,18 +60,41 @@ function hint() {
     if (!mayAct()) return;
     const s = house();
     if (!me().hands) { say('Nothing left for you to do before this bell. Undo gives something back'); return; }
+    // Pressed once it only points: the next press on the same floor says what the computer would do. What follows is what it had thought of then, and not something new, so that what it says comes true.
+    const lie = same_(s.floor);
+    const at = (o) => o && o.lie === lie && o.hands === me().hands && o.bell === s.bell && o.words.length;
+    if (at(hinting?.was)) hinting = hinting.was;
+    if (at(hinting)) { if (hinting.pointed) shows(); else points(); return; }
     const key = keyOf(s, s.floor), say1 = { key, s: plain(s), floor: copy(s.floor), hint: me().hands };
     say('Looking\u2026'); wants = () => ahead.postMessage(say1); if (!busy) next();
 }
+const same_ = (f) => JSON.stringify([f.gold, f.cracks, f.guards]);
+/** What the hint has thought of: `words`, still to be done from where the floor lies as `lie` says, with so many hands left. */
+let hinting = null;
 function hinted({ key, hint: words, then, now }) {
     if (!mayAct() || key !== keyOf(house(), house().floor)) return;
-    const [first] = words, f = house().floor;
+    const [first] = words, s = house(), f = s.floor;
     ui.from = -1;
-    if (!first) { ui.hint = null; say(ui.look && ui.look.mates.some((m) => m.words.length) ? 'The hint sees nothing better than what your partners will do. Ring the bell' : 'The hint sees nothing better to do. Ring the bell'); return; }
-    ui.hint = first;
+    hinting = first ? { lie: same_(f), hands: me().hands, bell: s.bell, words, then, now } : null;
+    if (first) { points(); return; }
+    ui.hint = null; ui.nudge = -1; say(ui.look && ui.look.mates.some((m) => m.words.length) ? 'The hint sees nothing better than what your partners will do. Ring the bell' : 'The hint sees nothing better to do. Ring the bell');
+}
+/** Only what to think about: which pile or guard, and what is wrong with it. */
+function points() {
+    const [first] = hinting.words, f = house().floor;
+    hinting.pointed = true;
+    const [deed, from, to] = first, n = f.gold[from], o = f.guards.find((g) => g.at === (deed === SHIFT ? from : to)), after = ui.look?.after, coins = `this pile of ${n}`;
+    ui.from = -1; ui.hint = null; ui.nudge = from;
+    say(`${deed === SHIFT ? `Think about the ${GUARDS[o.kind].name}: it may stand better elsewhere` : deed === SMASH ? `Think about ${coins}: it may be worth more to a guard` : `Think about ${coins}${after && after.cracks[from] >= HOLES ? ': its tile breaks at this bell' : after && after.gold[from] < n ? ': it does not stay whole as it lies' : ''}`}. Hint once more shows the move`, 900);
+}
+/** The next of the moves the hint has thought of. */
+function shows() {
+    const { words, then, now } = hinting, [first] = words, f = house().floor;
+    ui.from = -1; ui.nudge = -1; ui.hint = first;
+    { const g = copy(f); act(g, ...first); hinting = { lie: same_(g), hands: me().hands - 1, bell: hinting.bell, words: words.slice(1), then, now, was: hinting }; }
     const [deed, from, to, half] = first, o = f.guards.find((g) => g.at === (deed === SHIFT ? from : to));
     const why = then > now ? `${then} gold after the bell, not ${now}` : words.some((w) => w[0] === SMASH) ? `${then < now ? `${now - then} gold less after this bell` : 'as much gold after this bell'}, and a guard that hits harder at all the others` : 'better placed for the bells to come';
-    say(`The hint would ${deed === CARRY ? `carry ${half ? 'half of' : ''} the ${f.gold[from]} coins there`.replace('  ', ' ') : deed === SHIFT ? `send the ${GUARDS[o.kind].name} there` : `smash the ${f.gold[from]} coins into the ${GUARDS[o.kind].name}`}${words.length > 1 ? ', and then do more' : ''}: ${why}`, 900);
+    say(`The hint would ${deed === CARRY ? `carry ${half ? 'half of' : ''} the ${f.gold[from]} coins there`.replace('  ', ' ') : deed === SHIFT ? `send the ${GUARDS[o.kind].name} there` : `smash the ${f.gold[from]} coins into the ${GUARDS[o.kind].name}`}${words.length > 1 ? `, and ${words.length === 2 ? 'one thing' : `${words.length - 1} things`} more after it` : ''}: ${why}`, 900);
 }
 
 // --- the table -----------------------------------------------------------------------------------
@@ -100,7 +123,7 @@ function hands(s) {
     talk.hold(s.phase === PLAY && ui.from >= 0 ? { from: ui.from, to: ui.trial ? trying.words[2] : -1 } : null);
     ui.hands = s.phase !== PLAY ? [] : s.players.flatMap((p) => { const o = p.on && p.i !== ui.me && housemate(p.i) && talk.held(p.i); return o && isTile(o.from) ? [{ by: p.i, from: o.from, to: isTile(o.to) ? o.to : -1 }] : []; });
 }
-function hush() { if (talk) talk.close(); talk = comings = asks = null; ui.hands = []; $('talk').replaceChildren(); ui.points = []; ui.they = ui.look = ui.trial = ui.hint = null; watch_(false); }
+function hush() { if (talk) talk.close(); talk = comings = asks = null; ui.hands = []; $('talk').replaceChildren(); ui.points = []; ui.they = ui.look = ui.trial = ui.hint = null; ui.nudge = -1; watch_(false); }
 function enter() {
     if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, onsaid: backWhat, how: 'Right click a tile to point at it, or drag with the right button from one to another: all see it' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); asks = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(asks.box, comings.box, talk.bar); }
     ui.me = room.seat; ui.from = -1; run = -1; say('');
@@ -132,7 +155,7 @@ function news() {
     const g = room.state, s = house(), p = me(), at = g.at[ui.me];
     // Whoever comes to an empty table begins a night there; with others one goes along.
     if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit, kept.mode); else say(s.phase === PLAY ? 'You have sat down, and can act at once' : 'You have sat down. You act before the next bell', 600); }
-    if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.from = -1; ui.hint = null; watch_(false); view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
+    if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.from = -1; ui.hint = null; ui.nudge = -1; watch_(false); view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
     ui.they = others(g, at);
     const all = everybody(g), first = firstOf(g, all), what = (next) => `a new night, ${MODES[next[2]].name.toLowerCase()}`;
     asks?.look(g, all, p, s.phase === OVER, what, (o) => houseOf(g, o.i).phase === OVER);
@@ -141,7 +164,7 @@ function news() {
     for (const e of s.events) {
         if (e.id <= seen) continue;
         seen = e.id; sound.hear(e, s, ui.me);
-        if (e.what === 'deed' || e.what === 'undo') { ui.hint = null; if ((e.what === 'undo' || e.p === ui.me) && ui.from >= 0 && !s.floor.gold[ui.from] && !s.floor.guards.some((g) => g.at === ui.from)) ui.from = -1; }
+        if (e.what === 'deed' || e.what === 'undo') { ui.hint = null; ui.nudge = -1; if ((e.what === 'undo' || e.p === ui.me) && ui.from >= 0 && !s.floor.gold[ui.from] && !s.floor.guards.some((g) => g.at === ui.from)) ui.from = -1; }
         if (e.what === 'deed' && e.p === ui.me && $('say').textContent === FIRST) say('');
         if (e.what === 'deed') { ui.points = ui.points.filter((o) => ![e.from, e.to].some((t) => t === o.tile || t === o.from)); if (e.p !== ui.me) touched = { by: e.p, tiles: [e.from, e.to], at: performance.now() }; }
         // (What one had chosen, as somebody else has just changed it, is to be looked at again.)
@@ -150,17 +173,18 @@ function news() {
         if (e.what === 'moved' && e.p === ui.me) say(`${s.players[touched.by]?.name || 'Somebody'} was quicker there: nothing is done, and nothing used up`);
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has built on it since: it cannot be taken back`);
         if (e.what === 'quiet') {
-            ui.from = -1; ui.hint = null;
+            ui.from = -1; ui.hint = null; ui.nudge = -1;
             // (A night all had asked for says so; what fell through the floor at the last bell, and where it went.)
             const others_ = all.filter((o) => o !== p).map((o) => o.name), n = s.bell > 1 && s.last ? s.last.lost : 0, rolled = ui.they ? Math.floor(n / 2) : 0;
             const told = [s.bell === 1 && room.where !== 'here' && others_.length && `A new night, as you and ${list(others_)} all wished: ${MODES[g.mode].name.toLowerCase()}`, s.bell === 1 && FIRST,
                 n > 0 && `${n} ${n === 1 ? 'coin' : 'coins'} fell through your floor${rolled ? `. Half of what falls rolls into the other house: ${rolled} to ${list(ui.they.names)}` : ''}`, s.bell % ON_FLOOR === 0 && 'The Toll comes, and takes a whole pile at once'].filter(Boolean).join('. ');
             if (told) say(told, 900);
         }
-        if (e.what === 'bell') { ui.from = -1; ui.hint = null; ui.points = []; say(''); }
+        if (e.what === 'bell') { ui.from = -1; ui.hint = null; ui.nudge = -1; ui.points = []; say(''); }
         if (e.what === 'rolls' && ui.they) say(`The floor of ${list(ui.they.names)} broke: ${e.n} of the coins that fell ${e.late ? 'are counted with yours' : 'roll into your house at the next bell'}`, 600);
         if (e.what === 'rolled') say(`${e.n} coins from the other house have rolled in`, 600);
         if (e.what === 'gift') { const { name, heavy, most } = ground(s.floor); say(`${GIFT[e.k].name}: ${GIFT[e.k].says}. The new floor is whole, and of ${name}: ${heavy} coins lie safe on a tile, and only more than ${most} break it. But stronger thieves come`, 900); }
+        if (e.what === 'raised') say(`${e.own ? (e.p === ui.me ? 'You raise' : `${s.players[e.p].name} raises`) : `${list(ui.they ? ui.they.names : [])} ${ui.they && ui.they.names.length > 1 ? 'raise' : 'raises'}`} the wager of floor ${e.ground + 1}: ${e.prize} gold for the better house`, 700);
         if (e.what === 'theirs' && ui.they) say(`${list(ui.they.names)} took ${GIFT[e.k].name}`, 500);
     }
     if (s.phase === RINGS) sound.bell(s, s.t / STEP);
@@ -174,7 +198,7 @@ function news() {
     const mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([falls, s.phase, p.done, mine, p.hands, s.bell, s.waits, s.gifts, s.phase === GIFTS && ui.they && ui.they.bell, s.players.map((o) => o.gift), s.phase === OVER && ui.they && [ui.they.bell, ui.they.over, g.counted, s.sum, ui.they.sum]]);
     peeks(s);
     // (Whoever looks on when both nights end reads there who has won, and is taken back by it.)
-    if (watching) { const text = s.phase === OVER && ui.they.ended ? `${s.sum > ui.they.sum ? 'You win' : s.sum < ui.they.sum ? `${list(ui.they.names)} ${ui.they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}, ${Math.max(s.sum, ui.they.sum)} against ${Math.min(s.sum, ui.they.sum)}: to the end` : 'Back'; if ($('enough').textContent !== text) $('enough').textContent = text; if (shutters(g, at)) watch_(false); }
+    if (watching) { const text = s.phase === OVER && ui.they.ended ? `${s.sum > ui.they.sum ? 'You win' : s.sum < ui.they.sum ? `${list(ui.they.names)} ${ui.they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}, ${Math.max(s.sum, ui.they.sum)} against ${Math.min(s.sum, ui.they.sum)}: to the end` : 'Back'; if (s.phase === OVER && ui.they.ended) { watch_(false); return; } if ($('enough').textContent !== text) $('enough').textContent = text; if (shutters(g, at)) watch_(false); }
     if (watching && (s.phase === RINGS || (s.phase === GIFTS && s.waits !== COMES))) watch_(false);
     // (A new night, wanted by all, begins on the floor and not behind the menu.)
     if (night !== s.runs) { if (night >= 0 && room.where !== 'here' && !$('start').hidden) $('resume').click(); night = s.runs; }
@@ -183,7 +207,7 @@ function news() {
     const play = s.phase === PLAY;
     const rings = s.phase === RINGS, waits = rings && p.done && s.players.some((o) => o.on && !o.computer && !o.away && !o.done);
     $('done').disabled = !play && !rings; $('hint').disabled = !play; $('undo').disabled = !mine;
-    $('done').textContent = s.phase === MATES ? 'Partners act\u2026' : rings ? (waits ? 'If all want' : 'Quicker') : !play ? 'The bell' : p.done ? 'I\u2019m not done' : falls ? `Ring: ${falls} gold falls` : 'Ring the bell'; $('done').classList.toggle('on', p.done); $('done').classList.toggle('falls', falls > 0);
+    $('done').textContent = s.phase === MATES ? (s.players.some((o) => o.on && played(o)) ? 'Partners act\u2026' : 'The bell') : rings ? (waits ? 'If all want' : 'Quicker') : !play ? 'The bell' : p.done ? 'I\u2019m not done' : falls ? `Ring: ${falls} gold falls` : 'Ring the bell'; $('done').classList.toggle('on', p.done); $('done').classList.toggle('falls', falls > 0);
     $('gifts').hidden = s.phase !== GIFTS || watching;
     if (s.phase === GIFTS) gifts(s, all.filter((o) => g.at[o.i] === at).length);
     if (s.phase === OVER) finish(s);
@@ -275,11 +299,14 @@ function watch_(on) {
 }
 /** One may look in on the other house while one plays, too, as soon as one has come as far as they have: the same thieves come to both. */
 function peeks(s) {
+    const r = $('raise'), may = !watching && live() && mayRaise(room.state, room.state.at[ui.me]); r.hidden = !may; if (may && r.textContent !== `Raise it by ${MORE}`) r.textContent = `Raise it by ${MORE}`;
     const { they } = ui, b = $('peek'), ahead = they && !they.over && they.bell > s.bell || they?.over;
     b.hidden = !they || watching || s.phase !== PLAY; if (b.hidden) return;
     const shut = !ahead && shutters(room.state, room.state.at[ui.me]);
     b.disabled = !!ahead || shut; const text = ahead ? 'They are ahead' : shut ? 'Shutters down until you ring' : 'Look in'; if (b.textContent !== text) b.textContent = text;
 }
+$('raise').addEventListener('click', () => tell(RAISE));
+$('raise').addEventListener('pointerenter', () => say(`If you are sure of the wager on this floor: the better house gets ${MORE} more. Once for each house, and the other hears of it`, 500));
 for (const id of ['peek', 'see']) $(id).addEventListener('click', () => watch_(true));
 const onlooker = { ...ui, me: -1, tile: -1, from: -1, points: [], hands: [], hint: null, look: null, trial: null, they: null, still: true, word: () => '' };
 $('look').addEventListener('click', () => watch_(true)); $('enough').addEventListener('click', () => watch_(false));
@@ -302,7 +329,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (e.button === 2) aim = ui.from < 0 && live() ? view.tileOf(e.clientX, e.clientY, house().floor, true) : -1;
     if (e.button || watching || !mayAct()) return;
     const f = house().floor, b =view.buttonAt(e.clientX, e.clientY);
-    ui.hint = null;
+    ui.hint = null; ui.nudge = -1;
     if (b) { if (b.to === undefined) ui.half = b.half; else send(b.to); return; }
     if (ui.from >= 0) { if (send(ui.tile)) return; if (ui.tile === ui.from) { ui.from = -1; return; } ui.tile = view.tileOf(ui.x, ui.y, f, true); }
     const had = ui.from, to = ui.tile, near_ = had >= 0 && to >= 0 && to !== had && f.gold[had] && f.gold[to] && near(had, to) < 4 && !meantBy(f, to);
@@ -311,7 +338,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (near_ && ui.from === to) say('That pile does not reach this one: it goes three tiles, not across a corner, and round guards and holes. Now this one is chosen');
 });
 // Dragging does the same as two clicks.
-canvas.addEventListener('pointerup', (e) => { where(e); if (e.button === 2) { aimed(e); return; } if (drag >= 0 && ui.from === drag && ui.tile !== drag && mayAct()) send(ui.tile); drag = -1; });
+canvas.addEventListener('pointerup', (e) => { where(e); if (e.button === 2) { aimed(e); return; } if (drag >= 0 && ui.from === drag && ui.tile !== drag && mayAct()) { const f = house().floor, from = drag; if (!send(ui.tile) && ui.tile >= 0 && !f.guards.some((o) => o.at === ui.tile) && f.cracks[ui.tile] < HOLES) { ui.from = -1; say(near(from, ui.tile) > 3 ? 'Too far: three tiles at a time, not across a corner' : 'No way there: round guards and holes, three tiles at most'); } } drag = -1; });
 function choose(t) {
     const f = house().floor, had = ui.from, was = lost; lost = null;
     if (was && had < 0 && performance.now() - was.at < 8000 && meantBy(was.floor, t, was)) { say(`${house().players[was.by].name} has just moved what you had chosen: nothing is done. Choose again`); return; }

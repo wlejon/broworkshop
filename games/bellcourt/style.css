@@ -26,7 +26,8 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 #done { min-width: 230px !important; font-size: 21px; font-weight: 700; background: #ffd166; color: #2b2107; }
 #done.on { background: #3a5a45; color: #dff5e4; }
 #acts #send { min-width: 220px; background: #4a3f2a; color: #ffe08a; }
-#acts #send.on { background: #ffe08a; color: #2b2107; }
+#acts #send.on, #acts #send.wait { background: #ffe08a; color: #2b2107; }
+#acts #send.not { opacity: 0.5; }
 section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #17131bf4; }
 #start { background: radial-gradient(ellipse at center, #17131bee 38%, #17131b8c 78%); }
 #doors { background: radial-gradient(ellipse at center, #17131bf2 42%, #17131ba8 80%); gap: 24px; }

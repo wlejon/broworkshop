@@ -2,7 +2,7 @@
 // with the same masks and doors, each at its own pace, of which the one with more
 // points wins. Each is a run by itself (rules.js); all that goes from one to the other
 // is a mask that runs away.
-import { createState, tick, order, sit, leave, moveSeat, people, present, NAMES, OPS, PLAY, DOORS, OVER, SEATS, COURTS, LOOT, THROUGH } from "./rules.js";
+import { say as announce, createState, tick, order, sit, leave, moveSeat, people, present, NAMES, OPS, PLAY, DOORS, OVER, SEATS, COURTS, LOOT, THROUGH } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
 import { fade, ask, answer, agreed, firstOf } from "/lib/together/again.js";
 import { spread, TOGETHER, ALLIES } from "/lib/together/sides.js";
@@ -38,14 +38,14 @@ function newRun(g, partners, wit, mode, courts) {
         });
         return Object.assign(g.runsOf[h] || {}, createState(seed, side, { partners, wit, runs: g.runs, courts }));
     });
-    Object.assign(g, { seed, mode, led: -1, counted: false, sent: [0, 0] });
+    Object.assign(g, { seed, mode, led: -1, counted: false, sent: [0, 0], knew: who.map((p) => p.name) });
 }
 /** How far a run has come, as a number that grows with every bell. */
 const far = (s) => (s.phase === OVER ? 1e6 : s.court * 1000 + s.bell);
 
 export const game = {
-    id: 'bellcourt', version: 17, seats: SEATS, fps: 60,
-    begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many masks have run from each court to the other. */ sent: [0, 0], at: Array(SEATS).fill(0), runsOf: [createState(seed)] }),
+    id: 'bellcourt', version: 18, seats: SEATS, fps: 60,
+    begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many masks have run from each court to the other. */ sent: [0, 0], /* The names of all who have sat in this run. */ knew: [], at: Array(SEATS).fill(0), runsOf: [createState(seed)] }),
     sit(g, i, name, kept) {
         g.at[i] = 0;
         if (g.runsOf.length > 1) {
@@ -57,6 +57,14 @@ export const game = {
             else { const o = g.runsOf[1 - h], free = o.players.find((p) => !p.on); if (free && present(o).length <= present(s).length) sit(o, free.i, { name: (h ? NAMES : OTHERS)[free.i], computer: true }); }
         }
         sit(runOf(g, i), i, { name, book: kept || null });
+        // Somebody new against somebody who is still in the first court: both begin again, together.
+        // (Not for one who only comes back.)
+        const { runsOf, knew } = g, [a, b] = runsOf;
+        if (b && !knew.includes(name) && a.court === 1 && b.court === 1 && a.phase !== OVER && people(a).length && people(b).length) {
+            newRun(g, a.partners, a.wit, g.mode, a.courts);
+            for (const s of g.runsOf) announce(s, 'together', { name });
+        }
+        if (!g.knew.includes(name)) g.knew.push(name);
     },
     // The computer goes on for whoever goes, as long as somebody is left.
     leave(g, i) { if (everybody(g).length > 1) sit(runOf(g, i), i, { name: (g.at[i] ? OTHERS : NAMES)[i], computer: true }); else leave(runOf(g, i), i); },
