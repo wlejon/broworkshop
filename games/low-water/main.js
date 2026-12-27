@@ -25,6 +25,12 @@ let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, night
 const wished = () => room.say([WISH, kept.all, kept.skill, kept.sea, kept.walls]);
 /** The night as one's own side sees it; with one wall that is everybody. */
 const mySide = (n) => n.players[room.seat]?.side ?? 0, seen = (n) => seenBy(n, mySide(n));
+/** At a table the others are drawn gliding after where the game has them: a bad line then shows no jumps. Who is far off (swept home) is there at once. */
+const glide = new Map();
+function gliding(n, dt) {
+    if (room.where === 'here' || n.phase === 'wall') { glide.clear(); return n; } const u = 1 - Math.exp(-dt / 0.05);
+    return { ...n, players: n.players.map((p, i) => { if (i === room.seat || !p.here) { glide.delete(i); return p; } let g = glide.get(i); if (!g || Math.hypot(p.x - g.x, p.y - g.y) > 160) glide.set(i, g = { x: p.x, y: p.y }); g.x += (p.x - g.x) * u; g.y += (p.y - g.y) * u; return { ...p, x: g.x, y: g.y }; }) };
+}
 /** A row of buttons of which one is chosen. */
 function choice(id, list, value, pick) { $(id).replaceChildren(...list.map(([v, name]) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(value === v)); b.onclick = () => pick(v); return b; })); }
 function menu() {
@@ -63,7 +69,7 @@ function frame(now) {
     const k = devicePixelRatio || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
     if (!paused) room.frame(input()); follow(); const s = room.state;
     const names = room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), walling = s.on && s.night.phase === 'wall' && $('start').hidden, dt = Math.min(0.05, (now - before) / 1000 || 0); before = now;
-    const night = seen(s.night); stage.draw(walling && wall.peeking ? seenBy(night, 1 - night.side) : night, room.seat, paused ? 0 : dt, !walling); stage.resize(w, h, Math.min(w / W, h / H));
+    const night = gliding(seen(s.night), dt); stage.draw(walling && wall.peeking ? seenBy(night, 1 - night.side) : night, room.seat, paused ? 0 : dt, !walling); stage.resize(w, h, Math.min(w / W, h / H));
     if (walling) wall.draw(view.getContext('2d'), w, h, night, room.seat, names);
     else draw(night, $('start').hidden ? room.seat : -1, names, $('start').hidden && s.on ? tips.look(night, room.seat) : null);
     among.at(room); $('talk').hidden = !among.company || !$('start').hidden || !$('end').hidden; $('talk').className = walling ? 'wall' : ''; if ($('start').hidden && s.on && !s.night.over) among.draw(view.getContext('2d'), w, h, night, room.seat, names);
