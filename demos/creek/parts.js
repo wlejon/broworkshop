@@ -16,12 +16,13 @@ const CRICKETS = 9;
 const rnd = random(4200), each = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
 /** Its sounds. (The loops are of unlike lengths.) */
 export const SOUNDS = {
-    run: [['flow', 13, { seconds: 17 }], ['flow', 14, { seconds: 13, low: 450, high: 2800 }]],
-    round: [['flow', 11, { seconds: 11, eddies: 10, low: 600, high: 2600, tilt: 0.9, quick: 3 }]],
+    // Runs, riffles and a pool's lip; and the small chutes round the boulders.
+    run: [[0.7, 0.25], [0.45, 0.6], [0.6, 0.4], [0.3, 0.75]].map(([big, stones], i) => ['brook', 13 + i, { big, stones, seconds: 13 + 2 * i }]),
+    round: [[0.35, 0.95], [0.15, 0.85], [0.5, 1]].map(([big, stones], i) => ['brook', 71 + i, { big, stones, seconds: 11 + 2 * i }]),
     crowns: [41, 43, 45].map((seed, i) => ['leafage', seed, { seconds: 17 + 2 * i }]),
     dripping: [51, 52, 53].map((seed, i) => ['dripping', seed, { seconds: 19 + 2 * i }]),
-    rains: [['hush', 31], ['hush', 32, { seconds: 23 }], ['patter', 33], ['patter', 34, { seconds: 13, drops: 260, most: 3.5 }], ['patter', 35, { seconds: 11, drops: 200, most: 3.5 }]],
-    pours: [['patter', 36, { seconds: 11, drops: 14000, most: 1.1, soft: 0.005, bright: 0.2 }], ['patter', 37, { seconds: 13, drops: 14000, most: 1.1, soft: 0.005, bright: 0.2 }]],
+    rains: [['drizzle', 31, { seconds: 17 }], ['drizzle', 32, { seconds: 19 }], ['rainfall', 33, { on: 'grass' }], ['rainfall', 34, { on: 'gravel', hard: 0.3, seconds: 13 }], ['rainfall', 35, { on: 'grass', hard: 0.3, seconds: 11 }]],
+    pours: [['rainfall', 36, { on: 'grass', hard: 1, seconds: 11 }], ['rainfall', 37, { on: 'gravel', hard: 1, seconds: 13 }]],
     dull: [['air', 21, { seconds: 19, low: 160, high: 620 }], ['air', 22, { seconds: 23, low: 190, high: 760 }]],
     bright: [['air', 24, { seconds: 21, low: 320, high: 1700 }], ['air', 25, { seconds: 17, low: 380, high: 2100 }]],
     rustle: [['air', 23, { low: 1800, high: 5200 }]],

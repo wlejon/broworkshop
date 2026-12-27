@@ -135,7 +135,9 @@ export function drumming(sr, seed, { seconds = 13, drops = 340, low = 240, high 
     const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
     for (let k = 0; k < drops * seconds; k++) {
         const from = Math.floor(rnd() * n), hz = low * (high / low) ** rnd(), g = 0.15 + rnd() ** 4, l = long * (0.5 + rnd()) * (low * 2 / hz) ** 0.35, ph = rnd() < 0.5 ? 0 : Math.PI;
-        for (let i = 0, m = Math.floor(5 * l * sr); i < m; i++) out[(from + i) % n] += g * Math.sin(TAU * hz * i / sr + ph) * Math.exp(-i / (l * sr)) * Math.min(1, i / (0.0006 * sr));
+        // (The sheet gives several notes at once that do not agree, the higher the sooner gone, and under them the drop's own slap: one note alone is a plip.)
+        for (const [up, a] of [[1, 0.5], [1.51 + 0.2 * rnd(), 0.42], [2.37 + 0.3 * rnd(), 0.3], [3.9 + 0.5 * rnd(), 0.16]]) for (let i = 0, f = hz * up, d = l / up ** 0.7, m = Math.floor(5 * d * sr); i < m; i++) out[(from + i) % n] += g * a * Math.sin(TAU * f * i / sr + ph) * Math.exp(-i / (d * sr)) * Math.min(1, i / (0.0004 * sr));
+        for (let i = 0, low_ = 0, m = Math.floor(0.004 * sr); i < m; i++) { low_ += 0.45 * (rnd() * 2 - 1 - low_); out[(from + i) % n] += 0.9 * g * low_ * Math.exp(-i / (0.0009 * sr)); }
     }
     const bed = filtered(white(n, rnd), sr, 'band', 700, 0.5), slow = drift(n, sr, rnd, 2);
     for (let i = 0; i < n; i++) out[i] += 0.16 * bed[i] * (0.7 + 0.6 * slow(i));

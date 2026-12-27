@@ -24,6 +24,7 @@ export function createSound({ scene, day, works, weather, stove, cat }, ctx, mad
     // (The room's answer is two-eared.)
     ctx.setBusConvolutionImpulse(echo, ctx.createClip(made.chamber[0], 2));
     ctx.setBusConvolutionMix(echo, 1);
+    ctx.setBusConvolutionSpread(echo, 1);
     ctx.setBusConvolutionEnabled(echo, true);
 
     /** One sound at a place in the room: `near` is how close (m) it is at its full level. */

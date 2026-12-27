@@ -26,8 +26,8 @@ export const SOUNDS = {
     far: [['air', 131, { seconds: 23, low: 45, high: 330 }], ['air', 132, { seconds: 19, low: 55, high: 420 }]],
     air: [['air', 21, { seconds: 19, low: 160, high: 620 }], ['air', 22, { seconds: 23, low: 190, high: 760 }]],
     rustle: [['air', 23, { low: 1800, high: 5200 }]],
-    rains: [['hush', 31], ['hush', 32, { seconds: 23 }], ['patter', 33], ['patter', 34, { seconds: 13, drops: 260, most: 3.5 }]],
-    pours: [['patter', 36, { seconds: 11, drops: 14000, most: 1.1, soft: 0.005, bright: 0.2 }], ['patter', 37, { seconds: 13, drops: 14000, most: 1.1, soft: 0.005, bright: 0.2 }]],
+    rains: [['drizzle', 31, { seconds: 17 }], ['drizzle', 32, { seconds: 19 }], ['rainfall', 33, { on: 'grass' }], ['rainfall', 34, { on: 'puddle', hard: 0.3, seconds: 13 }]],
+    pours: [['rainfall', 36, { on: 'grass', hard: 1, seconds: 11 }], ['rainfall', 37, { on: 'puddle', hard: 1, seconds: 13 }]],
     ...Object.fromEntries(CALLERS.map((kind, k) => [kind, each(4, (i) => ['song', kind, 50 * k + i + 1001])])),
     glen: [['glen', 5]],
 };

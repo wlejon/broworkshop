@@ -32,6 +32,7 @@ export function createSound({ scene, day, breeze, track, car, service, birches, 
     const out = ctx.createBus(), echo = ctx.createBus();
     ctx.setBusConvolutionImpulse(echo, ctx.createClip(made.glen[0], 2));
     ctx.setBusConvolutionMix(echo, 1);
+    ctx.setBusConvolutionSpread(echo, 1);
     ctx.setBusConvolutionEnabled(echo, true);
     /** One sound at a place: `near` is how close (m) it is at its full level; `far`: it comes through so much air as to be dulled by it. */
     const place = (pb, [x, y, z], near, sent = 0, far = false) => {
@@ -51,12 +52,12 @@ export function createSound({ scene, day, breeze, track, car, service, birches, 
     // What is about the ear, and goes with it.
     const airs = [-1, 1].map((side, i) => ({ pb: loop(clips.air[i], [0, 0, 0], 5), side, slow: wanderer(rnd, 10), quick: wanderer(rnd, 1.4) }));
     const grass = { pb: loop(clips.rustle[0], [0, 0, 0], 1.5), quick: wanderer(rnd, 0.7) };
-    const rains = [[-6, 3, 0.2], [6, -2, 0.2], [-1.6, -1, 0.16], [1.4, 1.2, 0.08]].map(([x, z, gain], i) => ({ pb: loop(clips.rains[i], [0, 0, 0], Math.hypot(x, z)), x, z, gain }));
+    const rains = [[-6, 3, 0.12], [6, -2, 0.12], [-1.6, -1, 0.15], [1.4, 1.2, 0.10]].map(([x, z, gain], i) => ({ pb: loop(clips.rains[i], [0, 0, 0], Math.hypot(x, z)), x, z, gain }));
     const pours = [[-5, -4], [5, 4]].map(([x, z], i) => ({ pb: loop(clips.pours[i], [0, 0, 0], Math.hypot(x, z)), x, z }));
     // What stays where it is: the waiting room's roofs, its gutter and its eaves; wires, lamps, birches.
     const high = PLATFORM.high + ROOM.tall, front = ROOM.x - ROOM.canopy;
-    const tin = [-2, 2].map((z, i) => loop(clips.drum[i], [front + 1, high, ROOM.z + z], 2.2)), slates = loop(clips.slates[0], [ROOM.x + 1.2, high + 0.5, ROOM.z], 2.4);
-    const gutter = loop(clips.gutter[0], [ROOM.x - 0.1, PLATFORM.high + 0.2, ROOM.z - ROOM.long / 2 - 0.1], 0.6), eaves = [-3, 2.5].map((z, i) => loop(clips.eaves[i], [front, PLATFORM.high, ROOM.z + z], 1.6));
+    const tin = [-2, 2].map((z, i) => loop(clips.drum[i], [front + 1, high, ROOM.z + z], 3.2)), slates = loop(clips.slates[0], [ROOM.x + 1.2, high + 0.5, ROOM.z], 2.4);
+    const gutter = loop(clips.gutter[0], [ROOM.x - 0.1, PLATFORM.high + 0.2, ROOM.z - ROOM.long / 2 - 0.1], 1.2, 0.05), eaves = [-3, 2.5].map((z, i) => loop(clips.eaves[i], [front, PLATFORM.high, ROOM.z + z], 2, 0.05));
     const wires = track.poles.filter(([, , z]) => Math.abs(z) < 90).map(([x, y, z]) => ({ pb: loop(clips.wires[0], [x, y + 3, z], 2.2), slow: wanderer(rnd, 6) }));
     const hums = [[6.2, PLATFORM.high + 2.6, 8.5], [6.2, PLATFORM.high + 2.6, 17.5]].map((at) => loop(clips.hum[0], at, 0.5));
     const crowns = [[13, 4, 14], [-14, 4, -13]].map((at, i) => ({ pb: loop(clips.crowns[i], at, 5), slow: wanderer(rnd, 3) }));
@@ -87,16 +88,18 @@ export function createSound({ scene, day, breeze, track, car, service, birches, 
             for (const [i, { pb, x, z, gain }] of rains.entries()) {
                 // (Under a roof what falls close by is out beyond its edge.)
                 ctx.setPlaybackSpatialPosition(pb, eye[0] + x * (1 + under), eye[1] - 0.6, eye[2] + z * (1 + under));
-                ctx.setPlaybackGain(pb, gain * (under && i > 1 ? 0.15 : 1) * (1 - 0.65 * indoors) * rain ** 0.7 * (1 + 0.9 * pour), 0.3);
+                ctx.setPlaybackGain(pb, gain * (under && i > 1 ? 0.15 : 1) * (1 - 0.65 * indoors) * rain ** 0.7 * (0.8 + 0.3 * pour), 0.3);
             }
             for (const { pb, x, z } of pours) {
                 ctx.setPlaybackSpatialPosition(pb, eye[0] + x, eye[1] + 1, eye[2] + z);
-                ctx.setPlaybackGain(pb, 0.40 * pour * (1 - 0.35 * under) * (1 - 0.5 * indoors), 0.5);
+                // (No more than leaves the car to be heard through it.)
+                ctx.setPlaybackGain(pb, 0.16 * pour * (1 - 0.35 * under) * (1 - 0.5 * indoors), 0.5);
             }
-            for (const pb of tin) ctx.setPlaybackGain(pb, 0.42 * rain * (0.7 + 0.9 * pour) * (0.35 + 0.65 * under), 0.3);
+            for (const pb of tin) ctx.setPlaybackGain(pb, 0.42 * rain * (0.7 + 0.4 * pour) * (0.65 + 0.35 * under), 0.3);
             ctx.setPlaybackGain(slates, 0.25 * rain * (0.7 + 0.8 * pour) * (0.4 + 0.6 * indoors), 0.3);
             ctx.setPlaybackGain(gutter, 0.35 * rain * (0.5 + pour), 0.6);
-            for (const pb of eaves) ctx.setPlaybackGain(pb, 0.30 * smooth(0.1, 0.8, day.grey) * (0.4 + 0.6 * rain), 0.6);
+            // (A gust shakes more off the edge at once.)
+            for (const pb of eaves) ctx.setPlaybackGain(pb, 0.42 * smooth(0.1, 0.8, day.grey) * (0.4 + 0.6 * rain) * (0.7 + 0.5 * Math.min(1.8, blows)), 0.4);
             for (const { pb, slow } of wires) ctx.setPlaybackGain(pb, 0.05 * Math.max(0, blows - 0.3) * Math.max(0, 1 + 0.6 * slow(dt)), 0.4);
             for (const { pb, slow } of crowns) ctx.setPlaybackGain(pb, 0.09 * blows * Math.max(0.2, 1 + 0.4 * slow(dt)), 0.3);
             for (const pb of hums) ctx.setPlaybackGain(pb, 0.10 * smooth(LAMPS, LAMPS - 1, day.elevation), 0.5);
