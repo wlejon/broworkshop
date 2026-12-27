@@ -150,6 +150,7 @@ table and `test_table.js` and `nights.js` run without.
 | `sound.js` | what one hears, all of it made in code (`lib/together/sound.js`): every kind of piece has a voice, every number a note |
 | `tools/portraits.js` | a picture of everything that stands in the room |
 | `tests/test_vault.js` | the rules, and the page by its real controls |
+| `tests/test_shown.js` | the first move, dragged as the hand shows it, over many nights |
 | `tests/test_table.js` | two people at a table, one of whom goes |
 | `tests/test_talk.js` | pointing and words at somebody else's table |
 | `tests/test_duel.js` | the page against the computer in another vault, to the end |
