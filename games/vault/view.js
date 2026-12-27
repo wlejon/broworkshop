@@ -219,6 +219,12 @@ export async function createView(canvas, under_) {
             plate(`${state.players[who].name} is at work here`, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 14), 16, PEOPLE[who]);
         }
         // (Beside them, where neither the strikes on a bench nor what they carry stands.)
+        for (const [who, { beat, text, at: since }] of ui.asks) {
+            const t = (performance.now() - since) / 1000; if (t > 8 || state.phase !== QUIET || !state.players[who]?.on) { ui.asks.delete(who); continue; }
+            const { x, y } = state.players[who]; g.font = `750 18px ${FONT}`;
+            plate(text, sx(x) + (who % 2 ? 1 : -1) * (u * 0.5 + g.measureText(text).width / 2), sy(y) + u * 0.1, 18, PEOPLE[who]);
+            if (beat) { const h = Math.min(beats.h, 72); round(beats.x - 3, beats.y + (beat - 1) * h - 1, beats.w + 6, h - 3, 8); g.lineWidth = 4; g.strokeStyle = PEOPLE[who]; g.stroke(); }
+        }
         for (const p of state.players) if (p.on && ui.word(p.i)) { g.font = `750 20px ${FONT}`; plate(ui.word(p.i), sx(p.x) + (p.i % 2 ? 1 : -1) * (u * 0.5 + g.measureText(ui.word(p.i)).width / 2), sy(p.y) - u * 0.35, 20, PEOPLE[p.i]); }
 
         for (const r of rings) { const k = (clock - r.t) / 26; if (k > 1) continue; g.globalAlpha = 1 - k; g.lineWidth = 7 * (1 - k) + 1; g.strokeStyle = r.colour; g.beginPath(); g.arc(r.x, r.y, r.r * (0.35 + 0.75 * k), 0, TAU); g.stroke(); if (r.full) { g.globalAlpha = 0.35 * (1 - k); g.fillStyle = r.colour; g.fill(); } g.globalAlpha = 1; }

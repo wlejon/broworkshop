@@ -84,7 +84,7 @@ others give that computer's name or address on the first page. Whoever comes tak
 over from a partner, or gets a hand of their own; for whoever goes the computer
 goes on, and what they carried is banked. A new night begins when everybody has
 pressed for one, as whoever did first would have it. A right click points at a bench for the
-others; a few words and a microphone of one's own stand at the lower left
+others, asks for something on a beat (its row at the right), or shows a piece one holds; a few words and a microphone of one's own stand at the lower left
 (`lib/together/talk.js`), and nothing needs them. The bench somebody has a hand on
 is framed for the others with their name, before anything has changed there. While
 the pointer is over a bench its pieces stay where they are, whoever adds or takes one. Above them one reads who has come,

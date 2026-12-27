@@ -22,6 +22,15 @@ const [x, y] = view.toScreen(13.4, 1.7);
 mouseMove(x, y); $('room').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true }));
 until('a right click points', () => ui.points.some((o) => o.by === ui.me && o.b === 3));
 until('and the other hears of it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.bench === 3));
+// One asks for something on a beat, and shows a piece one holds.
+const right = (x, y) => { mouseMove(x, y); $('room').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true })); };
+until('a quiet', () => vault.state.phase === 0 && vault.state.strikes.length); const { beat } = vault.state.strikes[0];
+ask(other, { pass: { point: { beat } } }); until('the other asks for a beat', () => (ui.asks.get(seat)?.text || '').endsWith('please'));
+let row = 0; for (let y = 200; y < innerHeight && view.rowAt(innerWidth - 40, y) !== beat; y += 5) row = y + 5; until('a quiet again', () => vault.state.phase === 0); right(innerWidth - 40, row + 8);
+until('a right click on a row asks for it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.beat));
+const held = vault.state.where.findIndex((w, id) => w === 100 + ui.me && view.pieceAt(id).seen), piece = view.pieceAt(held); right(piece.x, piece.y);
+until('and on a piece of the hand shows it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.have === held) && ui.asks.get(ui.me)?.text.startsWith('I have '));
+if (folder) { flush(); screenshot(folder + '/vault-asks.png'); }
 // Which bench one has a hand on is seen by the others, both ways.
 ask(other, { pass: { point: { bench: 8, busy: true } } });
 until('one sees where the other is at work', () => ui.busy.get(seat)?.b === 8); if (folder) { flush(); screenshot(folder + '/vault-busy.png'); }

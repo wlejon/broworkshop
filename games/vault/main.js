@@ -2,8 +2,8 @@
 // lib/together), seen through view.js.
 import { createState, aimAt, forecast, onBench, handOf, shut, thanks, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
 import { GIFTS, ROOMS, early, needOf } from "./locks.js";
-import { HOUSES, MARKS, marksOf, lastOpen } from "./houses.js";
-import { kindOf, numberOf, isCircuit, sorted } from "./sets.js";
+import { HOUSES, MARKS, marksOf, lastOpen, turned } from "./houses.js";
+import { KIND_NAMES, kindOf, numberOf, isCircuit, sorted } from "./sets.js";
 import { laidOut } from "./plans.js";
 import { game, NIGHT } from "./game.js";
 import { choose } from "./partner.js";
@@ -18,7 +18,7 @@ const kept = { partners: 1, wit: 50, house: 0, name: '', where: '', book: null, 
 const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
 
 /** What only this person's screen knows. */
-const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], busy: new Map(), word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
+const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], busy: new Map(), asks: new Map(), word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
 let talk = null, comings = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null, wished = '';
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
@@ -47,10 +47,10 @@ function busy(b) {
     told = { b, at: performance.now() };
     talk.point({ bench: b, busy: true });
 }
-function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; ui.busy.clear(); }
+function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; ui.busy.clear(); ui.asks.clear(); }
 /** The room is there to be played in. */
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.bench, to.busy), note: say, how: 'Right click a bench: all see where you point' }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: heard, note: say, how: 'Right click points at a bench, asks for a beat at the right, or shows a piece you hold' }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
     ui.me = room.seat; ui.drag = ui.down = ui.hint = null; ui.picked.clear(); night = -1; say('');
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
@@ -70,6 +70,13 @@ async function sit() {
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
 function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
 
+/** Somebody asks for something at a beat, or shows a piece they hold: it stands beside them for a while. */
+function asked(by, { beat, have }) {
+    const { state } = room, s = beat >= 1 && beat <= 9 && state.strikes.find((q) => q.beat === beat), held = have >= 0 && state.where[have] === 100 + by, n = beat >= 1 && beat <= 9 && turned(state, beat);
+    if (!s && !held && !n) return;
+    ui.asks.set(by, { beat: n ? beat : 0, text: held ? `I have ${KIND_NAMES[kindOf(have)]} ${numberOf(have)}` : s ? `${s.bare ? 'Lure' : 'Brace'} on ${n}, please` : `More on ${n}, please`, at: performance.now() });
+}
+const heard = (seat, to) => (to.beat || to.have !== undefined ? asked(seat, to) : pointed(seat, to.bench, to.busy));
 /** The keys that steer, held now; and whether they do, or the pointer: whichever was used last. */
 const WAY = { arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0], arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1] }, down = new Set();
 /** Where the runner is to go in the sweep: to the pointer, or where the keys say. */
@@ -256,7 +263,9 @@ addEventListener('pointerup', (e) => {
 });
 canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    const to = room && talk && talk.voice.with ? view.under(room.state, me(), e.clientX, e.clientY) : {};
+    const others = room && talk && talk.voice.with, to = others ? view.under(room.state, me(), e.clientX, e.clientY) : {}, beat = others && room.state.phase === QUIET ? view.rowAt(e.clientX, e.clientY) : 0;
+    const wish = beat ? { beat } : to.id !== undefined && room.state.where[to.id] === 100 + ui.me ? { have: to.id } : null;
+    if (wish) { talk.point(wish); asked(ui.me, wish); return; }
     if (to.b !== undefined) { talk.point({ bench: to.b }); pointed(ui.me, to.b); }
 });
 const done = () => tell(OPS.DONE), bank = () => { if (me().haul) tell(OPS.BANK); };
