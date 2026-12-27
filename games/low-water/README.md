@@ -7,6 +7,7 @@ strikes both, everybody runs on the same sand, and the wall with more lamps burn
 
 - `rules.js` the night: `tick(state, inputs)`, one whole number per player and frame. The same keys give the same night on every computer.
   When all people are home and hold the take key there, the tide is not waited out (`ENOUGH`).
+  The calm sea eases by a step for each stretch that broke, and comes back a step for each tide in which all held (`EASE`).
   On a calm sea the first tide waits at its lowest until everybody has taken a piece (`STAY`). At the wall everybody is asked again when a stretch no longer
   holds that held before, and a yes said in that very moment does not count (`LOOK`).
   What falls costs a lamp, and two when not even half of what it needed stood; what held names whose pieces of this tide, or whose building, it hung on. Little brought home, and the surf washes pieces to the wall (`LEAST`). Who joins a running night is one more, and the wave is no heavier for them.

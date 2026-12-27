@@ -26,7 +26,7 @@ export const ROLES = [
 export const LEAST = 8, TIDES = 7, LAMPS = 10, POSTS = [0.63, 0.43, 0.23], BELL = 3 * FPS, REACH = 30, HERON = 175, SPEED = 3.1;
 const COOL = [4 * FPS, 7 * FPS, 8 * FPS, 2 * FPS], clamp = (v, a, b) => Math.min(b, Math.max(a, v)), far = (a, b) => { const x = a.x - b.x, y = a.y - b.y; return Math.sqrt(x * x + y * y); };
 /** By how much the sea grows for each tide in a row in which all five held. */
-export const SWELL = 0.15;
+export const SWELL = 0.15, EASE = 4;
 export const holds = (p) => (p.role === 1 ? 5 : 4);
 /** How high the ground is where a number lies. */
 export const bedOf = (num) => 0.8 - 0.072 * (num - 1);
@@ -83,7 +83,9 @@ function chestOf(s, sea) { for (let k = 0; k < 60; k++) { const c = Math.floor(r
 function turn(s) {
     even(s); s.event = s.taken ? s.offer : -1; s.tide++; s.offer = offerOf(s); s.taken = 0; s.taker = -1; s.wreck = null; const ev = s.event; s.f = 0; s.phase = 'run'; const g = groundOf(s.seed), t = tideOf(s.tide), here = Math.max(1, hereOf(s)), low = t.low + 0.03, all = [];
     // The sea answers: a tide in which all held makes the next heavier by a step, and again, until something breaks: then it falls back at once. What is held back counts by its weight, so a high sea pays. The calm sea begins with it late.
-    if (!s.other && s.tide > (s.sea ? 1 : 3)) { s.swell = s.out ? 0 : s.swell + 1; s.high = Math.max(s.high, s.swell); }
+    // The calm sea also eases, a step for each stretch that broke, down to EASE steps, and comes back a step a tide in which all held.
+    if (!s.other && !s.sea && s.tide > 1 && (s.out || s.swell < 0)) s.swell = s.out ? Math.max(-EASE, Math.min(0, s.swell) - s.out) : s.swell + 1;
+    else if (!s.other && s.tide > (s.sea ? 1 : 3)) { s.swell = s.out ? 0 : s.swell + 1; s.high = Math.max(s.high, s.swell); }
     const from = s.rng; partsOf(s).forEach((o, side) => { s.rng = from; o.done = o.rest = 0; o.wall.by = {}; o.wall.masons = {}; o.wall.came = o.wall.surf = 0; sight(o.wall, makeWave(() => roll(s), s.tide, weightOf(s, side), s.sea, o.wall.spots, share(s) * (EVENTS[ev]?.heavy ?? 1), Math.min(...partsOf(s).map((_, i) => weightOf(s, i))))); });
     s.planks = []; s.items = []; const away = new Set(partsOf(s).flatMap(({ wall }) => [...wall.foot, ...wall.spots.flatMap((o) => o.ids)])), sea = [];
     for (let id = 0; id < PIECES; id++) if (!away.has(id)) sea.push(id);

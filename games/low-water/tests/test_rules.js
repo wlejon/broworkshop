@@ -168,9 +168,9 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
     t.night.tide = 7; t.night.wall.foot = []; t.night.wall.strikes = t.night.wall.strikes.map((o) => ({ ...o, weight: 0 })); game.step(t, [0, 0, 0, 0], [[6, 2], 0, 0, 0]); const said = stormAhead(t.night).join(); g = 0; while (!t.night.wall.storm && g++ < 4000) game.step(t, [0, 0, 0, 0], [[4, 1], 0, 0, 0]); assert(t.night.wall.storm === 1 && t.night.wall.blows.join() === said, `the grey one comes as was said: ${said}, ${t.night.wall.blows}`);
 }
 console.log('low water: rules hold');
-{   // The sea answers: a step for every tide in a row in which all held, and none after one that broke through. The calm sea begins with it at the fourth tide.
+{   // The sea answers: a step for every tide in a row in which all held, and none after one that broke through. The calm sea begins with it at the fourth tide, and eases after a stretch broke.
     const steps = (sea, broken) => { const s = createNight({ seed: 5, seats: 1, here: [1], sea }), seen = []; let n = 0, tide = 0; while (s.tide < 7 && !s.over && n++ < 60 * 2400) { if (s.tide !== tide) { tide = s.tide; seen.push(s.swell); } if (s.phase === 'wall') { s.wall.strikes.forEach((q, i) => { q.weight = s.tide === broken && !i ? 999 : 0; }); s.ready[0] = 1; } tick(s, [H]); } return [...seen, s.swell].join(''); };
-    const strong = steps(1, 4), calm = steps(0, 9); assert(strong.startsWith('012301'), strong); assert(calm.startsWith('000123'), calm);
+    const strong = steps(1, 4), calm = steps(0, 9); assert(strong.startsWith('012301'), strong); assert(calm.startsWith('000123'), calm); const eased = steps(0, 2); assert(eased.startsWith('00-101'), `the calm sea eases where something broke, and comes back: ${eased}`);
 }
 {   // When all people are home and say that they have had enough, the tide ends once the mates are home too; one who is still out keeps it going.
     const s = createNight({ seed: 5, seats: 2, here: [1, 1], sea: 1 }), until = (keys, most) => { let n = 0; while (s.phase === 'run' && n < most) { tick(s, keys); n++; } return n; }, t = tideOf(1);

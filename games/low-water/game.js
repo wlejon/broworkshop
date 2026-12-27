@@ -74,7 +74,7 @@ function swap(s, a, b) {
 }
 
 export const game = {
-    id: 'low-water', version: 39, seats: SEATS, fps: 60,
+    id: 'low-water', version: 40, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), sat: Array(SEATS).fill(0), late: Array(SEATS).fill(0), errands: Array(SEATS).fill(null), calls: Array.from({ length: SEATS }, newCall), mated: 0, wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
     /** Who comes into a running night is one more: the mate whose place it is goes on in a free one, and the sea asks no more of the wall for them. Only with no
      *  place free do they go on for the mate. Who sits down in a mate's place begins with nothing brought in: that was the mates'. Where people have sat before, it stays with the place. */
