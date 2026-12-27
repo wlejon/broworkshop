@@ -5,6 +5,7 @@ import { FPS, H, W } from './shore.js';
 import { SLOTS, STRETCHES, holdsOf, mayLand, stretchOf } from './wall.js';
 import { KINDS, SIGNS } from './draw.js';
 import { LAMPS, TIDES } from './rules.js';
+import { createWallTips, drawTip } from './tips.js';
 
 const INK = '#0c1820', PW = 46, PH = 58, COL = 304, X0 = 40, YS = [262, 372, 482], FOOT = 636, inside = (r, x, y) => r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 /** In few words, why these are no set. */
@@ -15,8 +16,9 @@ export function why(ids) {
 const HABIT = (s) => (s.no >= 0 ? `goes through ${SIGNS[s.no]}` : s.half ? `${s.half === 'run' ? 'rows' : 'same numbers'} count half` : s.soft ? 'carries nothing off' : '');
 
 /** @param {{ land: (plan) => void, ready: (on: boolean) => void, clamp: (place) => void, dare: (times: number) => void, sound: (kind: string) => void }} say */
-export function createWallView(say) {
-    const mine = new Map(), at = new Map(), rects = { pieces: [], sets: [], slots: [], buttons: [] }; let night = null, seat = 0, hold = null, mouse = { x: 0, y: 0 }, sent = 0, seen = '', scale = [1, 0, 0], frame = 0, flash = 0;
+export function createWallView(say, seen) {
+    let tips = createWallTips(seen);
+    const mine = new Map(), at = new Map(), rects = { pieces: [], sets: [], slots: [], buttons: [] }; let night = null, seat = 0, hold = null, mouse = { x: 0, y: 0 }, sent = 0, known = '', scale = [1, 0, 0], frame = 0, flash = 0;
     const wall = () => night.wall;
     /** The wall as it would be with what one has in mind. */
     function shown() {
@@ -26,7 +28,7 @@ export function createWallView(say) {
     const plan = () => [...mine].filter(([, ids]) => ids.length).map(([place, ids]) => ({ place, ids })), onWall = (id) => wall().spots.some((s) => s.ids.includes(id));
     /** Somebody landed, or the wave took something: what is no longer there is no longer in mind. */
     function follow() {
-        const key = JSON.stringify([wall().spots, wall().foot, wall().at]); if (key === seen) return; seen = key; sent = 0; const there = new Set([...wall().foot, ...wall().spots.flatMap((s) => s.ids)]);
+        const key = JSON.stringify([wall().spots, wall().foot, wall().at]); if (key === known) return; known = key; sent = 0; const there = new Set([...wall().foot, ...wall().spots.flatMap((s) => s.ids)]);
         for (const [p, ids] of mine) { const now = ids.filter((id) => there.has(id)), as = wall().spots.find((s) => s.place === p)?.ids ?? []; if (now.length === as.length && now.every((id) => as.includes(id))) mine.delete(p); else mine.set(p, now); }
     }
     function put(ids, place) {
@@ -64,7 +66,7 @@ export function createWallView(say) {
             const a = X0 + i * COL, q = v.strikes[i]; if (!q) continue; const past = i < v.at, next = i === Math.max(0, v.at), sum = [...all].reduce((n, [p, ids]) => n + (stretchOf(p) === i && kindOf(ids) ? holdsOf(ids, q) : 0), 0), hit = v.hits[i];
             box(a + 4, 246, COL - 12, 336, 10, past ? '#2a3038' : next ? '#59636f' : '#49525d', next ? '#fff' : '#2a3038', next ? 4 : 2);
             const high = past ? 0 : Math.min(74, 26 + q.weight * 0.8); x.fillStyle = past ? 'rgba(130,190,205,0.25)' : 'rgba(210,238,244,0.85)'; if (!past) { x.beginPath(); x.moveTo(a + 10, 246); x.quadraticCurveTo(a + COL * 0.35, 246 - high * 1.5, a + COL * 0.72, 246 - high); x.quadraticCurveTo(a + COL * 0.6, 246 - high * 0.4, a + COL - 14, 246); x.fill(); }
-            if (past) text(hit ? 'held' : 'broken through', a + COL / 2, 214, 24, hit ? '#b9f0a8' : '#ff9a88'); else { const ok = sum >= q.weight; box(a + 62, 116, 172, 44, 10, INK, ok ? '#8bd17c' : '#ffb199', 3); text(`${sum} of ${q.weight} ${ok ? '✓' : ''}`, a + COL / 2 - 4, 139, 26, ok ? '#8bd17c' : '#ffb199'); if (HABIT(q)) { box(a + 24, 76, 248, 34, 8, '#ffd166'); text(HABIT(q), a + COL / 2 - 4, 94, 19, INK); } }
+            if (past) text(hit ? 'held' : 'broken through', a + COL / 2, 214, 24, hit ? '#b9f0a8' : '#ff9a88'); else { const ok = sum >= q.weight; box(a + 62, 116, 172, 44, 10, INK, ok ? '#8bd17c' : '#ffb199', 3); text(`${sum} of ${q.weight} ${ok ? '✓' : ''}`, a + COL / 2 - 4, 139, 26, ok ? '#8bd17c' : '#ffb199'); if (!ok) text('else a lamp goes out', a + COL / 2 - 4, 178, 17, '#ffd9cf'); if (HABIT(q)) { box(a + 24, 76, 248, 34, 8, '#ffd166'); text(HABIT(q), a + COL / 2 - 4, 94, 19, INK); } }
             for (let r = 0; r < SLOTS; r++) {
                 const place = i * SLOTS + r, b = YS[r], ids = all.get(place) ?? [], over = hold?.moved && inside({ x: a + 8, y: b - 8, w: COL - 20, h: 104 }, mouse.x, mouse.y); rects.slots.push({ place, shut: past && v.at < STRETCHES, x: a + 8, y: b - 8, w: COL - 20, h: 104 }); box(a + 10, b - 6, COL - 24, 98, 8, over && (!past || v.at >= STRETCHES) ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.16)');
                 if (!ids.length) continue; const step = Math.min(PW, (COL - 30 - PW) / Math.max(1, ids.length - 1)), good = kindOf(ids), firm = v.clamped.includes(place); tops.push(() => ids.forEach((id, n) => { const X = a + 14 + n * step; piece(id, X, b, { open: !good, dim: q.no === colourOf(id) && !past }); rects.pieces.push({ id, x: X, y: b, w: step < PW && n < ids.length - 1 ? step : PW, h: PH }); }));
@@ -82,8 +84,10 @@ export function createWallView(say) {
         const over = v.at >= STRETCHES, laid = v.at >= 0 && !over && !mayLand(v, me); text(over ? 'The wave is over. Lay what is left, or let the tide go out' : v.at < 0 ? 'Build as long as you like. Everybody\'s pieces are yours to remake' : laid ? 'You have made your landing' : 'One landing each, before it strikes again. Pieces behind the wave are free', W / 2, 716, 22, INK);
         const p = whole(), y = 746; if (mine.size) { if (p && !sent && v.at >= 0 && !over) button('Lay it', W / 2 - 330, y, 170, 62, () => { sent = frame; say.land(p); }, '#8bd17c'); button('Put back', W / 2 - 140 + (p ? 0 : -100), y, 150, 62, () => mine.clear(), '#a99a78'); }
         const on = s.ready[me]; if (!s.rest) button(on ? 'Waiting for the others' : over ? 'Out again' : v.at < 0 ? 'Let the wave come' : 'Let it strike', W / 2 + 40, y, 290, 62, () => say.ready(!on), on ? '#8a95a3' : '#7fc4de');
-        if (v.at < 0 && !mine.size) { text('Call it higher?', 60, y + 32, 20, INK, 'left'); ['as it is', 'twice', 'three times'].forEach((l, i) => button(l, 220 + i * 150, y + 4, 140, 54, () => say.dare(i + 1), v.dare === i + 1 ? '#ffd166' : '#a99a78')); }
-        s.players.forEach((q, n) => { if (q.here) text(`${n === me ? 'You' : who[n] || 'Mate'}${s.ready[n] ? ' ✓' : ''}`, 60 + n * 200, 846, 20, INK, 'left'); }); if (flash && frame - flash < 60) text('fits nowhere by itself: drag it', W / 2, 690, 20, '#7a3b22');
+        if (v.at < 0 && !mine.size) { text('Call it higher?', 60, y + 32, 20, INK, 'left'); text(v.dare > 1 ? `${v.dare} times as much counts as held back. What breaks still costs one lamp each` : 'More would count as held back, and more could break', 220, y + 74, 17, '#5a4526', 'left'); ['as it is', 'twice', 'three times'].forEach((l, i) => button(l, 220 + i * 150, y + 4, 140, 54, () => say.dare(i + 1), v.dare === i + 1 ? '#ffd166' : '#a99a78')); }
+        s.players.forEach((q, n) => { if (q.here) text(`${n === me ? 'You' : who[n] || 'Mate'}${s.ready[n] ? ' ✓' : ''}`, 60 + n * 200, 866, 20, INK, 'left'); }); if (flash && frame - flash < 60) text('fits nowhere by itself: drag it', W / 2, 690, 20, '#7a3b22');
+        let short = -1; for (let i = STRETCHES - 1; i >= Math.max(0, v.at); i--) if (v.strikes[i] && [...all].reduce((n, [p, ids]) => n + (stretchOf(p) === i && kindOf(ids) ? holdsOf(ids, v.strikes[i]) : 0), 0) < v.strikes[i].weight) short = i;
+        const tip = !s.rest && !hold && tips(s, short, frame); if (tip) drawTip(x, tip, { x: 1130, y: 738 });
     }
-    return { draw, down, move, up, clear: () => { mine.clear(); hold = null; }, get mine() { return mine; }, get rects() { return rects; }, get scale() { return scale; } };
+    return { draw, again: () => { tips = createWallTips(seen); }, down, move, up, clear: () => { mine.clear(); hold = null; }, get mine() { return mine; }, get rects() { return rects; }, get scale() { return scale; } };
 }

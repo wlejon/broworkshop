@@ -32,7 +32,7 @@ const piece = (id, x, y) => ({ id, x: Math.round(x), y: Math.round(y), kind: col
 /** A night. `seats` up to four; who is not here holds nobody up. */
 export function createNight({ seed = 1, seats = 4, sea = 1, here = [] } = {}) {
     const s = { seed, sea, rng: Math.imul(seed, 48271) | 0, frame: 0, tide: 0, f: 0, phase: 'run', rest: 0, over: 0, lamps: LAMPS, next: 1, wall: createWall(), ready: [0, 0, 0, 0], players: [], items: [], herons: [], seals: [], planks: [], posts: [], grey: null, tracks: new Array(32).fill(0), moments: [], sums: [] };
-    for (let i = 0; i < seats; i++) s.players.push({ here: here[i] ?? 0, role: i, x: W / 2 + (i - 1.5) * 90, y: WALL + 40, dx: 0, dy: -1, moving: 0, load: [], posts: [], busy: 0, held: 0, cool: 0, dash: 0, loud: 0, planks: 3, was: 0, bank: 0, got: 0, laid: 0, wet: 0, best: 0, rode: 0 });
+    for (let i = 0; i < seats; i++) s.players.push({ here: here[i] ?? 0, mate: 0, role: i, x: W / 2 + (i - 1.5) * 90, y: WALL + 40, dx: 0, dy: -1, moving: 0, load: [], posts: [], busy: 0, held: 0, cool: 0, dash: 0, loud: 0, planks: 3, was: 0, bank: 0, got: 0, laid: 0, wet: 0, best: 0, rode: 0 });
     turn(s); return s;
 }
 const hereOf = (s) => s.players.filter((p) => p.here).length;
@@ -49,7 +49,7 @@ function chestOf(s, sea) { for (let k = 0; k < 60; k++) { const c = Math.floor(r
 /** A new tide: what lies out there, and who stands about. */
 function turn(s) {
     s.tide++; s.f = 0; s.phase = 'run'; const g = groundOf(s.seed), t = tideOf(s.tide), here = Math.max(1, hereOf(s)), low = t.low + 0.03, all = [];
-    sight(s.wall, makeWave(() => roll(s), s.tide, here, s.sea)); s.planks = []; s.items = []; const away = new Set([...s.wall.foot, ...s.wall.spots.flatMap((o) => o.ids)]), sea = [];
+    sight(s.wall, makeWave(() => roll(s), s.tide, s.players.reduce((v, p) => v + (p.here ? (p.mate ? 0.5 : 1) : 0), 0), s.sea)); s.planks = []; s.items = []; const away = new Set([...s.wall.foot, ...s.wall.spots.flatMap((o) => o.ids)]), sea = [];
     for (let id = 0; id < PIECES; id++) if (!away.has(id)) sea.push(id);
     // A chest holds three that make a set, from deeper than the sea goes back.
     for (let k = 0; k < 1 + (here + s.tide) / 3; k++) { const o = place(s, g, low, low + 0.25, 70, all); if (!o) continue; const three = chestOf(s, sea); if (!three) break; all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: 0, num: 0, fake: 0, chest: 1, ask: 0, holds: three }); }
@@ -102,7 +102,7 @@ function move(s, p, n, input, g, level, part) {
     if (input & KEYS.act) {
         // Held down it goes on: one thing after another, a chest little by little.
         const near = s.items.filter((i) => far(i, p) < REACH + (i.chest ? 14 : 0)).sort((a, b) => far(a, p) - far(b, p) || a.id - b.id)[0];
-        if (near?.chest) { near.ask++; if (near.ask >= 3 * FPS) open(s, near, n); } else if (near && ++p.busy >= 12) { p.busy = 0; if (near.fake) { p.held = 130; s.items.splice(s.items.indexOf(near), 1); tell(s, 'lure', n, p.x, p.y); } else { // Full, it takes what makes a better hand, and lays down what helps least.
+        if (near?.chest) { near.ask++; if (near.ask >= 3 * FPS) open(s, near, n); } else if (near && ++p.busy >= 7) { p.busy = 0; if (near.fake) { p.held = 130; s.items.splice(s.items.indexOf(near), 1); tell(s, 'lure', n, p.x, p.y); } else { // Full, it takes what makes a better hand, and lays down what helps least.
             const next = [...p.load, { id: near.id, kind: near.kind, num: near.num }], out = next.length > holds(p) ? spare(next).which : -1;
             if (out < next.length - 1) { p.load = next.filter((_, k) => k !== out); s.items.splice(s.items.indexOf(near), 1); if (out >= 0) drop(s, p, next[out], { x: p.x - p.dx * 46, y: p.y - p.dy * 46 }); tell(s, out < 0 ? 'take' : 'swap', n, p.x, p.y, near.num); } } }
     } else p.busy = 0;

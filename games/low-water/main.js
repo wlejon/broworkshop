@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id), view = $('view'), draw = createDr
 const kept = { role: 0, all: 3, skill: 1, sea: 0, name: '', where: '', best: {}, nights: 0, seen: [], ...JSON.parse(localStorage.getItem('low-water') ?? '{}') };
 const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ' ': 'act', Shift: 'power', e: 'power' }, down = new Set();
 const save = () => localStorage.setItem('low-water', JSON.stringify(kept)), own = () => new Room(game, { seed: Date.now() % 1e6, name: kept.name || 'You' });
-const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), sound: (kind) => sound.play(kind) });
+const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), sound: (kind) => sound.play(kind) }, kept.seen);
 let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, nights = 0, told = 0;
 
 /** A row of buttons of which one is chosen. */
@@ -23,7 +23,7 @@ function menu() {
     const w = room.state.wish, wish = (o) => { Object.assign(kept, o); save(); room.say([WISH, kept.all, kept.skill, kept.sea]); if (room.where === 'here') room.once(); menu(); }, here = room.where === 'here' ? kept : w;
     choice('role', ROLES.map((r, i) => [i, r.name]), kept.role, (role) => { kept.role = role; save(); menu(); }); const r = ROLES[kept.role]; $('does').textContent = `${r.power}: ${r.does}.`;
     choice('mates', [1, 2, 3, 4].map((n) => [n, String(n)]), here.all, (all) => wish({ all })); choice('skill', [[0, 'new to it'], [1, 'steady'], [2, 'sharp']], here.skill, (skill) => wish({ skill })); choice('sea', [[0, 'calm'], [1, 'strong'], [2, 'wild']], here.sea, (sea) => wish({ sea }));
-    const people = room.who.filter(Boolean); $('table').textContent = room.where === 'here' ? $('table').textContent : `At the table: ${people.join(', ')}.${room.state.on && !room.state.night.over ? ' They are out already: go along.' : ''}`; $('join').textContent = room.where === 'here' ? 'Sit down' : 'Get up';
+    const people = room.who.filter(Boolean); $('table').textContent = room.where === 'here' ? $('table').textContent : !people.length ? 'Sitting down…' : `At the table: ${people.join(', ')}.${room.state.on && !room.state.night.over ? ' They are out already: go along.' : ''}`; $('join').textContent = room.where === 'here' ? 'Sit down' : 'Get up';
 }
 async function sit() {
     if (room.where !== 'here') { room.close(); room = own(); $('table').textContent = ''; menu(); return; }
@@ -69,6 +69,6 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { const n = KEY[e.key] ?? KEY[e.key.toLowerCase()]; if (n) down.delete(n); });
 addEventListener('blur', () => { down.clear(); if (room.where === 'here' && room.state.on && !room.state.night.over && $('start').hidden) { paused = true; sound.quiet(); } });
-$('go').onclick = $('again').onclick = go; $('change').onclick = () => { $('end').hidden = true; $('start').hidden = false; menu(); }; $('join').onclick = sit; $('tips').onclick = () => { kept.seen.length = 0; tips = createTips(kept.seen); save(); $('table').textContent = 'Everything will be explained again as it turns up.'; }; $('name').value = kept.name; $('where').value = kept.where;
+$('go').onclick = $('again').onclick = go; $('change').onclick = () => { $('end').hidden = true; $('start').hidden = false; menu(); }; $('join').onclick = sit; $('tips').onclick = () => { kept.seen.length = 0; tips = createTips(kept.seen); wall.again(); save(); $('table').textContent = 'Everything will be explained again as it turns up.'; }; $('name').value = kept.name; $('where').value = kept.where;
 room.say([WISH, kept.all, kept.skill, kept.sea]); room.once(); menu(); requestAnimationFrame(frame);
 globalThis.page = { wall, get seen() { return kept.seen; }, get room() { return room; }, step(held) { room.once(held ?? input()); follow(); } };

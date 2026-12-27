@@ -8,8 +8,9 @@ import { colourOf, kindOf, landAt, numberOf, sorted } from '/lib/together/table.
 
 export const STRETCHES = 5, SLOTS = 3, stretchOf = (place) => Math.floor(place / SLOTS);
 /** Habits of a strike: `no` a colour it goes straight through, `half` a kind of set that only half withstands it, `soft` it carries nothing off. */
+/** `people` may be a fraction: a mate that takes its time counts as part of one. */
 export function makeWave(roll, tide, people, sea = 1) {
-    const base = (8 + 2.8 * tide) * [0, 0.85, 1.45, 1.75, 1.95][people] * [0.4, 0.7, 0.9][sea], strikes = [];
+    const k = Math.max(1, people), i = Math.min(3, Math.floor(k)), table = [0, 0.85, 1.45, 1.75, 1.95], base = (8 + 2.8 * tide) * (table[i] + (table[i + 1] - table[i]) * (k - i)) * [0.4, 0.7, 0.9][sea], strikes = [];
     for (let i = 0; i < STRETCHES; i++) {
         const s = { weight: Math.round(base * (0.55 + 0.17 * i + roll() * 0.3)), no: -1, half: '', soft: 0 }, u = roll();
         if (tide > 1) { if (u < 0.12 + tide * 0.03) s.no = Math.floor(roll() * 4); else if (u < 0.2 + tide * 0.06) s.half = roll() < 0.5 ? 'run' : 'group'; else if (u > 0.9) { s.soft = 1; s.weight = Math.round(s.weight * 1.4); } }

@@ -36,7 +36,7 @@ function wayFrom(dist, c, count = 14) {
 }
 const waits = (s, style) => { if (style === 'graze') return false; const t = tideOf(s.tide); return s.f > t.ebb + t.slack - 7 * FPS && s.f <= t.ebb + t.slack; };
 
-export const newMind = () => ({ at: -999, tide: 0, turned: 0, luck: 0, to: null, way: [] });
+export const newMind = () => ({ rest: 0, at: -999, tide: 0, turned: 0, luck: 0, to: null, way: [] });
 
 function think(s, n, m, { skill, style }) {
     const p = s.players[n], g = groundOf(s.seed), level = levelAt(s.tide, s.f), t = tideOf(s.tide), shun = new Float64Array(COLS * ROWS), here = cellOf(p.x, p.y); m.at = s.frame;
@@ -67,12 +67,14 @@ function think(s, n, m, { skill, style }) {
     if (!m.to) m.way = wayFrom(home.dist, here);
 }
 
-export function mateKeys(s, n, m, { skill = 0.6, role = n, style = 'bell' } = {}) {
+export function mateKeys(s, n, m, { skill = 0.6, role = n, style = 'bell', calm = 0 } = {}) {
     const p = s.players[n], base = KEYS.here | role << ROLE; if (s.over || !p.here) return base;
     if (m.tide !== s.tide) { m.tide = s.tide; m.at = -999; m.luck = chance(s.seed * 31 + s.tide * 7 + n) - 0.6; }
     if (p.held) { m.at = -999; return base; }
     if (s.frame - m.at >= Math.round(24 - skill * 12) || m.to?.id && !s.items.some((i) => i.id === m.to.id)) think(s, n, m, { skill, style });
-    const part = partOf(s.tide, s.f), { to } = m; if (p.y > WALL && !to) return base;
+    const part = partOf(s.tide, s.f), { to } = m;
+    // A mate beside people gets its breath back after each trip: what stands in the wall is to be theirs too.
+    if (p.y <= WALL) m.rest = calm; else if (m.rest > 0 && part !== 'back') { m.rest--; return base; } if (p.y > WALL && !to) return base;
     // The grey one rises: off its line, sideways.
     if (s.grey?.up && skill > 0.25 && far(p, { x: s.grey.tx, y: s.grey.ty }) < 75) return base | (p.x < s.grey.tx ? KEYS.left : KEYS.right);
     // A heron with its head up, and near: stand, if there is time.

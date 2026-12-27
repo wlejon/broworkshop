@@ -5,7 +5,7 @@ import { planFor } from './mason.js';
 import { STRETCHES, build, clampOn, dareTo, stretchOf } from './wall.js';
 import { spotsFromBytes } from '/lib/together/commands.js';
 
-export const SEATS = 4, GO = 1, WISH = 2, LAND = 3, READY = 4, CLAMP = 5, DARE = 6, SKILLS = [0.3, 0.6, 0.9];
+export const SEATS = 4, GO = 1, WISH = 2, LAND = 3, READY = 4, CLAMP = 5, DARE = 6, SKILLS = [0.3, 0.6, 0.9], CALM = 720;
 /** How many are out there: the people, and mates up to the wished number. */
 export const isMate = (s, seat) => { if (s.people[seat]) return false; let room = s.wish.all - s.people.filter(Boolean).length; for (let i = 0; i < SEATS; i++) if (!s.people[i] && room-- > 0 && i === seat) return true; return false; };
 /** A role nobody who sits before it has. */
@@ -26,7 +26,7 @@ function mates(s) {
 }
 
 export const game = {
-    id: 'low-water', version: 3, seats: SEATS, fps: 60,
+    id: 'low-water', version: 4, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), wish: { all: 3, skill: 1, sea: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: { people: 0, mates: 0, wait: 0 }, night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
     sit(s, seat) { away(s.night, seat); s.people[seat] = 1; },
     leave(s, seat) { away(s.night, seat); s.people[seat] = 0; s.minds[seat] = newMind(); },
@@ -37,10 +37,11 @@ export const game = {
             if (c[0] === GO) { s.nights++; s.on = 1; s.minds = s.minds.map(newMind); s.night = createNight({ seed: (s.seed + s.nights * 7919) % 100000 + 1, seats: SEATS, sea: s.wish.sea, here: held.map((_, i) => (s.people[i] || isMate(s, i) ? 1 : 0)) }); }
         });
         if (!s.on) return; if (s.night.phase === 'wall' && !s.night.over) mates(s); else s.turns = { people: 0, mates: 0, wait: 90 };
+        s.night.players.forEach((p, i) => { p.mate = s.people[i] ? 0 : 1; });
         tick(s.night, held.map((h, i) => {
             if (s.people[i]) return h & 511 | KEYS.here; if (!isMate(s, i)) return 0; if (s.night.phase === 'wall') return KEYS.here;
             // At the wall with empty hands a mate takes a role that is missing.
-            const p = s.night.players[i]; if (!p.here || p.y > 820 && !p.load.length) s.roles[i] = roleOf(s, i); return mateKeys(s.night, i, s.minds[i], { skill: SKILLS[s.wish.skill], role: s.roles[i] });
+            const p = s.night.players[i]; if (!p.here || p.y > 820 && !p.load.length) s.roles[i] = roleOf(s, i); return mateKeys(s.night, i, s.minds[i], { skill: SKILLS[s.wish.skill], role: s.roles[i], calm: CALM });
         }));
     },
     result: (s) => (s.on && s.night.over ? { at: s.nights, bank: s.night.players.reduce((a, p) => a + p.bank, 0), lamps: s.night.lamps, held: s.night.wall.held, tides: s.night.sums.length, sea: s.wish.sea, by: s.night.players.map((p) => p.bank) } : null),

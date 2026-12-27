@@ -2,7 +2,8 @@
 import { DEEP, FPS, H, HIGH, SURGES, W, WALL, groundOf, heightAt, levelAt, partOf, surgeAt, surgesOf, tideOf } from './shore.js';
 import { layOut } from './hand.js';
 import { STRETCHES, strengthOf } from './wall.js';
-import { HERON, LAMPS, ROLES, TIDES, headUp, holds, litAt } from './rules.js';
+import { drawTip } from './tips.js';
+import { HERON, LAMPS, ROLES, TIDES, REACH, headUp, holds, litAt } from './rules.js';
 
 export const COLOURS = ['#ffd166', '#ef6f6c', '#7ad0ff', '#b9e769'], KINDS = ['#f4a259', '#5dd39e', '#c99bff', '#8ecae6'], SIGNS = '▲●■◆';
 const FX = 160, FY = 90, mix = (a, b, k) => a + (b - a) * k, clamp = (v) => Math.min(1, Math.max(0, v)), INK = '#0c1820';
@@ -42,6 +43,7 @@ export function createDraw(canvas) {
             else { token(i.x, i.y, i); const w = wink(i, f); if (w) { x.globalAlpha = w; disc(i.x, i.y, 21, null, '#fff', 4); } }
             x.globalAlpha = 1;
         }
+        const own = s.players[me]; if (own?.here && own.y < WALL && !own.held) { let near = null, least = REACH * REACH; for (const i of s.items) { const v = (i.x - own.x) ** 2 + (i.y - own.y) ** 2; if (v < least) { least = v; near = i; } } if (near) { disc(near.x, near.y, near.chest ? 34 : 19, null, '#fff', 5); disc(near.x, near.y, near.chest ? 38 : 23, null, INK, 2); } }
         for (const q of s.seals) {
             if (level - heightAt(groundOf(s.seed), q.x, q.y) > 0.16) continue; x.fillStyle = '#4b5563'; x.beginPath(); x.ellipse(q.x, q.y, q.run ? 17 : 30, q.run ? 32 : 17, 0, 0, 7); x.fill(); x.strokeStyle = INK; x.lineWidth = 3; x.stroke();
             const d = q.wake || q.run ? q.dir : part === 'back' ? 1 : -1; disc(q.x + (q.run ? 0 : 24), q.y + (q.run ? d * 28 : -8), 10, '#6b7280', INK, 3);
@@ -65,7 +67,7 @@ export function createDraw(canvas) {
         for (const m of flown) { const a = (f - m.f) / 80; if (a < 0 || a > 1 || !SAYS[m.kind]) continue; x.globalAlpha = 1 - a * a; const big = m.kind === 'haul' || m.kind === 'dark'; text(SAYS[m.kind](m), m.x, Math.min(m.y, WALL + 10) - 44 - a * 36, big ? 34 : 24, m.kind === 'dark' || m.kind === 'swept' || m.kind === 'struck' ? '#ff8f7a' : '#fff'); x.globalAlpha = 1; }
         // The wall: its lamps, and how much of tonight's stone is there.
         // Along the wall: what is about to strike each stretch, and what stands there already.
-        x.fillStyle = '#2b3038'; x.fillRect(0, WALL - 6, W, 8); for (let i = 0; i < STRETCHES; i++) { const q = s.wall.strikes[i]; if (!q) continue; const a = 40 + i * 304, sum = strengthOf(s.wall, i), ok = sum >= q.weight; x.fillStyle = 'rgba(12,24,32,0.55)'; x.fillRect(a, H - 24, 292, 20); x.fillStyle = ok ? '#8bd17c' : '#ffd166'; x.fillRect(a, H - 24, 292 * clamp(sum / q.weight), 20); text(`${sum} of ${q.weight}${q.no >= 0 ? '   not ' + SIGNS[q.no] : q.half ? (q.half === 'run' ? '   rows half' : '   same numbers half') : ''}`, a + 146, H - 13, 15, sum > q.weight * 0.4 ? INK : '#fff'); }
+        x.fillStyle = '#2b3038'; x.fillRect(0, WALL - 6, W, 8); for (let i = 0; i < STRETCHES; i++) { const q = s.wall.strikes[i]; if (!q) continue; const a = 40 + i * 304, sum = strengthOf(s.wall, i), ok = sum >= q.weight; x.fillStyle = 'rgba(12,24,32,0.55)'; x.fillRect(a, H - 24, 292, 20); x.fillStyle = ok ? '#8bd17c' : '#ffd166'; x.fillRect(a, H - 24, 292 * clamp(sum / q.weight), 20); text(`${ok ? '✓ holds' : 'needs'} ${ok ? sum : `${q.weight}, has ${sum}`}${q.no >= 0 ? '   not ' + SIGNS[q.no] : q.half ? (q.half === 'run' ? '   rows half' : '   same numbers half') : ''}`, a + 146, H - 13, 15, sum > q.weight * 0.4 ? INK : '#fff'); }
         for (let i = 0; i < LAMPS; i++) disc(32 + i * 24, H - 44, 8, i < s.lamps ? '#ffd166' : '#39414b', INK, 2);
         // The tide's clock: out, still, and four surges home.
         const cx = W - 250, cw = 230, whole = t.ebb + t.slack + t.back, at = (v) => cx + cw * v / whole; x.fillStyle = 'rgba(12,24,32,0.72)'; x.fillRect(cx - 14, 12, cw + 28, 64); x.fillStyle = '#5b8ea0'; x.fillRect(cx, 24, at(t.ebb) - cx, 12); x.fillStyle = '#d6be92'; x.fillRect(at(t.ebb), 24, at(t.ebb + t.slack) - at(t.ebb), 12);
@@ -74,11 +76,7 @@ export function createDraw(canvas) {
         x.fillStyle = 'rgba(12,24,32,0.72)'; x.fillRect(10, 12, 190, 34 + s.players.length * 26); text(`Tide ${s.tide} of ${TIDES}`, 22, 30, 19, '#fff', 'left'); s.players.forEach((p, n) => { const b = 58 + n * 26; disc(30, b, 9, p.here ? COLOURS[n] : '#555', INK, 2); text(p.here ? (names[n] ? names[n].slice(0, 12) : ROLES[p.role].name) : 'nobody', 48, b, 16, '#dfe7ec', 'left'); text(String(p.bank), 188, b, 17, '#fff', 'right'); });
         // My hand, laid out: what stands in a set is joined by a bar and counts twice.
         const p = s.players[me]; if (p?.here && p.load.length) { const { inSet } = layOut(p.load), hold = holds(p), order = p.load.map((i, a) => [inSet[a] || 9, i.kind, i.num, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]), a0 = W / 2 - hold * 23 + 23; x.fillStyle = 'rgba(12,24,32,0.85)'; x.fillRect(a0 - 28, H - 74, hold * 46 + 190, 46); for (let i = 0; i < hold; i++) { const o = order[i], a = a0 + i * 46; if (!o) { disc(a, H - 50, 15, null, '#52626d', 2); continue; } if (o[0] < 9) { x.fillStyle = '#ffd166'; const more = order[i + 1]?.[0] === o[0]; x.fillRect(a - 18, H - 33, more ? 46 : 36, 5); } token(a, H - 51, o[3], 16); } text(p.posts.length ? `+${p.posts.length} clamp${p.posts.length > 1 ? 's' : ''}` : '', a0 + hold * 46 - 18, H - 51, 22, '#fff', 'left'); }
-        if (tip) {
-            x.font = '600 21px system-ui, sans-serif'; const lines = ['']; for (const w of tip.text.split(' ')) { const next = lines.at(-1) ? `${lines.at(-1)} ${w}` : w; if (x.measureText(next).width > 430) lines.push(w); else lines[lines.length - 1] = next; }
-            const w = Math.max(...lines.map((l) => x.measureText(l).width)) + 36, h = lines.length * 28 + 22, right = tip.x < W / 2, a = Math.min(W - w - 12, Math.max(12, right ? tip.x + 60 : tip.x - 60 - w)), b = Math.min(WALL - h - 14, Math.max(90, tip.y - h - 30));
-            x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.moveTo(right ? a : a + w, b + h / 2); x.lineTo(tip.x, tip.y); x.stroke(); x.fillStyle = '#fbf7ea'; x.fillRect(a, b, w, h); x.strokeStyle = INK; x.strokeRect(a, b, w, h); lines.forEach((l, i) => text(l, a + 18, b + 25 + i * 28, 21, INK, 'left'));
-        }
+        if (tip) drawTip(x, tip);
         if (p) { const ready = !p.cool && (p.role !== 3 || p.planks); x.fillStyle = 'rgba(12,24,32,0.72)'; x.fillRect(W / 2 - 170, 12, 340, 34); text(`${ROLES[p.role].power}: ${ready ? 'ready (Shift)' : p.cool ? (p.cool / FPS).toFixed(0) + ' s' : 'none left this tide'}`, W / 2, 30, 18, ready ? '#8bd17c' : '#9aa7b0'); }
     };
 }
