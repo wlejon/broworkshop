@@ -152,7 +152,8 @@ const server = http.createServer((req, res) => {
         return;
     }
     const chunks = [];
-    const limit = (req.method === 'POST' && url.pathname === '/item') ? maxUploadBytes : maxJsonBytes;
+    // (An answer carries pictures of the spots somebody pointed at, megabytes each.)
+    const limit = req.method === 'POST' && ['/item', '/answer'].includes(url.pathname) ? maxUploadBytes : maxJsonBytes;
     const cl = Number(req.headers['content-length']);
     if (Number.isFinite(cl) && cl > limit) {
         json(413, { error: 'too large' }, true);

@@ -1,5 +1,6 @@
 // The server's briefs and answers, and its files kept here once fetched.
 import { argument } from "/app/args.js";
+import { kept } from "/app/place.js";
 import { prefStore } from "/lib/kit/prefs.js";
 const fs = require('fs'), download = require('download');
 
@@ -16,7 +17,7 @@ export const store = {
     prefs,
     briefs: [],
     answers: [],
-    get host() { return argument('--server') || prefs.data.server; },
+    get host() { return argument('--server') || prefs.data.server || kept; },
     get base() { const h = this.host; return 'http://' + (/:\d+$/.test(h) ? h : h + ':8765'); },
     /** The server's machine, for ssh; '' when it is this one. */
     get machine() { const m = this.host.replace(/:\d+$/, ''); return /^(localhost|127\.0\.0\.1)$/.test(m) ? '' : m; },

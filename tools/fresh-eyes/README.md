@@ -15,7 +15,7 @@ only to itself):
     bro tools/fresh-eyes                                             # everybody else
 
 The app asks for a name once (and the server's address, unless `--server <address>`
-gives it). Then one thing at a time fills the window, with its questions right under it,
+or `place.js` in a packed copy gives it). Then one thing at a time fills the window, with its questions right under it,
 five stars each. When all have stars the next thing comes.
 **Back** goes to earlier ones, whose stars can be changed; **Skip** leaves a thing
 without any. When there is nothing left the app waits, and new things show up by themselves.
