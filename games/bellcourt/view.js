@@ -2,7 +2,7 @@
 // its turn, what one can do to it, what the bell will bring. It also says how the
 // stones are lit: red where a strike falls, pale where one can walk.
 import { WIDE, DEEP, DX, DY, MASKS, ROLES, PUSH, TURN, SWAP, PULL, DRUM, TIDE, copy, ring, strikes, reach, act, walk, approach, whyNot, free, playerAt, hurtOf } from "./court.js";
-import { PLAY, MATES, TIRED, GREAT_PAYS } from "./rules.js";
+import { PLAY, MATES, OVER, TIRED, GREAT_PAYS } from "./rules.js";
 import { lookahead, sentence } from "./intent.js";
 import { createStage, onScreen, onGround } from "./stage.js";
 
@@ -185,6 +185,8 @@ export async function createView(canvas, under) {
         }
         for (const p of c.players) if (p.on && ui.word(p.i)) { const [a, b] = onScreen(p.x, p.y, 1.75); plate(ui.word(p.i), a, b, 20, PEOPLE[p.i], 800); }
         if (chosen) drawWheel(ui, s.boons.includes('heavy'));
+        // (Nothing goes on flying behind the page a run ends with.)
+        if (s.phase === OVER) pops.length = 0;
         for (const p of pops) { const long = p.long || 1.05, k = (clock - p.t) / long; if (k >= 1) continue; const y = p.y - 40 * k; g.globalAlpha = 1 - k ** 3; g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = '#17131bdd'; font(p.px, 800); g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(p.text, p.x, y); write(p.text, p.x, y, p.px, p.colour, 'center', 800); g.globalAlpha = 1; }
         for (let i = pops.length - 1; i >= 0; i--) if (clock - pops[i].t > (pops[i].long || 1.05)) pops.splice(i, 1);
         around(s, ui, after, looked, look, plan);

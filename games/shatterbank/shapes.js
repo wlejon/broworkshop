@@ -5,8 +5,13 @@ import { HEAVY, HOLES, THROWER, HAMMER, BELL, TOLL, BRUTE, SWIFT, MAGPIE } from 
 export const TAU = 2 * Math.PI, DEEPNESS = 0.72, THICK = 0.17;
 export const GUARD_COLOURS = ['#4f9be0', '#e0674a', '#59b98a', '#a884e0'];
 const THIEF_COLOURS = ['#6d6480', '#5d7a8a', '#8a5a5e', '#7c8a56', '#3c3550'];
-/** How high coin i lies: every coin a coin's height up to ten, then ever closer, so that a tall pile does not hide what is behind it. */
-export const rise = (u, i) => u * 0.036 * (i <= 10 ? i : 10 + 14 * (1 - Math.exp((10 - i) / 14)));
+/** Coins lie in columns of eight beside each other, so that no pile hides what is behind it: three full ones are the most a floor carries. */
+const COLUMN = 8, COIN = 0.04, ROUND = 0.15;
+/** Where the columns stand, as shares of a tile: three in front, and what is too much behind them. */
+const columns = (n) => { const k = Math.ceil(n / COLUMN), front = Math.min(3, k), out = []; for (let i = 0; i < k; i++) { const row = Math.floor(i / 3), many = row ? Math.min(3, k - 3 * row) : front; out.push([(i % 3 - (many - 1) / 2) * 0.305, -0.13 * row]); } return out; };
+/** How high a pile of n coins is, and how far it goes to either side. */
+export const rise = (u, n) => u * (COIN * Math.min(COLUMN, n) + 0.13 * Math.max(0, Math.ceil(n / COLUMN / 3) - 1));
+export const spread = (u, n) => u * (ROUND + 0.1525 * (Math.min(3, Math.ceil(n / COLUMN)) - 1));
 
 /** The same small chances for the same tile, always. */
 const dice = (n) => { let x = (n + 1) * 2654435761 >>> 0; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; };
@@ -36,16 +41,20 @@ const shadow = (g, x, y, rx, ry = rx * 0.5) => { g.fillStyle = '#1b162055'; g.be
 
 /** n coins, one on the other. What is over HEAVY, and cracks the floor, is redder gold. */
 export function stack(g, x, y, u, n, { ghost = false } = {}) {
-    const rx = u * 0.24, ry = rx * 0.48, coin = u * 0.036;
+    const rx = u * ROUND, ry = rx * 0.48, coin = u * COIN;
     if (n <= 0) return;
-    g.save(); if (ghost) g.globalAlpha = 0.45; else shadow(g, x, y, rx, ry);
-    for (let i = 0; i < n; i++) {
-        const cy = y - rise(u, i), high = Math.min(coin, rise(u, i + 1) - rise(u, i)), cx = x + ((i * 7) % 5 - 2) * u * 0.0035, hot = i >= HEAVY;
-        g.fillStyle = hot ? '#a85a1c' : '#a8761c'; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, TAU); g.fill();
-        g.fillStyle = hot ? (i % 2 ? '#f0913a' : '#e9842e') : (i % 2 ? '#f6c548' : '#efba38'); g.beginPath(); g.ellipse(cx, cy - high * 0.72, rx, ry, 0, 0, TAU); g.fill();
+    g.save(); if (ghost) g.globalAlpha = 0.45;
+    const stand = columns(n);
+    if (!ghost) for (const [dx, dy] of stand) if (!dy) shadow(g, x + dx * u, y, rx, ry);
+    for (let k = stand.length - 1; k >= 0; k--) {
+        const [dx, dy] = stand[k], first = k * COLUMN, many = Math.min(COLUMN, n - first);
+        for (let j = 0; j < many; j++) {
+            const i = first + j, cy = y + dy * u - j * coin, cx = x + dx * u + ((i * 7) % 5 - 2) * u * 0.0035, hot = i >= HEAVY;
+            g.fillStyle = hot ? '#a85a1c' : '#a8761c'; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, TAU); g.fill();
+            g.fillStyle = hot ? (i % 2 ? '#f0913a' : '#e9842e') : (i % 2 ? '#f6c548' : '#efba38'); g.beginPath(); g.ellipse(cx, cy - coin * 0.72, rx, ry, 0, 0, TAU); g.fill();
+        }
+        g.strokeStyle = first + many > HEAVY ? '#ffc48a' : '#ffe9a6'; g.lineWidth = Math.max(1, u * 0.012); g.beginPath(); g.ellipse(x + dx * u, y + dy * u - (many - 1 + 0.72) * coin, rx * 0.66, ry * 0.66, 0, 0, TAU); g.stroke();
     }
-    const top = y - rise(u, n - 1) - (rise(u, n) - rise(u, n - 1)) * 0.72;
-    g.strokeStyle = n > HEAVY ? '#ffc48a' : '#ffe9a6'; g.lineWidth = Math.max(1, u * 0.014); g.beginPath(); g.ellipse(x, top, rx * 0.66, ry * 0.66, 0, 0, TAU); g.stroke();
     g.restore();
 }
 const body = (g, x, y, w, h, top, colour, dark) => {

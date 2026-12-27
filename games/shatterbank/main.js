@@ -237,6 +237,7 @@ function send(t) {
     const f = house().floor, w = meantBy(f, t);
     if (w) { tell(OPS.DEED, ...w, lies(f, w[1])); ui.from = -1; ui.trial = null; ui.still = true; return true; }
     if (t >= 0 && f.gold[ui.from] && near(ui.from, t) === 1 && f.guards.some((o) => o.at === t)) { say(ui.half ? 'Only the whole pile can be smashed' : 'Fewer than four coins do nothing for a guard'); return true; }
+    if (t >= 0 && f.gold[ui.from] && f.guards.some((o) => o.at === t)) { say('To smash a pile into a guard, bring it onto a tile beside the guard first'); return true; }
     if (t >= 0 && f.gold[t] && !f.gold[ui.from]) say('A guard cannot stand on gold');
     else if (f.thieves.some((q) => q.door === t)) { say('Thieves come in there'); return true; }
     return false;
