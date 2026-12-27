@@ -246,7 +246,7 @@ function finish(s, p, o) {
     chart(o);
     // (Lost: what those who left hungry craved, and how many stalls served that.)
     const left = o.last.left, lost = !two && !s.won; $('why').hidden = !lost;
-    if (lost) signs($('why'), [0, 1, 2, 3].map((t) => [t, left.filter((q) => q.craves === t).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([t, n]) => `{hungry}{t${t}} ${n}  {arrow}  ${row('{place}', o.stalls.filter((q) => STALLS[q.kind].taste === t).length) || '{no}'}`).join('          '), 'What they craved, and how many stalls served it', 28);
+    if (lost) signs($('why'), [0, 1, 2, 3].map((t) => [t, left.filter((q) => q.craves === t).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([t, n]) => `{hungry}{t${t}} ${n}  {arrow}  ${row(`{s${STALLS.findIndex((q) => q.taste === t)}}`, o.stalls.filter((q) => STALLS[q.kind].taste === t).length) || '{no}'}`).join('          '), 'What they craved, and how many stalls served it', 28);
     $('harder').hidden = two || !s.won || s.level > 2; { const next = LEVELS[Math.min(3, s.level + 1)]; signs($('harder'), `${next[0].toUpperCase()}${next.slice(1)} {arrow}`); }
     degrees();
     $('table').querySelectorAll('.who').forEach((td, k) => { td.textContent = on[k] === p ? 'You' : on[k].name; });
@@ -265,7 +265,7 @@ function about(s, o, stands) {
     if (more.length) a.push(el(more.join('     '), 'good'));
     if (o.grown) a.push(el(`{arrow} +${Math.round(100 * o.grown)} %`, 'gold'));
     if (stands && o.fed) a.push(el(`{moon} {full} ${o.filled}`, 'gold'));
-    if (o.level < 3 && p.i === ui.me) { const have = Math.min(3, owned(s, p).filter((x) => x.o.kind === o.kind && x.o.level === o.level).length); a.push(el(`${row('{place}', have)}${row('{plot}', 3 - have)} {arrow} ${row('{star}', o.level + 1)}`)); }
+    if (o.level < 3 && p.i === ui.me) { const have = Math.min(3, owned(s, p).filter((x) => x.o.kind === o.kind && x.o.level === o.level).length); a.push(el(`${row('{have}', have)}${row('{want}', 3 - have)} {arrow} ${row('{star}', o.level + 1)}`)); }
     return a;
 }
 /** What the pointer rests on, if that has something to say: a few words for what a sign means. */
@@ -401,7 +401,7 @@ $('name').value = kept.name; $('where').value = kept.where; menu('');
 /** How hungry the guests are to be, with the marks one has for each: to the end, with half of the lanterns, with all. */
 function degrees() {
     const got = kept.book?.marks || [0, 0, 0, 0];
-    document.querySelectorAll('[data-set^="level="]').forEach((b, k) => { b.textContent = `${LEVELS[k][0].toUpperCase()}${LEVELS[k].slice(1)}  ${'\u25CF'.repeat(got[k])}${'\u25CB'.repeat(3 - got[k])}`; });
+    document.querySelectorAll('[data-set^="level="]').forEach((b, k) => { signs(b, `${LEVELS[k][0].toUpperCase()}${LEVELS[k].slice(1)}${got[k] ? ` ${row('{star}', got[k])}` : ''}`, got[k] ? ['To the end', 'With half of the lanterns', 'With every lantern'][got[k] - 1] : ''); });
 }
 degrees();
 /** Behind the first page two computers hold a festival. */
@@ -416,7 +416,7 @@ function frame() {
 }
 for (const q of document.querySelectorAll('#start [data-sign]')) signs(q, q.dataset.sign, q.dataset.says, 30);
 signs($('how'), '{t3} {g0} {arrow} {s9} {arrow} {f0} {coin}          {h0} {arrow} {dark}', 'Feed the ghosts before they reach the other gate. A hungry one blows out a lantern', 54);
-document.querySelectorAll('[data-set^="mode="]').forEach((b, k) => { b.dataset.says = MODES[k].says; });
+document.querySelectorAll('[data-set^="mode="]').forEach((b, k) => { b.dataset.says = ['One street for all', 'A street each, the same guests', 'Two streets, two on each', 'People on one street, computers on the other'][k]; });
 $('start').classList.remove('opening');
 if (globalThis.bro && bro.menu) bro.menu.hide();
 globalThis.supper = page; requestAnimationFrame(frame);

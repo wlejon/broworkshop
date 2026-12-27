@@ -102,7 +102,7 @@ export function createView(canvas) {
             if (p.late) continue;
             const x = L.x0 + p.part * COLS * u + u * 0.1, joy = night && st.closed ? 0.6 : 0;
             if (L.own) { const ky = L.y + u * 1.86; if (p.i !== ui.me) { const on = ui.from >= 0 && s.phase === DAY && p.i === ui.gift; if (on) { g.strokeStyle = '#ffe08a'; g.lineWidth = 3; g.beginPath(); g.roundRect(x - u * 0.06, ky - 40, 190, 50, 9); g.stroke(); } hits.push({ x: x - u * 0.06, y: ky - 40, w: 190, h: 50, keeper: p.i }); } keeper(g, x + 10, ky, Math.min(70, u * 0.7), OWNERS[p.i], joy); font(15, 650); const label = p.i === ui.me ? 'You' : p.name; text(label, x + 30, ky - 4, '#efe9dc', 'left'); const w = g.measureText(label).width + (p.computer ? 26 : 0); if (p.computer) sign(g, 'bot', x + 30 + w - 22, ky - 20, 20); if (s.phase === DAY) { font(14, 500); const out = placed(s, p).length; const say = ui.word(p.i); if (say) text(say, x + 38 + w, ky - 4, '#ffd166', 'left'); else if (p.done) sign(g, 'yes', x + 38 + w, ky - 20, 20); else if (p.i === ui.me) for (let k = 0; k < p.places; k++) sign(g, k < out ? 'place' : 'plot', x + 38 + w + k * 21, ky - 20, 20); if (p.i !== ui.me) spare(p, x + 50 + w + (say ? g.measureText(say).width : p.done ? 20 : 0), ky + 4, x + COLS * u - 24); } }
-            else { font(14, 600); if (s.phase === DAY && p.done) sign(g, 'yes', L.x0 + (p.part + 0.5) * COLS * u + g.measureText(p.name).width / 2 + 5, L.y + u * 1.45 + 3, 18); text(p.name, L.x0 + (p.part + 0.5) * COLS * u, L.y + u * 1.45 + 18, '#d8d1dc'); }
+            else { font(14, 600); if (s.phase === DAY && p.done) sign(g, 'yes', L.x0 + (p.part + 0.5) * COLS * u + g.measureText(p.name).width / 2 + 5, L.y + u * 1.45 + 3, 18); if (p.computer) sign(g, 'bot', L.x0 + (p.part + 0.5) * COLS * u - g.measureText(p.name).width / 2 - 24, L.y + u * 1.45 + 2, 19); text(p.name, L.x0 + (p.part + 0.5) * COLS * u, L.y + u * 1.45 + 18, '#d8d1dc'); }
         }
         fly(st, L);
     }
@@ -197,7 +197,7 @@ export function createView(canvas) {
             wares(g, x + w * 0.44, y + 76, 58, kind); taste(g, o.taste, x + 17, y + 24, 11);
             for (let c = 0; c < o.cost; c++) coin(g, x + w - 15 - c * 15, y + 23, 8);
             // (How filling it is, at its first level: guests need about as much as is written on them.)
-            font(12, 600); text(`${Math.round(o.food * 60 / o.every)}/s`, x + w - 8, y + 50, '#d8d0e4', 'right'); if (o.all) sign(g, 'crowd', x + w - 30, y + 53, 24);
+            font(12, 600); { const rate = `+${Math.round(o.food * 60 / o.every)}/s`; text(rate, x + w - 8, y + 50, '#d8d0e4', 'right'); sign(g, 'full', x + w - 28 - g.measureText(rate).width, y + 35, 18); } if (o.all) sign(g, 'crowd', x + w - 30, y + 53, 24);
             font(15, 650); text(o.name, x + w / 2, y + 98);
             // Below: how many of the three that make a better one there are (a friend's in their colour), and the best one has.
             const got = friend ? 2 : have % 3, c = friend ? OWNERS[friend.i] : '#ffe08a'; if (best > 1) stars(g, x + 24, y + 112, 6, best);
