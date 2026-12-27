@@ -673,7 +673,7 @@ function goings() {
     now.forEach((name, i) => { if (name) gone.delete(i); else if (seated[i] && s.seats[i].mate) gone.set(i, seated[i]); });
     seated = now;
     s.seats.forEach((p, i) => { if (p.in && !p.mate && i !== me) tale.with.add(p.name); });
-    if (room.where !== 'here') comings.look(s.seats.map((p) => ({ on: p.in, computer: p.mate, name: p.name, done: p.ready })), me, false);
+    if (room.where !== 'here') { comings.look(s.seats.map((p) => ({ on: p.in, computer: p.mate, name: p.name, done: p.ready })), me, false); talk.among(comings.others); }
 }
 /** What the others lay has their name for a moment, and whoever makes the turn worse is named. */
 let worse = null;

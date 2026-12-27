@@ -71,10 +71,10 @@ assert(JSON.stringify(bellcourt.state.masks) === before && ui.chosen === -1, 'an
 // Out to the first page and in again.
 $('out').click(); assert(!$('start').hidden && !$('resume').hidden, 'the menu'); $('resume').click(); assert($('start').hidden && !$('acts').hidden && bellcourt.room.seated, 'and on with the run');
 const says = () => document.querySelector('.comings').textContent;
-until('one reads who is there', () => says().includes('+ Ada'));
+until('one reads who is there', () => says().includes('+ Ada')); const talks = () => document.querySelector('.talk').getBoundingClientRect().height > 0; assert(talks(), 'and has words for them');
 if (folder) { flush(); screenshot(folder + '/bell-talk.png'); }
 ask(other, { close: 1 }); other.terminate();
-until('and who has gone', () => says().includes('− Ada'));
+until('and who has gone', () => says().includes('− Ada')); until('among computers nothing is said', () => !talks());
 const had = bellcourt.state.points; table.terminate();
 until('when the table is gone the run goes on here', () => bellcourt.room && bellcourt.room.where === 'here' && $('say').textContent.startsWith('The table is gone'));
 { const s = bellcourt.state, { frame } = s; assert($('start').hidden && s.points >= had && s.players[ui.me].on && !s.players[ui.me].computer, 'with what one had'); until('and moves', () => bellcourt.state.frame > frame + 20); }

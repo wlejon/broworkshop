@@ -218,7 +218,7 @@ function news() {
     if (s.phase === PLAY || s.phase === MATES) { trying(s); lookAhead(s); }
     hands(s); holding(s);
     // (Of the people in the other house only those are waited for who are wanted for a new night.)
-    if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : (h !== at ? s.phase !== GIFTS || !s.waits || (houseOf(g, i).phase === GIFTS && !!houseOf(g, i).waits) : ready(g, i)) })), ui.me, s.phase === PLAY || s.phase === GIFTS || s.phase === OVER);
+    if (room.where !== 'here') { comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : (h !== at ? s.phase !== GIFTS || !s.waits || (houseOf(g, i).phase === GIFTS && !!houseOf(g, i).waits) : ready(g, i)) })), ui.me, s.phase === PLAY || s.phase === GIFTS || s.phase === OVER); talk.among(comings.others); }
     if (quiet && !--quiet) put($('say'), '');
     // (What would fall at this very bell is said on the button that rings it.)
     document.body.classList.toggle('ended', s.phase === OVER);
