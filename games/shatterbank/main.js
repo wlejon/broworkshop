@@ -87,6 +87,12 @@ function pointed(by, { tile = -1, from = -1 } = {}) {
     if (!isTile(tile) || !housemate(by)) return;
     ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, tile, from: isTile(from) ? from : -1, at: performance.now() });
 }
+/** "Take that back" means the last thing somebody else in the house did: it is ringed for all, and named. */
+function backWhat(seat, word) {
+    const s = live() && house(), e = word === 'back' && s && s.phase === PLAY && housemate(seat) && s.back.findLast((o) => o.by !== seat && !s.players[o.by].computer); if (!e) return;
+    const [deed, from, to] = e.words; pointed(seat, { tile: to, from });
+    say(`${seat === ui.me ? 'You ask' : `${s.players[seat].name} asks`} ${e.by === ui.me ? 'you' : s.players[e.by].name} to take back ${deed === SMASH ? 'the blow' : 'the last move'} there`, 700);
+}
 /** Each shows the others what they have picked up and where they would put it. */
 function hands(s) {
     if (!talk) { ui.hands = []; return; }
@@ -95,7 +101,7 @@ function hands(s) {
 }
 function hush() { if (talk) talk.close(); talk = comings = asks = null; ui.hands = []; $('talk').replaceChildren(); ui.points = []; ui.they = ui.look = ui.trial = ui.hint = null; watch_(false); }
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, how: 'Right click a tile to point at it, or drag with the right button from one to another: all see it' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); asks = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(asks.box, comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, onsaid: backWhat, how: 'Right click a tile to point at it, or drag with the right button from one to another: all see it' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); asks = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(asks.box, comings.box, talk.bar); }
     ui.me = room.seat; ui.from = -1; run = -1; say('');
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }

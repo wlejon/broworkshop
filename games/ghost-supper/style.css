@@ -6,9 +6,13 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #14111f; color: #
 #head strong { font-size: 22px; }
 #head span { flex: 1; font-size: 16px; color: #d8cfe6; }
 #head button { pointer-events: auto; padding: 5px 16px; }
-#say { white-space: pre-line; position: absolute; left: 50%; top: 150px; transform: translateX(-50%); width: max-content; max-width: 860px; padding: 7px 20px; border-radius: 10px; background: #1b1729ee; z-index: 1; text-align: center; font-size: 18px; line-height: 1.3; font-weight: 600; color: #ffe0a3; pointer-events: none; }
+#say { white-space: pre-line; position: absolute; left: 50%; top: 150px; transform: translateX(-50%); width: max-content; max-width: min(860px, calc(100vw - 320px)); padding: 7px 20px; border-radius: 10px; background: #1b1729ee; z-index: 1; text-align: center; font-size: 18px; line-height: 1.3; font-weight: 600; color: #ffe0a3; pointer-events: none; }
 #say:empty { display: none; }
-#talk { position: absolute; left: 24px; bottom: 16px; width: 226px; z-index: 1; }
+#left { position: absolute; left: 24px; bottom: 16px; width: 236px; z-index: 1; display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
+#outlook { padding: 10px 14px; border-radius: 10px; background: #1b1729d8; font-size: 15px; line-height: 1.35; color: #d8cfe6; }
+#outlook b { display: block; font-size: 16px; color: #ffe9a6; }
+#outlook.short b { color: #ffb27a; }
+#talk { width: 226px; pointer-events: auto; }
 .without { margin: 6px 0; padding: 7px 12px; font-size: 15px; line-height: 1.25; text-align: left; background: #ffd166; color: #2b2107; }
 .without:hover { background: #ffdf94; }
 .asking { margin-bottom: 12px; }
@@ -25,6 +29,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #14111f; color: #
 #acts button { width: 100%; padding: 7px 10px; font-size: 16px; }
 #acts button:disabled { opacity: 0.45; cursor: default; }
 .pair { display: flex; gap: 7px; }
+#acts #ungong { width: auto; white-space: nowrap; }
 #coins { font-size: 26px; font-weight: 700; color: #ffd98a; line-height: 1.1; }
 #income { font-size: 14px; line-height: 1.3; color: #d3cadf; min-height: 36px; }
 #hold.on, #gong.on { background: #e9dfc9; color: #201b24; }

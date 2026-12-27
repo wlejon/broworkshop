@@ -32,18 +32,22 @@ half of the lanterns, with all.
   nights with nobody hungry. They buy offers, new offers, and places for stalls
   (three at first, eight at most). Offers can be kept for tomorrow, and one stall of a
   kind one has can be ordered for then.
-- **The gong** calls three guests more, for coins if all three go home full.
-- **Buns**: by night each may throw three at whom they like.
+- **The gong** calls three guests more, for coins if all three go home full. It can be struck several
+  times a day, two times and once more for everybody on the street, and each stroke calls hungrier ones: every stroke is a bet by itself.
+- **Buns**: by night each may throw three at whom they like. For four seconds all stalls in reach
+  serve whoever has caught one before all others.
 
 Half way to every great guest, on nights 3, 8 and 13, comes a crowd: many more, close together. If nobody of it
 stays hungry a lantern is lit again. On nights 5, 10 and 15 a great guest comes last;
-filled, two are. The Judge, the last of them, walks the street there and back. After each everybody takes one charm of three, for the rest of the festival.
+filled, two are. The Judge, the last of them, walks the street there and back.
+From days before one reads who comes, and how full the street as it stands would send such a one home, alone. After each everybody takes one charm of three, for the rest of the festival.
 
 ## Together
 
 Everybody has their own stretch of one street, and guests pass all of them: who stands
 first for half of the guests is the last hope of the others. A guest several have fed pays each of them a coin, three a night
-at most. One may give a stall away once a day, and point at any plot with a right click. More players
+at most. One may give a stall away once a day (one that is given back the same day does not count), sees what
+the others have on their benches, and may point at any plot with a right click. “Take that back” rings and names the last thing somebody else did. More players
 make a longer street with more guests, who need more.
 
 People come and go as they like. A computer partner goes on for whoever goes, and

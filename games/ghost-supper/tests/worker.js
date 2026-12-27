@@ -4,7 +4,7 @@ import { game } from "/app/game.js";
 import { OPS, DAY, CHARM, owned, whyNot, ON_STREET, placed } from "/app/rules.js";
 import { PLOTS } from "/app/stalls.js";
 
-let table = null, room = null, wait = 0, said = '';
+let table = null, room = null, wait = 0;
 /** What a person does: buys what they can, puts it where there is room, and opens. */
 function play() {
     const s = room.state.s, p = s.players[room.seat];
@@ -12,7 +12,7 @@ function play() {
         wait = 14;
         if (s.phase === DAY && !p.done) {
             const k = p.offers.findIndex((o) => o >= 0 && !whyNot(s, p, o)), b = p.bench.findIndex(Boolean), free = [...Array(PLOTS).keys()].find((n) => !owned(s, p).some((x) => x.at === ON_STREET + n));
-            if (b >= 0 && placed(s, p).length < p.places && free !== undefined) room.say([OPS.MOVE, b, ON_STREET + free]); else if (k >= 0) room.say([OPS.BUY, k]); else if (said !== `${s.runs} ${s.night}`) { said = `${s.runs} ${s.night}`; room.say([OPS.DONE]); wait = 60; }
+            if (b >= 0 && placed(s, p).length < p.places && free !== undefined) room.say([OPS.MOVE, b, ON_STREET + free]); else if (k >= 0) room.say([OPS.BUY, k]); else { room.say([OPS.DONE]); wait = 90; } // (Again, if a gong has asked them once more.)
         }
         if (s.phase === CHARM && p.pick < 0 && p.choice.length) room.say([OPS.CHARM, 0]);
     }

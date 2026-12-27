@@ -1,8 +1,8 @@
 // The rules of Ghost Supper, and the page by its real controls.
 //   bro-headless --no-gpu --grant declared games/ghost-supper games/ghost-supper/tests/test_supper.js [-- <folder for pictures>]
 import { COLS, PLOTS, STALLS, GUESTS, CHARMS, BROTH, GRILL, SWEET, TEA, worth, PICKY, VEILED, ABBOT, JUDGE } from '/app/stalls.js';
-import { open, walk, wants, throwBun } from '/app/street.js';
-import { lineUp, createState, tick, order, sit, leave, OPS, DAY, NIGHT, CHARM, OVER, ON_STREET, BENCH, LANTERNS, lies, owned, placed, copies, interest, income, present, people, marks, PLACE, whyNot, crowded } from '/app/rules.js';
+import { open, walk, wants, throwBun, alone } from '/app/street.js';
+import { lineUp, createState, tick, order, sit, leave, OPS, DAY, NIGHT, CHARM, OVER, ON_STREET, BENCH, LANTERNS, lies, owned, placed, copies, interest, income, present, people, marks, PLACE, whyNot, crowded, strokes, most } from '/app/rules.js';
 import { game, ONE, TWO, ALLIES, WITHOUT, ANSWER } from '/app/game.js';
 import { NO } from '/lib/together/again.js';
 
@@ -46,8 +46,22 @@ const street = (stalls, queue, parts = 1) => { const st = { k: 0, parts, lantern
 }
 {   // Together: a guest whom two have fed pays both; the gong; nobody waits for who is away.
     const s = createState(5, [{ name: 'Ann' }, { name: 'Ben' }]), [p, q] = s.players; s.streets[0].stalls = [on('ladle', 0, 0, 3), { ...on('ladle', 4, 0, 3, 1) }]; s.tonight = [{ kind: 0, craves: GRILL }]; const coins = [p.coins, q.coins];
-    order(s, q, [OPS.DONE]); order(s, p, [OPS.GONG]); same(q.done, false, 'who rings the gong asks the others again'); order(s, p, [OPS.GONG]); order(s, p, [OPS.DONE]); order(s, q, [OPS.DONE]); while (s.phase !== NIGHT) tick(s); s.streets[0].stalls.forEach((o) => { o.food = 11.5; }); for (let i = 0; i < 5000 && s.phase === NIGHT; i++) tick(s);
+    order(s, q, [OPS.DONE]); order(s, p, [OPS.GONG]); same(q.done, false, 'who rings the gong asks the others again'); order(s, p, [OPS.GONG, 1]); same(p.gong, 0, 'and may take it back'); order(s, p, [OPS.DONE]); order(s, q, [OPS.DONE]); while (s.phase !== NIGHT) tick(s); s.streets[0].stalls.forEach((o) => { o.food = 11.5; }); for (let i = 0; i < 5000 && s.phase === NIGHT; i++) tick(s);
     ok(p.shared === 0 && s.night === 2, 'the day after'); ok(s.streets[0].last.full === 1, 'it went home full'); same([p.coins - coins[0], q.coins - coins[1]], [6 + 1 + 1, 6 + 1 + 1], 'and paid both');
+}
+{   // A present that is given back the same day was none.
+    const s = createState(9, [{ name: 'Ann' }, { name: 'Ben' }]), [p, q] = s.players; p.bench[0] = { kind: K.cup, level: 2, grown: 0 }; p.bench[1] = { kind: K.bun, level: 1, grown: 0 }; order(s, p, [OPS.GIVE, 1, 0]); same([p.gave, q.bench[0]?.level], [1, 2], 'given'); order(s, p, [OPS.GIVE, 1, 1]); ok(p.bench[1], 'one a day');
+    order(s, q, [OPS.GIVE, 0, 0]); same([p.gave, q.gave, p.bench[0]?.level, p.did.gave, q.did.gave], [0, undefined, 2, 0, 0], 'and given back'); order(s, p, [OPS.GIVE, 1, 1]); same(q.bench[0]?.kind, K.bun, 'so another may be given');
+}
+{   // The gong is struck several times, for hungrier guests each time, and every stroke is a bet by itself.
+    const s = createState(8, [{ name: 'Ann' }, { name: 'Ben' }]), [p, q] = s.players, [st] = s.streets; for (let k = 0; k < 3; k++) order(s, p, [OPS.GONG]); order(s, q, [OPS.GONG]); order(s, q, [OPS.GONG]); same([p.gong, q.gong, strokes(s, 0), most(s, 0)], [3, 1, 4, 4], 'four strokes with two, and no more');
+    const line = lineUp(s, st).filter((g) => g.party); same([line.length, line.map((g) => g.party).join(''), line[0].more < line[11].more], [12, '111222333444', true], 'three guests each');
+    for (const o of [p, q]) o.done = true; while (s.phase !== NIGHT) tick(s); const had = p.coins, seen = []; st.queue = st.queue.filter((g) => g.party === 1 || g.party === 2); st.stalls = [];
+    for (let i = 0; i < 9000 && s.phase === NIGHT; i++) { for (const g of st.guests) if (g.party === 1) { g.fed = g.need - 1; throwBun(st, g.id, 9, (e) => { if (e.party) seen.push(e.party); if (e.what === 'full') st.fine[e.party - 1]++; }); } tick(s); } same([st.won, st.gongs, seen.length], [1, 4, 3], 'one of them paid'); ok(p.coins - had >= 2, 'and it is paid');
+}
+{   // A bun calls the stalls to whom it hits; and what a great guest would find is known days before.
+    const two = street([on('ladle', 1, 0, 3)], [{ kind: 2, craves: SWEET, at: 1 }, { kind: 2, craves: SWEET, at: 40 }]); for (let i = 0; i < 170; i++) walk(two, () => {}); const [a, b] = two.guests, was = [a.fed, b.fed]; throwBun(two, b.id, 1, () => {}); for (let i = 0; i < 100; i++) walk(two, () => {}); ok(b.fed - was[1] > 5 && a.fed === was[0], `the stall serves the one behind first: ${JSON.stringify([was, a.fed, b.fed])}`);
+    const none = alone(two, 5, 5, 0, () => []), more = (two.stalls.push(on('griddle', 2, 0, 3)), alone(two, 5, 5, 0, () => [])); ok(none > 0 && more > none && two.guests.length === 2, `more stalls fill more: ${none} ${more}`);
 }
 {   // Half way to every great guest comes a crowd, and if none of it stays hungry a lantern is lit again.
     const s = createState(8, [{ name: 'Ann' }]), [st] = s.streets, night = () => { s.players[0].done = true; const n = s.night; for (let i = 0; i < 9000 && s.night === n && s.phase !== OVER; i++) tick(s); }, counts = []; same([1, 2, 3, 4, 5, 8, 13, 15].filter(crowded), [3, 8, 13], 'the crowded nights');

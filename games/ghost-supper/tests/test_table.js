@@ -24,11 +24,12 @@ $('name').value = 'Cid'; $('where').value = '127.0.0.1:' + PORT; $('join').click
 const seat = until('the page is at the table', () => supper.room && supper.room.seated && supper.state.players[supper.ui.me].on && supper.ui.me + 1) - 1;
 until('it says who is there', () => document.querySelector('.comings').textContent.includes('Ada is here'));
 assert(!$('acts').hidden && $('start').hidden, 'and one can act');
-until('a day', () => supper.state.phase === 0 && !supper.state.players[seat].late);
+until('a day', () => supper.state.phase === 0 && (supper.state.t > 60 || supper.state.night < 2) && !supper.state.players[seat].late);
 if (folder) { flush(); screenshot(folder + '/supper-table.png'); }
 ask(a, { pass: { point: { of: seat, at: 10 } } });
 until('one is pointed at a plot', () => supper.ui.points.some((o) => o.by === 0 && o.of === seat && o.at === 10));
 $('gong').click(); until('the gong is heard by all', () => supper.state.players[seat].gong);
+ask(a, { pass: { word: 'back' } }); until('and what is to be taken back is named', () => $('say').textContent.includes('asks you to take back a stroke of the gong'));
 $('done').click(); if (!supper.state.players[seat].done) { flush(); advanceTime(30); if (document.getElementById('say').textContent.includes('Press once more')) $('done').click(); }
 until('and the night comes', () => supper.state.phase !== 0);
 $('out').click(); $('join').click(); assert($('table-says').textContent.startsWith('You have left the table'), 'one leaves it: ' + $('table-says').textContent);

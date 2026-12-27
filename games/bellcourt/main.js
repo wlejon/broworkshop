@@ -53,6 +53,12 @@ function pointed(by, { square = -1 } = {}) {
     if (!(square >= 0 && square < WIDE * 7) || !housemate(by)) return;
     ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, square, at: performance.now() });
 }
+/** "Take that back" means the last thing somebody else in the court did: it is ringed for all, and named. */
+function backWhat(seat, word) {
+    const s = court(), e = word === 'back' && s && s.phase === PLAY && housemate(seat) && s.events.findLast((o) => o.what === 'deed' && o.p !== seat && s.players[o.p] && !s.players[o.p].computer), m = e && s.masks.find((o) => o.id === e.mask); if (!e) return;
+    if (m) pointed(seat, { square: m.y * WIDE + m.x });
+    say(`${seat === ui.me ? 'You ask' : `${s.players[seat].name} asks`} ${e.p === ui.me ? 'you' : s.players[e.p].name} to take back the last thing done${m ? ' there' : ''}`);
+}
 /**
  * The buttons stand about a mask as it was when they came up. When somebody else
  * moves it they go, and a click that was on its way to one of them does nothing.
@@ -76,7 +82,7 @@ function watch(s) {
 }
 function hush() { if (talk) talk.close(); talk = comings = wants = null; $('talk').replaceChildren(); ui.points = []; }
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, how: 'Right click a stone to point at it, a mask to say you take it, a button about it to ask for that' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); wants = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(wants.box, comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, onsaid: backWhat, how: 'Right click a stone to point at it, a mask to say you take it, a button about it to ask for that' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); wants = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(wants.box, comings.box, talk.bar); }
     ui.me = room.seat; ui.chosen = -1; run = -1; say('');
     many = 0; watch_(false);
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;

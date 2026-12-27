@@ -84,6 +84,9 @@ const count = (mine, kind) => mine.filter((x) => x.o.kind === kind).reduce((a, x
 function throws(s, p, wit) {
     if (!p.buns || (s.t + p.i * 13) % 45) return;
     const st = streetOf(s, p), end = st.parts * COLS, fills = bunFills(s, p), near = st.guests.filter((q) => !q.home && !q.gone && !q.turns && along(st, q) > end - 1.3 && wants(q) < fills * p.buns * 1.2).sort((a, b) => wants(a) - wants(b))[0];
-    if (near && odd(s, p, s.t) < 0.3 + 0.7 * wit) order(s, p, [OPS.BUN, near.id]);
+    if (near) { if (odd(s, p, s.t) < 0.3 + 0.7 * wit) order(s, p, [OPS.BUN, near.id]); return; }
+    // (Or at a great guest among others, so that the stalls serve that one first.)
+    const great = wit > 0.5 && st.guests.find((q) => GUESTS[q.kind].great && !q.home && !q.gone && !(q.called > st.t) && along(st, q) > 0.5 && along(st, q) < end - 1);
+    if (great && st.guests.length > 2) order(s, p, [OPS.BUN, great.id]);
 }
 export { spotOf };
