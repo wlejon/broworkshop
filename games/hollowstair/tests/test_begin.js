@@ -38,7 +38,7 @@ const page = (ms) => { for (let t = 0; t < ms; t += 50) { advanceTime(50); flush
 view.kept.best = 12; view.kept.from = 11; view.alone(12, 0); page(600); view.party(true); page(100);
 const row = [...document.querySelectorAll('#party .mates')].at(-1);
 assert(row.children.length === 3, 'the first page asks as well'); row.children[1].click(); page(600);
-assert(view.s.skip === 3 && !document.querySelector('#over').hidden && document.querySelector('#over h2').textContent === 'Straight to floor 4', 'and leads there');
+assert(view.s.skip === 3 && !document.querySelector('#over').hidden && document.querySelector('#over h2').textContent === 'Floor 4', 'and leads there');
 for (let n = 0; n < 3; n++) { document.querySelector('#over .offer button').click(); page(100); document.querySelector('#over .go').click(); page(400); }
 assert(view.s.floor === 4 && view.s.phase === 'plan', 'three clicks later one stands on it');
 console.log('PASS begin');

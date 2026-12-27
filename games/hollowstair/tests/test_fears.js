@@ -47,9 +47,9 @@ assert(s.log.some((o) => o.t === 'cannot') || s.seats[1].moves, 'it does not go 
 const page = (ms) => { for (let t = 0; t < ms; t += 50) { advanceTime(50); flush(); } };
 view.alone(12, 0); page(800);
 view.s.keeper.fears = TIDE; view.s.us.light -= 1; view.s.seats[0].hand.pop(); page(300);
-assert(document.querySelector('#habits').textContent.includes('Fears ● tides'), 'it is said at the keeper');
+assert(document.querySelector('#habits [data-says^="Fears ● tides"]')?.textContent.startsWith('●→'), 'it is said at the keeper');
 Object.assign(view.s, { floor: 3, phase: 'spoils', offer: ['dawn'] }); page(3500);
-assert(document.querySelector('#over .fear')?.textContent.includes('Fears ● tides'), 'and a floor ahead');
+assert(document.querySelector('#over .above [data-says^="Fears ● tides"]'), 'and a floor ahead');
 // Where somebody has begun a set their name stands, and goes when they let it be.
 view.alone(12, 1); page(800);
 const other = view.s.seats[1], on = view.s.table[0].slice(0, 2);

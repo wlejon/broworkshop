@@ -15,8 +15,8 @@ for (let time = 0; time < 2; time++) {
     assert(waitUntil(() => house.querySelectorAll('.hill').length === 5), 'the island comes up');
     run(100);
     assert(!stair.isConnected && house.querySelector('canvas').isConnected, 'and the stair rests');
-    assert(/^3 of 157/.test(house.querySelector('p').textContent) && /1 of 45/.test(house.querySelectorAll('.hill')[4].textContent), 'it counts');
-    assert(house.querySelectorAll('.new').length === 3 && /3 of them since you sat down/.test(house.querySelector('p').textContent), 'those lit since one sat down bear a star');
+    assert(/^⌂ 3 \/ 157/.test(house.querySelector('p').textContent) && /1 \/ 45/.test(house.querySelectorAll('.hill')[4].textContent), 'it counts');
+    assert(house.querySelectorAll('.new').length === 3 && /★ 3/.test(house.querySelector('p').textContent), 'those lit since one sat down bear a star');
     house.querySelector('.go').click(); run(100);
     assert(stair.isConnected && !house.querySelector('canvas') && house.hidden && stair.getContext('scene') === view.stage.scene, 'back at the stair, and the island rests');
 }
