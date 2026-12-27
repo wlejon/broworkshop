@@ -25,7 +25,7 @@ function atWall(s, seat, c) {
 /** Mates at the wall answer: one landing for each of the people's, and one to begin with when nobody has built for a while. While somebody has a piece in hand
  * they wait. They only add then, and only small pieces: the high ones, and moving what stands, are the people's. Once all people are ready, they see to it that
  * every stretch holds that can, but for what a person has laid since the last strike. Told to leave it to the people, they lay nothing. */
-const QUIET = 14 * 60;
+const QUIET = 25 * 60;
 function mates(s, side, busy) {
     const n = seenBy(s.night, side), w = n.wall, turns = s.turns[side], ours = (i) => sideOf(s, i) === side; if (n.done) return; if (n.rest || turns.wait-- > 0) { if (n.rest) { turns.people = turns.mates = turns.quiet = 0; turns.own = []; turns.wait = 60; } else turns.quiet++; return; } const people = s.people.every((p, i) => !p || !ours(i) || n.ready[i]) && s.people.some(Boolean), seats = [0, 1, 2, 3].filter((i) => isMate(s, i) && ours(i));
     turns.quiet++; if (busy) { turns.wait = 40; return; } turns.wait = people ? 40 : 100; const skill = SKILLS[s.wish.skill], keep = turns.own.filter((o) => w.spots.some((q) => q.place === o));
@@ -34,7 +34,7 @@ function mates(s, side, busy) {
 }
 
 export const game = {
-    id: 'low-water', version: 12, seats: SEATS, fps: 60,
+    id: 'low-water', version: 13, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
     sit(s, seat) { away(s.night, seat); s.people[seat] = 1; Object.assign(s.marks, { done: s.marks.done.with(seat, []), hurt: s.marks.hurt.with(seat, 1), lured: s.marks.lured.with(seat, 0), swept: s.marks.swept.with(seat, 0), since: s.marks.since.with(seat, s.on ? s.night.tide + (s.night.phase === 'wall' ? 1 : 0) : 0) }); },
     leave(s, seat) { away(s.night, seat); s.people[seat] = 0; s.minds[seat] = newMind(); },
