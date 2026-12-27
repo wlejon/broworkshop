@@ -14,6 +14,8 @@ assert(piece.dataset.wants === 'Fay needs it: click to give', 'it says who needs
 const r = piece.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
 mouseDown(x, y); run(60); mouseUp(x, y); run(300);
 assert(fay.hand.includes(id(0, 8)) && !me.hand.includes(id(0, 8)), 'and a click gives it');
+const on = s.table[0]; fay.show = [[on[0], id(3, 9)]]; fay.hand.push(id(1, 1)); run(200);
+assert($(`.piece[data-id="${on[0]}"]`).dataset.busy === 'Fay builds here', 'who is building with a creature of the stair');
 $('#ready').click(); run(100);
 assert(me.ready && $('#ready').textContent === 'Waiting for Fay', 'whom one waits for: ' + $('#ready').textContent);
 s.phase = 'spoils'; s.offer = ['dawn', 'keep', 'lantern']; me.took = 'dawn'; fay.took = ''; run(100);
