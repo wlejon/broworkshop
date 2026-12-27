@@ -10,6 +10,7 @@
 //   GET  /all?away            with that too; such a brief says away: true
 //   GET  /all?shots           with the pictures kept with what was said, megabytes each
 //   GET  /file/<item>         the item's file
+//   GET  /apps/<path>         what pack-app.sh put into the data folder's apps/, for people to install
 //   POST /brief               { id, purpose, brief, kind, alike?, measures }
 //   POST /item?<meta>         add one to a brief; the body is its file (an app has none)
 //   POST /away                { id, away } puts a brief away, or back: people no longer see it, and all of it is kept
@@ -159,6 +160,12 @@ const server = http.createServer((req, res) => {
                 const item = one.item.get(file[1]);
                 need(item && item.ext, 'no such file');
                 return reply(200, 'application/octet-stream', fs.readFileSync(root + '/files/' + item.id + item.ext));
+            }
+            const packed = /^\/apps((?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+)$/.exec(url.pathname);
+            if (req.method === 'GET' && packed) {
+                const at = root + '/apps' + packed[1];
+                if (!fs.existsSync(at) || !fs.statSync(at).isFile()) return json(404, { error: 'nothing here' });
+                return reply(200, 'application/octet-stream', fs.readFileSync(at));
             }
             const route = routes[req.method + ' ' + url.pathname];
             need(route, 'nothing here');

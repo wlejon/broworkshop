@@ -14,9 +14,11 @@ let count = 0;
 export function start(app) {
     const socket = 'fresh-eyes-' + process.pid + '-' + ++count, log = path.join(bro.app.cacheDir, 'app.log');
     const exe = path.join(path.dirname(bro.app.exePath), 'bro-headless' + (process.platform === 'win32' ? '.exe' : ''));
+    // Tried here it keeps its things apart: the same app may be installed too (installed.js).
+    const env = { ...process.env, BRO_APP_HOME: path.join(bro.app.dataDir, 'tried') };
     // It may be seen from here, and has nothing else that would be asked for.
     const child = spawn(exe, ['--audio', '--grant', 'remote', path.resolve(bro.app.dir, '../..', app), path.join(bro.app.dir, 'host.js'), '--', '--socket', socket],
-        { stdoutFile: log, stderrFile: log });
+        { stdoutFile: log, stderrFile: log, env });
     let why = '';
     child.on('exit', (code) => { why = 'it ended (' + code + ')'; });
     child.on('error', (e) => { why = e.message; });

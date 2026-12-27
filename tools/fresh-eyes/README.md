@@ -51,12 +51,24 @@ those words.
 Images, clips and models are fetched whole and shown by the person's own computer.
 So do apps: each runs beside Fresh Eyes in a `bro-headless` of its own (`apps.js`, `host.js`),
 where its crash is not ours, and is shown through `bro.remote` over a local socket. An app
-is one of this workshop's: nothing that runs is ever fetched from the server.
+is one of this workshop's, and none of these is ever fetched from the server.
 
-`pack.sh <server address> <out folder>` makes the copy for other people's Windows computers, with
+`pack.sh <server address> <out folder> [<key file>]` makes the copy for other people's Windows computers, with
 the apps the server has at that time. An app that was added later is not shown to
 somebody whose copy lacks it. Their answers say which version of an app they tried
 (`version`, the git tree of its folder).
+
+## Apps to install
+
+A copy packed with a key can also bring whole apps to the computer, start them, renew them and
+take them away (`installed.js`). Each runs on the copy's own engine; Windows is told of none. What an
+app keeps for the person stays when it is removed. To offer one, with `shelf.jpg` as its picture
+and an `id`, a `description` and a `version` in its `bro.json`:
+
+    tools/fresh-eyes/pack-app.sh demos/orrery http://<address>:8765/apps/ <key file> <folder>
+
+and copy what is in the folder into `apps/` of the server's data folder, `index.json` last.
+An app is only ever taken when its signature is by the key the copy was packed with.
 
 The server answers anyone on the local network, without a password, and starts nothing. The database and files are in the app's data folder
 (or the one after `--data`), hold people's names, and stay out of git.

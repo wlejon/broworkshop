@@ -1,0 +1,107 @@
+// The apps somebody has installed from here. Each is kept with its versions in
+// this app's own folder and runs on this copy's engine; the system is told of
+// none. What an app itself keeps (its drawings, its settings) lies in the app's
+// folder, not here, and stays when it is removed.
+//
+//   apps/index.json           what is offered: [{ id, name, about, size, version, number, engine }] (pack-app.sh)
+//   apps/<id>/                its signed versions (bro.app.versions) and picture.jpg
+const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+
+/** Not reached, as against refused. */
+const away = Symbol('away');
+const read = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+/**
+ * @param {{ url: string, key: string, engine: number, dir?: string, exe?: string, env?: object }} from
+ *   Where the apps are served (http://…/apps/), the public key they are signed by, which engine this copy has;
+ *   and, for tests, where they are kept and what runs them.
+ */
+export function installer({ url, key, engine, dir = path.join(bro.app.dataDir, 'apps'), exe = path.join(path.dirname(bro.app.exePath), 'bro.exe'), env }) {
+    const home = (id) => { if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error('no such app: ' + id); return path.join(dir, id); };
+    const busy = new Map();
+
+    async function offered() {
+        try {
+            const r = await fetch(url + 'index.json', { signal: AbortSignal.timeout(4000) });
+            return r.ok ? await r.json() : away;
+        } catch { return away; }
+    }
+
+    /** What is kept of an app: { path, app, number, name, about, version }, or null. */
+    function kept(id) {
+        const now = bro.app.versions.current(home(id)), top = now && read(path.join(now.path, 'bro.json'));
+        if (!top) return null;
+        const app = path.join(now.path, top.default_app), own = read(path.join(app, 'bro.json')) || {};
+        return { path: now.path, app, number: now.number, name: own.name || own.title || id, about: own.description || '', version: own.version || '' };
+    }
+
+    function runs(id) {
+        const was = read(path.join(home(id), 'running.json'));
+        return !!was && alive(was.pid);
+    }
+
+    async function fetched(id, progress) {
+        const { path: to } = await bro.app.versions.fetch(home(id), { url: url + id + '/', key, app: id,
+            onProgress: ({ done, total }) => progress?.(total ? done / total : 1) });
+        progress?.(1);
+        return to;
+    }
+
+    /** One thing at a time with an app: a second click waits for the first. */
+    function alone(id, does) {
+        const next = (busy.get(id) || Promise.resolve()).catch(() => {}).then(does);
+        busy.set(id, next);
+        return next;
+    }
+
+    return {
+        /**
+         * Every app offered or installed: { id, name, about, picture, size, version, installed, newer, needsNewer, offline, runs }.
+         * `picture` goes into an img's src; `version` is '' for one no longer offered; `newer`, a newer one is
+         * offered; `needsNewer`, it was packed for a newer Fresh Eyes than this; `offline`, the server was not reached.
+         */
+        async list() {
+            const there = await offered(), offline = there === away, all = new Map();
+            for (const o of offline ? [] : there)
+                all.set(o.id, { id: o.id, name: o.name, about: o.about, picture: url + o.id + '/picture.jpg', size: o.size, version: String(o.version || o.number),
+                    installed: false, newer: false, needsNewer: o.engine > engine, offline, runs: false, number: o.number });
+            let ids = [];
+            try { ids = fs.readdirSync(dir); } catch { /* none yet */ }
+            for (const id of ids) {
+                const k = /^[a-z0-9][a-z0-9-]*$/.test(id) && kept(id);
+                if (!k) continue;
+                const o = all.get(id);
+                all.set(id, { ...(o || { id, size: 0, version: '', needsNewer: false, offline }), name: k.name, about: k.about,
+                    picture: 'file:///' + path.join(k.app, 'shelf.jpg').replace(/\\/g, '/'), installed: true, newer: !!o && o.number > k.number, runs: runs(id) });
+            }
+            return [...all.values()].map(({ number, ...a }) => a).sort((a, b) => a.name.localeCompare(b.name));
+        },
+
+        /** Brings it here; `progress` is told 0 to 1. */
+        install: (id, progress) => alone(id, async () => { await fetched(id, progress); }),
+
+        /** Starts it, newest version first; the one that is here when that cannot be had. */
+        play: (id, progress) => alone(id, async () => {
+            if (runs(id)) return;
+            const there = await offered(), o = there !== away && there.find((a) => a.id === id), was = kept(id);
+            if (o && !(o.engine > engine) && !(was && was.number >= o.number)) {
+                try { await fetched(id, progress); } catch (e) { if (!was) throw e; }
+            }
+            const now = kept(id);
+            if (!now) throw new Error(there === away ? 'it is not here yet, and the server is not reached' : 'it is not installed');
+            const child = spawn(exe, [now.path], { cwd: now.path, detached: true, stdio: 'ignore', ...(env ? { env } : {}) });
+            await new Promise((ok, no) => { child.once('spawn', ok); child.once('error', no); });
+            const mark = path.join(home(id), 'running.json');
+            fs.writeFileSync(mark, JSON.stringify({ pid: child.pid }));
+            child.once('exit', () => { try { fs.unlinkSync(mark); } catch { /* removed */ } });
+            child.unref();
+        }),
+
+        /** Takes it away, but nothing it keeps for the person. Not while it runs. */
+        remove: (id) => alone(id, async () => {
+            if (runs(id)) throw new Error('close it first');
+            fs.rmSync(home(id), { recursive: true, force: true });
+        }),
+    };
+}
