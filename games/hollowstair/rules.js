@@ -37,9 +37,9 @@ export const strengthLeft = (s) => 1 - 0.1 * Math.min(5, s.tired);
 
 function meet(s) {
     const f = s.floor, within = (f - 1) % 10, story = Math.floor((f - 1) / 10), n = Math.max(1, people(s)), great = f % 10 === 0;
-    // Fitted to what tables of that floor do in a turn, so that a keeper lasts about three.
+    // Fitted to what tables of that floor do in a turn, so that a keeper lasts two or three.
     const habits = habitsOf(f), many = [1, 1, 1.8, 2.2, 2.5][n], hard = [1, 1, 1.22, 1.38, 1.5][n];
-    const full = round((f === 1 ? 18 : 28 + within * 7) * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s));
+    const full = round((f === 1 ? 18 : 28 + within * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s));
     s.keeper = { floor: f, great, habits, life: full, full, might: round((f === 1 ? 5 : 8 + within * 1.1 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s)), roll: [chance(s, 99), chance(s, 99), chance(s, 99)], turn: 0, sore: 0 };
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
@@ -72,7 +72,7 @@ function deal(s, p) {
 const firstHand = (s) => [9, 9, 7, 6, 5][people(s)] + (s.charms.includes('pockets') ? 1 : 0);
 function draw(s, p, n) { while (n-- > 0 && s.bag.length && p.hand.length < HAND_MOST) p.hand.push(s.bag.pop()); }
 
-const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, album: [], news: [], took: '', swapped: 0, moves: 0, out: -1, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
+const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, album: [], news: [], took: '', swapped: 0, moves: 0, out: -1, drop: 0, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
 
 /** All that is somebody's own, with the one they sent out. */
 const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
@@ -80,7 +80,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 5, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 6, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -158,12 +158,23 @@ function obey(s, i, c) {
         if (c[0] === READY) p.ready = !!c[1];
     }
     if (s.phase === 'spoils' && c[0] === SEND) send(s, i, c[1]);
-    if (s.phase === 'spoils' && c[0] === PICK && s.offer[c[1]]) p.took = s.offer[c[1]];
+    if (s.phase === 'spoils' && c[0] === PICK && s.offer[c[1]]) { p.took = s.offer[c[1]]; p.drop = c[2] || 0; }
     if (s.phase === 'fallen' && c[0] === AGAIN) climb(s, s.from);
 }
 
+/** How a turn would end: 2 the keeper falls, 1 it goes on, 0 the light goes out. */
+const ending = (t) => (t.won ? 2 : t.light > 0 ? 1 : 0);
+/** Whoever changed something is not ready. The others stay so, unless the turn would now end worse: then they are asked again, and told by whom. */
+function changedBy(s, i, was) {
+    s.seats[i].ready = false;
+    const now = forecast(s);
+    if (ending(now) >= ending(was)) return;
+    for (const o of s.seats) if (!o.mate) o.ready = false;
+    s.log.push({ t: 'worse', who: i, won: was.won, life: now.life, f: s.frame });
+}
+
 export function lay(s, i, plan) {
-    const p = s.seats[i], r = land(s.table, p.hand, plan);
+    const p = s.seats[i], r = land(s.table, p.hand, plan), was = forecast(s);
     // A set made of the table's creatures alone is a remake too: nothing of the hand is needed.
     const got = r.ok ? r : r.why === 'nothing' ? remake(s.table, plan) : null;
     if (!got) return r;
@@ -176,8 +187,8 @@ export function lay(s, i, plan) {
     p.remade += got.moved;
     p.finest = Math.max(p.finest, got.moved);
     p.show = [];
-    if (p.mate) p.ready = false; else for (const o of s.seats) if (!o.mate) o.ready = false;
-    s.log.push({ t: 'lay', who: i, laid: got.laid, moved: got.moved, f: s.frame });
+    s.log.push({ t: 'lay', who: i, laid: got.laid.length ? got.laid : plan[0], moved: got.moved, f: s.frame });
+    changedBy(s, i, was);
     return got;
 }
 function remake(table, plan) {
@@ -203,7 +214,8 @@ function remake(table, plan) {
 /** A creature laid this turn goes back to its hand, with the others laid with it when the set does not hold without. */
 export function takeBack(s, i, id) {
     const p = s.seats[i], k = s.table.findIndex((t) => t.includes(id));
-    if (id === p.out) { p.hand.push(id); p.out = -1; for (const o of s.seats) if (!o.mate) o.ready = false; return true; }
+    const was = forecast(s);
+    if (id === p.out) { p.hand.push(id); p.out = -1; changedBy(s, i, was); return true; }
     if (k < 0 || !p.fresh.includes(id)) return false;
     const t = s.table[k];
     for (const gone of [[id], t.filter((x) => p.fresh.includes(x))]) {
@@ -213,7 +225,7 @@ export function takeBack(s, i, id) {
         p.hand.push(...gone);
         p.fresh = p.fresh.filter((x) => !gone.includes(x));
         p.laid -= gone.length;
-        for (const o of s.seats) if (!o.mate) o.ready = false;
+        changedBy(s, i, was);
         return true;
     }
     return false;
@@ -225,6 +237,7 @@ export const carries = (s) => (people(s) > 2 ? 3 : 2);
 export function send(s, i, id) {
     const k = s.table.findIndex((t) => t.includes(id));
     if (k < 0 || s.keeper.great) return false;
+    s.log.push({ t: 'carry', who: i, id, on: !s.carry.includes(k), f: s.frame });
     if (s.carry.includes(k)) s.carry = s.carry.filter((o) => o !== k); else s.carry = [...s.carry, k].slice(-carries(s));
     return true;
 }
@@ -254,14 +267,22 @@ export function swap(s, i, id) {
 export function sendOut(s, i, id) {
     const p = s.seats[i];
     if (p.out >= 0 || !p.hand.includes(id)) return false;
+    const was = forecast(s);
     p.hand = p.hand.filter((x) => x !== id);
     p.out = id;
-    for (const o of s.seats) if (!o.mate || o === p) o.ready = false;
+    changedBy(s, i, was);
     return true;
 }
 
 export const changedNow = (s) => (s.table.length ? moved(s.started, s.table) : 0);
-export const forecast = (s, table = s.table) => turn(table, s.keeper, s.us, s.charms, table.length ? moved(s.started, table) : 0, lone(s));
+const same = (ids) => [...ids].sort((a, b) => a - b).join();
+/** Who sleeps: a set strikes on the floor's first turn, and again only when somebody has added to it or made it into another. */
+export function asleep(s, table = s.table) {
+    if (!s.keeper.turn) return [];
+    const struck = new Set(s.started.map(same));
+    return table.filter((t) => struck.has(same(t))).flat();
+}
+export const forecast = (s, table = s.table) => turn(table, s.keeper, s.us, s.charms, table.length ? moved(s.started, table) : 0, lone(s), asleep(s, table));
 
 function act(s) {
     s.turn = forecast(s);
@@ -278,7 +299,7 @@ function after(s) {
     k.sore = t.sore;
     if (t.snatched) snatch(s);
     if (t.won) {
-        for (const p of s.seats) if (p.in) { p.best = Math.max(p.best, s.floor); p.took = ''; p.wait = 40 + chance(s, 40); }
+        for (const p of s.seats) if (p.in) { p.best = Math.max(p.best, s.floor); p.took = ''; p.drop = 0; p.wait = 40 + chance(s, 40); }
         offer(s);
         s.carry = k.great ? [] : likely(s);
         // A great keeper's story is done: everything that stands comes home.
@@ -295,7 +316,7 @@ function after(s) {
         k.roll = [chance(s, 99), chance(s, 99), chance(s, 99)];
         s.phase = 'plan';
         s.started = s.table.map((o) => [...o]);
-        for (const p of s.seats) if (p.in) { p.ready = false; p.fresh = []; p.swapped = 0; p.moves = 0; draw(s, p, p.hand.length ? 1 : 3); }
+        for (const p of s.seats) if (p.in) { p.ready = false; p.fresh = []; p.swapped = 0; p.moves = 0; draw(s, p, p.hand.length && s.seats.filter((o) => o.in).length > 1 ? 2 : 3); }
         // (One more goes round the table, so that few have as much to do as many.)
         const in_ = s.seats.filter((p) => p.in);
         draw(s, in_[k.turn % in_.length], 1);
@@ -317,15 +338,16 @@ function offer(s) {
     s.offer = shuffle(s, Object.keys(CHARMS).filter((c) => !s.charms.includes(c))).slice(0, 3);
     if (s.charms.length >= CHARMS_MOST) s.offer.push('keep');
 }
-/** What most wanted comes; between equals, whoever's floor it is. A full shelf gives up its oldest. */
+/** What most wanted comes; between equals, whoever's floor it is. A full shelf gives up what one of those said. */
 function choose(s) {
     const in_ = s.seats.filter((p) => p.in), first = in_[s.floor % in_.length].took, votes = (c) => in_.filter((p) => p.took === c).length + (c === first ? 0.5 : 0);
     const c = [...s.offer].sort((a, b) => votes(b) - votes(a))[0];
     s.offer = [];
     if (!c || c === 'keep') return;
+    const says = in_.find((p) => p.took === c && !p.mate) || in_.find((p) => p.took === c);
+    if (s.charms.length >= CHARMS_MOST) { const [gone] = s.charms.splice(Math.min(says.drop, s.charms.length - 1), 1); if (gone === 'lantern') { s.us.full -= 12; s.us.light = Math.min(s.us.light, s.us.full); } }
     s.charms.push(c);
     if (c === 'lantern') { s.us.full += 12; s.us.light += 12; }
-    if (s.charms.length > CHARMS_MOST && s.charms.shift() === 'lantern') { s.us.full -= 12; s.us.light = Math.min(s.us.light, s.us.full); }
 }
 
 function onward(s) {
@@ -358,9 +380,9 @@ function mate(s, i) {
     if (s.phase === 'spoils') { const who = s.seats.filter((o) => o.in && !o.mate); if (!p.took && who.every((o) => o.took)) p.took = who.length ? who[0].took : s.offer[chance(s, 3)]; return; }
     if (s.phase !== 'plan' || p.ready) return;
     p.wait = 30 + chance(s, 25);
-    // A partner lays one set, then no more than people do, until somebody says strike: the turn is theirs.
+    // The turn is the people's: a partner lays no more than they do, and nothing before them, until somebody says strike.
     const who = s.seats.filter((o) => o.in && !o.mate);
-    if (who.length && !who.some((o) => o.ready) && p.moves > who.reduce((n, o) => n + o.moves, 0)) return;
+    if (who.length && !who.some((o) => o.ready) && p.moves >= who.reduce((n, o) => n + o.moves, 0)) return;
     const got = find(s.table, p.hand, { deep: 2, tries: 160 });
     if (got && lay(s, i, got.plan).ok) { p.tries = 0; return; }
     if (improve(s, i)) { p.tries = 0; return; }

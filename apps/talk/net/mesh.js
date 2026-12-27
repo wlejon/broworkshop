@@ -9,10 +9,10 @@
 // It has no picture and opens no device: sound and pictures come in as
 // tracks, so it runs the same with a microphone and with a tone in a test.
 
-import { networkSignature } from './addresses.js';
+import { networkSignature } from '/lib/voice/addresses.js';
 import { Discovery } from './discovery.js';
 import { Links } from './links.js';
-import { Peer } from './peer.js';
+import { Peer } from '/lib/voice/peer.js';
 import { Files } from './files.js';
 
 const TICK = 250;

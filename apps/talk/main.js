@@ -4,10 +4,10 @@
 import { h, clear, ids } from '/lib/kit/dom.js';
 import settings, { ownId, volumeOf, keepVolume } from './settings.js';
 import { Mesh } from './net/mesh.js';
-import { Mic } from './sound/mic.js';
-import { Listen } from './sound/listen.js';
+import { Mic } from '/lib/voice/mic.js';
+import { Listen } from '/lib/voice/listen.js';
 import { TalkKey } from './sound/talkkey.js';
-import { barLength } from './sound/gate.js';
+import { barLength } from '/lib/voice/gate.js';
 import { Camera } from './camera.js';
 import { People, ALL, firstLetter } from './ui/people.js';
 import { Chat } from './ui/chat.js';

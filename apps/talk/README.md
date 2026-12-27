@@ -22,14 +22,14 @@ The bars listen to every input while Settings is open. A Bluetooth headset may s
 
 | File | What it does |
 |---|---|
-| `net/addresses.js` | Which addresses are at home. Everything sent or answered passes through it |
+| `/lib/voice/addresses.js` | Which addresses are at home. Everything sent or answered passes through it |
 | `net/discovery.js` | Announcements over UDP broadcast, port 47810 and the three after it |
 | `net/links.js` | A WebSocket between every two machines, for setting up the sound |
-| `net/peer.js` | One RTCPeerConnection: sound, picture, two data channels |
+| `/lib/voice/peer.js` | One RTCPeerConnection: sound, picture, two data channels |
 | `net/files.js` | Offering, fetching and stopping files |
 | `net/mesh.js` | Who is there, who talks to whom, and coming back after a break |
-| `sound/mic.js`, `sound/gate.js` | The microphone, and telling a voice from the room |
-| `sound/listen.js` | Everyone's sound, each at its own volume |
+| `/lib/voice/mic.js`, `/lib/voice/gate.js` | The microphone, and telling a voice from the room |
+| `/lib/voice/listen.js` | Everyone's sound, each at its own volume |
 | `sound/talkkey.js` | The key for any window |
 | `camera.js`, `settings.js`, `ui/`, `main.js` | The camera, what is remembered, the page |
 

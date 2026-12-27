@@ -4,7 +4,7 @@
 // every kind of break. Run: scripts/validate.sh --tests apps/talk
 
 import { check, eq, near } from '/lib/kit/test.js';
-import { Listen } from '/app/sound/listen.js';
+import { Listen } from '/lib/voice/listen.js';
 import { person, joined, crash, tone, until, pass, finish, hears, silent } from './home.js';
 
 const step = (what) => console.log('  ' + what);
