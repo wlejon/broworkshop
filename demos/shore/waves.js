@@ -1,13 +1,13 @@
 // waves.js — the waves that are heard one by one, over the surf of sound.js:
 // each length of a wave where and when it comes down, and by the ear the wash
-// that runs up the sand and the foam it leaves as it draws back.
+// as it runs up the sand. (Drawing back, it sinks in and is hardly heard.)
 import { smooth } from "/app/land.js";
 import { createFalls } from "/app/falls.js";
 
 /** The washes, m along the shore from the ear; how many lengths of wave are heard at once; how loud it all is beside the surf. */
 const WASHES = [-9, 0.5, 10], MOST = 26, LOUD = 1.12;
 
-/** `clips`: heavy and light (falls), fizz, foam, cove; `rnd`: the sound's. Gives { fallen, update(dt, eye), mute(on) }. */
+/** `clips`: heavy and light (falls), fizz, cove; `rnd`: the sound's. Gives { fallen, update(dt, eye), mute(on) }. */
 export function createWaves(ctx, clips, sea, rnd) {
     const out = ctx.createBus(), echo = ctx.createBus();
     ctx.setBusConvolutionImpulse(echo, clips.cove[0]);
@@ -39,7 +39,7 @@ export function createWaves(ctx, clips, sea, rnd) {
         ctx.seekPlayback(pb, rnd() * 10);  // no two of a loop in step
         return pb;
     };
-    const washes = WASHES.map((off, i) => ({ off, run: loop(clips.fizz[i % 3], [off, 0.05, 0], 2.2, 0.03), foam: loop(clips.foam[i % 2], [off, 0.05, 0], 1.6, 0), edge: NaN, up: 0, left: 0 }));
+    const washes = WASHES.map((off, i) => ({ off, run: loop(clips.fizz[i % 3], [off, 0.05, 0], 2.2, 0.03), edge: NaN, up: 0 }));
     const gather = createFalls(), falling = [], played = new Map();
     let time = 0;
     const waves = {
@@ -71,10 +71,8 @@ export function createWaves(ctx, clips, sea, rnd) {
                 const was = w.edge; w.edge += (edge - w.edge) * ease(0.3);
                 const pace = (w.edge - was) / Math.max(dt, 1e-3);
                 w.up += (Math.min(1.4, Math.max(0, pace) * 0.75) - w.up) * ease(pace > 0 ? 0.2 : 0.7);
-                w.left += (Math.min(1, Math.max(0, -pace) * 1.3) - w.left) * ease(pace < 0 ? 0.4 : 1.7);
-                for (const pb of [w.run, w.foam]) ctx.setPlaybackSpatialPosition(pb, x, 0.05, w.edge - 0.4);
-                ctx.setPlaybackGain(w.run, LOUD * 0.4 * shut(w.up + 0.25 * w.left), 0.15);
-                ctx.setPlaybackGain(w.foam, LOUD * 1.2 * shut(w.left + 0.28 * w.up), 0.35);
+                ctx.setPlaybackSpatialPosition(w.run, x, 0.05, w.edge - 0.4);
+                ctx.setPlaybackGain(w.run, LOUD * 0.4 * shut(w.up), 0.15);
             }
         },
     };

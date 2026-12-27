@@ -1,5 +1,5 @@
-// breaking.js — a sea's own voices, sample by sample, beside those of voices.js: a wave that falls, once; the
-// foam it leaves on the sand; and the open space of a cove.
+// breaking.js — a sea's own voices, sample by sample, beside those of voices.js: a wave that falls, once;
+// and the open space of a cove.
 import { random } from "/lib/nature/noise.js";
 import { drift, filtered, level, white } from "/lib/nature/voices.js";
 
@@ -138,23 +138,6 @@ export function fall(sr, seed, { big = 0.6, spread = 0.35, seconds = 4.5 } = {})
     for (const v of out) most = Math.max(most, Math.abs(v));
     for (let i = 0; i < n; i++) out[i] *= 0.7 / (most || 1);
     return out;
-}
-
-/** Foam left on wet sand: single bubbles bursting, each a tick of its own height, here a patch of them and there hardly any. */
-export function seethe(sr, seed, { seconds = 17, ticks = 900 } = {}) {
-    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n), PATCHES = 5;
-    for (let p = 0; p < PATCHES; p++) {
-        const thick = drift(n, sr, rnd, 1.1 + 1.5 * rnd()), near = 0.3 + 0.7 * rnd();
-        for (let t = 0; t < seconds; t -= Math.log(1 - rnd()) / (ticks / PATCHES)) {
-            const at = Math.floor(t * sr);
-            if (rnd() > thick(at % n) ** 1.6) continue;
-            // (A breath of noise and no note: one that rings is heard as a drain.)
-            const dies = (0.1 + 0.5 * rnd() ** 2) / 1000 * sr, loud = near * Math.min(5, (1 - rnd()) ** -0.4), len = Math.ceil(dies * 5), dull = 0.35 + 0.6 * rnd();
-            let a = 0, was = 0;
-            for (let i = 0; i < len; i++) { a += dull * ((rnd() * 2 - 1) - a); out[(at + i) % n] += loud * (a - was) * Math.exp(-i / dies); was = a; }
-        }
-    }
-    return level(out, 0.1);
 }
 
 /** The space of a cove (an echo to convolve with, two channels): no wall sends anything back at once; sand, water and far rock do, dark and from all about. */
