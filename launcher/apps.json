@@ -31,6 +31,9 @@
         { "dir": "apps/notebook", "words": "note calculate math equation" },
         { "dir": "apps/chem", "words": "chemistry molecule compound formula" },
 
+        { "dir": "games/vault", "about": "Build circuits that belong to everybody, and beat the warden", "words": "vault circuits together coop" },
+        { "dir": "games/common-table", "about": "Rearrange the pieces everybody has laid, and empty your hand", "words": "rummy tiles together" },
+        { "dir": "games/low-water", "about": "Run out when the sea draws back, and be home before it is", "words": "tide salvage together coop" },
         { "dir": "games/blockfall", "about": "Fit the falling blocks into full rows", "words": "puzzle" },
         { "dir": "games/gemswap", "about": "Swap gems to line up three or more", "words": "puzzle match" },
         { "dir": "games/pegbounce", "about": "Drop a ball and clear the pegs" },

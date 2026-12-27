@@ -1,0 +1,13 @@
+{
+    "id": "low-water",
+    "name": "Low Water",
+    "title": "Low Water",
+    "description": "The sea draws back: run out for salvage, and be home before it is",
+    "version": "0.1.0",
+    "width": 1280,
+    "height": 800,
+    "minWidth": 720,
+    "minHeight": 480,
+    "lib": "../../lib",
+    "permissions": ["net"]
+}

@@ -1,0 +1,68 @@
+// main.js — the page and the keys. All that counts is in rules.js, played by a room: this computer's own, or a table that another one holds.
+import { Room, join } from '/lib/together/room.js';
+import { SURGES, HIGH, levelAt, partOf, surgeAt, tideOf } from './shore.js';
+import { KEYS, ROLE, ROLES, TIDES } from './rules.js';
+import { GO, WISH, game, isMate } from './game.js';
+import { createDraw } from './draw.js';
+import { createSound } from './sound.js';
+import { createTips } from './tips.js';
+
+import { PORT } from './port.js';
+const $ = (id) => document.getElementById(id), view = $('view'), draw = createDraw(view), sound = createSound();
+const kept = { role: 0, all: 3, skill: 1, sea: 0, name: '', where: '', best: {}, nights: 0, seen: [], ...JSON.parse(localStorage.getItem('low-water') ?? '{}') };
+const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ' ': 'act', Shift: 'power', e: 'power' }, down = new Set();
+const save = () => localStorage.setItem('low-water', JSON.stringify(kept)), own = () => new Room(game, { seed: Date.now() % 1e6, name: kept.name || 'You' });
+let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, nights = 0, told = 0;
+
+/** A row of buttons of which one is chosen. */
+function choice(id, list, value, pick) { $(id).replaceChildren(...list.map(([v, name]) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(value === v)); b.onclick = () => pick(v); return b; })); }
+function menu() {
+    const w = room.state.wish, wish = (o) => { Object.assign(kept, o); save(); room.say([WISH, kept.all, kept.skill, kept.sea]); if (room.where === 'here') room.once(); menu(); }, here = room.where === 'here' ? kept : w;
+    choice('role', ROLES.map((r, i) => [i, r.name]), kept.role, (role) => { kept.role = role; save(); menu(); }); const r = ROLES[kept.role]; $('does').textContent = `${r.power}: ${r.does}.`;
+    choice('mates', [1, 2, 3, 4].map((n) => [n, String(n)]), here.all, (all) => wish({ all })); choice('skill', [[0, 'new to it'], [1, 'steady'], [2, 'sharp']], here.skill, (skill) => wish({ skill })); choice('sea', [[0, 'calm'], [1, 'strong'], [2, 'wild']], here.sea, (sea) => wish({ sea }));
+    const people = room.who.filter(Boolean); $('table').textContent = room.where === 'here' ? $('table').textContent : `At the table: ${people.join(', ')}.${room.state.on && !room.state.night.over ? ' They are out already: go along.' : ''}`; $('join').textContent = room.where === 'here' ? 'Sit down' : 'Get up';
+}
+async function sit() {
+    if (room.where !== 'here') { room.close(); room = own(); $('table').textContent = ''; menu(); return; }
+    kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); save(); if (!kept.where) { $('table').textContent = 'Where? Give the name or address of the computer that holds the table.'; $('where').focus(); return; }
+    const [host, port] = kept.where.split(':'); $('table').textContent = `Going to ${host}…`;
+    try { room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { room = own(); $('start').hidden = false; $('end').hidden = true; menu(); $('table').textContent = why; } }); nights = room.state.on ? room.state.nights : 0; } catch (e) { $('table').textContent = `${e.message}.`; }
+    menu();
+}
+/** Out onto the sand: a new night, or along with the one that is going on. */
+function go() {
+    sound.begin(); $('start').hidden = $('end').hidden = true; paused = false; view.focus(); const s = room.state; if (s.on && !s.night.over) return;
+    if (room.where === 'here') room.say([WISH, kept.all, kept.skill, kept.sea]); room.say([GO]); told = s.nights;
+}
+const input = () => { let v = KEYS.here | kept.role << ROLE; if ($('start').hidden) for (const k of down) v |= KEYS[k]; return v; };
+function finish(s) {
+    const n = s.night, key = `${s.wish.all} ${s.wish.sea}`, total = n.bank[0], old = kept.best[key] ?? 0; told = s.nights; sound.quiet(); kept.nights++; kept.best[key] = Math.max(old, total); save();
+    $('end').querySelector('h2').textContent = n.lamps[0] > 0 ? `The wall stands: ${n.lamps[0]} lamps burning after ${TIDES} tides.` : `Dark after ${n.sums.length} tides.`;
+    const row = (cells, tag = 'td') => { const tr = document.createElement('tr'); tr.append(...cells.map((c) => { const e = document.createElement(tag); e.textContent = c; return e; })); return tr; };
+    $('end').querySelector('table').replaceChildren(row(['', 'brought in', 'best haul', 'swept home'], 'th'), ...n.players.flatMap((p, i) => (p.bank || p.here ? [row([`${i === room.seat ? 'You' : room.who[i] || 'Mate'}, ${ROLES[p.role].name.toLowerCase()}`, p.bank, p.best, p.wet])] : [])));
+    $('best').textContent = total > old ? (old ? `Together ${total}: your best yet like this, before it was ${old}.` : `Together ${total}.`) : `Together ${total}. Your best like this is ${old}.`; $('end').hidden = false; $('again').focus();
+}
+/** What is to be heard and shown of where the room has got to. */
+function follow() {
+    const s = room.state, n = s.night; if (s.nights !== nights) { nights = s.nights; if (s.on && !n.over) { $('end').hidden = true; surge = 0; if ($('start').hidden) view.focus(); } else menu(); }
+    if (!s.on || paused) return; if (n.over) { if (told !== s.nights && $('start').hidden) finish(s); return; }
+    sound.hear(n, room.seat); const t = tideOf(n.tide), part = partOf(n.tide, n.f), k = part === 'back' ? surgeAt(n.tide, n.f - t.ebb - t.slack) + 1 : 0; if (k > surge) sound.play('surge'); surge = k; sound.water(part === 'back' ? 0.1 + k * 0.2 / SURGES : 0.05 * levelAt(n.tide, n.f) / HIGH);
+}
+function frame() {
+    const k = devicePixelRatio || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
+    if (!paused) room.frame(input()); follow(); const s = room.state;
+    draw(s.night, $('start').hidden ? room.seat : -1, room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), $('start').hidden && s.on ? tips.look(s.night, room.seat) : null);
+    if (paused) { const g = view.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `600 ${32 * k}px system-ui`; g.textAlign = 'center'; g.fillText('Paused. P goes on, M leaves.', w / 2, h / 2); }
+    requestAnimationFrame(frame);
+}
+addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') { if (e.key === 'Enter') sit(); return; } const n = KEY[e.key] ?? KEY[e.key.toLowerCase()], out = $('start').hidden && $('end').hidden; if (out && n) { down.add(n); e.preventDefault(); }
+    // Alone one can stop the sea. With others it goes on: the page to leave by opens over it.
+    if (out && !e.repeat && (e.key === 'Escape' || e.key.toLowerCase() === 'p')) { down.clear(); if (room.where === 'here') { paused = !paused; if (paused) sound.quiet(); } else { $('start').hidden = false; menu(); } }
+    if (paused && e.key.toLowerCase() === 'm') { paused = false; room = own(); nights = 0; $('start').hidden = false; menu(); }
+});
+addEventListener('keyup', (e) => { const n = KEY[e.key] ?? KEY[e.key.toLowerCase()]; if (n) down.delete(n); });
+addEventListener('blur', () => { down.clear(); if (room.where === 'here' && room.state.on && !room.state.night.over && $('start').hidden) { paused = true; sound.quiet(); } });
+$('go').onclick = $('again').onclick = go; $('change').onclick = () => { $('end').hidden = true; $('start').hidden = false; menu(); }; $('join').onclick = sit; $('tips').onclick = () => { kept.seen.length = 0; tips = createTips(kept.seen); save(); $('table').textContent = 'Everything will be explained again as it turns up.'; }; $('name').value = kept.name; $('where').value = kept.where;
+room.say([WISH, kept.all, kept.skill, kept.sea]); room.once(); menu(); requestAnimationFrame(frame);
+globalThis.page = { get seen() { return kept.seen; }, get room() { return room; }, step(held) { room.once(held ?? input()); follow(); } };

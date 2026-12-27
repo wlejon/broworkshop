@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Low Water</title><link rel="stylesheet" href="/app/style.css"></head>
+<body>
+<canvas id="view" tabindex="0" aria-label="The shore, seen from above"></canvas>
+<main id="start">
+    <h1>Low Water</h1>
+    <p class="lead">The sea draws back. Run out for salvage, make a good hand of it, and be home before the water is.</p>
+    <button id="go">Go out</button>
+    <div class="row" id="role" role="radiogroup" aria-label="Your role"></div>
+    <p id="does"></p>
+    <div class="row"><span>Out there, with you</span><span id="mates" role="radiogroup" aria-label="How many, with you"></span><span>Computer mates are</span><span id="skill" role="radiogroup" aria-label="How good they are"></span></div>
+    <div class="row"><span>The sea is</span><span id="sea" role="radiogroup" aria-label="How much the wall needs"></span></div>
+    <div class="row"><label>Your name <input id="name" maxlength="16"></label><label>Play at another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <p id="table" role="status"></p>
+    <p class="keys">Move: arrows or W A S D. Hold <kbd>Space</kbd> to take, open and light. <kbd>Shift</kbd> or <kbd>E</kbd>: your power. <kbd>P</kbd> or <kbd>Esc</kbd>: pause. <button id="tips">Explain everything again</button></p>
+</main>
+<section id="end" hidden><h2></h2><table></table><p id="best"></p><button id="again">Another night</button> <button id="change">Change roles</button></section>
+<script type="module" src="/app/main.js"></script>
+</body>
+</html>
