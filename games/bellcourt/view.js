@@ -19,6 +19,9 @@ const DEEDS = [
     { deed: PULL, turn: 1, f: -1, dx: 0, dy: 1.75, name: 'Call closer' },
 ].map((d) => ({ ...d, sign: signOf(d.deed, d.turn, d.f).slice(1, -1) }));
 
+/** Whether two of them are the same thing done to the same mask. */
+const same = (o, b) => o.id === b.id && o.deed === b.deed && (b.deed === PUSH ? o.f === b.f : b.deed !== TURN || o.turn === b.turn);
+
 /** Where people stand after a run: right of the page with the sums. */
 const STAND = [[4, 3], [6, 3], [8, 3], [5, 5]];
 /** By seat, what each did best in a run; as long as there is something else, nobody is told the same as another. */
@@ -117,9 +120,10 @@ export async function createView(canvas, under) {
         buttons.length = 0;
         for (const d of DEEDS) {
             if (d.deed === PULL && me.role !== 3) continue;
-            const to = me.done ? null : approach(s, me, d.deed, m, d.f), [x, low, u] = onScreen(m.x + d.dx, m.y + d.dy, 0.35), r = Math.max(21, u * 0.235), y = Math.min(low, H - 114 - r);
+            // (What the hint marks is done from where the hint says, not from the nearest square.)
+            const h = ui.hint, from = h && h.walk && same(h, { ...d, id: m.id }) ? reach(s, me).get(h.walk[1] * WIDE + h.walk[0]) : undefined, to = me.done ? null : from !== undefined ? { x: h.walk[0], y: h.walk[1], steps: from } : approach(s, me, d.deed, m, d.f), [x, low, u] = onScreen(m.x + d.dx, m.y + d.dy, 0.35), r = Math.max(21, u * 0.235), y = Math.min(low, H - 114 - r);
             // (Right after a deed the pointer still lies on its button: what a second one would do is shown once it moves.)
-            buttons.push({ ...d, id: m.id, x, y, r: r + 3, ok: !!to, to, both: d.deed === PUSH && !!maskAt(s, m.x + DX[d.f], m.y + DY[d.f]), why: to ? '' : whyNot(s, me, d.deed, m, d.f), bumps: d.deed === PUSH && !free(s, m.x + DX[d.f], m.y + DY[d.f]) && !playerAt(s, m.x + DX[d.f], m.y + DY[d.f]), over: !ui.still && Math.hypot(ui.x - x, ui.y - y) < r + 3 });
+            buttons.push({ ...d, name: d.deed === PUSH && me.role === 0 ? 'Push 2' : d.name, id: m.id, x, y, r: r + 3, ok: !!to, to, both: d.deed === PUSH && !!maskAt(s, m.x + DX[d.f], m.y + DY[d.f]), why: to ? '' : whyNot(s, me, d.deed, m, d.f), bumps: d.deed === PUSH && !free(s, m.x + DX[d.f], m.y + DY[d.f]) && !playerAt(s, m.x + DX[d.f], m.y + DY[d.f]), over: !ui.still && Math.hypot(ui.x - x, ui.y - y) < r + 3 });
             { const b = buttons.at(-1); b.again = b.bumps && !b.both && !!m.bumped; b.reared = b.bumps && !!m.rears && m.hp === m.rears; }
         }
         return old;
@@ -127,7 +131,7 @@ export async function createView(canvas, under) {
     function drawWheel(ui, heavy) {
         for (const b of buttons) {
             // (Marked: what the hint would do, and what somebody else asks for.)
-            const is = (o) => o.id === b.id && o.deed === b.deed && (b.deed === PUSH ? o.f === b.f : b.deed !== TURN || o.turn === b.turn), told = (ui.hint && is(ui.hint)) || ui.asks.some((o) => o.by !== ui.me && is(o)), r = (b.r - 3) * (b.ok || b.over ? 1 : 0.55), ink = b.ok ? '#2a2110' : '#7d7584';
+            const is = (o) => same(o, b), told = (ui.hint && is(ui.hint)) || ui.asks.some((o) => o.by !== ui.me && is(o)), r = (b.r - 3) * (b.ok || b.over ? 1 : 0.55), ink = b.ok ? '#2a2110' : '#7d7584';
             g.beginPath(); g.arc(b.x, b.y, r, 0, TAU); g.fillStyle = !b.ok ? '#2c2731d8' : b.over ? '#fff6dc' : '#ecdca9'; g.fill(); g.lineWidth = told ? 5 : 2; g.strokeStyle = told ? MINT : '#1b1720'; g.stroke();
             mark(g, b.sign, b.x, b.y, r * 0.7, ink);
             // (How many steps it takes to get there.)
@@ -333,7 +337,7 @@ export async function createView(canvas, under) {
         const next = (t, says) => { const w = write(t, W - 24, 222, 20, '#e9d9a6', 'right', 700, '#120e16d9'); zone(W - 30 - w, 206, w + 12, 32, says); };
         if (!s.reserve.length && !s.masks.length) return;
         if (s.great && s.masks.some((m) => MASKS[m.kind].great)) next(`${FACES[s.great]}{broken} +${GREAT_PAYS * s.worth}`, 'It calls more as long as it stands. When it falls the others run');
-        else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s) + 1 && !s.great) next(s.masks.length <= runners(s) ? `{bell}{to}${'{run}'.repeat(s.masks.length)}` : `{broken}{to}${'{run}'.repeat(runners(s))}`, s.masks.length <= runners(s) ? 'What is left runs away at the bell' : 'Fell one, and what is left runs away at the bell');
+        else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s) + 1 && !s.great) next(s.masks.length <= runners(s) ? `{bell}{to}${'{run}'.repeat(s.masks.length)}{to}{court}{ok}` : `{broken}{to}${'{run}'.repeat(runners(s))}{to}{court}{ok}`, s.masks.length <= runners(s) ? 'What is left runs away at the bell, and the court is won' : 'Fell one, and what is left runs away: the court is won');
         else if (s.reserve.length) next(`{mask}${s.reserve.length}`, 'Masks still to come');
     }
 
@@ -367,5 +371,5 @@ export async function createView(canvas, under) {
     /** Another run; what happened up to `upto` is no news to whoever has just come. */
     function fresh(upto = 0) { seen = upto; pops.length = 0; stage.fresh(); }
     size();
-    return { draw, still, size, fresh, squareAt, stage, /** What the sign at (x, y) means, or ''. */ saysAt: (x, y) => zones.find((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h)?.says || '', /** The masks that strike the lantern under the pointer. */ aims: () => aims, centre: (x, y) => onScreen(x, y, 0.1), /** What somebody asks for, where its sign stands. */ askAt: (x, y) => asked.find((o) => Math.hypot(x - o.x, y - o.y) < o.r) || null, buttonAt: (x, y) => buttons.find((b) => Math.hypot(x - b.x, y - b.y) < b.r) || null, buttons: () => buttons };
+    return { draw, still, size, fresh, squareAt, stage, /** What the sign at (x, y) means, or ''. */ saysAt: (x, y) => (buttons.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 8) ? '' : zones.find((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h)?.says) || '', /** The masks that strike the lantern under the pointer. */ aims: () => aims, centre: (x, y) => onScreen(x, y, 0.1), /** What somebody asks for, where its sign stands. */ askAt: (x, y) => asked.find((o) => Math.hypot(x - o.x, y - o.y) < o.r) || null, buttonAt: (x, y) => buttons.find((b) => Math.hypot(x - b.x, y - b.y) < b.r) || null, buttons: () => buttons };
 }

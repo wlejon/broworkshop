@@ -224,11 +224,15 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     const left_ = view.buttons().find((b) => b.deed === PUSH && b.f === 3); same(left_.to, { x: 5, y: 4, steps: 4 }, 'the way round to the other side'); mouseMove(left_.x, left_.y); settle(); shot('walks');
     tap(left_.x, left_.y); same([s.masks[0].x, p.x, p.steps, p.deeds], [2, 5, 0, 1], 'one click walks and pushes');
     press('undo'); same([s.masks[0].x, p.x, p.steps], [4, 3, 4], 'and one Undo takes both back');
+    // What a hint marks is done from the square it marks, though another is nearer.
+    s.masks[0].face = 0; s.back = []; Object.assign(p, { x: 3, y: 4, steps: 4, deeds: 2 }); if (bellcourt.ui.chosen !== 91) square(4, 4); settle(); bellcourt.ui.hint = { walk: [4, 3], deed: TURN, id: 91, turn: 1, f: -1 }; mouseMove(700, 300); settle();
+    { const turn = view.buttons().find((b) => b.deed === TURN && b.turn === 1); same(turn.to, { x: 4, y: 3, steps: 2 }, 'the hint says from where'); tap(turn.x, turn.y); same([p.x, p.y, s.masks[0].face], [4, 3, 1], 'and there one goes'); press('undo'); }
     s.masks[0].face = 1; bellcourt.ui.chosen = -1;
     s.reserve = [mask(1, FAN, 0, 0, 0)].map(() => FAN); press('done'); go(60); ok(s.phase === BELL || s.phase > PLAY, 'the bell'); go(30); shot('bell');
     for (let i = 0; i < 1500 && s.phase !== PLAY; i++) go(1);
     ok(s.points === 30 && s.bell === 2, 'the pike has felled the fan: ' + s.points);
     press('hint'); ok(/^\{hint\} .*\{(n|e|s|w|cw|ccw|round|swap)\}\{\w+\}/.test(document.getElementById('say').dataset.said), 'a hint, with what it would do: ' + document.getElementById('say').dataset.said);
+    shot('hint');
     // A court cleared: the doors.
     s.masks = []; s.reserve = []; s.coming = []; press('done');
     for (let i = 0; i < 600 && s.phase !== DOORS; i++) go(1);
