@@ -202,7 +202,7 @@ function news() {
     const mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([falls, s.phase, p.done, mine, p.hands, s.bell, s.waits, s.gifts, s.phase === GIFTS && ui.they && ui.they.bell, s.players.map((o) => o.gift), s.phase === OVER && ui.they && [ui.they.bell, ui.they.over, g.counted, s.sum, ui.they.sum]]);
     peeks(s);
     // (Whoever looks on when both nights end reads there who has won, and is taken back by it.)
-    if (watching) { const text = s.phase === OVER && ui.they.ended ? `${s.sum > ui.they.sum ? 'You win' : s.sum < ui.they.sum ? `${list(ui.they.names)} ${ui.they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}, ${Math.max(s.sum, ui.they.sum)} against ${Math.min(s.sum, ui.they.sum)}: to the end` : 'Back'; if (s.phase === OVER && ui.they.ended && !ended) { watch_(false); return; } if ($('enough').textContent !== text) $('enough').textContent = text; if (shutters(g, at)) watch_(false); }
+    if (watching) { const text = s.phase === OVER && ui.they.ended && !ended ? `${s.sum > ui.they.sum ? 'You win' : s.sum < ui.they.sum ? `${list(ui.they.names)} ${ui.they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}, ${Math.max(s.sum, ui.they.sum)} against ${Math.min(s.sum, ui.they.sum)}: to the end` : 'Back'; if (s.phase === OVER && ui.they.ended && !ended) { watch_(false); return; } if ($('enough').textContent !== text) $('enough').textContent = text; if (shutters(g, at)) watch_(false); }
     if (watching && (s.phase === RINGS || (s.phase === GIFTS && s.waits !== COMES))) watch_(false);
     // (A new night, wanted by all, begins on the floor and not behind the menu.)
     if (night !== s.runs) { if (night >= 0 && room.where !== 'here' && !$('start').hidden) $('resume').click(); night = s.runs; }

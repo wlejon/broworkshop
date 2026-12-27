@@ -27,7 +27,7 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
     step(30); step(1, [[OPS.DONE], null, null, null]); step(900); same(g.runsOf.map((s) => s.bell), [2, 1], 'each goes at their own pace');
     same([others(g, 1).then, others(g, 0).then], [null, null], 'neither sees more of the other than they have come to');
     step(1, [null, [OPS.DONE], null, null]); step(900); same(seen(g.runsOf[0]), seen(g.runsOf[1]), 'who does the same meets the same'); ok(others(g, 1).then.points === g.runsOf[0].points && others(g, 1).mine.bell === 1, 'and then one sees how the other did');
-    whole.sit(g, 2, 'Cid', null); same([g.runsOf.map((s) => s.players.filter((p) => p.on).length), g.at[2]], [[2, 2], 1], 'whoever comes makes both sides one more');
+    whole.sit(g, 2, 'Cid', null); same([g.runsOf.map((s) => s.players.filter((p) => p.on).length), g.at[2]], [[2, 2], 0], 'whoever comes makes both sides one more');
     whole.sit(g, 3, 'Dot', null); same([g.runsOf.map((s) => s.players.filter((p) => p.on && !p.computer).length), g.at[3]], [[2, 2], 1], 'or takes the computer\'s place, where fewer people are'); ok(!g.runsOf.some(faults), 'and all is in order');
     whole.leave(g, 3); same(g.runsOf[1].players.filter((p) => p.on).map((p) => p.computer), [false, true], 'and it goes on for whoever goes');
     // After a duel one gets up, and the other begins a run with everybody in one court: no seat stays in a court that is gone.
@@ -54,6 +54,7 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
         same([d.runs, d.runsOf.map((s) => [s.court, s.bell, s.courts])], [runs + 1, [[1, 1, 6], [1, 1, 6]]], 'both begin at the first bell'); ok(d.runsOf.every((s) => s.events.some((e) => e.what === 'together')), 'and are told so');
         whole.leave(d, 1); whole.sit(d, 1, 'Ben', null); same(d.runs, runs + 1, 'whoever comes back goes on'); for (const s of d.runsOf) s.court = 2; whole.sit(d, 2, 'Cid', null); same(d.runs, runs + 1, 'later nothing begins again'); }
     // Those it ran from hear of all of it; and when the run over there ends before it was felled, that counts too.
+    { const was = b.told; b.told = [...was, { what: 'came', kind: 0 }, { what: 'came', kind: PIKE }, { what: 'fell', kind: 0, got: 20 }, { what: 'fell', kind: PIKE, got: 20 }]; same(sentOf(r, 0).slice(-2).map((o) => [o.kind, o.what]), [[0, 'fell'], [PIKE, 'fell']], 'of two that stand there each is told by its own kind'); b.told = was; }
     same(sentOf(r, 0)[0], { kind: PIKE, what: 'fell', out: 0, brought: 0, cost: 20 }, 'what became of it is known in one piece'); b.told.splice(-1, 1); b.paid--; same(others(r, 0).told[0], { what: 'came', kind: PIKE }, 'and that it has come');
     { const { points } = a; r.sent[0]++; a.ranKind = PIKE; same(sentOf(r, 0).at(-1).what, 'way', 'the next is on its way'); b.guests.push(PIKE); b.coming = []; b.reserve = []; for (const l of b.lamps) l.lit = false; b.masks = [mask(93, PIKE, 0, 0, 0), mask(94, PIKE, 8, 6, 0)]; hop(1, [null, [OPS.DONE], null, null]); hop(600); same([b.phase, a.points - points, sentOf(r, 0).at(-1).what], [OVER, 25, 'stays'], 'one that nobody could fell any more brings something'); }
     // Against the computer, to the end: it waits for people, and the one with more points wins.

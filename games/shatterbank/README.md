@@ -57,7 +57,8 @@ the other, so that neither can top what they have seen.
 On each floor the two wager on something: the greatest blow, the tallest pile, or the
 most piles of ten coins or more. How it stands is shown at the right, and the better house finds the prize, ten gold
 and then twenty, on its next floor; the thirty of the last floor are counted at dawn, and even ones
-share it. Before a floor's last bell each house may raise its wager once, by ten gold: the other hears of it
+share it. Whoever sits down against somebody who is still at the first bell begins with them, both
+again at that bell. Before a floor's last bell each house may raise its wager once, by ten gold: the other hears of it
 and has time to answer, and nobody loses anything by it. Half of the gold that falls through the floor of
 one rolls into the other: it is announced, and after the next bell it comes rolling in and
 lies in the middle of the floor there; to a night that is over it is added. A house with nothing left goes

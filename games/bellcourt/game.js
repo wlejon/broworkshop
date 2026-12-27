@@ -44,7 +44,7 @@ function newRun(g, partners, wit, mode, courts) {
 const far = (s) => (s.phase === OVER ? 1e6 : s.court * 1000 + s.bell);
 
 export const game = {
-    id: 'bellcourt', version: 18, seats: SEATS, fps: 60,
+    id: 'bellcourt', version: 19, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many masks have run from each court to the other. */ sent: [0, 0], /* The names of all who have sat in this run. */ knew: [], at: Array(SEATS).fill(0), runsOf: [createState(seed)] }),
     sit(g, i, name, kept) {
         g.at[i] = 0;
@@ -58,9 +58,9 @@ export const game = {
         }
         sit(runOf(g, i), i, { name, book: kept || null });
         // Somebody new against somebody who is still in the first court: both begin again, together.
-        // (Not for one who only comes back.)
+        // (Not for one who only comes back, nor for a third, who would change who is with whom.)
         const { runsOf, knew } = g, [a, b] = runsOf;
-        if (b && !knew.includes(name) && a.court === 1 && b.court === 1 && a.phase !== OVER && people(a).length && people(b).length) {
+        if (b && !knew.includes(name) && everybody(g).length === 2 && a.court === 1 && b.court === 1 && a.phase !== OVER && people(a).length && people(b).length) {
             newRun(g, a.partners, a.wit, g.mode, a.courts);
             for (const s of g.runsOf) announce(s, 'together', { name });
         }
@@ -128,7 +128,7 @@ export function others(g, h) {
     const mine = g.runsOf[h], s = g.runsOf[1 - h];
     if (!s) return null;
     const when = (o) => o.court * 1000 + o.bell, upTo = (list, o) => o && list.findLast((n) => when(n) <= when(o)), then = upTo(s.sums, mine.sums.at(-1)), at = upTo(mine.sums, then), over = s.phase === OVER, ended = over && mine.phase === OVER;
-    return { by: ended ? [byCourt(s), byCourt(mine)] : null, names: present(s).map((p) => p.name), computer: !people(s).length, court: s.court, bell: s.bell, over, then: at ? then : null, mine: at || null, told: s.told, ended, points: s.points, taken: s.taken, sent: sentOf(g, h) };
+    return { by: ended ? [byCourt(s), byCourt(mine)] : null, names: present(s).map((p) => p.name), computer: !people(s).length, court: s.court, bell: s.bell, over, then: at ? then : null, mine: at || null, told: s.told, ended, points: s.points, /* Whether masks of theirs that are still here can bring them more. */ more: over && !ended && (mine.guests.length > 0 || [...mine.masks, ...mine.coming].some((m) => m.stray)), taken: s.taken, sent: sentOf(g, h) };
 }
 /** What has become of the masks that ran from side h, one after another: { kind, what: 'way' until it is there, then as rules.js tells it; out: lanterns it has put out; brought: points for h; cost: points for whoever felled it }. */
 export function sentOf(g, h) {
@@ -136,8 +136,8 @@ export function sentOf(g, h) {
     for (const e of s.told) {
         if (e.what === 'came') { all.push({ kind: e.kind, what: 'came', out: 0, brought: 0, cost: 0 }); continue; }
         // (One that had not come in yet when the run there ended is told of only then.)
-        let o = all.at(-1);
-        if (!o || (o.what !== 'came')) all.push(o = { kind: e.kind, what: 'came', out: 0, brought: 0, cost: 0 });
+        let o = all.findLast((q) => q.what === 'came' && q.kind === e.kind);
+        if (!o) all.push(o = { kind: e.kind, what: 'came', out: 0, brought: 0, cost: 0 });
         o.brought += BRINGS[e.what] || 0; o.cost += e.got || 0;
         if (e.what === 'out') o.out++; else o.what = e.what;
     }

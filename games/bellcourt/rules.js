@@ -59,7 +59,7 @@ export function createState(seed, seats = [], { partners = 0, wit = 60, runs = 0
         /** Masks still to come, and where the next ones will stand: [{ kind, x, y }]. */
         reserve: [], coming: [], worth: 1, thorn: null,
         /** Of two courts: whether a mask that runs from here gets to the other; those that have, until game.js takes them there; those that came from there and wait; and how many of these stand here at this bell. */
-        beside: false, /* The mask that is to run there after this bell if it still stands, or 0. */ send: 0, ran: [], ranKind: 0, guests: [], strays: 0, strayKind: 0, /* The doors taken so far: { boon, worth }. */ taken: [], /* What masks from the other court have done here, for those they ran from; and how much of it has been paid. */ told: [], paid: 0,
+        beside: false, /* The mask that is to run there after this bell if it still stands, or 0. */ send: 0, ran: [], ranKind: 0, guests: [], strays: 0, /* What those are that stood here from the other court as the bell began. */ strayKinds: [], /* The doors taken so far: { boon, worth }. */ taken: [], /* What masks from the other court have done here, for those they ran from; and how much of it has been paid. */ told: [], paid: 0,
         points: 0, best: 0, doors: [], back: [], queue: [], nextMask: 1, nextId: 1, events: [], log: [],
         players: Array.from({ length: SEATS }, (_, i) => player(i, seats[i])),
     };
@@ -158,7 +158,7 @@ function begin(s, first = false) {
     s.coming = [];
     for (let k = 0; k < many; k++) { const at = edge(s); if (at) s.coming.push({ kind: s.reserve[k], ...at }); }
     // One from the other court is seen a bell before as well.
-    s.strays = strays(s.masks);
+    s.strays = strays(s.masks); s.strayKinds = strayKinds(s.masks);
     // (Where it stands uses up no chance: whatever else comes is to stay the same for both courts.)
     if (s.guests.length) { const { seed } = s, at = edge(s); s.seed = seed; if (at) s.coming.push({ kind: s.guests.shift(), ...at, stray: true }); }
     say(s, 'turn');
@@ -302,7 +302,7 @@ function bell(s) {
     // The bell has rung out. Many felled at once are worth far more than one by one, and a great one a hundred more.
     // So does one that had run here from the other court.
     const n = s.fell, great = s.great && !s.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS * s.worth : 0, stray = s.strays - strays(s.masks), got = pays(n, s.struck) * s.worth + stray * STRAY_PAYS;
-    if (stray > 0) s.told.push({ what: 'fell', kind: s.strayKind, got: stray * STRAY_PAYS });
+    { const still = strayKinds(s.masks); for (const kind of s.strayKinds) { const k = still.indexOf(kind); if (k < 0) s.told.push({ what: 'fell', kind, got: STRAY_PAYS }); else still.splice(k, 1); } }
     s.points += got + great; s.best = Math.max(s.best, n);
     if (n) say(s, 'sum', { n, got: got + great, great: great ? s.great : 0, stray });
     // With the great one down the others run, and the court is won.
@@ -321,7 +321,7 @@ function bell(s) {
     const own = s.coming.filter((c) => !c.stray), alone = !s.masks.length && !own.length && !s.reserve.length, come = alone ? own : s.coming;
     if (alone) s.guests.unshift(...s.coming.map((c) => c.kind));
     s.reserve.splice(0, own.length); s.coming = [];
-    for (const c of come) { const at = free(s, c.x, c.y) ? c : edge(s); if (at) arrive(s, { kind: c.kind, x: at.x, y: at.y, stray: c.stray }); if (at && c.stray) s.strayKind = c.kind; }
+    for (const c of come) { const at = free(s, c.x, c.y) ? c : edge(s); if (at) arrive(s, { kind: c.kind, x: at.x, y: at.y, stray: c.stray }); }
     settle(s);
     s.phase = MOVE; s.t = 0;
 }

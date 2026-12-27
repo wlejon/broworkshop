@@ -31,7 +31,7 @@ export const ROLES = [
 /** What a door can give for the rest of the run. */
 export const BOONS = [
     { id: 'legs', name: 'Long legs', says: 'everybody walks a square further' },
-    { id: 'heavy', name: 'Heavy hands', says: 'a mask pushed against something loses two hearts, not one' },
+    { id: 'heavy', name: 'Heavy hands', says: 'a mask pushed against something loses two hearts, not one; great masks come with four more' },
     { id: 'spite', name: 'Spite', says: 'masks hit each other for one more' },
     { id: 'burst', name: 'Burst', says: 'a mask that falls takes a heart from those beside it' },
     { id: 'third', name: 'Third hand', says: 'everybody does one thing more on the first bell of a court' },

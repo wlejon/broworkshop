@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { WIDE, BOONS, ROLES, MASKS, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands, free } from "./court.js";
-import { mayRun, PLAY, DOORS, OVER, OPS, TIRED, STRAY_PAYS, LOOT, THROUGH, greatOf, createState, without } from "./rules.js";
+import { mayRun, PLAY, DOORS, OVER, OPS, TIRED, STRAY_PAYS, LOOT, THROUGH, greatOf, createState, present, without } from "./rules.js";
 import { carryOut, sentence } from "./intent.js";
 import { game, ready, runOf, seatOf, everybody, others, sentOf, byCourt, MODES, WITHOUT, ANSWER } from "./game.js";
 import { TOGETHER } from "/lib/together/sides.js";
@@ -74,7 +74,8 @@ function watch(s) {
     if (ui.chosen >= 0 && about && about.id === ui.chosen && about.now !== now) {
         const by = s.events.findLast((e) => (e.what === 'deed' && e.mask === ui.chosen) || e.what === 'undone'), who = by && by.p !== ui.me && s.players[by.p];
         gone = { at: performance.now(), spots: view.buttons().map(({ x, y, r }) => ({ x, y, r })) };
-        ui.chosen = -1; say(`${who ? who.name : 'Somebody'} has ${m ? 'just moved it: look at it again' : 'just felled it'}`);
+        // (What one has taken back oneself is no news.)
+        if (who || !by) { ui.chosen = -1; say(`${who ? who.name : 'Somebody'} has ${m ? 'just moved it: look at it again' : 'just felled it'}`); } else if (!m) ui.chosen = -1;
     }
     about = ui.chosen >= 0 ? { id: ui.chosen, now } : null;
     // What was asked for is no more to be done once the mask stands another way.
@@ -111,7 +112,7 @@ function news() {
     if (!live()) return;
     const g = room.state, s = court();
     // Whoever comes to an empty table begins a run there; to others one goes along.
-    if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit, kept.mode, kept.courts); else say(s.phase !== PLAY ? 'You have sat down. You play from the next bell on' : `You have sat down in a run that is on: court ${s.court} of ${s.courts}, bell ${s.bell}. For a new one: Menu, then \u201cAsk for a new run\u201d`, 900); tell(OPS.ROLE, kept.role); }
+    if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit, kept.mode, kept.courts); else { const with_ = everybody(g).filter((p) => p.i !== ui.me), there = list(with_.map((p) => p.name)); say(`${g.runsOf.length > 1 ? `You play against ${list(present(g.runsOf[1 - g.at[ui.me]]).map((p) => p.name))}, each side in a court of its own: more points at the end win` : `You play together with ${there}, in one court`}. ${s.phase !== PLAY ? 'You play from the next bell on' : `It is court ${s.court} of ${s.courts}, bell ${s.bell}`}. For another run, or for playing ${g.runsOf.length > 1 ? 'together' : 'against each other'}: Menu, choose, then \u201cAsk for a new run\u201d`, 1200); } tell(OPS.ROLE, kept.role); }
     if (s.runs !== run) { ui.sending = false; theirs = null; seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.chosen = -1; watch_(false); view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
     ui.they = others(g, g.at[ui.me]);
     // A great strike of theirs is told, once both have come to that bell.
@@ -122,7 +123,10 @@ function news() {
     }
     // What a mask that ran from here has done over there.
     if (heardOf.run !== s.runs) heardOf = { run: s.runs, n: ui.they?.told.length || 0 };
-    while (ui.they && heardOf.n < ui.they.told.length) { const o = ui.they.told[heardOf.n++], name = `The ${MASKS[o.kind].name} that ran from you`, where = `${list(ui.they.names)}\u2019s court`; say({ came: `${name} stands in ${where} now, and strikes at the next bell`, out: `${name} has put out a lantern in ${where}: ${LOOT} points for you`, fell: `${name} has fallen in ${where}: ${o.got} points for them`, stays: `${name} was never felled in ${where}: ${THROUGH} points for you` }[o.what], 900); }
+    while (ui.they && heardOf.n < ui.they.told.length) { const o = ui.they.told[heardOf.n++], name = `The ${MASKS[o.kind].name} that ran from you`, where = `${list(ui.they.names)}\u2019s court`; say({ came: `${name} stands in ${where} now, and strikes at the next bell`, out: `${name} has put out a lantern in ${where}: ${LOOT} points for you`, fell: `${name} has fallen in ${where}: ${o.got} points for them`, stays: `${name} was never felled in ${where}: ${THROUGH} points for you` }[o.what], 900);
+        if (o.what === 'out' || o.what === 'stays') { $('gain').textContent = `+${o.what === 'out' ? LOOT : THROUGH}: your ${MASKS[o.kind].name} ${o.what === 'out' ? 'has put out a lantern of' : 'was never felled by'} ${list(ui.they.names)}`; gains = 480; } }
+    if (gains && !--gains) $('gain').textContent = '';
+    document.body.classList.toggle('ended', s.phase === OVER);
     // Who wants another run, and whom that waits for.
     const people = everybody(g), first = firstOf(g, people), what = (next) => `a new run, ${MODES[next[2]].name.toLowerCase()}, over ${next[3]} courts`;
     wants?.look(g, people, me(), s.phase === OVER, what, (p) => runOf(g, p.i).phase === OVER);
@@ -166,7 +170,7 @@ function news() {
     if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : !housemate(i) || ready(g, i) })), ui.me, s.phase === PLAY || s.phase === DOORS || s.phase === OVER);
     if (watching && !ui.they) watch_(false);
     // (What the last bell there brought is seen for a while before the last page comes back.)
-    if (watching) { $('watched').textContent = ui.they.over ? `${list(ui.they.names)}: at the end, with ${ui.they.points}` : `${list(ui.they.names)}, court ${ui.they.court}, bell ${ui.they.bell}`; if (!ui.they.over) lingers = LINGERS; else if (!--lingers) { watch_(false); shown = ''; } }
+    if (watching) { $('watched').textContent = ui.they.over ? `${list(ui.they.names)}: at the end, with ${ui.they.points}${ui.they.more ? ' up to now' : ''}` : `${list(ui.they.names)}, court ${ui.they.court}, bell ${ui.they.bell}`; if (!ui.they.over) lingers = LINGERS; else if (!--lingers) { watch_(false); shown = ''; } }
     if (quiet && !--quiet) $('say').textContent = '';
     // (How the court ended is seen first; then the doors stand before it.)
     const p = me(), mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, s.phase === DOORS && s.t > 80, p.done, mine, s.court, s.players.map((o) => o.door), s.phase === OVER && s.t > LINGER, s.phase === OVER && ui.they && [ui.they.court, ui.they.over, g.counted, s.points]]);
@@ -217,7 +221,7 @@ function finish(s) {
     // Against another court: who has more, once both have come to the end.
     const { they } = ui, duels = me().book?.duels, verb = they && they.names.length > 1;
     $('against').hidden = !they; $('look').hidden = !they || they.over;
-    if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${verb ? 'are' : 'is'} still in court ${they.court}` : `${s.points > they.points ? `You win, ${s.points} against ${they.points}` : s.points < they.points ? `${list(they.names)} ${verb ? 'win' : 'wins'}, ${they.points} against ${s.points}` : 'Even'}${duels ? `. You have won ${duels.won} of ${duels.runs}` : ''}`;
+    if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${verb ? 'are' : 'is'} still in court ${they.court}` : `${s.points > they.points ? `You win, ${s.points} against ${they.points}` : s.points < they.points ? `${list(they.names)} ${verb ? 'win' : 'wins'}, ${they.points} against ${s.points}` : `A dead heat, ${s.points} each`}${duels?.runs > 1 ? `. You have won ${duels.won} of ${duels.runs}` : ''}`;
     // (Where the points of both came from, court by court.)
     if (!they || they.by) {
         const sides = they ? they.by : [byCourt(s)], n = sides[0].length;
@@ -331,7 +335,7 @@ function send() {
 }
 const LAST = 'The last court: every lantern that burns at its end brings 100 points more';
 /** How the other court stood when it was last looked at: { at, points }. */
-let theirs = null;
+let theirs = null, /* For how long it still says what a mask of one's own has brought. */ gains = 0;
 /** What that button says: which mask it would be, and why none can be sent just now. */
 function sending(s) {
     const b = $('send'), they = ui.they; b.hidden = !they || they.over; if (b.hidden) return;
@@ -377,13 +381,14 @@ function labels() {
 }
 $('back').addEventListener('click', () => { labels(); const there = room && room.where !== 'here'; menu(there ? 'You are still at the table, and the others wait for you. If you leave it, the computer goes on for you' : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
 // Out to the first page, where one gets up from a table, and in again: the run waits.
-$('out').addEventListener('click', () => { labels(); menu(room.where !== 'here' ? 'You are still at the table. If you leave it, the computer goes on for you' : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
+const shows = [];
+$('out').addEventListener('click', () => { kept.mode = room.state.mode; for (const f of shows) f(); labels(); menu(room.where !== 'here' ? 'You are still at the table. If you leave it, the computer goes on for you' : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { $('start').hidden = true; $('acts').hidden = false; });
 addEventListener('resize', () => view?.size());
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');
     const show = () => { for (const o of document.querySelectorAll(`[data-set^="${name}="]`)) o.classList.toggle('on', Number(o.dataset.set.split('=')[1]) === kept[name]); if (name === 'mode') { $('mode-says').textContent = MODES[kept.mode].says; $('mates').hidden = kept.mode !== TOGETHER; } if (name === 'role') $('does').textContent = `${ROLES[kept.role].name} ${ROLES[kept.role].says}.`; };
-    b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
+    shows.push(show); b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
     show();
 }
 $('name').value = kept.name; $('where').value = kept.where; menu('');

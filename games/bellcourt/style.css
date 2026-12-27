@@ -6,10 +6,17 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 #night, #court { position: absolute; left: 0; top: 0; }
 #court { touch-action: none; }
 #say:empty { display: none; }
-#say { position: absolute; left: 50%; bottom: 116px; width: max-content; max-width: 1100px; transform: translateX(-50%); padding: 2px 14px; border-radius: 9px; background: #120e16d9; text-align: center; font-size: 18px; color: #f5d9a0; pointer-events: none; }
+#say, #gain { z-index: 1; }
+/* What masks one has sent bring, in a place of its own, so that nothing said meanwhile hides it. */
+#gain { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); padding: 4px 18px; border-radius: 9px; background: #4a3a12f0; color: #ffe08a; font-size: 21px; font-weight: 700; pointer-events: none; }
+#gain:empty { display: none; }
+#say { position: absolute; left: 50%; top: 8px; width: max-content; max-width: 1100px; transform: translateX(-50%); padding: 2px 14px; border-radius: 9px; background: #120e16d9; text-align: center; font-size: 18px; color: #f5d9a0; pointer-events: none; }
 #talk { position: absolute; left: 24px; bottom: 20px; width: 300px; }
 /* (Whom one waits for, and going on without them, also before the doors and after the run.) */
 #talk { z-index: 1; }
+/* The last page: what one can say lies in a corner of its own, not over the buttons. */
+body.ended #talk { left: auto; right: 24px; bottom: 12px; width: 580px; }
+body.ended #talk .how { display: none; }
 .without { margin: 6px 0; padding: 7px 12px; font-size: 15px; line-height: 1.25; text-align: left; background: #ffd166; color: #2b2107; }
 .without:hover { background: #ffdf94; }
 .asking { margin-bottom: 12px; }
