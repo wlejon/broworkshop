@@ -89,7 +89,8 @@ export async function createView(canvas, under_) {
         g.font = `750 ${Math.round(w * (narrow ? 0.8 : 0.55))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(String(numberOf(id)), x - (narrow ? 0 : w * 0.18), top + high * (narrow ? 0.38 : 0.53));
         if (narrow) mark(g, k, x, top + high * 0.82, w * 0.17); else mark(g, k, x + w * 0.23, top + high * 0.5, w * 0.155);
-        if (mute) { g.lineWidth = 2.5; g.strokeStyle = '#8e2415'; g.beginPath(); g.moveTo(x - w * 0.42, top + high * 0.82); g.lineTo(x + w * 0.42, top + high * 0.18); g.stroke(); }
+        // (Struck before its own beat comes: the hammer is over it.)
+        if (mute) sign(g, 'hammer', x + w * 0.3, top - 1, Math.max(15, w * 0.42));
     }
 
     /** What has happened since the last picture, as things for the eye. */
@@ -103,10 +104,10 @@ export async function createView(canvas, under_) {
             if (e.what === 'grab') rise(e.x, e.y, '+' + e.v, '#ffd98a', 15 + Math.min(16, e.v));
             if (e.what === 'held') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: KIND[BRACE].glow, t: clock }); rise(...BENCHES[e.by], `{b}{hammer}{no}`, KIND[BRACE].glow, 28); }
             if (e.what === 'struck') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: '#ff5a48', t: clock, full: true }); for (const id of e.ids) at[id].fell = clock; }
-            if (e.what === 'unlocked') { rise(EXIT[0], 3.2, e.last ? '{openvault}' : `{open} +${e.pays}`, '#ffe9b0', 64); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
+            if (e.what === 'unlocked') { rise(EXIT[0], 1.7, e.last ? '{openvault}' : `{open} +${e.pays}`, '#ffe9b0', 64); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
             if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.times > 2 ? `{boom} \u00d7${e.times / 2} {to} \u00d7${e.now / 2}` : '{boom}', '#ff7a66', e.p === me ? 40 : 24); if (e.p === me) hurt = clock; }
             if (e.what === 'up' && e.p !== me) deeds.push({ b: e.b, p: e.p, t: clock, text: `${state.players[e.p].name} {up}` });
-            if (e.what === 'forced' && e.v) { rise(EXIT[0] + (e.p % 2 ? 1.2 : -1.2), 2.2 - 0.5 * (e.p >> 1), `{hammer}{lock} +${e.v}`, '#ffd98a', 32); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 3 * u, colour: '#ffd98a', t: clock }); }
+            if (e.what === 'forced' && e.v) { rise(EXIT[0] + (e.p % 2 ? 1.2 : -1.2), 3.1 - 0.5 * (e.p >> 1), `{hammer}{lock} +${e.v}`, '#ffd98a', 32); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 3 * u, colour: '#ffd98a', t: clock }); }
             if (e.what === 'banked') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, '{bank} +' + e.v, '#ffe9b0', 28); }
             // What another has laid or moved is framed for a while, with their name: nothing changes unseen.
             if (e.what === 'landed' && e.p !== me && (e.laid || e.moved)) e.benches.forEach((b, k) => deeds.push({ b, p: e.p, t: clock, text: k ? '' : `${[e.p, ...e.with].map((i) => (i === me ? 'you' : state.players[i].name)).join(' + ')} ${[e.laid && `+${e.laid}`, e.moved && `{swap}${e.moved}`].filter(Boolean).join(' ')}` }));
@@ -264,6 +265,7 @@ export async function createView(canvas, under_) {
         hand(state, me, ui, seen_);
         track(state, f, f && plans.size ? forecast(state, asLaidOut(state)).coins : -1, ui);
         if (state.phase === QUIET && ui.lesson) lesson(ui.lesson, state);
+        if (ui.runs) running(me);
         people(state, ui);
         // (Hit oneself: the edges of the picture go red for a moment.)
         const ache = 1 - (clock - hurt) / 50;
@@ -315,6 +317,19 @@ export async function createView(canvas, under_) {
         sign(g, 'pointer', px + tw * 0.35, py + tw * 0.55, tw * 0.8); g.globalAlpha = 1;
     }
 
+    /** Before the first bell: what comes after it. The bell rings, the pointer goes ahead, and the runner follows it from coin to coin. */
+    function running(p) {
+        const X = sx(EXIT[0]), top = sy(EXIT[1] + EXIT_R), low = sy(Math.max(...BENCHES.map((o) => o[1]))) - th / 2 - 14, h = Math.min(u * 1.25, low - top - 6), Y = (top + low) / 2, w = u * 5, s = h * 0.5;
+        const k = clock % 210 / 210, ease = (a, b) => { const v = Math.max(0, Math.min(1, (k - a) / (b - a))); return v * v * (3 - 2 * v); };
+        const spots = [[-0.2, 0.18], [0.14, -0.2], [0.4, 0.16]].map(([a, b]) => [X + a * w, Y + b * h]), way = (f) => { const i = Math.min(1, Math.floor(f)), q = f - i; return [spots[i][0] + (spots[i + 1][0] - spots[i][0]) * q, spots[i][1] + (spots[i + 1][1] - spots[i][1]) * q]; };
+        const ahead = way(ease(0.12, 0.28) + ease(0.5, 0.66)), behind = way(ease(0.2, 0.48) + ease(0.58, 0.86));
+        round(X - w / 2, Y - h / 2, w, h, 10); g.fillStyle = '#0c1214e0'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffd16680'; g.stroke();
+        g.save(); g.translate(X - w * 0.4, Y); g.rotate(k < 0.14 ? 0.3 * Math.sin(k * 180) : 0); sign(g, 'bell', 0, 0, s); g.restore();
+        if (k < 0.45) sign(g, 'coin', ...spots[1], s * 0.6); if (k < 0.83) sign(g, 'coin', ...spots[2], s * 0.6);
+        g.setLineDash([3, 7]); g.lineWidth = 2.5; g.strokeStyle = '#ffffff90'; g.beginPath(); g.moveTo(...behind); g.lineTo(...ahead); g.stroke(); g.setLineDash([]);
+        sign(g, `p${p.i}`, ...behind, s); sign(g, 'pointer', ahead[0] + s * 0.25, ahead[1] + s * 0.3, s * 0.72);
+    }
+
     /** At somebody's feet their letter, one's own in a ring; over their head what they carry. */
     function runner(p, mine, { x, y } = p) {
         const X = sx(x), Y = sy(y), r = u * 0.13, c = PEOPLE[p.i];
@@ -330,9 +345,10 @@ export async function createView(canvas, under_) {
     function hand(state, me, ui, seen_) {
         const ids = inHand(state, me, ui.sort), step = Math.min(tw * 1.32 + 4, handBox.w / Math.max(1, ids.length));
 
-        // (While the pointer is over the hand its pieces stay where they are, with gaps where some have gone: the next click hits what it was meant for.)
-        const over =state.phase === QUIET && ui.y > handBox.y && ui.x < chute.x && !ui.drag;
-        if (!over || !laid || laid.byNumber !== ui.byNumber || laid.W !== W || !ids.every((id) => laid.xs.has(id))) laid = { byNumber: ui.byNumber, W, xs: new Map(ids.map((id, k) => [id, handBox.x + handBox.w / 2 + (k - (ids.length - 1) / 2) * step])) };
+        // (Until the bell its pieces stay where they are, with gaps where some have gone, so the next click hits what it was meant for; one that comes back takes a gap.)
+        const same = laid && laid.byNumber === ui.byNumber && laid.W === W && laid.round === state.round && laid.night === state.house + ':' + state.room;
+        if (same) for (const id of ids) if (!laid.xs.has(id)) { const free = [...laid.xs].find(([o]) => !ids.includes(o)); if (!free) break; laid.xs.delete(free[0]); laid.xs.set(id, free[1]); }
+        if (!same || !ids.every((id) => laid.xs.has(id))) laid = { byNumber: ui.byNumber, W, round: state.round, night: state.house + ':' + state.room, xs: new Map(ids.map((id, k) => [id, handBox.x + handBox.w / 2 + (k - (ids.length - 1) / 2) * step])) };
         ids.forEach((id) => {
             seen_.add(id);
             go(id, laid.xs.get(id), handBox.y + 56);
@@ -365,7 +381,7 @@ export async function createView(canvas, under_) {
                     const cx = x + w - 10 - a / 2, cy = y + low;
                     g.lineWidth = 2; g.strokeStyle = '#ffd98a'; g.beginPath(); g.rect(cx - a / 2, cy - a / 2, a, a); g.moveTo(cx - a * 0.8, cy + a * 0.8); g.lineTo(cx + a * 0.8, cy - a * 0.8); g.stroke();
                 } else for (let i = 0; i < s.need; i++) { g.fillStyle = g.strokeStyle = KIND[BRACE].glow; g.lineWidth = 2; g.beginPath(); g.rect(x + w - 10 - a - i * (a + 5), y + low - a / 2, a, a); if (live[BRACE] > i) g.fill(); else g.stroke(); }
-                write(`${s.bare ? '{boom}' : '{hammer}'} ${HABITS[s.habit].sign}`, ...aim, TEXT, 'left', 700);
+                write(`${s.bare ? '{boom}' : '{hammer}'}${flat ? ' ' : '{to}'}${HABITS[s.habit].sign}`, ...aim, TEXT, 'left', 700);
                 if (held) write('{no}', aim[0] + aim[2] * 0.1, aim[1], aim[2] * 1.05, TEXT, 'left');
             }
             if (f && f.by[n]) write('+' + f.by[n], x + w - 9, y + (s ? high : tall / 2 - 1), Math.min(18, tall * 0.4), '#ffd98a', 'right', 700);
@@ -374,7 +390,7 @@ export async function createView(canvas, under_) {
         lock(state, f, ui);
         const mid = x + w / 2, over = beats.y - 21;
         // (While something lies there that is not whole yet: what the bell would bring, going by what of it is.)
-        if (f) { const b = laid >= 0 && laid !== f.coins ? `{to}${laid}` : '', px = 28, one = `{bell}${f.coins}`, wide = widthOf(g, one, px, 750) + (b ? widthOf(g, b, 24, 750) + 6 : 0); write(one, mid - wide / 2, over, px, '#ffd98a', 'left', 750); if (b) write(b, mid + wide / 2, over, 24, laid < f.coins ? '#ff9a8a' : '#9ad8a6', 'right', 750); tells_(x, over - 18, w, 36, `{bell} {to} ${f.coins}{coin}`); }
+        if (f) { const b = laid >= 0 && laid !== f.coins ? `{to}${laid}` : '', px = 28, one = `{bell}{to}${f.coins}{coin}`, wide = widthOf(g, one, px, 750) + (b ? widthOf(g, b, 24, 750) + 6 : 0); write(one, mid - wide / 2, over, px, '#ffd98a', 'left', 750); if (b) write(b, mid + wide / 2, over, 24, laid < f.coins ? '#ff9a8a' : '#9ad8a6', 'right', 750); tells_(x, over - 18, w, 36, `{bell} {to} ${f.coins}{coin}`); }
         else write(state.flood ? '{coins}' : 'Run!', mid, over, 28, state.flood ? '#ffd98a' : '#ff9a8a', 'center', 750);
     }
 
@@ -391,7 +407,7 @@ export async function createView(canvas, under_) {
         if (!open && blow) { if (asks) g.globalAlpha = 0.55 + 0.45 * Math.sin(clock / 7); arc(got + (f ? f.coins : 0) + blow, '#ff8f5a'); g.globalAlpha = 1; }
         if (!open) arc(got + (f ? f.coins : state.coins.reduce((a, c) => a + c.v, 0)), f ? '#80693a' : '#b9964a');
         arc(open ? need : got, open ? '#9ad8a6' : '#ffcf5c');
-        write(open ? '{open}' : `${got} / ${need}${blow ? ` +${blow}` : ''}`, x, low + 27, open ? 26 : 23, open ? '#9ad8a6' : TEXT, 'center', 700);
+        write(open ? '{open}' : `{coin}${got} / ${need}${blow ? ` +${blow}` : ''}`, x, low + 27, open ? 26 : 23, open ? '#9ad8a6' : TEXT, 'center', 700);
         const who = Array.from({ length: Math.min(3, state.players.filter((p) => p.on).length) }, () => '{p}').join('');
         write(open ? `${who} +${pays}` : `{open} {to} ${who} +${pays}`, x, low + 53, 15, TEXT, 'center', 650);
         tells_(x - R, y - R, 2 * R, 2 * R + 66, open ? `{open} ${who} +${pays}` : `{coin} picked up {to} {lock} ${got} / ${need}    {open} {to} +${pays} each`);
@@ -418,7 +434,7 @@ export async function createView(canvas, under_) {
         tells_(0, 14, 215, 28, '{bell} 9, then {dawn}'); tells_(0, 42, 215, 64, `each {lock} from 0; best open by the bell above, but later pays as much     {lock}{lock} surplus {to} next, never into {goldvault}`);
         let y = 128;
         // (Dawn at this bell: how much of what one carries is one's own if it stays shut.)
-        if (state.round === BELLS && !state.lock.open) { write(`{dawn}{shut} {to} {coin} ${Math.floor(100 * keeps(state))} %`, 14, y + 2, 18, '#ffd98a', 'left', 700); tells_(0, y - 14, 215, 32, `shut at dawn: you keep ${Math.floor(100 * keeps(state))} % of {coin}`); y += 34; }
+        if (state.round === BELLS && !state.lock.open) { write(`{dawn} {bank}100%  {p}{coin}${Math.floor(100 * keeps(state))}%`, 14, y + 2, 17, '#ffd98a', 'left', 700); tells_(0, y - 14, 215, 32, `shut at dawn: {bank} is safe, of what you carry you keep ${Math.floor(100 * keeps(state))} %`); y += 34; }
         if (state.house) { write(houseOf(state).name, 14, y, 17, '#ffe2a6', 'left', 700); write(houseOf(state).sign, 14, y + 27, 19, TEXT, 'left', 700); tells_(0, y - 12, 215, 54, houseOf(state).says); y += 62; }
         y += 6;
         for (const p of state.players) {
@@ -431,7 +447,7 @@ export async function createView(canvas, under_) {
             if (p.done) write('{tick}', x + 176, y, 20, TEXT);
             write(`{bank}${p.bank}`, x, y + 30, 16, TEXT, 'left', 650);
             const carries = `{coin}${p.haul}`, high = p.times > 2; write(carries, x + 76, y + 30, 16, TEXT, 'left', 650);
-            write(`\u00d7${p.times / 2}`, x + 82 + widthOf(g, carries, 16, 650), y + 30, high ? 18 : 15, high ? '#ffd98a' : SOFT, 'left', 750);
+            if (p.haul || high) write(`\u00d7${p.times / 2}`, x + 82 + widthOf(g, carries, 16, 650), y + 30, high ? 18 : 15, high ? '#ffd98a' : SOFT, 'left', 750);
             tells_(0, y + 14, 215, 30, `{bank} ${p.bank} safe    {coin} ${p.haul} carried, \u00d7${p.times / 2} once in the {bank}`);
             y += H < 800 ? 57 : 66;
         }
@@ -441,7 +457,7 @@ export async function createView(canvas, under_) {
         if (l > 14) y += 38;
         const best = Math.max(0, ...state.players.filter((p) => p.on && !p.computer).map((p) => p.did.best)), won = [state.opened === ROOMS, state.opened === ROOMS && BELLS - state.round >= 2, best >= 5];
         l = 14;
-        MARKS.forEach((m, k) => { const s = `${won[k] ? '{star}' : '{nostar}'}${m.sign}${k === 2 && !won[2] ? `${best}/5` : ''}`, w = widthOf(g, s, 14, 650); if (l > 14 && l + w > ox - 4 && ox < 212) { l = 14; y += 26; } g.globalAlpha = k === 1 && !won[1] && BELLS - state.round < 2 ? 0.35 : 1; write(s, l, y + 8, 14, won[k] ? '#ffd98a' : SOFT, 'left', 650); g.globalAlpha = 1; tells_(l, y - 6, w, 28, `{star} ${m.says}`); l += w + 9; });
+        MARKS.forEach((m, k) => { const s = `${won[k] ? '{star}' : '{nostar}'}${m.sign}${k === 2 && !won[2] ? `${best}/5` : ''}`, w = widthOf(g, s, 14, 650); if (l > 14 && l + w > Math.max(180, ox - 4)) { l = 14; y += 26; } g.globalAlpha = k === 1 && !won[1] && BELLS - state.round < 2 ? 0.35 : 1; write(s, l, y + 8, 14, won[k] ? '#ffd98a' : SOFT, 'left', 650); g.globalAlpha = 1; tells_(l, y - 6, w, 28, `{star} ${m.says}`); l += w + 9; });
         ui.low = y + 30;
     }
     /** What a sign at a point of the screen says in words. */
