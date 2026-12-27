@@ -56,7 +56,7 @@ function stirring(s, held, commands) {
 }
 function mates(s, side, busy) {
     const n = seenBy(s.night, side), w = n.wall, turns = s.turns[side], ours = (i) => sideOf(s, i) === side; if (n.done) return; if (n.rest || turns.wait-- > 0) { if (n.rest) { turns.people = turns.mates = turns.quiet = 0; turns.own = []; turns.wait = 60; } else turns.quiet++; return; } const people = s.people.every((p, i) => !p || !ours(i) || n.ready[i]) && s.people.some(Boolean), seats = [0, 1, 2, 3].filter((i) => isMate(s, i) && ours(i));
-    turns.quiet++; if (busy) { turns.wait = 40; return; } turns.wait = people ? 40 : 100; const skill = SKILLS[s.wish.skill], keep = turns.own.filter((o) => w.spots.some((q) => q.place === o));
+    turns.quiet++; if (busy) { turns.wait = 40; return; } turns.wait = people ? 40 : 100; const skill = skillOf(s, n.other && alone(s, side)), keep = turns.own.filter((o) => w.spots.some((q) => q.place === o));
     const rival = n.other && alone(s, side), lent = !people && !rival; if (!s.hush[side] && (people || turns.mates < turns.people || turns.mates === turns.people && turns.quiet > QUIET)) for (const i of seats) { const plan = planFor(w, [], { skill, seat: i, keep, rest: rival || w.foot.length > DRY, lent, upTo: lent ? UPTO[s.wish.skill] : 9 }); if (!plan) continue; const r = build(w, i, [], plan); if (r.ok) { n.players[i].laid += r.laid.length; turns.mates++; turns.quiet = 0; return; } }
     if (!people) return; const at = w.storm ? weakest(w) : Math.max(0, w.at); if (at < STRETCHES && w.clamps > 2 && !s.hush[side]) { const o = w.spots.find((q) => stretchOf(q.place) === at && !w.clamped.includes(q.place)); if (o && clampOn(w, o.place)) return; } for (const i of seats) n.ready[i] = 1;
 }
@@ -69,7 +69,7 @@ function swap(s, a, b) {
 }
 
 export const game = {
-    id: 'low-water', version: 29, seats: SEATS, fps: 60,
+    id: 'low-water', version: 30, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), sat: Array(SEATS).fill(0), late: Array(SEATS).fill(0), errands: Array(SEATS).fill(null), calls: Array.from({ length: SEATS }, newCall), mated: 0, wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
     /** Who comes into a running night is one more: the mate whose place it is goes on in a free one, and the sea asks no more of the wall for them. Only with no
      *  place free do they go on for the mate. Who sits down in a mate's place begins with nothing brought in: that was the mates'. Where people have sat before, it stays with the place. */
@@ -88,7 +88,7 @@ export const game = {
             // At the wall with empty hands a mate takes a role that is missing.
             const p = s.night.players[i]; if (!p.here || p.y > 820 && !p.load.length) s.roles[i] = roleOf(s, i); const rival = s.night.other && alone(s, sideOf(s, i));
             const e = s.errands[i]; if (e && (s.night.frame > e.until || !s.night.items.some((o) => o.id === e.id))) { if (s.night.frame > e.until) tell(s.night, 'cannot', i, e.x, e.y, 0, sideOf(s, i)); s.errands[i] = null; }
-            const keys = mateKeys(seenBy(s.night, sideOf(s, i)), i, s.minds[i], { errand: s.errands[i]?.id ?? 0, skill: SKILLS[s.wish.skill], role: s.roles[i], waits: !s.errands[i] && !rival && p.got > most + AHEAD, upTo: rival ? 9 : UPTO[s.wish.skill] });
+            const keys = mateKeys(seenBy(s.night, sideOf(s, i)), i, s.minds[i], { errand: s.errands[i]?.id ?? 0, skill: skillOf(s, rival), role: s.roles[i], waits: !s.errands[i] && !rival && p.got > most + AHEAD, upTo: rival ? 9 : UPTO[s.wish.skill] });
             if (s.minds[i].no) { s.minds[i].no = 0; const q = s.errands[i]; if (q) { s.errands[i] = null; tell(s.night, 'cannot', i, q.x, q.y, 0, sideOf(s, i)); } } return keys;
         })); for (const side of sides) watch(seenBy(s.night, side), s.marks, was[side], s.people.map((p, i) => (p && sideOf(s, i) === side ? 1 : 0)), side);
     },
@@ -96,4 +96,6 @@ export const game = {
 };
 const newCall = () => ({ on: false, still: 0, away: false });
 const newTurns = (wait) => [0, 1].map(() => ({ people: 0, mates: 0, wait, quiet: 0, own: [] }));
+/** How well mates play. As rivals of people on the calm sea a notch less: there people learn the game. */
+const skillOf = (s, rival) => SKILLS[s.wish.skill] - (rival && !s.wish.sea ? 0.25 : 0);
 export const roleBits = (role) => role << ROLE;
