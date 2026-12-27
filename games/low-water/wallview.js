@@ -4,7 +4,7 @@ import { colourOf, kindOf, landAt, numberOf, sorted } from '/lib/together/table.
 import { FPS, H, W } from './shore.js';
 import { BLOWS, DRY, SLOTS, STRETCHES, holdsOf, mayLand, stretchOf, weakest } from './wall.js';
 import { COLOURS, KINDS, SIGNS } from './draw.js';
-import { LAMPS, TIDES, seenBy, stormAhead } from './rules.js';
+import { EVENTS, LAMPS, TIDES, seenBy, stormAhead } from './rules.js';
 import { createWallTips, drawTip } from './tips.js';
 
 const INK = '#0c1820', PW = 46, PH = 58, COL = 304, X0 = 40, YS = [262, 372, 482], FOOT = 636, inside = (r, x, y) => r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
@@ -21,7 +21,7 @@ function awaited(s, me, who) {
     return !slow.length ? 'Here it comes' : slow.join(', ').length > 13 ? `Waiting for ${slow.length} others` : `Waiting for ${slow.join(', ')}`;
 }
 
-/** @param {{ land: (plan) => void, ready: (on: boolean) => void, clamp: (place) => void, dare: (times: number) => void, hush: (on: boolean) => void, without: (seat: number) => void, sound: (kind: string) => void }} say */
+/** @param {{ land: (plan) => void, ready: (on: boolean) => void, clamp: (place) => void, dare: (times: number) => void, hush: (on: boolean) => void, without: (seat: number) => void, take: (on: boolean) => void, sound: (kind: string) => void }} say */
 export function createWallView(say, seen) {
     let tips = createWallTips(seen);
     const mine = new Map(), at = new Map(), rects = { pieces: [], sets: [], slots: [], buttons: [] }; let row = [], rowOf = '', marks = [], carried = null, hint = '', last = { id: -1, f: 0 }, was = new Map(), wasAt = -9; const steps = [], tags = new Map(); let night = null, people = [], seat = 0, hold = null, mouse = { x: 0, y: 0 }, sent = 0, known = '', scale = [1, 0, 0], frame = 0, flash = 0;
@@ -128,6 +128,8 @@ export function createWallView(say, seen) {
         const runs = v.at >= 0 && !over && !v.storm, stands = runs && [...all].reduce((n, [p, ids]) => n + (stretchOf(p) === v.at && kindOf(ids) ? holdsOf(ids, v.strikes[v.at]) : 0), 0) >= v.strikes[v.at].weight; if (!runs || !stands || mine.size || hold) flow = 0; if (flow && !s.rest && !s.ready[me] && frame - flow > 40) { flow = frame; say.ready(true); }
         const on = s.ready[me]; if (s.done && !s.over) text('Your wall is through. The other one is not yet', W / 2 + 185, y + 32, 20, INK); else if (!s.rest && !s.over) button(on ? awaited(s, me, who) : over ? s.tide >= TIDES ? 'Look over the wall' : 'Out again' : v.storm ? 'Let it come' : v.at < 0 ? 'Let the wave come' : 'Let it strike', W / 2 + 40, y, 290, 62, () => { flow = 0; if (!on && mine.size) { tell(whole() ? 'Not laid yet: Lay it, or Put back' : 'What you have begun is not whole: finish it, or Put back'); return; } if (on) taken = true; say.ready(!on); }, on ? '#8a95a3' : '#7fc4de');
         if (runs && stands && !s.rest && !mine.size && !on) { button('Let it run', 670, y, 160, 62, () => { flow = frame - 41; }, '#a9cfdc'); text('by itself, for as long as the wall holds', 750, y + 76, 17, INK); }
+        // The open bet between two tides.
+        if (over && s.offer >= 0 && !v.storm && !s.over && !s.rest && !mine.size && !peek) { const e = EVENTS[s.offer]; text(`Next low water: ${e.name.toLowerCase()}?`, 60, y + 12, 22, INK, 'left'); ['Let it lie', 'Go for it'].forEach((l, i) => button(l, 380 + i * 170, y - 6, 160, 44, () => say.take(!!i), !!s.taken === !!i ? '#ffd166' : '#a99a78')); text(e.says, 60, y + 68, 18, '#5a4526', 'left'); if (s.taken && s.taker !== me) text(`${who[s.taker] || 'Somebody'} would go for it`, 60, y + 92, 17, '#7a3b22', 'left'); }
         if (v.at < 0 && !v.storm && !mine.size) { text('Call it higher?', 60, y + 32, 20, INK, 'left'); text(v.dare > 1 ? `${v.dare} times as much counts as held back. What breaks still costs one lamp each${s.tide === TIDES ? '. The grey one comes harder too' : ''}` : `More would count, more could break${s.tide === TIDES ? ', and the grey one comes harder' : ''}. Until the wave comes you can take it back`, 220, y + 74, 17, '#5a4526', 'left'); ['as it is', 'twice', 'three times'].forEach((l, i) => button(l, 220 + i * 150, y + 4, 140, 54, () => say.dare(i + 1), v.dare === i + 1 ? '#ffd166' : '#a99a78')); }
         s.players.forEach((q, n) => { if (q.here && (!s.other || q.side === s.side)) text(`${n === me ? 'You' : (who[n] || 'Mate').slice(0, quiet.off[n] ? 5 : 9)}${quiet.off[n] ? ' away' : s.ready[n] ? ' ✓' : ''}`, 60 + n * 125, 866, 18, INK, 'left'); }); if (flash && frame - flash < 110) text(hint, W / 2, 716, 22, '#7a3b22');
         if (hush >= 0 && !peek && !s.over && !v.storm && !mine.size) button(hush ? 'Mates: hands off' : 'Mates: helping', 1300, 698, 270, 34, () => say.hush(!hush), hush ? '#ffd166' : '#a99a78');

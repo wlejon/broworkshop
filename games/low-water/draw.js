@@ -3,7 +3,7 @@ import { DEEP, FPS, H, SURGES, W, WALL, groundOf, heightAt, levelAt, partOf, sur
 import { layOut } from './hand.js';
 import { STRETCHES, strengthOf } from './wall.js';
 import { drawTip } from './tips.js';
-import { HERON, KEYS, ROLES, TIDES, headUp, holds, litAt, onBack, under } from './rules.js';
+import { EVENTS, HERON, KEYS, ROLES, TIDES, headUp, holds, litAt, onBack, under } from './rules.js';
 
 export const COLOURS = ['#ffd166', '#ef6f6c', '#7ad0ff', '#b9e769'], KINDS = ['#f79a45', '#4fd68f', '#c38cff', '#79cdf5'], SIGNS = '▲●■◆';
 const clamp = (v) => Math.min(1, Math.max(0, v)), INK = '#0c1820';
@@ -53,6 +53,7 @@ export function createDraw(canvas) {
         // The tide's clock: out, still, and four surges home.
         const cx = W - 250, cw = 230, whole = t.ebb + t.slack + t.back, at = (v) => cx + cw * v / whole; x.fillStyle = 'rgba(12,24,32,0.72)'; x.fillRect(cx - 14, 12, cw + 28, 64); x.fillStyle = '#5b8ea0'; x.fillRect(cx, 24, at(t.ebb) - cx, 12); x.fillStyle = '#d6be92'; x.fillRect(at(t.ebb), 24, at(t.ebb + t.slack) - at(t.ebb), 12);
         x.fillStyle = '#26475a'; x.fillRect(at(t.ebb + t.slack), 24, cw * t.back / whole, 12); surgesOf(s.tide).forEach(([a, b], i) => { x.fillStyle = part === 'back' && surge > i ? '#ff7a5a' : '#7fc4de'; const l = at(t.ebb + t.slack + t.back * a); x.fillRect(l, 20, at(t.ebb + t.slack + t.back * b) - l, 20); }); x.fillStyle = '#fff'; x.fillRect(at(Math.min(s.f, whole)) - 2, 18, 4, 24);
+        if (s.event >= 0) { x.fillStyle = 'rgba(12,24,32,0.72)'; x.fillRect(cx - 14, 80, cw + 28, 30); text(EVENTS[s.event].name, cx + cw / 2, 96, 18, '#ffd166'); }
         text({ ebb: 'the sea draws back', slack: 'low water', back: `the sea returns: ${Math.min(surge, 4)} of ${SURGES}`, rest: 'high water' }[part], cx + cw / 2, 58, 19, part === 'back' ? '#ffb199' : '#fff');
         x.fillStyle = 'rgba(12,24,32,0.72)'; x.fillRect(10, 12, 190, 34 + s.players.length * 26); text(`Tide ${s.tide} of ${TIDES}`, 22, 30, 19, '#fff', 'left'); s.players.forEach((p, n) => { const b = 58 + n * 26; disc(30, b, 9, p.here ? COLOURS[n] : '#555', INK, 2); if (s.other && p.here) text(p.side === s.side ? '♥' : '⚑', 172 - 34, b, 15, p.side === s.side ? '#8bd17c' : '#ffb199'); text(p.here ? (names[n] ? names[n].slice(0, s.other ? 9 : 12) : 'Mate') : 'nobody', 48, b, 16, '#dfe7ec', 'left'); text(String(p.bank), 188, b, 17, '#fff', 'right'); });
         // My hand, laid out: what stands in a set is joined by a bar and counts twice.

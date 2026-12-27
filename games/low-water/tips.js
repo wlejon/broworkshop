@@ -1,7 +1,7 @@
 // tips.js — each thing explained once, when it first turns up, in the place where it is. What has been understood is not said again.
 import { FPS, SURGES, WALL, partOf, tideOf } from './shore.js';
 import { TIDES, headUp, holds, litAt } from './rules.js';
-import { DRY, weakest } from './wall.js';
+import { DRY, STRETCHES, weakest } from './wall.js';
 import { layOut } from './hand.js';
 import { kindOf } from '/lib/together/table.js';
 
@@ -51,6 +51,7 @@ const AT_WALL = [
     ['alone', (w) => w.aim >= 0 && { x: 188 + w.aim * 304, y: 220, w: 290 }, 'Now it stays here. The other places no longer matter: take them apart, drag whole sets over by their handle, and make the three best you can'],
     ['build', (w) => w.at < 0 && w.foot.length > 2 && { x: 84, y: 665 }, 'Three make a set: one number in different colours, or a row in one colour. Click them and then a stretch, or drag them there'],
     ['others', (w, s) => s.players.filter((q) => q.here && !q.mate && (!s.other || q.side === s.side)).length > 1 && { x: 811, y: 862, w: 510, h: 38 }, 'With the right button you point at something, for all to see. What somebody else has marked or is building carries their name'],
+    ['offer', (w, s) => w.at >= STRETCHES && !w.storm && s.offer >= 0 && { x: 625, y: 762, w: 344, h: 54 }, 'Each low water something special is offered, for one tide. Go for it or let it lie: whoever changes it, everybody is asked again'],
     ['ask', (w, s, short) => w.at < 0 && w.spots.length > 1 && short >= 0 && s.players.some((q) => q.here && q.mate) && { x: 188 + short * 304, y: 138, w: 190 }, 'Right click a place, and a mate lays there what makes it hold, if it can'],
     ['twice', (w) => w.at < 0 && w.spots.length > 1 && w.foot.some((id) => w.spots.some((o) => kindOf([...o.ids, id]))) && { x: 440, y: 665, w: 780, h: 74 }, 'Quicker: click a piece down here twice, and it goes by itself to a set it fits'],
     ['short', (w, s, short) => w.at < 0 && !w.storm && w.spots.length > 0 && short >= 0 && { x: 188 + short * 304, y: 138, w: 190 }, 'So much stands here, of what it takes. If it stays short, the wave breaks through and a lamp goes out'],

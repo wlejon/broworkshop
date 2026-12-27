@@ -2,7 +2,7 @@
 import { Room, join } from '/lib/together/room.js';
 import { H, HIGH, SURGES, W, levelAt, partOf, surgeAt, tideOf } from './shore.js';
 import { KEYS, ROLE, ROLES, TIDES, seenBy, winner } from './rules.js';
-import { ASK, CLAMP, DARE, GO, HUSH, WITHOUT, LAND, READY, WISH, game, isMate, isStill } from './game.js';
+import { ASK, TAKE, CLAMP, DARE, GO, HUSH, WITHOUT, LAND, READY, WISH, game, isMate, isStill } from './game.js';
 import { createWallView } from './wallview.js';
 import { spotsToBytes } from '/lib/together/commands.js';
 import { createDraw } from './draw.js';
@@ -17,7 +17,7 @@ const $ = (id) => document.getElementById(id), view = $('view'), draw = createDr
 const kept = { role: 0, all: 3, skill: 1, sea: 0, walls: 0, name: '', where: '', best: {}, book: {}, nights: 0, seen: [], ...JSON.parse(localStorage.getItem('low-water') ?? '{}') };
 const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ' ': 'act', Shift: 'power', e: 'power' }, down = new Set();
 const save = () => localStorage.setItem('low-water', JSON.stringify(kept)), own = () => new Room(game, { seed: Date.now() % 1e6, name: kept.name || 'You' });
-const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), hush: (on) => room.say([HUSH, on ? 1 : 0]), without: (seat) => room.say([WITHOUT, seat]), sound: (kind) => sound.play(kind) }, kept.seen);
+const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), hush: (on) => room.say([HUSH, on ? 1 : 0]), without: (seat) => room.say([WITHOUT, seat]), take: (on) => room.say([TAKE, on ? 1 : 0]), sound: (kind) => sound.play(kind) }, kept.seen);
 const book = createBook(kept.book, save);
 const among = createAmong($('talk'), { note: (t) => { $('table').textContent = t; }, heard: (kind) => sound.play(kind) });
 let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, nights = 0, told = 0, before = 0;
