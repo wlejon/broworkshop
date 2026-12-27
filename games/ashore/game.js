@@ -18,8 +18,8 @@ function begin(s) {
     s.sits.forEach((on, i) => { s.night.players[i].here = !!on; }); fill(s);
 }
 export const game = {
-    id: 'ashore', version: 1, seats: SEATS, fps: 60,
-    begin(seed) { return { seed, nights: 0, on: false, sits: Array(SEATS).fill(0), wish: { mates: 2, sea: 0 }, minds: Array.from({ length: SEATS }, newMind), night: newNight(seed, 3, 0) }; },
+    id: 'ashore', version: 2, seats: SEATS, fps: 60,
+    begin(seed) { return { seed, nights: 0, on: false, sits: Array(SEATS).fill(0), wish: { mates: 1, sea: 0 }, minds: Array.from({ length: SEATS }, newMind), night: newNight(seed, 3, 0) }; },
     /** Whoever comes plays at once; a mate who had the seat hands over what they carry and goes to a free one. */
     sit(s, seat) {
         s.sits[seat] = 1; if (!s.on || s.night.over) return;
@@ -33,7 +33,8 @@ export const game = {
         commands.forEach((c) => { if (!c) return;
             if (c[0] === WISH && (!s.on || s.night.over)) s.wish = { mates: Math.min(3, c[1] | 0), sea: Math.min(2, c[2] | 0) };
             if (c[0] === GO && (!s.on || s.night.over)) begin(s); });
-        if (!s.on || s.night.over) return; const led = people(s) > 0 && s.sits.some((on, i) => on && s.night.players[i].called > s.night.f - 1500 || on && s.night.f < 900);
+        if (!s.on || s.night.over) return; const led = people(s) > 0 && s.sits.some((on, i) => on && s.night.players[i].called > s.night.f - 2400 || on && s.night.f < 1500);
+        s.night.players.forEach((p, i) => { p.slow = led && !s.sits[i]; });
         step(s.night, s.night.players.map((p, i) => (s.sits[i] ? held[i] : p.here ? mateKeys(s.night, i, s.minds[i], SKILL, led, (k) => !s.sits[k]) : 0)));
     },
     result(s) { return s.night.over ? { at: s.nights, home: s.night.home, all: s.night.all, score: s.night.score } : null; },

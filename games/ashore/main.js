@@ -9,7 +9,7 @@ import { COLOURS, MARKS, createDraw, hintFor } from './draw.js';
 import { createSound } from './sound.js';
 import { PORT } from './port.js';
 const $ = (id) => document.getElementById(id), view = $('view'), draw = createDraw(view);
-const kept = { mates: 2, sea: 0, name: '', where: '', loud: 0.7, best: {}, done: { call: 0, pull: 0, home: 0 }, ...JSON.parse(localStorage.getItem('ashore') ?? '{}') }, save = () => localStorage.setItem('ashore', JSON.stringify(kept));
+const kept = { mates: 1, sea: 0, name: '', where: '', loud: 0.7, best: {}, done: { call: 0, pull: 0, home: 0 }, ...JSON.parse(localStorage.getItem('ashore') ?? '{}') }, save = () => localStorage.setItem('ashore', JSON.stringify(kept));
 const sound = createSound(kept.loud), comings = new Comings({ goesOn: true }), down = new Set(); $('side').append(comings.box);
 const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ' ': 'act', Shift: 'leap', e: 'leap' };
 let room, talk = null, paused = false, before = 0, shown = '', ended = -1, heard = 0;

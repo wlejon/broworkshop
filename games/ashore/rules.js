@@ -5,6 +5,8 @@
 // whoever calls. With a dry bank in its way it runs aground, and lamps can be pulled off
 // until it shakes itself free. Each time only some of them hang loose. The bank that caught
 // it last does not catch it again, and with few lamps left it is quicker and knows two.
+// Whoever calls while it takes aim turns it to themselves, and every voice it has heard
+// before it runs aground shakes one lamp more loose.
 export const W = 1600, H = 900, QUAY = 812, FPS = 60, SEATS = 4;
 export const KEYS = { left: 1, right: 2, up: 4, down: 8, act: 16, leap: 32 };
 /** The tide goes round in so many frames: high, falling, low, rising. */
@@ -34,16 +36,18 @@ export const onBank = (b, x, y) => Math.sqrt(((x - b.x) / b.a) * ((x - b.x) / b.
 export const safe = (p) => p.y > QUAY || ROCKS.some((r) => far(p.x, p.y, r.x, r.y) < r.r);
 const firm = (n, p) => p.y > QUAY || BANKS.some((b, i) => dry(n, i) && onBank(b, p.x, p.y) < 1) || ROCKS.some((r) => far(p.x, p.y, r.x, r.y) < r.r);
 
-export const newPlayer = (i) => ({ here: false, x: 500 + i * 200, y: 856, was: 0, load: 0, pull: 0, stun: 0, leap: 0, rest: 0, dx: 0, dy: -1, call: 0, called: 0, home: 0, ashore: 0, best: 0 });
+export const newPlayer = (i) => ({ here: false, x: 500 + i * 200, y: 856, was: 0, load: 0, pull: 0, stun: 0, leap: 0, rest: 0, dx: 0, dy: -1, call: 0, called: 0, home: 0, ashore: 0, best: 0, slow: false });
 
 /** @param {number} people how many are out there, computer mates with them: it carries the more lamps */
 export function newNight(seed, people, sea) {
     const lamps = 6 * (people + 1);
     return { f: 0, sea, people, dice: seed >>> 0, all: lamps, home: 0, score: 0, trips: [], loose: [], over: null, news: [], players: Array.from({ length: SEATS }, (_, i) => newPlayer(i)),
-        it: { x: 800, y: 90, dx: 0, dy: 1, on: lamps, does: 'roam', t: 0, who: -1, gone: 0, reach: 0, bank: -1, wary: [], slack: 0, goal: 0 } };
+        it: { x: 800, y: 90, dx: 0, dy: 1, on: lamps, does: 'roam', t: 0, who: -1, gone: 0, reach: 0, bank: -1, wary: [], heard: [], swing: 0, slack: 0, goal: 0 } };
 }
 const tell = (n, kind, x, y, seat = -1, much = 0) => { n.news.push({ f: n.f, kind, x: Math.round(x), y: Math.round(y), seat, much }); };
 
+/** How long one lamp takes: a mate beside people is slower at it than they are. */
+export const pullOf = (p) => (p.slow ? PULL * 2 : PULL);
 /** Whatever somebody carried floats where they were. */
 export function drop(n, p) { for (let k = 0; k < p.load; k++) n.loose.push({ x: clamp(p.x + (k - 1.5) * 34, 30, W - 30), y: clamp(p.y + (k % 2) * 30, 40, QUAY - 20), f: n.f }); p.load = 0; p.pull = 0; }
 /** Whoever gets up keeps what they carried: it is brought home. */
@@ -66,8 +70,8 @@ function walk(n, i, keys) {
     if (p.leap) { p.leap--; p.x += p.dx * 9; p.y += p.dy * 9; } else { p.x += dx * pace; p.y += dy * pace; }
     p.x = clamp(p.x, 24, W - 24); p.y = clamp(p.y, 40, H - 24);
     const near = pulls(n, p);
-    if (near && keys & KEYS.act) { if (++p.pull >= PULL) { p.pull = 0; p.load++; n.it.on--; n.it.slack--; tell(n, 'lamp', p.x, p.y, i, p.load); } } else p.pull = Math.max(0, p.pull - 2);
-    if (!near && n.it.does !== 'stuck' && fresh & KEYS.act) { p.call = 150; p.called = n.f; tell(n, 'call', p.x, p.y, i); }
+    if (near && keys & KEYS.act) { if (++p.pull >= pullOf(p)) { p.pull = 0; p.load++; n.it.on--; n.it.slack--; tell(n, 'lamp', p.x, p.y, i, p.load); } } else p.pull = Math.max(0, p.pull - 2);
+    if (!near && n.it.does !== 'stuck' && fresh & KEYS.act) { p.call = 150; p.called = n.f; tell(n, 'call', p.x, p.y, i); listen(n, i); }
     for (let k = n.loose.length - 1; k >= 0 && p.load < MOST; k--) if (n.f - n.loose[k].f > 40 && far(p.x, p.y, n.loose[k].x, n.loose[k].y) < 34) { n.loose.splice(k, 1); p.load++; tell(n, 'lamp', p.x, p.y, i, p.load); }
     if (p.load && p.y > QUAY) bring(n, i);
 }
@@ -91,6 +95,11 @@ function swim(n, pace) {
 }
 const GOALS = [[800, 90], [1500, 180], [1480, 620], [1080, 690], [560, 690], [110, 620], [100, 180]];
 
+/** A voice it hears as it takes aim turns it, once for each, and leaves time to get out of the way. */
+function listen(n, i) {
+    const it = n.it; if (it.does === 'charge' || it.does === 'free' || it.does === 'rest' || it.heard.includes(i)) return; it.heard.push(i);
+    if (it.does === 'wind' && it.who !== i && !safe(n.players[i])) { it.who = i; it.swing = 14; it.t = Math.min(it.t, SEAS[n.sea].wind - anger(n) * 8 - 50); tell(n, 'turn', it.x, it.y, i, it.heard.length); }
+}
 /** Whom it goes for: whoever called last; when nobody has for a while, whoever is nearest in the water. */
 function quarry(n) {
     let best = -1; n.players.forEach((p, i) => { if (p.here && p.call && !p.stun && (best < 0 || p.called > n.players[best].called)) best = i; });
@@ -108,7 +117,7 @@ function beast(n) {
     }
     if (it.does === 'wind') {
         const wind = sea.wind - anger(n) * 8;
-        const p = n.players[it.who]; if (p?.here && it.t <= wind - sea.aim) turn(it, p.x, p.y, 0.5); else if (it.t <= 12 && p) turn(it, p.x, p.y, 0.6);
+        const p = n.players[it.who]; if (it.swing) it.swing--; if (p?.here && (it.swing || it.t <= wind - sea.aim)) turn(it, p.x, p.y, 0.5); else if (it.t <= 12 && p) turn(it, p.x, p.y, 0.6);
         if (it.t < wind) return; it.does = 'charge'; it.t = 0; it.reach = clamp((p ? far(p.x, p.y, it.x, it.y) : 300) + 300, 460, 760); tell(n, 'charge', it.x, it.y); return;
     }
     if (it.does === 'charge') {
@@ -116,9 +125,9 @@ function beast(n) {
             it.x += it.dx * sea.fast / steps; it.y += it.dy * sea.fast / steps; it.reach -= sea.fast / steps;
             n.players.forEach((p, i) => { if (p.here && !p.stun && !p.leap && !safe(p) && beside(it, p) < BODY + 14) thrown(n, i, it.x, it.y); });
             const at = BANKS.findIndex((b, i) => dry(n, i) && onBank(b, it.x, it.y) < (it.wary.includes(i) ? 1.18 : 0.6));
-            if (at >= 0 && !it.wary.includes(at)) { it.slack = Math.min(it.on, n.people + 1); it.does = 'stuck'; it.t = 0; it.bank = at; const by = n.players[it.who]; if (by) by.ashore++; tell(n, 'aground', it.x, it.y, it.who); return; }
+            if (at >= 0 && !it.wary.includes(at)) { it.slack = Math.min(it.on, n.people + Math.max(1, it.heard.length)); it.heard = []; it.does = 'stuck'; it.t = 0; it.bank = at; const by = n.players[it.who]; if (by) by.ashore++; tell(n, 'aground', it.x, it.y, it.who); return; }
             const wall = it.x < 70 || it.x > W - 70 || it.y < 60 || it.y > QUAY - 60 || ROCKS.some((r) => far(it.x, it.y, r.x, r.y) < r.r + BODY);
-            if (at >= 0) tell(n, 'wary', it.x, it.y); if (at >= 0 || wall || it.reach <= 0) { it.does = 'rest'; it.t = 0; it.gone = 0; swim(n, 0); return; }
+            if (at >= 0) tell(n, 'wary', it.x, it.y); if (at >= 0 || wall || it.reach <= 0) { it.does = 'rest'; it.t = 0; it.gone = 0; it.heard = []; swim(n, 0); return; }
         } return;
     }
     if (it.does === 'rest') { swim(n, 0.6); if (it.t >= sea.rest) { it.does = 'roam'; it.t = 0; } return; }

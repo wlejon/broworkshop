@@ -1,5 +1,5 @@
 // draw.js — the bay at night, seen from above, in plain shapes: what is dry is sand, what can hurt is red, what one is after glows.
-import { BANKS, BODY, FPS, H, KEYS, LONG, MOST, NIGHT, PULL, QUAY, ROCKS, SEAS, TIDE, W, WARN, anger, dry, leftOf, levelAt, pulls } from './rules.js';
+import { BANKS, BODY, FPS, H, KEYS, LONG, MOST, NIGHT, QUAY, ROCKS, SEAS, TIDE, W, WARN, anger, dry, leftOf, levelAt, pullOf, pulls } from './rules.js';
 export const COLOURS = ['#ffb347', '#7be0a0', '#8fc7ff', '#f29bd0'], MARKS = ['▲', '●', '◆', '■'];
 const GLOW = '255, 214, 120';
 
@@ -46,6 +46,7 @@ export function createDraw(canvas) {
         x.restore();
         const c = Math.cos(turn), s = Math.sin(turn), loose = it.does === 'stuck' ? it.slack : it.on;
         for (let k = it.on - 1; k >= 0; k--) { const row = k % 3 - 1, a = 50 - Math.floor(k / 3) * Math.min(24, 130 / Math.max(1, Math.ceil(it.on / 3) - 1)), b = row * 19, X = body.x + shake + a * c - b * s, Y = body.y + a * s + b * c; if (k < loose) lamp(X, Y, it.does === 'stuck' ? 9 + Math.sin(clock * 8 + k) * 1.5 : 6); else disc(X, Y, 5, '#8d7f55'); }
+        it.heard.forEach((i, k) => text(MARKS[i], it.x + (k - (it.heard.length - 1) / 2) * 30, it.y - 74, 26, COLOURS[i]));
         if (it.does === 'roam' && it.gone < 40) text('…', it.x, it.y - 70, 30, '#cfe3ea');
     }
     function people(n, me, names, mates, dt) {
@@ -56,7 +57,7 @@ export function createDraw(canvas) {
             oval(g.x, g.y + 15, 18, 7, 'rgba(0, 0, 0, 0.35)'); if (own) { x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.ellipse(g.x, g.y + 15, 25, 11, 0, 0, 7); x.stroke(); }
             const y = g.y - up; x.fillStyle = p.stun ? '#7c858b' : col; x.beginPath(); x.roundRect(g.x - 13, y - 14, 26, 30, 10); x.fill(); disc(g.x, y - 21, 11, '#f4dcc0'); x.font = '700 15px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#12202b'; x.fillText(MARKS[i], g.x, y + 2);
             for (let k = 0; k < p.load; k++) lamp(g.x + (k - (p.load - 1) / 2) * 18, y - 44, 7);
-            if (p.pull) { x.strokeStyle = '#ffe9a8'; x.lineWidth = 5; x.beginPath(); x.arc(g.x, y - 4, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.pull / PULL); x.stroke(); }
+            if (p.pull) { x.strokeStyle = '#ffe9a8'; x.lineWidth = 5; x.beginPath(); x.arc(g.x, y - 4, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.pull / pullOf(p)); x.stroke(); }
             if (p.stun) text('～', g.x, y - 44, 24, '#cfe3ea');
             if (!own) text(mates[i] ? '⚙' : names[i] || '', g.x, y + 34, mates[i] ? 15 : 16, col);
         });
