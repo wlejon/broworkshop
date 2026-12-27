@@ -7,7 +7,7 @@ import { CHARMS, HABITS, turn, value } from './beats.js';
 
 export const SEATS = 4, LIGHT = 50, BEAT = 34, HAND_MOST = 10, CHARMS_MOST = 6, SWAPS = 2;
 /** The first byte of a command. */
-export const LAY = 1, READY = 2, PICK = 3, BACK = 5, SHOW = 6, MATES = 7, AGAIN = 8, POINT = 9, SEND = 10, SWAP = 11, OUT = 12, GIVE = 13;
+export const LAY = 1, READY = 2, PICK = 3, BACK = 5, SHOW = 6, MATES = 7, AGAIN = 8, POINT = 9, SEND = 10, SWAP = 11, OUT = 12, GIVE = 13, UNDO = 14;
 /** Held while somebody moves a creature or has a set half made. */
 export const BUSY = 1;
 
@@ -20,7 +20,7 @@ export function chance(s, n) {
 function shuffle(s, list) { for (let i = list.length - 1; i > 0; i--) { const j = chance(s, i + 1); [list[i], list[j]] = [list[j], list[i]]; } return list; }
 
 /** The habits met on a floor: they come one after another, then two together, and a great keeper on every tenth. */
-const FIRST = [['pound'], ['swarm'], ['crowd'], ['pound', 'learn'], ['gaps'], ['shell'], ['twin'], ['crowd', 'mend'], ['weigh', 'swarm']];
+const FIRST = [['pound'], ['swarm'], ['crowd'], ['pound', 'learn'], ['weigh'], ['shell'], ['twin', 'gaps'], ['crowd', 'mend'], ['weigh', 'swarm']];
 const GREAT = [['pound', 'learn', 'rage'], ['twin', 'learn', 'snatch'], ['shell', 'crowd', 'rage'], ['gaps', 'weigh', 'learn'], ['swarm', 'learn', 'mend'],
     ['crowd', 'twin', 'learn'], ['shell', 'gaps', 'snatch'], ['pound', 'weigh', 'learn', 'mend'], ['twin', 'crowd', 'rage', 'learn'], ['shell', 'learn', 'weigh', 'rage', 'mend']];
 export function habitsOf(floor) {
@@ -40,11 +40,12 @@ export const strengthLeft = (s) => 1 - 0.1 * Math.min(5, s.tired);
 function meet(s) {
     const f = s.floor, within = (f - 1) % 10, story = Math.floor((f - 1) / 10), n = Math.max(1, people(s)), great = f % 10 === 0;
     // Fitted to what tables of that floor do in a turn, so that a keeper lasts two or three.
-    const habits = habitsOf(f), many = [1, 1, 1.8, 2.2, 2.5][n], hard = [1, 1, 1.22, 1.38, 1.5][n];
-    const full = round((f === 1 ? 18 : 28 + within * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s));
-    s.keeper = { floor: f, great, habits, life: full, full, might: round((f === 1 ? 5 : 8 + within * 1.1 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s)), roll: [chance(s, 99), chance(s, 99), chance(s, 99)], turn: 0, sore: 0 };
+    const habits = habitsOf(f), many = [1, 1, 1.8, 2.2, 2.5][n], hard = [1, 1, 1.22, 1.42, 1.55][n];
+    const full = round((f === 1 ? 18 : 28 + within * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s) * (1 + 0.15 * s.roused));
+    s.keeper = { floor: f, roused: s.roused, drowsy: n > 1 && within > 0, great, habits, life: full, full, might: round((f === 1 ? 5 : 8 + within * 1.1 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + 0.2 * s.roused)), roll: [chance(s, 99), chance(s, 99), chance(s, 99)], turn: 0, sore: 0 };
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
+    s.past = [];
     for (const p of s.seats) { p.ready = false; p.fresh = []; p.show = []; p.swapped = 0; p.moves = 0; }
     // Nothing gives way to what was carried up alone: untouched, it does two thirds at the most.
     const k = s.keeper;
@@ -82,10 +83,10 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 11, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 12, seats: SEATS, fps: 60,
 
     begin(seed) {
-        return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
+        return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
             keeper: null, turn: null, beat: 0, at: 0, seats: Array.from({ length: SEATS }, seat), log: [], ended: null, says: 0, quiet: 0 };
     },
 
@@ -134,6 +135,7 @@ function seatMate(s, i) {
 function climb(s, floor) {
     s.floor = floor;
     s.charms = [];
+    s.roused = 0;
     // A home with much in it sends more light along, and one is enough for all.
     const full = LIGHT + Math.max(0, ...s.seats.map((p) => (p.in ? glow(p.album) : 0)));
     s.us = { light: full, full };
@@ -159,6 +161,7 @@ function obey(s, i, c) {
         if (c[0] === BACK) takeBack(s, i, c[1]);
         if (c[0] === OUT) sendOut(s, i, c[1]);
         if (c[0] === SWAP) swap(s, i, c[1]);
+        if (c[0] === UNDO) undo(s, i);
         if (c[0] === GIVE) give(s, i, c[1], c[2]);
         if (c[0] === READY) p.ready = !!c[1];
     }
@@ -186,6 +189,7 @@ export function lay(s, i, plan) {
     if (got.table.length > room(s) && got.table.length > s.table.length) return { ok: false, why: 'room' };
     p.fresh.push(...got.laid);
     p.moves++;
+    remember(s, i, got.table, got.laid, []);
     s.table = got.table;
     if (r.ok) p.hand = r.hand;
     p.laid += got.laid.length;
@@ -226,7 +230,9 @@ export function takeBack(s, i, id) {
     for (const gone of [[id], t.filter((x) => p.fresh.includes(x))]) {
         const left = t.filter((x) => !gone.includes(x));
         if (left.length && !kindOf(left)) continue;
-        s.table = s.table.flatMap((o, j) => (j !== k ? [o] : left.length ? [left] : []));
+        const after = s.table.flatMap((o, j) => (j !== k ? [o] : left.length ? [left] : []));
+        remember(s, i, after, [], gone);
+        s.table = after;
         p.hand.push(...gone);
         p.fresh = p.fresh.filter((x) => !gone.includes(x));
         p.laid -= gone.length;
@@ -234,6 +240,30 @@ export function takeBack(s, i, id) {
         return true;
     }
     return false;
+}
+
+/** What somebody did to the stair this turn, so that it can be undone: the sets it took and those it made. */
+function remember(s, i, after, laid, took) {
+    if (s.seats[i].mate) return;
+    const key = (t) => t.join(), before = new Set(s.table.map(key)), now = new Set(after.map(key));
+    s.past.push({ who: i, gone: s.table.filter((t) => !now.has(key(t))), made: after.filter((t) => !before.has(key(t))), laid, took });
+}
+/** The last thing one did oneself that can still be undone: what it made has to stand as it was left. */
+export function undoable(s, i) {
+    const o = s.past.findLast((e) => e.who === i), there = new Set(s.table.map((t) => t.join()));
+    return o && o.made.every((t) => there.has(t.join())) && o.took.every((id) => s.seats[i].hand.includes(id)) ? o : null;
+}
+export function undo(s, i) {
+    const o = undoable(s, i), p = s.seats[i];
+    if (!o) return false;
+    const was = forecast(s), made = new Set(o.made.map((t) => t.join()));
+    s.table = [...s.table.filter((t) => !made.has(t.join())), ...o.gone];
+    p.hand = [...p.hand.filter((id) => !o.took.includes(id)), ...o.laid];
+    p.fresh = [...p.fresh.filter((id) => !o.laid.includes(id)), ...o.took];
+    p.laid += o.took.length - o.laid.length;
+    s.past.splice(s.past.lastIndexOf(o), 1);
+    changedBy(s, i, was);
+    return true;
 }
 
 /** How many sets climb on to the next floor; the others go home. */
@@ -306,9 +336,10 @@ function changed(before, after) {
     }
     return best;
 }
-/** Who sleeps: a set strikes on the floor's first turn, and again only when somebody has added to it or made it into another. */
+/** Who sleeps: a set strikes once, and again, on this floor or the next, only when somebody has added to it or made it into another. */
 export function asleep(s, table = s.table) {
-    if (!s.keeper.turn) return [];
+    // (What climbs on with two or more arrives asleep; with somebody alone it is awake.)
+    if (!s.keeper.turn && !s.keeper.drowsy) return [];
     const struck = s.started.map(same), whole = new Set(s.started.map((t) => [...t].sort().join()));
     // (One of twin sets that struck, one that is new: the one that stood there sleeps.)
     const naps = [...table].sort((a, b) => whole.has([...b].sort().join()) - whole.has([...a].sort().join())).filter((t) => { const i = struck.indexOf(same(t)); if (i >= 0) struck.splice(i, 1); return i >= 0; });
@@ -334,6 +365,7 @@ function after(s) {
     if (t.won) {
         for (const p of s.seats) if (p.in) { p.best = Math.max(p.best, s.floor); p.took = ''; p.drop = 0; p.wait = 40 + chance(s, 40); }
         offer(s);
+        s.roused = rouses(s) ? Math.min(ROUSED_MOST, s.roused + 1) : Math.max(0, s.roused - 1);
         s.carry = k.great ? [] : likely(s);
         // A great keeper's story is done: everything that stands comes home.
         if (k.great) { s.log.push({ t: 'all', sets: s.table.length }); home(s, s.table); s.table = []; }
@@ -349,12 +381,17 @@ function after(s) {
         k.roll = [chance(s, 99), chance(s, 99), chance(s, 99)];
         s.phase = 'plan';
         s.started = s.table.map((o) => [...o]);
+        s.past = [];
         for (const p of s.seats) if (p.in) { p.ready = false; p.fresh = []; p.swapped = 0; p.moves = 0; p.show = []; draw(s, p, p.hand.length && s.seats.filter((o) => o.in).length > 1 ? 2 : 3); }
         // (One more goes round the table, so that few have as much to do as many.)
         const in_ = s.seats.filter((p) => p.in);
         draw(s, in_[k.turn % in_.length], 1);
     }
 }
+
+/** Whoever brings a keeper down in its first turn, with four fifths of the light left, rouses the next: it is stronger, and leaves one charm more to choose from. */
+export const ROUSED_MOST = 5;
+const rouses = (s) => !s.keeper.turn && s.us.light * 5 >= s.us.full * 4 && s.floor % 10 !== 1;
 
 function snatch(s) {
     let best = -1;
@@ -373,7 +410,7 @@ const had = (s, c) => s.charms.filter((o) => o === c).length;
 function offer(s) {
     const all = Object.keys(CHARMS), rare = s.keeper.great ? shuffle(s, all.filter((c) => CHARMS[c].rare && !had(s, c))) : [];
     const more = shuffle(s, all.filter((c) => !CHARMS[c].rare && !had(s, c))), twice = shuffle(s, all.filter((c) => CHARMS[c].at && had(s, c) === 1));
-    s.offer = [...rare, ...(s.charms.length > 2 ? twice.slice(0, 1) : []), ...more, ...twice].filter((c, i, l) => l.indexOf(c) === i).slice(0, 3);
+    s.offer = [...rare, ...(s.charms.length > 2 ? twice.slice(0, 1) : []), ...more, ...twice].filter((c, i, l) => l.indexOf(c) === i).slice(0, s.keeper.roused ? 4 : 3);
     if (shelf(s).length >= CHARMS_MOST) s.offer.push('keep');
 }
 /** What most wanted comes; between equals, whoever's floor it is. A full shelf gives up what one of those said. */
@@ -386,6 +423,7 @@ function choose(s) {
     const there = shelf(s);
     if (there.length >= CHARMS_MOST && !there.includes(c)) { const gone = there[Math.min(says.drop, there.length - 1)]; s.charms = s.charms.filter((o) => o !== gone); if (gone === 'lantern') { s.us.full -= 12; s.us.light = Math.min(s.us.light, s.us.full); } }
     s.charms.push(c);
+    s.log.push({ t: 'charm', c, by: s.seats.flatMap((p, i) => (p.in && !p.mate && p.took === c ? [i] : [])), f: s.frame });
     if (c === 'lantern') { s.us.full += 12; s.us.light += 12; }
 }
 

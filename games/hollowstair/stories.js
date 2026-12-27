@@ -1,4 +1,4 @@
-// stories.js — ten floors make a story, and every story is a place of its own: its
+// stories.js — the places one climbs through. Each has its own
 // stone and what grows on it, the light from above, the water, and what drifts in the air.
 import { block, blend, clamp, ease, noise, rough, shape } from '/lib/together/forms.js';
 
@@ -18,7 +18,8 @@ export const STORIES = [
     { name: 'The Storm Loft', stone: [[0.05, 0.065, 0.09], [0.17, 0.2, 0.26]], growth: [[0.07, 0.1, 0.09], [0.19, 0.25, 0.21]], thick: 0.45, moon: [0.6, 0.75, 1], bright: 3.2, sky: [0.8, 1, 1.5], depth: [0.008, 0.02, 0.04], hot: [0, 0, 0], haze: 0.011, lamp: [1, 0.7, 0.4], drift: { tint: [0.5, 0.7, 1], up: -7, sway: 0.1, size: 0.13, many: 150 } },
     { name: 'The Crown', stone: [[0.36, 0.32, 0.25], [0.72, 0.65, 0.52]], growth: [[0.45, 0.24, 0.04], [0.85, 0.52, 0.12]], thick: 0.5, moon: [1, 0.82, 0.52], bright: 4, sky: [2, 1.6, 1.1], depth: [0.05, 0.045, 0.07], hot: [0.5, 0.3, 0.07], haze: 0.007, lamp: [1, 0.76, 0.42], drift: { tint: [1, 0.75, 0.25], up: 0.22, sway: 0.8, size: 0.21, many: 110 } },
 ];
-export const storyOf = (floor) => Math.min(9, Math.floor((floor - 1) / 10));
+/** Every three floors one comes into another of them, and each great keeper has one to itself. */
+export const storyOf = (floor) => (Math.floor((floor - 1) / 10) * 4 + Math.floor((floor - 1) % 10 / 3)) % 10;
 
 const LANE = 1.56, ROW = 1.24;
 /** Three slabs of the stair and three stones of the wall, as this story has them. */

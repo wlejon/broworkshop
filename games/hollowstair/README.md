@@ -5,9 +5,13 @@ A tower that stands in dark water, with a keeper on each of its hundred floors. 
 The pieces are creatures: four kinds, numbered 1 to 9. Three or more make a set, a run of one kind or one number in different kinds. Sets belong to
 everybody and may be split and remade as long as anyone likes. When all are ready, the nine beats go by once: every creature acts on the beat of its
 number, and the keeper does what it showed it would do. A set that has struck falls asleep: it guards, heals and marks as before, but strikes again
-only when somebody adds to it or makes it into another. Whoever has said strike stays ready while others go on, unless a change would let the turn
+only when somebody adds to it or makes it into another. What climbs on with two or more people arrives asleep; with somebody alone it is awake.
+Whoever has said strike stays ready while others go on, unless a change would let the turn
 end worse; then all are asked again, and told whose change it was. Falling loses what stands on the stair; a set sent home after a floor is safe for good, but
 fights no more. Every tenth floor has a great keeper, and beating it brings everything home.
+
+Everybody can undo their own last change as long as nobody has built on it. Bringing a keeper down in its first turn with four fifths of the light
+left rouses the next one: it is stronger, and leaves one charm more to choose from. Any other win calms it by one.
 
 People come and go while a climb is on. Keepers are fitted to how many are there when a floor begins.
 
@@ -15,8 +19,8 @@ People come and go while a climb is on. Keepers are fitted to how many are there
 - `album.js` the 157 places at home, one for every set there can be, and the light they give a climb.
 - `places.js` where sets stand. `main.js` the page and the pointer. `tips.js` what somebody new is told, one thing at a time.
 - `lib/together/forms.js` shapes from distances. `creatures.js` the four kinds. `keeper.js` a keeper from the number of its floor and its habits, shaped in
-  `keeper_worker.js`. `stories.js` the ten places, ten floors each: stone, growth, light, water, what drifts in the air. `stage.js` the tower, the light, the water and everything that moves; `shaders/` the surfaces.
+  `keeper_worker.js`. `home.js` the island where those live who came home: a hut for each set there can be. `stories.js` the ten places, another every three floors and one for each great keeper: stone, growth, light, water, what drifts in the air. `stage.js` the tower, whose walls are others on every floor, the light, the water and everything that moves; `shaders/` the surfaces.
 - `server.js` holds a table: `bro-server --grant net games/hollowstair`, on the port in `port.js`. It keeps what people brought home, and the climbs.
 
-`tests/test_climb.js` climbs by dragging. `tests/test_table.js` has two people at a table, one of whom leaves. `tests/test_out.js` sends one out alone and counts that nobody is lost; `tests/test_album.js` checks the places at home; `tests/test_sleep.js` who sleeps, and who stays ready; `tests/test_charms.js` the charms; `tests/test_along.js` a partner beside people; `tests/test_push.js` the last points of a keeper, pushed over for light.
+`tests/test_climb.js` climbs by dragging. `tests/test_table.js` has two people at a table, one of whom leaves. `tests/test_out.js` sends one out alone and counts that nobody is lost; `tests/test_album.js` checks the places at home; `tests/test_sleep.js` who sleeps, and who stays ready; `tests/test_charms.js` the charms; `tests/test_along.js` a partner beside people; `tests/test_home.js` going home and back; `tests/test_undo.js` taking back, and arriving asleep; `tests/test_words.js` what the page says of the others; `tests/test_push.js` the last points of a keeper, pushed over for light.
 `tools/portraits.js`, `tools/look.js` and `tools/film.js` make pictures of the creatures, of a floor and of a turn.
