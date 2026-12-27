@@ -41,7 +41,7 @@ export const newMind = () => ({ rest: 0, at: -999, tide: 0, turned: 0, luck: 0, 
 function think(s, n, m, { skill, style, upTo, errand }) {
     const p = s.players[n], g = groundOf(s.seed), level = levelAt(s.tide, s.f), t = tideOf(s.tide), shun = new Float64Array(COLS * ROWS), here = cellOf(p.x, p.y); m.at = s.frame;
     for (const h of s.herons) if (chance(h.x * 31 + h.y) < skill + 0.2) for (let c = 0; c < shun.length; c++) if (far(middle(c), h) < HERON * 0.8) shun[c] = 1.2;
-    const home = ways(g, level, WALLS, shun), slow = SPEED * (1 - p.load.length * (p.role === 1 ? 0.06 : 0.1)), back = (c) => home.dist[c] * CELL / slow;
+    const home = ways(g, level, WALLS, shun), slow = SPEED * (1 - p.load.length * 0.1), back = (c) => home.dist[c] * CELL / slow;
     // How much longer than needed it takes the way home to be, and how far off that guess is.
     const dare = 0.12 + (1 - skill) * 0.1 + m.luck * (1 - skill) * 0.9 - (style === 'greedy' ? 0.3 : 0), late = (c, more = 0) => s.f + back(c) * (1 + dare) + more > Math.min(floodsAt(s.tide, home.low[c] + DEEP * 0.5), t.ebb + t.slack + t.back * 0.9);
     const soon = waits(s, style), full = p.load.length >= holds(p), early = s.f < t.ebb + t.slack - 7 * FPS; m.to = null; m.way = [];
