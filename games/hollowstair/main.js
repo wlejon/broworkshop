@@ -434,6 +434,9 @@ function party(open, says = '') {
         sit.disabled = true; sit.textContent = 'Going there';
         try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, onclose: (why) => { alone(); party(true, why); } })); party(false); } catch (e) { party(true, e.message); }
     };
+    // With a computer named, sitting down there is what one is about to do.
+    const lit = () => { const there = !away && !!where.value.trim(); sit.classList.toggle('go', there); back.classList.toggle('go', !there); };
+    where.oninput = lit; lit();
     sit.onclick = go; where.onkeydown = (ev) => { if (ev.key === 'Enter') go(); };
     back.onclick = () => party(false);
     const table = el('div', 'offer');
