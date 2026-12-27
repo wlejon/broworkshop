@@ -57,7 +57,7 @@ const most = (list, f) => { let best = 0, at = 0; list.forEach((x, i) => { const
 export const HABITS = {
     pound: { says: 'Strikes twice, and stands open after', mark(plan, k) { const a = 2 + k.roll[0] % 3, b = 6 + k.roll[1] % 3; plan[a].strike += k.might; plan[b].strike += k.might; plan[a + 1].open = plan[b + 1].open = true; } },
     crowd: { says: 'Strikes the beat with the most creatures', mark(plan, k, beats) { plan[most(beats, (b) => b.length) || 5].strike += k.might * 1.6; } },
-    shell: { says: 'Armoured, but for three beats', mark(plan, k) { const a = 1 + k.roll[2] % 7; for (let b = 1; b <= 9; b++) if (b < a || b > a + 2) plan[b].shell = true; } },
+    shell: { says: 'Armoured, but for three beats, and strikes at the last of them', mark(plan, k) { const a = 1 + k.roll[2] % 7; for (let b = 1; b <= 9; b++) if (b < a || b > a + 2) plan[b].shell = true; plan[a + 2].strike += k.might * 1.2; } },
     gaps: { says: 'Strikes wherever nobody acts', mark(plan, k, beats) { for (let b = 1; b <= 9; b++) if (!beats[b].length) plan[b].strike += k.might * 0.5; } },
     weigh: { says: 'The longer your longest run, the harder', mark(plan, k, beats) { plan[8].strike += k.might * 0.3 * Math.max(3, ...beats.flat().filter((c) => c.kind === 'run').map((c) => c.size)); } },
     swarm: { says: 'Many small strikes', mark(plan, k) { for (let b = 1; b <= 9; b++) if ((b + k.roll[0]) % 2) plan[b].strike += k.might * 0.38; } },
