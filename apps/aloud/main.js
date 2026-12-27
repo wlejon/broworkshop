@@ -15,7 +15,7 @@ const link = new Link({
     up() { up = true; state(); },
     down() { up = false; for (const m of all.values()) if (!m.whole) { m.failed = true; } player.look(); state(); },
     message(m) {
-        if (m.all) { player.rate = m.rate; speakers = m.speakers; welcome(m.all); }
+        if (m.all) { player.rate = m.rate; speakers = m.speakers; feeling(m.feeling ?? 1); welcome(m.all); }
         if (m.add) add(m.add, true);
         if (m.voices) { voices = m.voices; people(); }
         if (m.state) {
@@ -78,6 +78,7 @@ function state() {
     $('#pause').textContent = player.paused ? 'Go on' : 'Pause';
     $('#mute').textContent = settings.muted ? 'Muted' : 'Mute';
     $('#mute').classList.toggle('on', settings.muted);
+    tray();
     const none = $('#log').querySelector('#none');
     if (all.size && none) none.remove();
     if (!all.size && !none) $('#log').appendChild(h('p#none', null, 'Nothing has been said yet.'));
@@ -118,6 +119,10 @@ slider('volume', 'volume', percent, () => player.volume());
 slider('ceiling', 'ceiling', percent);
 slider('speed', 'speed', (v) => v.toFixed(2) + '×');
 
+function feeling(much) { $('#feeling').value = much; $('#feeling-says').textContent = percent(much); }
+$('#feeling').oninput = (ev) => feeling(Number(ev.target.value));
+$('#feeling').onchange = (ev) => link.send({ feeling: Number(ev.target.value) });
+
 $('#mute').onclick = () => { settings.muted = !settings.muted; if (settings.muted) { for (const m of player.queue.splice(0)) { m.how = 'silent'; draw(m); } player.skip(); } state(); };
 $('#pause').onclick = () => { player.pause(!player.paused); state(); };
 $('#skip').onclick = () => player.skip();
@@ -131,6 +136,30 @@ for (const [id, key] of [['from', 'quietFrom'], ['to', 'quietTo']]) {
 }
 $('#server').value = settings.server;
 $('#server').onchange = (ev) => { settings.server = ev.target.value.trim(); up = false; link.open(settings.server); state(); };
+
+// In the tray it goes on being heard; its menu has what one wants in a hurry.
+let trayed = '';
+function tray() {
+    const now = [settings.tray, settings.muted, player.paused].join();
+    if (now === trayed) return;
+    trayed = now;
+    if (!settings.tray) return void bro.window.removeTray();
+    bro.window.setTray({ icon: 'icon.png', tooltip: settings.muted ? 'Aloud, muted' : 'Aloud', click: () => bro.window.show(), menu: [
+        { label: 'Open Aloud', click: () => bro.window.show() }, 'separator',
+        { label: 'Mute', checked: settings.muted, click: () => $('#mute').click() },
+        { label: 'Pause', checked: player.paused, click: () => $('#pause').click() },
+        { label: 'Skip this one', click: () => player.skip() }, 'separator',
+        { label: 'Quit', click: () => bro.quit() }] });
+}
+addEventListener('beforeunload', (ev) => { if (settings.tray && bro.window.hasTray()) { ev.preventDefault(); bro.window.hide(); } });
+bro.app.addEventListener('instance', () => bro.window.show());
+$('#tray').checked = settings.tray;
+$('#tray').onchange = (ev) => { settings.tray = ev.target.checked; tray(); };
+$('#login').checked = bro.app.opensAtLogin;
+$('#login').onchange = (ev) => {
+    try { bro.app.setOpenAtLogin(ev.target.checked, { hidden: true }); } catch (e) { console.warn(e.message); }
+    ev.target.checked = bro.app.opensAtLogin;
+};
 
 if (!settings.server) $('#more').click();
 useOutput();

@@ -9,5 +9,6 @@
   "minWidth": 360,
   "minHeight": 460,
   "lib": "../../lib",
-  "permissions": ["net"]
+  "icon": "icon.png",
+  "permissions": ["net", "schedule"]
 }

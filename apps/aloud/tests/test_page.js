@@ -17,7 +17,7 @@ const send = (m) => {
 };
 const said = new Said({
     voices: ['ryan', 'serena'], listeners: () => door.clients.length, tell: send,
-    async speak(words, voice, seed, onSound) { for (let k = 0; k < 4; k++) onSound(Float32Array.from({ length: 6000 }, (_, i) => 0.2 * Math.sin(i / 20)), 24000); },
+    async speak(words, voice, mood, seed, onSound) { for (let k = 0; k < 4; k++) onSound(Float32Array.from({ length: 6000 }, (_, i) => 0.2 * Math.sin(i / 20)), 24000); },
 });
 door.on('connection', (ws) => {
     ws.send(JSON.stringify({ all: said.all, voices: said.given, speakers: ['ryan', 'serena'], rate: 24000 }));
@@ -69,6 +69,13 @@ voice.value = 'serena'; voice.dispatchEvent(new Event('change', { bubbles: true 
 waitFor(() => said.voiceOf('brass') === 'serena', 'and a voice of their own');
 flush();
 shot('settings');
+
+q('#login').click();
+check(bro.app.opensAtLogin && q('#login').checked, 'it starts with the computer');
+q('#login').click();
+check(!bro.app.opensAtLogin, 'and no longer');
+eq(requestClose(), !bro.window.hasTray(), 'closed, it stays where there is a tray');
+bro.window.show();
 
 for (const ws of door.clients) ws.close();
 waitFor(() => /No connection/.test(text('#state')), 'a lost service is said');

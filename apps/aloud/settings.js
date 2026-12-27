@@ -7,6 +7,7 @@ const KEYS = {
     speed: 1,
     muted: false,
     outId: '', outName: '',    // '': whatever the system uses
+    tray: true,                // closed, it goes on in the tray
     quiet: false,              // hours in which nothing is said aloud
     quietFrom: '22:00', quietTo: '08:00',
     volumes: {},               // who -> 0..2
