@@ -21,7 +21,7 @@ const SHAPES = ['▲', '●', '■', '◆'];
 const kept = { loud: 0.7, name: '', where: '', mates: 1, bank: 0, best: 0, album: [], from: 1, tired: 0, tip: 0, laid: 0, turns: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
 const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
-let at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = 0;
+let at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = 0, seated = [];
 const sound = createSound(kept.loud);
 addEventListener('pointerdown', () => sound.begin(), { capture: true }); addEventListener('keydown', () => sound.begin(), { capture: true });
 const draft = new Draft({ remake: true }), places = new Places(), hint = new Set();
@@ -159,6 +159,7 @@ function who() {
 }
 /** The next thing somebody new does not know yet. */
 function tip() {
+    if (!s.keeper) return;
     while (kept.tip < TIPS.length && TIPS[kept.tip].done(s, s.seats[me], kept)) { kept.tip++; keep(); }
     // What is new on the stair just now goes before what is next in the row.
     const t = asleep(s).length && (kept.slept || 0) < 3 ? { says: SLEEP } : TIPS[kept.tip], e = $('#tip');
@@ -207,9 +208,8 @@ function mates() {
 }
 
 // --- what one does ---------------------------------------------------------------------------
-function note(text) { $('#note').textContent = text; clearTimeout(note.t); note.t = setTimeout(() => { $('#note').textContent = ''; }, 2600); }
+function note(text) { $('#note').textContent = text; clearTimeout(note.t); note.t = setTimeout(() => { $('#note').textContent = ''; }, 2200 + text.length * 45); }
 function changed(wish) {
-    hint.clear();
     for (let part; (part = draft.part(s.table, s.seats[me].hand));) {
         const after = withPlan(s.table, [...part, ...sent.flatMap((o) => o.plan)]).length;
         if (after > roomFor(s) && after > s.table.length) { note('The stair holds ' + roomFor(s) + ' sets: make two into one'); break; }
@@ -229,6 +229,7 @@ addEventListener('pointerdown', (ev) => {
     const id = +e.dataset.id, r = e.getBoundingClientRect();
     if (s.phase === 'spoils') { if (s.table.some((t) => t.includes(id))) room.say([SEND, id]); return; }
     if (s.phase !== 'plan') return;
+    if (hint.size) { hint.clear(); draw(); }
     hold = { id, x: ev.clientX, y: ev.clientY, dx: ev.clientX - r.left, dy: ev.clientY - r.top, moved: false };
     sound.touch(colourOf(id), numberOf(id));
     ev.preventDefault();
@@ -290,7 +291,7 @@ addEventListener('pointerup', (ev) => {
     changed(Math.max(0, Math.round(rowOf(onFloor(cx, cy, 0.6)[2]))));
 });
 const below = (y) => y > onScreen(0, 0, LANES.front + 0.35)[1];
-/** The set that one would join, dropped here: on or beside it as things lie on the floor, and one it could belong to. One it makes whole reaches further. */
+/** The set that one would join, dropped here: on or beside it as things lie on the floor, and one it could belong to. One it makes whole reaches further, one it is taken from less far. */
 function target(cx, cy, id) {
     const [fx, , fz] = onFloor(cx, cy, 0.6);
     let near = null, least = 1;
@@ -298,7 +299,7 @@ function target(cx, cy, id) {
         const others = o.cells.filter((c) => c.id !== id), ids = others.map((c) => c.id);
         if (!others.length || lone(s).includes(ids[0]) || !goes(ids, id)) continue;
         const at = others.map(stand), x0 = Math.min(...at.map((p) => p.x)), x1 = Math.max(...at.map((p) => p.x)), z0 = Math.min(...at.map((p) => p.z)), z1 = Math.max(...at.map((p) => p.z));
-        const reach = kindOf([...ids, id]) ? 1.6 : 1, d = Math.max(Math.max(x0 - fx, fx - x1, 0) / (LANES.width * 1.35), Math.max(z0 - fz, fz - z1, 0) / (LANES.row * 0.62)) / reach;
+        const reach = others.length < o.cells.length ? 0.8 : kindOf([...ids, id]) ? 1.6 : 1, d = Math.max(Math.max(x0 - fx, fx - x1, 0) / (LANES.width * 1.35), Math.max(z0 - fz, fz - z1, 0) / (LANES.row * 0.62)) / reach;
         if (d < least) { least = d; near = { ids }; }
     }
     return near;
@@ -335,6 +336,16 @@ function shown(seat, { id }) {
     else if (s.seats[seat].hand.includes(id)) note(s.seats[seat].name + ' has ' + SHAPES[colourOf(id)] + ' ' + numberOf(id));
 }
 function label(id, name) { clearTimeout(pointed.get(id)); pieces[id].dataset.by = name; pointed.set(id, setTimeout(() => { delete pieces[id].dataset.by; pointed.delete(id); }, 5000)); }
+/** Who came and who went since the last look. */
+function goings() {
+    const now = s.seats.map((p) => (p.in && !p.mate ? p.name : ''));
+    now.forEach((name, i) => {
+        const was = seated[i];
+        if (was === undefined || was === name || i === me) return;
+        if (name) note(name + ' sits down with you'); else if (s.seats[i].mate) note(was + ' has left. ' + s.seats[i].name + ' plays on for them'); else note(was + ' has left');
+    });
+    seated = now;
+}
 /** What the others lay has their name for a moment, and whoever makes the turn worse is named. */
 function laid() {
     const news = s.log.filter((o) => o.f > heard);
@@ -414,6 +425,7 @@ export function enter(r) {
     talk = new Talk(r, { onpoint: shown, note, change: () => { if (s && s.keeper) who(); } });
     $('#talk').append(talk.bar);
     heard = 0;
+    seated = [];
     room = r; me = r.seat; s = r.state; draft.clear(); sent = []; places.at = []; told = drawn = '';
     measure();
     if (s.keeper) draw();
@@ -470,7 +482,11 @@ function look() {
     if (look === drawn) return;
     drawn = look;
     if (s.phase !== 'plan') draft.clear();
+    const had = draft.sets.flat();
     draft.follow(s.table, mine.hand);
+    const lost = had.filter((id) => !draft.sets.some((o) => o.includes(id)) && !s.table.some((t) => t.includes(id)) && !mine.hand.includes(id));
+    if (lost.length && s.phase === 'plan') note('Somebody else has moved ' + SHAPES[colourOf(lost[0])] + ' ' + numberOf(lost[0]));
+    goings();
     if (draft.empty || s.phase !== 'plan') draw(); else changed();
     // At somebody else's table the stair may begin lower: what one had is kept.
     if (s.from > kept.from || (s.from === kept.from && s.tired > kept.tired)) { kept.from = s.from; kept.tired = s.tired; keep(); }

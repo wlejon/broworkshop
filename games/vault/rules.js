@@ -54,6 +54,8 @@ export function createState(seed, seats) {
         seed: (seed >>> 0) || 1, frame: 0, phase: QUIET, t: 0, round: 1,
         /** Of every piece: -1 in the bag, 0-9 on that bench, 100 + p in p's hand. */
         where: new Array(PIECES).fill(-1),
+        /** Of every piece: the bench it lay on when the last sweep was over, or -1. */
+        old: new Array(PIECES).fill(-1),
         /** Of every bench: the frame it was last changed; and whether it still holds this sweep. */
         touched: BENCHES.map(() => 0),
         /** How often people have laid something since the bell, and for how long all of them have been done. */
@@ -125,8 +127,16 @@ function layFresh(state, drill = false) {
 
 // --- the warden ------------------------------------------------------------------------
 
-/** What a drill in a circuit of these pieces gives on its beat, before coils. */
-const worth = (state, ids) => ids.length + (has(state, 'sharp') ? 2 : 0);
+/** Whether these pieces are a circuit that has gone off already, just as it is: wherever it lies now, nothing has come to it or gone from it. */
+export function worn(state, ids) {
+    const o = ids.length ? state.old[ids[0]] : -1;
+    if (o < 0 || ids.some((id) => state.old[id] !== o)) return false;
+    let n = 0;
+    for (let id = 0; id < PIECES; id++) if (state.old[id] === o) n++;
+    return n === ids.length;
+}
+/** What a drill in a circuit of these pieces gives on its beat, before coils. A worn circuit gives half. */
+const worth = (state, ids) => { const v = ids.length + (has(state, 'sharp') ? 2 : 0); return worn(state, ids) ? Math.ceil(v / 2) : v; };
 const drills = (ids) => ids.filter((id) => kindOf(id) === DRILL).length * ids.length;
 /** How far a blow reaches. */
 export const blastOf = (state) => BLAST * (has(state, 'small') ? 0.75 : 1);
@@ -285,7 +295,7 @@ function toward(o, x, y, near, speed = SPEED) {
     return false;
 }
 
-const wardenPlace = ([x, y]) => [x, y + (y < 4 ? -1.1 : 1.1)];
+const wardenPlace = ([x, y]) => [x, y + (y < 4 ? -1.1 : 1.45)];
 function walkWarden(state, s) {
     if (!s) return;
     const { x, y } = s.locked ? s : foresee(state, s);
@@ -400,6 +410,7 @@ function doors(state) {
 }
 function nextRound(state, bold = false) {
     state.round++; state.phase = QUIET; state.t = 0;
+    state.old = state.where.map((w) => (w >= 0 && w < 10 ? w : -1));
     if (state.round % BELLS === 1) openRoom(state, playing(state), bold);
     while (new Set(state.where.filter((w) => w >= 0 && w < 10)).size < LEAST[playing(state) || 1]) { const was = state.seed; layFresh(state); if (state.seed === was) break; }
     for (const p of state.players) if (p.on) {

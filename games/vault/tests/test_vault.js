@@ -26,6 +26,12 @@ function set(circuits, strike, many = 1) {
     ok(isCircuit(run(DRILL, 1, 4)) && isCircuit([0, 1, 2].map((k) => pieceOf(k, 5))) && !isCircuit([pieceOf(0, 5), pieceOf(0, 5, 1), pieceOf(1, 5)]), 'what a circuit is');
     same(forecast(set([run(DRILL, 1, 4)])).coins, 16, 'four drills in one circuit give four each');
     same(forecast(set([run(DRILL, 1, 4), run(COIL, 2, 4)])).coins, 28, 'a coil doubles its beat');
+    const again = set([run(DRILL, 1, 4)]); again.old = [...again.where];
+    same(forecast(again).coins, 8, 'the same circuit gives half the second time');
+    again.where = again.where.map((w) => (w === 0 ? 5 : w));
+    same(forecast(again).coins, 8, 'and on another bench too');
+    again.where[pieceOf(DRILL, 5)] = 5;
+    same(forecast(again).coins, 25, 'with a piece more it is a new one');
     const hit = forecast(set([run(DRILL, 1, 4)], { beat: 3 }));
     same([hit.coins, hit.falls[0].lost], [12, 4], 'what goes off on the beat of the blow has gone off');
     ok(foresee(set([run(DRILL, 1, 4), run(BRACE, 3, 5)]), { habit: 0, beat: 3, need: 1 }).braced, 'a brace holds');
@@ -122,6 +128,9 @@ vault.running = false;
     const go = (k) => { for (let i = 0; i < k; i++) { vault.step(); if (i % 9 === 0) { advanceTime(17); flush(); } } };
     vault.begin({ partners: 0, seed: 12 }); go(5);
     let s = vault.state; const p = s.players[0], through = () => { order(s, p, [OPS.DONE]); for (let i = 0; i < 1200 && (s.phase === SWEEP || p.done); i++) go(1); };
+    order(s, p, [OPS.DONE]); for (let i = 0; i < 90 && s.phase !== SWEEP; i++) go(1);
+    const x = p.x; keyDown('ArrowLeft'); go(40); keyUp('ArrowLeft'); go(6);
+    const stands = p.x; go(12); ok(stands < x - 1 && Math.abs(p.x - stands) < 0.3, `the arrow keys steer too, and let go they stop: ${x}, ${stands}, ${p.x}`);
     through(); same([s.phase, s.round], [QUIET, 2], 'the first bell of a room'); s.lock.got = s.lock.need - 1; s.where.fill(-1); run(DRILL, 1, 4).forEach((id) => { s.where[id] = 0; }); s.strikes = [];
     const was = p.bank, { pays } = s.lock; order(s, p, [OPS.DONE]);
     for (let i = 0; i < 1200 && s.phase !== DOORS; i++) { if (s.coins[0]) mouseMove(...vault.view.toScreen(s.coins[0].x, s.coins[0].y)); go(1); if (s.lock.open && p.haul && !p.seenLock) { p.seenLock = true; go(12); shot('unlocked'); } }

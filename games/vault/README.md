@@ -17,6 +17,8 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
 - **Kinds.** A Drill throws out gold on its beat, as much as its circuit is long.
   A Coil doubles the drills that go off with it, a second one trebles them. A
   Brace holds a strike on its beat. A Lure draws a strike to its own bench.
+- **Worn circuits.** A circuit that has gone off gives half from then on, until a
+  piece comes to it or goes from it. To carry it to another bench changes nothing.
 - **The warden.** Each strike shows its beat, what it goes for (the longest, the
   richest or the newest circuit, or whoever carries the most) and how many braces
   hold it. What it strikes goes back into the bag, and gold that lies there is
@@ -40,7 +42,7 @@ once more at every bell. The fourth lock is the vault. The best sum is kept for 
 Click a piece of the hand to put it where it fits, or drag it. Shift marks several
 pieces; dragging with Shift brings the rest of a circuit along. A click on what one
 has laid takes it back. D done, B bank, H hint, S sort, Esc takes back what is laid
-out. In the sweep the runner goes to the pointer.
+out. In the sweep the runner goes to the pointer, or by the arrow keys or WASD.
 
 ## Together
 
