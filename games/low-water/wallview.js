@@ -56,8 +56,11 @@ export function createWallView(say, seen) {
         if (w.at > 0 && w.at < STRETCHES) for (const [p, ids] of [...mine]) if (stretchOf(p) < w.at && ids.length && !now.has(p)) { let to = w.at * SLOTS; while (to < STRETCHES * SLOTS && (now.has(to) || mine.has(to))) to++; if (to < STRETCHES * SLOTS) { mine.delete(p); mine.set(to, ids); } }
         for (const [p, ids] of mine) { const now = ids.filter((id) => there.has(id)), as = wall().spots.find((s) => s.place === p)?.ids ?? []; if (now.length === as.length && now.every((id) => as.includes(id))) mine.delete(p); else mine.set(p, now); }
     }
-    /** Somebody said Take that back: it is said and shown whose landing they mean. */
-    function back(from) { if (!newest || newest.who === from || !night || night.phase !== 'wall' || night.players[from].side !== night.players[seat].side) return; const call = (n) => people[n] || ROLES[night.players[n].role].name; meant = { at: newest.at, f: frame }; tell(`${call(from)} asks ${newest.who === seat ? 'you' : call(newest.who)} to take back what is marked`); }
+    /** Somebody said Take that back: the set they have just pointed at is meant, else the last landing. */
+    function back(from, at) {
+        if (!night || night.phase !== 'wall' || night.players[from].side !== night.players[seat].side) return; const call = (n) => people[n] || ROLES[night.players[n].role].name, place = at?.on?.startsWith('wall') ? rects.slots.find((r) => inside(r, at.x, at.y))?.place : undefined;
+        if (place !== undefined && wall().spots.some((q) => q.place === place && q.ids.length)) { meant = { at: [place], f: frame }; if (from !== seat) tell(`${call(from)} asks to take back the set that is marked`); return; }
+        if (!newest || newest.who === from) return; meant = { at: newest.at, f: frame }; tell(`${call(from)} asks ${newest.who === seat ? 'you' : call(newest.who)} to take back what is marked`); }
     /** What others have laid is so, and shows: it goes out of one's own plan, and what they put where one was building stands there too. */
     function yield_(old) {
         const from = new Map([...old].flatMap(([p, ids]) => ids.split(',').map((id) => [+id, p]))), to = new Map(wall().spots.flatMap((s) => s.ids.map((id) => [id, s.place]))); let lost = 0;
