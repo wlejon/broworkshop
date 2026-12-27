@@ -9,6 +9,8 @@ export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
 const TEXT = '#f3ede0', SOFT = '#b9b1c0', RED = '#ff7a66', GREEN = '#8fe0a8', FONT = 'system-ui, "Helvetica Neue", sans-serif';
 /** How many coins make a harder blow than n do. */
 const upTo = (n) => { let k = n; while (growth(k) === growth(n)) k++; return k; };
+/** How long one sees where somebody points, in milliseconds, if nothing is done there before. */
+const POINTS = 40000;
 const some = (n, one) => `${n} ${n === 1 ? one : one + 's'}`;
 
 export function createView(canvas) {
@@ -52,8 +54,9 @@ export function createView(canvas) {
 
     /** Where those who wait to come in stand, outside their door. */
     function outside(floor, i) {
-        const { door } = floor.thieves[i], [x, y] = foot(door), k = floor.thieves.slice(0, i).filter((t) => t.door === door).length, row = Math.floor(k / 3), col = [0, -1, 1][k % 3];
-        const dx = xOf(door), dy = yOf(door), down = dy === DEEP - 1, up = dy === 0, side = dx === 0 ? -1 : 1;
+        const { door } = floor.thieves[i], [x, y] = foot(door), k = floor.thieves.slice(0, i).filter((t) => t.door === door).length;
+        const dx = xOf(door), dy = yOf(door), down = dy === DEEP - 1, up = dy === 0, side = dx === 0 ? -1 : 1, row = Math.floor(k / (up || down ? 5 : 3)), col = [0, -1, 1, -2, 2][k % 5];
+        // (Beside each other as long as there is room, so that everybody's hearts can be read.)
         if (up || down) return [x + col * u * 0.36, y + (up ? -1 : 1) * u * DEEPNESS * (0.86 + row * (up ? 0.42 : 0.62)) + (up ? 0.05 : 0.1) * u];
         return [x + side * u * (0.76 + (k % 3) * 0.35), y + row * u * 0.68];
     }
@@ -78,7 +81,7 @@ export function createView(canvas) {
         return { f, who, now, blows };
     }
 
-    /** Draws it all. `ui`: { me, tile, from, half, x, y, look, trial, hint, points, word }. */
+    /** Draws it all. `ui`: { me, tile, from, half, x, y, look, trial, hint, points, hands, word }. */
     function draw(s, ui) {
         clock++; buttons.length = 0;
         g.drawImage(hall.canvas, 0, 0, W, H);
@@ -106,8 +109,14 @@ export function createView(canvas) {
         if (chosen >= 0) frameOf(chosen, PEOPLE[ui.me], 4);
         else if (play && hover >= 0 && (floor.gold[hover] || shown)) frameOf(hover, '#fff8', 3);
         if (after) routes(look);
-        for (const o of ui.points) if (performance.now() - o.at < 5000) frameOf(o.tile, PEOPLE[o.by], 5);
-        const pointing = () => { for (const o of ui.points) if (performance.now() - o.at < 5000) { const [x, y] = centre(o.tile); plate(o.by === ui.me ? 'You point here' : `${s.players[o.by].name}: here`, x, y - u * DEEPNESS * 0.5 - 14, { colour: PEOPLE[o.by] }); } };
+        const now = performance.now(), points = ui.points.filter((o) => now - o.at < POINTS);
+        for (const o of points) frameOf(o.tile, PEOPLE[o.by], 5);
+        for (const o of ui.hands) frameOf(o.from, PEOPLE[o.by], 4, [4, 5]);
+        const over = (t, words, by, at = -0.5) => { const [x, y] = centre(t); plate(words, x, y + u * DEEPNESS * at - 4, { colour: PEOPLE[by], size: Math.max(12, u * 0.12) }); };
+        const pointing = () => {
+            for (const o of points) { if (o.from >= 0) arrow(o.from, o.tile, PEOPLE[o.by]); over(o.tile, o.by === ui.me ? (o.from >= 0 ? 'You: to here' : 'You point here') : `${s.players[o.by].name}: ${o.from >= 0 ? 'to here' : 'here'}`, o.by, o.from >= 0 ? 0.4 : -0.5); }
+            for (const o of ui.hands) { if (o.to >= 0) arrow(o.from, o.to, PEOPLE[o.by]); over(o.from, `${s.players[o.by].name} has this`, o.by); }
+        };
         if (ui.hint) { frameOf(ui.hint[1], '#7fe0a0', 5, [12, 6]); frameOf(ui.hint[2], '#7fe0a0', 5, [12, 6]); arrow(ui.hint[1], ui.hint[2], '#7fe0a0'); }
 
         // Whoever and whatever stands on it, from the back to the front.
@@ -142,7 +151,6 @@ export function createView(canvas) {
             if (o) plate(o.kind === MIRROR ? `Mirror +${1 + o.grown}` : `${GUARDS[o.kind].name} ${force(floor, o)}`, x, low, { size: Math.max(12, u * 0.115), colour: '#fff', back: GUARD_COLOURS[o.kind] + 'e8' });
             if (s.held.includes(t) && !trial && !rings) lock(x - u * 0.36, y - u * 0.36);
         }
-        if (chosen >= 0 && s.players.some((p) => p.on && p.computer)) { const [x, y] = foot(chosen), is = s.held.includes(chosen); buttons.push({ hold: true, ...round(x, y - (pile ? rise(u, real.gold[chosen]) + u * 0.2 : u * 0.86), is ? 'Partners may move it' : 'Partners: leave it', '#e8e2ee', is) }); }
         for (const o of beside) { const [x, y] = foot(o.at), n = gain(o.kind, real.gold[chosen]); frameOf(o.at, '#ffb347', 5); buttons.push({ to: o.at, ...round(x, y + u * 0.1, `Smash: +${n}`, '#ffb347', o.at === hover) }); }
         if (pile && real.gold[chosen] > 1) { const [x, y] = foot(chosen), n = real.gold[chosen], low = y + u * 0.11; buttons.push({ half: false, ...round(x - u * 0.255, low, `All ${n}`, PEOPLE[ui.me], !ui.half) }, { half: true, ...round(x + u * 0.255, low,`Half ${n >> 1}`, PEOPLE[ui.me], ui.half) }); }
         if (ring) for (const e of ring.now) told(e, ring);
@@ -270,6 +278,9 @@ export function createView(canvas) {
         const { after } = look, then = sum(after);
         text(trial ? 'With this, after the bell' : 'After the bell', x, 112, { size: 15, colour: trial ? GREEN : SOFT, align: 'right' }); text(String(then), x, 142, { size: 32, colour: then >= now ? GREEN : RED, align: 'right', weight: 800 });
         line('stolen', after.stolen, 180, after.stolen ? RED : TEXT); line('falls through', after.lost, 206, after.lost ? RED : TEXT); line('interest', '+' + after.bears, 232, GREEN); line('thieves felled', `${after.felled}/${look.before.thieves.length}`, 258, TEXT);
+        // What stands on its last crack then, a bell before it falls. (A new floor is whole.)
+        const last = s.bell % ON_FLOOR ? after.gold.filter((n, t) => n > HEAVY && after.cracks[t] === HOLES - 1) : [];
+        if (last.length) text(`the bell after: ${some(last.length, 'pile')} may fall, ${last.reduce((a, n) => a + n, 0)} gold`, x, 281, { size: 15, colour: '#f0a24a', align: 'right' });
     }
     /** In words, what the pointer rests on. */
     function about(s, floor, ui, after) {

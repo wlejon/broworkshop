@@ -4,7 +4,7 @@
 // of the gold that falls through its floor.
 import { createState, tick, order, sit, leave, roll, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, RINGS, SEATS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
-import { fade, wish, agreed } from "/lib/together/again.js";
+import { fade, ask, answer, agreed, firstOf } from "/lib/together/again.js";
 import { spread,TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
 
 export { TOGETHER, ONE, TWO, ALLIES };
@@ -17,8 +17,8 @@ export const MODES = [
 /** Which house seat i belongs to, and who sits there. */
 export const houseOf = (g, i) => g.houses[g.at[i]], seatOf = (g, i) => houseOf(g, i).players[i];
 export const everybody = (g) => g.houses.flatMap((s, h) => people(s).filter((p) => g.at[p.i] === h));
-/** A command besides those of rules.js: going on without somebody who has not stirred for long, [WITHOUT, seat]. */
-export const WITHOUT = 7;
+/** Commands besides those of rules.js: going on without somebody who has not stirred for long, [WITHOUT, seat]; and what one says to somebody's wish for a new night, [ANSWER, YES, AFTER or NO]. */
+export const WITHOUT = 7, ANSWER = 8;
 /** Whether the person in seat i has done what their house waits for: rung, pointed at a gift, asked for another night. */
 export const ready = (g, i) => { const s = houseOf(g, i), p = seatOf(g, i); return s.phase === PLAY ? p.done : s.phase === GIFTS ? p.gift >= 0 : s.phase !== OVER || !!p.next; };
 
@@ -30,7 +30,7 @@ function newNight(g, partners, wit, mode) {
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 11, seats: SEATS, fps: 60,
+    id: 'shatterbank', version: 12, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many bells of each house have been told to the other. */ rung: [0, 0], at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {
@@ -47,22 +47,21 @@ export const game = {
     leave(g, i) { if (everybody(g).length > 1) sit(houseOf(g, i), i, { name: g.at[i] ? OTHERS[i] : NAMES[i], computer: true }); else leave(houseOf(g, i), i); },
     step(g, held, commands) {
         g.frame++;
-        // (A night is over when it is for all people. With two houses a wish does not end with a bell: each has its own.)
+        // (A night is over when it is for all people.)
         const over = g.houses.every((s) => s.phase === OVER || !people(s).length);
-        fade(g, everybody(g), over || g.houses.length > 1 ? '' : g.houses[0].bell);
+        fade(g, everybody(g), over);
         const seats = g.at.map((_, i) => seatOf(g, i));
         stir(seats, held, commands, (p) => !ready(g, p.i));
         commands.forEach((c, i) => {
             const p = seats[i];
             if (!c || !p.on || p.computer) return;
             if (c[0] === WITHOUT) { goWithout(seats, i, c[1], ready(g, i)); return; }
+            if (c[0] === ANSWER) { answer(g, everybody(g), p, c[1]); return; }
             if (c[0] !== OPS.RUN) { order(houseOf(g, i), p, c); return; }
-            if (!everybody(g).some((o) => o.next)) g.led = i;
-            p.next = wish(p, houseOf(g, i).phase === OVER, [Math.min(3, c[1]), Math.min(100, c[2]), Math.min(3, c[3] || 0)]);
+            ask(g, everybody(g), p, houseOf(g, i).phase === OVER, [Math.min(3, c[1]), Math.min(100, c[2]), Math.min(3, c[3] || 0)]);
         });
         // A new night begins when everybody wants one: as whoever said so first would have it.
-        const all = everybody(g).filter((p) => !p.away), led = all.find((p) => p.i === g.led);
-        if (agreed(everybody(g), over)) newNight(g, ...(led || all[0]).next);
+        if (agreed(everybody(g), over)) newNight(g, ...firstOf(g, everybody(g).filter((p) => !p.away)).next);
         // (At an empty table nothing goes on.)
         if (!everybody(g).length) return;
         // A house of computers alone does not hurry ahead of the people.

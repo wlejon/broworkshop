@@ -28,6 +28,15 @@ ask(a, { pass: { point: { tile: 30 } } }); ask(a, { pass: { word: 'wait' } });
 until('sees where another points, and what they say', () => ui.points.some((o) => o.tile === 30) && ui.word(0) === 'Wait');
 const [x, y] = view.centre(40); $('floor').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true }));
 until('and points by a right click', () => ask(a, { told: 1 }).some((m) => m && m.point && m.point.tile === 40));
+{ const [fx, fy] = view.centre(31), right = (kind, px, py) => $('floor').dispatchEvent(new PointerEvent(kind, { clientX: px, clientY: py, button: 2, bubbles: true })); right('pointerdown', fx, fy); right('pointerup', x, y); }
+until('and from one tile to another by a drag', () => ask(a, { told: 1 }).some((m) => m && m.point && m.point.tile === 40 && m.point.from === 31));
+ask(a, { pass: { hold: { from: 30, to: 31 } } }); until('what another has picked up is seen', () => ui.hands.some((o) => o.by === 0 && o.from === 30 && o.to === 31));
+if (folder) { flush(); screenshot(folder + '/shatter-hands.png'); }
+// Another wants a new night: it stays on the screen until it is answered.
+ask(a, { say: [OPS.RUN, 2, 40] });
+until('one is asked, with three answers', () => document.querySelectorAll('.asking button').length === 3);
+if (folder) { flush(); screenshot(folder + '/shatter-asked.png'); }
+document.querySelectorAll('.asking button')[1].click(); until('after this one', () => document.querySelector('.asking p')?.textContent.startsWith('After this one'));
 if (folder) { flush(); screenshot(folder + '/shatter-table.png'); }
 $('out').click(); assert(!$('start').hidden && !$('resume').hidden, 'the menu'); $('resume').click(); assert($('start').hidden && !$('acts').hidden && shatterbank.room.seated, 'and on with the night');
 $('out').click(); $('join').click(); assert($('table-says').textContent.startsWith('You have got up'), 'one gets up there');

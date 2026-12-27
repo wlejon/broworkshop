@@ -82,6 +82,9 @@ export const people = (s) => s.players.filter((p) => p.on && !p.computer);
 /** Somebody takes seat i: in place of the computer with what it had left to do, or as one more. */
 export function sit(s, i, { name = '', computer = false, book = null } = {}) {
     const p = s.players[i], was = p.on;
+    // (Whoever did something at this seat before is on the last page too.)
+    if (was && p.name !== name && p.did.deeds > (p.since || 0)) { p.past = [...(p.past || []), p.name]; p.since = p.did.deeds; }
+    if (!was) Object.assign(p, { past: [], since: 0 });
     Object.assign(p, { on: true, name, computer, book, done: false, gift: -1, next: null });
     // (What was done before they came cannot be taken back.)
     if (!was) Object.assign(p, { hands: s.phase === PLAY ? handsOf(s, p) : 0, did: { deeds: 0, smashed: 0, most: 0 } });

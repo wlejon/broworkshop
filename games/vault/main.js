@@ -1,11 +1,11 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { createState, aimAt, forecast, onBench, handOf, shut, heldBy, thanks, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
+import { createState, aimAt, forecast, worn, onBench, handOf, shut, heldBy, thanks, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
 import { GIFTS, ROOMS, early, needOf } from "./locks.js";
 import { HOUSES, MARKS, marksOf, lastOpen, askOf, turned } from "./houses.js";
-import { KIND_NAMES, kindOf, numberOf, isCircuit, sorted } from "./sets.js";
+import { KIND_NAMES, DRILL, kindOf, numberOf, isCircuit, sorted } from "./sets.js";
 import { laidOut, parts, lacks } from "./plans.js";
-import { game, NIGHT, WITHOUT, MODES, ready, nightOf, seatOf, everybody, others as other } from "./game.js";
+import { game, NIGHT, WITHOUT, ANSWER, MODES, ready, nightOf, seatOf, everybody, others as other } from "./game.js";
 import { choose } from "./partner.js";
 import { createView } from "./view.js";
 import { createSound } from "./sound.js";
@@ -14,7 +14,7 @@ import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
 import { Comings, list } from "/lib/together/comings.js";
 import { watchMoves } from "/lib/together/still.js";
-import { wishes } from "/lib/together/again.js";
+import { wishes, firstOf, Asking } from "/lib/together/again.js";
 import { tally, asking, CHANCE } from "/lib/together/votes.js";
 import { PORT } from "./port.js";
 
@@ -31,7 +31,7 @@ function show() {
     const { drag } = ui, [x, y] = drag ? view.toRoom(ui.x, ui.y).map((v) => Math.round(v * 20) / 20) : [];
     if (talk) talk.hold(drag && here().phase === QUIET && y < DEEP ? { ids: drag.ids, x, y } : null);
 }
-let talk = null, comings = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null, wished = '', missed = false;
+let talk = null, comings = null, wants = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null, wished = '', missed = false, /* The last night in which that mark was told. */ stroke = -1;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state && here(); }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
@@ -73,10 +73,10 @@ function busy(b) {
 }
 /** Whether this person has moved within the last second: whoever does not for long can be gone on without. */
 const stirs = watchMoves();
-function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; ui.asks.clear(); }
+function hush() { if (talk) talk.close(); talk = comings = wants = null; $('talk').replaceChildren(); ui.points = []; ui.asks.clear(); }
 /** The room is there to be played in. */
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: heard, note: say, how: 'Right click a bench to say something about it, a beat at the right to ask for a piece, a piece you hold to show it' }); comings = new Comings({ goesOn: true, without: (seat) => tell(WITHOUT, seat) }); $('talk').replaceChildren(comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: heard, note: say, how: 'Right click a bench to say something about it, a beat at the right to ask for a piece, a piece you hold to show it' }); comings = new Comings({ goesOn: true, without: (seat) => tell(WITHOUT, seat) }); wants = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(wants.box, comings.box, talk.bar); }
     ui.me = room.seat; ui.drag = ui.down = ui.hint = null; ui.picked.clear(); night = -1; say('');
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
@@ -172,7 +172,7 @@ function news() {
         if (e.what === 'theirs' && mine) say(`${state.players[e.by].name} is still at work with that one: only they can move it`);
         if (e.what === 'taken' && mine) say(`${state.players[e.by].name} was quicker: a piece you had laid out is in another circuit now`);
         // (What a partner played by the computer answers when asked for a piece it cannot give.)
-        if (e.what === 'cannot') say(`${state.players[e.p].name}: ${e.has ? `I have ${KIND_NAMES[e.kind]} ${e.n}, but it fits nowhere yet` : `none of us has ${KIND_NAMES[e.kind]} ${e.n}`}`);
+        if (e.what === 'cannot') say(`${state.players[e.p].name}: ${e.has ? `I have ${KIND_NAMES[e.kind]} ${e.n}, but it fits nowhere yet` : `none of us has ${KIND_NAMES[e.kind]} ${e.n}${e.other.length ? `. I do have ${list(e.other.map((k) => `${KIND_NAMES[k]} ${e.n}`))}` : ''}`}`, 420);
         if (e.what === 'quiet') {
             ui.hint = null; brings = null; if (state.round > 1) say('');
             if (state.room === ROOMS && state.round < ROUNDS && me().haul) tip(`If the vault opens at this bell, the ${me().haul} you carry and all you gather then is banked for you, ${times(me().times)} as it counts: Bank only makes sure of it before`, 'last');
@@ -187,7 +187,9 @@ function news() {
             }
         }
         if (e.what === 'swept' && e.thrown > e.got) { const lay = e.thrown - e.got - e.crushed; tip(`Of ${e.thrown} gold you picked up ${e.got} together. ${[e.crushed && `${e.crushed} lay under the hammer`, lay > 0 && `${lay} was left lying`].filter(Boolean).join(', ')}`); }
-        if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
+        // (A mark of the house, said when it is earned: it counts for all people in the night, however that ends.)
+        if (e.what === 'landed' && e.moved >= 5 && !state.players[e.p].computer && stroke !== state.nights) { stroke = state.nights; if (!((me().book?.marks?.[state.house] || 0) >> 2 & 1)) say(`One stroke: ${mine ? 'you have' : state.players[e.p].name + ' has'} remade ${e.moved} pieces at once. That is a mark of this house, for each of you`, 480); }
+        else if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
         if (e.what === 'shut') tip(`The lock keeps what it has: ${e.lacks} more ${e.lacks === 1 ? 'opens' : 'open'} it`);
         if (e.what === 'hit' && mine) say((e.drops ? `Hit: ${e.drops} of your gold falls down about you` : 'Hit: you stand still for a moment') + (e.times > 2 && e.haul ? `, and the rest counts ${times(e.now)}, not ${times(e.times)}` : ''), 200);
         if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); tips.length = 0; tip(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${gift.name}: ${gift.says}`); if (state.room === ROOMS) tip('The last lock is the vault itself. It begins empty. When it opens the night is won, and what you carry is banked for you, as many times as it counts'); }
@@ -198,9 +200,10 @@ function news() {
     }
     if (state.phase === QUIET) brings = forecast(state);
     // Who wants another night, and whom that waits for.
-    const g = room.state, people = everybody(g), want = people.filter((p) => p.next), first = want.find((p) => p.i === g.led) || want[0];
-    const wish = wishes(first, me(), list(people.filter((p) => !p.next && !(p.away && state.phase === OVER)).map((p) => p.name)), state.phase === OVER, first && `a night in ${HOUSES[first.next.house].name}${first.next.mode ? `, ${MODES[first.next.mode].name}` : ''}`, 'Ask for a new night');
-    if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && state.phase !== OVER) say(wish, 600); }
+    const g = room.state, people = everybody(g), first = firstOf(g, people), what = (next) => `a new night in ${HOUSES[next.house].name}${next.mode ? `, ${MODES[next.mode].name}` : ''}`;
+    wants?.look(g, people, me(), state.phase === OVER, what, (p) => nightOf(g, p.i).phase === OVER);
+    const wish = state.phase !== OVER ? '' : wishes(first, me(), list(people.filter((p) => !p.next && !p.away).map((p) => p.name)), first && what(first.next));
+    if (wish !== wished) { wished = wish; $('waits').textContent = wish; }
     // (Nobody waits for the other vault while the night is on.)
     if (room.where !== 'here') comings.look(g.at.map((_, i) => seatOf(g, i)), ui.me, state.phase !== SWEEP, (p) => (state.phase === OVER ? !!p.next : !housemate(p.i) || ready(g, p.i)));
     rivals(other(g, g.at[ui.me]));
@@ -230,7 +233,8 @@ function rivals(they) {
 }
 const asks = (state, bold) => { const many = state.players.filter((p) => p.on).length; return needOf(state.room + 1, many, bold, askOf(state.house, many)); };
 function doors(state) {
-    $('unlocked').textContent = `The lock is open: ${state.lock.pays} for each of you`;
+    const over = state.lock.got - state.lock.need;
+    $('unlocked').textContent = `The lock is open: ${state.lock.pays} for each of you${over <= 0 ? '' : state.room + 1 < ROOMS ? `. The ${over} gold it had too much is in the next lock already` : '. The next is the vault itself, and begins empty'}`;
     const all = state.players.filter((p) => p.on && !p.computer), there = all.filter((p) => !p.away), slow = there.filter((p) => p.door < 0 && p.i !== ui.me).map((p) => p.name), vote = tally(there.map((p) => p.door));
     $('vote').textContent = asking(all.length, vote, me().door, list(slow)); $('toss').hidden = !vote?.tied;
     // (The cards stay the same ones while people point: a new one would lose the click that is on its way.)
@@ -295,7 +299,7 @@ canvas.addEventListener('pointermove', (e) => {
     const to = view.under(here(), me(), e.clientX, e.clientY);
     // (What one takes from a bench, or holds over one, or has laid out there and not finished.)
     if (ui.drag) busy(to.place === 'bench' ? to.b : here().where[ui.drag.id]); else if (to.place === 'bench' && me().plan.some((m) => m[1] === to.b || m[2] === to.b)) busy(to.b);
-    if (!ui.drag) explain(aboutBeat(view.rowAt(e.clientX, e.clientY)));
+    if (!ui.drag) explain(aboutBeat(view.rowAt(e.clientX, e.clientY)) || (to.place === 'bench' ? aboutWorn(to.b) : ''));
     ui.over = ui.drag && to.place === 'bench' ? to.b : -1;
     ui.overChute = !!ui.drag && to.place === 'chute';
 });
@@ -376,6 +380,11 @@ $('bank').addEventListener('pointerenter', () => {
 $('done').addEventListener('pointerenter', () => explain('The bell rings when everybody is done'));
 $('hint').addEventListener('pointerenter', () => explain('Shows a move the computer would make: which pieces, and to which bench'));
 for (const id of ['bank', 'done', 'hint']) $(id).addEventListener('pointerleave', () => explain(''));
+/** Of a circuit that pays half: why, and what would change it. */
+function aboutWorn(b) {
+    const state = here(), ids = onBench(state, b);
+    return !ids.some((id) => kindOf(id) === DRILL) || !worn(state, ids) ? '' : 'This circuit pays half: all its pieces were together in one circuit at the last bell, on this bench or another. One piece to it that was not among them, from your hand or from another bench, and it pays all';
+}
 /** Of a row of the beats: what the warden is after on it, and what can be done about it. */
 function aboutBeat(row) {
     const state = here(), s = row && state.strikes.find((q) => q.beat === row);
@@ -410,7 +419,7 @@ function finish() {
     $('than').textContent = !before ? `Your first night here ${many}` : state.sum > before ? `The best yet ${many}: before it was ${before}` : state.sum === before ? `As much as the best yet ${many}` : `The best ${many} is ${before}`;
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Banked', (p) => p.bank) + (on.some((p) => p.did.left) ? row('Left behind at dawn', (p) => p.did.left || 0) : '') +row('Most at one time', (p) => p.did.banked) + row('Pieces laid', (p) => p.did.laid) + row('Pieces remade', (p) => p.did.moved) + row('Most remade at once', (p) => p.did.best) + row('Times hit', (p) => p.did.hit);
-    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = on[k].i === ui.me ? 'You' : on[k].name; });
+    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(on[k].past || []), on[k].i === ui.me ? 'you' : on[k].name].join(', then ').replace(/^you$/, 'You'); });
     $('up').hidden = room.where === 'here';
     $('over').hidden = false; $('acts').hidden = true; say('');
 }

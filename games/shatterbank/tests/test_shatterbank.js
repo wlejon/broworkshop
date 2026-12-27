@@ -3,7 +3,8 @@
 import { TILES, HOLES, CARRY, SHIFT, SMASH, THROWER, HAMMER, BELL, MIRROR, SNEAK, TOLL, ring, act, reach, force, growth, interest, tileAt, sum, copy } from '/app/floor.js';
 import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS, playing, lies, roll } from '/app/rules.js';
 import { ahead } from '/app/partner.js';
-import { game, others, ONE, TWO, ALLIES, WITHOUT } from '/app/game.js';
+import { game, others, ONE, TWO, ALLIES, WITHOUT, ANSWER } from '/app/game.js';
+import { YES, AFTER, NO } from '/lib/together/again.js';
 import { STILL, isStill } from '/lib/together/still.js';
 
 let n = 0;
@@ -124,6 +125,14 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     const two = at(); two.step(1, [[OPS.GIFT, 1], [OPS.GIFT, 2], null, null]); two.step(60); two.step(1, [null, [OPS.GIFT, 9], null, null]); two.step(2); ok(two.s.phase !== GIFTS, 'or chance decides');
 }
 {
+    // Somebody wants a new night in the middle of one: yes, no, or after this one, which is also what no answer means.
+    const none = [null, null, null, null], still = [0, 0, 0, 0], at = () => { const g = game.begin(9), step = (k, i = -1, ...w) => { for (let n = 0; n < k; n++) game.step(g, still, none.map((_, j) => (j === i ? w : null))); }; game.sit(g, 0, 'Ada'); game.sit(g, 1, 'Bo'); step(1, 0, OPS.RUN, 0, 60, 0); step(1, 1, ANSWER, YES); step(5); return { g, step, night: g.runs, p: (i) => g.houses[0].players[i] }; };
+    { const { g, step, night } = at(); ok(night === 1, 'yes, and it begins'); step(1, 1, OPS.RUN, 0, 60, 0); step(5); g.houses[0].bell++; step(5); same([g.runs, !!g.houses[0].players[1].next], [night, true], 'a wish nobody answers stays, also after a bell'); g.houses[0].phase = OVER; step(3); same(g.runs, night, 'when the night is over it waits for the other to press'); step(1, 0, OPS.RUN, 0, 60, 0); step(1); same(g.runs, night + 1, 'who only has to do that'); }
+    { const { g, step, night, p } = at(); step(1, 1, OPS.RUN, 0, 60, 0); step(1, 0, ANSWER, AFTER); same([g.runs, p(0).after, !!p(1).next], [night, true, true], 'after this one'); step(1, 0, ANSWER, YES); step(1); same(g.runs, night + 1, 'or now, after all'); }
+    { const { g, step, night, p } = at(); step(1, 1, OPS.RUN, 0, 60, 0); step(1, 0, ANSWER, NO); same([g.runs, p(1).next, g.refused.by], [night, null, 0], 'no ends the wish, and it is known who said so'); }
+    { const { g, p } = at(); p(1).did.deeds = 7; game.leave(g, 1); ok(p(1).computer && p(1).past.join() === 'Bo', 'what somebody did who got up stays under their name'); }
+}
+{
     // Somebody does not stir for long: whoever has rung may go on without them, and the computer plays for them.
     const none = [null, null, null, null], g = game.begin(9), step = (k, held = [0, 0, 0, 0], say = none) => { for (let i = 0; i < k; i++) game.step(g, held, say); };
     game.sit(g, 0, 'Ada'); game.sit(g, 1, 'Bo'); step(1, [0, 0, 0, 0], [[OPS.RUN, 0, 60, 0], [OPS.RUN, 0, 60, 0], null, null]); step(20);
@@ -153,7 +162,7 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     ok(looked(), 'the page knows what the bell will bring'); shot('play');
     const t = s.floor.gold.findIndex((g) => g >= 4), [x, y] = view.foot(t);
     click(x, y - 5); ok(ui.from === t, 'a click chooses a pile'); shot('chosen');
-    { const b = view.buttons().find((q) => q.hold); ok(b, 'with a word to the partners'); click(b.x, b.y); go(3); ok(s.held.includes(t) && ui.from < 0 && looked(), 'who then leave it alone'); shot('held'); click(x, y - 5); const c = view.buttons().find((q) => q.hold); click(c.x, c.y); go(3); ok(!s.held.length, 'until told otherwise'); click(x, y - 5); }
+    { const b = $('hold'); ok(!b.hidden && !b.disabled, 'with a word to the partners'); b.click(); go(3); ok(s.held.includes(t) && ui.from < 0 && b.disabled && looked(), 'who then leave it alone'); shot('held'); click(x, y - 5); b.click(); go(3); ok(!s.held.length, 'until told otherwise'); click(x, y - 5); }
     const to = reach(s.floor, CARRY, t).find((q) => !s.floor.gold[q] && q % 9 !== t % 9), [bx, by] = view.centre(to); at('pointermove', bx, by); go(); ok(ui.trial && ui.trial.gold[to] === s.floor.gold[t], 'pointing shows what would be: ' + JSON.stringify([t, to, ui.tile, ui.from, ui.still, p.hands, view.buttonAt(bx, by)])); ok(looked(), 'and what the bell would bring then'); shot('trial');
     click(bx, by); go(3); ok(s.floor.gold[to] && !s.floor.gold[t] && ui.from < 0, 'a second click carries it'); go(20);
     $('undo').click(); go(3); ok(s.floor.gold[t], 'Undo'); go(20);

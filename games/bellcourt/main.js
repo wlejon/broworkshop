@@ -3,7 +3,7 @@
 import { WIDE, BOONS, ROLES, MASKS, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands } from "./court.js";
 import { PLAY, DOORS, OVER, OPS, TIRED, STRAY_PAYS, greatOf, createState, without } from "./rules.js";
 import { carryOut, sentence } from "./intent.js";
-import { game, ready, runOf, seatOf, everybody, others, MODES, WITHOUT } from "./game.js";
+import { game, ready, runOf, seatOf, everybody, others, MODES, WITHOUT, ANSWER } from "./game.js";
 import { TOGETHER } from "/lib/together/sides.js";
 import { search } from "./partner.js";
 import { SIGNS } from "./signs.js";
@@ -15,7 +15,7 @@ import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
 import { Comings, list } from "/lib/together/comings.js";
 import { watchMoves } from "/lib/together/still.js";
-import { wishes } from "/lib/together/again.js";
+import { wishes, firstOf, Asking } from "/lib/together/again.js";
 import { tally, asking, CHANCE } from "/lib/together/votes.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('court'), view = await createView(canvas, $('night'));
@@ -34,7 +34,7 @@ function word(i) {
     const far = ui.asks.some((o) => o.by !== i && !approach(s, p, o.deed, s.masks.find((m) => m.id === o.id), o.f));
     return WORDS[w] + (!p.deeds ? ': no deeds left' : far ? ': too far' : '');
 }
-let talk = null, comings = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, struck = false, many = 0, wished = '';
+let talk = null, comings = null, wants = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, struck = false, many = 0, wished = '';
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state && court(); }, get room() { return room; } };
 
 const me = () => court().players[ui.me], tell = (...bytes) => room.say(bytes), live = () => room && (room.where === 'here' || room.seated);
@@ -71,9 +71,9 @@ function watch(s) {
     ui.asks = s.asks.flatMap((ask, by) => (ask && s.players[by].on && s.masks.some((q) => q.id === ask[1] && stands(q) === ask[3]) ? [{ by, deed: ask[0], id: ask[1], turn: ask[2], f: ask[4] }] : []));
     ui.says = !!$('say').textContent;
 }
-function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; }
+function hush() { if (talk) talk.close(); talk = comings = wants = null; $('talk').replaceChildren(); ui.points = []; }
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, how: 'Right click a stone to point at it, a mask to say you take it, a button about it to ask for that' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); $('talk').replaceChildren(comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, how: 'Right click a stone to point at it, a mask to say you take it, a button about it to ask for that' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); wants = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(wants.box, comings.box, talk.bar); }
     ui.me = room.seat; ui.chosen = -1; run = -1; say('');
     many = 0; watch_(false);
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
@@ -105,9 +105,10 @@ function news() {
     if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.chosen = -1; watch_(false); view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
     ui.they = others(g, g.at[ui.me]);
     // Who wants another run, and whom that waits for.
-    const people = everybody(g), want = people.filter((p) => p.next), first = want.find((p) => p.i === g.led) || want[0];
-    const wish = wishes(first, me(), list(people.filter((p) => !p.next && !(p.away && s.phase === OVER)).map((p) => p.name)), s.phase === OVER, first && `a new run, ${MODES[first.next[2]].name.toLowerCase()}, over ${first.next[3]} courts`, 'Ask for a new run');
-    if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && s.phase !== OVER) say(wish, 600); }
+    const people = everybody(g), first = firstOf(g, people), what = (next) => `a new run, ${MODES[next[2]].name.toLowerCase()}, over ${next[3]} courts`;
+    wants?.look(g, people, me(), s.phase === OVER, what, (p) => runOf(g, p.i).phase === OVER);
+    const wish = s.phase !== OVER ? '' : wishes(first, me(), list(people.filter((p) => !p.next && !p.away).map((p) => p.name)), first && what(first.next));
+    if (wish !== wished) { wished = wish; $('waits').textContent = wish; }
     for (const e of s.events) {
         if (e.id <= seen) continue;
         seen = e.id; sound.hear(e, s, ui.me);
