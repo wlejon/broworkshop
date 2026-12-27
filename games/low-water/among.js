@@ -6,12 +6,13 @@ import { COLOURS } from './draw.js';
 
 const SHOWN = 4000, AGAIN = 1500;
 export function createAmong(host, { note, heard, back }) {
+    const whole = (l) => Array.isArray(l) && l.length < 80 && l.every((v) => Number.isInteger(v) && v >= 0 && v < 72);
     let talk = null, room = null, on = '', told = '', toldAt = 0, sat = null, left = {}, night = 0; const points = new Map(), minds = new Map(), news = new Map(), where = (n, seat) => `${n.phase} ${n.phase === 'wall' ? n.players[seat]?.side ?? 0 : ''}`;
     const show = (seat, q) => { if (![q?.x, q?.y].every(Number.isFinite) || !room.state.night.players[seat]) return; points.set(seat, { x: q.x, y: q.y, on: String(q.on), t: performance.now() }); if (seat !== room.seat) heard('point'); };
     return {
         /** Another room: this computer's own, or a table. */
         at(r) { if (r === room) return; talk?.close(); for (const m of [points, minds, news]) m.clear(); sat = null; told = ''; room = r; talk = new Talk(r, { onpoint: show, note, onsaid: (seat, word, at) => { if (word === 'back') back(seat, at); }, change: () => { for (let i = 0; i < 4; i++) if (i !== r.seat && talk?.word(i) && !on.includes(i)) heard('point'); on = [0, 1, 2, 3].filter((i) => talk?.word(i)).join(); } }); host.append(talk.bar);
-            const others = r.onpass; r.onpass = (seat, m) => { others(seat, m); const o = m?.mind; if (o && [o.ids, o.places].every((l) => Array.isArray(l) && l.length < 80 && l.every(Number.isInteger))) minds.set(seat, { seat, ids: o.ids, places: o.places, on: String(o.on), t: performance.now() }); }; },
+            const others = r.onpass; r.onpass = (seat, m) => { others(seat, m); const o = m?.mind; if (o && [o.ids, o.places].every(whole) && (o.sets === undefined || Array.isArray(o.sets) && o.sets.length < 16 && o.sets.every((q) => Array.isArray(q) && Number.isInteger(q[0]) && whole(q[1])))) minds.set(seat, { seat, ids: o.ids, places: o.places, sets: o.sets ?? [], on: String(o.on), t: performance.now() }); }; },
         /** Tells the others what one has in mind at the wall, when it changes and now and then again. */
         mind(o) { if (!talk.voice.with) return; const now = performance.now(), text = JSON.stringify(o); if (now - toldAt < 150 || text === told && (now - toldAt < AGAIN || !o.ids.length)) return; told = text; toldAt = now; room.pass(null, { mind: { ...o, on: where(room.state.night, room.seat) } }); },
         /** What the others have in mind, behind the same wall. */

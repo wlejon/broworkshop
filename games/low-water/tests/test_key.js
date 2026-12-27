@@ -1,0 +1,7 @@
+// The take key held on from the sand does not say Enough at home; let go and pressed anew it does, also when pressed a little too soon and kept.
+import { WALL, partOf } from '../shore.js';
+const n = () => page.room.state.night, frames = (k) => { for (let i = 0; i < k; i++) advanceTime(17); flush(); }, key = (t) => dispatchEvent(new KeyboardEvent(t, { key: ' ' }));
+page.room.say([2, 1, 1, 0, 0]); for (let i = 0; i < 4; i++) page.step(); document.getElementById('start').hidden = true; page.room.say([1]); page.step(8); n().stay = 99999; for (let i = 0; i < 12000 && partOf(1, n().f) === 'ebb'; i++) page.step(); assert(partOf(1, n().f) === 'slack', 'low water');
+const p = n().players[0]; p.y = 600; p.load = [{ kind: 0, num: 3, id: 2 }]; key('keydown'); frames(5); p.load = []; p.y = WALL + 40; frames(80); assert(!n().players[0].enough && n().phase === 'run', 'held on from the sand it says nothing');
+key('keyup'); frames(3); key('keydown'); frames(20); assert(n().players[0].enough > 10, `pressed anew: ${n().players[0].enough}`); key('keyup');
+const q = n().players[0]; q.y = 600; q.enough = 0; frames(3); q.y = WALL + 40; q.load = []; frames(4); key('keydown'); frames(20); assert(!n().players[0].enough, 'not in the first second'); frames(60); assert(n().players[0].enough || n().phase === 'wall', 'pressed too soon and kept, it counts after that'); console.log('key: only when it is meant');

@@ -7,6 +7,7 @@ strikes both, everybody runs on the same sand, and the wall with more lamps burn
 
 - `rules.js` the night: `tick(state, inputs)`, one whole number per player and frame. The same keys give the same night on every computer.
   When all people are home and hold the take key there, the tide is not waited out (`ENOUGH`).
+  The calm sea eases by a step for each stretch that broke, and comes back a step for each tide in which all held (`EASE`).
   On a calm sea the first tide waits at its lowest until everybody has taken a piece (`STAY`). At the wall everybody is asked again when a stretch no longer
   holds that held before, and a yes said in that very moment does not count (`LOOK`).
   What falls costs a lamp, and two when not even half of what it needed stood; what held names whose pieces of this tide, or whose building, it hung on. Little brought home, and the surf washes pieces to the wall (`LEAST`). Who joins a running night is one more, and the wave is no heavier for them.
@@ -15,6 +16,7 @@ strikes both, everybody runs on the same sand, and the wall with more lamps burn
 - `shore.js` the ground and the tide. `hand.js` how good a load is.
 - `wall.js` the wall, the wave and its habits, the grey one's three blows at the end of the night (two where least stands, the last at one place, for about what the best three sets could hold), what the sea remembers of the last wall, clamps, and the bet of calling it higher. It uses the shared table, `lib/together/table.js`.
 - `feats.js` the thirty-six things in the book, `book.js` one's own copy of it, kept on this computer.
+- `how.js` the page behind the question mark: every sign once.
 - `signs.js` a line of signs: keys, pieces and lamps drawn in the middle of a text. Rules are shown, not told: about 25 words in sight while playing, what a set does by the pieces going there, longer words only when a button is hovered.
 - `mates.js` computer players on the sand, who bring in the small pieces and leave the chests and the deep to people, `mason.js` at the wall. They answer as a person does, and see nothing a person cannot. Asked by a right click, one goes for that piece or chest, or lays on that stretch, or says that it cannot.
 - `game.js` a night as a room plays it (`lib/together/room.js`): who sits where, mates in the empty places, what is said at the wall.

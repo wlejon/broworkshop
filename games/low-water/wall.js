@@ -28,7 +28,7 @@ export function makeWave(roll, tide, people, sea = 1, spots = [], share = 1, few
 const PLAIN = { no: -1, half: '' }, HABITS = [0, 1, 2, 3].map((no) => ({ no, half: '' })).concat({ no: -1, half: 'run' }, { no: -1, half: 'group' }), BLOW = [0.34, 0.42], CALLED = [1, 1.4, 1.7], GROW = [8, 2.4, 0.25], SEA = [0.5, 0.7, 0.8],
     /** What is brought home adds up faster than the sea grows: without this nothing would be at stake in the middle of a night, and too much at its end. */
     // The calm sea is gentle for three tides, while one learns, and then grows, the more so as long as all holds (SWELL); its grey one is by END stronger.
-    RISE = [1, 1.15, 1.15, 1.02, 0.9, 0.8, 0.72], CALM = [1, 1, 1.05, 1.12, 1.18, 1.08, 1], END = 1.4;
+    RISE = [1, 1.15, 1.15, 1.02, 0.9, 0.8, 0.72], CALM = [1, 1, 1, 0.98, 1.1, 1.08, 1], END = 1.4;
 /** What a set withstands of a strike. */
 export function holdsOf(ids, strike) { let v = 0; for (const id of ids) if (colourOf(id) !== strike.no) v += numberOf(id); return strike.half && kindOf(ids) === strike.half ? Math.floor(v / 2) : v; }
 export const strengthOf = (w, i) => w.spots.reduce((v, s) => v + (stretchOf(s.place) === i ? holdsOf(s.ids, w.strikes[i]) : 0), 0);

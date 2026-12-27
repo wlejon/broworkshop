@@ -53,7 +53,7 @@ const AT_WALL = [
     ['alone', (w) => w.aim >= 0 && { x: 188 + w.aim * 304, y: 220, w: 290 }, 'all here ↓'],
     // How a set is built, and that one behind the wave can go on ahead of it, is shown by the pieces going there.
     ['build', (w) => { if (w.at >= 0 || w.spots.length > 1) return null; const ids = spare(w), place = gap(w); return ids && place !== null ? { ghost: { ids, place } } : null; }, ''],
-    ['others', (w, s) => s.players.filter((q) => q.here && !q.mate && (!s.other || q.side === s.side)).length > 1 && { x: 811, y: 862, w: 510, h: 38 }, '[Right click]  point'],
+    ['others', (w, s) => s.players.filter((q) => q.here && !q.mate && (!s.other || q.side === s.side)).length > 1 && { x: 796, y: 414, w: 290, h: 330 }, '[Right click]  show the others a place'],
     ['clamp', (w) => w.at < 0 && w.clamps > 0 && w.spots.length > 1 && { x: 510, y: 28, w: 130, h: 38 }, 'set loses nothing'],
     ['ask', (w, s, short) => w.at < 0 && w.spots.length > 1 && short >= 0 && s.players.some((q) => q.here && q.mate) && { x: 188 + short * 304, y: 138, w: 190 }, '[Right click]  mate builds'],
     ['call', (w, s, short) => w.at < 0 && !w.storm && short < 0 && { x: 280, y: 777, w: 340, h: 74 }, 'sea ×2 = score ×2'],
