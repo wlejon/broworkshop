@@ -49,7 +49,7 @@ export function course(canvas, sums, { marks = [], they = null, names = '', bell
     g.textAlign = 'left';
     for (const n of marks) if (n <= high) {
         g.strokeStyle = '#8f8797'; g.lineWidth = 1; g.setLineDash([4, 5]); g.beginPath(); g.moveTo(x(1) - 14, y(n)); g.lineTo(x(bells) + 14, y(n)); g.stroke(); g.setLineDash([]);
-        signs(g, `{mark}${n}`, x(bells) + 17, y(n), 14, { colour: '#a79fae' });
+        signs(g, `${(sums.at(-1) ?? 0) >= n ? '{marked}' : '{mark}'}${n}`, x(bells) + 17, y(n), 14, { colour: '#a79fae' });
     }
     const line = (all, colour, fall, wide) => {
         g.lineWidth = wide;

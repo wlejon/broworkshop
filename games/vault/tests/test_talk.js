@@ -58,7 +58,7 @@ mouseMove(h.x, h.y); mouseDown(h.x, h.y); mouseMove(h.x + 9, h.y); mouseMove(hx,
 until('and that it is empty again', () => ask(other, { told: 1 }).findLast((m) => m && m.hold !== undefined).hold === null);
 let theirs = -1; const [tx, ty] = view.toScreen(7, 6.3); until('a piece in the other\'s hand', () => { theirs = vault.state.phase === 0 ? vault.state.where.indexOf(100 + seat) : -1; if (theirs < 0) return false; ask(other, { pass: { hold: { ids: [theirs], x: 7, y: 6.3 } } }); const a = view.pieceAt(theirs); return a.seen && Math.hypot(a.x - tx, a.y - ty) < 6; }); if (folder) { flush(); screenshot(folder + '/vault-hand.png'); }
 const says = () => document.querySelector('.comings').textContent;
-until('one reads who is there', () => says().includes('+ Ada'));
+until('one reads who is there', () => says().includes('+ Ada')); const talks = () => document.querySelector('.talk').getBoundingClientRect().height > 0; assert(talks(), 'and has words for them');
 if (folder) { flush(); screenshot(folder + '/vault-talk.png'); }
 // Whoever comes back in the middle of a night reads how far the others are.
 let pressed = 0;
@@ -66,7 +66,7 @@ until('the second bell', () => { if (Date.now() - pressed < 700) return false; p
 $('out').click(); $('join').click(); until('up from the table', () => !vault.room); $('join').click();
 until('and down again', () => vault.room && vault.room.seated && ($('say').dataset.signs || '').startsWith('Ada + You    {lock}')); if (folder) { flush(); screenshot(folder + '/vault-late-join.png'); }
 ask(other, { close: 1 }); other.terminate();
-until('and who has gone', () => says().includes('− Ada'));
+until('and who has gone', () => says().includes('− Ada')); until('among computers nothing is said', () => !talks());
 const banked = vault.state.players[ui.me].bank; table.terminate();
 until('when the table is gone the night goes on here', () => vault.room && vault.room.where === 'here' && $('say').textContent.startsWith('The table is gone'));
 { const s = vault.state, { frame } = s; assert($('start').hidden && s.players[ui.me].on && s.players[ui.me].bank >= banked, 'with what one had'); until('and moves', () => vault.state.frame > frame + 20); }

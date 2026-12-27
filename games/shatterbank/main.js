@@ -1,6 +1,6 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { TILES, HOLES, CARRY, SHIFT, SMASH, MIRROR, GUARDS, act, copy, reach, near, growth, force, ground, WAGERS } from "./floor.js";
+import { TILES, HOLES, CARRY, SHIFT, SMASH, MIRROR, GUARDS, act, copy, reach, near, growth, gain, force, ground, WAGERS } from "./floor.js";
 import { createSound, SOUNDS } from "./sound.js";
 import { slider } from "/lib/together/sound.js";
 import { PLAY, MATES, RINGS, STEP, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, COMES, TURN, createState, follow, lies, without } from "./rules.js";
@@ -29,7 +29,7 @@ let touched = { by: -1, tiles: [], at: -1e9 };
 /** What one had in hand when somebody else took it: a click that was still meant for it is not to pick up something else. */
 let lost = null;
 const lately = (t, ms) => touched.tiles.includes(t) && performance.now() - touched.at < ms && house().players[touched.by].name;
-export const page = { ui, view, running: true, begin, step, get state() { return room && house(); }, get room() { return room; } };
+export const page = { ui, view, running: true, begin, step, /** As for somebody who has never smashed a pile, for tests. */ forget() { kept.smashed = 0; }, get state() { return room && house(); }, get room() { return room; } };
 
 /** The night of one's own house, and whether person i is in it. */
 const house = () => houseOf(room.state, ui.me), housemate = (i) => room.state.at[i] === room.state.at[ui.me] && !seatOf(room.state, i).computer;
@@ -39,6 +39,13 @@ function say(text, frames = 420) { put($('say'), text); quiet = frames; }
 function firstMove(s) {
     const f = s.floor, all = f.gold.flatMap((n, from) => (n ? reach(f, CARRY, from).map((to) => ({ from, to, good: (f.gold[to] ? 100 : 0) + near(from, to) * 10 + n })) : []));
     return all.sort((a, b) => b.good - a.good)[0] || null;
+}
+
+/** And once, at a later bell, for somebody who has never done it: a pile smashed into the guard beside it. */
+function firstSmash(s) {
+    if (kept.smashed || s.bell > 4 || me().hands < 1) return null;
+    const f = s.floor, all = f.guards.flatMap((o) => f.gold.flatMap((n, from) => (growth(n) && near(from, o.at) === 1 ? [{ from, to: o.at, n, smash: gain(o.kind, n) }] : [])));
+    return all.sort((a, b) => a.n - b.n)[0] || null;
 }
 
 // --- looking ahead -------------------------------------------------------------------------------
@@ -91,17 +98,25 @@ function points() {
     const [first] = hinting.words, f = house().floor;
     hinting.pointed = true;
     const [deed, from, to] = first, n = f.gold[from], o = f.guards.find((g) => g.at === (deed === SHIFT ? from : to)), after = ui.look?.after;
+    // (What a partner is about to move is not there afterwards either, and nobody has stolen it.)
+    const theirs = ui.look?.mates?.some((m) => m.words.some((w) => w.from === from));
     ui.from = -1; ui.hint = null; ui.nudge = from;
-    say(`{hint} ${deed === SHIFT ? `{${GUARD[o.kind]}} {to} ?` : deed === SMASH ? `{pile}${n} {to} {hits} ?` : `{pile}${n}${after && after.cracks[from] >= HOLES ? ' {to} {hole}' : after && after.gold[from] < n ? ' {to} {stolen}' : ' {to} ?'}`}`, 900);
+    say(`{hint} ${deed === SHIFT ? `{${GUARD[o.kind]}} {to} ?` : deed === SMASH ? `{pile}${n} {to} {hits} ?` : `{pile}${n}${after && after.cracks[from] >= HOLES ? ' {to} {hole}' : after && !theirs && after.gold[from] < n ? ' {to} {stolen}' : ' {to} ?'}`}`, 900);
 }
 /** The next of the moves the hint has thought of. */
 function shows() {
     const { words, then, now } = hinting, [first] = words, f = house().floor;
     ui.from = -1; ui.nudge = -1; ui.hint = first;
     { const g = copy(f); act(g, ...first); hinting = { lie: same_(g), hands: me().hands - 1, bell: hinting.bell, words: words.slice(1), then, now, was: hinting }; }
-    const [deed, from, to, half] = first, o = f.guards.find((g) => g.at === (deed === SHIFT ? from : to));
-    const why = then > now ? `{ring} ${now} {to} ${then}` : words.some((w) => w[0] === SMASH) ? `{ring} ${now} {to} ${then}, {hits} for later` : 'for later';
-    say(`{hint} ${deed === CARRY ? `${half ? '\u00BD ' : ''}{pile}${f.gold[from]}` : deed === SHIFT ? `{${GUARD[o.kind]}}` : `{pile}${f.gold[from]} {smash} {${GUARD[o.kind]}}`}${words.length > 1 ? `  (+${words.length - 1})` : ''}    ${why}`, 900);
+    // All of it, one thing after the other, and what each is for: gold that goes into a guard is gone, and the guard is stronger from then on.
+    const g = copy(f), steps = words.map(([deed, from, to, half]) => {
+        const o = g.guards.find((q) => q.at === (deed === SHIFT ? from : to)), n = half ? g.gold[from] >> 1 : g.gold[from], on = g.gold[to];
+        act(g, deed, from, to, half);
+        return deed === CARRY ? `${half ? '\u00BD ' : ''}{pile}${n}${on ? ` {to} {pile}${on}` : ' {to}'}` : deed === SHIFT ? `{${GUARD[o.kind]}} {to}` : `{pile}${n} {smash} {${GUARD[o.kind]}} {hits}+${gain(o.kind, n)}`;
+    });
+    ui.then = words.slice(1).filter((w) => w[0] === SMASH);
+    const why = then > now || words.some((w) => w[0] === SMASH) ? `{ring} ${now} {to} ${then}` : 'for later';
+    say(`{hint} ${steps.slice(0, 3).join('     ')}${steps.length > 3 ? '  \u2026' : ''}    ${why}`, 900);
 }
 
 // --- the table -----------------------------------------------------------------------------------
@@ -174,7 +189,9 @@ function news() {
         if (e.id <= seen) continue;
         seen = e.id; sound.hear(e, s, ui.me);
         if (e.what === 'deed' || e.what === 'undo') { ui.hint = null; ui.nudge = -1; if ((e.what === 'undo' || e.p === ui.me) && ui.from >= 0 && !s.floor.gold[ui.from] && !s.floor.guards.some((g) => g.at === ui.from)) ui.from = -1; }
-        if (e.what === 'deed' && e.p === ui.me) ui.lesson = null;
+        if (e.what === 'deed' && e.p === ui.me) { ui.lesson = null; if (e.deed === SMASH && !kept.smashed) { kept.smashed = 1; keep(); } }
+        // (Who has moved the pile that is shown may have been a partner.)
+        if (e.what === 'deed' && ui.lesson && [e.from, e.to].some((t) => t === ui.lesson.from || t === ui.lesson.to)) ui.lesson = null;
         if (e.what === 'deed') { ui.points = ui.points.filter((o) => ![e.from, e.to].some((t) => t === o.tile || t === o.from)); if (e.p !== ui.me) touched = { by: e.p, tiles: [e.from, e.to], at: performance.now() }; }
         // (What one had chosen, as somebody else has just changed it, is to be looked at again.)
         if (e.what === 'deed' && e.p !== ui.me && ui.from >= 0 && [e.from, e.to].includes(ui.from)) { const was = s.back.at(-1); lost = { floor: was && was.by === e.p ? was.floor : s.floor, from: ui.from, half: ui.half, at: performance.now(), by: e.p }; ui.from = -1; say(`${s.players[e.p].name} moved it`); }
@@ -186,7 +203,7 @@ function news() {
             ui.from = -1; ui.hint = null; ui.nudge = -1;
             // (What fell through the floor at the last bell, and where it went; and the Toll.)
             const n = s.bell > 1 && s.last ? s.last.lost : 0, rolled = ui.they ? Math.floor(n / 2) : 0;
-            ui.lesson = s.bell === 1 && p.on ? firstMove(s) : null;
+            ui.lesson = !p.on ? null : s.bell === 1 ? firstMove(s) : firstSmash(s);
             const told = [s.bell === 1 && duel(g, at), n > 0 && `{coin}${n} {to} {hole}${rolled ? `  {roll}${rolled} {to} ${list(ui.they.names)}` : ''}`, s.bell % ON_FLOOR === 0 && '{toll} {to} whole {pile}'].filter(Boolean).join('     ');
             if (told) say(told, 900);
         }
@@ -201,7 +218,7 @@ function news() {
     if (s.phase === PLAY || s.phase === MATES) { trying(s); lookAhead(s); }
     hands(s); holding(s);
     // (Of the people in the other house only those are waited for who are wanted for a new night.)
-    if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : (h !== at ? s.phase !== GIFTS || !s.waits || (houseOf(g, i).phase === GIFTS && !!houseOf(g, i).waits) : ready(g, i)) })), ui.me, s.phase === PLAY || s.phase === GIFTS || s.phase === OVER);
+    if (room.where !== 'here') { comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : (h !== at ? s.phase !== GIFTS || !s.waits || (houseOf(g, i).phase === GIFTS && !!houseOf(g, i).waits) : ready(g, i)) })), ui.me, s.phase === PLAY || s.phase === GIFTS || s.phase === OVER); talk.among(comings.others); }
     if (quiet && !--quiet) put($('say'), '');
     // (What would fall at this very bell is said on the button that rings it.)
     document.body.classList.toggle('ended', s.phase === OVER);

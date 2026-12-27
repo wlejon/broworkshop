@@ -113,6 +113,7 @@ are all away stands still.
   at night about it; a flat canvas, which needs no graphics card. `cards.js` draws the gifts, and after the night how
   the gold went up and down; `finale.js` is what stands beside that: the gold that is left in one heap, the guards,
   and everybody with what they did most of
-- `tests/test_shatterbank.js` rules and page, `tests/test_table.js` people at a table,
+- `tests/test_shatterbank.js` rules and page, `tests/test_shown.js` that what the hand shows
+  does what it shows, `tests/test_table.js` people at a table,
   `tests/nights.js` whole nights by the computer, for balance, `tests/ways.js` simple
   ways of playing against each other, `tests/duels.js` nights of two houses

@@ -16,7 +16,11 @@ until('a partner beside them', () => /^pc/.test(who(ask(a))));
 ask(b, { join: PORT, name: 'Bo' });
 const seat = until('who comes takes a seat', () => { const s = ask(b); return s.seated && who(s)[s.seat] === 'p' && s; }).seat;
 let seen = '', turns = 0;
-try { until('they win a floor together', () => { const s = ask(table); if (s.turn !== seen.turn) turns++; seen = s; return s.floor > 1 && s.seats[seat].laid > 0; }); } catch (e) { throw new Error(e.message + ': ' + turns + ' turns, ' + JSON.stringify(seen)); }
+// (They play as chance has it: a game that goes on may take its time, one that stands still for 45 seconds may not.)
+for (const won = () => seen && seen.floor > 1 && seen.seats[seat].laid > 0, late = Date.now() + 85000; !won(); turns++) {
+    assert(Date.now() < late, 'they win a floor together: ' + turns + ' turns, ' + JSON.stringify(seen));
+    until('the game goes on', () => { const s = ask(table), next = s.turn !== seen.turn || s.floor !== seen.floor || s.runs !== seen.runs; seen = s; return next || won(); });
+}
 ask(b, { close: 1 });
 until('whoever goes holds nobody up', () => who(ask(a))[seat] !== 'p');
 const f = ask(table);

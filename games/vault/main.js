@@ -33,7 +33,7 @@ function show() {
     if (talk) talk.hold(drag && here().phase === QUIET && y < DEEP ? { ids: drag.ids, x, y } : null);
 }
 let talk = null, comings = null, wants = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null, wished = '', missed = false, /* The last night in which that mark was told. */ stroke = -1;
-export const page = { ui, view, running: true, begin, step, get state() { return room && room.state && here(); }, get room() { return room; } };
+export const page = { ui, view, running: true, begin, step, /** As for somebody who has never played, for tests. */ forget() { kept.told = {}; kept.rung = 0; }, get state() { return room && room.state && here(); }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
 /** The night this person plays in; and whether whoever sits in seat i does too. */
@@ -239,7 +239,7 @@ function news() {
     const wish = state.phase !== OVER ? '' : wishes(first, me(), list(people.filter((p) => !p.next && !p.away).map((p) => p.name)), first && what(first.next));
     if (wish !== wished) { wished = wish; $('waits').textContent = wish; }
     // (Nobody waits for the other vault while the night is on.)
-    if (room.where !== 'here') comings.look(g.at.map((_, i) => seatOf(g, i)), ui.me, state.phase !== SWEEP, (p) => (state.phase === OVER ? !!p.next : !housemate(p.i) || ready(g, p.i)));
+    if (room.where !== 'here') { comings.look(g.at.map((_, i) => seatOf(g, i)), ui.me, state.phase !== SWEEP, (p) => (state.phase === OVER ? !!p.next : !housemate(p.i) || ready(g, p.i))); talk.among(comings.others); }
     rivals(other(g, g.at[ui.me]));
     if (quiet && !--quiet) say('');
     if (!quiet && tips.length && state.phase === QUIET) { const text = tips.shift(); say(text, 330); }

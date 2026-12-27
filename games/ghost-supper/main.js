@@ -144,7 +144,7 @@ function news() {
         if (e.what === 'turns' && e.street === o.k) say(`{g${e.kind}} {back} \u00BD`, 400);
         if (e.what === 'lit' && e.street === o.k && e.n > 1) say('{lantern}{lantern} +2', 700);
     }
-    if (room.where !== 'here') comings.look(s.players.map((q) => ({ ...q, done: ready(s, q) })), ui.me, s.phase === DAY || s.phase === CHARM || s.phase === OVER);
+    if (room.where !== 'here') { comings.look(s.players.map((q) => ({ ...q, done: ready(s, q) })), ui.me, s.phase === DAY || s.phase === CHARM || s.phase === OVER); talk.among(comings.others); }
     if (quiet && !--quiet) $('say').textContent = '';
     sound.street(s, ui.me); outlook(s, p, o); tonight(s, p, o);
     parts(s, p, o); tip(s, p);

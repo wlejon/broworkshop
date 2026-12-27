@@ -130,6 +130,7 @@ then they are asked again.
 | `tests/test_bellcourt.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |
 | `tests/test_talk.js` | the page at a table points at a stone and is pointed to |
+| `tests/test_shown.js` | the first deed, clicked as the hand shows it, over many courts |
 | `tests/test_duel.js` | the page against the computer in another court, to the end |
 | `tests/test_again.js` | a duel at a table to its end, and another asked for while the other goes |
 | `tests/duels.js` | whole runs of two courts against each other, with their numbers |

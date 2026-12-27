@@ -166,11 +166,11 @@ function news() {
         if (e.what === 'door') say(`${e.tie ? '{die} ' : ''}${boonOf(e.boon).name}`, 500);
         if (e.what === 'turn' && s.bell === 2 && s.court === 1 && s.players.some((p) => p.on && p.computer)) say(`Right click {cw}{to} {p${s.players.find((p) => p.on && p.computer).i}}`, 900);
         if (e.what === 'turn') { const n = s.coming.find((o) => o.stray); if (n) say(`${list(ui.they?.names || [])}{to}${FACES[n.kind]}   {broken} +${STRAY_PAYS}   {out} \u2212${LOOT}`, 900); }
-        if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
+        if (e.what === 'bell') { ui.chosen = -1; ui.hint = ui.again = null; }
     }
     watch(s); sending(s);
     // (Of the people in the other court only those are waited for who are wanted for a new run.)
-    if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : !housemate(i) || ready(g, i) })), ui.me, s.phase === PLAY || s.phase === DOORS || s.phase === OVER);
+    if (room.where !== 'here') { comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : !housemate(i) || ready(g, i) })), ui.me, s.phase === PLAY || s.phase === DOORS || s.phase === OVER); talk.among(comings.others); }
     if (watching && !ui.they) watch_(false);
     // (What the last bell there brought is seen for a while before the last page comes back.)
     if (watching) { put($('watched'), `{eye} ${list(ui.they.names)}   ${ui.they.over ? `{ok} ${ui.they.points}${ui.they.more ? '+' : ''}` : `{court}${ui.they.court}  {bell}${ui.they.bell}`}`); if (!ui.they.over) lingers = LINGERS; else if (!--lingers) { watch_(false); shown = ''; } }
@@ -205,7 +205,7 @@ function doors(s) {
     }
     s.doors.forEach((d, k) => {
         const b = cards.children[k], boon = boonOf(d.boon), who = s.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name)), thorn = [d.more && 'more {mask}', d.tough && '+1{heart}'].filter(Boolean).join('   ');
-        ['', boon.name, `Points \u00d7${d.worth}`, thorn, who.join(', ')].forEach((t, i) => { if (i) put(b.children[i], t); });
+        ['', boon.name, `${d.boon === 'purse' ? '+100 points' : `Points \u00d7${d.worth}`}`, thorn, who.join(', ')].forEach((t, i) => { if (i) put(b.children[i], t); });
         b.dataset.says = `${boon.says[0].toUpperCase()}${boon.says.slice(1)}. ${[d.more && 'More masks', d.tough && `${d.more ? 'each' : 'Each'} with a heart more`].filter(Boolean).join(', ') || 'No more masks than usual'}. ${d.worth > 1 ? `Points count ${d.worth} times` : 'Points as they are'}`;
         b.classList.toggle('mild', !thorn); b.classList.toggle('worth', d.worth > 1);
         b.classList.toggle('on', s.players[ui.me].door === k);
@@ -219,7 +219,7 @@ function finish(s) {
     $('sum').textContent = s.points;
     put($('than'), !before ? '' : s.points > before ? `{best}{ok} ${before}` : `{best} ${before}`); $('than').dataset.says = !before ? '' : s.points > before ? 'Your best yet. Before it was this' : 'Your best with as many people and courts';
     const row = (sign, says, f) => `<tr><th data-put="${sign}" data-says="${says}"></th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
-    $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr><tr><th></th>${on.map((p) => `<td data-put="${ROLE[p.role]}" data-says="${ROLES[p.role].name}"></td>`).join('')}</tr>` + row('{hand}', 'Deeds', (p) => p.did.deeds) + row('{broken}', 'Felled by hand', (p) => p.did.felled) + row('{hits}', 'Times struck', (p) => p.did.reeled);
+    $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr><tr><th></th>${on.map((p) => `<td data-put="${ROLE[p.role]}" data-says="${ROLES[p.role].name}"></td>`).join('')}</tr>` + row('{hand}', 'Deeds', (p) => p.did.deeds) + row('{broken}', 'Felled by hand', (p) => p.did.felled) + row('{hits}\u22121{hand}', 'Times struck', (p) => p.did.reeled);
     $('table').querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(on[k].past || []), on[k].i === ui.me ? 'You' : on[k].name].join(', '); });
     for (const el of $('table').querySelectorAll('[data-put]')) put(el, el.dataset.put, 20);
     put($('most'), `{bell}{to}{broken}${s.best}`);
@@ -270,7 +270,8 @@ canvas.addEventListener('pointerdown', (e) => {
     const s = court(), p = me(), at = view.buttonAt(e.clientX, e.clientY), other = s.masks.some((o) => o.id !== ui.chosen && o.y * WIDE + o.x === ui.square), b = other && at && !at.ok ? null : at;
     // (A second click right after the one that brought the buttons up was not meant for them.)
     if (b && performance.now() - opened < 250) return;
-    if (b) { deal(b.deed, b.id, b.turn, b.f); ui.still = true; return; }
+    // (Asked "Again?", the button goes on saying so.)
+    if (b) { ui.still = deal(b.deed, b.id, b.turn, b.f, b.to) !== false; return; }
     if (gone && performance.now() - gone.at < 1200 && gone.spots.some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('{swap}{mask} {no}'); return; }
     // (Just beside one of the buttons one meant the button.)
     if (!other && view.buttons().some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) return;
@@ -334,9 +335,11 @@ function hint() {
     if (step) walk(there, p, ...step);
     const f = deed === PUSH ? can(there, p, PUSH, there.masks.find((m) => m.id === id)).f : -1;
     ui.chosen = id; ui.hint = { walk: step, deed, id, turn, f };
-    // The whole of it as signs; on the court, its beginning.
-    const all = copy(s);
-    say(`{hint} ${sentence(carryOut(all, all.players[ui.me], best.words))}`, 900);
+    // The whole of it as signs; on the court, its beginning. (Of several of a kind, the number it strikes at tells which.)
+    const all = copy(s), which = (o) => { const k = s.masks.findIndex((m) => m.id === o.id); return s.masks.filter((m) => m.kind === s.masks[k]?.kind).length > 1 ? `${k + 1}` : ''; };
+    // (Whatever the pointer happens to lie on is not shown as done until it moves.)
+    ui.still = true;
+    say(`{hint} ${sentence(carryOut(all, all.players[ui.me], best.words).map((o) => (o.says ? { ...o, says: o.says + which(o) } : o)))}`, 900);
 }
 let idled = '';
 /** The mask that is chosen runs to the other court after this bell, or stays after all. */
@@ -359,13 +362,14 @@ function sending(s) {
     b.dataset.says = s.beside ? `A mask you do not fell can run to ${list(they.names)} after the bell. It has a heart more there` : 'Masks run by turns: the next is theirs';
 }
 /** Does something to a mask; whoever stands too far for it walks there first. */
-function deal(deed, id, turn, f = -1) {
-    const s = court(), p = me(), m =s.masks.find((o) => o.id === id), to = m && approach(s, p, deed, m, f);
+function deal(deed, id, turn, f = -1, from = null) {
+    const s = court(), p = me(), m = s.masks.find((o) => o.id === id), to = m && (from && reach(s, p).get(from.y * WIDE + from.x) === from.steps ? from : approach(s, p, deed, m, f));
     ui.hint = null;
     // (Before a deed is spent on nothing it is said once.)
     const idle = to && deed === PUSH && f >= 0 && ((m.rears && m.hp === m.rears && '{held}{to}{bell}') || (m.bumped && !free(s, m.x + [0, 1, 0, -1][f], m.y + [-1, 0, 1, 0][f]) && !s.masks.some((o) => o.x === m.x + [0, 1, 0, -1][f] && o.y === m.y + [-1, 0, 1, 0][f]) && '{wall} \u22120{heart}'));
-    if (idle && idled !== `${s.court} ${s.bell} ${id} ${f}`) { idled = `${s.court} ${s.bell} ${id} ${f}`; say(`${idle}   Again?`, 700); return; }
-    if (!to) { if (m) say(`${signOf(deed, turn, Math.max(0, f))} ${whyNot(s, p, deed, m, f)}`, 600); return; }
+    if (idle && idled !== `${s.court} ${s.bell} ${id} ${f}`) { idled = `${s.court} ${s.bell} ${id} ${f}`; ui.again = { id, f }; say(`${idle}   Again?`, 700); return false; }
+    ui.again = null;
+    if (!to) { if (m) say(`${signOf(deed, turn, Math.max(0, f))} ${whyNot(s, p, deed, m, f)}`, 600); return false; }
     // (Two people with the same thought, one a moment behind: one is asked before it is done twice.)
     const o = ui.lately.get(id);
     if (o && !o.sure && performance.now() - o.at < 4000) { o.sure = true; say(`${s.players[o.by].name}: ${['{e}', '{cw}', '{swap}', '{call}'][o.deed]}{ok}   Again?`); return; }
@@ -417,6 +421,7 @@ const waiting = Object.assign(createState(7, [{ name: '' }, { name: '' }]), { co
 function frame() {
     requestAnimationFrame(frame);
     points_at(); if (!$('start').hidden) tale();
+    canvas.style.visibility = $('start').hidden ? '' : 'hidden';
     if (!room) { view.still(waiting); return; }
     if (page.running) { room.frame(held()); news(); }
     if (live()) { if (watching) view.draw(room.state.runsOf[1 - room.state.at[ui.me]], onlooker); else view.draw(court(), ui); }

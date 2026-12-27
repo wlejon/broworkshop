@@ -10,7 +10,6 @@ import { FLOORS, WAGER, line, measure } from "./signs.js";
 export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
 const TEXT = '#f3ede0', SOFT = '#b9b1c0', RED = '#ff7a66', GREEN = '#8fe0a8', FONT = 'system-ui, "Helvetica Neue", sans-serif';
 /** How many coins make a harder blow than n do. */
-const upTo = (n) => { let k = n; while (growth(k) === growth(n)) k++; return k; };
 /** How long one sees where somebody points, in milliseconds, if nothing is done there before. */
 const POINTS = 40000;
 /** What a thief goes for, and what a guard does. */
@@ -115,7 +114,7 @@ export function createView(canvas) {
             for (const o of ui.hands) { if (o.to >= 0) arrow(o.from, o.to, PEOPLE[o.by]); over(o.from, `{hand} ${s.players[o.by].name}`, o.by); }
         };
         if (ui.nudge >= 0) frameOf(ui.nudge, '#7fe0a0', 5, [12, 6]);
-        if (ui.hint) { frameOf(ui.hint[1], '#7fe0a0', 5, [12, 6]); frameOf(ui.hint[2], '#7fe0a0', 5, [12, 6]); arrow(ui.hint[1], ui.hint[2], '#7fe0a0'); }
+        if (ui.hint) { frameOf(ui.hint[1], '#7fe0a0', 5, [12, 6]); frameOf(ui.hint[2], '#7fe0a0', 5, [12, 6]); arrow(ui.hint[1], ui.hint[2], '#7fe0a0', ui.hint[0] === SMASH); for (const w of ui.then || []) arrow(w[1], w[2], '#ffb347', true); }
 
         // Whoever and whatever stands on it, from the back to the front.
         const waits = s.phase === PLAY || s.phase === MATES;
@@ -331,15 +330,17 @@ export function createView(canvas) {
             : ui.from >= 0 ? null
             : o ? [`${GUARDS[o.kind].name}  {hits}${o.kind === MIRROR ? `+${1 + o.grown}` : force(floor, o)}`, ...DOES[o.kind]]
             : n ? [`{coin} ${n}`, interest(n) ? `{ring} {bears}+${interest(n)}` : `{pile}10 {to} {bears}`, n > MOST ? (after && after.cracks[ui.tile] < HOLES ? '{ok} lighter by then' : `>${MOST} {hole}`) : n > HEAVY ? `>${HEAVY} {crack}   >${MOST} {hole}` : `{ok} up to ${HEAVY}`,
-                growth(n) ? `{smash} {hits}+${growth(n)} ${n >= 12 ? '{hole}' : '{crack}'}    {pile}${upTo(n)} {to} +${growth(upTo(n))}` : '{smash} from {pile}4']
+                growth(n) ? `{pile} {smash} {hammer}  {hits}+${growth(n)}` : '{smash} from {pile}4']
             : c >= HOLES ? ['{hole} {no}', 'Nobody crosses it'] : c ? [`{crack} ${c} / ${HOLES}`] : null;
         // (It has a place of its own at the left: beside the pointer it would cover the numbers one looks at.)
         if (say) say.filter(Boolean).forEach((t, k) => text(t, 24, 414 + k * 32, { size: k ? 17 : 22, colour: k ? TEXT : '#ffd166' }));
     }
     /** The first move, shown and not told: a hand takes a pile to its place, again and again, until one has done something. */
-    function lesson({ from, to }) {
+    function lesson({ from, to, smash = 0 }) {
+        const c = smash ? '#ffb347' : '#7fe0a0';
         const f = (clock % 130) / 130, go = Math.max(0, Math.min(1, (f - 0.2) / 0.45)), e = go * go * (3 - 2 * go), [ax, ay] = foot(from), [bx, by] = foot(to), x = ax + (bx - ax) * e, y = ay + (by - ay) * e - Math.sin(e * Math.PI) * u * 0.2, press = f > 0.12 && f < 0.72;
-        frameOf(to, '#7fe0a0', 4, [10, 6]); frameOf(from, '#7fe0a0', 4);
+        frameOf(to, c, 4, [10, 6]); frameOf(from, c, 4);
+        if (smash) { const [X, Y] = foot(to); plate(`{hits}+${smash}`, X, Y - u * 0.98, { colour: c }); }
         g.globalAlpha = f > 0.86 ? (1 - f) / 0.14 : 1; if (go > 0) stack(g, x, y, u, 6, { ghost: true });
         g.save(); g.shadowColor = '#000'; g.shadowBlur = 8; text('{hand}', x + u * 0.12, y + u * (press ? 0.02 : 0.1), { size: u * (press ? 0.34 : 0.38), align: 'center', edge: false }); g.restore(); g.globalAlpha = 1;
     }
