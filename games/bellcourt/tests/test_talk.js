@@ -3,6 +3,7 @@
 // @realtime
 import { approach, stands, TURN } from '/app/court.js';
 import { OPS } from '/app/rules.js';
+import { WORDS } from '/lib/together/talk.js';
 
 const PORT = 29600 + Date.now() % 90, last = bro.app.argv.at(-1) || '', folder = last.startsWith('/') && !last.endsWith('.js') ? last : '';
 const ask = (w, m = {}) => { let got = null; w.onmessage = (e) => { got = e.data; }; w.postMessage(m); const end = Date.now() + 8000; while (!got && Date.now() < end) { wallSleep(3); advanceTime(3); } assert(got, 'a worker answers'); return got; };
@@ -15,7 +16,7 @@ $('name').value = 'Bo'; $('where').value = '127.0.0.1:' + PORT; $('join').click(
 const { ui, view } = bellcourt;
 until('the page sits at the table', () => bellcourt.room && bellcourt.room.seated && bellcourt.state.players[ui.me].on);
 const seat = ask(other).seat;
-until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 5);
+until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 1 + Object.keys(WORDS).length);
 
 ask(other, { pass: { point: { square: 22 } } }); ask(other, { pass: { word: 'wait' } });
 until('the other points, and says a word', () => ui.points.some((o) => o.by === seat && o.square === 22) && ui.word(seat) === 'Wait');

@@ -1,6 +1,7 @@
 // The page at somebody else's table: it points at a bench, sees where the other points, and hears their word.
 //   bro-headless --grant declared games/vault games/vault/tests/test_talk.js [-- <folder for pictures>]
 // @realtime
+import { WORDS } from '/lib/together/talk.js';
 const PORT = 29700 + Date.now() % 90, last = bro.app.argv.at(-1) || '', folder = last.startsWith('/') && !last.endsWith('.js') ? last : '';
 const ask = (w, m = {}) => { let got = null; w.onmessage = (e) => { got = e.data; }; w.postMessage(m); const end = Date.now() + 8000; while (!got && Date.now() < end) { wallSleep(3); advanceTime(3); } assert(got, 'a worker answers'); return got; };
 const until = (what, f) => { const end = Date.now() + 30000; let v; while (!(v = f()) && Date.now() < end) { wallSleep(8); advanceTime(8); flush(); } assert(v, what); return v; };
@@ -13,7 +14,7 @@ $('name').value = 'Bo'; $('where').value = '127.0.0.1:' + PORT; $('join').click(
 const { ui, view } = vault;
 until('the page sits at the table', () => vault.room && vault.room.seated && vault.state.players[ui.me].on);
 const seat = ask(other).seat;
-until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 5);
+until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 1 + Object.keys(WORDS).length);
 assert(!$('say').textContent.includes('was quicker'), 'what happened before is no news');
 
 ask(other, { pass: { point: { bench: 6 } } }); ask(other, { pass: { word: 'wait' } });
