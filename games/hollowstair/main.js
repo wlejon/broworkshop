@@ -134,18 +134,27 @@ function tell() {
     const rules_ = [...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : ''].filter(Boolean), habits = $('#habits');
     if (habits.dataset.now !== rules_.join()) { habits.dataset.now = rules_.join(); habits.textContent = ''; for (const o of rules_) habits.appendChild(el('span', '', o)); }
     $('#where').textContent = 'Floor ' + s.floor + '  ·  Home ' + s.seats[me].album.length;
+    // The beat on which the light goes out, if it does: nobody acts on those after it.
+    const out_ = !done && !t.won && t.light <= 0 ? t.beats.findLastIndex((r) => r) : -1;
     cols.forEach(({ far: d, near }, i) => {
+        for (const e of [d, near]) e.classList.toggle('after', out_ >= 0 && i > out_);
         const does = t.plan[i + 1], r = t.beats[i];
         near.classList.toggle('now', acting && s.beat === i + 1);
         const sign = (cls, text, says) => { const e = el('span', cls, text); e.dataset.says = says; d.appendChild(e); near.children[1].appendChild(e.cloneNode(true)).dataset.says = says; };
         d.textContent = near.children[1].textContent = '';
         if (done) { near.children[1].textContent = near.children[2].textContent = ''; return; }
         if (does.strike && r) sign(r.strike ? 'strike' : 'held', '⚔' + does.strike + (r.strike && r.strike !== does.strike ? '→' + r.strike : ''), r.strike ? 'It strikes: ' + r.strike + ' light lost. Stones on this beat guard' : 'It strikes, and your stones hold');
+        else if (does.strike && out_ >= 0) sign('strike', '⚔' + does.strike, 'It would strike here too, but the light goes out before');
         else if (does.strike) sign('shell', '–', 'It is beaten before it can strike');
         if (does.shell) sign('shell', '⛨', 'Armoured: nothing hurts it on this beat');
         if (does.open) sign('open', '×2', 'Open: all strikes hurt it twice as much');
         if (does.mend) sign(r && r.hit ? 'held' : 'strike', '+' + does.mend, r && r.hit ? 'Struck here, it cannot mend' : 'It mends ' + does.mend + ', unless struck here');
         if (does.snatch) sign(r && r.guard ? 'held' : 'strike', '↩', r && r.guard ? 'Guarded: it cannot snatch' : 'It snatches one from your longest set, unless guarded');
+        if (i === out_) {
+            const dark = 'Here the light goes out. Guard on this beat, or have more light before it';
+            for (const e of [d.firstChild, near.children[1].firstChild]) if (e) { e.classList.add('out'); e.dataset.says = dark; }
+            near.children[1].appendChild(el('span', 'strike out', 'light out')).dataset.says = dark;
+        }
         near.children[2].innerHTML = r ? [r.hit ? '<b class="c0" data-says="Strikes the keeper for ' + r.hit + '">▲' + r.hit + '</b>' : '', r.guard ? '<b class="c2" data-says="Stones keep off up to ' + r.guard + ' of a strike on this beat">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1" data-says="Tide gives back ' + r.heal + ' light">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3" data-says="Every 4 ◆ up to a beat make each Ember of it strike 1 harder, up to twice as hard">◆' + r.mark + '</b>' : ''].join('') : '';
     });
     who();

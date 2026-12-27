@@ -40,4 +40,13 @@ view.alone(11, 0); run(2500);
     assert(h.slice(0, -1).every((o) => Math.abs(Math.round(view.pieces[o].getBoundingClientRect().left) - was.get(o)) < 3), 'nobody else has moved');
     assert(Math.abs(view.pieces[fresh].getBoundingClientRect().left - was.get(gone)) < 3, 'and the one who came stands in the free place');
 }
+// Where the light goes out is said, and what the keeper would do after is not "beaten".
+view.alone(12, 1); for (let t = 0; t < 1500; t += 50) advanceTime(50);
+Object.assign(view.s.keeper, { life: 200, full: 200 }); view.s.us.light = 3; view.s.seats[0].hand.pop();
+for (let t = 0; t < 1500; t += 50) advanceTime(50);
+flush();
+assert(document.querySelector('#ready').textContent === 'Strike and fall', 'the turn would end it: ' + document.querySelector('#ready').textContent);
+const dark = [...document.querySelectorAll('.theirs .out')].map((e) => e.textContent);
+assert(dark.includes('light out') && document.querySelectorAll('.far .out').length === 1, 'one beat is where the light goes out: ' + dark);
+assert(document.querySelectorAll('.far.after').length > 0 && ![...document.querySelectorAll('.far span')].some((e) => (e.dataset.says || '').includes('beaten')), 'nothing after it claims that the keeper is beaten');
 console.log('PASS words');
