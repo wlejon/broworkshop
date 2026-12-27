@@ -3,7 +3,7 @@
     "name": "Low Water",
     "title": "Low Water",
     "description": "Run out when the sea draws back, and build a wall together of what it leaves",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "width": 1280,
     "height": 800,
     "minWidth": 720,

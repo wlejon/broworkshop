@@ -16,8 +16,6 @@ export function createDraw(canvas) {
     const disc = (a, b, r, fill, line, w = 2) => { x.beginPath(); x.arc(a, b, r, 0, 7); if (fill) { x.fillStyle = fill; x.fill(); } if (line) { x.strokeStyle = line; x.lineWidth = w; x.stroke(); } };
 
     const token = (a, b, i, r = 13) => { disc(a, b, r, KINDS[i.kind], INK, 2); text(String(i.num || ''), a, b + 1, r * 1.25, INK); text(SIGNS[i.kind], a + r * 0.95, b - r * 0.85, r * 0.8, KINDS[i.kind]); };
-    /** Two winks, or a lure's three, and then a pause. */
-    const wink = (i, f) => { const t = (f + i.id * 37) % 150, n = i.fake ? 3 : 2, k = Math.floor(t / 16); return k < n && t % 16 < 8 ? 1 - (t % 16) / 8 : 0; };
 
     return function draw(s, me = 0, names = [], tip = null) {
         const k = Math.min(canvas.width / W, canvas.height / H), level = levelAt(s.tide, s.f), t = tideOf(s.tide), part = partOf(s.tide, s.f), f = s.frame;
@@ -27,7 +25,7 @@ export function createDraw(canvas) {
         for (const i of s.items) {
             const sunk = level - heightAt(groundOf(s.seed), i.x, i.y) > DEEP; x.globalAlpha = sunk ? 0.25 : 1;
             if (i.chest) { if (i.ask) { x.beginPath(); x.arc(i.x, i.y, 32, -1.571, -1.571 + 6.283 * i.ask / 180); x.strokeStyle = '#ffd166'; x.lineWidth = 6; x.stroke(); } }
-            else { text(String(i.num || ''), i.x, i.y + 1, 19, INK); const w = wink(i, f); if (w) { x.globalAlpha = w; disc(i.x, i.y, 21, null, '#fff', 4); } }
+            else { text(String(i.num || ''), i.x, i.y + 1, 19, INK); if (i.fake && !sunk) { x.globalAlpha = 0.5; x.beginPath(); x.moveTo(i.x, i.y - 15); x.bezierCurveTo(i.x + 9, i.y - 30, i.x - 9, i.y - 44, i.x + 3, i.y - 64); x.strokeStyle = INK; x.lineWidth = 2; x.stroke(); } }
             x.globalAlpha = 1;
         }
         const own = s.players[me]; if (own?.here && own.y < WALL && !own.held) { const near = under(s, own); if (near) { disc(near.x, near.y, near.chest ? 34 : 19, null, '#fff', 5); disc(near.x, near.y, near.chest ? 38 : 23, null, INK, 2); } }

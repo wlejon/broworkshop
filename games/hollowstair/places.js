@@ -11,8 +11,8 @@ const ROWS = 8;
 /** Where the first ones go: near enough to be seen well, with room on both sides. */
 const MIDDLE = 3;
 
-/** How often one stands right before another, where its number or its feet are covered. */
-export const crowding = (at) => { let n = 0; for (const a of at) for (const b of at) if (a !== b && b.row === a.row + a.high && a.from <= b.to && b.from <= a.to) n++; return n; };
+/** How often one stands right before another, or two of one number side by side, where numbers or feet are covered. */
+export const crowding = (at) => { let n = 0; for (const a of at) for (const b of at) if (a !== b && (b.row === a.row + a.high && a.from <= b.to && b.from <= a.to || a.high > 1 && b.high > 1 && b.from === a.to + 1 && a.row < b.row + b.high && b.row < a.row + a.high)) n++; return n; };
 
 export class Places {
     constructor() { this.at = []; }
@@ -65,7 +65,7 @@ export class Places {
             // Those who stand keep their row; one that comes keeps clear of the rows beside it, and one that grows stays where people look for it.
             const stays = !loose && from[j] && from[j].ids.length === o.ids.length;
             for (let r = 0; r < 16; r++) if (free(o, r)) {
-                const far = Math.abs(r - want) + (stays ? 0 : from[j] ? tight(o, r) * (loose ? 6 : 0.4) : tight(o, r) * 6 + beside(o, r) * 3) + Math.max(0, r + o.high - ROWS) * 4;
+                const far = Math.abs(r - want) + (stays ? 0 : from[j] ? tight(o, r) * (loose ? 6 : 0.4) + (o.high > 1 ? beside(o, r) * (loose ? 4 : 0.3) : 0) : tight(o, r) * 6 + beside(o, r) * 3) + Math.max(0, r + o.high - ROWS) * 4;
                 if (far < least) { least = far; row = r; }
             }
             for (let r = row; r < row + o.high; r++) for (let c = o.from; c <= o.to; c++) taken.add(r + ':' + c);

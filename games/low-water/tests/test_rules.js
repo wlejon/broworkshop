@@ -1,6 +1,6 @@
 // The rules by themselves: same keys same night, going back and playing on, who leaves keeps what they carried, and each creature's use.
 import { createNight, tick, KEYS, headUp, seenBy, stormAhead, under, winner } from '../rules.js';
-import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
+import { createWall, build, clampOn, costOf, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
 import { kindOf, numberOf } from '/lib/together/table.js';
 import { planFor, setsOf } from '../mason.js';
 import { blow, blowsOf, makeWave, storm, weakest } from '../wall.js';
@@ -76,7 +76,7 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 {   // Two walls: people and mates even out, each side builds its own, both have the same sea, and the tide turns when both are through.
     const at = (walls, mates) => createNight({ seed: 5, seats: 4, here: [1, 1, 1, 1], mates, walls }).players.map((p) => p.side).join(''); assert(at(1, [0, 0, 1, 1]) === '0101', at(1, [0, 0, 1, 1])); assert(at(2, [0, 0, 1, 1]) === '0011', at(2, [0, 0, 1, 1])); assert(at(2, [0, 1, 1, 1]).split('0').length === 3, at(2, [0, 1, 1, 1]));
     const s = createNight({ seed: 5, seats: 2, here: [1, 1], walls: 1 }), go = (n) => { for (let i = 0; i < n; i++) tick(s, [H, H]); }; const w = (q) => q.wall.strikes.map((k) => k.weight).join(); assert(w(s) === w(s.other), 'one sea'); s.players[1].load = [{ id: 4, kind: 0, num: 5 }]; s.players[1].y = WALL + 5; go(1); assert(s.other.wall.foot.join() === '4' && !s.wall.foot.length, 'each to its own wall');
-    while (s.phase === 'run') go(1); for (let i = 0; i < 900 && !s.done; i++) { s.ready[0] = 1; go(1); } assert(s.done && !s.other.done && s.phase === 'wall' && s.lamps === 5 && s.other.lamps === 10, 'one may be through before the other'); assert(seenBy(s, 1).lamps === 10 && seenBy(s, 1).theirs.lamps === 5, 'each sees its own');
+    while (s.phase === 'run') go(1); for (const { wall } of [s, s.other]) { wall.spots = [0, 1, 2, 3, 4].map((i) => ({ place: i * 3, ids: [i, i + 1, i + 2].map((n) => n + 9) })); wall.strikes.forEach((q, i) => Object.assign(q, { weight: 9 + 3 * i, no: -1, half: '', soft: 0 })); } for (let i = 0; i < 900 && !s.done; i++) { s.ready[0] = 1; go(1); } assert(s.done && !s.other.done && s.phase === 'wall' && s.lamps === 5 && s.other.lamps === 10, 'one may be through before the other'); assert(seenBy(s, 1).lamps === 10 && seenBy(s, 1).theirs.lamps === 5, 'each sees its own');
     for (let i = 0; i < 900 && s.phase === 'wall'; i++) { s.ready[1] = 1; go(1); } assert(s.phase === 'run' && s.tide === 2 && !s.done, 'then it goes on'); assert(winner(s) === -1, 'even'); s.lamps++; assert(winner(s) === 0, 'more lamps');
 }
 {   // The sea remembers what stood: it comes against it, and two sets that change places hold again.
@@ -118,6 +118,10 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 }
 {   // Alone, two stretches stay calm in the first tide and one in the second; with others none does.
     for (const [all, calm] of [[1, [2, 1, 0]], [3, [0, 0, 0]]]) for (let tide = 1; tide <= 3; tide++) { const s = game.begin(7); game.sit(s, 0); game.step(s, [0, 0, 0, 0], [[2, all, 1, 1], 0, 0, 0]); game.step(s, [0, 0, 0, 0], [[1], 0, 0, 0]); const n = s.night; for (let t = 1; t < tide; t++) { let g = 0; while (n.phase !== 'wall' && g++ < 12000) game.step(s, [0, 0, 0, 0], [0, 0, 0, 0]); n.wall.strikes.forEach((q) => { q.weight = 0; }); g = 0; while (n.phase === 'wall' && g++ < 9000) game.step(s, [0, 0, 0, 0], [n.ready[0] ? 0 : [4, 1], 0, 0, 0]); } const got = n.wall.strikes.filter((q) => !q.weight).length; assert(n.tide === tide && got === calm[tide - 1], `all ${all} tide ${n.tide}: ${got} calm`); }
+}
+{   // What falls costs a lamp, and two when not even half of what it needed stood; and whoever's pieces it hung on is named.
+    assert(costOf(10, 10) === 0 && costOf(9, 10) === 1 && costOf(5, 10) === 1 && costOf(4, 10) === 2 && costOf(0, 0) === 0, 'cost');
+    const s = createNight({ seed: 5, seats: 2, here: [1, 1] }), w = s.wall; w.at = 0; w.spots = [{ place: 0, ids: [9, 10, 11] }, { place: 1, ids: [2, 11 + 36, 20] }]; w.by = { 9: 0, 10: 0, 11: 0, 2: 1 }; w.strikes[0] = { weight: 11, no: -1, half: '', soft: 0 }; strike(w); assert(w.thanks[0].by.join() === '0', `thanks ${JSON.stringify(w.thanks[0])}`);
 }
 {   // Between two strikes one's own landing can be taken back until the next strike, by nobody else, and leaves the wall as it was.
     const none = [0, 0, 0, 0], id = (c, n) => c * 9 + n - 1, s = game.begin(5); game.sit(s, 0); game.sit(s, 1); game.step(s, none, [[2, 2, 1, 1], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]);

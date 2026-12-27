@@ -36,8 +36,9 @@ export function planFor(w, hand, { skill = 0.7, seat = 0, keep = [], rest = true
     const from = Math.max(0, w.at), // Nothing else matters once the grey one stays before one stretch.
         behind = w.spots.filter((s) => (w.aim >= 0 ? stretchOf(s.place) !== w.aim : stretchOf(s.place) < from) && !keep.includes(s.place)), free = [...hand, ...w.foot, ...behind.flatMap((s) => s.ids)].filter((id) => numberOf(id) <= upTo);
     if (w.at < STRETCHES && !lent) { const moved = shuffle(w, from, w.aim >= 0 ? SLOTS : skill < 0.4 ? 0 : skill < 0.8 ? 1 : 6, keep); if (moved) return moved; }
-    for (let i = from; i < STRETCHES; i++) {
-        const mine = w.spots.filter((s) => stretchOf(s.place) === i), now = mine.reduce((v, s) => v + holdsOf(s.ids, w.strikes[i]), 0), need = w.strikes[i].weight; if (now >= need) continue;
+    // What can't hold is brought to half at least: then it costs one lamp and not two.
+    for (const part of w.storm ? [1] : [1, 0.5]) for (let i = from; i < STRETCHES; i++) {
+        const mine = w.spots.filter((s) => stretchOf(s.place) === i), now = mine.reduce((v, s) => v + holdsOf(s.ids, w.strikes[i]), 0), need = Math.ceil(w.strikes[i].weight * part); if (now >= need) continue;
         // First what can be set beside it; then the whole stretch made anew.
         const free1 = choose(free, w.strikes[i], need - now, SLOTS - mine.length, { n: 60 + 400 * skill }), anew = free1?.ok || lent || skill < 0.4 || mine.some((s) => keep.includes(s.place)) ? null : choose([...free, ...mine.flatMap((s) => s.ids)], w.strikes[i], need, SLOTS, { n: 100 + 700 * skill });
         const add = free1?.ok ? free1 : null, pick = add ?? (anew?.ok ? anew : null), whole = carry(w, i, need - now, behind, mine); if (!pick) { if (whole) return whole; continue; }
