@@ -57,7 +57,10 @@ export function createWallView(say, seen) {
         if (old) yield_(old);
         // What one was building where the wave has now been goes on to the next stretch with a place free.
         if (w.at > 0 && w.at < STRETCHES) for (const [p, ids] of [...mine]) if (stretchOf(p) < w.at && ids.length && !now.has(p)) { let to = w.at * SLOTS; while (to < STRETCHES * SLOTS && (now.has(to) || mine.has(to))) to++; if (to < STRETCHES * SLOTS) { mine.delete(p); mine.set(to, ids); } }
-        // What stands at a place one has plans for, and is in none of them, is shown there too: nothing in the wall is ever out of sight.
+        settle(there);
+    }
+    /** What stands at a place one has plans for, and is in none of them, is shown there too: nothing in the wall is ever out of sight. */
+    function settle(there) {
         const planned = new Set([...mine.values()].flat());
         for (const [p, ids] of mine) { const as = wall().spots.find((s) => s.place === p)?.ids ?? [], now = sorted([...ids.filter((id) => there.has(id)), ...as.filter((id) => !planned.has(id))]); if (now.length === as.length && now.every((id) => as.includes(id))) mine.delete(p); else mine.set(p, now); }
     }
@@ -103,7 +106,7 @@ export function createWallView(say, seen) {
             if (h.set !== slot.place) put(h.ids, slot.place); return;
         }
         // Let go over the foot: what came from there goes back; what stands in the wall stays in it.
-        const back = h.ids.filter((id) => !onWall(id)); if (back.length) put(back, null); else if (!slot) { const p = [...mine].find(([, ids]) => ids.some((id) => h.ids.includes(id))); if (!p) tell('stays in the wall'); else { const was = JSON.stringify([...shown()].sort()); step(); mine.set(p[0], p[1].filter((id) => !h.ids.includes(id))); for (const s of wall().spots) if (s.ids.some((id) => h.ids.includes(id))) { mine.delete(s.place); } if (JSON.stringify([...shown()].filter(([, ids]) => ids.length).sort()) === was) { steps.pop(); tell('only the whole set'); } } }
+        const back = h.ids.filter((id) => !onWall(id)); if (back.length) put(back, null); else if (!slot) { const p = [...mine].find(([, ids]) => ids.some((id) => h.ids.includes(id))); if (!p) tell('stays in the wall'); else { const was = JSON.stringify([...shown()].sort()); step(); mine.set(p[0], p[1].filter((id) => !h.ids.includes(id))); for (const s of wall().spots) if (s.ids.some((id) => h.ids.includes(id))) { mine.delete(s.place); } settle(new Set([...wall().foot, ...wall().spots.flatMap((s) => s.ids)])); if (JSON.stringify([...shown()].filter(([, ids]) => ids.length).sort()) === was) { steps.pop(); tell('only the whole set'); } } }
     }
 
     let peek = false, taken = false, agreed = 0, agreedAt = -1, called = 1, again = 0, flow = 0;

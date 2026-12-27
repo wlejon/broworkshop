@@ -8,12 +8,13 @@ const fresh=()=>{const w=n().wall; page.wall.clear(); w.spots=[{place:0,ids:[0,1
 const whole=()=>{const w=n().wall,all=[...w.foot,...w.spots.flatMap((s)=>s.ids)].sort((a,b)=>a-b).join(),got=page.wall.rects.pieces.map((r)=>r.id).sort((a,b)=>a-b).join();if(all!==got&&!seen.has("w")){seen.add("w");bad.push("DRAWN "+trail.join(" | ")+" => "+JSON.stringify([...page.wall.mine])+" wall "+JSON.stringify(w.spots)+" missing "+all.split(",").filter((i)=>!got.split(",").includes(i)));}};
 const fine=()=>{const w=n().wall,plan=[...page.wall.mine].filter(([,l])=>l.length).map(([place,ids])=>({place,ids})),s=new Map(w.spots.map((o)=>[o.place,o.ids]));if(!page.wall.mine.size||page.wall.busy&&!plan.length)return;const claimed=new Set(plan.flatMap((o)=>o.ids));for(const [p,l] of s)s.set(p,l.filter((i)=>!claimed.has(i)));for(const o of plan)s.set(o.place,o.ids);const all=[...s.values()].filter((l)=>l.length);if(all.every((l)=>kindOf(l))&&!landAt(w.spots,w.foot,plan).ok&&!seen.has('f')){seen.add('f');bad.push('REFUSED '+landAt(w.spots,w.foot,plan).why+' '+trail.join(' | ')+' => '+JSON.stringify([...page.wall.mine])+' wall '+JSON.stringify(w.spots));}};
 const slots=()=>page.wall.rects.slots, any=(l)=>l[rnd(l.length)], mid=(r)=>[r.x+Math.min(r.w,40)/2,r.y+r.h/2]; let acts=0; const end=Date.now()+15000;
-while(Date.now()<end&&acts<6000){ if(acts%25===0){fresh();adv(2);} acts++; const w=n().wall, r=page.wall.rects, what=rnd(10);
+while(Date.now()<end&&acts<6000){ if(acts%25===0){fresh();adv(2);} acts++; const w=n().wall, r=page.wall.rects, what=rnd(12);
  if(what<3&&r.pieces.length){const [x,y]=mid(any(r.pieces));ev('pointermove',x,y);ev('pointerdown',x,y);ev('pointerup',x,y);check('click');}
  else if(what<5&&r.sets.length){const [x,y]=mid(any(r.sets));ev('pointermove',x,y);ev('pointerdown',x,y);ev('pointerup',x,y);check('handle');}
  else if(what<6&&slots().length){const o=any(slots());ev('pointermove',o.x+o.w-9,o.y+9);ev('pointerdown',o.x+o.w-9,o.y+9);ev('pointerup',o.x+o.w-9,o.y+9);check('place '+o.place);}
  else if(what<8&&(r.sets.length+r.pieces.length)){const from=mid(any(rnd(2)&&r.sets.length?r.sets:r.pieces)),o=any(slots());ev('pointermove',...from);ev('pointerdown',...from);ev('pointermove',o.x+120,o.y+50);if(!rnd(3)&&w.spots.length){const s=any(w.spots),to=rnd(15);if(!w.spots.some((q)=>q.place===to)){s.place=to;w.hand=1;}adv(1);}ev('pointerup',o.x+120,o.y+50);check('drag '+o.place);}
  else if(what<9&&w.spots.length){const s=any(w.spots),to=rnd(15);if(!w.spots.some((q)=>q.place===to)){s.place=to;w.hand=1;}adv(1);check('other '+to);}
+ else if(what>9&&r.pieces.length){const from=mid(any(r.pieces));ev('pointermove',...from);ev('pointerdown',...from);ev('pointermove',700,690);ev('pointerup',700,690);check('to the foot');adv(1);whole();}
  else {if(w.at>=0&&w.at<3)w.at++;w.hand=-1;adv(1);check('wave');}
  if(acts%3===0){adv(1);check("frame");whole();fine();}
 }
