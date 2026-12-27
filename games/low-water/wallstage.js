@@ -32,7 +32,7 @@ export function createWallStage({ scene, spot, sheet, stones, lampMesh, fire, sh
     return function draw(s, dt, dark) {
         clock += dt; const w = s.wall, last = s.rest && w.last ? w.last.stretch : -1, u = last < 0 ? 0 : 1 - s.rest / 90;
         waves.forEach((n, i) => {
-            const q = !w.storm && w.strikes[i], gone = i < w.at && i !== last, want = q && !gone ? 1.15 + Math.min(1.3, q.weight * 0.018) : 0; high[i] = mix(high[i], want, Math.min(1, dt * 5)); if (high[i] < 0.03) { n.position = [0, -60, 0]; return; }
+            const q = !w.storm && w.strikes[i], gone = i < w.at && i !== last, want = q?.weight && !gone ? 1.15 + Math.min(1.3, q.weight * 0.018) : 0; high[i] = mix(high[i], want, Math.min(1, dt * 5)); if (high[i] < 0.03) { n.position = [0, -60, 0]; return; }
             // It gets up, comes over the stretch and is spent on it.
             const over = i === last ? ease(0, 0.45, u) : 0, spent = i === last ? ease(0.35, 1, u) : 0, breath = Math.sin(clock * 1.1 + i * 1.3), next = i === Math.max(0, w.at) && last < 0 ? 1 : 0;
             n.position = at(X0 + i * COL + COL / 2 - 4, TOP - 34 + breath * 3 + next * 6 + over * 150 + spent * 170, 0, -0.05 + over * 0.7 - spent * 0.9); n.scale = [1, high[i] * (1 + 0.03 * breath) * (1 - spent * 0.85), high[i] * (0.8 + spent * 0.8)];
