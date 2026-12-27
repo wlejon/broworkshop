@@ -1,14 +1,14 @@
 // finale.js — how a night is seen once it is over: the gold that is left comes together
 // in one heap on the floor, the guards stand behind it as they have grown, and before it
 // everybody who kept it, each with what they did most of.
-import { WIDE, TILES, TOLL, MIRROR, GUARDS, force } from "./floor.js";
+import { WIDE, TILES, TOLL, MIRROR, force } from "./floor.js";
 import { DEEPNESS, coin, guard, person, thief } from "./shapes.js";
 
 /** What somebody can have done most: how much of it, from how much on it counts, and how it is said. The rarer come first. */
 const FEATS = [
-    [(d) => d.most, 8, (n) => `smashed ${n} gold at one blow`],
-    [(d) => d.smashed, 4, (n) => `gave the guards ${n} gold`],
-    [(d) => d.deeds, 1, (n) => `did ${n} ${n === 1 ? 'thing' : 'things'}`],
+    [(d) => d.most, 8, (n) => `{smash} ${n}`],
+    [(d) => d.smashed, 4, (n) => `{coin} ${n} {to} {hits}`],
+    [(d) => d.deeds, 1, (n) => `{hand} ${n}`],
 ];
 /** By seat, what each did. Nobody is told the same as somebody else, as long as there is something else to tell. */
 export function feats(players) {
@@ -18,7 +18,7 @@ export function feats(players) {
         if (!p || of(p.did) < least) continue;
         out.set(p.i, say(of(p.did))); left.splice(left.indexOf(p), 1);
     }
-    for (const p of left) out.set(p.i, p.did.deeds ? FEATS[2][2](p.did.deeds) : 'came along');
+    for (const p of left) out.set(p.i, p.did.deeds ? FEATS[2][2](p.did.deeds) : '');
     return out;
 }
 
@@ -51,7 +51,7 @@ export function ending(g, s, { me, glad = true, age, u, ox, oy, foot, plate, col
     guards.forEach((o, i) => {
         const f = Math.min(1, age / 60), go = f * f * (3 - 2 * f), [ax, ay] = foot(o.at), bx = mx + (i - (guards.length - 1) / 2) * wide * u, by = oy + d * 1.35, x = ax + (bx - ax) * go, y = ay + (by - ay) * go;
         guard(g, x, y, u * 1.1, o, 0);
-        plate(o.kind === MIRROR ? `Mirror +${1 + o.grown}` : `${GUARDS[o.kind].name} ${force(s.floor, o)}`, x, y + u * 0.15, { size: Math.max(12, u * 0.115), colour: '#fff', back: '#221c2ad0' });
+        plate(o.kind === MIRROR ? `{hits}+${1 + o.grown}` : `{hits}${force(s.floor, o)}`, x, y + u * 0.15, { size: Math.max(12, u * 0.115), colour: '#fff', back: '#221c2ad0' });
     });
     // The heap, from the back to the front.
     const r = u * 0.13, high = heap(there), order = SPOTS.map((p, i) => [p, high[i]]).filter((o) => o[1]).sort((a, b) => a[0][1] - b[0][1]);
@@ -67,6 +67,6 @@ export function ending(g, s, { me, glad = true, age, u, ox, oy, foot, plate, col
         const x = mx + (i - (on.length - 1) / 2) * gap * u, joy = s.won && glad && age > 60 ? Math.abs(Math.sin((age + i * 13) * 0.07)) * Math.max(0.25, 1 - (age - 60) / 400) : 0;
         person(g, x, y, u * 1.3, colours[p.i], joy);
         plate([...(p.past || []), p.i === me ? 'you' : p.name].filter(Boolean).join(', then ').replace(/^you$/, 'You'), x, y + u * 0.27, { size: Math.max(14, u * 0.15), colour: colours[p.i] });
-        plate(did.get(p.i), x, y + u * 0.27 + Math.max(22, u * 0.22), { size: Math.max(12, u * 0.112), colour: '#f3ede0' });
+        if (did.get(p.i)) plate(did.get(p.i), x, y + u * 0.27 + Math.max(22, u * 0.22), { size: Math.max(12, u * 0.112), colour: '#f3ede0' });
     });
 }

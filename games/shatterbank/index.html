@@ -11,9 +11,9 @@
   <div id="talk"></div>
   <div id="acts" hidden>
     <button id="undo">Undo</button>
-    <button id="done">Ring the bell</button>
+    <button id="done">Ring</button>
     <button id="hint">Hint</button>
-    <button id="hold" hidden>Partners: leave it</button>
+    <button id="hold" hidden></button>
     <button id="out">Menu</button>
   </div>
   <section id="gifts" hidden>
@@ -23,21 +23,18 @@
     <p id="bet" hidden></p>
     <h2 id="what"></h2>
     <p id="turn" hidden></p>
-    <button id="see" hidden>Look in on them</button>
+    <button id="see" hidden></button>
     <p id="vote"></p>
     <div id="gift-list"></div>
-    <button id="toss" hidden>Let chance decide</button>
+    <button id="toss" hidden data-says="Let chance decide"></button>
   </section>
   <section id="start" class="opening">
     <h1>Shatterbank</h1>
-    <p>Gold heaped high bears more gold at every bell. But thieves go for the tallest pile, and the first floor, of wood, cracks under more than nine coins and breaks under more than twenty-four. The two after it bear more, and worse thieves come.</p>
-    <p>Carry piles about, place your guards, or smash a pile into a guard: the gold is gone, and so is the tile if it was much, but the guard hits harder for the whole night. Then ring the bell. What is left after twelve bells is yours. Take as long as you like.</p>
-    <div class="pick"><button data-set="mode=0">All together</button><button data-set="mode=1">1 against 1</button><button data-set="mode=2">2 against 2</button><button data-set="mode=3">2 against 2, people in one house</button></div>
-    <p id="mode-says"></p>
-    <div class="pick" id="mates">Computer partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
-    <div class="pick">Computer players are<button data-set="wit=30">easygoing</button><button data-set="wit=60">steady</button><button data-set="wit=95">sharp</button></div>
-    <div class="pick"><button id="resume" hidden>Go on with the night</button><button id="go">Start</button></div>
-    <div class="pick"><label>Your name <input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <canvas id="tale" role="img"></canvas>
+    <div class="pick" id="modes"><button data-set="mode=0"></button><button data-set="mode=1"></button><button data-set="mode=2"></button><button data-set="mode=3"></button></div>
+    <div class="pick"><span class="pick" id="mates" data-says="Computers on your side"><i data-put="{pc}"></i><button data-set="partners=0">0</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></span><span class="pick" data-says="How well computers play"><i data-put="{pc}{best}"></i><button data-set="wit=30">Easy</button><button data-set="wit=60">Steady</button><button data-set="wit=95">Sharp</button></span></div>
+    <div class="pick"><button id="resume" hidden>Go on</button><button id="go">Start</button></div>
+    <div class="pick"><input id="name" maxlength="16" placeholder="Your name" aria-label="Your name"><input id="where" placeholder="Friend: 10.1.0.8" aria-label="The computer that holds the table" data-says="Name or address of the computer that holds the table"><button id="join">Join</button></div>
     <p id="table-says"></p>
   </section>
   <section id="over" hidden>
@@ -49,11 +46,12 @@
     <p id="wagers" hidden></p>
     <canvas id="course" role="img" aria-label="The gold after each bell"></canvas>
     <table id="table"></table>
-    <div class="pick"><button id="again">Again</button><button id="look" hidden>Look at the other house</button><button id="back">Menu</button></div>
+    <div class="pick"><button id="again">Again</button><button id="look" hidden></button><button id="back">Menu</button></div>
     <p id="waits"></p>
   </section>
-  <div id="between"><button id="raise" hidden>Raise the wager</button><button id="peek" hidden>Look in</button></div>
+  <div id="between"><button id="raise" hidden data-says="The winner of this wager gets 10 more. Once for each side"></button><button id="peek" hidden></button></div>
   <div id="watching" hidden><span id="watched"></span><button id="enough">Back</button></div>
+  <div id="tip" hidden></div>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>
