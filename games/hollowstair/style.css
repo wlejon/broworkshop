@@ -113,3 +113,6 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #over .dare { width: 100%; padding: 10px 12px; border: 2px dashed #ff9a86; background: #2b1614; } #over .dare b { display: block; color: #ff9a86; font-size: 18px; } #over .dare i { display: block; font-style: normal; font-weight: 700; color: var(--good); min-height: 1.2em; } #over .dare.on { border-style: solid; background: #c8402c; color: #fff; } #over .dare.on b, #over .dare.on i { color: #fff; }
 #over.beside.many { padding-top: 3vh; gap: 7px; } #over.beside.many .offer { gap: 7px; } #over.beside.many .offer button { padding: 6px 10px; } #over.beside.many .gives button { width: auto; }
 #habits { font-size: 20px; }
+/* The number of a beat and what the keeper does on it share a line; what one's own sets do has two below, so that no beat reaches into the next. */
+.near { display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; align-items: center; column-gap: 5px; } .near .theirs { min-height: 0; } .near .theirs:empty { display: none; } .near .n { line-height: 24px; }
+.near .ours { width: 100%; flex-wrap: wrap; gap: 1px 2px; line-height: 1.15; }
