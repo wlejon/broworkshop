@@ -22,7 +22,7 @@ const TIPS = [
     ['bell', (s, p) => s.tide > 1 && litAt(s) && s.f < tideOf(s.tide).ebb + tideOf(s.tide).slack + 2 * FPS && p.load.length && (s.posts.filter((o) => !p.posts.includes(o.row)).sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - (b.x - p.x) ** 2 - (b.y - p.y) ** 2)[0]), 'touch:  +1 clamp', (s, p) => p.posts.length > 0],
     ['surge', (s, p, part) => (part === 'back' || litAt(s)) && p.y < WALL && p, 'run home ↓', (s, p) => p.y > WALL, 1],
     ['need', (s, p, part) => (part === 'ebb' && p.y < WALL && s.tide > 1 || p.y > WALL && p.got > 0 && !p.load.length) && { x: 190, y: WALL + 60 }, 'collect this', () => false],
-    ['seal', (s, p) => s.seals.find((q) => near(p, q, 200)), 'chase it home', () => false],
+    ['seal', (s, p) => s.seals.find((q) => near(p, q, 200)), 'chase it ↓', () => false],
     ['lure', (s, p) => s.items.find((i) => i.fake && near(p, i, 420)), '✕ lure', () => false, 1],
     ['grey', (s) => s.grey && partOf(s.tide, s.f) === 'back' && s.grey.y > -60 && { x: s.grey.x, y: Math.max(20, s.grey.y + 60) }, '◀  dodge  ▶', () => false, 1],
     ...POWER.map((said, role) => ['power' + role, (s, p, part) => s.tide >= 2 && part === 'slack' && p.role === role && p.planks === 3 && !p.cool && p.y < WALL && p, said, (s, p) => p.cool > 0]),

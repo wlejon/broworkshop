@@ -62,7 +62,7 @@ export const tell = (s, kind, player, x, y, n = 0, side = -1) => { s.moments.pus
 export const EVENTS = [
     { name: 'The wreck', says: '+3 chests    +herons', heavy: 1 },
     { name: 'The roost', says: '+4 herons    +4 chests', heavy: 1 },
-    { name: 'The seals', says: 'seals, no herons    sea +15%', heavy: 1.15 },
+    { name: 'The seals', says: 'seals push pieces home, no herons    sea +15%', heavy: 1.15 },
     { name: 'The gleam', says: '+6 high    +8 lures', heavy: 1 },
     { name: 'The hush', says: 'no danger    sea +25%', heavy: 1.25 },
 ];
