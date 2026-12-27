@@ -26,7 +26,7 @@ function mates(s) {
 }
 
 export const game = {
-    id: 'low-water', version: 4, seats: SEATS, fps: 60,
+    id: 'low-water', version: 5, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), wish: { all: 3, skill: 1, sea: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: { people: 0, mates: 0, wait: 0 }, night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
     sit(s, seat) { away(s.night, seat); s.people[seat] = 1; },
     leave(s, seat) { away(s.night, seat); s.people[seat] = 0; s.minds[seat] = newMind(); },

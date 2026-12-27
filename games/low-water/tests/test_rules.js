@@ -2,6 +2,7 @@
 import { createNight, tick, KEYS, headUp } from '../rules.js';
 import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
 import { planFor } from '../mason.js';
+import { makeWave } from '../wall.js';
 import { createMate } from '../mates.js';
 import { FPS, WALL, floodsAt, levelAt, lengthOf, tideOf } from '../shore.js';
 
@@ -45,5 +46,9 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
     assert(build(w, 0, [], [{ place: 0, ids: [0, 1, 2, 3] }]).ok && build(w, 0, [], [{ place: 3, ids: [13, 14, 15] }]).ok, 'before the wave one lands as often as one likes'); assert(build(w, 0, [], [{ place: 6, ids: [70, 71] }]).why === 'sets', 'two are no set');
     let r = strike(w); assert(!dareTo(w, 2) && w.held === 10, 'no more calling once it strikes'); assert(r.held && r.taken.join() === '3' && w.spots[0].ids.join() === '0,1,2', 'held, and the four went'); w.clamps = 1; assert(clampOn(w, 3) && !w.clamps, 'clamped'); assert(build(w, 0, [], [{ place: 12, ids: [0, 1, 2] }]).ok, 'what stands behind the wave comes in again'); assert(build(w, 0, [], [{ place: 9, ids: [0, 1, 2] }]).why === 'once' && build(w, 1, [], [{ place: 6, ids: [0, 1, 2] }]).ok, 'one landing each');
     r = strike(w); assert(r.held && !r.taken.length, 'clamped, it lost nothing'); r = strike(w); assert(r.held && r.fell.length === 2 && w.foot.includes(0), 'three that lose one fall down'); assert(!strike(w).held, 'nothing stood there'); w.foot = [0, 1, 2]; build(w, 0, [], [{ place: 12, ids: [0, 1, 2] }]); assert(strengthOf(w, 4) === 0 && !strike(w).held, 'it goes through its colour'); w.foot = [8, 7, 6, 5, 4, 3, 2, 1]; ebb(w); assert(w.foot.join() === '1,2,3,4,5,6', 'the six lowest stay dry');
+}
+{   // The sea remembers what stood: it comes against it, and two sets that change places hold again.
+    const spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }], quiet = () => 0.5; assert(makeWave(quiet, 1, 1, 0, spots).every((s) => !s.kept), 'nothing to remember at first'); const s = makeWave(quiet, 3, 1, 0, spots); assert(s[0].kept && s[0].no === 0 && s[1].kept && s[1].no === 1, 'against each its colour');
+    const w = createWall(); w.spots = spots; sight(w, s); assert(!strengthOf(w, 0) && !strengthOf(w, 1), 'as they stand they withstand nothing'); const plan = planFor(w, [], { skill: 0.6, seat: 0 }); assert(build(w, 0, [], plan).ok && strengthOf(w, 0) && strengthOf(w, 1), 'changed about they do');
 }
 console.log('low water: rules hold');

@@ -13,7 +13,7 @@ export function why(ids) {
     const n = new Set(ids.map(numberOf)), c = new Set(ids.map(colourOf)); if (ids.length < 3) return `needs ${3 - ids.length} more`;
     if (n.size === 1) return 'one colour twice'; if (c.size === 1) return n.size < ids.length ? 'one number twice' : 'not in a row'; return n.size < c.size ? 'numbers differ' : 'colours differ';
 }
-const HABIT = (s) => (s.no >= 0 ? `goes through ${SIGNS[s.no]}` : s.half ? `${s.half === 'run' ? 'rows' : 'same numbers'} count half` : s.soft ? 'carries nothing off' : '');
+const HABIT = (s) => (s.kept ? 'remembers: ' : '') + (s.no >= 0 ? `goes through ${SIGNS[s.no]}` : s.half ? `${s.half === 'run' ? 'rows' : 'same number'} half` : s.soft ? 'carries nothing off' : '');
 
 /** @param {{ land: (plan) => void, ready: (on: boolean) => void, clamp: (place) => void, dare: (times: number) => void, sound: (kind: string) => void }} say */
 export function createWallView(say, seen) {
@@ -49,7 +49,11 @@ export function createWallView(say, seen) {
     function up() {
         const h = hold; hold = null; if (!h || !night) return;
         if (!h.moved) { if (h.set !== undefined || onWall(h.ids[0])) return; for (const [p, ids] of shown()) if ((stretchOf(p) >= wall().at || wall().at >= STRETCHES) && kindOf([...ids, h.ids[0]])) { put(h.ids, p); return; } flash = frame; return; }
-        const slot = rects.slots.find((r) => inside(r, mouse.x, mouse.y)); if (slot && !slot.shut) { if (h.set !== slot.place) put(h.ids, slot.place); return; }
+        const slot = rects.slots.find((r) => inside(r, mouse.x, mouse.y)); if (slot && !slot.shut) {
+            // A whole set let go on another one that it does not join: the two change places.
+            const there = h.set !== undefined && h.set !== slot.place ? shown().get(slot.place) : null; if (there && !kindOf([...there, ...h.ids])) { if (rects.slots.some((r) => r.place === h.set && !r.shut)) { mine.set(slot.place, h.ids); mine.set(h.set, there); follow(); say.sound('take'); tryLand(); } return; }
+            if (h.set !== slot.place) put(h.ids, slot.place); return;
+        }
         // Let go over the foot: what came from there goes back; what stands in the wall stays in it.
         const back = h.ids.filter((id) => !onWall(id)); if (back.length) put(back, null); else if (!slot) { const p = [...mine].find(([, ids]) => ids.some((id) => h.ids.includes(id))); if (p) { mine.set(p[0], p[1].filter((id) => !h.ids.includes(id))); for (const s of wall().spots) if (s.ids.some((id) => h.ids.includes(id))) { mine.delete(s.place); } } }
     }
@@ -66,7 +70,7 @@ export function createWallView(say, seen) {
             const a = X0 + i * COL, q = v.strikes[i]; if (!q) continue; const past = i < v.at, next = i === Math.max(0, v.at), sum = [...all].reduce((n, [p, ids]) => n + (stretchOf(p) === i && kindOf(ids) ? holdsOf(ids, q) : 0), 0), hit = v.hits[i];
             box(a + 4, 246, COL - 12, 336, 10, past ? '#2a3038' : next ? '#59636f' : '#49525d', next ? '#fff' : '#2a3038', next ? 4 : 2);
             const high = past ? 0 : Math.min(74, 26 + q.weight * 0.8); x.fillStyle = past ? 'rgba(130,190,205,0.25)' : 'rgba(210,238,244,0.85)'; if (!past) { x.beginPath(); x.moveTo(a + 10, 246); x.quadraticCurveTo(a + COL * 0.35, 246 - high * 1.5, a + COL * 0.72, 246 - high); x.quadraticCurveTo(a + COL * 0.6, 246 - high * 0.4, a + COL - 14, 246); x.fill(); }
-            if (past) text(hit ? 'held' : 'broken through', a + COL / 2, 214, 24, hit ? '#b9f0a8' : '#ff9a88'); else { const ok = sum >= q.weight; box(a + 62, 116, 172, 44, 10, INK, ok ? '#8bd17c' : '#ffb199', 3); text(`${sum} of ${q.weight} ${ok ? '✓' : ''}`, a + COL / 2 - 4, 139, 26, ok ? '#8bd17c' : '#ffb199'); if (!ok) text('else a lamp goes out', a + COL / 2 - 4, 178, 17, '#ffd9cf'); if (HABIT(q)) { box(a + 24, 76, 248, 34, 8, '#ffd166'); text(HABIT(q), a + COL / 2 - 4, 94, 19, INK); } }
+            if (past) text(hit ? 'held' : 'broken through', a + COL / 2, 214, 24, hit ? '#b9f0a8' : '#ff9a88'); else { const ok = sum >= q.weight; box(a + 62, 116, 172, 44, 10, INK, ok ? '#8bd17c' : '#ffb199', 3); text(`${sum} of ${q.weight} ${ok ? '✓' : ''}`, a + COL / 2 - 4, 139, 26, ok ? '#8bd17c' : '#ffb199'); if (!ok) text('else a lamp goes out', a + COL / 2 - 4, 178, 17, '#ffd9cf'); if (HABIT(q)) { box(a + 4, 76, COL - 16, 34, 8, '#ffd166'); text(HABIT(q), a + COL / 2 - 4, 94, 19, INK); } }
             for (let r = 0; r < SLOTS; r++) {
                 const place = i * SLOTS + r, b = YS[r], ids = all.get(place) ?? [], over = hold?.moved && inside({ x: a + 8, y: b - 8, w: COL - 20, h: 104 }, mouse.x, mouse.y); rects.slots.push({ place, shut: past && v.at < STRETCHES, x: a + 8, y: b - 8, w: COL - 20, h: 104 }); box(a + 10, b - 6, COL - 24, 98, 8, over && (!past || v.at >= STRETCHES) ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.16)');
                 if (!ids.length) continue; const step = Math.min(PW, (COL - 30 - PW) / Math.max(1, ids.length - 1)), good = kindOf(ids), firm = v.clamped.includes(place); tops.push(() => ids.forEach((id, n) => { const X = a + 14 + n * step; piece(id, X, b, { open: !good, dim: q.no === colourOf(id) && !past }); rects.pieces.push({ id, x: X, y: b, w: step < PW && n < ids.length - 1 ? step : PW, h: PH }); }));

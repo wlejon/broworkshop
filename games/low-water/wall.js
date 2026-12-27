@@ -7,17 +7,22 @@
 import { colourOf, kindOf, landAt, numberOf, sorted } from '/lib/together/table.js';
 
 export const STRETCHES = 5, SLOTS = 3, stretchOf = (place) => Math.floor(place / SLOTS);
-/** Habits of a strike: `no` a colour it goes straight through, `half` a kind of set that only half withstands it, `soft` it carries nothing off. */
+/** Habits of a strike: `kept` it remembers what stood here; `no` a colour it goes straight through, `half` a kind of set that only half withstands it, `soft` it carries nothing off. */
 /** `people` may be a fraction: a mate that takes its time counts as part of one. */
-export function makeWave(roll, tide, people, sea = 1) {
-    const k = Math.max(1, people), i = Math.min(3, Math.floor(k)), table = [0, 0.85, 1.45, 1.75, 1.95], base = (8 + 2.8 * tide) * (table[i] + (table[i + 1] - table[i]) * (k - i)) * [0.4, 0.7, 0.9][sea], strikes = [];
+/** The sea remembers the wall it left (`spots`): the strongest stretches it meets with the habit they withstand worst, from tide to tide more of them. So a
+ *  wall that only stands there is not enough, and nothing has to be brought to mend that: its sets have to change places, or be made into others. */
+export function makeWave(roll, tide, people, sea = 1, spots = []) {
+    const k = Math.max(1, people), i = Math.min(3, Math.floor(k)), table = [0, 0.5, 1.45, 1.75, 1.95], base = (GROW[0] + GROW[1] * tide + GROW[2] * tide * tide) * (table[i] + (table[i + 1] - table[i]) * (k - i)) * SEA[sea], strikes = [];
     for (let i = 0; i < STRETCHES; i++) {
         const s = { weight: Math.round(base * (0.55 + 0.17 * i + roll() * 0.3)), no: -1, half: '', soft: 0 }, u = roll();
         if (tide > 1) { if (u < 0.12 + tide * 0.03) s.no = Math.floor(roll() * 4); else if (u < 0.2 + tide * 0.06) s.half = roll() < 0.5 ? 'run' : 'group'; else if (u > 0.9) { s.soft = 1; s.weight = Math.round(s.weight * 1.4); } }
         strikes.push(s);
     }
+    const stood = strikes.map((_, i) => { const sets = spots.filter((o) => stretchOf(o.place) === i).map((o) => o.ids), sum = (how) => sets.reduce((v, ids) => v + holdsOf(ids, how), 0); return { i, sets, sum, all: sum(PLAIN) }; }).filter((o) => o.all).sort((a, b) => b.all - a.all || a.i - b.i);
+    for (const o of stood.slice(0, Math.max(0, tide - 1))) { let worst = PLAIN, least = o.all; for (const how of HABITS) { const v = o.sum(how); if (v < least) { least = v; worst = how; } } Object.assign(strikes[o.i], worst, { soft: 0, kept: 1 }); }
     return strikes;
 }
+const PLAIN = { no: -1, half: '' }, HABITS = [0, 1, 2, 3].map((no) => ({ no, half: '' })).concat({ no: -1, half: 'run' }, { no: -1, half: 'group' }), GROW = [8, 2.4, 0.25], SEA = [0.5, 0.7, 0.9];
 /** What a set withstands of a strike. */
 export function holdsOf(ids, strike) { let v = 0; for (const id of ids) if (colourOf(id) !== strike.no) v += numberOf(id); return strike.half && kindOf(ids) === strike.half ? Math.floor(v / 2) : v; }
 export const strengthOf = (w, i) => w.spots.reduce((v, s) => v + (stretchOf(s.place) === i ? holdsOf(s.ids, w.strikes[i]) : 0), 0);

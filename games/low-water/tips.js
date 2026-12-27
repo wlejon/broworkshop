@@ -40,8 +40,9 @@ export function createTips(seen) {
 /** At the wall: [name, when (wall, state) gives a place or null, what is said]. The places are those of wallview.js. */
 const AT_WALL = [
     ['build', (w) => w.at < 0 && w.foot.length > 2 && { x: 84, y: 665 }, 'Drag three that make a set onto a stretch: one number in different colours, or a row in one colour. It lands by itself'],
-    ['short', (w, s, short) => w.at < 0 && w.spots.length > 0 && short >= 0 && { x: 190 + short * 304, y: 160 }, 'So much stands here, of what it takes. If it stays short, the wave breaks through and a lamp goes out'],
+    ['short', (w, s, short) => w.at < 0 && w.spots.length > 0 && short >= 0 && { x: 188 + short * 304, y: 138, w: 190 }, 'So much stands here, of what it takes. If it stays short, the wave breaks through and a lamp goes out'],
     ['dry', (w) => w.at < 0 && w.spots.length > 1 && w.foot.length > 6 && { x: 1300, y: 640 }, 'What is still here after the wave the sea takes back, all but the six lowest'],
+    ['remember', (w) => { const i = w.at < 0 ? w.strikes.findIndex((q) => q.kept) : -1; return i >= 0 && { x: 188 + i * 304, y: 93, w: 302 }; }, 'The sea remembers what stood here, and comes against it. Drag a set by its handle onto another one, and the two change places'],
     ['remake', (w) => w.at < 0 && w.spots.length > 3 && { x: 500, y: 330 }, 'What stands can be taken apart, by anybody, as long as every rest is a set again'],
     ['clamp', (w) => w.at < 0 && w.clamps > 0 && w.spots.length > 1 && { x: 500, y: 40 }, 'A clamp holds a set fast: the strike carries nothing off it'],
     ['call', (w, s, short) => w.at < 0 && short < 0 && { x: 440, y: 750 }, 'All of it will hold. Call the wave higher, and as much more counts as held back; what breaks still costs a lamp'],
@@ -58,7 +59,7 @@ export function createWallTips(seen) {
 export function drawTip(x, tip, box = null) {
     x.font = '600 21px system-ui, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle'; const lines = ['']; for (const w of tip.text.split(' ')) { const next = lines.at(-1) ? `${lines.at(-1)} ${w}` : w; if (x.measureText(next).width > 430) lines.push(w); else lines[lines.length - 1] = next; }
     const w = Math.max(...lines.map((l) => x.measureText(l).width)) + 36, h = lines.length * 28 + 22, right = tip.x < (box ? box.x + w / 2 : W / 2), a = box ? box.x : Math.min(W - w - 12, Math.max(12, right ? tip.x + 60 : tip.x - 60 - w)), b = box ? box.y : Math.min(WALL - h - 14, Math.max(90, tip.y - h - 30));
-    if (box) { for (const [c, l] of [['#0c1820', 9], ['#fbf7ea', 5]]) { x.strokeStyle = c; x.lineWidth = l; x.beginPath(); x.arc(tip.x, tip.y, 30, 0, 7); x.stroke(); } }
+    if (box) { for (const [c, l] of [['#0c1820', 9], ['#fbf7ea', 5]]) { x.strokeStyle = c; x.lineWidth = l; x.beginPath(); if (tip.w) x.roundRect(tip.x - tip.w / 2, tip.y - 27, tip.w, 54, 14); else x.arc(tip.x, tip.y, 30, 0, 7); x.stroke(); } }
     else { x.strokeStyle = '#0c1820'; x.lineWidth = 8; x.beginPath(); x.moveTo(right ? a : a + w, b + h / 2); x.lineTo(tip.x, tip.y); x.stroke(); x.strokeStyle = '#fbf7ea'; x.lineWidth = 4; x.stroke(); x.fillStyle = '#fbf7ea'; x.beginPath(); x.arc(tip.x, tip.y, 7, 0, 7); x.fill(); }
     if (tip.arrow) { x.beginPath(); x.moveTo(tip.x - 26, tip.y); x.lineTo(tip.x, tip.y - 44); x.lineTo(tip.x + 26, tip.y); x.fill(); x.fillRect(tip.x - 9, tip.y - 4, 18, 60); }
     x.fillStyle = '#fbf7ea'; x.fillRect(a, b, w, h); x.strokeStyle = '#0c1820'; x.lineWidth = 3; x.strokeRect(a, b, w, h); x.fillStyle = '#0c1820'; lines.forEach((l, i) => x.fillText(l, a + 18, b + 25 + i * 28));

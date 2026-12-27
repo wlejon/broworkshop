@@ -18,10 +18,18 @@ function choose(ids, strike, need, slots, tries) {
         for (const [v, s] of some) { if (tries.n-- <= 0) return; look(left.filter((id) => !s.includes(id)), sum + v, spent + s.reduce((a, id) => a + numberOf(id), 0), [...list, s]); }
     }; look(ids, 0, 0, []); return best;
 }
+/** Whole sets that change places, one with another or into an empty slot, so that more stretches hold than did: it costs nothing. Up to `steps` changes. */
+function shuffle(w, from, steps) {
+    const at = new Map(w.spots.filter((s) => stretchOf(s.place) >= from).map((s) => [s.place, s.ids])), value = () => { let n = 0; for (let i = from; i < STRETCHES; i++) { let v = 0; for (let r = 0; r < SLOTS; r++) { const ids = at.get(i * SLOTS + r); if (ids) v += holdsOf(ids, w.strikes[i]); } n += v >= w.strikes[i].weight ? 4 : v / w.strikes[i].weight; } return n; };
+    const first = value(); let now = first; const swap = (a, b) => { const x = at.get(a), y = at.get(b); if (y) at.set(a, y); else at.delete(a); if (x) at.set(b, x); else at.delete(b); };
+    for (let n = 0; n < steps; n++) { let best = null, most = now + 0.01; for (const a of [...at.keys()].sort((x, y) => x - y)) for (let b = from * SLOTS; b < STRETCHES * SLOTS; b++) { if (stretchOf(a) === stretchOf(b) || (at.has(b) && b < a)) continue; swap(a, b); const v = value(); swap(a, b); if (v > most) { most = v; best = [a, b]; } } if (!best) break; swap(...best); now = most; }
+    if (now < first + 2) return null; const plan = [...at].filter(([p, ids]) => w.spots.find((s) => s.place === p)?.ids !== ids).map(([place, ids]) => ({ place, ids })).sort((a, b) => a.place - b.place); return plan.length ? plan : null;
+}
 /** A landing for this seat: [{ place, ids }], or null when there is nothing it would better. */
 export function planFor(w, hand, { skill = 0.7, seat = 0 } = {}) {
     if (!mayLand(w, seat)) return null;
     const from = Math.max(0, w.at), behind = w.spots.filter((s) => stretchOf(s.place) < from), free = [...hand, ...w.foot, ...behind.flatMap((s) => s.ids)];
+    if (w.at < STRETCHES) { const moved = shuffle(w, from, skill < 0.4 ? 0 : skill < 0.8 ? 1 : 6); if (moved) return moved; }
     for (let i = from; i < STRETCHES; i++) {
         const mine = w.spots.filter((s) => stretchOf(s.place) === i), now = mine.reduce((v, s) => v + holdsOf(s.ids, w.strikes[i]), 0), need = w.strikes[i].weight; if (now >= need) continue;
         // First what can be set beside it; then the whole stretch made anew.

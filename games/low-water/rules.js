@@ -49,7 +49,7 @@ function chestOf(s, sea) { for (let k = 0; k < 60; k++) { const c = Math.floor(r
 /** A new tide: what lies out there, and who stands about. */
 function turn(s) {
     s.tide++; s.f = 0; s.phase = 'run'; const g = groundOf(s.seed), t = tideOf(s.tide), here = Math.max(1, hereOf(s)), low = t.low + 0.03, all = [];
-    sight(s.wall, makeWave(() => roll(s), s.tide, s.players.reduce((v, p) => v + (p.here ? (p.mate ? 0.5 : 1) : 0), 0), s.sea)); s.planks = []; s.items = []; const away = new Set([...s.wall.foot, ...s.wall.spots.flatMap((o) => o.ids)]), sea = [];
+    sight(s.wall, makeWave(() => roll(s), s.tide, s.players.reduce((v, p) => v + (p.here ? (p.mate ? 0.5 : 1) : 0), 0), s.sea, s.wall.spots)); s.planks = []; s.items = []; const away = new Set([...s.wall.foot, ...s.wall.spots.flatMap((o) => o.ids)]), sea = [];
     for (let id = 0; id < PIECES; id++) if (!away.has(id)) sea.push(id);
     // A chest holds three that make a set, from deeper than the sea goes back.
     for (let k = 0; k < 1 + (here + s.tide) / 3; k++) { const o = place(s, g, low, low + 0.25, 70, all); if (!o) continue; const three = chestOf(s, sea); if (!three) break; all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: 0, num: 0, fake: 0, chest: 1, ask: 0, holds: three }); }
