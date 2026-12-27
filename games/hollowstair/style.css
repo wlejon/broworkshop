@@ -20,7 +20,7 @@ header, #habits, #side, footer, #bag, #out { text-shadow: 0 1px 4px #000, 0 0 12
 .near { position: fixed; transform: translate(-50%, 0); text-align: center; border-radius: 10px; }
 .near .n { font-size: 17px; font-weight: 700; color: #d7dde2; text-shadow: 0 1px 3px #000; }
 .near .ours { display: flex; justify-content: center; flex-wrap: nowrap; white-space: nowrap; gap: 1px; min-height: 20px; font-size: min(21px, 1.09vw); font-weight: 700; letter-spacing: -0.02em; }
-.near .ours b { padding: 0 3px; border-radius: 7px; background: #12151cd9; }
+.near .ours b { padding: 0 2px; border-radius: 7px; background: #12151cd9; }
 .near.now .n { color: #ffe9a0; }
 b.c0 { color: var(--c0); } b.c1 { color: var(--c1); } b.c2 { color: var(--c2); } b.c3 { color: var(--c3); }
 .piece { position: fixed; left: 0; top: 0; width: var(--p); height: var(--p); display: flex; align-items: flex-end; justify-content: center; cursor: grab; }
@@ -140,3 +140,5 @@ header { z-index: 71; }
 #keeper span { padding: 1px 9px; border-radius: 9px; background: #12151ccc; }
 /* With all places taken the page also asks which charm goes: who waits above is told in fewer words. */
 #over.beside.full .above p:not(.fear) { display: none; } #over.beside.full .rest { margin-bottom: 0; }
+/* In a low window many charms are names only; what one does stands there while one points at it. */
+@media (max-height: 800px) { #charms.many div { padding: 3px 10px; } #charms.many span { display: none; } #charms.many div:hover span { display: inline; } }
