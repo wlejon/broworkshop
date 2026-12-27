@@ -3,7 +3,7 @@
     "name": "The Vault",
     "title": "The Vault",
     "description": "Remake the circuits, ring the bell, then grab what they drill while the warden strikes",
-    "version": "0.17.1",
+    "version": "0.17.2",
     "shelf": {
         "facts": ["1 to 4, all on one side", "Think without a clock, then 13 seconds of running", "Come and go any time", "Six houses, each with a rule of its own"],
         "how": [
