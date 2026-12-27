@@ -20,6 +20,8 @@ for (const [k, r] of ROOMS.entries()) ok(r.free.every((c) => steps(k, c, r.hatch
 { // A warden goes for the fullest, takes nothing for good but a third of the coins, and lets whoever it caught go.
     const s = two(), [a, b] = s.players; set(a, 4.5, 9.5, { bag: 9, worth: 27, hands: 7 }); set(b, 10, 1.5, { bag: 4, worth: 4, hands: 2 }); s.wardens[0].busy = 0; run(s, 5); ok(s.wardens[0].after === 0, 'it is after the fullest bag');
     for (let i = 0; i < 400 && !a.did.struck; i++) tick(s, []); same([a.bag, a.did.struck, s.lost, s.coins.length], [0, 1, 3, 7], 'the bag bursts and a third is lost'); ok(s.wardens[0].busy > 0 && a.dazed > 0 && a.safe > 0, 'and it stands still for a moment'); run(s, 80); ok(s.wardens[0].after === 1, 'then it is after the other bag'); ok(!a.dazed, 'and one is oneself again'); }
+{ // So little that no warden cares.
+    const s = two(), [a] = s.players, [w] = s.wardens; set(a, 4.5, 9.5, { bag: 3, worth: 3, hands: 1 }); w.busy = 0; Object.assign(w, { x: a.x, y: a.y }); run(s, 30); same([a.bag, a.did.struck, w.after], [3, 0, -1], 'three coins are left alone'); a.bag = a.worth = 4; Object.assign(w, { x: a.x, y: a.y, busy: 0 }); run(s, 30); same([a.bag, a.did.struck], [0, 1], 'four are not'); }
 { // A warden in the way strikes a throw down; the coins lie there.
     const s = two(), [a, b] = s.players; set(a, 2, 1, { bag: 6, worth: 6, hands: 1 }); set(b, 9, 1); set(s.wardens[0], 5.5, 1); run(s, 40, [towards(1, 0) | 128]); same([a.bag, b.bag, s.lost, s.coins.length, a.dazed], [0, 0, 2, 5, 0], 'struck down, and nobody is hurt'); }
 { // The hatch, the jewel, and on to the next room.

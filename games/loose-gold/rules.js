@@ -12,13 +12,15 @@ export const SEATS = 4, FULL = 16, JEWEL = 14, JEWELS = [20, 30, 50], LEVELS = 3
 export const BODY = 330, WARDEN = 400, GRASP = 0.8 * U, REACH = 0.62 * U, DOOR = 1.05 * U;
 /** The farthest and the least throw: a bag handed over from too near is worth no more than before. */
 export const THROW = 8.5 * U, LEAST = 2.5 * U, FLIES = 215;
+/** So little in a bag no warden goes for; how long whoever was caught is left alone, and for how long of it they gather nothing. */
+export const LITTLE = 3, ALONE = 270, EMPTY = 60;
 /** So near the hatch a catch brings nothing: whoever only stands there would have the best of it. */
 export const NEAR = 5 * U;
 /** How fast one is with so much in the bag, and a warden in room k, a frame. */
 export const pace = (n) => 92 - Math.floor(n * 2.9);
 export const chase = (room, level) => Math.floor([56, 61, 66][room] * [0.88, 1, 1.1][level]);
 /** What three marks ask for, by how many play. */
-export const MARKS = [null, null, [300, 400, 480], [480, 640, 760], [600, 780, 920]];
+export const MARKS = [null, null, [320, 430, 520], [480, 640, 760], [600, 780, 920]];
 
 const roll = (s, n) => { let k = s.luck; k ^= k << 13; k >>>= 0; k ^= k >>> 17; k ^= k << 5; s.luck = k >>> 0 || 1; return s.luck % n; };
 export const say = (s, what, more = {}) => { s.events.push({ id: ++s.told, what, ...more }); if (s.events.length > 40) s.events.shift(); };
@@ -43,7 +45,7 @@ function enter(s, k) {
         const at = left.splice(roll(s, left.length), 1)[0], many = 3 + roll(s, 4);
         for (let c = 0; c < many; c++) { const [dx, dy] = WAYS[(c * 23 + h * 7) % DIRS], r = c ? 0.33 : 0; s.coins.push({ x: Math.round(at.x + dx * r), y: Math.round(at.y + dy * r), wait: 0 }); }
     }
-    s.wardens = Array.from({ length: (k > 1 ? 2 : 1) + (n > 3 ? 1 : 0) }, (_, i) => warden(wardens[i % wardens.length], i));
+    s.wardens = Array.from({ length: (k > 1 && n > 2 ? 2 : 1) + (n > 3 ? 1 : 0) }, (_, i) => warden(wardens[i % wardens.length], i));
     s.half = s.coins.length >> 1;
     say(s, 'room', { room: k });
 }
@@ -120,15 +122,15 @@ function fly(s) {
 /** Whom each warden is after: the fullest bags, one each, and the fullest for those who are left over. */
 function hunt(s) {
     const load = s.players.map((p) => (p.on ? p.bag : 0)); for (const b of s.flying) load[b.to] += b.bag;
-    const by = s.players.filter((p) => load[p.i] > 0).sort((a, b) => load[b.i] - load[a.i] || a.i - b.i);
+    const by = s.players.filter((p) => load[p.i] > LITTLE && p.safe < 60).sort((a, b) => load[b.i] - load[a.i] || a.i - b.i);
     s.wardens.forEach((w, k) => {
         const p = by[k] || by[0]; if (w.after !== (p ? p.i : -1)) { w.after = p ? p.i : -1; w.busy = Math.max(w.busy, 10); }
         if (w.busy) { w.busy--; return; }
         const to = p || w.home, crowd = s.wardens.some((o, i) => i < k && far(o, w) < 1.1 * U); if (!p && far(w, to) < 0.3 * U) return;
         w.face = way(s.room, w, to, WARDEN); go(s.room, w, w.face, Math.floor(chase(s.room, s.level) * (p ? (crowd ? 0.75 : 1) : 0.6)), WARDEN);
-        const got = s.players.find((q) => q.on && q.bag && !q.safe && far(q, w) < GRASP); if (!got) return;
+        const got = s.players.find((q) => q.on && q.bag > LITTLE && !q.safe && far(q, w) < GRASP); if (!got) return;
         say(s, 'caught', { p: got.i, x: got.x, y: got.y, worth: got.worth, jewel: got.jewel }); spill(s, got, true);
-        got.dazed = 66; got.safe = 150; got.did.struck++; w.busy = 60;
+        got.dazed = 66; got.safe = ALONE; got.did.struck++; w.busy = 90;
     });
 }
 /** One frame. `held[i]`: which way (0-63), + 64 to go, + 128 to throw. */
@@ -161,7 +163,7 @@ export function tick(s, held) {
     if (!s.up && !s.coins.length && !s.flying.length && !s.players.some((p) => p.on && p.bag)) { s.up = true; s.jewel = { x: jewel.x, y: jewel.y, worth: JEWELS[s.room] }; s.wardens.push(warden(wardens[0], 0)); say(s, 'jewel', { x: jewel.x, y: jewel.y }); }
 }
 function gather(s, p) {
-    if (!p.on || p.dazed || p.safe > 90) return;
+    if (!p.on || p.dazed || p.safe > ALONE - EMPTY) return;
     if (s.jewel && !p.bag && far(p, s.jewel) < REACH) { Object.assign(p, { bag: /* (Lighter each time it is struck from somebody's hands, so that it always gets there in the end.) */ Math.max(5, JEWEL - 2 * s.strikes), worth: s.jewel.worth, hands: 1 << p.i, jewel: true, base: JEWELS[s.room], since: 0 }); s.jewel = null; say(s, 'lifts', { p: p.i }); return; }
     if (p.jewel || p.bag >= FULL) return;
     const k = s.coins.findIndex((c) => !c.wait && far(p, c) < REACH); if (k < 0) return;

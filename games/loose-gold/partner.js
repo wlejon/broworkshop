@@ -2,7 +2,7 @@
 // full or a warden is close, and stands where a bag can be thrown to it. It decides
 // from the state alone, a frame at a time, and presses the same keys as a person.
 import { U, ROOMS, WAYS, DIRS, far, way, clear, steps, towards, fits } from "./rooms.js";
-import { FULL, THROW, BODY, NEAR, between, catcher, gains } from "./rules.js";
+import { FULL, LITTLE, THROW, BODY, NEAR, between, catcher, gains } from "./rules.js";
 
 const GO = 64, TOSS = 128;
 const danger = (s, o) => Math.min(...s.wardens.map((w) => far(w, o)));
@@ -34,7 +34,7 @@ function nearest(s, p) {
     for (const c of s.coins) {
         if (c.wait > 20) continue;
         // (One that another with room in the bag is nearer to is theirs.)
-        const d = far(p, c), theirs = s.players.some((o) => o.on && o !== p && !o.dazed && o.bag < FULL && far(o, c) < d * 0.8), v = d + (theirs ? 4 * U : 0) + Math.max(0, 3 * U - danger(s, c)) * (p.bag ? 3 : 0.5);
+        const d = far(p, c), theirs = s.players.some((o) => o.on && o !== p && !o.dazed && o.bag < FULL && far(o, c) < d * 0.8), v = d + (theirs ? 4 * U : 0) + Math.max(0, 3 * U - danger(s, c)) * (p.bag >= LITTLE ? 3 : 0.5);
         if (v < least) { least = v; best = c; }
     }
     return best;
@@ -51,10 +51,10 @@ function post(s, p, o) {
 }
 export function think(s, p) {
     if (p.dazed) return 0;
-    const { hatch } = ROOMS[s.room], run = (to) => (far(p, to) < 0.2 * U ? p.face : (p.bag ? wary(s, p, to) : way(s.room, p, to, BODY)) | GO);
+    const { hatch } = ROOMS[s.room], run = (to) => (far(p, to) < 0.2 * U ? p.face : (p.bag > LITTLE ? wary(s, p, to) : way(s.room, p, to, BODY)) | GO);
     if (p.bag) {
         const near = danger(s, p), most = s.coins.some((c) => !c.wait), full = p.jewel || p.bag >= 10 || !most, home = steps(s.room, p, hatch);
-        if (p.since > 24 && !p.press && (full || near < 2.3 * U)) {
+        if (p.since > 24 && !p.press && (full || (near < 2.3 * U && p.bag > LITTLE))) {
             const o = mate(s, p, true) || (near < 1.5 * U && p.bag > 4 ? mate(s, p, false) : null);
             if (o && !(near > 2.3 * U && home < 2)) { const face = towards(o.x - p.x, o.y - p.y); if (catcher(s, { ...p, face }) === o) return face | TOSS; }
         }

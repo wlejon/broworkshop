@@ -16,7 +16,7 @@ function newRun(g, many, level) {
     g.s = Object.assign(createState(seed, who, level), { runs: g.s.runs + 1 }); g.asked = [many, level];
 }
 export const game = {
-    id: 'loose-gold', version: 1, seats: SEATS, fps: 60,
+    id: 'loose-gold', version: 2, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, led: -1, asked: [3, 1], held: Array(SEATS).fill(0), s: createState(seed || 1) }),
     sit(g, i, name, kept) { sit(g.s, i, { name, book: kept || null }); },
     leave(g, i) { if (everybody(g).length > 1) sit(g.s, i, { name: NAMES[i], computer: true }); else leave(g.s, i); },

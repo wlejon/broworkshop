@@ -4,7 +4,8 @@ One to four people gather gold in three rooms, about three minutes in all, with 
 draws plain shapes.
 
 - One runs where the pointer is (or with the arrows) over coins: they go into one's bag. The fuller it is, the slower one is.
-- Wardens go for the fullest bags. Whoever is caught drops the bag: a third of the coins is lost, the rest lies about.
+- Wardens go for the fullest bags; three coins or fewer they leave alone. Whoever is caught drops the bag: a third of the
+  coins is lost, the rest lies about, and no warden touches them for some seconds.
 - A click (or the space bar) throws the bag to a partner, to whom the dotted line leads, and the warden turns round. A warden in
   the way strikes it down.
 - Each new pair of hands that catches a bag makes it worth as much more as lies in it; not from close by, and not
