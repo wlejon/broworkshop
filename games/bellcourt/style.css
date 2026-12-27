@@ -50,6 +50,8 @@ h1 { font-size: 46px; }
 h2 { font-size: 28px; }
 p { margin: 0; max-width: 720px; text-align: center; color: #c1bac6; }
 #does, #mode-says { color: #e9d9a6; }
+/* (As tall as the longest of what may stand there: "Start" stays where it is whatever one chooses.) */
+#mode-says { min-height: 4.35em; }
 #against { color: #9fd0ff; font-size: 22px; font-weight: 700; }
 #courts th, #courts td { padding: 2px 0 2px 26px; text-align: right; }
 #courts th { padding-left: 0; text-align: left; }
@@ -79,6 +81,7 @@ td.who { color: #ffe08a; }
 /* A low window: the first page has to fit. */
 @media (max-height: 860px) {
     #start { gap: 7px; font-size: 15px; line-height: 1.3; }
+    #mode-says { min-height: 2.6em; }
     #start h1 { font-size: 30px; }
     #start p { max-width: 980px; }
     #start button, #start input { padding: 5px 12px; }

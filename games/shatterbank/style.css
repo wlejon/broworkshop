@@ -73,10 +73,19 @@ button.on { background: #e9dfc9; color: #201b24; }
 #start.opening > * { visibility: hidden; }
 #start.opening > h1 { visibility: visible; }
 #sum { font-size: 72px; color: #ffe08a; }
-#mode-says { color: #e9d9a6; }
+#mode-says { color: #e9d9a6; min-height: 5.8em; } /* (As tall as the longest of what may stand there: "Start" stays where it is.) */
 #against { color: #9fd0ff; }
 #marks {white-space: pre; font-size: 20px; color: #ffd166; }
 table {border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: #a39fa8; padding: 5px 26px 5px 0; }
 td { text-align: right; min-width: 96px; padding: 5px 0; font-weight: 600; }
 td.who { color: #ffe08a; }
+/* A low window: the first page has to fit. */
+@media (max-height: 860px) {
+    #start { gap: 7px; font-size: 15px; line-height: 1.3; }
+    #mode-says { min-height: 3.9em; }
+    #start h1 { font-size: 30px; }
+    #start p { max-width: 980px; }
+    #start button, #start input { padding: 5px 12px; }
+    #start #go { font-size: 18px; padding: 7px 40px; }
+}

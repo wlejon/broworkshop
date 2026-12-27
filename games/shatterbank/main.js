@@ -303,7 +303,7 @@ function peeks(s) {
     const { they } = ui, b = $('peek'), ahead = they && !they.over && they.bell > s.bell || they?.over;
     b.hidden = !they || watching || s.phase !== PLAY; if (b.hidden) return;
     const shut = !ahead && shutters(room.state, room.state.at[ui.me]);
-    b.disabled = !!ahead || shut; const text = ahead ? 'They are ahead' : shut ? 'Shutters down until you ring' : 'Look in'; if (b.textContent !== text) b.textContent = text;
+    b.disabled = !!ahead || shut; const text = ahead ? they.over ? 'Theirs is over' : 'They are a bell further on' : shut ? 'Shutters down until you ring' : 'Look in'; if (b.textContent !== text) b.textContent = text;
 }
 $('raise').addEventListener('click', () => tell(RAISE));
 $('raise').addEventListener('pointerenter', () => say(`If you are sure of the wager on this floor: the better house gets ${MORE} more. Once for each house, and the other hears of it`, 500));

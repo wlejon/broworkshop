@@ -88,7 +88,7 @@ button.on { background: #e9dfc9; color: #201b24; }
 #next:empty, #story:empty { display: none; }
 #hungry button { white-space: pre; }
 #sum { font-size: 72px; color: #ffe08a; }
-#mode-says { color: #e9d9a6; }
+#mode-says { color: #e9d9a6; min-height: 2.8em; } /* (As tall as the longest of what may stand there: "Start" stays where it is.) */
 #against { color: #9fd0ff; }
 #marks { white-space: pre; font-size: 20px; color: #ffd166; }
 table { border-collapse: collapse; }
@@ -97,3 +97,12 @@ td { text-align: right; min-width: 96px; padding: 5px 0 5px 34px; font-weight: 6
 td.who { color: #ffe08a; }
 /* In a low window what is said stands over the row of guests, not over the stalls. */
 @media (max-height: 800px) { #say { top: 52px; } }
+/* A low window: the first page has to fit. */
+@media (max-height: 860px) {
+    #start { gap: 7px; font-size: 15px; line-height: 1.3; }
+    #mode-says { min-height: 2.6em; }
+    #start h1 { font-size: 30px; }
+    #start p { max-width: 980px; }
+    #start button, #start input { padding: 5px 12px; }
+    #start #go { font-size: 18px; padding: 7px 40px; }
+}
