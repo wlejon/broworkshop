@@ -213,11 +213,15 @@ export function lineUp(s, st) {
     for (let k = 0; k < (s.tonight.length ? gongs * 3 : 0); k++) line.push({ kind: s.tonight[k % Math.min(5, s.tonight.length)].kind, craves: (s.tonight[0].craves + k) % 4, from: k % 2, party: 1 + Math.floor(k / 3), more: STROKES[Math.floor(k / 3)] });
     return line;
 }
+/** The same, each with the frame they come at. */
+export function queueOf(s, st) {
+    const many = Math.max(1, mates(s, st.k).length), gap = Math.round(GAP / (0.55 + 0.45 * many) / (crowded(s.night) ? HUNGER.close[Math.floor(s.night / GREAT_EVERY)] : 1));
+    let at = 20; return lineUp(s, st).map((g) => { const o = { ...g, at }; at += GUESTS[g.kind].great ? gap * 2 : g.kind === WISP ? Math.round(gap * 0.7) : gap; return o; });
+}
 function dusk(s) {
     s.phase = NIGHT; s.t = 0;
     for (const st of s.streets) {
-        const mine = mates(s, st.k), gongs = strokes(s, st.k), many = Math.max(1, mine.length), gap = Math.round(GAP / (0.55 + 0.45 * many) / (crowded(s.night) ? HUNGER.close[Math.floor(s.night / GREAT_EVERY)] : 1));
-        let at = 20; st.queue = lineUp(s, st).map((g) => { const o = { ...g, at }; at += GUESTS[g.kind].great ? gap * 2 : g.kind === WISP ? Math.round(gap * 0.7) : gap; return o; });
+        const gongs = strokes(s, st.k); st.queue = queueOf(s, st);
         st.gongs = gongs; st.before = st.lanterns; st.fine = Array(gongs).fill(0); st.paid = 0;
         open(st, s.night, (i) => s.players[i].charms, s.level);
     }

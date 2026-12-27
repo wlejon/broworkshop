@@ -18,7 +18,7 @@ walk to the other: whoever gets to the gate there hungry blows out lanterns. The
 twelve, and with the last one it is over.
 
 Guests can be hungry, starving, ravenous or bottomless: they need more and more from night
-to night, the faster the hungrier they are. For each degree one has marks: to the end, with
+to night, the hungrier festivals from the first night on and faster. For each degree one has marks: to the end, with
 half of the lanterns, with all.
 
 - **Four tastes**: broth, grill, sweet, tea, with three stalls of each. A guest craves one
@@ -40,14 +40,16 @@ half of the lanterns, with all.
 Half way to every great guest, on nights 3, 8 and 13, comes a crowd: many more, close together. If nobody of it
 stays hungry a lantern is lit again. On nights 5, 10 and 15 a great guest comes last;
 filled, two are. The Judge, the last of them, walks the street there and back.
-From days before one reads who comes, and how full the street as it stands would send such a one home, alone. After each everybody takes one charm of three, for the rest of the festival.
+From days before one reads who comes, and how full the street as it stands would send such a one home, alone.
+For tonight one reads by day how many would stay hungry as the street stands, the gong's guests
+among them, and how many lanterns that blows out; buns are not counted. After each great guest everybody takes one charm of three, for the rest of the festival.
 
 ## Together
 
 Everybody has their own stretch of one street, and guests pass all of them: who stands
 first for half of the guests is the last hope of the others. A guest several have fed pays each of them a coin, three a night
 at most. One may give a stall away once a day (one that is given back the same day does not count), sees what
-the others have on their benches, and may point at any plot with a right click. “Take that back” rings and names the last thing somebody else did. More players
+the others have on their benches, and may point at any plot with a right click. “Take that back” rings and names what whoever says it has just pointed at, or else the last thing somebody else did. More players
 make a longer street with more guests, who need more.
 
 People come and go as they like. A computer partner goes on for whoever goes, and

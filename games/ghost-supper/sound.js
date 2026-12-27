@@ -16,9 +16,9 @@ function snap(out, from, loud, last, n) { let a = 0, b = 0; const at = Math.roun
 
 export const SOUNDS = {
     /** Broth: a ladle that empties into a bowl. */
-    broth: () => make(0.5, (out) => { const r = dice(5); breath(out, 3, 300, 0.5, (t) => 0.03 * Math.min(1, t / 0.06) * Math.exp(-t * 12)); wood(out, 205, 0.45); for (let k = 0; k < 3; k++) snap(out, 0.05 + k * 0.05 + 0.02 * r(), 0.5, 0.004, r); }),
+    broth: () => make(0.5, (out) => { const r = dice(5); breath(out, 3, 300, 0.5, (t) => 0.03 * Math.min(1, t / 0.06) * Math.exp(-t * 12)); wood(out, 330, 0.3); for (let k = 0; k < 3; k++) snap(out, 0.05 + k * 0.05 + 0.02 * r(), 0.5, 0.004, r); }),
     /** Grill: something laid on the coals: a few dull ticks, and very little air. */
-    grill: () => make(0.6, (out) => { wood(out, 170, 0.5); const n = dice(9); many(11, 9, 0.4, (from, one) => snap(out, from, 0.4 + 0.8 * one(), 0.002 + 0.002 * one(), n), 1.3); }),
+    grill: () => make(0.6, (out) => { wood(out, 285, 0.26); const n = dice(9); many(11, 9, 0.4, (from, one) => snap(out, from, 0.4 + 0.8 * one(), 0.002 + 0.002 * one(), n), 1.3); }),
     /** Sweet: a wooden spoon on a board. */
     sweet: () => make(0.3, (out) => { wood(out, 410, 0.7); wood(out, 520, 0.4, 0.075); breath(out, 13, 700, 0.9, (t) => 0.2 * Math.exp(-t * 60)); }),
     /** Tea: a cup set down on a cup. */
@@ -86,8 +86,8 @@ export function createSound(loud) {
             if (ears.on) for (const o of st.stalls) {
                 if (!(o.shot > t && o.shot <= st.t)) continue;
                 const name = TASTE[STALLS[o.kind].taste], h = served[name] ||= { n: 0, at: -99 };
-                if (st.t - h.at < 44 + 9 * (h.n % 3)) continue;
-                h.at = st.t; play(name, { g: (o.owner === me ? 0.075 : 0.04) * Math.max(0.4, 0.92 ** h.n++), pan: (o.col / (st.parts * COLS) - 0.5) * 1.1, rate: 0.8 + ((o.col * 5 + o.side * 3) % 7) * 0.04, wet: 0.8 });
+                if (st.t - h.at < 70 + 37 * ((h.n * 3 + STALLS[o.kind].taste) % 5)) continue;
+                h.at = st.t; play(name, { g: (o.owner === me ? 0.075 : 0.04) * Math.max(0.4, 0.92 ** h.n++), pan: (o.col / (st.parts * COLS) - 0.5) * 1.1, rate: 0.86 + ((o.col * 5 + o.side * 3 + h.n * 2) % 7) * 0.05, wet: 0.8 });
             }
             t = st.t;
         },
