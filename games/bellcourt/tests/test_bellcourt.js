@@ -58,6 +58,7 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     s.masks = [mask(91, PIKE, 4, 4, 0), mask(92, FAN, 6, 4, 0, 2)]; s.masks[0].id = 91; Object.assign(p, { x: 3, y: 3, role: 0, steps: 3, deeds: 2 }); s.back = [];
     settle();
     square(3, 4); same([p.x, p.y, p.steps], [3, 4, 2], 'a click walks');
+    square(4, 3); same([p.x, p.y, bellcourt.ui.chosen], [4, 3, -1], 'also to the stone a mask stands before'); press('undo');
     square(4, 4); settle(); ok(bellcourt.ui.chosen === 91 && view.buttons().length === 8, 'a click on a mask gives what can be done to it'); shot('wheel');
     const turn = view.buttons().find((b) => b.deed === TURN && b.turn === 1); mouseMove(turn.x, turn.y); settle(); shot('trying');
     same(s.masks[0].face, 0, 'to point at a button only shows it'); tap(turn.x, turn.y); same([s.masks[0].face, p.deeds], [1, 1], 'a click does it');

@@ -85,7 +85,7 @@ export async function createView(canvas, under) {
     }
     function drawWheel(ui) {
         for (const b of buttons) {
-            const told = ui.hint && ui.hint.id === b.id && ui.hint.deed === b.deed && (b.deed === PUSH ? ui.hint.f === b.f : b.deed !== TURN || ui.hint.turn === b.turn), r = b.r - 3, ink = b.ok ? '#2a2110' : '#7d7584';
+            const told = ui.hint && ui.hint.id === b.id && ui.hint.deed === b.deed && (b.deed === PUSH ? ui.hint.f === b.f : b.deed !== TURN || ui.hint.turn === b.turn), r = (b.r - 3) * (b.ok || b.over ? 1 : 0.55), ink = b.ok ? '#2a2110' : '#7d7584';
             g.beginPath(); g.arc(b.x, b.y, r, 0, TAU); g.fillStyle = !b.ok ? '#2c2731d8' : b.over ? '#fff6dc' : '#ecdca9'; g.fill(); g.lineWidth = told ? 5 : 2; g.strokeStyle = told ? MINT : '#1b1720'; g.stroke();
             if (b.deed === PUSH) arrow(b.x, b.y, b.f, r, ink); else write(b.sign, b.x, b.y + 1, b.sign.length > 1 ? r * 0.58 : r * 1.25, ink, 'center', 750);
         }
@@ -168,11 +168,19 @@ export async function createView(canvas, under) {
     /** The court without a word on it, behind the first page. */
     function still(s) { g.clearRect(0, 0, W, H); stage.show(s, 1 / 60, { light: () => OFF, falls: new Set(), chosen: -1, reeling: [] }); }
 
-    /** The mask or square under a point: a figure is taken by its body too, not only by its stone. */
-    function squareAt(x, y, s) {
-        if (s) for (const m of [...s.masks].sort((a, b) => b.y - a.y)) { const [a, b, u] = onScreen(m.x, m.y, 0.55); if (Math.abs(x - a) < u * (m.kind === TIDE ? 0.6 : 0.33) && Math.abs(y - b) < u * 0.5) return m.y * WIDE + m.x; }
-        const [a, b] = onGround(x, y).map(Math.round);
-        return a >= 0 && b >= 0 && a < WIDE && b < DEEP ? b * WIDE + a : -1;
+    /**
+     * The mask or square under a point: a figure is taken by its body too, not only
+     * by its stone. Of its upper part, though, a stone behind it that one can walk
+     * to comes first, for else it could hardly be reached: `ways` has those.
+     */
+    function squareAt(x, y, s, ways = null) {
+        const [a, b] = onGround(x, y).map(Math.round), stone = a >= 0 && b >= 0 && a < WIDE && b < DEEP ? b * WIDE + a : -1;
+        if (s) for (const m of [...s.masks].sort((p, q) => q.y - p.y)) {
+            const [mx, my, u] = onScreen(m.x, m.y, 0.55);
+            if (Math.abs(x - mx) >= u * (m.kind === TIDE ? 0.6 : 0.33) || Math.abs(y - my) >= u * 0.5) continue;
+            return ways && y < my - u * 0.1 && ways.get(stone) > 0 ? stone : m.y * WIDE + m.x;
+        }
+        return stone;
     }
     function fresh() { seen = 0; pops.length = 0; stage.fresh(); }
     size();

@@ -55,6 +55,7 @@ function news() {
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has done something since: only the last thing can be taken back`);
         if (e.what === 'clear') say(`The court is clear: ${e.lit} ${e.lit === 1 ? 'lantern' : 'lanterns'} lit, +${e.got}`);
         if (e.what === 'turn' && s.bell === 1 && s.court % 3 === 0) say('A great mask. It calls others for as long as it stands');
+        if (e.what === 'turn' && s.bell === 1 && s.court === 1) say('Click a mask for what you can do to it. You walk there by yourself', 900);
         if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
     }
     if (quiet && !--quiet) $('say').textContent = '';
@@ -95,7 +96,7 @@ function finish(s) {
 // --- the hands -----------------------------------------------------------------------------------
 
 canvas.addEventListener('pointermove', (e) => { ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e); });
-const squareAt = (e) => view.squareAt(e.clientX, e.clientY, live() && room.state);
+const squareAt = (e) => { const s = live() && room.state, p = s && me(); return view.squareAt(e.clientX, e.clientY, s, s && s.phase === PLAY && p.on && !p.done && ui.chosen < 0 ? reach(s, p) : null); };
 canvas.addEventListener('pointerdown', (e) => {
     ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e);
     if (!live() || room.state.phase !== PLAY || e.button) return;
