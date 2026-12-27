@@ -1,0 +1,39 @@
+// The needle of rock, in slanting beds, wet and dark, with old steps worn in it.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+
+fn noise(p: vec3<f32>) -> vec4<f32> { return field.sample_lod(custom::repeat, p, 0.0); }
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = vec4<f32>(v_in.pos, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v0.xyz;
+    let n = normalize(s.normal);
+    let bed = noise(vec3<f32>(p.x * 0.03, (p.y + 0.25 * p.x) * 0.42, p.z * 0.03)).x;
+    let grit = noise(p * 0.55).x;
+    let fine = noise(p * 1.9).y;
+    let high = 0.10 * noise(p * 0.21).x + 0.045 * grit + 0.014 * fine + 0.05 * bed;
+    let dx = dpdx(v.world_pos);
+    let dy = dpdy(v.world_pos);
+    let a = cross(dy, n);
+    let b = cross(n, dx);
+    let det = dot(dx, a);
+    let lean = (a * dpdx(high) + b * dpdy(high)) * sign(det);
+    out.normal = normalize(n * max(abs(det), 1e-12) - lean);
+    var c = mix(vec3<f32>(0.040, 0.044, 0.050), vec3<f32>(0.115, 0.108, 0.100), 0.6 * bed + 0.5 * grit);
+    let moss = smoothstep(0.55, 0.9, n.y) * smoothstep(0.42, 0.62, noise(p * 0.33 + vec3<f32>(0.4)).x);
+    c = mix(c, vec3<f32>(0.035, 0.048, 0.020), moss);
+    out.base_color = c;
+    out.roughness = mix(0.42, 0.85, max(moss, grit));
+    return out;
+}

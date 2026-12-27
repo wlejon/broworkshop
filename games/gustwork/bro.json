@@ -1,0 +1,22 @@
+{
+    "id": "gustwork",
+    "name": "Gustwork",
+    "title": "Gustwork",
+    "description": "Build one tower together, as high as you dare, before seven gusts you see coming",
+    "version": "0.1.0",
+    "shelf": {
+        "facts": ["1 to 4 together", "About 5 minutes", "No clock", "Come and go any time"],
+        "how": [
+            "One kind in a row lies flat and carries. One number in different kinds stands up as a pillar.",
+            "Everything is everybody's: take apart what stands and build it anew.",
+            "You see how hard the next gust blows, from where, and what would fall."
+        ]
+    },
+    "width": 1440,
+    "height": 900,
+    "minWidth": 1100,
+    "minHeight": 680,
+    "lib": "../../lib",
+    "permissions": ["net", "mic"],
+    "splash": false
+}
