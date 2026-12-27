@@ -1,7 +1,7 @@
 // figures.js — who stands on the court: nine masks, carved and lacquered, each on a
 // robe with nobody in it, and shaped as it strikes; the people, the lanterns, the
 // bell. All stand on y = 0 and look to +z, about one high.
-import { ball, block, blend, carve, clamp, ease, egg, len, limb, melt, mix, noise, shape } from '/lib/forms.js';
+import { ball, block, blend, carve, clamp, ease, egg, len, limb, melt, mix, noise, shape } from '/lib/together/forms.js';
 
 const side = Math.abs, TAU = Math.PI * 2;
 const GOLD = [0.75, 0.47, 0.13], DARK = [0.03, 0.024, 0.024], BONE = [0.74, 0.68, 0.55], EYE = [5, 2.6, 0.9];

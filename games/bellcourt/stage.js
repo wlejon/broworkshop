@@ -3,7 +3,7 @@
 // moves. It is told where everybody is (`show`) and what has happened (`happen`);
 // words and buttons are view.js's, laid over it.
 import { WIDE, DEEP, MASKS, PIKE, FAN, SLING, RAM, RINGER, TWICE, WHEEL, TIDE } from './court.js';
-import { block, blend, clamp, ease, mix, noise, rough, shape } from '/lib/forms.js';
+import { block, blend, clamp, ease, mix, noise, rough, shape } from '/lib/together/forms.js';
 import { MAKERS, greatBell, keeper, lantern } from './figures.js';
 
 export const CELL = 1.3;

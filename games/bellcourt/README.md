@@ -51,7 +51,7 @@ over from a partner or stands beside the rest; for whoever goes the computer goe
 | `partner.js` | how the computer finds its turn, and the hints |
 | `game.js`, `server.js`, `port.js` | the game as `lib/together/room.js` wants it, and a table for it |
 | `stage.js`, `shaders/` | the court at night in 3D: stones, lanterns, bell, and how everybody moves |
-| `figures.js`, `figures_worker.js` | the masks and the rest, carved from distance functions (`lib/forms.js`) |
+| `figures.js`, `figures_worker.js` | the masks and the rest, carved from distance functions (`lib/together/forms.js`) |
 | `view.js`, `main.js` | what is written over the court, and one person's hands on it |
 | `tools/portraits.js` | a picture of all the figures side by side |
 | `tests/test_bellcourt.js` | the rules, and the page by its real controls |

@@ -50,6 +50,7 @@ export async function createView(canvas, under) {
             if (e.what === 'out') pop('a lantern is out', '#ff9a8a', 22, 1.5);
             if (e.what === 'reel') pop('reels', '#ff9a8a', 22);
             if (e.what === 'flees') pop('the last one runs', '#ffe08a', 26);
+            if (e.what === 'sum') for (let i = pops.length; i--;) if (pops[i].long) pops.splice(i, 1);
             if (e.what === 'sum') pops.push({ x: W / 2, y: H * 0.42, text: e.n > 1 ? `${e.n} at one bell: +${e.got}` : `+${e.got}`, colour: '#ffe08a', px: 30 + 8 * Math.min(5, e.n), t: clock, long: 1.7 });
         }
     }
