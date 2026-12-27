@@ -41,8 +41,8 @@ function meet(s, roll = [chance(s, 99), chance(s, 99), chance(s, 99)]) {
     const f = s.floor, within = (f - 1) % 10, story = Math.floor((f - 1) / 10), n = Math.max(1, people(s)), great = f % 10 === 0;
     // Fitted to what tables of that floor do in a turn, so that a keeper lasts two or three.
     const habits = habitsOf(f), many = [1, 1, 1.5, 2.1, 2.5][n], hard = [1, 1, 1.12, 1.35, 1.5][n];
-    const full = round((f === 1 ? 18 : n > 2 ? 46 + within * 5 : 28 + within * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s) * (1 + 0.15 * s.roused));
-    s.keeper = { floor: f, roused: s.roused, drowsy: n > 1 && within > 0, great, habits, life: full, full, might: round((f === 1 ? 5 : 10 + within * 0.9 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + 0.2 * s.roused)), roll, turn: 0, sore: 0 };
+    const full = round((f === 1 ? 18 : n > 2 ? 46 + within * 5 : 28 + within * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s) * (1 + ROUSED_LIFE * s.roused));
+    s.keeper = { floor: f, roused: s.roused, drowsy: n > 1 && within > 0, great, habits, life: full, full, might: round((f === 1 ? 5 : 10 + within * 0.9 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + ROUSED_MIGHT * s.roused)), roll, turn: 0, sore: 0 };
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
     s.past = [];
@@ -83,7 +83,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 17, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 18, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -167,20 +167,21 @@ function obey(s, i, c) {
         if (c[0] === GIVE) give(s, i, c[1], c[2]);
         if (c[0] === READY) p.ready = !!c[1];
     }
-    if (s.phase === 'spoils' && c[0] === SEND) send(s, i, c[1]);
+    if (s.phase === 'spoils' && c[0] === SEND) send(s, i, c[1], c[2]);
     if (s.phase === 'spoils' && c[0] === PICK && s.offer[c[1]]) { p.took = s.offer[c[1]]; p.drop = c[2] || 0; }
     if (s.phase === 'fallen' && c[0] === AGAIN) climb(s, s.from);
 }
 
 /** How a turn would end: 2 the keeper falls, 1 it goes on, 0 the light goes out. */
 const ending = (t) => (t.won ? 2 : t.light > 0 ? 1 : 0);
-/** Whoever changed something is not ready. The others stay so, unless the turn would now end worse: then they are asked again, and told by whom. */
-function changedBy(s, i, was) {
+/** Whoever changed something is not ready. The others stay so, unless the turn would now end worse, or with a tenth of the light less: then they are asked again, and told by whom. */
+export function changedBy(s, i, was) {
     s.seats[i].ready = false;
     const now = forecast(s);
-    if (ending(now) >= ending(was)) return;
+    const worse = ending(now) < ending(was), dimmer = ending(now) === ending(was) && (was.light - now.light) * 10 >= s.us.full && s.seats.some((o) => o.in && !o.mate && o.ready);
+    if (!worse && !dimmer) return;
     for (const o of s.seats) if (!o.mate) o.ready = false;
-    s.log.push({ t: 'worse', who: i, won: was.won, life: now.life, f: s.frame });
+    s.log.push({ t: 'worse', who: i, won: was.won, life: now.life, light: dimmer ? [Math.round(was.light), Math.round(now.light)] : null, f: s.frame });
 }
 
 export function lay(s, i, plan) {
@@ -226,7 +227,7 @@ function remake(table, plan) {
 export function takeBack(s, i, id) {
     const p = s.seats[i], k = s.table.findIndex((t) => t.includes(id));
     const was = forecast(s);
-    if (id === p.out) { p.hand.push(id); p.out = -1; changedBy(s, i, was); return true; }
+    if (id === p.out) { p.hand.push(id); p.out = -1; s.past = s.past.filter((e) => !(e.out && e.who === i)); changedBy(s, i, was); return true; }
     if (k < 0 || !p.fresh.includes(id)) return false;
     const t = s.table[k];
     for (const gone of [[id], t.filter((x) => p.fresh.includes(x))]) {
@@ -262,7 +263,7 @@ export function undo(s, i) {
     s.table = [...s.table.filter((t) => !made.has(t.join())), ...o.gone];
     p.hand = [...p.hand.filter((id) => !o.took.includes(id)), ...o.laid];
     p.fresh = [...p.fresh.filter((id) => !o.laid.includes(id)), ...o.took];
-    p.laid += o.took.length - o.laid.length;
+    if (o.out) p.out = -1; else p.laid += o.took.length - o.laid.length;
     s.past.splice(s.past.lastIndexOf(o), 1);
     changedBy(s, i, was);
     return true;
@@ -271,9 +272,11 @@ export function undo(s, i) {
 /** How many sets climb on to the next floor; the others go home. */
 export const carries = (s) => (people(s) > 2 ? 3 : 2);
 /** After a floor: a set is to climb on, or not after all. A full party leaves its first behind. */
-export function send(s, i, id) {
+export function send(s, i, id, want = 0) {
     const k = s.table.findIndex((t) => t.includes(id));
     if (k < 0 || s.keeper.great) return false;
+    // `want` 1: it climbs, 2: it goes home. Two who click the same one mean the same.
+    if (want && s.carry.includes(k) === (want === 1)) return false;
     s.log.push({ t: 'carry', who: i, id, on: !s.carry.includes(k), f: s.frame });
     if (s.carry.includes(k)) s.carry = s.carry.filter((o) => o !== k); else s.carry = [...s.carry, k].slice(-carries(s));
     return true;
@@ -323,6 +326,7 @@ export function sendOut(s, i, id) {
     const was = forecast(s);
     p.hand = p.hand.filter((x) => x !== id);
     p.out = id;
+    if (!p.mate) s.past.push({ who: i, gone: [], made: [], laid: [id], took: [], out: true });
     changedBy(s, i, was);
     return true;
 }
@@ -393,9 +397,9 @@ function after(s) {
     }
 }
 
-/** Whoever brings a keeper down in its first turn, with four fifths of the light left, rouses the next: it is stronger, and leaves one charm more to choose from. */
-export const ROUSED_MOST = 5;
-const rouses = (s) => !s.keeper.turn && s.us.light * 5 >= s.us.full * 4 && s.floor % 10 !== 1;
+/** Whoever brings a keeper down in its first turn, with half of the light left, rouses the next: it is stronger, and leaves one charm more to choose from. */
+export const ROUSED_MOST = 5, ROUSED_LIFE = 0.35, ROUSED_MIGHT = 0.15;
+const rouses = (s) => !s.keeper.turn && s.us.light * 2 >= s.us.full && s.floor % 10 !== 1;
 
 function snatch(s) {
     let best = -1;
