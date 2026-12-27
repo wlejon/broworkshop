@@ -183,7 +183,7 @@ function tell() {
         for (const e of [d, near]) e.classList.toggle('after', out_ >= 0 && i > out_);
         const does = t.plan[i + 1], r = t.beats[i];
         near.classList.toggle('now', acting && s.beat === i + 1);
-        const sign = (cls, text, says) => { const e = el('span', cls, text); e.dataset.says = says; d.appendChild(e); near.children[1].appendChild(e.cloneNode(true)).dataset.says = says; };
+        const sign = (cls, text, says) => { const e = el('span', cls, text); e.dataset.says = says; d.appendChild(e); const low = near.children[1].appendChild(e.cloneNode(true)); low.dataset.says = says; if (text === '⛨' && !does.strike) low.textContent += ' armour'; };
         d.textContent = near.children[1].textContent = '';
         if (done) { near.children[1].textContent = near.children[2].textContent = ''; return; }
         if (does.strike && r) sign(r.strike ? 'strike' : 'held', '⚔' + does.strike + (r.strike && r.strike !== does.strike ? '→' + r.strike : ''), r.strike ? 'It strikes: ' + r.strike + ' light lost. Stones on this beat guard' : 'It strikes, and your stones hold');
@@ -247,7 +247,7 @@ function who() {
     s.seats.forEach((p, i) => {
         if (!p.in) return;
         const d = el('div', (p.ready || (s.phase === 'spoils' && p.took) ? 'ready' : '') + (talk.voice.speaks(i) ? ' speaks' : '')), word = talk.word(i);
-        d.append(el('b', '', i === me ? 'You' : p.name + (p.mate && gone.has(i) ? ', for ' + gone.get(i) : '')), word ? el('i', '', WORDS[word]) : el('span', '', away(s, p) ? 'away' : s.phase === 'plan' ? (p.ready ? 'ready' : p.hand.length - (i === me ? draft.sets.flat().filter((id) => p.hand.includes(id)).length : 0) + (p.mate && p.moves >= s.seats.reduce((n, o) => n + (o.in && !o.mate ? o.moves : 0), 0) ? ', after you' : ' in hand')) : s.phase === 'spoils' && p.took ? '✓' : ''));
+        d.append(el('b', p.mate ? 'mate' : '', i === me ? 'You' : p.name + (p.mate && gone.has(i) ? ', for ' + gone.get(i) : '')), word ? el('i', '', WORDS[word]) : el('span', '', away(s, p) ? 'away' : s.phase === 'plan' ? (p.ready ? 'ready' : p.hand.length - (i === me ? draft.sets.flat().filter((id) => p.hand.includes(id)).length : 0) + (p.mate && p.moves >= s.seats.reduce((n, o) => n + (o.in && !o.mate ? o.moves : 0), 0) ? ', after you' : ' in hand')) : s.phase === 'spoils' && p.took ? '✓' : ''));
         d.dataset.seat = i;
         seats.appendChild(d);
     });
