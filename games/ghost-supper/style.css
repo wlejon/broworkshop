@@ -106,3 +106,10 @@ td.who { color: #ffe08a; }
     #start button, #start input { padding: 5px 12px; }
     #start #go { font-size: 18px; padding: 7px 40px; }
 }
+@media (max-height: 860px) {
+    #outlook, #tonight { padding: 7px 11px; font-size: 13px; line-height: 1.25; }
+    #outlook b, #tonight b { font-size: 14px; }
+    #talk .how { display: none; }
+    #talk .talk { gap: 5px; }
+    #talk .talk button { padding: 4px 9px; font-size: 13px; }
+}
