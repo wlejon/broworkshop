@@ -1,9 +1,10 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { TILES, HOLES, CARRY, SHIFT, SMASH, GUARDS, act, copy, reach, near, growth } from "./floor.js";
+import { TILES, HOLES, CARRY, SHIFT, SMASH, MIRROR, GUARDS, act, copy, reach, near, growth, force } from "./floor.js";
 import { PLAY, MATES, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState, follow, lies, without } from "./rules.js";
 import { game, MODES, TOGETHER, WITHOUT, houseOf, seatOf, everybody, others, ready } from "./game.js";
 import { createView } from "./view.js";
+import { portrait, course } from "./cards.js";
 import { PORT } from "./port.js";
 import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
@@ -157,14 +158,24 @@ function gifts(s, many) {
     $('vote').hidden = many < 2;
     $('gone').textContent = `Floor ${Math.floor(s.bell / ON_FLOOR)} is behind you`;
     $('left').textContent = `${s.last.sum} gold so far. All of it, and every guard, comes along to a floor without a crack`;
-    $('gift-list').replaceChildren(...s.gifts.map((k, n) => {
-        const b = document.createElement('button'), o = GIFT[k], who = s.players.filter((p) => p.on && !p.computer && p.gift === n).map((p) => (p.i === ui.me ? 'You' : p.name));
-        b.className = 'gift'; b.innerHTML = '<strong></strong><span></span><em></em><small></small>';
-        [o.name, o.says, o.kind === undefined ? '' : `It ${GUARDS[o.kind].says}`.replace('It thieves', 'Thieves').replace('It guards', 'Guards'), who.join(', ')].forEach((t, i) => { b.children[i].textContent = t; });
-        b.classList.toggle('on', s.players[ui.me].gift === n);
-        b.addEventListener('click', () => tell(OPS.GIFT, n));
-        return b;
-    }));
+    $('have').textContent = `With you: ${s.floor.guards.map((o) => (o.kind === MIRROR ? `Mirror +${1 + o.grown}` : `${GUARDS[o.kind].name} ${force(s.floor, o)}`)).join(', ') || 'no guard'}`;
+    // (The cards stay the same ones while people point: a new one would lose the click that is on its way.)
+    const cards = $('gift-list'), key = JSON.stringify([s.runs, s.bell, s.gifts]);
+    if (cards.dataset.key !== key) {
+        cards.dataset.key = key;
+        cards.replaceChildren(...s.gifts.map((k, n) => {
+            const b = document.createElement('button'), o = GIFT[k];
+            b.className = 'gift'; b.innerHTML = '<canvas></canvas><strong></strong><span></span><em></em><small></small>';
+            portrait(b.children[0], o);
+            [o.name, o.says, o.kind === undefined ? '' : `It ${GUARDS[o.kind].says}`.replace('It thieves', 'Thieves').replace('It guards', 'Guards')].forEach((t, i) => { b.children[i + 1].textContent = t; });
+            b.addEventListener('click', () => tell(OPS.GIFT, n));
+            return b;
+        }));
+    }
+    s.gifts.forEach((_, n) => {
+        cards.children[n].children[4].textContent = s.players.filter((p) => p.on && !p.computer && p.gift === n).map((p) => (p.i === ui.me ? 'You' : p.name)).join(', ');
+        cards.children[n].classList.toggle('on', s.players[ui.me].gift === n);
+    });
 }
 function finish(s) {
     const on = s.players.filter((p) => p.on), { before } = me(), many = on.length > 1 ? `with ${on.length} playing` : 'alone';
@@ -177,7 +188,8 @@ function finish(s) {
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Things done', (p) => p.did.deeds) + row('Gold smashed into guards', (p) => p.did.smashed) + row('Most at one blow', (p) => p.did.most);
     document.querySelectorAll('.who').forEach((td, k) => { td.textContent = on[k].i === ui.me ? 'You' : on[k].name; });
-    $('most').textContent = `The most gold there ever was: ${s.best}`;
+    // (Of the other house only once both have ended.)
+    course($('course'), s.sums, { marks, they: ui.they?.ended ? room.state.houses[1 - room.state.at[ui.me]].sums : null, names: ui.they ? list(ui.they.names) : '', bells: BELLS, floor: ON_FLOOR });
     // Against another house: who has more, once both have come to the end.
     const { they } = ui, duels = me().book?.duels;
     $('against').hidden = !they;

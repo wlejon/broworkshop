@@ -73,7 +73,8 @@ are all away stands still.
 - `ahead_worker.js` asks that beside the picture
 - `game.js` one or two houses at a table (`lib/together`), `server.js`, `port.js`
 - `main.js` the page, `view.js` the picture, `shapes.js` its shapes; a flat canvas,
-  which needs no graphics card
+  which needs no graphics card. `cards.js` draws the gifts, and after the night how
+  the gold went up and down
 - `tests/test_shatterbank.js` rules and page, `tests/test_table.js` people at a table,
   `tests/nights.js` whole nights by the computer, for balance, `tests/ways.js` simple
   ways of playing against each other, `tests/duels.js` nights of two houses

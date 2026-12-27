@@ -150,6 +150,7 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     for (let i = 0; i < 2000 && s.phase !== PLAY; i++) page.step(); go(); ok(s.bell === 2 && s.phase === PLAY, 'and the next quiet comes');
     // On to the gifts, a later floor and the end.
     s.bell = 4; $('done').click(); for (let i = 0; i < 4000 && s.phase !== GIFTS && s.phase !== OVER; i++) page.step(); go(2); ok(s.phase === GIFTS && !$('gifts').hidden, 'after the fourth bell there is something to choose'); shot('gifts');
+    { const card = document.querySelector('.gift'), ink = card.children[0].getContext('2d').getImageData(0, 0, card.children[0].width, card.children[0].height).data.some((v) => v); ok(ink && $('have').textContent.includes('Thrower'), 'with a picture of it, and who one has: ' + $('have').textContent); }
     document.querySelectorAll('.gift')[1].click(); for (let i = 0; i < 200 && s.phase !== PLAY; i++) page.step(); go(2); ok(s.bell === 5 && s.floor.cracks.every((c) => !c) && $('gifts').hidden, 'and the next floor is whole');
     page.begin({ mode: 0, partners: 3, wit: 60, seed: 77 }); go(4); s = page.state;
     for (let i = 0; i < 60000 && s.phase !== OVER; i++) { if (s.phase === PLAY && !s.players[0].done) { if (s.bell === 7 && s.t > 3) { looked(); for (let k = 0; k < 90; k++) page.view.draw(s, ui); shot('late'); } if (s.t > 3) $('done').click(); } if (s.phase === GIFTS && s.players[0].gift < 0) document.querySelectorAll('.gift')[0]?.click(); page.step(); }
