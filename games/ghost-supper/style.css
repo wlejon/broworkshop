@@ -95,3 +95,5 @@ table { border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: #b5adc4; padding: 5px 26px 5px 0; }
 td { text-align: right; min-width: 96px; padding: 5px 0 5px 34px; font-weight: 600; }
 td.who { color: #ffe08a; }
+/* In a low window what is said stands over the row of guests, not over the stalls. */
+@media (max-height: 800px) { #say { top: 52px; } }

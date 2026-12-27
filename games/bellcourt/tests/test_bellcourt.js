@@ -64,7 +64,7 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
         c.masks[0].rears = 0; log.length = 0; for (let k = 0; k < 3; k++) act(c, c.players[0], PUSH, 1, 1, log); same([c.masks.length, log.some((e) => e.what === 'rears')], [0, false], 'and falls at a later one'); }
     same(left(ring(court([mask(1, PIKE, 1, 5, 1), mask(2, FAN, 3, 5, 0)])).court), [[1, 3], [2, 1]], 'a pike reaches two squares and takes two hearts');
     same(left(ring(court([mask(1, PIKE, 1, 5, 1), mask(2, PIKE, 2, 5, 3, 2)])).court), [[1, 3]], 'whoever strikes first stops the other');
-    { const c = ring(court([mask(1, PIKE, 1, 5, 1), mask(2, PIKE, 2, 5, 3, 2)])).court; same([c.fell, c.struck, pays(1, 1), pays(2, 0), pays(3, 2)], [1, 1, 20, 40, 110], 'one felled by another mask brings ten more'); }
+    { const c = ring(court([mask(1, PIKE, 1, 5, 1), mask(2, PIKE, 2, 5, 3, 2)])).court; same([c.fell, c.struck, pays(1, 1), pays(2, 0), pays(3, 2)], [1, 1, 30, 40, 130], 'one felled by another mask brings twenty more'); }
     ok(!ring(court([mask(1, SLING, 0, 3, 1)])).court.lamps[0].lit && ring(court([mask(1, SLING, 0, 3, 1), mask(2, FAN, 2, 3, 0)])).court.lamps[0].lit, 'a sling hits the first thing in its line');
     const ram = ring(court([mask(1, RAM, 0, 5, 1, 4), mask(2, FAN, 5, 5, 0)])).court;
     same(ram.masks.map((m) => [m.id, m.x, m.hp]), [[1, 4, 4], [2, 6, 1]], 'a ram runs up, hits, and shoves on');
@@ -78,6 +78,8 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
     ok(!act(c, p, PUSH, 1), 'not from afar'); ok(act(c, p, TURN, 1, 2) && c.masks[0].face === 3, 'the Wrist turns from afar');
     ok(!act(c, p, TURN, 1), 'no more deeds than there are');
     const d = court([mask(1, PIKE, 8, 5, 0)], [[7, 5, 0]]); act(d, d.players[0], PUSH, 1); same(left(d), [[1, 2]], 'against the wall it loses a heart');
+    d.players[0].deeds = 2; act(d, d.players[0], PUSH, 1); same(left(d), [[1, 2]], 'but not twice at one bell');
+    { const e = court([mask(1, PIKE, 7, 5, 0), mask(2, PIKE, 8, 5, 0)], [[6, 5, 0]]); e.players[0].deeds = 3; act(e, e.players[0], PUSH, 1); act(e, e.players[0], PUSH, 1); same(left(e), [[1, 1], [2, 1]], 'while masks hurt each other every time'); }
     const e = court([mask(1, PIKE, 3, 0, 0)], [[0, 0, 2]]); act(e, e.players[0], SWAP, 1); same([e.players[0].x, e.masks[0].x], [3, 0], 'the Heel changes places from afar');
     const f = court([mask(1, PIKE, 4, 0, 0)], [[0, 0, 3]]); act(f, f.players[0], PULL, 1); same(f.masks[0].x, 3, 'the Caller calls it closer');
     const g = court([mask(1, PIKE, 1, 0, 0)], [[0, 0, 0], [2, 0, 0]]); const with_ = g.players[0].deeds; ok(!act(g, g.players[0], PUSH, 1), 'a push against a person cannot be done'); same([left(g), g.players[1].x, g.players[0].deeds], [[[1, 3]], 2, with_], 'nobody is pushed or hurt by another person, and it costs nothing');
@@ -119,6 +121,16 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
     const at = (bell, masks) => { const s = createState(4, [{ name: 'Ann' }]); Object.assign(s, { bell, masks, reserve: [], coming: [], phase: BELL, t: 19, queue: [], fell: 0, great: masks.some((m) => m.kind === 7) ? 7 : 0 }); tick(s); return s.masks.map((m) => m.hp); }, two = () => [mask(70, PIKE, 0, 0, 1, 3), mask(71, PIKE, 8, 0, 1, 3)];
     same([at(5, two()).length, at(6, two()).length], [2, 0], 'the last two run once they tire');
     same([at(6, [mask(70, 7, 4, 0, 2, 5)])[0], at(6, [mask(70, 7, 4, 0, 2, 2)])[0]], [3, 1], 'a great one tires, and does not fall by itself');
+}
+{
+    // Of two courts: whoever is chosen runs over after the bell, if it still stands, and none twice before one came back.
+    const g = whole.begin(3), none = [null, null, null, null]; whole.sit(g, 0, 'Ann', null); whole.sit(g, 1, 'Ben', null); whole.step(g, none, [[OPS.RUN, 0, 60, 1], null, null, null]); whole.step(g, none, [null, [OPS.RUN, 0, 60, 1], null, null]); whole.step(g, none, none);
+    const s = g.runsOf[g.at[0]], o = g.runsOf[1 - g.at[0]], two = () => [mask(70, PIKE, 0, 0, 0, 3), mask(71, PIKE, 8, 0, 0, 3), mask(72, PIKE, 4, 0, 0, 3)];
+    ok(s.beside, 'one may run'); s.masks = two(); s.reserve = [PIKE]; s.coming = [];
+    order(s, s.players[0], [OPS.SEND, 71]); same(s.send, 71, 'chosen'); order(s, s.players[0], [OPS.SEND, 71]); same(s.send, 0, 'or not after all'); order(s, s.players[0], [OPS.SEND, 71]);
+    s.phase = BELL; s.queue = []; s.t = 19; tick(s); same([s.ran, s.masks.some((m) => m.id === 71), s.masks.some((m) => m.id === 70), s.beside], [[PIKE], false, true, false], 'it is on its way');
+    whole.step(g, none, none); same([o.guests, s.beside, o.beside], [[PIKE], false, true], 'and gets there'); s.phase = PLAY; order(s, s.players[0], [OPS.SEND, 70]); same(s.send, 0, 'no second one before one comes back');
+    o.masks = [mask(70, 7, 4, 0, 2, 5)]; order(o, o.players[1], [OPS.SEND, 70]); same(o.send, 0, 'no great one');
 }
 {
     // Gifts: each choice offers different ones to the end, and oil only where a lantern is out.
@@ -198,6 +210,8 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     same(bellcourt.ui.chosen, -1, 'and the buttons are gone'); press('undo'); same([s.masks[0].face, p.deeds], [0, 2], 'Undo takes it back');
     // Just beside a button nothing happens: whoever misses one does not walk away.
     square(4, 4); settle(); const rim = view.buttons()[0], was = [p.x, p.y]; tap(rim.x - rim.r - 6, rim.y); same([p.x, p.y, bellcourt.ui.chosen], [...was, 91], 'a click just beside a button does nothing');
+    // Another mask under a button that can do nothing is what the click means.
+    { const { x, y, steps } = p, two = s.masks[1], [a, b] = [two.x, two.y]; Object.assign(p, { x: 0, y: 0, steps: 0 }); Object.assign(two, { x: 5, y: 4 }); settle(); square(5, 4); same(bellcourt.ui.chosen, two.id, 'a click on the next mask chooses it, though the buttons of the first are open'); square(4, 4); Object.assign(p, { x, y, steps }); Object.assign(two, { x: a, y: b }); if (bellcourt.ui.chosen !== 91) square(4, 4); settle(); }
     keyDown('e'); keyUp('e'); go(8); same(s.masks[0].face, 1, 'by its key');
     // From too far away one walks there first; the push to the left is made from the right.
     press('undo'); s.masks[0].face = 0; s.back = []; Object.assign(p, { x: 3, y: 4, steps: 4, deeds: 2 }); if (bellcourt.ui.chosen !== 91) square(4, 4); settle();
@@ -207,7 +221,7 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     s.masks[0].face = 1; bellcourt.ui.chosen = -1;
     s.reserve = [mask(1, FAN, 0, 0, 0)].map(() => FAN); press('done'); go(60); ok(s.phase === BELL || s.phase > PLAY, 'the bell'); go(30); shot('bell');
     for (let i = 0; i < 1500 && s.phase !== PLAY; i++) go(1);
-    ok(s.points === 20 && s.bell === 2, 'the pike has felled the fan: ' + s.points);
+    ok(s.points === 30 && s.bell === 2, 'the pike has felled the fan: ' + s.points);
     press('hint'); ok(document.getElementById('say').textContent.startsWith('The hint would'), 'a hint');
     // A court cleared: the doors.
     s.masks = []; s.reserve = []; s.coming = []; press('done');

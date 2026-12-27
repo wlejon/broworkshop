@@ -119,7 +119,9 @@ async function sit() {
     } catch (e) { menu(e.message + '.'); }
 }
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
-function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Leave the table' : 'Sit down'; $('go').textContent = !room || room.where === 'here' ? 'Start' : room.seated && me().next && house().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; }
+function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Leave the table' : 'Sit down'; const all = room && room.where !== 'here' && room.seated ? everybody(room.state) : [], first = all.length > 1 && firstOf(room.state, all);
+    // (With nobody else at the table there is nobody to ask; and to agree is another thing than to ask.)
+    $('go').textContent = all.length < 2 ? 'Start' : me().next && house().phase !== OVER ? 'Take back the wish for a new night' : first && first !== me() ? `A new night, as ${first.name} asks` : 'Ask for a new night'; }
 /** Whether this person has moved: whoever does not for long can be gone on without. */
 const stirs = watchMoves(), held = () => (stirs() ? 1 : 0);
 function step() { room.once(held()); news(); }
@@ -255,7 +257,7 @@ function finish(s) {
     // What went from one house to the other is the story of such a night.
     const went = (got) => got.length < 2 ? `${got[0][1]} at bell ${got[0][0]}` : `${got.reduce((a, [, n]) => a + n, 0)} (${got.map(([bell, n]) => `${n} at bell ${bell}`).join(', ')})`;
     $('against').hidden = !they; if (they) $('than').textContent = !other ? '' : [other.got.length && `Fallen through your floor and rolled to ${list(they.names)}: ${went(other.got)}`, s.got.length && `Rolled from their floor to ${on.length > 1 ? 'yours' : 'you'}: ${went(s.got)}`].filter(Boolean).join('. ') || 'No gold rolled from one house to the other';
-    if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${they.names.length > 1 ? 'are' : 'is'} still at bell ${they.bell}` : `${s.sum > they.sum ? 'You win' : s.sum < they.sum ? `${list(they.names)} ${they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}: ${Math.max(s.sum, they.sum)} against ${Math.min(s.sum, they.sum)}${duels ? `. You have won ${duels.won} of ${duels.nights}` : ''}`;
+    if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${they.names.length > 1 ? 'are' : 'is'} still at bell ${they.bell}` : `${s.sum > they.sum ? 'You win' : s.sum < they.sum ? `${list(they.names)} ${they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}: ${Math.max(s.sum, they.sum)} against ${Math.min(s.sum, they.sum)}${duels?.nights > 1 && duels.won ? `. You have won ${duels.won} of ${duels.nights}` : ''}`;
     $('wagers').hidden = !other || !s.wagers.length;
     if (other) $('wagers').textContent = `The wagers, you and they: ${s.wagers.map((w) => `${WAGERS[w.kind].name.replace('the ', '')} ${w.mine} : ${w.theirs}${w.prize ? `, ${w.prize} gold for you` : ''}`).join('; ')}`;
     $('look').hidden = !they; if (they) $('look').textContent = they.over ? 'See how their house ended' : 'Look at the other house';

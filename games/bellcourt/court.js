@@ -101,6 +101,9 @@ function shove(c, m, f, log) {
     log.push({ what: 'bump', id: m.id, x: m.x, y: m.y, f });
     // (People give way to nothing and are never hurt by one another: a mask pushed against somebody just stays.)
     if (playerAt(c, x, y)) return false;
+    // (A wall, or a lantern, hurts a mask once a bell; a great one, which rears up, every time. Masks hurt each other however often they meet.)
+    if (!o && m.bumped) return false;
+    if (!o && !MASKS[m.kind].great) m.bumped = true;
     wound(c, m, n, log);
     if (o) wound(c, o, n, log);
     return false;

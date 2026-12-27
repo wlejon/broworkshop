@@ -49,7 +49,9 @@ const TASTE = ['broth', 'grill', 'sweet', 'tea'], TUNE = [0, 1, 3, 2, 0, 2, 1, 3
 /** `hear(e, state, me)`: something has happened. `street(state, me)`: every frame, for what the stalls on one's street serve. */
 export function createSound(loud) {
     const ears = createEars({ loud, tail: 1.5, dark: 0.45 }), play = (name, o) => ears.play(name, SOUNDS[name], { tuned: name.startsWith('note'), ...o });
-    let eve = -1e9, night = '', t = 0, sung = 0, served = {}, blown = -99, hummed = -99;
+    let eve = -1e9, night = '', t = 0, sung = 0, served = {}, blown = -99, hummed = -99, put = -1e9, puts = 0;
+    /** A stall that is set down: the more quickly one after another, the softer. */
+    const set = (s, o) => { puts = s.frame - put < 150 ? puts + 1 : 0; put = s.frame; play('place', { ...o, g: o.g * Math.max(0.3, 0.65 ** puts), wet: 0.6 }); };
     return {
         ...ears,
         hear(e, s, me) {
@@ -66,10 +68,10 @@ export function createSound(loud) {
             if (e.what === 'hungry' && e.out) { const now = s.frame ?? st.t; if (Math.abs(now - blown) > 6) for (let j = 0; j < Math.min(3, e.out); j++) play('out', { g: 0.42, pan: 0.5, wait: j * 0.16, wet: 0.5 }); blown = now; sung = 0; }
             if (e.what === 'coin' && e.owner === me) play('coin', { g: 0.14, pan });
             if (e.what === 'bun') play('bun', { g: 0.4 * own });
-            if (e.what === 'bought' || e.what === 'moved') play('place', { g: 0.2 * own, rate: e.what === 'bought' ? 1.12 : 1.05, wet: 0.4 });
+            if (e.what === 'bought' || e.what === 'moved') set(s, { g: 0.11 * own, rate: e.what === 'bought' ? 0.95 : 0.9 });
             if (e.what === 'sold') play('coin', { g: 0.28 * own });
-            if (e.what === 'fresh') play('fresh', { g: 0.22 * own });
-            if (e.what === 'place') play('place', { g: 0.32 * own, rate: 0.95, wet: 0.4 });
+            if (e.what === 'fresh') play('fresh', { g: 0.11 * own, rate: 0.9, wet: 0.6 });
+            if (e.what === 'place') set(s, { g: 0.17 * own, rate: 0.85 });
             if (e.what === 'gong' && e.on) play('gong', { g: 0.4 * Math.max(0.5, own), wet: 0.4 });
             if (e.what === 'gave' && (e.p === me || e.to === me)) [2, 5].forEach((j, i) => play('note' + j, { g: 0.26, wait: i * 0.1, wet: 0.4 }));
             if (e.what === 'joined') [0, 2, 4].slice(0, e.level).forEach((j, i) => play('note' + (j + e.level), { g: 0.3 * own, wait: 0.1 + i * 0.09, wet: 0.4 }));
@@ -87,7 +89,7 @@ export function createSound(loud) {
                 if (!(o.shot > t && o.shot <= st.t)) continue;
                 const name = TASTE[STALLS[o.kind].taste], h = served[name] ||= { n: 0, at: -99 };
                 if (st.t - h.at < 70 + 37 * ((h.n * 3 + STALLS[o.kind].taste) % 5)) continue;
-                h.at = st.t; play(name, { g: (o.owner === me ? 0.075 : 0.04) * Math.max(0.4, 0.92 ** h.n++), pan: (o.col / (st.parts * COLS) - 0.5) * 1.1, rate: 0.86 + ((o.col * 5 + o.side * 3 + h.n * 2) % 7) * 0.05, wet: 0.8 });
+                h.at = st.t; play(name, { g: (o.owner === me ? 0.048 : 0.026) * Math.max(0.4, 0.92 ** h.n++), pan: (o.col / (st.parts * COLS) - 0.5) * 1.1, rate: 0.86 + ((o.col * 5 + o.side * 3 + h.n * 2) % 7) * 0.05, wet: 0.8 });
             }
             t = st.t;
         },

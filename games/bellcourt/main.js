@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { WIDE, BOONS, ROLES, MASKS, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands } from "./court.js";
-import { PLAY, DOORS, OVER, OPS, TIRED, STRAY_PAYS, LOOT, THROUGH, greatOf, createState, without } from "./rules.js";
+import { WIDE, BOONS, ROLES, MASKS, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands, free } from "./court.js";
+import { mayRun, PLAY, DOORS, OVER, OPS, TIRED, STRAY_PAYS, LOOT, THROUGH, greatOf, createState, without } from "./rules.js";
 import { carryOut, sentence, fate } from "./intent.js";
 import { game, ready, runOf, seatOf, everybody, others, sentOf, byCourt, MODES, WITHOUT, ANSWER } from "./game.js";
 import { TOGETHER } from "/lib/together/sides.js";
@@ -140,6 +140,7 @@ function news() {
             ui.lately.clear();
         }
         if (e.what === 'rears') say('It has lost half its hearts and rears up: nothing hurts it more before the next bell', 700);
+        if (e.what === 'send' && ui.they) { const m = s.masks.find((o) => o.id === e.mask), who = e.p === ui.me ? 'You let' : `${s.players[e.p].name} lets`; say(m ? `${who} the ${MASKS[m.kind].name} run to ${list(ui.they.names)} after this bell, if it still stands. You: ${LOOT} for each lantern it puts out there, ${THROUGH} if nobody fells it. They: ${STRAY_PAYS} times what their court is worth for felling it` : 'No mask is sent over: what stands stays', 1000); }
         if (e.what === 'flees' && e.over && ui.they) say(`The ${MASKS[e.over - 1].name} runs to ${list(ui.they.names)}. Each lantern it puts out there brings you ${LOOT} points, and ${THROUGH} if nobody fells it`, 900);
         // What somebody else has just done to a mask is written beside it, before one does the same.
         if (e.what === 'deed') { if (e.p === ui.me) ui.lately.delete(e.mask); else ui.lately.set(e.mask, { by: e.p, deed: e.deed, at: performance.now(), sure: false }); }
@@ -152,7 +153,7 @@ function news() {
         if (e.what === 'turn') { const n = s.coming.find((o) => o.stray); if (n) say(`A ${MASKS[n.kind].name} has run from ${list(ui.they?.names || [])} and comes here next. Fell it for ${STRAY_PAYS * s.worth} points more: each lantern it puts out brings them ${LOOT}`, 900); }
         if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
     }
-    watch(s);
+    watch(s); sending(s);
     // (Of the people in the other court only those are waited for who are wanted for a new run.)
     if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : !housemate(i) || ready(g, i) })), ui.me, s.phase === PLAY || s.phase === DOORS || s.phase === OVER);
     if (watching && !ui.they) watch_(false);
@@ -212,7 +213,7 @@ function finish(s) {
     // (Where the points of both came from, court by court.)
     if (!they || they.by) {
         const sides = they ? they.by : [byCourt(s)], n = sides[0].length;
-        $('courts').innerHTML = (they ? '<tr><th></th><td class="who"></td><td class="who"></td></tr>' : '') + sides[0].map((_, k) => (sides.every((a) => a[k] === '-') ? '' : `<tr><th>${k === n - 1 ? 'Lanterns at the end' : 'Court ' + (k + 1)}</th>${sides.map((a) => `<td>${a[k]}</td>`).join('')}</tr>`)).join('');
+        $('courts').innerHTML = (they ? '<tr><th></th><td class="who"></td><td class="who"></td></tr>' : '') + sides[0].map((_, k) => (sides.every((a) => a[k] === '-') ? '' : `<tr><th>${k === n - 1 ? 'Lanterns at the end, 100 each' : 'Court ' + (k + 1)}</th>${sides.map((a) => `<td>${a[k]}</td>`).join('')}</tr>`)).join('');
         // (Which door each took, and what the masks did that ran from one to the other: that is where a run is won.)
         if (they) {
             const { taken } = s, card = (list_, k) => (list_[k] ? boonOf(list_[k].boon).name + (list_[k].worth > 1 ? ` \u00d7${list_[k].worth}` : '') : '');
@@ -247,13 +248,14 @@ let opened = -1e9;
 canvas.addEventListener('pointerdown', (e) => {
     ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e);
     if (!live() || court().phase !== PLAY || e.button) return;
-    const s = court(), b = view.buttonAt(e.clientX, e.clientY), p = me();
+    // (Under a button that can do nothing, or beside one, another mask is what one means.)
+    const s = court(), p = me(), at = view.buttonAt(e.clientX, e.clientY), other = s.masks.some((o) => o.id !== ui.chosen && o.y * WIDE + o.x === ui.square), b = other && at && !at.ok ? null : at;
     // (A second click right after the one that brought the buttons up was not meant for them.)
     if (b && performance.now() - opened < 250) return;
     if (b) { deal(b.deed, b.id, b.turn, b.f); ui.still = true; return; }
     if (gone && performance.now() - gone.at < 1200 && gone.spots.some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('It has just been moved by somebody else: nothing is done'); return; }
     // (Just beside one of the buttons one meant the button.)
-    if (view.buttons().some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('Just beside the button: nothing is done'); return; }
+    if (!other && view.buttons().some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('Just beside the button: nothing is done'); return; }
     // On what somebody asks for: the buttons come up about that mask, and the one it is about is marked.
     const ask = view.askAt(e.clientX, e.clientY);
     if (ask) {
@@ -305,11 +307,27 @@ function hint() {
     const all = copy(s);
     say(`The hint would ${sentence(carryOut(all, all.players[ui.me], best.words))}${step ? '. It begins on the green stone' : ''}`, 900);
 }
+let idled = '';
+/** The mask that is chosen runs to the other court after this bell, or stays after all. */
+function send() {
+    const s = court(), m = s.masks.find((o) => o.id === (ui.chosen >= 0 ? ui.chosen : s.send));
+    if (!mayRun(s, m)) { say('Click the mask first that is to run to the other court. One from there does not, nor does a great one', 600); return; }
+    tell(OPS.SEND, m.id); ui.chosen = -1;
+}
+/** What that button says: which mask it would be, and why none can be sent just now. */
+function sending(s) {
+    const b = $('send'), they = ui.they; b.hidden = !they || they.over; if (b.hidden) return;
+    const m = s.masks.find((o) => o.id === ui.chosen), now = s.masks.find((o) => o.id === s.send), name = (o) => MASKS[o.kind].name, text = !s.beside ? 'The next to run is theirs' : m && m !== now && mayRun(s, m) ? `Let the ${name(m)} run over` : now ? `Keep the ${name(now)} here` : 'Let one run over';
+    b.disabled = s.phase !== PLAY || !s.beside; b.classList.toggle('on', !!now && !b.disabled); if (b.textContent !== text) b.textContent = text;
+}
 const DONE = ['pushed', 'turned', 'changed places with', 'called'];
 /** Does something to a mask; whoever stands too far for it walks there first. */
 function deal(deed, id, turn, f = -1) {
     const s = court(), p = me(), m =s.masks.find((o) => o.id === id), to = m && approach(s, p, deed, m, f);
     ui.hint = null;
+    // (Before a deed is spent on nothing it is said once.)
+    const idle = to && deed === PUSH && f >= 0 && ((m.rears && m.hp === m.rears && 'It has reared up: nothing takes a heart from it before the next bell') || (m.bumped && !free(s, m.x + [0, 1, 0, -1][f], m.y + [-1, 0, 1, 0][f]) && !s.masks.some((o) => o.x === m.x + [0, 1, 0, -1][f] && o.y === m.y + [-1, 0, 1, 0][f]) && 'A wall or a lantern hurts a mask once a bell, and has hurt this one: it would lose nothing'));
+    if (idle && idled !== `${s.court} ${s.bell} ${id} ${f}`) { idled = `${s.court} ${s.bell} ${id} ${f}`; say(`${idle}. Once more, if you still want to`, 700); return; }
     if (!to) { if (m) { const why = p.done ? 'you have rung already' : whyNot(s, p, deed, m, f); say(why[0].toUpperCase() + why.slice(1), 600); } return; }
     // (Two people with the same thought, one a moment behind: one is asked before it is done twice.)
     const o = ui.lately.get(id);
@@ -330,12 +348,13 @@ addEventListener('keydown', (e) => {
     const m = s.masks.find((o) => o.id === ui.chosen) || s.masks.find((o) => o.y * WIDE + o.x === ui.square), deed = { f: [PUSH, 1], q: [TURN, 3], e: [TURN, 1], r: [TURN, 2], x: [SWAP, 1], c: [PULL, 1] }[key];
     if (m && deed && (deed[0] !== PULL || p.role === 3)) deal(deed[0], m.id, deed[1]);
 });
-for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['join', sit], ['again', again]]) $(id).addEventListener('click', f);
+for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['send', send], ['join', sit], ['again', again]]) $(id).addEventListener('click', f);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 /** What the first page's buttons do while one has a run or sits at a table. */
 function labels() {
-    const there = room && room.where !== 'here', over = room && room.state && court().phase === OVER;
-    $('resume').textContent = over ? 'Back to the table' : 'Go on with the run'; $('go').textContent = !there ? 'Start' : !over && me().next ? 'Take back the wish for a new run' : 'Ask for a new run';
+    const there = room && room.where !== 'here', over = room && room.state && court().phase === OVER, all = there ? everybody(room.state) : [], first = there && firstOf(room.state, all);
+    // (With nobody else at the table there is nobody to ask; and to agree is another thing than to ask.)
+    $('resume').textContent = over ? 'Back to the table' : 'Go on with the run'; $('go').textContent = !there || all.length < 2 ? 'Start' : !over && me().next ? 'Take back the wish for a new run' : first && first !== me() ? `A new run, as ${first.name} asks` : 'Ask for a new run';
 }
 $('back').addEventListener('click', () => { labels(); const there = room && room.where !== 'here'; menu(there ? 'You are still at the table, and the others wait for you. If you leave it, the computer goes on for you' : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
 // Out to the first page, where one gets up from a table, and in again: the run waits.

@@ -39,7 +39,7 @@ function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) -
 const here = () => nightOf(room.state, ui.me), housemate = (i) => room.state.at[i] === room.state.at[ui.me];
 const me = () => here().players[ui.me];
 const tell = (...bytes) => room.say(bytes);
-function say(text, frames = 260) { $('say').textContent = text; quiet = text ? frames : 0; }
+function say(text, frames = 260, there = '') { $('say').classList.remove('high'); $('say').textContent = text; quiet = text ? frames : 0; if (there) ui.refused = { text: there, x: ui.x, y: ui.y }; }
 /** What there is to tell between two bells, one after the other, each for as long as it takes to read. `once`: only the first time ever. */
 const tips = [];
 function tip(text, once) {
@@ -103,7 +103,9 @@ async function sit() {
     } catch (e) { menu(e.message + '.'); }
 }
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
-function menu(text) { $('table-says').textContent = text || WHERE; const there = room && room.where !== 'here'; $('join').textContent = there ? 'Leave the table' : 'Sit down'; $('go').textContent = !there ? 'Start' : room.seated && me().next && here().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; $('resume').textContent = room && here() && here().phase === OVER ? 'Back to the last night' : 'Go on with the night'; }
+function menu(text) { $('table-says').textContent = text || WHERE; const there = room && room.where !== 'here'; $('join').textContent = there ? 'Leave the table' : 'Sit down'; const all = there && room.seated ? everybody(room.state) : [], first = all.length > 1 && firstOf(room.state, all);
+    // (With nobody else at the table there is nobody to ask; and to agree is another thing than to ask.)
+    $('go').textContent = all.length < 2 ? 'Start' : me().next && here().phase !== OVER ? 'Take back the wish for a new night' : first && first !== me() ? `A new night, as ${first.name} asks` : 'Ask for a new night'; $('resume').textContent = room && here() && here().phase === OVER ? 'Back to the last night' : 'Go on with the night'; }
 
 /** Somebody asks for something at a beat, or shows a piece they hold: it stands beside them for a while. */
 function asked(by, { beat, have, kind, fall, bank }) {
@@ -182,14 +184,16 @@ function news() {
         if (e.what === 'up') say(mine ? `${e.many} pieces are in your hand again: lay them otherwise, and they pay all` : `${state.players[e.p].name} took a row of ${e.many} up, to build with it anew`, 320);
         // (Banking is everybody's matter: the lock hears it.)
         if (e.what === 'banks' && !mine && e.v) say(e.on ? `${state.players[e.p].name} banks ${e.v} at this bell` : `${state.players[e.p].name} carries on after all`, 320);
-        if (e.what === 'hands' && mine) say(`${state.players[e.by].name} is at work on that bench: it is free again in a moment`);
-        if (e.what === 'theirs' && mine) say(`${state.players[e.by].name} is still at work with that one: only they can move it`);
+        if (e.what === 'hands' && mine) say(`${state.players[e.by].name} is at work on that bench: it is free again in a moment`, 300, `${state.players[e.by].name} is at work there`);
+        if (e.what === 'theirs' && mine) say(`${state.players[e.by].name} is still at work with that one: only they can move it`, 300, `${state.players[e.by].name} is at work with it`);
         if (e.what === 'taken' && mine) say(`${state.players[e.by].name} was quicker: a piece you had laid out is in another circuit now`);
         // (What a partner played by the computer answers when asked for a piece it cannot give.)
         if (e.what === 'cannot') say(`${state.players[e.p].name}: ${e.has ? `I have ${KIND_NAMES[e.kind]} ${e.n}, but it fits nowhere yet` : `none of us has ${KIND_NAMES[e.kind]} ${e.n}${e.other.length ? `. I do have ${list(e.other.map((k) => `${KIND_NAMES[k]} ${e.n}`))}` : ''}`}`, 420);
         if (e.what === 'quiet') {
             ui.hint = null; brings = null; if (state.round > 1) say('');
             if (state.room === ROOMS && state.round < ROUNDS && me().haul) tip(`If the vault opens at this bell, the ${me().haul} you carry and all you gather then is banked for you, ${times(me().times)} as it counts: Bank only makes sure of it before`, 'last');
+            if (state.room === 1) tip('Only gold that is picked up opens the lock. What the bell throws lies on the floor for a while, and no longer', 'pick');
+            if (state.room === ROOMS - 1) tip('The vault behind this lock begins empty: what this lock gets too much helps nobody open it. You keep it all the same', 'spill');
             if (state.round === ROUNDS - 1) tip('One bell more after this. If dawn comes and the vault is shut, all you carry stays behind: only what is banked is yours', 'dawn');
             if (state.round === ROUNDS) tip(state.room < ROOMS ? 'The last bell, and the vault is out of reach: bank what you carry, or it stays behind' : me().haul ? `The last bell. If the vault opens, the ${me().haul} you carry counts ${times(me().times)}; if not, it stays behind. Bank makes sure of it` : 'The last bell: the vault opens now, or all you pick up stays behind');
             const bare = state.strikes.filter((s) => s.bare).length;
@@ -270,11 +274,11 @@ $('toss').addEventListener('click', () => tell(OPS.DOOR, CHANCE));
 
 // --- the hands ----------------------------------------------------------------------------
 
-function stage(ids, b) { ui.hint = null; if (b < 10 && shut(here(), b)) return say('That bench is shut in this house'); for (const id of ids) tell(OPS.STAGE, id, b); }
+function stage(ids, b) { ui.hint = null; if (b < 10 && shut(here(), b)) return say('That bench is shut in this house', 300, 'Shut in this house'); for (const id of ids) tell(OPS.STAGE, id, b); }
 function takeBack(ids) {
     const p = me(), own = ids.filter((id) => p.fresh.includes(id) || p.plan.some((m) => m[0] === id));
     stage(own, HOME);
-    if (own.length < ids.length) say('That one was on the table before: it stays there, in any circuit you like');
+    if (own.length < ids.length) say('That one was on the table before: it stays there, in any circuit you like', 300, 'It stays on the table');
 }
 
 /** A piece of the hand goes by itself where it fits, alone or with two others of the hand. */
@@ -316,7 +320,7 @@ canvas.addEventListener('pointermove', (e) => {
     const to = view.under(here(), me(), e.clientX, e.clientY);
     // (What one takes from a bench, or holds over one, or has laid out there and not finished.)
     if (ui.drag) busy(to.place === 'bench' ? to.b : here().where[ui.drag.id]); else if (to.place === 'bench' && me().plan.some((m) => m[1] === to.b || m[2] === to.b)) busy(to.b);
-    if (!ui.drag) explain(aboutBeat(view.rowAt(e.clientX, e.clientY)) || (to.place === 'bench' ? aboutWorn(to.b) : ''));
+    if (!ui.drag) explain(aboutBeat(view.rowAt(e.clientX, e.clientY)) || (to.place === 'bench' ? aboutWorn(to.b) : ''), to.place === 'bench' && e.clientY > innerHeight / 2);
     ui.over = ui.drag && to.place === 'bench' ? to.b : -1;
     ui.overChute = !!ui.drag && to.place === 'chute';
 });
@@ -345,7 +349,7 @@ addEventListener('pointerup', (e) => {
         for (const id of traded) tell(OPS.TRADE, id);
         const rest = drag.ids.filter((id) => !traded.includes(id) && !(state.where[id] === 100 + ui.me && !p.plan.some((m) => m[0] === id)));
         // (Dropped on the floor it goes back to where it lay.)
-        if (to.place !== 'hand' && !traded.length && !drag.ids.some((id) => p.plan.some((m) => m[0] === id))) say('That was beside the bench: let go of it over one');
+        if (to.place !== 'hand' && !traded.length && !drag.ids.some((id) => p.plan.some((m) => m[0] === id))) say('That was beside the bench: let go of it over one', 300, 'Beside the bench');
         if (to.place === 'hand') { if (rest.length) takeBack(rest); } else for (const id of rest) if (p.plan.some((m) => m[0] === id)) tell(OPS.STAGE, id, state.where[id] < 100 ? state.where[id] : HOME);
         return;
     }
@@ -393,7 +397,7 @@ $('bank').addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPro
 
 /** What the pointer rests on, in words; gone when it moves on. */
 let about = '';
-function explain(text) { if (text === about) return; if (text) say(text, 1e9); else if ($('say').textContent === about) say(''); about = text; }
+function explain(text, high = false) { if (text === about) return; if (text) { say(text, 1e9); $('say').classList.toggle('high', high); } else if ($('say').textContent === about) say(''); about = text; }
 const times = (v) => `\u00d7${v / 2}`;
 $('bank').addEventListener('pointerenter', () => {
     const p = me();
@@ -405,7 +409,7 @@ for (const id of ['bank', 'done', 'hint']) $(id).addEventListener('pointerleave'
 /** Of a circuit that pays half: why, and what would change it. */
 function aboutWorn(b) {
     const state = here(), ids = onBench(state, b);
-    return !ids.some((id) => kindOf(id) === DRILL) || !worn(state, ids) ? '' : `This row pays half: the same numbers of the same kinds stood together at the last bell, on this bench or another. A second piece of the same number and kind is not new. ${ids.length === 9 ? 'Nothing can be laid to a run from 1 to 9: taken apart, and its drills laid with other kinds, they pay all again' : 'With one that was not among them it pays all'}. A right click takes the row up into your hand, one at each bell`;
+    return !ids.some((id) => kindOf(id) === DRILL) || !worn(state, ids) ? '' : `Pays half: these numbers of these kinds lay together at the last bell. ${ids.length === 9 ? 'Taken apart, and its drills laid with other kinds, they pay all again' : 'With a number or kind that was not among them it pays all'}. A right click takes the row up into your hand, one at each bell`;
 }
 /** Of a row of the beats: what the warden is after on it, and what can be done about it. */
 function aboutBeat(row) {
@@ -439,11 +443,24 @@ function finish() {
     $('sum').textContent = state.sum;
     const many = on.length > 1 ? `with ${on.length} playing` : 'alone';
     $('than').textContent = !before ? `Your first night here ${many}` : state.sum > before ? `The best yet ${many}: before it was ${before}` : state.sum === before ? `As much as the best yet ${many}` : `The best ${many} is ${before}`;
+    story(state);
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Banked', (p) => p.bank) + (on.some((p) => p.did.left) ? row('Left behind at dawn', (p) => p.did.left || 0) : '') +row('Most at one time', (p) => p.did.banked) + row('Pieces laid', (p) => p.did.laid) + row('Pieces remade', (p) => p.did.moved) + row('Most remade at once', (p) => p.did.best) + row('Times hit', (p) => p.did.hit);
     document.querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(on[k].past || []), on[k].i === ui.me ? 'you' : on[k].name].join(', then ').replace(/^you$/, 'You'); });
     $('up').hidden = room.where === 'here';
     $('over').hidden = false; $('acts').hidden = true; say('');
+}
+/** The night, bell by bell: the gold thrown out at each, where a lock opened, and where somebody was hit. */
+function story(state) {
+    const all = state.sums, most = Math.max(1, ...all.map((o) => o.thrown)), best = all.findIndex((o) => o.thrown === most);
+    $('story').replaceChildren(...all.map((o, k) => {
+        const div = document.createElement('div'), before = all[k - 1] || { opened: 0, hit: 0 }, opened = o.opened > before.opened, hit = o.hit > before.hit;
+        div.innerHTML = '<span></span><i></i><b></b><small></small>';
+        div.className = [k === best && 'best', opened && 'opened'].filter(Boolean).join(' ');
+        div.children[0].textContent = o.thrown; div.children[1].style.height = `${Math.max(2, Math.round(44 * o.thrown / most))}px`;
+        div.children[2].textContent = `bell ${o.round}`; div.children[3].textContent = [opened && (o.opened === ROOMS ? 'the vault' : `lock ${o.opened}`), hit && 'a hit'].filter(Boolean).join(', ');
+        return div;
+    }));
 }
 /** The houses of the town, with the marks this person's book has in each. */
 function town() {

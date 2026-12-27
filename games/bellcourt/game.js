@@ -9,7 +9,7 @@ import { spread, TOGETHER, ALLIES } from "/lib/together/sides.js";
 
 export const MODES = [
     { name: 'All together', says: 'One court, and all of you in it' },
-    { name: '1 against 1', says: 'Two courts with the same masks, and one of you in each. A last mask that runs gets to the other court, and each lantern it puts out there brings you points. More points at the end win' },
+    { name: '1 against 1', says: 'Two courts with the same masks, and one of you in each. A last mask that runs gets to the other court, or one you choose, and each lantern it puts out there brings you points. More points at the end win' },
     { name: '2 against 2', says: 'Two courts with the same masks, and two in each. People are spread over both' },
     { name: '2 against 2, people in one', says: 'Two courts with the same masks. All people are in one, computers in the other' },
 ];
@@ -44,7 +44,7 @@ function newRun(g, partners, wit, mode, courts) {
 const far = (s) => (s.phase === OVER ? 1e6 : s.court * 1000 + s.bell);
 
 export const game = {
-    id: 'bellcourt', version: 16, seats: SEATS, fps: 60,
+    id: 'bellcourt', version: 17, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many masks have run from each court to the other. */ sent: [0, 0], at: Array(SEATS).fill(0), runsOf: [createState(seed)] }),
     sit(g, i, name, kept) {
         g.at[i] = 0;

@@ -168,7 +168,7 @@ function tonight(s, p, o) {
     if (guess.walks.some((q) => !q.closed)) return;
     const [as, more] = guess.walks, all = as.queue.length, left = as.left, out = left.reduce((a, g) => a + GUESTS[g.kind].out, 0), called = left.filter((g) => g.called).length, great = left.find((g) => GUESTS[g.kind].great);
     guess.told = true; box.classList.toggle('short', left.length > 0); box.classList.toggle('well', !more.left.length);
-    box.children[0].textContent = !left.length ? (more.left.length ? 'Tonight: only just enough' : 'Tonight: enough for all') : left.length === all ? 'Tonight: nobody would be full' : `Tonight: ${left.length} of ${all} stay hungry`;
+    box.children[0].textContent = !left.length ? (more.left.length ? 'Tonight: only just enough' : 'Tonight: enough for all') : left.length === all ? 'Tonight: nobody would be full' : `Tonight: ${left.length} of ${all} ${left.length === 1 ? 'stays' : 'stay'} hungry`;
     box.children[1].textContent = !left.length ? `As the street stands all ${all} go home full${more.left.length ? ', but it is close' : ', with something to spare'}` : `As the street stands, and without a bun, that blows out ${plural(out, 'lantern')}${great ? `. ${GUESTS[great.kind].name} is one of them` : called ? `. ${called === left.length ? (called === 1 ? 'It is one' : 'All are') : `${called} are`} of those the gong calls` : ''}`;
 }
 /** The page's own parts, when something about them has changed. */

@@ -9,7 +9,7 @@ are done the bell rings and the masks strike, each other if it was done well.
 
 - **Steps and deeds.** Each has three steps and two deeds a bell; two people have
   one more of each, somebody alone two more. Push, turn and swap work on a mask
-  straight beside one. A mask pushed against something loses a heart, and so does
+  straight beside one. A mask pushed against something loses a heart, by a wall or a lantern only once a bell (a great one every time), and so does
   a mask it is pushed against.
 - **Roles.** The Shoulder pushes two squares, the Wrist turns from three away, the
   Heel swaps from three away, the Caller calls a mask closer from four away.
@@ -26,7 +26,7 @@ are done the bell rings and the masks strike, each other if it was done well.
   to do stands on the court beforehand, in their colour and in words, and changes
   with what people do; what the bell is said to bring has it in it.
 - **Points.** Those felled at one bell count their number times itself times ten, and
-  ten more for each that fell by another mask's strike; a great mask is worth a hundred
+  twenty more for each that fell by another mask's strike; a great mask is worth a hundred
   more. A lantern that burns brings 25 when its court is clear. All of that counts as many
   times as the door said. At the end of the last court each lantern brings another 100.
 - A person who is struck has a deed less at the next bell. No person can hurt or
@@ -41,7 +41,7 @@ last), and the last two run. Every third court has a great mask, which
 calls others for as long as it stands; when it falls, the others run and the court
 is won. At half its hearts it rears up, and nothing takes more from it before the next
 bell: it never falls at one bell alone. Against one person it has fewer hearts, and against one or two it calls only
-at every second bell. Before an empty court the bell rings by itself. Between two courts everybody points at one
+at every second bell, and one mask fewer comes from the fourth court on. Before an empty court the bell rings by itself. Between two courts everybody points at one
 of three doors: a quiet one with oil for the lanterns (a purse when all are lit), or a
 gift for the whole run behind a harder court whose points count twice or three times.
 There are nine such gifts, and none is offered twice. When people point at different
@@ -54,7 +54,8 @@ lantern the run ends. The best points are kept for each number of players and co
 Two courts, 1 against 1 or 2 against 2, with the same masks at the same places as long
 as the same is done, and the side with more points at the end wins, whether its
 lanterns held or not. Each goes at its own pace. Where the last ordinary masks run, one of
-them gets to the other court: it is seen there a bell before it comes, and whoever fells it
+them gets to the other court. Before the bell people may also choose one that is to run there, which it does if it
+still stands afterwards; a great one cannot be sent. It is seen there a bell before it comes, and whoever fells it
 has 20 points more (as many times as the door said), but each lantern it puts out brings 50
 to the side it ran from, and 25 when nobody there has felled it by the end. From there it gets
 no further, and no court sends a second one before one has come back. Whoever it ran from hears

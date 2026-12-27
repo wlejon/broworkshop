@@ -191,7 +191,10 @@ export async function createView(canvas, under_) {
             const beside = [sx(x) - w / 2 + 10, sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15)];
             // (Short where the numbers of many strikes stand beside it.)
             const long = (tags.get(b) || []).length < 2;
-            if (bad) write((touched.on.length > 1 ? 'together: ' : '') + lacks(ids), ...beside, 17, '#f5b56a', 'left', 650);
+            // (While one holds something over a bench: that it would pay half there, before it lies.)
+            const next = over && ui.drag && !bad ? [...ids.filter((id) => !ui.drag.ids.includes(id)), ...ui.drag.ids] : null;
+            if (next && next.some((id) => kindOf(id) === DRILL) && isCircuit(next) && worn(state, next)) write(long ? 'would pay half: it lay like this' : 'would pay half', ...beside, 17, '#d9c48a', 'left', 650);
+            else if (bad) write((touched.on.length > 1 ? 'together: ' : '') + lacks(ids), ...beside, 17, '#f5b56a', 'left', 650);
             else if (lost.has(b) && !touched) write(`${long ? `all lost on ${lost.get(b)}` : 'all lost'}${mute.has(b) ? `, ${mute.get(b).n} unused` : ''}`, ...beside, 17, '#ff9a8a', 'left', 650);
             else if (f && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids)) write(long ? 'as at the last bell: pays half' : 'pays half', ...beside, 17, '#d9c48a', 'left', 650);
             // The strikes that would fall here, as things lie: on which number.
@@ -216,6 +219,8 @@ export async function createView(canvas, under_) {
             if (text && !deeds.some((o) => o.b === b && o.text && o.t > t) && !atWork(state, me, b)) plate(text, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 16), 16, PEOPLE[p]);
             g.globalAlpha = 1;
         }
+        // Why a piece has gone back, said where one let go of it.
+        if (ui.refused && clock - ui.refused.t0 < 130) plate(ui.refused.text, ui.refused.x, Math.max(30, ui.refused.y - 44), 17, '#f5b56a'); else if (ui.refused && ui.refused.t0 === undefined) ui.refused.t0 = clock;
         // Where somebody points, and what they have said.
         for (const { by: who, b, text, at: since } of ui.points) {
             // (What somebody means to do with it, or not, is good for longer than a look.)
@@ -353,7 +358,7 @@ export async function createView(canvas, under_) {
         lock(state, f);
         const mid = x + w / 2, over = beats.y - 21;
         if (f) { g.font = `750 28px ${FONT}`; // (While something lies there that is not whole yet: what the bell would bring, going by what of it is.)
-            const a = g.measureText(String(f.coins)).width, b = laid >= 0 ? `now, ${laid} as laid` : 'at this bell'; g.font = `600 16px ${FONT}`; const all = a + 9 + g.measureText(b).width;
+            const a = g.measureText(String(f.coins)).width, b = laid >= 0 ? `now, ${laid} as laid` : 'thrown at this bell'; g.font = `600 16px ${FONT}`; const all = a + 9 + g.measureText(b).width;
             write(String(f.coins), mid - all / 2, over, 28, '#ffd98a', 'left', 750); write(b, mid - all / 2 + a + 9, over + 2, 16, laid < 0 || laid === f.coins ? TEXT : laid < f.coins ? '#ff9a8a' : '#9ad8a6', 'left', 600); }
         else write(state.flood ? 'Gather!' : 'Run!', mid, over, 28, state.flood ? '#ffd98a' : '#ff9a8a', 'center', 750);
     }
@@ -370,8 +375,8 @@ export async function createView(canvas, under_) {
         if (!open && blow) arc(got + (f ? f.coins : 0) + blow, '#c8744a');
         if (!open) arc(got + (f ? f.coins : state.coins.reduce((a, c) => a + c.v, 0)), f ? '#80693a' : '#b9964a');
         arc(open ? need : got, open ? '#9ad8a6' : '#ffcf5c');
-        write(open ? 'open' : `${got} of ${need}`, x, low + 27, 21, open ? '#9ad8a6' : TEXT, 'center', 700);
-        write(open ? `paid ${pays} each` : `pays ${pays} each`, x, low + 51, 16, TEXT);
+        write(open ? 'open' : `${need - got} to pick up`, x, low + 27, 21, open ? '#9ad8a6' : TEXT, 'center', 700);
+        write(open ? `paid ${pays} each` : `of ${need}, pays ${pays} each`, x, low + 51, 16, TEXT);
     }
 
     /** At the left: which room it is, everybody, and what they have been given. */

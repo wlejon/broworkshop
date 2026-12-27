@@ -104,7 +104,8 @@ export async function createView(canvas, under) {
         if (m.most > 6) { const left = m.hp - (how.falls ? m.hp : how.lose || 0); write(left < m.hp ? `${m.hp} \u2192 ${left}\u2665` : `${m.hp}\u2665`, x, y + px * 0.55, px * 1.05, '#ff9d8b', 'center', 800); } else for (let i = 0; i < m.most; i++) { g.beginPath(); g.arc(x + (i - (m.most - 1) / 2) * dot, y + px * 0.6, dot * 0.36, 0, TAU); g.fillStyle = i < m.hp - (how.lose || 0) && !how.falls ? '#ff9d8b' : i < m.hp ? '#ffffff' : '#4a434f'; g.fill(); }
         const [hx, hy] = onScreen(at[0], at[1], 1.55);
         // (Under the buttons about it there is no room; the line at the bottom has said it.)
-        if (!how.chosen) for (const { i, name } of how.takers) plate(i === how.me ? 'You take it' : `${name} takes it`, x, y + high * 0.9, px, PEOPLE[i]);
+        if (how.runs && !how.chosen) plate(how.runs, x, y + high * 0.9, px, '#ffe08a');
+        else if (!how.chosen) for (const { i, name } of how.takers) plate(i === how.me ? 'You take it' : `${name} takes it`, x, y + high * 0.9, px, PEOPLE[i]);
         if (how.falls) plate('falls', hx, hy, 17, '#ffe08a'); else if (how.lose) plate('\u2212' + how.lose, hx, hy, 17, '#fff');
     }
 
@@ -118,6 +119,7 @@ export async function createView(canvas, under) {
             const to = me.done ? null : approach(s, me, d.deed, m, d.f), [x, low, u] = onScreen(m.x + d.dx, m.y + d.dy, 0.35), r = Math.max(21, u * 0.235), y = Math.min(low, H - 114 - r);
             // (Right after a deed the pointer still lies on its button: what a second one would do is shown once it moves.)
             buttons.push({ ...d, id: m.id, x, y, r: r + 3, ok: !!to, to, both: d.deed === PUSH && !!maskAt(s, m.x + DX[d.f], m.y + DY[d.f]), why: to ? '' : me.done ? 'you have rung already' : whyNot(s, me, d.deed, m, d.f), bumps: d.deed === PUSH && !free(s, m.x + DX[d.f], m.y + DY[d.f]) && !playerAt(s, m.x + DX[d.f], m.y + DY[d.f]), over: !ui.still && Math.hypot(ui.x - x, ui.y - y) < r + 3 });
+            { const b = buttons.at(-1); b.again = b.bumps && !b.both && !!m.bumped; b.reared = b.bumps && !!m.rears && m.hp === m.rears; }
         }
         return old;
     }
@@ -127,10 +129,12 @@ export async function createView(canvas, under) {
             const is = (o) => o.id === b.id && o.deed === b.deed && (b.deed === PUSH ? o.f === b.f : b.deed !== TURN || o.turn === b.turn), told = (ui.hint && is(ui.hint)) || ui.asks.some((o) => o.by !== ui.me && is(o)), r = (b.r - 3) * (b.ok || b.over ? 1 : 0.55), ink = b.ok ? '#2a2110' : '#7d7584';
             g.beginPath(); g.arc(b.x, b.y, r, 0, TAU); g.fillStyle = !b.ok ? '#2c2731d8' : b.over ? '#fff6dc' : '#ecdca9'; g.fill(); g.lineWidth = told ? 5 : 2; g.strokeStyle = told ? MINT : '#1b1720'; g.stroke();
             if (b.deed === PUSH) arrow(b.x, b.y, b.f, r, ink); else write(b.sign, b.x, b.y + 1, b.sign.length > 1 ? r * 0.58 : r * 1.25, ink, 'center', 750);
+            // (How many steps it takes to get there.)
+            if (b.ok && b.to.steps) { const X = b.x + r * 0.78, Y = b.y - r * 0.78; g.beginPath(); g.arc(X, Y, 11, 0, TAU); g.fillStyle = '#1b1720'; g.fill(); write(String(b.to.steps), X, Y + 1, 14, '#ffe9b0', 'center', 750); }
         }
         const b = buttons.find((o) => o.over);
         // (What it does is written under them, or over them where there is no room below.)
-        if (b) { const under = Math.max(...buttons.map((o) => o.y)) + b.r + 18, low = under < H - 150 ? under : Math.min(...buttons.map((o) => o.y)) - b.r - 18; plate(b.name + (!b.ok ? ': ' + b.why : (b.to.steps ? `, after ${b.to.steps} ${b.to.steps === 1 ? 'step' : 'steps'}` : '') + (b.bumps ? `, against something: ${b.both ? 'both lose' : 'it loses'} ${heavy ? 'two hearts' : 'a heart'}` : '')), Math.max(320, Math.min(W - 320, b.x)), low, 17, b.ok ? TEXT : '#ffb3a6'); }
+        if (b) { const under = Math.max(...buttons.map((o) => o.y)) + b.r + 18, low = under < H - 150 ? under : Math.min(...buttons.map((o) => o.y)) - b.r - 18; plate(b.name + (!b.ok ? ': ' + b.why : (b.to.steps ? `, after ${b.to.steps} ${b.to.steps === 1 ? 'step' : 'steps'}` : '') + (b.reared ? '. It has reared up: nothing hurts it before the next bell' : b.bumps ? (b.again ? ', against something: that has hurt it already at this bell' : `, against something: ${b.both ? 'both lose' : 'it loses'} ${heavy ? 'two hearts' : 'a heart'}`) : '')), Math.max(320, Math.min(W - 320, b.x)), low, 17, b.ok ? TEXT : '#ffb3a6'); }
     }
 
     /** One picture. `ui`: { me, x, y, square, chosen, hint, boon }. */
@@ -173,7 +177,7 @@ export async function createView(canvas, under) {
         for (const o of [...c.masks, ...c.players.filter((p) => p.on)]) { const [x, y, u] = onScreen(o.x, o.y, 1.02); taken.push({ x, y, w: u * 0.4, h: u * 0.36 }); }
         if (lamp) { const [x, y] = onScreen(lamp.x, lamp.y, 1.9), names = after_.map(([m, k]) => `${MASKS[m.kind].name.replace('The ', '')} ${k + 1}`); plate(names.length ? `${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' : ''}${names.at(-1)} ${names.length > 1 ? 'strike' : 'strikes'} here` : 'Nobody strikes here as they stand', x, y, 16, names.length ? '#ff9a8a' : '#9ad8a6'); }
         if (after) s.lamps.forEach((l, i) => { if (l.lit && !after.court.lamps[i].lit) { const [x, y] = onScreen(l.x, l.y, 1.45); plate('goes out', x, y, 16, '#ff9a8a'); } });
-        if (quiet) c.masks.forEach((m, k) => { const o = after.court.masks.find((q) => q.id === m.id); label(m, k, { me: ui.me, worth: s.worth, takers: play ? s.players.filter((p) => p.on && s.takes[p.i] === m.id) : [], chosen: chosen && chosen.id === m.id, falls: !o, lose: o ? m.hp - o.hp : 0 }); });
+        if (quiet) c.masks.forEach((m, k) => { const o = after.court.masks.find((q) => q.id === m.id); label(m, k, { runs: s.send === m.id && ui.they ? `runs to ${ui.they.names[0]} after the bell` : '', me: ui.me, worth: s.worth, takers: play ? s.players.filter((p) => p.on && s.takes[p.i] === m.id) : [], chosen: chosen && chosen.id === m.id, falls: !o, lose: o ? m.hp - o.hp : 0 }); });
         for (const p of c.players) if (p.on) {
             const at = stage.personAt(p.i), [x, y, u] = onScreen(at[0], at[1] + 0.44), mine = p.i === ui.me, o = s.players[p.i];
             // (While the buttons stand about a mask one's own tags stay out from under them.)
@@ -283,7 +287,7 @@ export async function createView(canvas, under) {
             y = lines(MASKS[m.kind].says[0].toUpperCase() + MASKS[m.kind].says.slice(1), x, y + 31, 17, 236, TEXT);
             if (k >= 0) { write(`Takes ${hurtOf(s, look)} ${hurtOf(s, look) === 1 ? 'heart' : 'hearts'}`, x, y + 6, 17, '#ff9d8b', 'left', 650); write(`Strikes ${nth(k)} of ${s.masks.filter((o) => o.kind !== DRUM).length}`, x, y + 31, 17, '#efe6d2', 'left', 650); }
         } else if (!s.reserve.length && !s.masks.length) return;
-        else if (s.great && s.masks.some((m) => MASKS[m.kind].great)) { write(`${MASKS[s.great].name} calls more as long as it stands`, W - 24, 100, 16, '#e9d9a6', 'right'); write('Fell it: 100 points, and after the bell the others run', W - 24, 124, 16, SOFT, 'right'); }
+        else if (s.great && s.masks.some((m) => MASKS[m.kind].great)) { write(`${MASKS[s.great].name} calls more as long as it stands`, W - 24, 100, 16, '#e9d9a6', 'right'); write(`Fell it: ${GREAT_PAYS * s.worth} points more, and after the bell the others run`, W - 24, 124, 16, SOFT, 'right'); }
         else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s) + 1 && !s.great) write(s.masks.length === 1 ? 'The last one runs at the bell' : s.masks.length <= runners(s) ? 'The last two run at the bell' : runners(s) > 1 ? 'Fell one, and the other two run at the bell' : 'Two are left: fell one, and the other runs at the bell', W - 24, 100, 16, '#e9d9a6', 'right');
         else write(s.reserve.length ? `${s.reserve.length} still to come, ${s.coming.filter((n) => !n.stray).length} next` : 'No more to come', W - 24, 100, 16, SOFT, 'right');
     }
