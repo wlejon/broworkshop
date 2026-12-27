@@ -128,7 +128,7 @@ export async function createStage(canvas) {
         get floor() { return keeper ? keeper.floor : 0; },
         get face() { return keeper ? onScreen(keeper.x || 0, (keeper.y || 0) + 2.4 * keeper.size, -7) : onScreen(0, 2, -7); },
         /** `list`: { x, z, half: [w, d], open } of each set. */
-        rugs(list) { rugs.forEach((n, i) => { const o = list[i]; n.visible = !!o; if (!o) return; n.position = [o.x, 0.03, o.z]; n.scale = [o.half[0] * 2, 1, o.half[1] * 2]; n.setShaderUniform('half', o.half); n.setShaderUniform('open', o.open ? 1 : 0); n.setShaderUniform('tint', o.open ? [1, 0.55, 0.12] : [0.55, 0.8, 1]); n.setShaderUniform('strength', o.open ? 1.5 : 0.5); }); },
+        rugs(list) { rugs.forEach((n, i) => { const o = list[i]; n.visible = !!o; if (!o) return; n.position = [o.x, 0.03, o.z]; n.scale = [o.half[0] * 2, 1, o.half[1] * 2]; n.setShaderUniform('half', o.half); n.setShaderUniform('open', o.open ? 1 : 0); n.setShaderUniform('tint', o.open ? [1, 0.55, 0.12] : o.warm ? [1, 0.75, 0.3] : [0.55, 0.8, 1]); n.setShaderUniform('strength', o.open || o.warm ? 1.5 : 0.5); }); },
         /** Where each creature is to be: `at` maps an id to { x, y, z, held? }; whoever is not in it goes. */
         place(at) { for (const b of beings) { const t = at.get(b.id); if (t && !b.on) { b.on = true; b.size = 0; b.x = t.x; b.z = t.z + 0.8; b.y = 0; } b.to = t || null; } },
         /** Beat `n` begins: those on it leap, and the keeper does what it does. */

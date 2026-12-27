@@ -4,7 +4,7 @@ import { planToBytes } from '/lib/together/commands.js';
 import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { CHARMS, HABITS, KINDS, value, sunk, muster } from '/app/beats.js';
-import { game as rules, forecast, habitsOf, room as roomFor, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, BEAT } from '/app/rules.js';
+import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT } from '/app/tips.js';
@@ -68,7 +68,9 @@ function draw(wish = null) {
     for (const o of spots) {
         const open = !kindOf(o.ids), at = o.cells.map((c) => stand(c)), xs = at.map((p) => p.x), zs = at.map((p) => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
         lights.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, half: [(x1 - x0) / 2 + 0.66, (z1 - z0) / 2 + 0.58], open });
-        if (open) { const l = el('div', 'why', why(o.ids)), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
+        const going = s.phase === 'spoils' && !s.keeper.great ? s.carry.includes(s.table.findIndex((t) => t.includes(o.ids[0]))) : null;
+        lights.at(-1).warm = going;
+        if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? 'climbs on' : 'home +' + value(o.ids)), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         o.cells.forEach((c, i) => { out.set(c.id, at[i]); mark(c.id, { open, fresh: mine.fresh.includes(c.id), acts: acting === numberOf(c.id) }); });
     }
     const hand = mine.hand.filter((id) => !out.has(id)).sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b)), step = Math.min(1.3, 10.6 / Math.max(1, hand.length));
@@ -82,7 +84,7 @@ function draw(wish = null) {
 function mark(id, how) {
     const e = pieces[id];
     e.classList.toggle('open', !!how.open); e.classList.toggle('fresh', !!how.fresh); e.classList.toggle('acts', !!how.acts); e.classList.toggle('shown', hint.has(id));
-    e.classList.toggle('can', s.phase === 'spoils' && !s.seats[me].sent && !!s.table.find((t) => t.includes(id)));
+    e.classList.toggle('can', s.phase === 'spoils' && !!s.table.find((t) => t.includes(id)));
 }
 
 const bar = (q, now, then, full) => { $(q + ' i').style.transform = `scaleX(${Math.max(0, Math.min(now, then)) / full})`; $(q + ' u').style.transform = `scaleX(${Math.max(0, now) / full})`; };
@@ -138,7 +140,7 @@ function tip() {
 }
 
 function over() {
-    const o = $('#over'), key = s.phase + s.floor + s.seats.map((p) => p.took) + s.seats[me].sent + s.runs;
+    const o = $('#over'), key = s.phase + s.floor + s.seats.map((p) => p.took) + s.runs;
     if (key === told) return;
     told = key;
     o.textContent = '';
@@ -149,7 +151,7 @@ function over() {
         const row = el('div', 'offer');
         s.offer.forEach((c, i) => { const b = el('button', s.seats[me].took === c ? 'on' : ''); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name), c === 'keep' ? 'The oldest stays' : CHARMS[c].says); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => room.say([PICK, i]); row.appendChild(b); });
         o.append(row);
-        if (!s.keeper.great && s.table.length > 1) o.append(el('p', '', s.seats[me].sent ? 'Your set is on its way home' : 'Click a set to send it home: safe for good, but it fights no more. Or keep it, and pick.'));
+        if (!s.keeper.great) o.append(el('p', '', carries(s) + ' sets climb on with you, the others go home. Click them to choose.'));
     }
     if (s.phase === 'fallen') {
         const e = s.ended;
@@ -185,7 +187,7 @@ addEventListener('pointerdown', (ev) => {
     const e = ev.target.closest && ev.target.closest('.piece');
     if (!e || !s || ev.button) return;
     const id = +e.dataset.id, r = e.getBoundingClientRect();
-    if (s.phase === 'spoils') { if (!s.seats[me].sent && s.table.some((t) => t.includes(id))) room.say([SEND, id]); return; }
+    if (s.phase === 'spoils') { if (s.table.some((t) => t.includes(id))) room.say([SEND, id]); return; }
     if (s.phase !== 'plan') return;
     hold = { id, x: ev.clientX, y: ev.clientY, dx: ev.clientX - r.left, dy: ev.clientY - r.top, moved: false };
     ev.preventDefault();
@@ -230,18 +232,21 @@ addEventListener('pointerup', (ev) => {
         draw();
         return;
     }
-    // The set it was dropped on: the nearest creature, or the row a run lies in.
-    let near = null, least = box.scale * 0.72;
+    // The set it was dropped on or beside, as things lie on the floor: only one it could belong to.
+    const [fx, , fz] = onFloor(cx, cy, 0.6);
+    let near = null, least = 1;
     for (const o of places.at) {
         const others = o.cells.filter((c) => c.id !== h.id);
-        for (const c of others) { const [x, y] = spot(c), d = Math.hypot(x + box.p / 2 - cx, y + box.p / 2 - cy); if (d < least) { least = d; near = c.id; } }
-        if (!others.length) continue;
-        const [x0, y0] = spot(others[0]), x1 = Math.max(...others.map((c) => spot(c)[0]));
-        if (cx > x0 - box.col * 1.1 && cx < x1 + box.p + box.col * 1.1 && Math.abs(y0 + box.p / 2 - cy) < box.row * 0.42 && o.high === 1 && near === null) near = others[0].id;
+        if (!others.length || !goes(others.map((c) => c.id), h.id)) continue;
+        const at = others.map(stand), x0 = Math.min(...at.map((p) => p.x)), x1 = Math.max(...at.map((p) => p.x)), z0 = Math.min(...at.map((p) => p.z)), z1 = Math.max(...at.map((p) => p.z));
+        const d = Math.max(Math.max(x0 - fx, fx - x1, 0) / (LANES.width * 1.35), Math.max(z0 - fz, fz - z1, 0) / (LANES.row * 0.62));
+        if (d < least) { least = d; near = others[0].id; }
     }
     draft.put([h.id], near, s.table);
-    changed(Math.max(0, Math.round(rowOf(onFloor(cx, cy, 0.6)[2]))));
+    changed(Math.max(0, Math.round(rowOf(fz))));
 });
+/** Whether one could ever stand in a set with these, whatever is still missing. */
+function goes(ids, id) { const n = numberOf(id), c = colourOf(id); return ids.every((o) => numberOf(o) === n && colourOf(o) !== c) || ids.every((o) => colourOf(o) === c && numberOf(o) !== n); }
 addEventListener('pointercancel', () => { if (hold) pieces[hold.id].classList.remove('held'); hold = null; draw(); });
 /** A click on one in the hand: it goes where it fits, best for the turn. */
 function fits(id) {
@@ -340,7 +345,7 @@ function frame(now) {
 function look() {
     const mine = s.seats[me];
     sent = sent.filter((o) => s.frame < o.until && o.plan.some((p) => !s.table.some((t) => t.length === p.length && p.every((id) => t.includes(id)))));
-    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, mine.sent, mine.swapped, s.seats.map((p) => [p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life]);
+    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life]);
     if (look === drawn) return;
     drawn = look;
     if (s.phase !== 'plan') draft.clear();

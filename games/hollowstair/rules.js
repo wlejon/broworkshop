@@ -36,8 +36,8 @@ function meet(s) {
     const f = s.floor, within = (f - 1) % 10, story = Math.floor((f - 1) / 10), n = Math.max(1, people(s)), great = f % 10 === 0;
     // Fitted to what tables of that floor do in a turn, so that a keeper lasts about three.
     const habits = habitsOf(f), many = [1, 1, 1.8, 2.2, 2.5][n], hard = [1, 1, 1.22, 1.38, 1.5][n];
-    const full = round((f === 1 ? 18 : 26 + within * 15) * many * (1 + story * 0.28) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1));
-    s.keeper = { floor: f, great, habits, life: full, full, might: round((f === 1 ? 5 : 8 + within * 1.6 + story * 3) * hard * (great ? 1.1 : 1)), roll: [chance(s, 99), chance(s, 99), chance(s, 99)], turn: 0, sore: 0 };
+    const full = round((f === 1 ? 18 : 28 + within * 7) * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1));
+    s.keeper = { floor: f, great, habits, life: full, full, might: round((f === 1 ? 5 : 8 + within * 1.1 + story * 2.5) * hard * (great ? 1.1 : 1)), roll: [chance(s, 99), chance(s, 99), chance(s, 99)], turn: 0, sore: 0 };
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
     for (const p of s.seats) { p.ready = false; p.fresh = []; p.show = []; p.swapped = false; }
@@ -64,13 +64,13 @@ function deal(s, p) {
 const firstHand = (s) => [9, 9, 7, 6, 5][people(s)] + (s.charms.includes('pockets') ? 1 : 0);
 function draw(s, p, n) { while (n-- > 0 && s.bag.length && p.hand.length < HAND_MOST) p.hand.push(s.bag.pop()); }
 
-const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, took: '', sent: false, swapped: false, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
+const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, took: '', swapped: false, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
 
 export const game = {
     id: 'hollowstair', version: 1, seats: SEATS, fps: 60,
 
     begin(seed) {
-        return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, table: [], bag: [], started: [], home: [], charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
+        return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, table: [], bag: [], started: [], home: [], carry: [], charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
             keeper: null, turn: null, beat: 0, at: 0, seats: Array.from({ length: SEATS }, seat), log: [], ended: null, says: 0 };
     },
 
@@ -195,16 +195,17 @@ export function takeBack(s, i, id) {
     return false;
 }
 
-/** After a floor: a set goes home. It is safe there, for everybody, and fights no more. */
+/** How many sets climb on to the next floor; the others go home. */
+export const carries = (s) => (people(s) > 2 ? 3 : 2);
+/** After a floor: a set is to climb on, or not after all. A full party leaves its first behind. */
 export function send(s, i, id) {
-    const p = s.seats[i], k = s.table.findIndex((t) => t.includes(id));
-    if (k < 0 || p.sent || s.table.length < 2) return false;
-    const [set] = s.table.splice(k, 1);
-    p.sent = true;
-    home(s, [set]);
-    s.log.push({ t: 'home', who: i, set });
+    const k = s.table.findIndex((t) => t.includes(id));
+    if (k < 0 || s.keeper.great) return false;
+    if (s.carry.includes(k)) s.carry = s.carry.filter((o) => o !== k); else s.carry = [...s.carry, k].slice(-carries(s));
     return true;
 }
+/** Those with most Embers in the longest sets, unless somebody says otherwise. */
+const likely = (s) => s.table.map((t, k) => [t.length * 2 + t.filter((id) => colourOf(id) === 0).length, k]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, carries(s)).map((o) => o[1]);
 function home(s, sets) {
     s.home.push(...sets);
     const worth = sets.reduce((n, t) => n + value(t), 0);
@@ -239,8 +240,9 @@ function after(s) {
     k.sore = t.sore;
     if (t.snatched) snatch(s);
     if (t.won) {
-        for (const p of s.seats) if (p.in) { p.sent = false; p.best = Math.max(p.best, s.floor); p.took = ''; p.wait = 40 + chance(s, 40); }
+        for (const p of s.seats) if (p.in) { p.best = Math.max(p.best, s.floor); p.took = ''; p.wait = 40 + chance(s, 40); }
         offer(s);
+        s.carry = k.great ? [] : likely(s);
         // A great keeper's story is done: everything that stands comes home.
         if (k.great) { s.log.push({ t: 'all', sets: s.table.length }); home(s, s.table); s.table = []; }
         s.phase = 'spoils';
@@ -289,12 +291,17 @@ function choose(s) {
 
 function onward(s) {
     choose(s);
-    s.us.light = Math.min(s.us.full, s.us.light + round((s.us.full - s.us.light) * 0.4));
+    s.us.light = Math.min(s.us.full, s.us.light + round((s.us.full - s.us.light) * 0.5));
     if (s.floor % 10 === 0) { s.from = s.floor + 1; s.us.light = s.us.full; }
     s.floor++;
     if (s.floor > 100) { s.floor = 100; s.from = 91; }
     if (s.floor % 10 === 1) gather(s);
     else {
+        const go = s.table.filter((_, k) => !s.carry.includes(k));
+        s.table = s.table.filter((_, k) => s.carry.includes(k));
+        // Whoever goes home is counted there and rests; they come out of the bag again later.
+        home(s, go);
+        s.bag.push(...go.flat());
         // Every floor deals new hands, so that nobody is left holding what fits nowhere.
         for (const p of s.seats) { s.bag.push(...p.hand); p.hand = []; }
         for (const p of s.seats) if (p.in) deal(s, p);

@@ -1,5 +1,5 @@
 // Floors climbed by dragging creatures with the pointer: laying, remaking, taking
-// back, striking, picking a charm and sending a set home.
+// back, striking, picking a charm and choosing who climbs on.
 import { view } from '/app/main.js';
 import { find, numberOf, kindOf } from '/lib/together/table.js';
 
@@ -50,14 +50,15 @@ for (let n = 0; n < 40 && wins < 3 && view.s.phase !== 'fallen'; n++) {
     } else if (view.s.phase === 'spoils') {
         wins++;
         if (globalThis.SHOTS) screenshot(SHOTS + 'spoils.png');
-        if (!sent && view.s.table.length > 1) {
-            const id = view.s.table[0][0], n0 = view.s.table.length, [x, y] = middle(id);
+        if (!sent && view.s.table.length > 2) {
+            const k = view.s.table.findIndex((_, i) => !view.s.carry.includes(i)), id = view.s.table[k][0], [x, y] = middle(id);
             ev('pointerdown', x, y); ev('pointerup', x, y); go(300);
-            assert(view.s.table.length === n0 - 1 && me().bank > 0, 'a set goes home');
+            assert(view.s.carry.includes(k) && view.s.carry.length === 2, 'a clicked set climbs on');
             sent = true;
         }
         press('#over .offer button');
         go(600);
+        assert(view.s.table.length <= 2 && me().bank > 0, 'the others go home');
         assert(view.s.phase === 'plan' && view.s.floor === wins + 1, 'on to the next floor');
         if (globalThis.SHOTS) screenshot(SHOTS + 'floor' + view.s.floor + '.png');
     }

@@ -62,3 +62,4 @@ button:hover { background: #3f495c; } button.on { background: var(--text); color
 #party h2 { margin: 0; font-size: 34px; } #party p { margin: 0; color: var(--soft); } #party .bad { color: var(--bad); min-height: 1.35em; }
 input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11; border: 1px solid #ffffff30; border-radius: 11px; padding: 11px 14px; width: 250px; user-select: text; }
 .go { background: #ffd479; color: #2a1f05; font-weight: 700; font-size: 20px; padding: 14px 44px; } .go:hover { background: #ffe3a4; }
+.why.on { background: #ffd479; color: #2a1f05; font-weight: 700; } .why.home { color: #a8d8ff; }
