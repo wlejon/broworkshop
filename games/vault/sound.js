@@ -1,6 +1,6 @@
 // sound.js — what one hears in the vault. Every beat has its number as a note, and
 // each kind of piece its own voice: what lies on the benches is also a tune.
-import { make, ring, modes, breath, many, dice, RATE, createEars } from "/lib/together/sound.js";
+import { make, ring, modes, breath, many, clink, dice, RATE, createEars } from "/lib/together/sound.js";
 import { DRILL, COIL, BRACE, kindOf, numberOf } from "./sets.js";
 import { WIDE, BENCHES } from "./rules.js";
 
@@ -8,36 +8,34 @@ const TAU = Math.PI * 2;
 /** The nine numbers as notes that go together: A minor without its half steps. */
 const STEPS = [0, 3, 5, 7, 10, 12, 15, 17, 19];
 export const pitch = (n, base) => base * 2 ** (STEPS[n - 1] / 12);
-const COIN = [[1, 0.5, 0.06], [1.47, 0.34, 0.035], [2.09, 0.18, 0.02], [2.56, 0.08, 0.012]];
-const coins = (out, seed, count, seconds, thick, loud = 1) => many(seed, count, seconds, (from, one) => modes(out, 1500 + 1500 * one(), COIN.map(([k, l, t]) => [k, l * loud * (0.25 + 0.75 * one() ** 2), t * (0.6 + one())]), { from }), thick);
+const coins = (out, seed, count, seconds, thick, loud = 1) => many(seed, count, seconds, (from, one) => clink(out, from, loud * (0.25 + 0.75 * one() ** 2), one), thick);
 
 export const VOICES = {
     /** A drill: a motor that takes hold, and stone giving way. */
     drill: (n) => make(0.52, (out) => {
         const hz = pitch(n, 110), shape = (t) => Math.min(1, t / 0.02) * Math.exp(-Math.max(0, t - 0.2) * 11); let p = 0;
-        for (let i = 0; i < out.length; i++) { const t = i / RATE; p += hz * (0.82 + 0.18 * Math.min(1, t / 0.05)) / RATE; let v = 0; for (let k = 1; k < 9; k++) v += Math.sin(TAU * p * k) / k ** 1.25; out[i] += v * 0.3 * shape(t) * (0.8 + 0.2 * Math.sin(TAU * 41 * t)); }
-        breath(out, n * 7, 1900, 0.5, (t) => 0.5 * shape(t) * (0.55 + 0.45 * Math.sin(TAU * 41 * t)));
+        for (let i = 0; i < out.length; i++) { const t = i / RATE; p += hz * (0.82 + 0.18 * Math.min(1, t / 0.05)) / RATE; let v = 0; for (let k = 1; k < 9; k++) v += Math.sin(TAU * p * k) / k ** 1.8; out[i] += v * 0.3 * shape(t) * (0.8 + 0.2 * Math.sin(TAU * 41 * t)); }
+        breath(out, n * 7, 1100, 0.8, (t) => 0.4 * shape(t) * (0.55 + 0.45 * Math.sin(TAU * 41 * t)));
     }),
-    /** A coil: charge leaping into glass. */
+    /** A coil: glass that glows, and hums. */
     coil: (n) => make(0.9, (out) => {
         const hz = pitch(n, 330); let p = 0, q = 0;
-        for (let i = 0; i < out.length; i++) { const t = i / RATE; p += TAU * hz / RATE; q += TAU * hz * 2.01 / RATE; out[i] += (Math.sin(p + (1.7 - 0.1 * n) * Math.exp(-t * 12) * Math.sin(q)) * 0.4 + Math.sin(p / 2) * 0.12) * Math.exp(-t * 5) * Math.min(1, t / 0.012) * (1 + 0.18 * Math.sin(TAU * 13 * t)); }
-        breath(out, n * 5, 2400, 0.7, (t) => 0.1 * Math.exp(-t * 45));
+        for (let i = 0; i < out.length; i++) { const t = i / RATE; p += TAU * hz / RATE; q += TAU * hz * 2.01 / RATE; out[i] += (Math.sin(p) * 0.4 + Math.sin(q) * 0.05 * Math.exp(-t * 9) + Math.sin(p / 2) * 0.16) * Math.exp(-t * 5) * Math.min(1, t / 0.022) * (1 + 0.14 * Math.sin(TAU * 7 * t)); }
     }),
     /** A brace: an iron foot set down. */
-    brace: (n) => make(0.45, (out) => { const hz = pitch(n, 165); modes(out, hz, [[1, 0.6, 0.09], [2.32, 0.3, 0.06], [4.25, 0.18, 0.04], [6.63, 0.1, 0.025]], { rise: 0.0015 }); breath(out, n * 11, 700, 0.8, (t) => 0.5 * Math.exp(-t * 90)); }),
+    brace: (n) => make(0.45, (out) => { const hz = pitch(n, 165); modes(out, hz, [[1, 0.45, 0.06], [2.32, 0.26, 0.05], [4.25, 0.08, 0.025]], { rise: 0.004 }); breath(out, n * 11, 900, 0.8, (t) => 0.25 * Math.exp(-t * 90)); }),
     /** A lure: two notes of a musical box, the second asking. */
-    lure: (n) => make(0.9, (out) => { const hz = pitch(n, 659); for (const [k, from, l] of [[1, 0, 0.5], [1.5, 0.09, 0.42]]) modes(out, hz * k, [[1, l, 0.16], [3.93, l * 0.22, 0.05], [0.5, l * 0.12, 0.1]], { from }); }),
+    lure: (n) => make(0.9, (out) => { const hz = pitch(n, 440); for (const [k, from, l] of [[1, 0, 0.5], [1.5, 0.09, 0.42]]) modes(out, hz * k, [[1, l, 0.16], [3.93, l * 0.22, 0.05], [0.5, l * 0.12, 0.1]], { from }); }),
 };
 const NAMES = []; NAMES[DRILL] = 'drill'; NAMES[COIL] = 'coil'; NAMES[BRACE] = 'brace';
 const voiceOf = (kind) => NAMES[kind] || 'lure';
 /** How loud each may be, so that the drills carry the tune and the rest colours it. */
-const LEVEL = { drill: 0.3, coil: 0.2, brace: 0.42, lure: 0.24 };
+const LEVEL = { drill: 0.2, coil: 0.15, brace: 0.17, lure: 0.13 };
 
 export const SOUNDS = {
     /** The bell of the house, small and old. */
     bell: () => make(3.2, (out) => { modes(out, 311, [[0.5, 0.3, 1.3], [1, 0.5, 0.95], [1.19, 0.28, 0.8], [1.5, 0.18, 0.5], [2, 0.42, 0.6], [2.52, 0.16, 0.34], [2.67, 0.12, 0.3], [3.01, 0.2, 0.26], [4.17, 0.12, 0.15], [5.43, 0.08, 0.08]]); breath(out, 3, 3400, 0.6, (t) => 0.3 * Math.exp(-t * 120)); }),
-    coin: () => make(0.3, (out) => { modes(out, 1960, COIN); modes(out, 2120, COIN.map(([k, l, t]) => [k, l * 0.6, t * 1.4]), { from: 0.034 }); breath(out, 3, 800, 0.9, (t) => 0.3 * Math.exp(-t * 90)); }),
+    coin: () => make(0.3, (out) => { coins(out, 9, 4, 0.09, 1.3, 0.6); ring(out, 310, 0.4, 0.014, { bend: 0.3 }); }),
     /** A piece set down on felt. */
     lay: () => make(0.22, (out) => { ring(out, 128, 0.6, 0.035, { bend: 0.5 }); modes(out, 870, [[1, 0.13, 0.02], [2.4, 0.09, 0.014]]); breath(out, 13, 420, 0.9, (t) => 0.55 * Math.exp(-t * 75)); }),
     /** The warden lifts its hammer. */
@@ -69,7 +67,7 @@ const TUNES = { won: [[1, 0], [4, 0.14], [6, 0.28], [8, 0.42], [9, 0.62]], dawn:
 /** `hear(e, state, me)`: something has happened (rules.js) in the night this person plays in. */
 export function createSound(loud) {
     const ears = createEars({ loud, tail: 1.6, dark: 0.45 }), side = (x) => (x / WIDE - 0.5) * 1.3, play = (name, o) => ears.play(name, SOUNDS[name], o);
-    const note = (kind, n, g, pan = 0, wait = 0, wet = 0.3) => { const v = voiceOf(kind); ears.play(`${v} ${n}`, () => VOICES[v](n), { g: LEVEL[v] * g, pan, wait, wet, tuned: true }); };
+    const note = (kind, n, g, pan = 0, wait = 0, wet = 0.3) => { const v = voiceOf(kind); ears.play(`${v} ${n}`, () => VOICES[v](n), { g: LEVEL[v] * g * (1.12 - 0.05 * n), pan, wait, wet, tuned: true }); };
     return {
         ...ears,
         /** A piece taken up: what it will sound like. */

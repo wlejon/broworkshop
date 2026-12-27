@@ -96,7 +96,8 @@ words. In the sweep the runner goes to the pointer, or by the arrow keys or WASD
 ## Together
 
 `bro-server --grant net games/vault` holds a table, on the port in `port.js`;
-others give that computer's name or address on the first page. Whoever comes takes
+others give that computer's name or address on the first page. If the table goes away in
+the middle of a night, each goes on alone from there, with the computer for the others. Whoever comes takes
 over from a partner, or gets a hand of their own; for whoever goes the computer
 goes on, and what they carried is banked. A new night begins when everybody has
 pressed for one, as whoever did first would have it. While a night is on that takes all

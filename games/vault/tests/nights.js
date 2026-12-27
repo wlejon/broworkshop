@@ -1,12 +1,13 @@
 // nights.js — whole nights played by the computer, and what they show: what is
 // broken, unwinnable or lopsided. (Whether it is fun they cannot show.)
-//   bro-headless --grant declared,files games/vault games/vault/tests/nights.js -- [nights] [wit] [house, 0 to 5] [person]
-// With `person` the first seat counts as one, whom the others wait for and leave gold to.
+//   bro-headless --grant declared,files games/vault games/vault/tests/nights.js -- [nights] [wit] [house, 0 to 5] [person | slow | stands]
+// With `person` the first seat counts as one, whom the others wait for and leave gold to; with
+// `slow` they stand and look for most of the sweep.
 import { createState, tick, order, faults, OPS, DOORS, OVER, SWEEP, ROUNDS, BENCHES, aimAt, onBench, handOf, foresee } from "/app/rules.js";
 import { best, isRun, kindOf, DRILL } from "/app/sets.js";
 import { think, remakings } from "/app/partner.js";
 
-const args = bro.app.argv.slice(bro.app.argv.indexOf('--') + 1), NIGHTS = Number(args[0]) || 12, WIT = Number(args[1]) || 0.8, HOUSE = Number(args[2]) || 0, PERSON = args[3] === 'person', STANDS = args[3] === 'stands';
+const args = bro.app.argv.slice(bro.app.argv.indexOf('--') + 1), NIGHTS = Number(args[0]) || 12, WIT = Number(args[1]) || 0.8, HOUSE = Number(args[2]) || 0, SLOW = args[3] === 'slow', PERSON = SLOW || args[3] === 'person', STANDS = args[3] === 'stands';
 /** With `stands` nobody runs: each goes to the bench (of those left) that drills most and stays there, to see what running is worth. */
 function stands(state, p) {
     const by = BENCHES.map(([x, y], b) => ({ x, y, v: onBench(state, b).filter((id) => kindOf(id) === DRILL).length })).sort((a, b) => b.v - a.v)[p.i];
@@ -26,7 +27,7 @@ for (const many of [1, 2, 4]) {
             const from = Date.now();
             // (A person takes the first gift.)
             if (PERSON && state.phase === DOORS && state.players[0].door < 0) order(state, state.players[0], [OPS.DOOR, 0]);
-            tick(state, state.players.map((p) => (!p.on ? 0 : STANDS && state.phase === SWEEP ? stands(state, p) : think(state, p, WIT))));
+            tick(state, state.players.map((p) => (!p.on ? 0 : STANDS && state.phase === SWEEP ? stands(state, p) : SLOW && !p.i && state.phase === SWEEP && state.frame % 180 > 70 ? aimAt(p.x, p.y) : think(state, p, WIT))));
             longest = Math.max(longest, Date.now() - from);
             for (const e of state.events) if (e.id > seen) {
                 seen = e.id;

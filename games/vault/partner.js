@@ -169,8 +169,9 @@ export function think(state, p, wit) {
     if (away) return aimAt(...away);
     // (The gold is shared out: whoever is nearest to a coin of all has it, then the next, until p has one.)
     // What lies near a person is theirs, until it is about to go; and for the first while whatever they could still run to.
-    const people = state.players.filter((o) => o.on && !o.computer && o !== p), free = state.players.filter((o) => o.on && !o.stun);
-    const left = state.coins.filter((c) => !danger(state, p, c.x, c.y, wit) && (c.left < 50 || !people.some((o) => !o.stun && far(c.x - o.x, c.y - o.y) < (c.left > 130 ? 5.5 : 2.6))));
+    // (The more so while it has picked up more than they have: nobody comes to a vault to watch somebody else run.)
+    const people = state.players.filter((o) => o.on && !o.computer && !o.away && o !== p), roomy = people.some((o) => p.did.grabbed > o.did.grabbed + 12) ? 1.7 : 1, free = state.players.filter((o) => o.on && !o.stun);
+    const left = state.coins.filter((c) => !danger(state, p, c.x, c.y, wit) && (c.left < 50 || !people.some((o) => !o.stun && far(c.x - o.x, c.y - o.y) < (c.left > 130 ? 5.5 : 2.6) * roomy)));
     while (free.length && left.length) {
         let who = null, coin = null, d = 1e9;
         for (const o of free) for (const c of left) { const e = far(c.x - o.x, c.y - o.y) - 0.04 * c.v; if (e < d && e / 5.4 * FPS < c.left) { d = e; who = o; coin = c; } }

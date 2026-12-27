@@ -56,5 +56,7 @@ $('out').click(); $('join').click(); until('up from the table', () => !vault.roo
 until('and down again', () => vault.room && vault.room.seated && $('say').textContent.startsWith('You join Ada at lock')); if (folder) { flush(); screenshot(folder + '/vault-late-join.png'); }
 ask(other, { close: 1 }); other.terminate();
 until('and who has gone', () => says().includes('Ada has got up: the computer goes on'));
-table.terminate();
+const banked = vault.state.players[ui.me].bank; table.terminate();
+until('when the table is gone the night goes on here', () => vault.room && vault.room.where === 'here' && $('say').textContent.startsWith('The table is gone'));
+{ const s = vault.state, { frame } = s; assert($('start').hidden && s.players[ui.me].on && s.players[ui.me].bank >= banked, 'with what one had'); until('and moves', () => vault.state.frame > frame + 20); }
 console.log('RESULT the page points and is pointed to');

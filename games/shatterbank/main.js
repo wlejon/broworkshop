@@ -84,6 +84,7 @@ function enter() {
     ui.me = room.seat; ui.from = -1; run = -1; say('');
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
+const GOES_ON = 'The table is gone. The night goes on here, with the computer for the others';
 async function sit() {
     if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = $('gifts').hidden = true; menu('You have got up. The computer goes on for you.'); return; }
     kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); keep();
@@ -91,7 +92,7 @@ async function sit() {
     const [host, port] = kept.where.split(':');
     menu(`Going to ${host}\u2026`);
     try {
-        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', kept: kept.book, onclose: (why) => { hush(); room = null; $('over').hidden = $('acts').hidden = $('gifts').hidden = true; $('start').hidden = false; menu(why); } });
+        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', kept: kept.book, onclose: (why, left) => { hush(); if (left) { room = left; if ($('start').hidden) say(GOES_ON, 900); else menu(GOES_ON); return; } room = null; $('over').hidden = $('acts').hidden = $('gifts').hidden = true; $('start').hidden = false; menu(why); } });
         arrived = true; menu(''); enter();
     } catch (e) { menu(e.message + '.'); }
 }

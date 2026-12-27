@@ -67,6 +67,7 @@ swaps, C calls; Z takes back, H hints, Enter rings.
 `bro-server --grant net games/bellcourt` holds a table, on the port in `port.js`;
 others give that computer's name or address on the first page. Whoever comes takes
 over from a partner or stands beside the rest; for whoever goes the computer goes on.
+If the table itself goes away in the middle of a run, each goes on alone from there.
 A right click on a stone points at it for the others to see. On a mask it says "I take
 this one", and partners played by the computer leave that mask alone. On one of the
 buttons about a mask it asks for that deed: a partner played by the computer does it if

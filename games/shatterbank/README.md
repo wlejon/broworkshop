@@ -7,6 +7,9 @@ there is no clock.
     bro games/shatterbank                               alone, or with partners played by the computer
     bro-server --grant net games/shatterbank            holds a table on port 8795; others give this computer's address
 
+If a table goes away in the middle of a night, each goes on alone from there, with the
+computer for the others.
+
 ## A night
 
 Twelve bells on three floors. Before each bell everybody does a few things (four
