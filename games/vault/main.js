@@ -184,6 +184,8 @@ function news() {
         if (e.what === 'up') say(mine ? `${e.many} pieces are in your hand again: lay them otherwise, and they pay all` : `${state.players[e.p].name} took a row of ${e.many} up, to build with it anew`, 320);
         // (Banking is everybody's matter: the lock hears it.)
         if (e.what === 'banks' && !mine && e.v) say(e.on ? `${state.players[e.p].name} banks ${e.v} at this bell` : `${state.players[e.p].name} carries on after all`, 320);
+        // (What was free as one clicked and was not any more when the table heard of it.)
+        if (e.what === 'stays' && mine) say(whyNotUp(state, me(), e.b) || 'That row stays where it is: try again', 360);
         if (e.what === 'hands' && mine) say(`${state.players[e.by].name} is at work on that bench: it is free again in a moment`, 300, `${state.players[e.by].name} is at work there`);
         if (e.what === 'theirs' && mine) say(`${state.players[e.by].name} is still at work with that one: only they can move it`, 300, `${state.players[e.by].name} is at work with it`);
         if (e.what === 'taken' && mine) say(`${state.players[e.by].name} was quicker: a piece you had laid out is in another circuit now`);

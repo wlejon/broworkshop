@@ -1,5 +1,6 @@
 // test_vault.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --grant declared games/vault games/vault/tests/test_vault.js [-- <folder for pictures>]
+import { apart } from '/app/houses.js';
 import { createState, tick, order, forces, forecast, foresee, whyNotUp, join, leave, faults, onBench, handOf, aimAt, OPS, HOME, SWEEP, QUIET, OVER, DOORS, BENCHES } from '/app/rules.js';
 import { pieceOf, isCircuit, DRILL, BRACE, LURE, COIL } from '/app/sets.js';
 import { lacks, asLaidOut } from '/app/plans.js';
@@ -162,6 +163,7 @@ function set(circuits, strike, many = 1) {
     const blow = (many, half) => { const s = createState(8, seats(many)), { got, need } = s.lock; for (const p of s.players) if (p.on) { p.haul = 10; p.times = half; order(s, p, [OPS.BANK]); order(s, p, [OPS.DONE]); } const said = s.players.reduce((a, p) => a + (p.on ? forces(s, p) : 0), 0); for (let i = 0; i < 40; i++) tick(s, [0, 0, 0, 0]); return [s.phase === SWEEP, s.lock.got - got === said, Math.abs(said - need * 0.06 * (half - 2)) <= many, s.players[0].times, s.players[0].bank]; };
     same([blow(1, 2), blow(1, 6), blow(2, 8)], [[true, true, true, 2, 10], [true, true, true, 2, 30], [true, true, true, 2, 40]], 'who banks strikes the lock');
     same([dawn(false), dawn(true)], [[OVER, false, true], [OVER, true, false]], 'what is not banked at dawn stays behind');
+    { const at = apart([{ i: 0, on: true, x: 5, y: 5 }, { i: 1, on: true, x: 5, y: 5 }, { i: 2, on: true, x: 9, y: 5 }], 1); same(at.map((o) => [o.x, o.y]), [[4.2, 5], [5, 5], [9, 5]], 'two on one spot are drawn beside each other, oneself where one is'); }
     { const s = createState(8, seats(1)), [p] = s.players; s.round = 9; p.haul = 40; p.times = 6; s.lock.need = 1e6; s.lock.got = 5e5; s.where = s.where.map((w) => (w >= 0 && w < 10 ? -1 : w)); order(s, p, [OPS.DONE]); for (let i = 0; i < 4000 && s.phase !== OVER; i++) tick(s, [0, 0, 0, 0]); same([p.bank, p.did.kept, p.did.left], [70, 70, 70], 'before a lock that is half full one keeps half'); }
     const s = set([], { beat: 5, n: 5, habit: 3 }), [p] = s.players; p.haul = 40; s.phase = SWEEP; s.t = 0; const at = 90 + 4 * 66;
     while (s.t < at - 50) tick(s, [aimAt(13, 7), 0, 0, 0]); ok(!s.strikes[0].locked, 'the Hunter still follows'); while (s.t < at - 40) tick(s, [aimAt(13, 7), 0, 0, 0]); ok(s.strikes[0].locked, 'and then its blow is settled');

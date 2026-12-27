@@ -270,7 +270,7 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
     }
     if (op === OPS.WANT) { if (piece >= 1 && piece <= 9 && bench <= COIL) wanted(state, piece, bench); return; }
     if (op === OPS.BANK) { p.banking = !p.banking; say(state, 'banks', { p: p.i, on: p.banking, v: Math.floor(p.haul * p.times / 2) }); return; }
-    if (op === OPS.UP) { if (piece < 10 && !whyNotUp(state, p, piece)) takeUp(state, p, piece); return; }
+    if (op === OPS.UP) { if (piece < 10 && !whyNotUp(state, p, piece)) takeUp(state, p, piece); else if (piece < 10) say(state, 'stays', { p: p.i, b: piece }); return; }
     if (op === OPS.HANDS) { if (piece < 10 && heldBy(state, p, piece) < 0) hold(state, p, piece, HANDS); return; }
     if (op === OPS.STAGE) {
         // (A bench on which somebody is at work is theirs for as long as they are.)

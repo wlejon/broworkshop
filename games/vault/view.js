@@ -4,7 +4,7 @@
 // is on its way to, numbers that rise) is kept here.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit } from "./sets.js";
 import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, OVER, LEAD, BEAT, HABITS, HUNTER, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, forces, worn } from "./rules.js";
-import { houseOf, turned, askOf } from "./houses.js";
+import { houseOf, turned, askOf, apart } from "./houses.js";
 import { jointly, asLaidOut, laidOut, lacks } from "./plans.js";
 import { BELLS, ROOMS, GIFTS, BY, kept as keeps, needOf } from "./locks.js";
 import { createStage } from "./stage.js";
@@ -209,7 +209,7 @@ export async function createView(canvas, under_) {
 
         // One's own way: from the runner to where the pointer is.
         if (state.phase === SWEEP && !ui.keys && ui.y > oy && ui.y < oy + u * DEEP && Math.hypot(ui.x - sx(me.x), ui.y - sy(me.y)) > u * 0.6) { g.setLineDash([3, 9]); g.lineCap = 'round'; g.lineWidth = 3; g.strokeStyle = '#ffffff90'; g.beginPath(); g.moveTo(sx(me.x), sy(me.y)); g.lineTo(ui.x, ui.y); g.stroke(); g.setLineDash([]); g.lineCap = 'butt'; }
-        for (const p of state.players) if (p.on) runner(p, p === me);
+        { const at = apart(state.players, me.i); for (const p of state.players) if (p.on) runner(p, p === me, at[p.i]); }
         while (deeds.length && clock - deeds[0].t > DEED) deeds.shift();
         if (state.phase === QUIET) for (const { b, p, t, text } of deeds) {
             const [x, y] = BENCHES[b], w = u * 3.42, h = th + 22;
@@ -277,7 +277,7 @@ export async function createView(canvas, under_) {
         }
         if (ui.drag) ui.drag.ids.forEach((id, k) => { at[id].x = ui.x + (k - ui.drag.ids.indexOf(ui.drag.id)) * (tw + 3); at[id].y = ui.y; piece(id, at[id].x, at[id].y, { scale: 1.12, held: true }); });
         for (let id = 0; id < PIECES; id++) at[id].seen = seen_.has(id);
-        stage.show(state, 1 / 60);
+        stage.show(state, 1 / 60, ui.me);
     }
     /** After the night: everybody about the bank, and under each what they did best. */
     function ended(state, me) {
@@ -304,8 +304,8 @@ export async function createView(canvas, under_) {
     }
 
     /** At somebody's feet their letter, one's own in a ring; over their head what they carry. */
-    function runner(p, mine) {
-        const X = sx(p.x), Y = sy(p.y), r = u * 0.13, c = PEOPLE[p.i];
+    function runner(p, mine, { x, y } = p) {
+        const X = sx(x), Y = sy(y), r = u * 0.13, c = PEOPLE[p.i];
         if (mine) { g.beginPath(); g.ellipse(X, Y, u * 0.4, u * 0.31, 0, -0.35, Math.PI + 0.35); g.lineWidth = 3.5; g.strokeStyle = '#fff'; g.stroke(); }
         g.beginPath(); g.arc(X, Y + u * 0.31, r, 0, TAU); g.fillStyle = c; g.fill(); g.lineWidth = 2; g.strokeStyle = '#12181b'; g.stroke();
         write('ABCD'[p.i], X, Y + u * 0.31 + 1, r * 1.45, INK, 'center', 800);
@@ -358,8 +358,8 @@ export async function createView(canvas, under_) {
         lock(state, f);
         const mid = x + w / 2, over = beats.y - 21;
         if (f) { g.font = `750 28px ${FONT}`; // (While something lies there that is not whole yet: what the bell would bring, going by what of it is.)
-            const a = g.measureText(String(f.coins)).width, b = laid >= 0 ? `now, ${laid} as laid` : 'thrown at this bell'; g.font = `600 16px ${FONT}`; const all = a + 9 + g.measureText(b).width;
-            write(String(f.coins), mid - all / 2, over, 28, '#ffd98a', 'left', 750); write(b, mid - all / 2 + a + 9, over + 2, 16, laid < 0 || laid === f.coins ? TEXT : laid < f.coins ? '#ff9a8a' : '#9ad8a6', 'left', 600); }
+            const a = g.measureText(String(f.coins)).width, b = laid >= 0 ? `now, ${laid} as laid` : 'thrown at this bell'; g.font = `600 16px ${FONT}`; const long = g.measureText(b).width, px = Math.min(16, 16 * (w - a - 9) / long), all = a + 9 + long * px / 16;
+            write(String(f.coins), mid - all / 2, over, 28, '#ffd98a', 'left', 750); write(b, mid - all / 2 + a + 9, over + 2, px, laid < 0 || laid === f.coins ? TEXT : laid < f.coins ? '#ff9a8a' : '#9ad8a6', 'left', 600); }
         else write(state.flood ? 'Gather!' : 'Run!', mid, over, 28, state.flood ? '#ffd98a' : '#ff9a8a', 'center', 750);
     }
 

@@ -3,9 +3,9 @@
     "name": "Bellcourt",
     "title": "Bellcourt",
     "description": "The masks show where they will strike. Push, turn and swap them until they strike each other",
-    "version": "0.14.1",
+    "version": "0.14.2",
     "shelf": {
-        "facts": ["1 to 4, all on one side", "No clock", "Come and go any time"],
+        "facts": ["1 to 4 together, 1 against 1, 2 against 2", "No clock", "Come and go any time"],
         "how": [
             "Masks have come to put out your lanterns. Red stones show where each will strike, and numbers in what order.",
             "You have no weapon. Push them, turn them, or change places with them.",

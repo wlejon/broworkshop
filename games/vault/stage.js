@@ -5,6 +5,7 @@
 import { PIECES, DRILL, BRACE, LURE, kindOf } from './sets.js';
 import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, SWEEP, QUIET, LEAD, BEAT, foresee } from './rules.js';
 import { block, blend, clamp, ease, mix, noise, shape } from '/lib/together/forms.js';
+import { apart } from './houses.js';
 import { PARTS, warden, hammer, thief, sack, coin, marble, bench, hatch, door, wheel } from './figures.js';
 
 const SLANT = 50 * Math.PI / 180, S = Math.sin(SLANT), K = Math.cos(SLANT), TAU = Math.PI * 2;
@@ -99,7 +100,7 @@ export async function createStage(canvas) {
             if (e.what === 'banked') { burst(EXIT[0], EXIT[1], 30, [1, 0.75, 0.2], 2.6, 0.2); open = 1; }
         },
         /** The room as it is now. */
-        show(state, dt) {
+        show(state, dt, me = -1) {
             clock += dt; frames++;
             const quick = 1 - Math.exp(-dt * 12), sweep = state.phase === SWEEP;
             for (let id = 0; id < PIECES; id++) {
@@ -149,6 +150,7 @@ export async function createStage(canvas) {
             stare.position = [w.x + s * 0.7, 1.2, w.y / S + c * 0.7]; stare.intensity = sweep ? 5 + 7 * near : 2.4;
             guard.setShaderUniform('shine', sweep ? 1.1 + near : 0.55);
 
+            const drawn = apart(state.players, me);
             for (const p of state.players) {
                 const q = people[p.i]; q.node.visible = p.on; q.sack.visible = p.on && p.haul > 0;
                 if (!p.on) { q.seen = false; continue; }
@@ -157,7 +159,7 @@ export async function createStage(canvas) {
                 q.x = p.x; q.y = p.y;
                 q.yaw = turn(q.yaw, fast > 0.3 ? Math.atan2(vx, vy) : sweep ? q.yaw : 0, quick);
                 q.hop += (Math.min(1, fast / 3) - q.hop) * quick; q.big += (0.5 + Math.min(1, Math.sqrt(p.haul) / 17) - q.big) * quick * 0.4;
-                const up = 0.14 * Math.abs(Math.sin(clock * 13 + p.i)) * q.hop, dizzy = p.stun ? 0.5 * Math.sin(clock * 12) : 0, k = 1.4, yaw = q.yaw + (p.stun ? clock * 7 : 0), x = p.x, z = p.y / S;
+                const up = 0.14 * Math.abs(Math.sin(clock * 13 + p.i)) * q.hop, dizzy = p.stun ? 0.5 * Math.sin(clock * 12) : 0, k = 1.4, yaw = q.yaw + (p.stun ? clock * 7 : 0), x = drawn[p.i].x, z = drawn[p.i].y / S;
                 q.node.position = [x, up, z]; q.node.rotation = quat(0.2 * q.hop, yaw, dizzy + 0.09 * Math.sin(clock * 13 + p.i) * q.hop); q.node.scale = [k, k * (1 + 0.015 * Math.sin(clock * 2.1 + p.i)), k];
                 q.sack.position = [x - Math.sin(yaw) * 0.22, up + 0.7, z - Math.cos(yaw) * 0.22]; q.sack.rotation = quat(0.12 * Math.sin(clock * 13) * q.hop, yaw); q.sack.scale = [q.big, q.big, q.big];
             }
