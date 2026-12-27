@@ -13,7 +13,7 @@ header { position: fixed; left: 0; right: 0; top: 0; height: 58px; display: flex
 #view { position: fixed; left: 0; top: 0; }
 header, #habits, #side, footer, #bag, #out { text-shadow: 0 1px 4px #000, 0 0 12px #0009; }
 #habits { position: fixed; top: 48px; left: 50%; transform: translateX(-50%); padding: 3px 14px; border-radius: 12px; background: #12151cc0; white-space: nowrap; color: #dfe5ea; pointer-events: none; }
-#beats div { pointer-events: none; } #beats span { pointer-events: auto; }
+#beats { position: relative; } #beats div { pointer-events: none; } #beats span, #beats .ours b { pointer-events: auto; }
 .far { position: fixed; transform: translate(-50%, -100%); display: flex; justify-content: center; gap: 3px; font-size: 19px; font-weight: 750; white-space: nowrap; }
 .far span { padding: 1px 6px; border-radius: 9px; background: #12151cd9; }
 .far .strike { color: #ff9a86; } .far .held { color: var(--good); } .far .shell { color: #c5d0e2; } .far .open { color: #ffe27a; }
@@ -83,7 +83,7 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #ready.unwhole { background: #4a3b22; color: var(--bad); font-size: 17px; }
 .why.naps { color: #aebad0; font-size: 13px; padding: 0 8px; } .piece.naps b { background: #2a2f3bd9; color: #aeb7c6; border-color: color-mix(in srgb, var(--k) 45%, #2a2f3b); }
 .far .held, .theirs .held { text-decoration: line-through; }
-#over.beside { left: auto; right: 0; top: 0; width: min(340px, 22vw); justify-content: center; } #over.beside .offer { flex-direction: column; width: 100%; } #over.beside .offer button { width: 100%; padding: 12px; } #over.beside .ask { font-size: 18px; }
+#over.beside { left: auto; right: 0; top: 0; width: min(340px, 22vw); padding-top: 9vh; } #over.beside .go { margin-top: auto; } #over.beside .offer { flex-direction: column; width: 100%; } #over.beside .offer button { width: 100%; padding: 12px; } #over.beside .ask { font-size: 18px; }
 #over.beside .gives { flex-flow: row wrap; gap: 6px; justify-content: center; align-items: center; } #over.beside .gives span { flex: 1 0 100%; } #over.beside .gives button { width: auto; padding: 6px 12px; font-size: 14px; }
 .spoils #side, .spoils footer, .spoils #where { visibility: hidden; }
 #charms .rare, .offer .rare:not(.on) { box-shadow: inset 0 0 0 2px #ffd479; } #charms .rare b, .offer .rare:not(.on) b { color: #ffd479; }
@@ -99,7 +99,8 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #home .hill.c1 { --k: var(--c1); }
 #home .hill.c2 { --k: var(--c2); }
 #home .hill.c3 { --k: var(--c3); }
-.half #light, .half #keeper span, .half .ours, .half .theirs { opacity: 0.4; }
+.half #light, .half #keeper span, .half .ours, .half .theirs { opacity: 0.62; }
 .piece.busy b { box-shadow: 0 0 0 3px #ffd479; }
 .piece[data-busy]::after { content: attr(data-busy); position: absolute; left: 50%; bottom: -36px; transform: translateX(-50%); padding: 0 8px; border-radius: 9px; background: #ffd479; color: #2b2008; font-size: 14px; font-weight: 650; white-space: nowrap; pointer-events: none; }
 #note.kind { color: #ffe6a8; }
+.rest { display: flex; gap: 8px; margin-bottom: 3vh; } .rest button { padding: 7px 12px; font-size: 14px; }

@@ -135,7 +135,7 @@ function tell() {
         if (does.open) sign('open', '×2', 'Open: all strikes hurt it twice as much');
         if (does.mend) sign(r && r.hit ? 'held' : 'strike', '+' + does.mend, r && r.hit ? 'Struck here, it cannot mend' : 'It mends ' + does.mend + ', unless struck here');
         if (does.snatch) sign(r && r.guard ? 'held' : 'strike', '↩', r && r.guard ? 'Guarded: it cannot snatch' : 'It snatches one from your longest set, unless guarded');
-        near.children[2].innerHTML = r ? [r.hit ? '<b class="c0">▲' + r.hit + '</b>' : '', r.guard ? '<b class="c2">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3">◆' + r.mark + '</b>' : ''].join('') : '';
+        near.children[2].innerHTML = r ? [r.hit ? '<b class="c0" data-says="Strikes the keeper for ' + r.hit + '">▲' + r.hit + '</b>' : '', r.guard ? '<b class="c2" data-says="Stones keep off up to ' + r.guard + ' of a strike on this beat">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1" data-says="Tide gives back ' + r.heal + ' light">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3" data-says="Every 4 ◆ up to a beat make each Ember of it strike 1 harder, up to twice as hard">◆' + r.mark + '</b>' : ''].join('') : '';
     });
     who();
     const charms = $('#charms');
@@ -207,11 +207,15 @@ function over() {
         const up = el('button', 'go', s.seats[me].took ? waiting('took') : picked < 0 ? 'Choose one' : 'Climb on');
         up.disabled = picked < 0 || !!s.seats[me].took;
         up.onclick = () => room.say([PICK, picked, drop]);
-        if (!s.keeper.great && s.table.length > carries(s)) o.append(el('p', 'ask', 'Click the ' + carries(s) + ' sets on the stair that climb on with you. The others go home'));
+        if (!s.keeper.great && s.table.length > carries(s)) o.append(el('p', 'ask', 'Click the ' + carries(s) + ' sets on the stair that climb on with you' + (carries(s) > 2 ? ' (3, as there are three of you or more)' : '') + '. The others go home'));
         const back = Math.round((s.us.full - s.us.light) * 0.5), lights = s.table.some((t) => !s.seats[me].album.includes(placeOf(t)));
         if (lights && s.seats[me].album.length < 12) o.append(el('p', '', '★ The first of its sort to go home lights a hut there. Huts give you more light on every climb to come'));
         if (back && !s.keeper.great) o.append(el('p', '', '+' + back + ' light: half of what is missing comes back'));
-        o.append(row, ...(full ? [gives] : []), up);
+        const home_ = el('button', '', s.seats[me].news.length ? 'See the ' + (s.seats[me].news.length > 1 ? s.seats[me].news.length + ' new huts' : 'new hut') : 'See home'), rest = el('div', 'rest');
+        home_.onclick = () => home(true);
+        rest.append(home_);
+        if (room.where !== 'here') { const l = el('button', '', 'Leave the table'); l.onclick = leave; rest.append(l); }
+        o.append(row, ...(full ? [gives] : []), up, rest);
     }
     if (s.phase === 'fallen') {
         const e = s.ended;
@@ -276,15 +280,16 @@ addEventListener('pointerdown', (ev) => {
     ev.preventDefault();
 });
 /** What a creature does, beside it, while the pointer rests on it. */
+function beside(t, r) { const half = t.offsetWidth / 2 + 8; Object.assign(t.style, { left: Math.max(half, Math.min(innerWidth - half, r.left + r.width / 2)) + 'px', top: r.top - 6 + 'px' }); }
 function about(ev) {
-    const at = !hold && ev.target.closest, e = at && ev.target.closest('.piece'), sign = at && ev.target.closest('.far span, .theirs span'), t = $('#about');
+    const at = !hold && ev.target.closest, e = at && ev.target.closest('.piece'), sign = at && ev.target.closest('.far span, .theirs span, .ours b'), t = $('#about');
     t.hidden = !e && !sign;
-    if (sign) { const r = sign.getBoundingClientRect(); t.textContent = sign.dataset.says; Object.assign(t.style, { left: r.left + r.width / 2 + 'px', top: r.top - 6 + 'px' }); return; }
+    if (sign) { const r = sign.getBoundingClientRect(); t.textContent = sign.dataset.says; beside(t, r); return; }
     if (!e || !s) return;
     const id = +e.dataset.id, c = muster(withPlan(s.table, plans()).map((o) => o.ids).filter(kindOf), s.charms, lone(s)).flat().find((o) => o.id === id), k = colourOf(id), r = e.getBoundingClientRect();
     const q = c && [c.q, Math.ceil(c.q / 2), c.q * 2, c.q][k], naps = pieces[id].classList.contains('naps');
     t.textContent = SHAPES[k] + ' ' + ABOUT[k][0] + (naps && !k ? ' would strike for' : ' ' + ABOUT[k][1]) + (c ? ' ' + q : k ? '' : ' 3 or more') + (k && !naps ? ' and strikes for 1' : '') + ', on beat ' + numberOf(id) + (naps ? '. Asleep: it strikes again when its set is added to or remade' : '');
-    Object.assign(t.style, { left: r.left + r.width / 2 + 'px', top: r.top - 6 + 'px' });
+    beside(t, r);
 }
 addEventListener('pointermove', (ev) => {
     about(ev);
@@ -389,7 +394,8 @@ function help() {
     if (s.phase !== 'plan') return;
     const got = find(s.table, s.seats[me].hand, { deep: 3, tries: 4000 });
     hint.clear();
-    if (got) { for (const id of got.plan.flat()) hint.add(id); note('Those that shine make sets together'); } else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note((p.hand.length ? 'Nothing of your hand goes down as it is' : 'All of your hand is down') + (more ? ': ' + more : ': move those on the stair, or strike')); }
+    if (got && !holds(got.plan)) note('The stair is full: add to its sets, or make two into one');
+    else if (got) { for (const id of got.plan.flat()) hint.add(id); note('Those that shine make sets together'); } else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note((p.hand.length ? 'Nothing of your hand goes down as it is' : 'All of your hand is down') + (more ? ': ' + more : ': move those on the stair, or strike')); }
     draw();
 }
 /** Gives one of the hand to whoever needs it for a set they have begun, if anybody does. */
@@ -472,7 +478,7 @@ function party(open, says = '') {
     sit.onclick = go; where.onkeydown = (ev) => { if (ev.key === 'Enter') go(); };
     back.onclick = () => party(false);
     const table = el('div', 'offer');
-    if (away) { const l = el('button', '', 'Leave the table'); l.onclick = () => { const floor = s.floor, lit = s.seats[me].album.length; hint.clear(); room.close(); alone(); party(true, 'You left on floor ' + floor + '. The others play on, and your ' + lit + ' huts came with you'); }; table.append(l); } else table.append(where, sit);
+    if (away) { const l = el('button', '', 'Leave the table'); l.onclick = leave; table.append(l); } else table.append(where, sit);
     const loud = el('input');
     loud.type = 'range'; loud.min = 0; loud.max = 1; loud.step = 0.05; loud.value = kept.loud; loud.setAttribute('aria-label', 'How loud');
     loud.oninput = () => { kept.loud = +loud.value; sound.loud(kept.loud); keep(); }; loud.onchange = () => sound.touch(1, 5);
@@ -491,6 +497,8 @@ function swap(gone, back) {
     back.scene.attachTo(back.canvas);
 }
 /** The island is made when somebody first goes there. */
+/** One gets up from a table: the others play on, and what one has lit stays one's own. */
+function leave() { const floor = s.floor, lit = s.seats[me].album.length; hint.clear(); room.close(); alone(); party(true, 'You left on floor ' + floor + '. The others play on, and your ' + lit + ' huts came with you'); }
 async function home(open) {
     const h = $('#home');
     h.hidden = !open;

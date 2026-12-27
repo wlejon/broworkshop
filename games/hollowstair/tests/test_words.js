@@ -23,4 +23,9 @@ fay.took = 'dawn'; run(200);
 assert(waitUntil(() => s.phase === 'plan' && s.charms.includes('dawn')), 'the next floor');
 run(60);
 assert(/chosen by you and Fay$/.test(note()), 'whose choice it was: ' + note());
+// Every sign and figure of a beat says in words what it is.
+{
+    const signs = [...document.querySelectorAll('.far span, .theirs span, .ours b')];
+    assert(signs.every((o) => o.dataset.says && o.dataset.says.length > 8), 'a sign without words: ' + signs.filter((o) => !o.dataset.says).map((o) => o.textContent).join());
+}
 console.log('PASS words');
