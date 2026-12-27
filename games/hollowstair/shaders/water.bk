@@ -2,7 +2,7 @@ module hook;
 import mesh;
 import scene;
 // Black water standing in the tower: slow ripples, and rings where something moves in it.
-struct Params { stir: f32, ring: vec4<f32>, depth: vec3<f32> }
+struct Params { stir: f32, ring: vec4<f32>, depth: vec3<f32>, hot: vec3<f32> }
 @binding(4, 0) var params: uniform<Params>;
 
 fn wave(p: vec2<f32>, d: vec2<f32>, k: f32, w: f32, t: f32) -> vec2<f32> {
@@ -10,7 +10,8 @@ fn wave(p: vec2<f32>, d: vec2<f32>, k: f32, w: f32, t: f32) -> vec2<f32> {
 }
 pub fn vertex(v: mesh::Vertex) -> mesh::Vertex {
   var out = v;
-  out.v0 = vec4<f32>(v.pos.x, v.pos.z, 0.0, 0.0);
+  // In metres: the plane is laid 44 times as large, a metre back.
+  out.v0 = vec4<f32>(v.pos.x * 44.0, v.pos.z * 44.0 - 1.0, 0.0, 0.0);
   return out;
 }
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
@@ -29,6 +30,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
   g = g * (1.0 + params.stir) + q / r * ring * 0.22;
   out.normal = normalize(vec3<f32>(-g.x, 1.0, -g.y));
   out.base_color = params.depth;
+  // What glows in it runs in slow veins.
+  let a: f32 = sin(p.x * 0.75 + 1.7 * sin(p.y * 0.55 + t * 0.13)) * sin(p.y * 0.7 + 1.6 * sin(p.x * 0.5 - t * 0.1));
+  let fine: f32 = 0.3 * sin(p.x * 2.6 + 2.0 * sin(p.y * 1.9 + t * 0.2));
+  out.emissive = params.hot * (exp(-abs(a + fine * 0.5) * 11.0) + 0.05);
   out.roughness = 0.04;
   out.metallic = 0.0;
   return out;

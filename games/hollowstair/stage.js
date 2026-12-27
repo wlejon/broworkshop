@@ -2,6 +2,7 @@
 // on them, the keeper behind, and one lantern, as bright as there is light left.
 import { colourOf, numberOf } from '/lib/together/table.js';
 import { block, blend, clamp, ease, limb, mix, noise, rough, shape } from '/lib/together/forms.js';
+import { STORIES, stones, storyOf } from './stories.js';
 import { LOOKS, makeKinds } from './creatures.js';
 
 const EYE = [0, 12.3, 12.7], AIM = [0, 0.35, -1.05], LANE = 1.56, ROW = 1.24, BACK = -4.35, WATER = -1.25, BIG = 1.24;
@@ -40,22 +41,21 @@ export async function createStage(canvas) {
     scene.setAmbient({ color: [0.03, 0.06, 0.09], intensity: 1 });
     const aim = () => scene.setCamera({ eye: EYE, target: AIM, fov, near: 0.5, far: 120 });
     aim();
-    { const w = 64, h = 32, pixels = new Float32Array(w * h * 3); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const t = Math.max(0, 1 - j / 16), q = (j * w + i) * 3, m = Math.exp(-(((i - 20) / 7) ** 2 + ((j - 7) / 4) ** 2)); pixels[q] = 0.012 + 0.03 * t + 0.25 * m; pixels[q + 1] = 0.024 + 0.055 * t + 0.4 * m; pixels[q + 2] = 0.04 + 0.1 * t + 0.6 * m; } scene.setEnvironment({ panorama: { pixels, width: w, height: h }, intensity: 1 }); }
+    const heaven = ([a, b, c]) => { const w = 64, h = 32, pixels = new Float32Array(w * h * 3); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const t = Math.max(0, 1 - j / 16), q = (j * w + i) * 3, m = Math.exp(-(((i - 20) / 7) ** 2 + ((j - 7) / 4) ** 2)); pixels[q] = (0.012 + 0.03 * t + 0.25 * m) * a; pixels[q + 1] = (0.024 + 0.055 * t + 0.4 * m) * b; pixels[q + 2] = (0.04 + 0.1 * t + 0.6 * m) * c; } scene.setEnvironment({ panorama: { pixels, width: w, height: h }, intensity: 1 }); };
+    heaven(STORIES[0].sky);
     const moon = scene.createLight({ type: 'directional', direction: [0.34, -0.9, 0.3], color: [0.55, 0.78, 1], intensity: 3, castsShadow: true });
     const lamp = scene.createLight({ type: 'point', position: [0, 5.4, 3.4], color: [1, 0.66, 0.34], intensity: 120, range: 26, castsShadow: true, radius: 0.16 });
     const shining = (node, shine, own, flicker = 0) => { node.setShader({ module: glow, file: 'glow.bk', uniforms: { shine, flicker, own: own ? 1 : 0 } }); return node; };
 
     // --- the tower ---------------------------------------------------------------------------
-    const rnd = chance(77), stoneOf = (seed, h, r) => shape((x, y, z) => block(x, y, z, [0, 0, 0], h, r), { relief: (x, y, z) => 0.035 * rough(x * 3 + seed, y * 3, z * 3) + 0.012 * noise(x * 12, y * 12 + seed, z * 12), from: h.map((v) => -v - 0.08), to: h.map((v) => v + 0.08), cell: 0.055,
-        paint: ([x, y, z], n) => { const g = clamp(0.5 + 0.6 * rough(x * 2 + seed, y * 2, z * 2)); return blend(blend([0.085, 0.085, 0.085], [0.245, 0.225, 0.19], g), blend([0.05, 0.1, 0.025], [0.14, 0.2, 0.05], g), ease(0.6, 0.72, rough(x * 1.6 + seed * 3, y, z * 1.6) + 0.3 * noise(x * 14, y * 14, z * 14) + 0.4 * n[1])); } });
-    const slabs = [1, 2, 3].map((s) => stoneOf(s * 9, [LANE / 2 - 0.035, 0.3, ROW / 2 - 0.02], 0.07)), laid = [[], [], []];
+    const rnd = chance(77), first = stones(0), laid = [[], [], []];
     for (let r = -1; r < 7; r++) for (let c = 1; c <= 9; c++) { const [x, , z] = cellAt({ col: c, row: r }), g = 0.82 + rnd() * 0.3; laid[rnd() * 3 | 0].push([matrix(x, -0.33 + rnd() * 0.035, z, rnd() < 0.5 ? 0 : Math.PI, 1, 1, 1, (rnd() - 0.5) * 0.012), [g, g, g * (0.96 + rnd() * 0.08), 1]]); }
     // The step in front, a little lower, where the hand waits.
     for (let c = -4.5; c <= 4.5; c++) { const g = 0.8 + rnd() * 0.25; laid[rnd() * 3 | 0].push([matrix(c * LANE, -0.62, HAND_Z, 0, 1, 1, 1.15, (rnd() - 0.5) * 0.015), [g, g, g, 1]]); }
-    slabs.forEach((mesh, i) => scene.createInstancedMesh({ mesh, instances: rows(laid[i]), roughness: 0.82, vertexColorTint: true }));
+    const stand = (made) => [...made.slabs.map((mesh, i) => scene.createInstancedMesh({ mesh, instances: rows(laid[i]), roughness: 0.82, vertexColorTint: true })), ...made.bricks.map((mesh, i) => scene.createInstancedMesh({ mesh, instances: rows(wall[i]), roughness: 0.86, vertexColorTint: true }))];
     scene.createMesh({ mesh: 'box', scale: [LANE * 8.9, 3, ROW * 7.9], position: [0, -2.12, BACK + 2.5 * ROW], color: [0.04, 0.045, 0.045], roughness: 0.9 });
 
-    const bricks = [4, 5, 6].map((s) => stoneOf(s * 7, [0.78, 0.36, 0.42], 0.09)), wall = [[], [], []], R = 16.5;
+    const wall = [[], [], []], R = 16.5;
     for (let j = 0; j < 23; j++) for (let i = 0; i < 64; i++) {
         const a = (i + (j % 2) / 2) / 64 * Math.PI * 2, y = WATER - 0.3 + j * 0.76, x = Math.sin(a) * R, z = -Math.cos(a) * R - 1;
         if (z > 7) continue;
@@ -65,7 +65,7 @@ export async function createStage(canvas) {
         const g = 0.6 + rnd() * 0.45, out = (rnd() - 0.5) * 0.22;
         wall[rnd() * 3 | 0].push([matrix(x * (1 + out / R), y, z * (1 + out / R), -a, 1, 1, 1), [g, g * (0.98 + rnd() * 0.05), g * (0.96 + rnd() * 0.1), 1]]);
     }
-    bricks.forEach((mesh, i) => scene.createInstancedMesh({ mesh, instances: rows(wall[i]), roughness: 0.86, vertexColorTint: true }));
+    let standing = stand(first);
     // Behind the niches it is dark, but for a few candles somebody keeps.
     const candle = shape((x, y, z) => limb(x, y, z, [0, 0, 0], [0, 0.42, 0], 0.13, 0.11), { from: [-0.2, -0.2, -0.2], to: [0.2, 0.6, 0.2], cell: 0.04, paint: () => [0.8, 0.7, 0.5] });
     const wick = shape((x, y, z) => limb(x, y, z, [0, 0.62, 0], [0, 0.95, 0], 0.085, 0.01), { from: [-0.15, 0.45, -0.15], to: [0.15, 1.05, 0.15], cell: 0.03, paint: ([, y]) => blend([1, 0.8, 0.4], [1, 0.4, 0.1], ease(0.6, 0.95, y)) });
@@ -80,7 +80,7 @@ export async function createStage(canvas) {
         node.position = [Math.sin(a) * r, 13.5, -Math.cos(a) * r - 1];
     }
     const sea = scene.createMesh({ mesh: 'plane', scale: [44, 1, 44], position: [0, WATER, -1], color: [0.01, 0.03, 0.035], roughness: 0.04 });
-    sea.setShader({ module: water, file: 'water.bk', uniforms: { stir: 0, ring: [0, 0, 9, 0], depth: [0.006, 0.022, 0.026] } });
+    sea.setShader({ module: water, file: 'water.bk', uniforms: { stir: 0, ring: [0, 0, 9, 0], depth: STORIES[0].depth, hot: [0, 0, 0] } });
     const air = scene.createVolume({ module: haze, file: 'haze.bk', uniforms: { thick: 0.0065, floor_y: WATER, lamp: [0, 5.4, 3.4, 1], warm: [1, 0.62, 0.3] } });
 
     // --- the creatures ---------------------------------------------------------------------------
@@ -98,10 +98,37 @@ export async function createStage(canvas) {
     // --- the keeper ------------------------------------------------------------------------------
     let keeper = null, wanted = 0;
     const worker = new Worker('/app/keeper_worker.js'), made = new Map(), asked = new Set();
-    const ask = (floor, habits, great) => { if (!asked.has(floor)) { asked.add(floor); worker.postMessage({ floor, habits, great }); } };
-    worker.onmessage = ({ data }) => made.set(data.floor, data);
+    const ask = (floor, habits, great) => { wantStory(storyOf(floor)); if (!asked.has(floor)) { asked.add(floor); worker.postMessage({ floor, habits, great }); } };
+    // --- which story it is: the light goes down, the stones are others, and it comes up again ---------
+    const DRIFT = 150, drifting = shining(scene.createInstancedMesh({ mesh: shape((x, y, z) => Math.hypot(x, y, z) - 0.12, { from: [-0.16, -0.16, -0.16], to: [0.16, 0.16, 0.16], cell: 0.06, paint: () => [1, 1, 1] }), instances: rows(Array.from({ length: DRIFT }, () => [none])), castsShadow: false, followInstances: true }), 1.2, true);
+    const flakes = Array.from({ length: DRIFT }, () => [(rnd() - 0.5) * 26, rnd() * 14, -13 + rnd() * 20, rnd()]), dressed = new Map([[0, first]]), dressing = new Set([0]);
+    let story = 0, next = 0, change = 1;
+    const wantStory = (n) => { if (!dressing.has(n)) { dressing.add(n); worker.postMessage({ story: n }); } };
+    function dress() {
+        const made = dressed.get(next), o = STORIES[next];
+        for (const n of standing) scene.destroyNode(n);
+        standing = stand(made); story = next;
+        heaven(o.sky); moon.color = o.moon; lamp.color = o.lamp;
+        sea.setShaderUniform('depth', o.depth); sea.setShaderUniform('hot', o.hot);
+        air.setShaderUniform('thick', o.haze); air.setShaderUniform('warm', [o.lamp[0], o.lamp[1] * 0.94, o.lamp[2] * 0.88]);
+        flakes.forEach((_, i) => { if (i >= o.drift.many) drifting.setInstanceTransform(i, none); });
+    }
+    /** How much light there is while one story goes and the next one comes. */
+    function turning(dt) {
+        if (next !== story && change >= 1 && dressed.has(next)) change = 0;
+        if (change < 1) { const was = change; change = Math.min(1, change + dt * 0.7); if (was < 0.5 && change >= 0.5) dress(); }
+        const o = STORIES[story].drift, seen = Math.abs(1 - 2 * change);
+        for (let i = 0; i < o.many; i++) {
+            const p = flakes[i], w = p[3] * 6.28, k = o.size * (0.5 + 0.8 * p[3]);
+            p[1] += o.up * (0.6 + 0.8 * p[3]) * dt; if (p[1] < WATER) p[1] += 15; else if (p[1] > WATER + 15) p[1] -= 15;
+            drifting.setInstanceTransform(i, matrix(p[0] + o.sway * Math.sin(clock * 0.5 + w), p[1], p[2] + o.sway * 0.6 * Math.cos(clock * 0.4 + w * 2), 0, k, o.up < -3 ? k * 9 : k, k));
+            drifting.setInstanceColor(i, [...o.tint, p[3]]);
+        }
+        return seen;
+    }
+    worker.onmessage = ({ data }) => { if (data.story !== undefined) dressed.set(data.story, data); else made.set(data.floor, data); };
     /** Whoever keeps `floor` comes up out of the water, as soon as it is shaped. */
-    function meet(floor, habits, great) { wanted = floor; if (!keeper || keeper.floor !== floor) ask(floor, habits, great); }
+    function meet(floor, habits, great) { wanted = floor; next = storyOf(floor); wantStory(next); if (!keeper || keeper.floor !== floor) ask(floor, habits, great); }
     function arrive() {
         if (!made.has(wanted) || (keeper && (keeper.floor === wanted || (keeper.gone > 0 && keeper.gone < 1)))) return;
         if (keeper) for (const n of keeper.nodes) scene.destroyNode(n);
@@ -125,6 +152,7 @@ export async function createStage(canvas) {
         scene, beings, air, sea,
         resize(w, h) { wide = w; high = h; fov = 2 * Math.atan(Math.tan(22.5 * Math.PI / 180) * Math.max(1, 1.72 * h / w)) * 180 / Math.PI; aim(); const s = Math.min(devicePixelRatio || 1, 2); canvas.width = Math.round(w * s); canvas.height = Math.round(h * s); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; },
         meet, ask,
+        get story() { return change >= 1 ? story : -1; },
         get floor() { return keeper ? keeper.floor : 0; },
         get face() { return keeper ? onScreen(keeper.x || 0, (keeper.y || 0) + 2.4 * keeper.size, -7) : onScreen(0, 2, -7); },
         /** `list`: { x, z, half: [w, d], open } of each set. */
@@ -146,11 +174,13 @@ export async function createStage(canvas) {
         draw(dt, light) {
             clock += dt;
             arrive();
+            const seen = turning(dt);
+            moon.intensity = STORIES[story].bright * seen;
             for (let i = 0; i < MOTES; i++) { const o = motes[i]; if (o) o.t += dt * 2.4; if (!o || o.t < 0) { swarm.setInstanceTransform(i, none); continue; } const u = Math.min(1, o.t), g = (1.5 - u * 0.7) * (o.t > 1 ? 0.001 : 1); swarm.setInstanceTransform(i, matrix(mix(o.from[0], o.to[0], u), mix(o.from[1], o.to[1], u) + Math.sin(u * Math.PI) * o.high, mix(o.from[2], o.to[2], u), 0, g, g, g)); swarm.setInstanceColor(i, o.tint); }
             for (let i = motes.length - 1; i >= 0; i--) if (motes[i].t > 1) motes.splice(i, 1);
             brightness += (light - brightness) * Math.min(1, dt * 3);
             const flick = 1 + 0.05 * Math.sin(clock * 9) + 0.035 * Math.sin(clock * 23.7);
-            lamp.intensity = (18 + 125 * brightness) * flick;
+            lamp.intensity = (18 + 125 * brightness) * flick * (0.15 + 0.85 * seen);
             air.setShaderUniform('lamp', [0, 5.4, 3.4, (0.3 + 1.9 * brightness) * flick]);
             for (const b of beings) {
                 if (!b.on) continue;

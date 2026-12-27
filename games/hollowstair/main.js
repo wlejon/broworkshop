@@ -8,6 +8,7 @@ import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT } from '/app/tips.js';
+import { STORIES, storyOf } from '/app/stories.js';
 import { createSound } from '/app/sound.js';
 import { placeOf, setOf, glow, PLACES } from '/app/album.js';
 import { nameOf } from '/app/names.js';
@@ -65,7 +66,7 @@ function why(ids) {
 
 function draw(wish = null) {
     // On every floor those who climbed on spread out again.
-    if (s.floor !== spread) { spread = s.floor; places.at = []; picked = -1; }
+    if (s.floor !== spread) { if (!spread || storyOf(spread) !== storyOf(s.floor)) { const e = el('div', 'arrive', STORIES[storyOf(s.floor)].name); document.body.appendChild(e); setTimeout(() => e.remove(), 5200); } spread = s.floor; places.at = []; picked = -1; }
     const sets = withPlan(s.table, plans()), was = places.rows;
     const spots = places.settle([...sets.map((o) => o.ids), ...lone(s).map((id) => [id])], wish), alones = lone(s);
     if (places.rows !== was || !box) measure();
