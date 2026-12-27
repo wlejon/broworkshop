@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Ghost Supper</title>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <canvas id="street"></canvas>
+  <div id="head"><strong id="night"></strong><span id="need"></span><button id="out">Menu</button></div>
+  <div id="say" aria-live="polite"></div>
+  <div id="talk"></div>
+  <div id="tip" hidden></div>
+  <div id="acts" hidden>
+    <div id="coins"></div>
+    <div id="income"></div>
+    <div class="pair"><button id="fresh">New offers</button><button id="hold">Keep these</button></div>
+    <button id="place">One more place</button>
+    <button id="gong">Ring the gong</button>
+    <button id="done">Open for the night</button>
+  </div>
+  <div id="chosen" hidden><button id="sell"></button><button id="order"></button></div>
+  <section id="charms" hidden>
+    <h2 id="gone"></h2>
+    <p>Everybody takes one charm. It is yours until the end.</p>
+    <div id="charm-list"></div>
+    <p id="charm-waits"></p>
+  </section>
+  <section id="start" class="opening">
+    <h1>Ghost Supper</h1>
+    <p>For fifteen nights hungry ghosts come down the street. Send them home full: whoever reaches the gate hungry blows out lanterns, and the last one must not go out.</p>
+    <p>By day buy stalls, place them and move them about, for as long as you like. Three alike become a better one. By night your stalls serve by themselves, and you throw a few buns to those who need them.</p>
+    <div class="pick"><button data-set="mode=0">All together</button><button data-set="mode=1">1 against 1</button><button data-set="mode=2">2 against 2</button><button data-set="mode=3">2 against 2, people on one street</button></div>
+    <p id="mode-says"></p>
+    <div class="pick" id="mates">Computer partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
+    <div class="pick">Computer players are<button data-set="wit=30">easygoing</button><button data-set="wit=60">steady</button><button data-set="wit=95">sharp</button></div>
+    <div class="pick"><button id="resume" hidden>Go on with the festival</button><button id="go">Start</button></div>
+    <div class="pick"><label>Your name <input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <p id="table-says"></p>
+  </section>
+  <section id="over" hidden>
+    <h2 id="won"></h2>
+    <h1 id="sum"></h1>
+    <h2 id="against" hidden></h2>
+    <p id="marks"></p>
+    <p id="than"></p>
+    <table id="table"></table>
+    <div class="pick"><button id="again">Again</button><button id="back">Menu</button></div>
+    <p id="waits"></p>
+  </section>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

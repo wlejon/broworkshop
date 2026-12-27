@@ -1,0 +1,63 @@
+# Ghost Supper
+
+Hungry ghosts come down a street of food stalls, and are to go home full. For one to
+four together, one against one, or two against two; there is no clock while one thinks.
+
+    bro games/ghost-supper                               alone, or with partners played by the computer
+    bro-server --grant net games/ghost-supper            holds a table on port 8796; others give this computer's address
+
+If a table goes away in the middle of a festival, each goes on alone from there, with the
+computer for the others.
+
+## A festival
+
+Fifteen nights. By day everybody buys stalls, places and moves them, sells, saves, for
+as long as they like. When all people are done the lanterns are lit, and the stalls
+serve by themselves whoever comes by. Whoever reaches the gate hungry blows out
+lanterns; there are twelve, and with the last one it is over.
+
+- **Four tastes**: broth, grill, sweet, tea, with three stalls of each. A guest craves one
+  of them, and a dish of it fills twice. Who comes tonight, in which order and craving
+  what, is seen by day; each night has two favourites.
+- **Three alike** become one of the next level, of three. What a stall does is written on it.
+- **Neighbours**: stalls of one taste side by side or across the street fill more; teacups make
+  what is beside them quicker; four stalls of four tastes on two neighbouring columns
+  are a full table, whose dishes everybody craves.
+- **Coins**: each morning some, one more for every ten saved (up to five), and more for
+  nights with nobody hungry. They buy offers, new offers, and places for stalls
+  (three at first, eight at most). Offers can be kept for tomorrow, and one stall of a
+  kind one has can be ordered for then.
+- **The gong** calls three guests more, for coins if all three go home full.
+- **Buns**: by night each may throw three at whom they like.
+
+Half way to every great guest, on nights 3, 8 and 13, comes a crowd: many more, close together. If nobody of it
+stays hungry a lantern is lit again. On nights 5, 10 and 15 a great guest comes last;
+filled, two are. After each everybody takes one charm of three, for the rest of the festival.
+
+## Together
+
+Everybody has their own stretch of one street, and guests pass all of them: what one
+leaves hungry the next may fill. A guest several have fed pays each of them a coin, three a night
+at most. One may give a stall away once a day, and point at any plot with a right click. More players
+make a longer street with more guests, who need more.
+
+People come and go as they like. A computer partner goes on for whoever goes, and
+whoever comes takes over from one, if there is one.
+
+## Against each other
+
+Two streets with the same guests. Whoever leaves one street hungry, great guests
+aside, goes to the other the night after, comes there besides its own, and leaves
+a coin when filled. All fifteen nights are played, also without a lantern; more points win:
+those for guests filled and for lanterns that still burn.
+
+## Files
+
+`stalls.js` what there is, and what a stall is worth where it stands; `street.js` a night; `rules.js`
+the days, coins and seats; `partner.js` the computer players; `game.js` the table's shape for
+`lib/together/room.js`; `view.js` and `shapes.js` the picture; `sound.js` what is heard, all of it made in
+code; `main.js` the page.
+
+    bro-headless --no-gpu --grant declared games/ghost-supper games/ghost-supper/tests/test_supper.js     rules and page
+    bro-headless --no-gpu --grant declared games/ghost-supper games/ghost-supper/tests/test_table.js      a table people come to and leave
+    bro-headless --no-gpu --grant declared games/ghost-supper games/ghost-supper/tests/nights.js          whole festivals by computers, for balance

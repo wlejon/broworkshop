@@ -1,0 +1,23 @@
+{
+    "id": "ghost-supper",
+    "name": "Ghost Supper",
+    "title": "Ghost Supper",
+    "description": "Hungry ghosts come down the street. Nobody fights them: send them home full",
+    "version": "0.1.0",
+    "shelf": {
+        "facts": ["1 to 4 together, 1 against 1, 2 against 2", "No clock by day", "Come and go any time"],
+        "how": [
+            "By day buy stalls and place them. Three alike become a better one, and good neighbours help each other.",
+            "By night ghosts walk past. Each craves a taste, and whoever arrives hungry blows out a lantern.",
+            "Save coins for interest, or spend them now. Only the guests are known, not how the night will end.",
+            "Keep a lantern burning for fifteen nights."
+        ]
+    },
+    "width": 1440,
+    "height": 900,
+    "minWidth": 1100,
+    "minHeight": 680,
+    "lib": "../../lib",
+    "permissions": ["net", "mic"],
+    "splash": false
+}

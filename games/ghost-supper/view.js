@@ -1,0 +1,235 @@
+// view.js — draws the festival: the street with its stalls and guests, who is expected
+// tonight, the market and one's bench. It only looks; what is done is in main.js.
+import { COLS, PLOTS, STALLS, GUESTS, TASTES, worth } from "./stalls.js";
+import { wants } from "./street.js";
+import { DAY, NIGHT, CHARM, OVER, BENCH, ON_STREET, OFFERS, LANTERNS, lies, placed, whyNot, streetOf, mates, owned, copies } from "./rules.js";
+import { TAU, TASTE_COLOURS, OWNERS, glow, taste, ghost, tall, stall, wares, stars, lantern, coin, bun, dish, keeper } from "./shapes.js";
+
+const FLIES = 13;
+export function createView(canvas) {
+    const g = canvas.getContext('2d');
+    let W = 0, H = 0, U = 1, streets = [], flies = [], floats = [], out = new Map(), slots = [], hits = [];
+    const font = (n, bold = 600) => { g.font = `${bold} ${Math.round(n * 10) / 10}px system-ui, "Helvetica Neue", sans-serif`; };
+    const text = (s, x, y, c = '#efe9dc', align = 'center') => { g.fillStyle = c; g.textAlign = align; g.fillText(s, x, y); };
+    const panel = (x, y, w, h, c, r = 10) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+    function size() { const d = globalThis.devicePixelRatio || 1; W = innerWidth; H = innerHeight; canvas.width = W * d; canvas.height = H * d; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; g.setTransform(d, 0, 0, d, 0, 0); }
+    size();
+
+    /** Where everything stands. A street: `x(col)`, its road's middle `y`, `u`, and `foot(side)` of its stalls. */
+    function lay(s, me) {
+        const low = 290, high = 150, room = H - low - high, two = s.streets.length > 1, mine = s.players[me]?.street ?? 0, k0 = mine;
+        // One's own street, and at its right, smaller, that of the others.
+        streets = s.streets.map((st, k) => {
+            const own = k === k0, a = own ? 0 : 0.63 * W, wide = two ? (own ? 0.63 : 0.37) * W : W;
+            const gate = own ? 190 : 105, side = own ? 90 : 40, above = 1.85, below = 1.98, cols = st.parts * COLS, u = Math.min((wide - gate - side) / (cols + 0.6), room / (above + below), 150), x0 = a + Math.max(own ? 56 : u * 0.6 + 10, (wide - gate - cols * u) / 2 - 10), y = high + (room - (above + below) * u) * 0.6 + above * u;
+            return { k, own, u, x0, y, end: x0 + cols * u, x: (c) => x0 + (c + 0.5) * u, foot: (side) => (side ? y + u * 1.36 : y - u * 0.42), cols };
+        });
+        U = streets[k0].u;
+        const cw = Math.min(158, (W - 620) / OFFERS), left = Math.round((W - cw * OFFERS) / 2) - 20;
+        slots = { left, cw, offers: H - 252, offerH: 122, bench: H - 118, bw: Math.min(82, cw * OFFERS / 6.6), right: left + cw * OFFERS };
+    }
+    const place = (s, p, at) => {
+        if (at < BENCH) return { x: slots.left + slots.bw * (at + 0.5), y: slots.bench + slots.bw * 0.94, u: slots.bw };
+        const n = at - ON_STREET, L = streets[p.street];
+        return { x: L.x(p.part * COLS + n % COLS), y: L.foot(Math.floor(n / COLS)), u: L.u };
+    };
+
+    /** The roofs behind the street, with a light in some windows: the same ones always. */
+    function town(a, b, y, u, k) {
+        for (const [far, c, lit] of [[1, '#1c1830', '#6b5636'], [0, '#262039', '#d99a4a']]) {
+            let x = a - u * 0.3 * far, i = 3 + k * 5 + far * 11;
+            while (x < b) {
+                i++; const w = u * (0.62 + (i * 7 % 5) * 0.11), h = u * (0.16 + (i * 5 % 7) * 0.05 + far * 0.24), r = Math.min(x + w, b);
+                g.fillStyle = c; g.fillRect(x, y - h, r - x, h + 3);
+                g.beginPath(); g.moveTo(x - u * 0.09, y - h + 1); g.quadraticCurveTo(x + w * 0.2, y - h - u * 0.05, x + w * 0.3, y - h - u * 0.19); g.lineTo(x + w * 0.7, y - h - u * 0.19); g.quadraticCurveTo(x + w * 0.8, y - h - u * 0.05, x + w + u * 0.09, y - h + 1); g.fill();
+                for (const f of [0.28, 0.62]) if ((i * 3 + f * 50 | 0) % 3) { g.fillStyle = lit; g.globalAlpha = 0.75; g.fillRect(x + w * f, y - h + u * 0.06, u * 0.07, u * 0.08); g.globalAlpha = 1; }
+                x += w * 0.97;
+            }
+        }
+    }
+    function road(L, s, st, at) {
+        const { x0, end, y, u } = L, l = x0 - u * 0.55;
+        town(l + u * 0.1, end + u * 0.5, y - u * 1.4, u, st.k);
+        const sky = g.createLinearGradient(0, y - u * 1.6, 0, y + u * 1.6); sky.addColorStop(0, '#231f38'); sky.addColorStop(0.5, '#3a3350'); sky.addColorStop(1, '#201c33'); panel(l, y - u * 1.45, end - l + u * 0.6, u * 2.95, sky, u * 0.16);
+        // The road: worn stones, the same ones always.
+        const h = u * 0.74; g.fillStyle = '#5a5068'; g.fillRect(l, y - h / 2, end - l + u * 0.6, h);
+        for (let r = 0; r < 3; r++) for (let i = 0; i < L.cols * 3 + 3; i++) { const bx = l + (i + (r % 2) * 0.5) * u / 3, n = (i * 37 + r * 91) % 7; g.fillStyle = n < 2 ? '#665b76' : n < 4 ? '#544a62' : '#5f556e'; g.beginPath(); g.roundRect(bx + 1, y - h / 2 + r * h / 3 + 1, u / 3 - 2, h / 3 - 2, 3); if (bx + u / 3 < end + u * 0.6) g.fill(); }
+        for (const p of mates(s, st.k)) {
+            const a = x0 + p.part * COLS * u, w = COLS * u, c = OWNERS[p.i];
+            if (p.late) continue;
+            if (p.part) { g.strokeStyle = '#ffffff30'; g.setLineDash([6, 7]); g.lineWidth = 2; g.beginPath(); g.moveTo(a, y - u * 1.3); g.lineTo(a, y + u * 1.4); g.stroke(); g.setLineDash([]); }
+            g.fillStyle = c; g.fillRect(a + 4, y - u * 1.43, w - 8, 3);
+        }
+    }
+    function gate(L, st, at) {
+        const small = L.u * (L.own ? 1 : 0.9), x = L.end + (L.own ? 100 : 62), s = L.own ? Math.min(40, L.u * 0.44) : 17, wide = s * 3.3, top = L.y - s * 2.6;
+        // The gate at the end, with all lanterns that still burn.
+        g.fillStyle = '#7c2f2c'; g.fillRect(x - wide * 0.52, top, s * 0.3, L.y + small * 0.6 - top); g.fillRect(x + wide * 0.52 - s * 0.3, top, s * 0.3, L.y + small * 0.6 - top);
+        g.fillStyle = '#a03c35'; g.beginPath(); g.moveTo(x - wide * 0.72, top - s * 0.34); g.quadraticCurveTo(x, top, x + wide * 0.72, top - s * 0.34); g.lineTo(x + wide * 0.66, top + s * 0.05); g.quadraticCurveTo(x, top + s * 0.3, x - wide * 0.66, top + s * 0.05); g.fill();
+        for (let i = 0; i < LANTERNS; i++) { const c = i % 3, r = Math.floor(i / 3); lantern(g, x + (c - 1) * s, top + s * (0.95 + r * 1.15), s * 0.88, i < st.lanterns, { at, fresh: i >= st.lanterns && i < st.lanterns + (out.get(st.k)?.n || 0) ? Math.max(0, 1 - (at - out.get(st.k).at) / 60) : 0 }); }
+        font(L.own ? 17 : 13, 700); text(`${st.lanterns} of ${LANTERNS}`, x, top + s * 5.6 + (L.own ? 8 : 4), st.lanterns > 4 ? '#ffd9a0' : '#ff9a80');
+        return { x, y: top + s * 2.5 };
+    }
+    function street(s, st, ui, at) {
+        const L = streets[st.k], { u } = L, night = s.phase === NIGHT, looks = L.own && ui.look;
+        road(L, s, st, at);
+        const goal = gate(L, st, at);
+        // Empty plots of whoever looks: while something is in hand, all it can go to; else only that they are there.
+        for (const p of mates(s, st.k)) {
+            if (p.late) continue;
+            const own = p.i === ui.me, free = own && placed(s, p).length < p.places, holds = own && s.phase === DAY && ui.from >= 0;
+            for (let n = 0; n < PLOTS; n++) {
+                const x = L.x(p.part * COLS + n % COLS), y = L.foot(Math.floor(n / COLS)), there = lies(s, p, ON_STREET + n);
+                if (there) continue;
+                const can = holds && (free || ui.from >= ON_STREET), on = own && ui.over === ON_STREET + n;
+                g.strokeStyle = can ? '#ffe08a' : own && free ? '#ffffff4a' : '#ffffff1c'; g.lineWidth = on && can ? 3.5 : 1.6; g.setLineDash([5, 6]); g.beginPath(); g.roundRect(x - u * 0.36, y - u * 0.62, u * 0.72, u * 0.62, 6); g.stroke(); g.setLineDash([]);
+                if (on && can) { g.fillStyle = '#ffe08a22'; g.fill(); }
+            }
+        }
+        // How far the stall one looks at reaches along the road.
+        if (looks && looks.at >= ON_STREET) { const o = lies(s, s.players[looks.by], looks.at); if (o) { const w = worth(st.stalls, o, s.players[o.owner].charms), a = Math.max(-0.5, o.col - w.reach), b = Math.min(L.cols - 0.5, o.col + w.reach); g.fillStyle = TASTE_COLOURS[STALLS[o.kind].taste] + '48'; g.fillRect(L.x(a), L.y - u * 0.37, (b - a) * u, u * 0.74); } }
+        for (const side of [0, 1]) {
+            if (side) guests(s, st, L, at, goal, ui);
+            for (const o of st.stalls) {
+                if (o.side !== side) continue;
+                const p = s.players[o.owner], n = ON_STREET + o.side * COLS + o.col - p.part * COLS, x = L.x(o.col), y = L.foot(side), busy = night ? Math.max(0, 1 - (st.t - o.shot) / 12) : 0, gone = o.owner === ui.me && ui.from === n && ui.drags;
+                if (gone) g.globalAlpha = 0.35;
+                stall(g, x, y, u, o, { colour: OWNERS[o.owner], busy, hush: night && o.hush > st.t });
+                g.globalAlpha = 1;
+                if (o.owner === ui.me && ui.from === n && !ui.drags) { g.strokeStyle = '#ffe08a'; g.lineWidth = 3; g.beginPath(); g.roundRect(x - u * 0.48, y - u * 1.06, u * 0.96, u * 1.1, 8); g.stroke(); }
+                hits.push({ x: x - u * 0.45, y: y - u, w: u * 0.9, h: u, stall: n, by: o.owner });
+                // By day: what it served last night, as a bar for all to compare.
+                if (s.phase === DAY && L.own && o.fed) { const most = Math.max(...st.stalls.map((q) => q.fed || 0), 1); panel(x - u * 0.3, y + 4, u * 0.6, 5, '#0007', 2); panel(x - u * 0.3, y + 4, Math.max(3, u * 0.6 * o.fed / most), 5, '#ffe08a', 2); }
+            }
+        }
+        // Neighbours that help each other are tied together.
+        if (L.own && s.phase === DAY) ties(st, L);
+        for (const p of mates(s, st.k)) {
+            if (p.late) continue;
+            const x = L.x0 + p.part * COLS * u + u * 0.1, joy = night && st.closed ? 0.6 : 0;
+            if (L.own) { const ky = L.y + u * 1.86; keeper(g, x + 10, ky, Math.min(70, u * 0.7), OWNERS[p.i], joy); font(15, 650); const label = `${p.i === ui.me ? 'You' : p.name}${p.computer ? ', computer' : ''}`; text(label, x + 30, ky - 4, '#efe9dc', 'left'); const w = g.measureText(label).width; if (s.phase === DAY) { font(14, 500); text(p.done ? 'ready' : ui.word(p.i) || '', x + 38 + w, ky - 4, p.done ? '#9ad8a6' : '#ffd166', 'left'); } }
+            else { font(14, 600); text(p.name + (s.phase === DAY && p.done ? ', ready' : ''), L.x0 + (p.part + 0.5) * COLS * u, L.y + u * 1.45 + 18, '#d8d1dc'); }
+        }
+        fly(st, L);
+    }
+    const ties = (st, L) => {
+        const { u } = L;
+        for (const a of st.stalls) for (const b of st.stalls) {
+            if (a === b || a.col > b.col || (a.col === b.col && a.side >= b.side) || !((a.side === b.side && b.col === a.col + 1) || a.col === b.col)) continue;
+            const same = STALLS[a.kind].taste === STALLS[b.kind].taste, helps = STALLS[a.kind].helps || STALLS[b.kind].helps;
+            if (!same && !helps) continue;
+            const x = (L.x(a.col) + L.x(b.col)) / 2, y = a.col === b.col ? L.y : L.foot(a.side) - u * 0.12;
+            g.strokeStyle = '#1a1626'; g.lineWidth = 7; g.lineCap = 'round'; const seg = () => { g.beginPath(); if (a.col === b.col) { g.moveTo(x, L.y - u * 0.36); g.lineTo(x, L.y + u * 0.34); } else { g.moveTo(x - u * 0.13, y); g.lineTo(x + u * 0.13, y); } g.stroke(); }; if (a.col === b.col) g.globalAlpha = 0.55; seg(); g.strokeStyle = same ? TASTE_COLOURS[STALLS[a.kind].taste] : '#cfeed4'; g.lineWidth = 3.5; if (!same) g.setLineDash([2, 6]); seg(); g.setLineDash([]); g.globalAlpha = 1;
+        }
+        // A full table: four tastes on two columns.
+        for (let c = 0; c < L.cols - 1; c++) { const four = st.stalls.filter((o) => o.col === c || o.col === c + 1); if (four.length === 4 && new Set(four.map((o) => STALLS[o.kind].taste)).size === 4) { g.strokeStyle = '#ffe9a6'; g.lineWidth = 2.5; g.setLineDash([10, 5]); g.beginPath(); g.roundRect(L.x(c) - u * 0.49, L.y - u * 1.4, u * 1.98, u * 2.84, 12); g.stroke(); g.setLineDash([]); font(Math.max(12, u * 0.13), 700); const w = g.measureText('Full table').width + 16; panel(L.x(c + 0.5) - w / 2, L.y - 11, w, 22, '#1a1626e8', 8); text('Full table', L.x(c + 0.5), L.y + 5, '#ffe9a6'); } }
+    };
+    function guests(s, st, L, at, goal, ui) {
+        const { u } = L;
+        for (const q of [...st.guests].sort((a, b) => a.id % 3 - b.id % 3)) {
+            const lane = (q.id % 3 - 1) * u * 0.13, x = L.x(q.x), y = L.y + u * 0.3 + (GUESTS[q.kind].great ? u * 0.08 : lane), k = GUESTS[q.kind], left = Math.min(1, q.fed / q.need);
+            const o = { full: left, craves: q.craves, at: st.t + q.id * 31, hit: st.t - q.hit < 5 };
+            if (q.home) { const f = (st.t - q.home) / 70; ghost(g, x, y - f * u * 0.9, u, q.kind, { ...o, full: 1, mood: 1, fade: 1 - f }); continue; }
+            if (q.gone) { const f = Math.min(1, (st.t - q.gone) / 30); ghost(g, x + (goal.x - x) * f, y + (goal.y - y) * f, u * (1 - 0.5 * f), q.kind, { ...o, mood: -1, fade: 1 - f * 0.8 }); continue; }
+            ghost(g, x, y, u, q.kind, o);
+            const top = y - tall(q.kind, u) - u * 0.12;
+            taste(g, q.craves, x, top, Math.max(7, u * 0.1));
+            if (q.party || q.stranger) { font(Math.max(10, u * 0.11), 700); text(q.party ? 'gong' : 'from the others', x, top - u * 0.14, q.party ? '#ffe08a' : '#9fd0ff'); }
+            if (k.great) { panel(x - u * 0.5, top - u * 0.26, u, 8, '#0009', 4); panel(x - u * 0.5, top - u * 0.26, u * Math.max(0.04, left), 8, TASTE_COLOURS[q.craves], 4); }
+            if (L.own) hits.push({ x: x - u * 0.26, y: y - tall(q.kind, u) - u * 0.2, w: u * 0.52, h: tall(q.kind, u) + u * 0.25, ghost: q.id });
+        }
+    }
+    function fly(st, L) {
+        const { u } = L;
+        flies = flies.filter((f) => f.k !== st.k || (st.t >= f.at && st.t - f.at < FLIES));
+        for (const f of flies) { if (f.k !== st.k) continue; const q = st.guests.find((o) => o.id === f.to); if (!q) continue; const t = (st.t - f.at) / FLIES, x = f.x + (L.x(q.x) - f.x) * t, y = f.y + (L.y - u * 0.05 - f.y) * t - Math.sin(t * Math.PI) * u * 0.22; if (f.bun) bun(g, x, y, u * 0.11); else dish(g, x, y, Math.max(3, u * (0.05 + 0.012 * f.level)), f.taste); }
+        const now = performance.now(); floats = floats.filter((f) => now - f.at < 1300);
+        for (const f of floats) { if (f.k !== st.k) continue; const t = (now - f.at) / 1300; g.globalAlpha = 1 - t * t; coin(g, L.x(f.x), f.y - t * u * 0.5, u * 0.09); g.globalAlpha = 1; }
+    }
+    /** What has flown since the last frame: a stall that has just served sends a dish to each it served. */
+    let last = new Map();
+    function served(s) {
+        for (const st of s.streets) {
+            const L = streets[st.k], before = last.get(st.k) ?? 0, was = before > st.t ? 0 : Math.max(before, st.t - FLIES); last.set(st.k, st.t);
+            if (s.phase !== NIGHT) continue;
+            for (const o of st.stalls) if (o.shot > was && o.shot <= st.t) for (const q of STALLS[o.kind].all ? st.guests.filter((q) => q.hit >= o.shot && Math.abs(q.x - o.col) <= o.reach + 0.1) : [{ id: o.at }]) flies.push({ k: st.k, at: o.shot, to: q.id, x: L.x(o.col), y: L.foot(o.side) - L.u * 0.45, taste: STALLS[o.kind].taste, level: o.level });
+        }
+        if (flies.length > 160) flies.splice(0, flies.length - 160);
+    }
+    function hear(e, s) {
+        if (e.what === 'hungry') { const o = out.get(e.street); out.set(e.street, { n: (o && s.frame - o.at < 60 ? o.n : 0) + e.out, at: s.frame }); }
+        if (e.what === 'coin') { const L = streets[e.street]; if (L) floats.push({ k: e.street, x: e.x, y: L.foot(e.side) - L.u, at: performance.now() }); }
+        if (e.what === 'bun') { const L = streets[e.street], p = s.players[e.p]; if (L) flies.push({ k: e.street, at: s.streets[e.street].t, to: e.to, x: L.x((p.part + 0.5) * COLS - 0.5), y: L.y + L.u * 1.5, bun: true }); }
+    }
+
+    /** Who comes tonight, in their order. */
+    function expected(s, ui) {
+        const me = s.players[ui.me], st = me ? streetOf(s, me) : s.streets[0], list = [...s.tonight], extra = st.extra || [];
+        const n = list.length + extra.length, w = Math.min(46, (W - 330) / Math.max(1, n + 1)), x0 = 210, y = 104, done = s.phase === NIGHT ? st.next : 0;
+        font(17, 700); text(s.phase === NIGHT ? 'Coming' : 'Tonight', 26, 88, '#efe9dc', 'left'); font(14, 500); text(`${n} guests, first`, 26, 108, '#c9c0d6', 'left'); text('to last', 26, 126, '#c9c0d6', 'left');
+        let x = x0;
+        const line = list.map((q) => ({ ...q })); extra.forEach((q, k) => line.splice(Math.min(line.length, 2 + 3 * k), 0, { ...q, stranger: true }));
+        line.forEach((q, k) => {
+            const great = GUESTS[q.kind].great, u = great ? 38 : 50, wide = great ? w * 1.5 : w; x += wide / 2;
+            g.globalAlpha = k < done ? 0.22 : 1; ghost(g, x, y + 8, Math.min(u, w * 1.35), q.kind, { icon: true, craves: q.craves, at: k * 9 }); taste(g, q.craves, x, y + 25, Math.min(11, w * 0.3)); g.globalAlpha = 1;
+            if (q.stranger) { g.strokeStyle = '#9fd0ff'; g.lineWidth = 2; g.beginPath(); g.roundRect(x - wide / 2 + 1, 48, wide - 2, 94, 6); g.stroke(); }
+            hits.push({ x: x - wide / 2, y: 46, w: wide, h: 96, guest: q }); x += wide / 2;
+        });
+    }
+    function market(s, ui) {
+        const p = s.players[ui.me]; if (!p || p.late) return;
+        const { left, cw, offers, offerH, bench, bw, right } = slots, day = s.phase === DAY;
+        panel(left - 14, offers - 32, right - left + 28, H - offers + 26, '#1b1729f0', 14);
+        font(14, 650); text(day ? 'Market: click to buy' : s.phase === NIGHT ? 'The market is closed' : 'Market', left, offers - 11, '#c9c0d6', 'left');
+        if (p.hold && day) text('stays as it is for tomorrow', right, offers - 11, '#ffd166', 'right');
+        if (!day) g.globalAlpha = 0.35;
+        p.offers.forEach((kind, k) => {
+            const x = left + k * cw + 4, w = cw - 8, y = offers;
+            if (kind < 0) { panel(x, y, w, offerH, '#251f36', 9); return; }
+            const o = STALLS[kind], no = whyNot(s, p, kind), all = owned(s, p).filter((q) => q.o.kind === kind), have = all.reduce((a, q) => a + copies(q.o.level), 0), best = Math.max(0, ...all.map((q) => q.o.level)), third = have % 3 === 2, on = day && ui.offer === k;
+            panel(x, y, w, offerH, on && !no ? '#4a4064' : '#332c49', 9); panel(x, y, w, 5, TASTE_COLOURS[o.taste], 3);
+            if (third && day) { g.strokeStyle = '#ffe08a'; g.lineWidth = 2.5; g.beginPath(); g.roundRect(x, y, w, offerH, 9); g.stroke(); }
+            if (no && day) g.globalAlpha = 0.5;
+            wares(g, x + w * 0.44, y + 76, 58, kind); taste(g, o.taste, x + 17, y + 24, 11);
+            for (let c = 0; c < o.cost; c++) coin(g, x + w - 15 - c * 15, y + 23, 8);
+            font(15, 650); text(o.name, x + w / 2, y + 98);
+            font(12.5, 500); text(third ? 'makes three' : best > 1 ? `yours: level ${best}` : have ? `you have ${have}` : 'new', x + w / 2, y + 114, third ? '#ffe08a' : '#b9b0c8');
+            if (day) g.globalAlpha = 1;
+            hits.push({ x, y, w, h: offerH, offer: k });
+        });
+        g.globalAlpha = 1;
+        font(14, 650);
+        for (let k = 0; k < BENCH; k++) {
+            const x = left + k * bw, o = p.bench[k], on = ui.over === k && ui.from >= 0 && day;
+            panel(x + 3, bench, bw - 6, bw + 6, on ? '#5a4d2f' : '#2a243d', 8);
+            if (o) { if (ui.from === k && ui.drags) g.globalAlpha = 0.35; taste(g, STALLS[o.kind].taste, x + 16, bench + 14, 8); wares(g, x + bw / 2, bench + bw * 0.86, bw * 0.56, o.kind); stars(g, x + bw * 0.62, bench + 13, 5.5, o.level); g.globalAlpha = 1; }
+            else if (k === 0 && p.bench.every((q) => !q)) { font(13, 500); text('What you buy waits here', x + 12, bench + bw * 0.6, '#8f86a3', 'left'); }
+            if (ui.from === k && !ui.drags) { g.strokeStyle = '#ffe08a'; g.lineWidth = 3; g.beginPath(); g.roundRect(x + 3, bench, bw - 6, bw + 6, 8); g.stroke(); }
+            hits.push({ x: x + 3, y: bench, w: bw - 6, h: bw + 6, bench: k });
+        }
+    }
+    /** What is in hand goes with the pointer. */
+    function carried(s, ui) { const p = s.players[ui.me], o = p && ui.drags && ui.from >= 0 && lies(s, p, ui.from); if (o) stall(g, ui.x, ui.y + U * 0.4, Math.min(U, 100), o, { colour: OWNERS[p.i] }); }
+    function stage() { const c = g.createLinearGradient(0, 0, 0, H); c.addColorStop(0, '#0f0d1c'); c.addColorStop(0.45, '#1d1930'); c.addColorStop(1, '#14111f'); g.fillStyle = c; g.fillRect(0, 0, W, H); for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(255,255,255,${0.12 + (i * 13 % 10) / 30})`; g.fillRect((i * 947) % W, (i * 311) % (H * 0.7), 1.6, 1.6); } }
+
+    return {
+        size, hear, stage,
+        fresh() { flies = []; floats = []; out.clear(); last.clear(); },
+        draw(s, ui) {
+            hits = []; lay(s, ui.me); stage(); served(s);
+            for (const st of [...s.streets].sort((a, b) => streets[a.k].own - streets[b.k].own)) street(s, st, ui, s.frame);
+            expected(s, ui);
+            market(s, ui);
+            for (const o of ui.points) { const at = mark(s, o); if (!at) continue; const f = (performance.now() - o.when) / 900 % 1; g.strokeStyle = OWNERS[o.by]; g.lineWidth = 4; g.beginPath(); g.ellipse(at.x, at.y, at.u * (0.42 + 0.14 * f), at.u * (0.42 + 0.14 * f), 0, 0, TAU); g.stroke(); font(15, 700); const w = g.measureText(s.players[o.by].name).width + 14; panel(at.x - w / 2, at.y - at.u * 0.82, w, 23, '#1a1626f0', 7); text(s.players[o.by].name, at.x, at.y - at.u * 0.82 + 17, OWNERS[o.by]); }
+            carried(s, ui);
+        },
+        /** What lies at (x, y), the uppermost first: { offer } or { bench } or { stall, by } or { ghost } or { guest }, or null. */
+        what: (x, y) => { for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h; } return null; },
+        /** Whose plot, and which: { by, at }. */
+        plot(s, me, x, y) { const L = streets.find((o) => o.own); if (!L || Math.abs(y - L.y) > L.u * 1.55 || x < L.x0 || x >= L.end) return null; const c = Math.floor((x - L.x0) / L.u), p = mates(s, L.k).find((q) => !q.late && q.part === Math.floor(c / COLS)); return p ? { by: p.i, at: ON_STREET + (y > L.y ? COLS : 0) + c % COLS } : null; },
+        selling: (x, y) => y > slots.offers - 32 && y < slots.bench - 8 && x > slots.left - 14 && x < slots.right + 14,
+        slots: () => slots, spot: (s, p, at) => place(s, p, at), ghosts: () => hits.filter((h) => h.ghost !== undefined),
+    };
+    function mark(s, o) { const p = s.players[o.of]; return p && p.on ? { ...place(s, p, o.at), y: place(s, p, o.at).y - U * 0.42 } : null; }
+}
+export { TASTES, OVER, CHARM, wants };
