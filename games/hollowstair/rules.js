@@ -2,6 +2,7 @@
 // Plain data and whole numbers, for lib/together/room.js.
 import { PIECES, numberOf, colourOf, kindOf, sorted, land, find, arrange, moved } from '/lib/together/table.js';
 import { planFromBytes } from '/lib/together/commands.js';
+import { placeOf, glow } from './album.js';
 import { CHARMS, HABITS, turn, value } from './beats.js';
 
 export const SEATS = 4, LIGHT = 50, BEAT = 34, HAND_MOST = 10, CHARMS_MOST = 6, SWAPS = 2;
@@ -64,10 +65,10 @@ function deal(s, p) {
 const firstHand = (s) => [9, 9, 7, 6, 5][people(s)] + (s.charms.includes('pockets') ? 1 : 0);
 function draw(s, p, n) { while (n-- > 0 && s.bag.length && p.hand.length < HAND_MOST) p.hand.push(s.bag.pop()); }
 
-const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, took: '', swapped: 0, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
+const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, album: [], news: [], took: '', swapped: 0, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
 
 export const game = {
-    id: 'hollowstair', version: 1, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 2, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, table: [], bag: [], started: [], home: [], carry: [], charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -77,7 +78,7 @@ export const game = {
     sit(s, i, name, kept) {
         const p = s.seats[i], was = p.in;
         const hand = was ? p.hand : [];
-        Object.assign(p, seat(), { in: true, name, hand, bank: kept ? kept.bank : 0, best: kept ? kept.best : 0 });
+        Object.assign(p, seat(), { in: true, name, hand, bank: kept ? kept.bank : 0, best: kept ? kept.best : 0, album: (kept && kept.album || []).slice() });
         if (s.phase === 'rest') climb(s, s.from);
         else if (!was) deal(s, p);
     },
@@ -88,7 +89,7 @@ export const game = {
         else { for (const o of s.seats) if (o.mate) Object.assign(o, seat()); Object.assign(p, { in: false, hand: [] }); s.phase = 'rest'; s.from = 1; s.charms = []; }
     },
 
-    keep: (s, i) => ({ bank: s.seats[i].bank, best: s.seats[i].best }),
+    keep: (s, i) => ({ bank: s.seats[i].bank, best: s.seats[i].best, album: s.seats[i].album }),
     result: (s) => s.ended,
 
     step(s, held, commands) {
@@ -112,7 +113,10 @@ function seatMate(s, i) {
 function climb(s, floor) {
     s.floor = floor;
     s.charms = [];
-    s.us = { light: LIGHT, full: LIGHT };
+    // A home with much in it sends more light along, and one is enough for all.
+    const full = LIGHT + Math.max(0, ...s.seats.map((p) => (p.in ? glow(p.album) : 0)));
+    s.us = { light: full, full };
+    for (const p of s.seats) p.news = [];
     s.ended = null;
     s.home = [];
     gather(s);
@@ -209,7 +213,10 @@ const likely = (s) => s.table.map((t, k) => [t.length * 2 + t.filter((id) => col
 function home(s, sets) {
     s.home.push(...sets);
     const worth = sets.reduce((n, t) => n + value(t), 0);
-    for (const p of s.seats) if (p.in) p.bank += worth;
+    for (const p of s.seats) if (p.in) {
+        p.bank += worth;
+        for (const t of sets) { const at = placeOf(t); if (!p.album.includes(at)) { p.album.push(at); p.news.push(at); } }
+    }
 }
 
 /** Twice a turn a creature of the hand goes into the bag, and another comes. */

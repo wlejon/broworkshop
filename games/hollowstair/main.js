@@ -9,13 +9,14 @@ import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT } from '/app/tips.js';
 import { createSound } from '/app/sound.js';
+import { placeOf, setOf, glow, PLACES } from '/app/album.js';
 import { nameOf } from '/app/names.js';
 import { createStage, onScreen, onFloor, cellAt, rowOf, setRows, HAND_Z, LANES } from '/app/stage.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const SHAPES = ['▲', '●', '■', '◆'];
-const kept = { loud: 0.7, name: '', where: '', mates: 1, bank: 0, best: 0, tip: 0, laid: 0, turns: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
+const kept = { loud: 0.7, name: '', where: '', mates: 1, bank: 0, best: 0, album: [], tip: 0, laid: 0, turns: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
 const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
 let at = new Map(), phase = '', beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', seenLog = 0;
@@ -73,7 +74,7 @@ function draw(wish = null) {
         lights.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, half: [(x1 - x0) / 2 + 0.66, (z1 - z0) / 2 + 0.58], open });
         const going = s.phase === 'spoils' && !s.keeper.great ? s.carry.includes(s.table.findIndex((t) => t.includes(o.ids[0]))) : null;
         lights.at(-1).warm = going;
-        if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? 'climbs on' : 'home +' + value(o.ids)), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
+        if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? 'climbs on' : 'home +' + value(o.ids) + (mine.album.includes(placeOf(o.ids)) ? '' : '  ★ new')), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         o.cells.forEach((c, i) => { out.set(c.id, at[i]); mark(c.id, { open, fresh: mine.fresh.includes(c.id), acts: acting === numberOf(c.id) }); });
     }
     const hand = mine.hand.filter((id) => !out.has(id)).sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b)), step = Math.min(1.3, 10.6 / Math.max(1, hand.length));
@@ -102,7 +103,7 @@ function tell() {
     $('#keeper b').textContent = nameOf(k.floor);
     $('#keeper span').textContent = acting || done || t.life === life ? life : life + ' → ' + t.life;
     $('#habits').textContent = k.habits.map((h) => HABITS[h].says).join('  ·  ') + (sunk(k) ? '  ·  The stair sinks: strikes +' + sunk(k) * 20 + '%' : '');
-    $('#where').textContent = 'Floor ' + s.floor + (s.home.length ? '  ·  ' + s.home.reduce((n, o) => n + value(o), 0) + ' home' : '');
+    $('#where').textContent = 'Floor ' + s.floor + '  ·  Home ' + s.seats[me].album.length;
     cols.forEach(({ far: d, near }, i) => {
         const does = t.plan[i + 1], r = t.beats[i];
         near.classList.toggle('now', acting && s.beat === i + 1);
@@ -159,9 +160,10 @@ function over() {
     if (s.phase === 'fallen') {
         const e = s.ended;
         if (kept.last !== e.at + s.home.length) { kept.last = e.at + s.home.length; kept.runs.push({ when: Date.now(), floor: e.floor, home: e.home }); keep(); }
-        const b = el('button', 'go', 'Climb again');
+        const b = el('button', 'go', 'Climb again'), see = el('button', '', 'See home');
+        see.onclick = () => home(true);
         b.onclick = () => room.say([AGAIN]);
-        o.append(el('h2', '', 'The light went out on floor ' + e.floor), el('p', '', s.home.reduce((n, t) => n + value(t), 0) + ' came home, ' + e.lost + ' stayed on the stair  ·  your highest: floor ' + s.seats[me].best), b, mates());
+        o.append(el('h2', '', 'The light went out on floor ' + e.floor), el('p', '', s.home.reduce((n, t) => n + value(t), 0) + ' came home, ' + e.lost + ' stayed on the stair  ·  your highest: floor ' + s.seats[me].best + (s.seats[me].news.length ? '  ·  ' + s.seats[me].news.length + ' new places lit' : '')), see, b, mates());
         b.focus();
     }
 }
@@ -277,6 +279,7 @@ $('#ready').onclick = () => { if (draft.sets.length) { note('Some sets are not w
 addEventListener('keydown', (ev) => {
     if (ev.target.tagName === 'INPUT') return;
     if (ev.key === 'Escape' && !$('#party').hidden) { party(false); return; }
+    if (ev.key === 'Escape' && !$('#home').hidden) { home(false); return; }
     if (ev.key === 'z') { draft.undo(); draft.follow(s.table, s.seats[me].hand); draw(); }
     if (ev.key === 'Escape') { draft.clear(); draw(); }
     if (ev.key === 'h') help();
@@ -313,6 +316,24 @@ function party(open, says = '') {
     p.append(el('h2', '', 'Hollowstair'), name, heard, el('p', '', 'Partners the computer plays'), mates(), el('p', '', away ? 'At the table on ' + room.where : 'Or together, at a table on another computer'), table, el('p', 'bad', says), back);
     tip();
 }
+/** The wall at home: a place for every set there can be. */
+function wall() {
+    const w = el('div', 'wall'), have = new Set(s.seats[me].album), news = new Set(s.seats[me].news);
+    const place = (i) => { const { kinds, numbers } = setOf(i), e = el('i', (have.has(i) ? 'in' : '') + (news.has(i) ? ' news' : '')); e.title = kinds.map((k) => ABOUT[k][0]).join(', ') + ' ' + (numbers.length > 1 ? numbers[0] + ' to ' + numbers.at(-1) : numbers[0]); if (kinds.length === 1) { e.style.setProperty('--k', 'var(--c' + kinds[0] + ')'); e.textContent = have.has(i) ? numbers[0] + '–' + numbers.at(-1) : ''; } else { e.className += ' many'; e.innerHTML = have.has(i) ? '<b>' + numbers[0] + '</b>' + kinds.map((k) => '<u class="c' + k + '">' + SHAPES[k] + '</u>').join('') : ''; } return e; };
+    for (let k = 0; k < 4; k++) { const t = el('div', 'kind c' + k); t.append(el('b', '', SHAPES[k] + ' ' + ABOUT[k][0])); let at = k * 28; for (let len = 3; len <= 9; len++) { const r = el('div', 'row'); for (let i = 0; i < 10 - len; i++) r.append(place(at++)); t.append(r); } w.append(t); }
+    const g = el('div', 'groups'); for (let i = 0; i < 45; i++) g.append(place(112 + i)); w.append(g);
+    return w;
+}
+function home(open) {
+    const h = $('#home');
+    h.hidden = !open;
+    h.textContent = '';
+    if (!open) return;
+    const n = s.seats[me].album.length, next = (Math.floor(n / 8) + 1) * 8, b = el('button', 'go', 'Back to the stair');
+    b.onclick = () => home(false);
+    h.append(el('h2', '', 'Home'), el('p', '', n + ' of ' + PLACES + ' places lit  ·  every climb begins with ' + glow(s.seats[me].album) + ' more light' + (next <= PLACES ? '  ·  2 more at ' + next : '')), wall(), b);
+}
+$('#where').onclick = () => home($('#home').hidden);
 $('#who').onclick = () => party($('#party').hidden);
 
 /** Begins at the table of `r`, a Room or what join() gives. */
@@ -322,7 +343,7 @@ export function enter(r) {
     draw();
 }
 export function alone(seed = Date.now() % 1e9, mates_ = kept.mates) {
-    const r = new Room(rules, { seed, name: kept.name || 'You', kept: { bank: kept.bank, best: kept.best } });
+    const r = new Room(rules, { seed, name: kept.name || 'You', kept: { bank: kept.bank, best: kept.best, album: kept.album } });
     r.say([MATES, mates_]);
     enter(r);
 }
@@ -372,8 +393,8 @@ function look() {
     if (s.phase !== 'plan') draft.clear();
     draft.follow(s.table, mine.hand);
     if (draft.empty || s.phase !== 'plan') draw(); else changed();
-    if (mine.bank !== kept.bank || mine.best !== kept.best) { kept.bank = mine.bank; kept.best = mine.best; keep(); }
+    if (mine.bank !== kept.bank || mine.best !== kept.best) { kept.bank = mine.bank; kept.album = [...new Set([...kept.album, ...mine.album])]; kept.best = mine.best; keep(); }
 }
 requestAnimationFrame(frame);
 alone();
-export const view = { stage, party, kept, get room() { return room; }, get s() { return s; }, places, pieces, draft, spot, enter, alone, KINDS, BEAT };
+export const view = { home, stage, party, kept, get room() { return room; }, get s() { return s; }, places, pieces, draft, spot, enter, alone, KINDS, BEAT };

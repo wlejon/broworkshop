@@ -10,6 +10,7 @@ fights no more. Every tenth floor has a great keeper, and beating it brings ever
 People come and go while a climb is on. Keepers are fitted to how many are there when a floor begins.
 
 - `beats.js` what a set does, the charms, the habits of keepers, and one whole turn worked out in advance. `rules.js` the climb, commands, partners.
+- `album.js` the 157 places at home, one for every set there can be, and the light they give a climb.
 - `places.js` where sets stand. `main.js` the page and the pointer. `tips.js` what somebody new is told, one thing at a time.
 - `lib/together/forms.js` shapes from distances. `creatures.js` the four kinds. `keeper.js` a keeper from the number of its floor and its habits, shaped in
   `keeper_worker.js`. `stage.js` the tower, the light, the water and everything that moves; `shaders/` the surfaces.
