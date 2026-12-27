@@ -5,7 +5,7 @@ import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
 import { CHARMS, HABITS, KINDS, PUSH_COST, sunk, muster, intent, rearsAt, REARED_MIGHT } from '/app/beats.js';
-import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, placesFor, DARE, wokenMight, PLACES_MOST, FIRST_CHARMS, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, ASK, fearsOf, BEAT } from '/app/rules.js';
+import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, placesFor, DARE, wokenMight, wokenLife, PLACES_MOST, FIRST_CHARMS, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, ASK, fearsOf, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -171,7 +171,7 @@ function tell() {
     $('#light').textContent = acting || done || t.light === light ? light : light + ' → ' + t.light;
     $('#keeper b').textContent = nameOf(k.who); $('#keeper .bar').classList.toggle('rears', !!rearsAt(k));
     $('#keeper span').textContent = acting || done || t.life === life ? life : life + ' → ' + t.life;
-    const rules_ = [k.fears ? 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard' : '', k.woken ? 'Woken by you: tougher, strikes +' + Math.round(wokenMight(s.floor) * 100) + '%. Win: two charms' : '', rearsAt(k) ? 'At half its life it rears up and shrugs off the rest. Your sets wake; it strikes harder, and armours the beat that hurt it most' : k.reared && k.reared === k.turn ? 'Reared up: all of yours are awake, and beat ' + k.sore + ' is armoured' : '', ...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : '', !acting && !done && !t.won && t.light > 0 ? soon(k, t) : ''].filter(Boolean), habits = $('#habits');
+    const rules_ = [k.fears ? 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard' : '', k.woken ? 'Woken by you: life +' + Math.round(wokenLife(s.floor) * 100) + '%, strikes +' + Math.round(wokenMight(s.floor) * 100) + '%. Win: two charms' : '', rearsAt(k) ? 'At half its life it rears up and shrugs off the rest. Your sets wake; it strikes harder, and armours the beat that hurt it most' : k.reared && k.reared === k.turn ? 'Reared up: all of yours are awake, and beat ' + k.sore + ' is armoured' : '', ...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : '', !acting && !done && !t.won && t.light > 0 ? soon(k, t) : ''].filter(Boolean), habits = $('#habits');
     if (habits.dataset.now !== rules_.join()) { habits.dataset.now = rules_.join(); habits.textContent = ''; for (const o of rules_) habits.appendChild(el('span', '', o)); }
     $('#who').textContent = room.where === 'here' ? 'Play together' : 'Table · Leave';
     $('#where').textContent = 'Floor ' + s.floor + '  ·  Home ' + s.seats[me].album.length;
@@ -197,6 +197,9 @@ function tell() {
             near.children[1].appendChild(el('span', 'strike out', 'light out')).dataset.says = dark;
         }
         near.children[2].innerHTML = r ? [r.hit ? '<b class="c0" data-says="All that strikes on this beat: ' + r.hit + ' off the keeper">' + (k.fears ? '−' : '▲') + r.hit + '</b>' : '', r.guard ? '<b class="c2" data-says="Stones keep off up to ' + r.guard + ' of a strike on this beat">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1" data-says="Tide gives back ' + r.heal + ' light">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3" data-says="Every 4 ◆ up to a beat make each Ember of it strike 1 harder, up to twice as hard">◆' + r.mark + '</b>' : ''].join('') : '';
+        // All of it on one line, as large as the beat is wide.
+        const n = near.children[2].children.length, long = near.children[2].textContent.length;
+        near.children[2].style.fontSize = long ? Math.max(13, Math.min(21, (parseFloat(near.style.width) - 8 * n) / (0.62 * long))) + 'px' : '';
     });
     who();
     const charms = $('#charms');
@@ -312,9 +315,10 @@ function over() {
         rest.append(home_);
         if (room.where !== 'here') { const l = el('button', '', 'Leave the table'); l.onclick = leave; rest.append(l); }
         const dare = el('button', 'dare' + (s.seats[me].dares ? ' on' : '')), others = s.seats.filter((p, j) => p.in && !p.mate && !p.late && j !== me);
-        dare.append(el('b', '', 'Wake the next one'), 'Much tougher, and strikes ' + Math.round(wokenMight(s.floor + 1) * 100) + '% harder. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : ''), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
+        dare.append(el('b', '', 'Wake the next one'), Math.round(wokenLife(s.floor + 1) * 100) + '% more life, and strikes ' + Math.round(wokenMight(s.floor + 1) * 100) + '% harder. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : ''), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
         dare.onclick = () => { pressing = false; room.say([DARE, s.seats[me].dares ? 0 : 1]); };
         o.classList.toggle('many', s.offer.length > 3 || full);
+        o.classList.toggle('full', full);
         o.append(row, ...(full ? [gives] : []), ...(s.seats[me].late || s.skip > 1 ? [] : [dare]), up, rest);
     }
     if (s.phase === 'fallen') {
@@ -398,7 +402,9 @@ function about(ev) {
     const id = +e.dataset.id, c = muster(withPlan(s.table, plans()).map((o) => o.ids).filter(kindOf), s.charms, lone(s)).flat().find((o) => o.id === id), k = colourOf(id), r = e.getBoundingClientRect();
     const q = c && [c.q, Math.ceil(c.q / 2), c.q * 2, c.q][k], naps = pieces[id].classList.contains('naps'), f = s.keeper.fears;
     t.textContent = SHAPES[k] + ' ' + ABOUT[k][0] + (naps && !k ? ' would strike for' : ' ' + ABOUT[k][1]) + (c ? ' ' + (k || !f ? q : Math.ceil(q / 2)) : k ? '' : ' 3 or more') + (k && !naps ? ' and strikes for ' + (k === f && c ? c.q : 1) : '') + ', on beat ' + numberOf(id) + (naps ? '. Asleep: it strikes again when its set is added to or remade' : '');
-    beside(t, r);
+    // (Of one in the hand it stands above the row of figures, not on it.)
+    const row = cols[0].near.getBoundingClientRect().top;
+    beside(t, r.top > row ? { left: r.left, width: r.width, top: row } : r);
 }
 addEventListener('pointermove', (ev) => {
     about(ev);

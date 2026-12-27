@@ -111,11 +111,11 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 .far span, .theirs span { white-space: nowrap; } #over .fear { padding: 8px 12px; border-radius: 12px; background: #ffffff14; color: #f3ecdd; font-weight: 650; } #over .fear.c1 { color: var(--c1); } #over .fear.c2 { color: var(--c2); } #over .fear.c3 { color: var(--c3); }
 .piece.left b { transform: translate(-46%, -45%); } .piece.right b { transform: translate(46%, -45%); }
 #over .dare { width: 100%; padding: 10px 12px; border: 2px dashed #ff9a86; background: #2b1614; } #over .dare b { display: block; color: #ff9a86; font-size: 18px; } #over .dare i { display: block; font-style: normal; font-weight: 700; color: var(--good); min-height: 1.2em; } #over .dare.on { border-style: solid; background: #c8402c; color: #fff; } #over .dare.on b, #over .dare.on i { color: #fff; }
-#over.beside.many { padding-top: 3vh; gap: 7px; } #over.beside.many .offer { gap: 7px; } #over.beside.many .offer button { padding: 6px 10px; } #over.beside.many .gives button { width: auto; }
+#over.beside.many { padding-top: 6vh; gap: 7px; } #over.beside.many .offer { gap: 7px; } #over.beside.many .offer button { padding: 6px 10px; } #over.beside.many .gives button { width: auto; }
 #habits { font-size: 20px; }
 /* The number of a beat and what the keeper does on it share a line; what one's own sets do has two below, so that no beat reaches into the next. */
 .near { display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; align-items: center; column-gap: 5px; } .near .theirs { min-height: 0; } .near .theirs:empty { display: none; } .near .n { line-height: 24px; }
-.near .ours { width: 100%; flex-wrap: wrap; gap: 1px 2px; line-height: 1.15; }
+.near .ours { width: 100%; flex-wrap: nowrap; gap: 1px 2px; line-height: 1.15; }
 /* After a fall: where the next climb begins. */
 #over .begins { justify-content: center; align-items: stretch; } #over .begins button { min-width: 220px; padding: 12px 18px; background: #ffd479; color: #2a1f05; } #over .begins b { display: block; font-size: 20px; } #over .begins i { display: block; font-style: normal; font-weight: 700; } #over .begins .on { outline: 3px solid var(--good); }
 .straight #keeper, .straight #habits { visibility: hidden; }
@@ -123,7 +123,7 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 /* What a keeper does stands beside it, not over its face. */
 #habits { left: 20px; top: 62px; transform: none; flex-direction: column; align-items: flex-start; flex-wrap: nowrap; width: min(300px, 18vw); font-size: 17px; line-height: 1.25; }
 /* Who waits on the next floor. */
-#over .above { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 12px; background: #ffffff10; text-align: left; } #over .above b { display: block; color: var(--text); font-size: 17px; } #over .above p { font-size: 15px; line-height: 1.25; margin-top: 3px; } #over .above .fear { padding: 0; background: none; }
+#over .above { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 12px; background: #ffffff10; text-align: left; } #over .above b { display: block; color: var(--text); font-size: 17px; } #over .above p { font-size: 15px; line-height: 1.25; margin-top: 3px; color: #d3d8de; } #over .above .fear { padding: 0; background: none; }
 /* Sitting down: until the others' stair is here. */
 .joining::after { content: 'Sitting down'; position: fixed; inset: 0; z-index: 64; display: flex; align-items: center; justify-content: center; background: #0d1116e0; color: #f3ecdd; font-size: 34px; font-weight: 700; }
 .piece[data-by]::before { font-size: 12px; opacity: 0.92; }
@@ -136,3 +136,7 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 .bar.rears::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #1a1016; }
 .arrive b { display: block; font-size: 92px; line-height: 1.1; color: #ffe2a6; }
 header { z-index: 71; }
+/* A keeper's life is read against whatever stands behind it. */
+#keeper span { padding: 1px 9px; border-radius: 9px; background: #12151ccc; }
+/* With all places taken the page also asks which charm goes: who waits above is told in fewer words. */
+#over.beside.full .above p:not(.fear) { display: none; } #over.beside.full .rest { margin-bottom: 0; }

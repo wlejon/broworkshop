@@ -2,7 +2,7 @@
 // and notes who did what; it changes nothing that counts. What a person at the wall does for all is written into everybody's book.
 import { kindOf } from '/lib/together/table.js';
 import { BLOWS, SLOTS, STRETCHES, strengthOf } from './wall.js';
-import { HERON, LAMPS, headUp, holds } from './rules.js';
+import { HERON, LAMPS, TIDES, headUp, holds } from './rules.js';
 import { layOut } from './hand.js';
 import { partOf, surgeAt, tideOf } from './shore.js';
 
@@ -75,7 +75,8 @@ export function watch(n, k, was, people, side = 0) {
     }
     if (n.phase === 'wall') { own.before = { sets: w.spots.length, foot: w.foot.length }; if (w.spots.some((s) => s.ids.length >= 7)) all(STONE + 7); }
     if (n.over && !was.over) {
-        const held = w.held; [1000, 2000].forEach((v, i) => { if (held >= v) all(NIGHT + 4 + i); }); if (w.storm > BLOWS && w.hits.every(Boolean)) all(NIGHT + 3); if (n.lamps <= 0) return; const company = people.filter(Boolean).length;
+        const held = w.held; [1000, 2000].forEach((v, i) => { if (held >= v) all(NIGHT + 4 + i); }); if (w.storm > BLOWS && w.hits.every(Boolean)) all(NIGHT + 3); if (n.lamps <= 0 || n.tide < TIDES) return;      // the other wall gone dark early is a win, but no morning
+        const company = people.filter(Boolean).length;
         if (n.lamps === LAMPS) all(NIGHT + n.sea); if (own.least <= 2) all(NIGHT + 6); if (!own.broke) all(NIGHT + 11); if (n.players.filter((p) => p.here).length === 1) all(NIGHT + 9); if (company > 1) all(NIGHT + 10);
         // Of a whole night only who was there for it.
         people.forEach((_, seat) => { if (k.since[seat] > 1 || n.players[seat].bank < 60) return; if (!k.lured[seat]) give(seat, NIGHT + 7); if (!k.swept[seat]) give(seat, NIGHT + 8); });

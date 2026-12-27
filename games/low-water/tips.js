@@ -22,7 +22,7 @@ const TIPS = [
     ['bell', (s, p) => s.tide > 1 && litAt(s) && s.f < tideOf(s.tide).ebb + tideOf(s.tide).slack + 2 * FPS && p.load.length && (s.posts.filter((o) => !p.posts.includes(o.row)).sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - (b.x - p.x) ** 2 - (b.y - p.y) ** 2)[0]), 'The posts are lit from the bell on. Touch this one on the way home with three pieces, and there is a clamp for the wall', (s, p) => p.posts.length > 0],
     ['posts', (s, p) => p.posts.length === 1 && p.y < WALL && p, 'You lit a post: one clamp, if you get home. At the wall a clamp holds a set fast, so that the next strike takes nothing off it', (s, p) => p.posts.length > 1, 1],
     ['surge', (s, p, part) => (part === 'back' || litAt(s)) && p.y < WALL && p, `The bell: the sea turns, and comes in ${SURGES} surges. The yellow line is where the next one ends, the clock says when`, (s, p) => p.y > WALL, 1],
-    ['need', (s, p, part) => part === 'ebb' && p.y < WALL && { x: 190, y: WALL + 60 }, 'After the tide a wave strikes the wall, stretch by stretch. This one needs numbers that add up to so much. Bring pieces for it', () => false],
+    ['need', (s, p, part) => part === 'ebb' && p.y < WALL && { x: 190, y: WALL + 60 }, 'After the tide a wave strikes the wall, stretch by stretch. The numbers in the wall there must add up to this. Bring pieces for it', () => false],
     ['seal', (s, p) => s.seals.find((q) => near(p, q, 200)), 'A seal. Come close and it runs, for the sea, or for the wall once the sea returns. It takes along what is in its way', () => false],
     ['lure', (s, p) => s.items.find((i) => i.fake && near(p, i, 420)), 'A thin line runs from this one towards the sea. It is a lure: leave it', () => false, 1],
     ['grey', (s) => s.grey && partOf(s.tide, s.f) === 'back' && s.grey.y > -60 && { x: s.grey.x, y: Math.max(20, s.grey.y + 60) }, 'The grey one goes after the heaviest load. When it lifts its head, step off its line. If it meets nobody, what it has on its back slides off: the left piece to the left, the right one to the right', () => false, 1],
@@ -47,7 +47,7 @@ export function createTips(seen) {
 
 /** At the wall: [name, when (wall, state) gives a place or null, what is said]. The places are those of wallview.js. */
 const AT_WALL = [
-    ['two', (w, s) => s.other && w.at < 0 && !w.storm && { x: 1180, y: 854 }, 'Two walls, one sea. The one with more lamps at the end has it; with as many, the one that held back more. Look over there whenever you like'],
+    ['two', (w, s) => s.other && w.at < 0 && !w.storm && { x: 1180, y: 854 }, 'Two walls, one sea; it comes as heavy to each as it has hands. The one with more lamps at the end has it; with as many, the one that held back more. Look over there whenever you like'],
     ['storm', (w) => { if (!w.storm || w.aim >= 0) return false; const i = weakest(w); return { x: 188 + i * 304, y: 220, w: 290 }; }, 'The last hour. The grey one waits before the stretch where least stands, and moves when that is another. Make them level: each has to hold'],
     ['alone', (w) => w.aim >= 0 && { x: 188 + w.aim * 304, y: 220, w: 290 }, 'Now it stays here. The other places no longer matter: take them apart, drag whole sets over by their handle, and make the three best you can'],
     ['build', (w) => w.at < 0 && w.foot.length > 2 && { x: 84, y: 665 }, 'Three make a set: one number in different colours, or a row in one colour. Click them and then a stretch, or drag them there'],

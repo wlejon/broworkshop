@@ -24,7 +24,7 @@ export const CHARMS = {
     pockets: { name: 'Deep Pockets', says: 'One more creature in every hand' },
     lantern: { name: 'Second Lantern', says: 'Twelve more light' },
     wakeful: { name: 'Wakeful', says: 'One set never sleeps: your longest', rare: true },
-    echo: { name: 'Echo', says: 'What beat 1 strikes, beat 9 strikes again', rare: true },
+    echo: { name: 'Echo', says: 'The strongest of beats 1 to 5 strikes again on beat 9', rare: true },
     avalanche: { name: 'Avalanche', says: 'Half the ■ guard left over strikes on the next beat', rare: true },
     undertow: { name: 'Undertow', says: '● Tide strike for what they heal', rare: true },
 };
@@ -67,7 +67,7 @@ export const HABITS = {
         for (const b of bare) plan[b].strike += k.might * (k.few ? 0.3 : 0.5);
         if (!bare.length) plan[[1, 2, 3, 4, 5, 6, 7, 8, 9].sort((a, b) => beats[a].reduce((n, c) => n + c.q, 0) - beats[b].reduce((n, c) => n + c.q, 0) || a - b)[0]].strike += k.might;
     } },
-    weigh: { says: 'The longer your longest run, the harder', mark(plan, k, beats) { plan[8].strike += k.might * 0.3 * Math.max(3, ...beats.flat().filter((c) => c.kind === 'run').map((c) => c.size)); } },
+    weigh: { says: 'The longer your longest run, the harder', mark(plan, k, beats) { plan[plan[8].strike ? 5 : 8].strike += k.might * 0.3 * Math.max(3, ...beats.flat().filter((c) => c.kind === 'run').map((c) => c.size)); } },
     swarm: { says: 'Many small strikes', mark(plan, k) { for (let b = 1; b <= 9; b++) if ((b + k.roll[0]) % 2) plan[b].strike += k.might * 0.38; } },
     snatch: { says: 'Sends the end of your longest run home, unless guarded', mark(plan, k) { plan[3 + k.roll[1] % 5].snatch = true; } },
     mend: { says: 'Mends itself on beat 9, unless struck on it', mark(plan, k) { plan[9].mend += Math.ceil(k.full * 0.15); } },
@@ -93,7 +93,8 @@ export const sunk = (keeper) => Math.max(0, keeper.turn - 2);
 /** What a keeper will do, on each beat, to the table as it lies. */
 export function intent(keeper, beats) {
     const plan = Array.from({ length: 11 }, () => ({ strike: 0, shell: false, open: false, mend: 0, snatch: false }));
-    for (const h of keeper.habits) HABITS[h].mark(plan, keeper, beats);
+    // (Weighing comes last and gives way: two heavy strikes on one beat are more than a hand can hold off.)
+    for (const h of [...keeper.habits].sort((a, b) => (a === 'weigh') - (b === 'weigh'))) HABITS[h].mark(plan, keeper, beats);
     if (keeper.reared && keeper.reared === keeper.turn && keeper.sore) { plan[keeper.sore].shell = true; plan[keeper.sore].open = false; }
     // The stair sinks: from the fourth turn on a floor whatever keeps it grows bolder.
     for (const p of plan) { p.strike = Math.round(p.strike * (1 + 0.2 * sunk(keeper))); if (p.shell) p.open = false; }
@@ -131,7 +132,7 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
         for (const c of of(TIDE)) { now.heal += Math.ceil(c.q / 2); if (has('undertow') && !naps.has(c.id)) hit += Math.ceil(c.q / 2); }
         if (has('avalanche')) hit += Math.floor(spare / 2);
         if (has('echo') && b === 9) hit += first;
-        if (b === 1) first = hit;
+        if (b <= 5) first = Math.max(first, hit);
         const spill = Math.max(0, light + now.heal - us.full);
         light = Math.min(us.full, light + now.heal);
         if (has('spring')) hit += spill;
