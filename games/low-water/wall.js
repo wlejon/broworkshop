@@ -30,7 +30,7 @@ export const strengthOf = (w, i) => w.spots.reduce((v, s) => v + (stretchOf(s.pl
 /** How heavy a tide is, before the chances of each strike. */
 function baseOf(tide, people, sea) { const k = Math.max(1, people), i = Math.min(3, Math.floor(k)), table = [0, 0.4, 1.45, 1.75, 1.95]; return (GROW[0] + GROW[1] * tide + GROW[2] * tide * tide) * (table[i] + (table[i + 1] - table[i]) * (k - i)) * SEA[sea]; }
 
-export const createWall = () => ({ spots: [], foot: [], strikes: [], at: -1, landed: [0, 0, 0, 0], clamps: 0, clamped: [], held: 0, dare: 1, hits: [], last: null, storm: 0, blows: [] });
+export const createWall = () => ({ spots: [], foot: [], strikes: [], at: -1, landed: [0, 0, 0, 0], clamps: 0, clamped: [], held: 0, dare: 1, hits: [], last: null, storm: 0, blows: [], hand: -1 });
 /** The wave is seen: from now on it is known what comes. */
 export function sight(w, strikes) { w.strikes = strikes; w.dare = 1; w.at = -1; w.landed = [0, 0, 0, 0]; w.clamped = []; w.hits = []; w.last = null; }
 /** The open bet, before the wave: called two or three times as high, it is that much more held back, or that much more to break. */
@@ -42,7 +42,7 @@ export function build(w, seat, hand, plan) {
     if (!mayLand(w, seat)) return { ok: false, why: 'once' };
     if (plan.some((s) => s.place >= STRETCHES * SLOTS)) return { ok: false, why: 'place' };
     const r = landAt(w.spots, [...hand, ...w.foot], plan); if (!r.ok) return r;
-    const gone = new Set(r.laid); w.spots = r.spots; w.foot = w.foot.filter((id) => !gone.has(id)); if (w.at >= 0) w.landed[seat] = 1; { const was = w.clamped.length; w.clamped = w.clamped.filter((p) => w.spots.some((s) => s.place === p)); w.clamps += was - w.clamped.length; }
+    const gone = new Set(r.laid); w.spots = r.spots; w.hand = seat; w.foot = w.foot.filter((id) => !gone.has(id)); if (w.at >= 0) w.landed[seat] = 1; { const was = w.clamped.length; w.clamped = w.clamped.filter((p) => w.spots.some((s) => s.place === p)); w.clamps += was - w.clamped.length; }
     return { ...r, hand: hand.filter((id) => !gone.has(id)) };
 }
 /** The wave is over: of what still lies at the wall's foot the sea leaves eighteen, the lowest, and takes the rest. */
@@ -52,7 +52,8 @@ export function ebb(w, dry = DRY) { w.foot = sorted(w.foot).slice(0, dry); w.at 
 export function clampOn(w, place) { if (w.clamped.includes(place)) { w.clamped = w.clamped.filter((p) => p !== place); w.clamps++; return true; } if (!w.clamps || !w.spots.some((s) => s.place === place) || stretchOf(place) < w.at) return false; w.clamps--; w.clamped.push(place); return true; }
 /** The last hour of a night: the grey one itself comes to the wall, three times, and each time to where least stands. It has no habits, only weight. */
 export const BLOWS = 3, weakest = (w) => { let at = 0; for (let i = 1; i < STRETCHES; i++) if (strengthOf(w, i) < strengthOf(w, at)) at = i; return at; };
-export function storm(w, tide, people, sea, share = 1) { const base = baseOf(tide, people, sea) * share * w.dare; w.blows = BLOW.map((v) => Math.round(base * v)); w.storm = 1; w.last = null; w.hits = []; brace(w); }
+export const blowsOf = (tide, people, sea, share, dare) => BLOW.map((v) => Math.round(baseOf(tide, people, sea) * share * dare * v));
+export function storm(w, tide, people, sea, share = 1) { w.blows = blowsOf(tide, people, sea, share, w.dare); w.storm = 1; w.last = null; w.hits = []; brace(w); }
 function brace(w) { w.at = -1; w.landed = [0, 0, 0, 0]; w.strikes = Array.from({ length: STRETCHES }, () => ({ weight: w.blows[w.storm - 1], no: -1, half: '', soft: 0 })); }
 /** Its next blow; as strike() gives it. */
 export function blow(w) { const hits = [...w.hits], r = strike(w, weakest(w)); w.hits = [...hits, r.held]; w.storm++; if (w.storm <= BLOWS) brace(w); return r; }

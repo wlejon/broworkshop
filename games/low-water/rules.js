@@ -10,7 +10,7 @@
 //   the grey one   swims behind the edge of the water when it comes back, after the heaviest load. It lifts its head, and throws itself up the sand at where
 //           that load is. Then it lies there a while, and nothing goes on under it.
 //   lure    looks like salvage. Salvage winks twice, a lure three times. It holds a foot for a while.
-import { BLOWS, DRY, blow, createWall, ebb, makeWave, sight, storm, strike } from './wall.js';
+import { BLOWS, DRY, blow, blowsOf, createWall, ebb, makeWave, sight, storm, strike } from './wall.js';
 import { joins, spare } from './hand.js';
 import { colourOf, kindOf, numberOf, PIECES } from '/lib/together/table.js';
 import { DEEP, FPS, H, W, WALL, groundOf, heightAt, lengthOf, levelAt, partOf, roll, tideOf } from './shore.js';
@@ -98,6 +98,8 @@ function wave(s, o) {
     o.out = 5 - w.strikes.filter((_, i) => w.hits[i]).length; if (!o.out && o.lamps < LAMPS) { o.lamps++; say('relit', 1); }
     if (o.lamps > 0 && s.tide >= TIDES) { storm(w, s.tide, weightOf(s, side), s.sea, share(s)); say('storm', 0); return; } through(s, o);
 }
+/** How hard the grey one will come after the last tide, called as it is now. It is told while that can still be built for. */
+export const stormAhead = (s) => blowsOf(TIDES, weightOf(s, s.side ?? 0), s.sea, share(s), s.wall.dare);
 /** One wall is through with this tide. When all are, the sea draws back again, or the night is over. */
 function through(s, o) {
     o.done = 1; const all = partsOf(s); if (!all.every((q) => q.done)) return; s.sums.push({ tide: s.tide, out: all.reduce((v, q) => v + q.out, 0), by: s.players.map((p) => p.got) });
