@@ -15,7 +15,7 @@ are done the bell rings and the masks strike, each other if it was done well.
   Heel swaps from three away, the Caller calls a mask closer from four away.
   Whoever sits down has the role they chose, unless another person has it.
 - **Before the bell** the page shows what it would bring: hearts lost, who falls,
-  which lantern goes out. Pointing at a deed shows the court as it would be after.
+  which lantern goes out. Pointing at a lantern shows which masks strike it as they stand. Pointing at a deed shows the court as it would be after.
   One's own last deed can be taken back, also after others have done something,
   as long as that does not rest on it. When something cannot be done the page says why. A deed is
   meant for a mask as one sees it: if somebody else moves it first, the buttons close

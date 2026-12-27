@@ -48,6 +48,7 @@ export async function createView(canvas, under) {
     const box = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
     const font = (px, weight) => { g.font = `${weight} ${px}px ${FONT}`; };
     const write = (s, x, y, px, colour = TEXT, align = 'center', weight = 600) => { font(px, weight); g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = colour; g.fillText(s, x, y); };
+    let aims = [];
     /** What this picture has written over the court so far: whatever comes later finds a place beside it, a little higher, lower or aside; where all is full, the least covered. */
     const taken = [], WAYS = [[0, 0], [0, 0.5], [0, -0.5], [0, 1], [0, -1], [0.6, 0], [-0.6, 0], [0.6, 0.6], [-0.6, 0.6], [0.6, -0.6], [-0.6, -0.6], [0, 1.5], [0, -1.5], [1, 0], [-1, 0], [0, 2]];
     function spot(x, y, w, h) {
@@ -157,6 +158,10 @@ export async function createView(canvas, under) {
         if (quiet) { const hits = new Map(); for (const m of c.masks) if (m.kind !== DRUM) for (const [x, y] of strikes(c, m)) hits.set(y * WIDE + x, (hits.get(y * WIDE + x) || 0) + 1); for (const [k, n] of hits) add(k, [1, 0.1, 0.05, 0.3 + 0.13 * Math.min(3, n)]); }
         const look = chosen || s.masks.find((m) => m.y * WIDE + m.x === ui.square), looked = look && c.masks.find((o) => o.id === look.id);
         if (looked && quiet) for (const [x, y] of strikes(c, looked)) light.set(y * WIDE + x, [1, 0.12, 0.05, 1.15]);
+        // Over a lantern: who strikes it, as they stand now.
+        const lamp = quiet && !chosen && !ui.still ? c.lamps.find((l) => { const [x, y, u] = onScreen(l.x, l.y, 0.55); return l.lit && !look && (l.y * WIDE + l.x === ui.square || (Math.abs(ui.x - x) < u * 0.3 && Math.abs(ui.y - y) < u * 0.5)); }) : null, after_ = lamp ? c.masks.map((m, k) => [m, k]).filter(([m]) => m.kind !== DRUM && strikes(c, m).some(([x, y]) => x === lamp.x && y === lamp.y)) : [];
+        aims = after_.map(([m]) => m.id);
+        for (const [m] of after_) for (const [x, y] of [[m.x, m.y], ...strikes(c, m)]) light.set(y * WIDE + x, [1, 0.12, 0.05, 1.15]);
         if (play && ui.hint && ui.hint.walk) light.set(ui.hint.walk[1] * WIDE + ui.hint.walk[0], [0.25, 1, 0.7, 1]);
         const falls = new Set(after ? c.masks.filter((m) => !after.court.masks.some((o) => o.id === m.id)).map((m) => m.id) : []);
         stage.show(c, dt, { light: (k) => light.get(k) || OFF, falls, chosen: chosen ? chosen.id : -1, reeling: c.players.map((p) => p.on && p.reels) });
@@ -166,6 +171,7 @@ export async function createView(canvas, under) {
         for (const o of buttons) taken.push({ x: o.x, y: o.y, w: o.r * 2, h: o.r * 2 });
         // (No tag on a face: that of whoever stands behind gives way.)
         for (const o of [...c.masks, ...c.players.filter((p) => p.on)]) { const [x, y, u] = onScreen(o.x, o.y, 1.02); taken.push({ x, y, w: u * 0.4, h: u * 0.36 }); }
+        if (lamp) { const [x, y] = onScreen(lamp.x, lamp.y, 1.9), names = after_.map(([m, k]) => `${MASKS[m.kind].name.replace('The ', '')} ${k + 1}`); plate(names.length ? `${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' : ''}${names.at(-1)} ${names.length > 1 ? 'strike' : 'strikes'} here` : 'Nobody strikes here as they stand', x, y, 16, names.length ? '#ff9a8a' : '#9ad8a6'); }
         if (after) s.lamps.forEach((l, i) => { if (l.lit && !after.court.lamps[i].lit) { const [x, y] = onScreen(l.x, l.y, 1.45); plate('goes out', x, y, 16, '#ff9a8a'); } });
         if (quiet) c.masks.forEach((m, k) => { const o = after.court.masks.find((q) => q.id === m.id); label(m, k, { me: ui.me, worth: s.worth, takers: play ? s.players.filter((p) => p.on && s.takes[p.i] === m.id) : [], chosen: chosen && chosen.id === m.id, falls: !o, lose: o ? m.hp - o.hp : 0 }); });
         for (const p of c.players) if (p.on) {
@@ -237,7 +243,7 @@ export async function createView(canvas, under) {
         if (after) {
             const n = after.court.fell, out = s.lamps.filter((l, i) => l.lit && !after.court.lamps[i].lit).length;
             const great = s.great && !after.court.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS : 0, stray = (s.strays - strays(after.court.masks)) * STRAY_PAYS, mates = s.players.filter((p) => p.on && p.computer).map((p) => p.name);
-            const a = n ? `${n} ${n === 1 ? 'falls' : 'fall'}: +${(pays(n, after.court.struck) + great + stray) * s.worth}` : 'Nobody falls', b = out ? `${out} ${out === 1 ? 'lantern goes' : 'lanterns go'} out` : 'All lanterns hold', y = H - 92;
+            const a = n ? `${n} ${n === 1 ? 'falls' : 'fall'}: +${(pays(n, after.court.struck) + great + stray) * s.worth}` : 'Nobody falls', b = out ? `${out} ${out === 1 ? 'lantern goes' : 'lanterns go'} out${after.log?.some((e) => e.what === 'shut') ? ', one is shut' : ''}` : 'All lanterns hold', y = H - 92;
             if (mates.length && s.phase === PLAY) { const w = plan ? `With ${mates.slice(0, -1).join(', ')}${mates.length > 1 ? ' and ' : ''}${mates.at(-1)}` : 'You alone'; font(16, 600); const wide = g.measureText(w).width; box(W / 2 - 245 - wide, y - 19, wide + 24, 38, 11); g.fillStyle = '#120e16cc'; g.fill(); write(w, W / 2 - 233, y + 1, 16, plan ? '#e9d9a6' : SOFT, 'right'); }
             box(W / 2 - 215, y - 19, 430, 38, 11); g.fillStyle = '#120e16cc'; g.fill();
             write(a, W / 2 - 14, y + 1, 19, n ? '#ffe08a' : SOFT, 'right', 750); write(b, W / 2 + 14, y + 1, 19, out ? '#ff9a8a' : '#9ad8a6', 'left', 750);
@@ -312,5 +318,5 @@ export async function createView(canvas, under) {
     /** Another run; what happened up to `upto` is no news to whoever has just come. */
     function fresh(upto = 0) { seen = upto; pops.length = 0; stage.fresh(); }
     size();
-    return { draw, still, size, fresh, squareAt, stage, centre: (x, y) => onScreen(x, y, 0.1), /** What somebody asks for, where its sign stands. */ askAt: (x, y) => asked.find((o) => Math.hypot(x - o.x, y - o.y) < o.r) || null, buttonAt: (x, y) => buttons.find((b) => Math.hypot(x - b.x, y - b.y) < b.r) || null, buttons: () => buttons };
+    return { draw, still, size, fresh, squareAt, stage, /** The masks that strike the lantern under the pointer. */ aims: () => aims, centre: (x, y) => onScreen(x, y, 0.1), /** What somebody asks for, where its sign stands. */ askAt: (x, y) => asked.find((o) => Math.hypot(x - o.x, y - o.y) < o.r) || null, buttonAt: (x, y) => buttons.find((b) => Math.hypot(x - b.x, y - b.y) < b.r) || null, buttons: () => buttons };
 }
