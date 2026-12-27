@@ -52,7 +52,7 @@ function even(s) { if (!s.other) return; const all = s.players.filter((p) => p.h
 /** For how many a wall's wave is made: a mate beside people counts half, mates by themselves count in full. */
 function weightOf(s, side = 0) { const all = s.players.filter((p) => p.here && p.side === side), half = s.other && all.every((p) => p.mate) ? 1 : 0.5; return all.reduce((v, p) => v + (p.mate ? half : 1), 0); }
 const hereOf = (s) => s.players.filter((p) => p.here).length;
-const tell = (s, kind, player, x, y, n = 0, side = -1) => { s.moments.push({ f: s.frame, kind, player, side, x: Math.round(x), y: Math.round(y), n }); if (s.moments.length > 24) s.moments.shift(); };
+export const tell = (s, kind, player, x, y, n = 0, side = -1) => { s.moments.push({ f: s.frame, kind, player, side, x: Math.round(x), y: Math.round(y), n }); if (s.moments.length > 24) s.moments.shift(); };
 
 /** A place the tide will lay bare between two heights, away from others. */
 function place(s, g, lo, hi, room, others, side = -1) {

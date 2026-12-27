@@ -2,7 +2,7 @@
 import { Room, join } from '/lib/together/room.js';
 import { H, HIGH, SURGES, W, levelAt, partOf, surgeAt, tideOf } from './shore.js';
 import { KEYS, ROLE, ROLES, TIDES, seenBy, winner } from './rules.js';
-import { CLAMP, DARE, GO, HUSH, WITHOUT, LAND, READY, WISH, game, isMate, isStill } from './game.js';
+import { ASK, CLAMP, DARE, GO, HUSH, WITHOUT, LAND, READY, WISH, game, isMate, isStill } from './game.js';
 import { createWallView } from './wallview.js';
 import { spotsToBytes } from '/lib/together/commands.js';
 import { createDraw } from './draw.js';
@@ -83,7 +83,7 @@ function frame(now) {
 }
 const spot = (e) => [e.clientX * (devicePixelRatio || 1), e.clientY * (devicePixelRatio || 1)], walling = () => room.state.on && room.state.night.phase === 'wall' && !room.state.night.over && !paused;
 view.addEventListener('contextmenu', (e) => e.preventDefault());
-view.addEventListener('pointerdown', (e) => { if (e.button === 2 && room.state.on && !room.state.night.over) { const [a, b] = spot(e), k = Math.min(view.width / W, view.height / H); among.point((a - (view.width - W * k) / 2) / k, (b - (view.height - H * k) / 2) / k); } if (walling() && !e.button) wall.down(...spot(e)); }); addEventListener('pointermove', (e) => { if (walling()) wall.move(...spot(e)); }); addEventListener('pointerup', () => { if (walling()) wall.up(); });
+view.addEventListener('pointerdown', (e) => { if (e.button === 2 && room.state.on && !room.state.night.over) { const [a, b] = spot(e), k = Math.min(view.width / W, view.height / H); among.point((a - (view.width - W * k) / 2) / k, (b - (view.height - H * k) / 2) / k); const x = (a - (view.width - W * k) / 2) / k / W, y = (b - (view.height - H * k) / 2) / k / H; if ($('start').hidden && !paused && x >= 0 && x <= 1 && y >= 0 && y <= 1 && !(walling() && wall.peeking)) room.say([ASK, Math.round(x * 255), Math.round(y * 255)]); } if (walling() && !e.button) wall.down(...spot(e)); }); addEventListener('pointermove', (e) => { if (walling()) wall.move(...spot(e)); }); addEventListener('pointerup', () => { if (walling()) wall.up(); });
 addEventListener('keydown', (e) => {
     if (!$('book').hidden) { if (e.key === 'Escape') $('book').querySelector('button').click(); return; }
     if (e.target.tagName === 'INPUT') { if (e.key === 'Enter') sit(); return; } const n = KEY[e.key] ?? KEY[e.key.toLowerCase()], out = $('start').hidden && $('end').hidden; if (out && n) { down.add(n); e.preventDefault(); }

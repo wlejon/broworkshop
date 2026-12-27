@@ -108,7 +108,7 @@ export async function createStage(canvas) {
     // --- the keeper ------------------------------------------------------------------------------
     let keeper = null, wanted = 0;
     const worker = new Worker('/app/keeper_worker.js'), made = new Map(), asked = new Set();
-    const ask = (floor, habits, great) => { wantStory(storyOf(floor)); if (!asked.has(floor)) { asked.add(floor); worker.postMessage({ floor, habits, great }); } };
+    const ask = (floor, habits, great, fears = 0) => { wantStory(storyOf(floor)); if (!asked.has(floor)) { asked.add(floor); worker.postMessage({ floor, habits, great, fears }); } };
     // --- which story it is: the light goes down, the stones are others, and it comes up again ---------
     const DRIFT = 150, drifting = shining(scene.createInstancedMesh({ mesh: shape((x, y, z) => Math.hypot(x, y, z) - 0.12, { from: [-0.16, -0.16, -0.16], to: [0.16, 0.16, 0.16], cell: 0.06, paint: () => [1, 1, 1] }), instances: rows(Array.from({ length: DRIFT }, () => [none])), castsShadow: false, followInstances: true }), 1.2, true);
     const flakes = Array.from({ length: DRIFT }, () => [(rnd() - 0.5) * 26, rnd() * 14, -13 + rnd() * 20, rnd()]), dressed = new Map([[0, first]]), dressing = new Set([0]);
@@ -152,7 +152,7 @@ export async function createStage(canvas) {
     }
     worker.onmessage = ({ data }) => { if (data.story !== undefined) dressed.set(data.story, data); else made.set(data.floor, data); };
     /** Whoever keeps `floor` comes up out of the water, as soon as it is shaped. */
-    function meet(floor, habits, great) { wanted = floor; floorNext = floor; next = storyOf(floor); wantStory(next); if (!keeper || keeper.floor !== floor) ask(floor, habits, great); }
+    function meet(floor, habits, great, fears = 0) { wanted = floor; floorNext = floor; next = storyOf(floor); wantStory(next); if (!keeper || keeper.floor !== floor) ask(floor, habits, great, fears); }
     function arrive() {
         if (!made.has(wanted) || (keeper && (keeper.floor === wanted || (keeper.gone > 0 && keeper.gone < 1)))) return;
         if (keeper) for (const n of keeper.nodes) scene.destroyNode(n);
