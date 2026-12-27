@@ -12,22 +12,24 @@ export const MODES = [
     { name: '2 against 2', says: 'Two streets with the same guests, two people or partners on each. People are spread over both' },
     { name: '2 against 2, people on one', says: 'Two streets with the same guests. All people are on one, computers on the other' },
 ];
+/** How hungry the guests of a festival are: they need more and more from night to night. */
+export const LEVELS = ['hungry', 'starving', 'ravenous', 'bottomless'];
 /** Commands besides those of rules.js: going on without somebody who has not stirred for long, [WITHOUT, seat]; and what one says to somebody's wish for a new festival, [ANSWER, YES, AFTER or NO]. */
 export const WITHOUT = 20, ANSWER = 21;
 /** Whether p has done what the others wait for. */
 export const ready = (s, p) => (s.phase === DAY ? p.done : s.phase === CHARM ? p.pick >= 0 || !p.choice.length : s.phase !== OVER || !!p.next);
 
-function begin(g, partners, wit, mode) {
+function begin(g, partners, wit, mode, level = 0) {
     const who = people(g.s).map(({ i, name, book }) => ({ i, name, book })), sides = spread(who, mode, partners, PEOPLE), seats = Array(SEATS).fill(null);
     // (Computers sit from the fifth seat on: the first four are for people, who come and go.)
     let free = PEOPLE;
     sides.forEach((side, street) => side.forEach((p) => { if (p && p.computer) { seats[free] = { computer: true, name: NAMES[free - PEOPLE], street }; free++; } else if (p) seats[p.i] = { ...p, street }; }));
     g.seed = (g.seed ^ (g.frame + 1) * 2654435761) >>> 0 || 1;
-    g.s = createState(g.seed, seats, { wit, runs: g.s.runs + 1, mode }); g.led = -1;
+    g.s = createState(g.seed, seats, { wit, runs: g.s.runs + 1, mode, level }); g.led = -1;
 }
 
 export const game = {
-    id: 'ghost-supper', version: 2, seats: PEOPLE, fps: 60,
+    id: 'ghost-supper', version: 3, seats: PEOPLE, fps: 60,
     begin: (seed) => ({ seed, frame: 0, led: -1, s: createState(seed) }),
     sit(g, i, name, kept) { sit(g.s, i, { name, book: kept || null }); },
     // The computer goes on for whoever goes, as long as somebody is left.
@@ -43,7 +45,8 @@ export const game = {
             if (!c || !p.on || p.computer) return;
             if (c[0] === WITHOUT) goWithout(seats, i, c[1], ready(s, p));
             else if (c[0] === ANSWER) answer(g, all, p, c[1]);
-            else if (c[0] === OPS.RUN) ask(g, all, p, over, [Math.min(3, c[1]), Math.min(100, c[2]), Math.min(3, c[3] || 0)]);
+            // (The last byte: which sides, and four times how hungry.)
+            else if (c[0] === OPS.RUN) ask(g, all, p, over, [Math.min(3, c[1]), Math.min(100, c[2]), (c[3] || 0) & 3, (c[3] >> 2) & 3]);
             else order(s, p, c);
         });
         // A new festival begins when everybody wants one: as whoever said so first would have it.

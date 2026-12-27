@@ -13,8 +13,13 @@ computer for the others.
 
 Fifteen nights. By day everybody buys stalls, places and moves them, sells, saves, for
 as long as they like. When all people are done the lanterns are lit, and the stalls
-serve by themselves whoever comes by. Whoever reaches the gate hungry blows out
-lanterns; there are twelve, and with the last one it is over.
+serve by themselves whoever comes by. Guests come from both ends, as many from each, and
+walk to the other: whoever gets to the gate there hungry blows out lanterns. There are
+twelve, and with the last one it is over.
+
+Guests can be hungry, starving, ravenous or bottomless: they need more and more from night
+to night, the faster the hungrier they are. For each degree one has marks: to the end, with
+half of the lanterns, with all.
 
 - **Four tastes**: broth, grill, sweet, tea, with three stalls of each. A guest craves one
   of them, and a dish of it fills twice. Who comes tonight, in which order and craving
@@ -22,7 +27,7 @@ lanterns; there are twelve, and with the last one it is over.
 - **Three alike** become one of the next level, of three. What a stall does is written on it.
 - **Neighbours**: stalls of one taste side by side or across the street fill more; teacups make
   what is beside them quicker; four stalls of four tastes on two neighbouring columns
-  are a full table, whose dishes everybody craves.
+  are a full table, whose dishes please everybody: 1.6 times as filling to who does not crave them.
 - **Coins**: each morning some, one more for every ten saved (up to five), and more for
   nights with nobody hungry. They buy offers, new offers, and places for stalls
   (three at first, eight at most). Offers can be kept for tomorrow, and one stall of a
@@ -32,12 +37,12 @@ lanterns; there are twelve, and with the last one it is over.
 
 Half way to every great guest, on nights 3, 8 and 13, comes a crowd: many more, close together. If nobody of it
 stays hungry a lantern is lit again. On nights 5, 10 and 15 a great guest comes last;
-filled, two are. After each everybody takes one charm of three, for the rest of the festival.
+filled, two are. The Judge, the last of them, walks the street there and back. After each everybody takes one charm of three, for the rest of the festival.
 
 ## Together
 
-Everybody has their own stretch of one street, and guests pass all of them: what one
-leaves hungry the next may fill. A guest several have fed pays each of them a coin, three a night
+Everybody has their own stretch of one street, and guests pass all of them: who stands
+first for half of the guests is the last hope of the others. A guest several have fed pays each of them a coin, three a night
 at most. One may give a stall away once a day, and point at any plot with a right click. More players
 make a longer street with more guests, who need more.
 

@@ -1,8 +1,8 @@
 // The rules of Ghost Supper, and the page by its real controls.
 //   bro-headless --no-gpu --grant declared games/ghost-supper games/ghost-supper/tests/test_supper.js [-- <folder for pictures>]
-import { COLS, PLOTS, STALLS, GUESTS, CHARMS, BROTH, GRILL, worth, PICKY, VEILED, ABBOT } from '/app/stalls.js';
+import { COLS, PLOTS, STALLS, GUESTS, CHARMS, BROTH, GRILL, SWEET, TEA, worth, PICKY, VEILED, ABBOT, JUDGE } from '/app/stalls.js';
 import { open, walk, wants, throwBun } from '/app/street.js';
-import { createState, tick, order, sit, leave, OPS, DAY, NIGHT, CHARM, OVER, ON_STREET, BENCH, LANTERNS, lies, owned, placed, copies, interest, income, present, people, marks, PLACE, whyNot, crowded } from '/app/rules.js';
+import { lineUp, createState, tick, order, sit, leave, OPS, DAY, NIGHT, CHARM, OVER, ON_STREET, BENCH, LANTERNS, lies, owned, placed, copies, interest, income, present, people, marks, PLACE, whyNot, crowded } from '/app/rules.js';
 import { game, ONE, TWO, ALLIES, WITHOUT, ANSWER } from '/app/game.js';
 import { NO } from '/lib/together/again.js';
 
@@ -24,6 +24,13 @@ const street = (stalls, queue, parts = 1) => { const st = { k: 0, parts, lantern
     const veiled = street([on('smoker', 1, 0, 1)], [{ kind: VEILED, craves: GRILL, at: 1 }]); let far = 0; run(veiled, (st) => { const q = st.guests[0]; if (q && q.fed && !far) far = Math.abs(q.x - 1); return false; }); ok(far > 0 && far <= GUESTS[VEILED].shy + 0.05, 'a veiled one takes only what is before it: ' + far);
     const hush = street([on('ladle', 1)], [{ kind: ABBOT, craves: GRILL, at: 1 }]); let still = false; run(hush, (st) => { if (st.stalls[0].hush > st.t) still = true; return still; }); ok(still, 'stalls fall silent before the Abbot');
     const buns = street([], [{ kind: 1, craves: BROTH, at: 1 }]); for (let i = 0; i < 30; i++) walk(buns, () => {}); const id = buns.guests[0].id; ok(throwBun(buns, id, 5, () => {}) && buns.guests[0].fed === 5, 'a bun fills'); ok(!throwBun(buns, 99, 5, () => {}), 'and only who is there'); throwBun(buns, id, 500, () => {}); ok(buns.guests[0].home && wants(buns.guests[0]) === 0, 'and may be enough');
+}
+{   // From both ends: each goes the other way, is stopped by a dream towards where it came from; the Judge comes back.
+    const both = street([], [{ kind: 0, craves: BROTH, at: 1 }, { kind: 0, craves: BROTH, at: 1, from: 1 }], 2), ways = []; run(both, (st) => { if (st.t === 200) ways.push(...st.guests.map((q) => q.x)); }); ok(ways[0] < 3.5 && Math.abs(ways[0] + ways[1] - 7) < 0.2, 'they mirror each other: ' + ways); same(both.lanterns, LANTERNS - 2, 'and both ends have lanterns');
+    const dream = street([on('moon', 2)], [{ kind: 2, craves: TEA, at: 1, from: 1 }]); let was = 9, back = false; run(dream, (st) => { const q = st.guests[0]; if (q && !q.gone) { if (q.x > was + 0.5) back = true; was = q.x; } return back; }); ok(back, 'dreaming takes one back to the right');
+    const judge = street([], [{ kind: JUDGE, craves: TEA, at: 1 }]), told = run(judge); same([told.filter((e) => e.what === 'turns').length, told.at(-1).what, told.at(-1).right, judge.lanterns], [1, 'hungry', false, LANTERNS - GUESTS[JUDGE].out], 'there and back, and only then lanterns go out');
+    const cakes = on('fortune', 1, 0, 3), good = street([cakes], [...Array(6)].map((_, k) => ({ kind: 1, craves: SWEET, at: 1 + 60 * k }))); run(good); ok(good.full > 2 && Math.abs(cakes.grown - 0.24) < 1e-9, `once a night: ${good.full} ${cakes.grown}`); for (let n = 0; n < 9; n++) { good.queue = [{ kind: 1, craves: SWEET, at: 1 }]; good.guests = []; good.closed = false; open(good, 1, () => []); run(good); } same(cakes.grown, 1, 'and no better than twice');
+    const s = createState(3, [{ name: 'Ann' }, { name: 'Ben' }]); for (const n of [2, 6, 12]) { const g = createState(n * 7, [{ name: 'Ann' }, { name: 'Ben' }]); ok(Math.abs(g.tonight.length - 2 * g.tonight.filter((q) => q.from).length) < 3, 'as many from each end'); } order(s, s.players[1], [OPS.DONE]); order(s, s.players[0], [OPS.GONG]); same(s.events.at(-1).woke, [1], 'who was ready is told why not any more'); same(lineUp(s, s.streets[0]).length, s.tonight.length + 3, 'the gong\'s guests are seen by day');
 }
 {   // The market: three alike, places, selling, holding, ordering, a present.
     const s = createState(5, [{ name: 'Ann' }, { name: 'Ben' }]), [p, q] = s.players; p.coins = 50; p.offers = [K.ladle, K.ladle, K.ladle, K.skewer, K.moon];
