@@ -1,122 +1,189 @@
-// main.js — the page: one person's hands on the game (rules.js), with partners
-// played by the computer (partner.js), seen through view.js.
-import { createState, tick, aimAt, preview, onBench, handOf, QUIET, SWEEP, OVER, OPS, FPS, WIDE, DEEP } from "./rules.js";
+// main.js — the page: one person's hands on the game (game.js, in a room of
+// lib/together), seen through view.js.
+import { aimAt, onBench, handOf, QUIET, SWEEP, OVER, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
 import { kindOf, numberOf, isCircuit, sorted } from "./sets.js";
-import { Outbox } from "/lib/together/commands.js";
-import { createPartner } from "./partner.js";
+import { laidOut } from "./plans.js";
+import { game, NIGHT } from "./game.js";
+import { choose } from "./partner.js";
 import { createView } from "./view.js";
+import { Room, join } from "/lib/together/room.js";
+import { PORT } from "./port.js";
 
-const $ = (id) => document.getElementById(id), canvas = $('room'), view = createView(canvas), NAMES = ['You', 'Osk', 'Mirre', 'Tavi'];
-const kept = { partners: 1, wit: 0.5, best: {}, ...JSON.parse(localStorage.getItem('vault') || '{}') };
+const $ = (id) => document.getElementById(id), canvas = $('room'), view = createView(canvas);
+const kept = { partners: 1, wit: 50, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('vault') || '{}') };
 const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
 
 /** What only this person's screen knows. */
-const ui = { me: 0, names: NAMES, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, byNumber: false, sort };
-export const game = { state: null, ui, view, step, begin, running: true };
-let out = null, partners = [], aim = 0, whole = 0, owed = 0, last = 0;
+const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort };
+let room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false;
+export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
-const me = () => game.state.players[ui.me];
-const send = (...bytes) => out.send(bytes);
+const me = () => room.state.players[ui.me];
+const tell = (...bytes) => room.say(bytes);
+function say(text, frames = 260) { $('say').textContent = text; quiet = frames; }
 
-export function begin({ partners: n = kept.partners, wit = kept.wit, seed = 1 + Math.floor(Math.random() * 1e9) } = {}) {
-    game.state = createState(seed, [0, 1, 2, 3].map((i) => (i <= n ? { team: 0 } : null)));
-    partners = [1, 2, 3].slice(0, n).map((i) => createPartner(i, { wit, seed }));
-    out = new Outbox(0); aim = 0; whole = 0; ui.drag = null; ui.picked.clear();
-    $('start').hidden = $('over').hidden = true;
+export function begin({ partners = kept.partners, wit = kept.wit, seed = 1 + Math.floor(Math.random() * 1e9) } = {}) {
+    if (!room || room.where === 'here') room = new Room(game, { seed, name: kept.name || 'You', kept: kept.book });
+    tell(NIGHT, partners, wit);
+    enter();
 }
+/** The room is there to be played in. */
+function enter() {
+    ui.me = room.seat; ui.drag = ui.down = ui.hint = null; ui.picked.clear(); night = -1; say('');
+    $('start').hidden = $('over').hidden = true; $('acts').hidden = false;
+}
+/** To a table that another computer holds; or up from it. */
+async function sit() {
+    if (room && room.where !== 'here') { room.close(); room = null; menu(''); return; }
+    kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); keep();
+    if (!kept.where) { menu('Where? Give the name or address of the computer that holds the table.'); $('where').focus(); return; }
+    const [host, port] = kept.where.split(':');
+    menu(`Going to ${host}\u2026`);
+    try {
+        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { room = null; $('over').hidden = $('acts').hidden = true; $('start').hidden = false; menu(why); } });
+        // Whoever comes to an empty table begins a night there; to others one goes along.
+        alone = true; menu(''); enter();
+    } catch (e) { menu(e.message + '.'); }
+}
+function menu(text) { $('table-says').textContent = text; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
 
-/** One frame of the game. */
-function step() {
-    const { state } = game, p = me();
-    if (state.phase === OVER) return;
-    // A plan that holds is landed by itself after a moment, unless a piece is in hand.
-    if (state.phase !== OVER && p.plan.length && !p.going && !ui.drag && out.done(p.box) && preview(state, p).ok) { if (++whole > 40) { send(OPS.LAND); whole = 0; } } else whole = 0;
-    // In the sweep the runner goes where the pointer is.
-    if (state.phase === SWEEP && !ui.drag) { const [x, y] = view.toRoom(ui.x, ui.y); if (y < DEEP + 0.4 && y > -0.4) aim = aimAt(Math.max(0.3, Math.min(WIDE - 0.3, x)), Math.max(0.3, Math.min(DEEP - 0.3, y))); }
-    const inputs = [out.input(p.box, aim), 0, 0, 0];
-    partners.forEach((play, k) => { inputs[k + 1] = play(state); });
-    tick(state, inputs);
-    if (state.phase === QUIET && aim && p.tx < 0) aim = 0;
+/** Where the runner is to go: to the pointer, in the sweep. */
+function held() {
+    if (room.state.phase !== SWEEP) return 0;
+    const [x, y] = view.toRoom(ui.x, ui.y);
+    return y < DEEP + 0.4 && y > -0.4 ? aimAt(Math.max(0.3, Math.min(WIDE - 0.3, x)), Math.max(0.3, Math.min(DEEP - 0.3, y))) : 0;
+}
+/** One frame of the game, whatever the time is: for tests. */
+function step() { room.once(held()); news(); }
+
+/** What has happened that this person is to be told in words. */
+function news() {
+    const { state } = room;
+    if (room.where !== 'here' && !room.seated) return;
+    if (alone && room.where !== 'here') { alone = false; if (room.who.filter(Boolean).length === 1) tell(NIGHT, kept.partners, kept.wit); }
+    if (state.nights !== night) { night = state.nights; seen = 0; shown = ''; view.fresh(); if (!$('over').hidden) { $('over').hidden = true; $('acts').hidden = false; } }
+    for (const e of state.events) {
+        if (e.id <= seen) continue;
+        seen = e.id;
+        const mine = e.p === ui.me;
+        if (e.what === 'open' && mine) say('Something is laid out that is no circuit yet: finish it, or press Esc to take it back');
+        if (e.what === 'taken' && mine) say(`${state.players[e.by].name} was quicker: a piece you had laid out is in another circuit now`);
+        if (e.what === 'quiet') { ui.hint = null; say(state.round === 2 ? 'New pieces. Remake as long as you like' : ''); }
+        if (e.what === 'bell') { ui.hint = null; ui.drag = null; ui.picked.clear(); say('Run to the gold, and out of the red', 150); }
+    }
+    if (quiet && !--quiet) $('say').textContent = '';
+    const p = me(), open = state.phase === QUIET, now = [open, p.done, p.banking, p.haul, p.times, state.phase].join();
+    if (now === shown) return;
+    shown = now;
+    $('done').disabled = !open; $('bank').disabled = !open || !p.haul;
+    $('done').textContent = p.done ? 'Not yet' : 'Done';
+    $('done').classList.toggle('on', p.done); $('bank').classList.toggle('on', p.banking);
+    $('bank').textContent = p.haul ? (p.banking ? 'Banking ' : 'Bank ') + Math.floor(p.haul * p.times / 2) : 'Bank';
     if (state.phase === OVER) finish();
 }
 
 // --- the hands ----------------------------------------------------------------------------
 
-const stage = (ids, b) => { for (const id of ids) send(OPS.STAGE, id, b); whole = 0; };
-/** Back to where it lies: out of the plan. */
-function unplan(ids) { for (const id of ids) { const m = me().plan.find((q) => q[0] === id); if (m) send(OPS.STAGE, id, m[1] < 100 ? m[1] : 15); } }
+function stage(ids, b) { ui.hint = null; for (const id of ids) tell(OPS.STAGE, id, b); }
+function takeBack(ids) {
+    const p = me(), own = ids.filter((id) => p.fresh.includes(id) || p.plan.some((m) => m[0] === id));
+    stage(own, HOME);
+    if (own.length < ids.length) say('That one was on the table before: it stays there, in any circuit you like');
+}
 
 /** A piece of the hand goes by itself where it fits, alone or with two others of the hand. */
 function fit(id) {
-    const { state } = game, p = me(), now = preview(state, p).benches, read = (b) => now.get(b) || onBench(state, b), hand = handOf(state, ui.me).filter((x) => !p.plan.some((m) => m[0] === x));
+    const { state } = room, p = me(), now = laidOut(state, p), read = (b) => now.get(b) || onBench(state, b), hand = handOf(state, ui.me).filter((x) => !p.plan.some((m) => m[0] === x));
     for (let b = 0; b < 10; b++) if (read(b).length && isCircuit([...read(b), id])) return stage([id], b);
     const free = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].find((b) => !read(b).length);
-    let best = null;
-    if (free !== undefined) for (const a of hand) for (const c of hand) if (a < c && a !== id && c !== id && isCircuit([id, a, c]) && !best) best = [id, a, c];
-    if (best) return stage(sorted(best), free);
-    ui.no = id; setTimeout(() => { ui.no = -1; }, 350);
+    if (free !== undefined) for (const a of hand) for (const c of hand) if (a < c && a !== id && c !== id && isCircuit([id, a, c])) return stage(sorted([id, a, c]), free);
+    ui.no = id; setTimeout(() => { ui.no = -1; }, 450);
+    say('It fits nowhere as things lie: a circuit would have to be remade');
+}
+
+/** What the computer would do in one's place: the pieces that would move, and where to. */
+function hint() {
+    const { state } = room, moves = choose({ ...state, where: [...state.where] }, me(), 0.98, Math.random);
+    if (!moves) { say('Nothing better comes to mind'); return; }
+    ui.hint = { ids: new Set(moves.map((m) => m[0])), benches: new Set(moves.map((m) => m[1])) };
 }
 
 canvas.addEventListener('pointermove', (e) => {
     ui.x = e.clientX; ui.y = e.clientY;
-    if (!game.state) return;
+    if (!room || room.state.phase !== QUIET) return;
     if (ui.down && !ui.drag && ui.down.id !== undefined && Math.hypot(e.clientX - ui.down.x, e.clientY - ui.down.y) > 5) {
         const { id, ids } = ui.down;
         // With Shift a piece of a bench brings those after it.
-        const many = ui.picked.has(id) ? sorted([...ui.picked]) : e.shiftKey && ids ? ids.slice(ids.indexOf(id)) : [id];
-        ui.drag = { id, ids: many };
+        ui.drag = { id, ids: ui.picked.has(id) ? sorted([...ui.picked]) : e.shiftKey && ids ? ids.slice(ids.indexOf(id)) : [id] };
     }
-    const to = view.under(game.state, me(), sort, e.clientX, e.clientY);
+    const to = view.under(room.state, me(), e.clientX, e.clientY);
     ui.over = ui.drag && to.place === 'bench' ? to.b : -1;
     ui.overChute = !!ui.drag && to.place === 'chute';
 });
 canvas.addEventListener('pointerdown', (e) => {
     ui.x = e.clientX; ui.y = e.clientY;
-    if (!game.state || game.state.phase === OVER) return;
-    const to = view.under(game.state, me(), sort, e.clientX, e.clientY);
-    if (e.button === 2 || to.place === 'floor') { const [x, y] = view.toRoom(e.clientX, e.clientY); if (y < DEEP) aim = aimAt(x, y); return; }
+    if (!room || room.state.phase !== QUIET || e.button) return;
+    const to = view.under(room.state, me(), e.clientX, e.clientY);
     ui.down = { ...to, x: e.clientX, y: e.clientY };
 });
 addEventListener('pointerup', (e) => {
     const { down, drag } = ui;
     ui.down = ui.drag = null; ui.over = -1; ui.overChute = false;
-    if (!down || !game.state) return;
-    const p = me();
+    if (!down || !room || room.state.phase !== QUIET) return;
+    const p = me(), { state } = room;
     if (drag) {
-        const to = view.under(game.state, p, sort, e.clientX, e.clientY), traded = drag.ids.filter((id) => p.trade.includes(id));
-        if (to.place === 'bench') stage(drag.ids, to.b);
-        else if (to.place === 'chute') { for (const id of drag.ids) if (game.state.where[id] === 100 + ui.me && !p.trade.includes(id)) send(OPS.TRADE, id); }
-        else { for (const id of traded) send(OPS.TRADE, id); unplan(drag.ids); }
+        const to = view.under(state, p, e.clientX, e.clientY), traded = drag.ids.filter((id) => p.trade.includes(id));
         ui.picked.clear();
+        if (to.place === 'bench') return stage(drag.ids, to.b);
+        if (to.place === 'chute') {
+            const some = drag.ids.filter((id) => state.where[id] === 100 + ui.me && !p.trade.includes(id));
+            if (!some.length && !traded.length) say('Only a piece of your hand can be swapped');
+            if (some.length + p.trade.length > TRADES) say('Three at each bell, no more');
+            for (const id of some) tell(OPS.TRADE, id);
+            return;
+        }
+        for (const id of traded) tell(OPS.TRADE, id);
+        const rest = drag.ids.filter((id) => !traded.includes(id) && !(state.where[id] === 100 + ui.me && !p.plan.some((m) => m[0] === id)));
+        // (Dropped on the floor it goes back to where it lay.)
+        if (to.place === 'hand') { if (rest.length) takeBack(rest); } else for (const id of rest) if (p.plan.some((m) => m[0] === id)) tell(OPS.STAGE, id, state.where[id] < 100 ? state.where[id] : HOME);
         return;
     }
     if (down.id === undefined) return;
     if (e.shiftKey) { if (!ui.picked.delete(down.id)) ui.picked.add(down.id); return; }
-    if (down.place === 'chute') return send(OPS.TRADE, down.id);
-    if (down.place === 'hand') return fit(down.id);
-    if (p.plan.some((m) => m[0] === down.id)) unplan([down.id]);
+    if (p.trade.includes(down.id)) return tell(OPS.TRADE, down.id);
+    if (p.plan.some((m) => m[0] === down.id)) return tell(OPS.STAGE, down.id, state.where[down.id] < 100 ? state.where[down.id] : HOME);
+    if (state.where[down.id] === 100 + ui.me) return fit(down.id);
+    // A click on what one has laid since the bell takes it back.
+    if (p.fresh.includes(down.id)) takeBack([down.id]);
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+const done = () => tell(OPS.DONE), bank = () => { if (me().haul) tell(OPS.BANK); };
 addEventListener('keydown', (e) => {
-    if (!game.state || game.state.phase === OVER) return;
-    if (e.key === ' ') { e.preventDefault(); if (preview(game.state, me()).ok) send(OPS.LAND); }
-    if (e.key === 'Escape') { send(OPS.CLEAR); ui.picked.clear(); ui.drag = null; }
-    if (e.key === 'r' || e.key === 'R') send(OPS.READY);
-    if (e.key === 's' || e.key === 'S') ui.byNumber = !ui.byNumber;
+    if (!room || room.state.phase !== QUIET || !$('start').hidden || e.repeat) return;
+    const key = e.key.toLowerCase();
+    if (e.key === 'Escape') { tell(OPS.CLEAR); ui.picked.clear(); ui.drag = ui.down = ui.hint = null; }
+    if (key === 'd') done();
+    if (key === 'b') bank();
+    if (key === 's') ui.byNumber = !ui.byNumber;
+    if (key === 'h') hint();
 });
+$('done').addEventListener('click', done);
+$('bank').addEventListener('click', bank);
+$('hint').addEventListener('click', hint);
 addEventListener('resize', () => view.size());
 
 // --- before and after ------------------------------------------------------------------------
 
 function finish() {
-    const { state } = game, on = state.players.filter((p) => p.on), all = on.reduce((a, p) => a + p.bank, 0), key = on.length + ' playing', best = kept.best[key] || 0;
-    if (all > best) { kept.best[key] = all; keep(); }
-    $('sum').textContent = all;
-    $('than').textContent = all > best ? (best ? `The best yet: before it was ${best}` : 'The first night with ' + key) : `The best with ${key} is ${best}`;
-    const say = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
-    $('table').innerHTML = `<tr><th></th>${on.map((p) => `<td class="who">${NAMES[p.i]}</td>`).join('')}</tr>` + say('Banked', (p) => p.bank) + say('Most at one time', (p) => p.did.banked) + say('Pieces laid', (p) => p.did.laid) + say('Pieces remade', (p) => p.did.moved) + say('Most remade at once', (p) => p.did.best) + say('Times hit', (p) => p.did.hit);
-    $('over').hidden = false;
+    const { state } = room, on = state.players.filter((p) => p.on), before = me().before;
+    kept.book = me().book; keep();
+    $('sum').textContent = state.sum;
+    $('than').textContent = !before ? `Your first night with ${on.length} playing` : state.sum > before ? `The best yet with ${on.length} playing: before it was ${before}` : `The best with ${on.length} playing is ${before}`;
+    const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
+    $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Banked', (p) => p.bank) + row('Most at one time', (p) => p.did.banked) + row('Pieces laid', (p) => p.did.laid) + row('Pieces remade', (p) => p.did.moved) + row('Most remade at once', (p) => p.did.best) + row('Times hit', (p) => p.did.hit);
+    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = on[k].i === ui.me ? 'You' : on[k].name; });
+    $('over').hidden = false; $('acts').hidden = true;
 }
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');
@@ -124,18 +191,18 @@ for (const b of document.querySelectorAll('[data-set]')) {
     b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
     show();
 }
-$('go').addEventListener('click', () => begin());
+$('name').value = kept.name; $('where').value = kept.where;
+$('join').addEventListener('click', sit);
+$('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 $('again').addEventListener('click', () => begin());
 $('back').addEventListener('click', () => { $('over').hidden = true; $('start').hidden = false; });
 
-function frame(now) {
+function frame() {
     requestAnimationFrame(frame);
-    const { state } = game;
-    if (!state) return;
-    owed = Math.min(6, owed + (now - last) * FPS / 1000); last = now;
-    if (game.running) while (owed >= 1) { step(); owed--; } else owed = 0;
-    view.draw(state, ui);
+    if (!room) return;
+    if (page.running) { room.frame(held()); news(); }
+    if (room && (room.where === 'here' || room.seated)) view.draw(room.state, ui);
 }
 if (globalThis.bro && bro.menu) bro.menu.hide();
-globalThis.vault = game;
+globalThis.vault = page;
 requestAnimationFrame(frame);

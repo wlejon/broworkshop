@@ -1,16 +1,19 @@
 # The Vault
 
 One to four people in one room, against a warden. The pieces on the benches
-belong to everybody. In the quiet they are remade into better circuits, and at
-the bell nine beats go by: on beat n every piece numbered n goes off, and the
-warden strikes on the beats it has shown beforehand.
+belong to everybody. They are remade into better circuits for as long as anybody
+likes; when all are done the bell rings, nine beats go by, and on beat n every
+piece numbered n goes off, while the warden strikes on the beats it has shown.
 
 ## A round
 
 - **Circuits.** A run is three or more numbers in a row of one kind; a group is
-  one number in three or four kinds. Any circuit may be taken apart, as long as
-  everything is in a circuit again. A plan is seen by all and lands whole or not
-  at all.
+  one number in three or four kinds. Any circuit may be taken apart. What one lays
+  out is seen by all; each circuit counts by itself as soon as it is one, and
+  whatever is none says what it lacks. What one has laid can be taken back until
+  the bell.
+- **No clock.** Nobody is hurried. The computer lays something no more often than
+  people do. The bell rings when all are done.
 - **Kinds.** A Drill throws out gold on its beat, as much as its circuit is long.
   A Coil doubles the drills that go off with it, a second one trebles them. A
   Brace holds a strike on its beat. A Lure draws a strike to its own bench.
@@ -18,26 +21,36 @@ warden strikes on the beats it has shown beforehand.
   richest or the newest circuit, or whoever carries the most) and how many braces
   hold it. What it strikes goes back into the bag, and gold that lies there is
   crushed. It comes on beats that nothing holds yet.
-- **Running.** In the sweep the gold has to be picked up. A runner who is hit
-  stands still a moment and loses the multiplier, never the gold.
+- **Running.** In the sweep nothing is remade; the gold has to be picked up. A
+  runner who is hit stands still a moment and loses the multiplier, never the gold.
 - **The bet.** Each sweep without a hit makes what is carried worth half as much
-  again, up to four times. Standing on BANK at the bell puts it away.
+  again, up to four times. Whoever banks puts it away at the next bell, and the
+  multiplier begins anew.
 
-Eight rounds, five to six minutes. The best sum is kept for each number of players.
+A night is eight rounds. The best sum is kept for each number of players.
 
 ## Controls
 
 Click a piece of the hand to put it where it fits, or drag it. Shift marks several
-pieces; dragging with Shift brings the rest of a circuit along. A plan that holds
-lands by itself; Space lands it at once, Esc drops it. R is ready, S sorts the hand.
+pieces; dragging with Shift brings the rest of a circuit along. A click on what one
+has laid takes it back. D done, B bank, H hint, S sort, Esc takes back what is laid
+out. In the sweep the runner goes to the pointer.
+
+## Together
+
+`bro-server --grant net games/vault` holds a table, on the port in `port.js`;
+others give that computer's name or address on the first page. Whoever comes takes
+over from a partner, or gets a hand of their own; for whoever goes the computer
+goes on, and what they carried is banked.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `rules.js` | the whole game, the same on every computer for the same inputs |
-| `sets.js` | the pieces, and the most that can go down by any remaking |
-| `partner.js` | a player played by the computer, through the same inputs as a person |
+| `rules.js`, `plans.js`, `sets.js` | the whole game, the same on every computer for the same inputs |
+| `partner.js` | a player played by the computer, who says what a person can say |
+| `game.js`, `server.js`, `port.js` | the game as `lib/together/room.js` wants it, and a table for it |
 | `view.js`, `main.js` | the room as it is seen, and one person's hands on it |
 | `tests/test_vault.js` | the rules, and the page by its real controls |
+| `tests/test_table.js` | two people at a table, one of whom goes |
 | `tests/nights.js` | whole nights played by the computer, with their numbers |
