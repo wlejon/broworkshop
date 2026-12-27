@@ -66,6 +66,24 @@ function set(circuits, strike, many = 1) {
     same([s.players[2].bank, handOf(s, 2).length, faults(s)], [20, 0, ''], 'whoever goes keeps what they carried');
 }
 {
+    // Hit: a quarter falls down, and the lock has had it already.
+    const s = set([], { beat: 2, n: 2, habit: 3 }), [p] = s.players; p.haul = 40; p.times = 4; s.phase = SWEEP; s.t = 0;
+    for (let i = 0; i < 400 && !p.did.hit; i++) tick(s, [0, 0, 0, 0]);
+    same([p.haul, p.times, s.coins.reduce((a, c) => a + c.v, 0)], [30, 2, 10], 'a quarter of what one carries falls down, and the rest counts once');
+    p.stun = 0; Object.assign(s.coins[0], { x: p.x, y: p.y }); tick(s, [0, 0, 0, 0]);
+    ok(p.haul > 30 && s.lock.got === 0, 'it can be picked up again, and is not new to the lock');
+}
+{
+    // Once people are done, partners add from their hands and move nothing.
+    for (let seed = 1; seed < 9; seed++) {
+        const s = game.begin(seed); game.sit(s, 0, 'Ann', null); game.step(s, [0, 0, 0, 0], [[NIGHT, 3, 90], null, null, null]);
+        for (let i = 0; i < 5; i++) game.step(s, [0, 0, 0, 0], [null, null, null, null]);
+        const lay = [...s.where]; order(s, s.players[0], [OPS.DONE]);
+        for (let i = 0; i < 400 && s.phase === QUIET; i++) { if (lay.some((w, id) => w >= 0 && w < 10 && s.where[id] !== w)) throw new Error('not so: nothing is moved after Done, seed ' + seed); game.step(s, [0, 0, 0, 0], [null, null, null, null]); }
+    }
+    n++;
+}
+{
     // Through game.js: the computer keeps pace with a person, and the same words give the same night.
     const night = () => {
         const s = game.begin(77); game.sit(s, 0, 'Ann', null); game.step(s, [0, 0, 0, 0], [[NIGHT, 2, 70], null, null, null]);
@@ -180,7 +198,9 @@ vault.running = false;
     // The last lock, with four bells left: the night is won there and then.
     s.room = 4; s.opened = 3; s.lock.open = false; s.lock.got = s.lock.need - 1; s.where.fill(-1); run(DRILL, 1, 4).forEach((id) => { s.where[id] = 0; }); s.strikes = []; p.haul = 0; p.times = 2;
     const had = p.bank, { pays: last } = s.lock; order(s, p, [OPS.DONE]);
-    for (let i = 0; i < 1200 && s.phase !== OVER; i++) { if (s.coins[0]) mouseMove(...vault.view.toScreen(s.coins[0].x, s.coins[0].y)); go(1); }
+    let poured = 0;
+    for (let i = 0; i < 1800 && s.phase !== OVER; i++) { if (s.flood) poured++; if (poured === 200) { for (let k = 0; k < 60; k++) { vault.step(); advanceTime(17); flush(); } shot('flood'); poured++; } if (s.coins[0]) mouseMove(...vault.view.toScreen(s.coins[0].x, s.coins[0].y)); go(1); }
+    ok(poured > 300 && p.did.banked > 20, 'the open vault pours out gold, and it can be gathered: ' + p.did.banked);
     go(30); const words = document.getElementById('locks').textContent;
     ok(s.phase === OVER && p.bank >= had + last + 4 * Math.floor(last / 2) && words.includes('4 bells to spare'), 'the last lock ends the night, and bells that are left pay: ' + words); shot('won');
     vault.begin({ partners: 3, wit: 80, seed: 31 }); vault.step(); vault.step(); vault.step(); vault.step();

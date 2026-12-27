@@ -1,6 +1,6 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { createState, aimAt, forecast, onBench, handOf, shut, thanks, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
+import { createState, aimAt, forecast, onBench, handOf, shut, thanks, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
 import { GIFTS, ROOMS, early } from "./locks.js";
 import { HOUSES, MARKS, marksOf, lastOpen } from "./houses.js";
 import { kindOf, numberOf, isCircuit, sorted } from "./sets.js";
@@ -19,13 +19,19 @@ const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
 
 /** What only this person's screen knows. */
 const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
-let talk = null, comings = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, told = false, brings = null;
+let talk = null, comings = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
 const me = () => room.state.players[ui.me];
 const tell = (...bytes) => room.say(bytes);
-function say(text, frames = 260) { $('say').textContent = text; quiet = frames; }
+function say(text, frames = 260) { $('say').textContent = text; quiet = text ? frames : 0; }
+/** What there is to tell between two bells, one after the other, each for as long as it takes to read. `once`: only the first time ever. */
+const tips = [];
+function tip(text, once) {
+    if (once) { kept.told ??= {}; if (kept.told[once]) return; kept.told[once] = 1; keep(); }
+    tips.push(text);
+}
 
 export function begin({ partners = kept.partners, wit = kept.wit, house = kept.house, seed = 1 + Math.floor(Math.random() * 1e9) } = {}) {
     if (!room || room.where === 'here') room = new Room(game, { seed, name: kept.name || 'You', kept: kept.book });
@@ -69,8 +75,11 @@ function held() {
         for (const k of down) { x += WAY[k][0] * 2; y += WAY[k][1] * 2; }
         return inside(x, y);
     }
+    // (Off the floor, as on the buttons, it says nothing. On a bench one goes to where its gold falls, not among the pieces.)
     const [x, y] = view.toRoom(ui.x, ui.y);
-    return y < DEEP + 0.4 && y > -0.4 ? inside(x, y) : 0;
+    if (y > DEEP + 0.2 || y < -0.4 || x < -0.4 || x > WIDE + 0.4) return 0;
+    const on = BENCHES.find(([bx, by]) => Math.abs(x - bx) < 1.75 && Math.abs(y - by) < 0.72);
+    return on ? inside(x, on[1] + (on[1] < 4 || (on[1] < 5 && y > on[1]) ? 1.35 : -1.05)) : inside(x, y);
 }
 /** Why the bell would bring less than before, in a few words. */
 function less(was, now) {
@@ -91,11 +100,10 @@ function news() {
     const { state } = room;
     if (room.where !== 'here' && !room.seated) return;
     if (alone && room.where !== 'here') { alone = false; if (room.who.filter(Boolean).length === 1) tell(NIGHT, kept.partners, kept.wit, kept.house); }
-    if (state.nights !== night) { seen = night < 0 && room.where !== 'here' ? state.events.at(-1)?.id || 0 : 0; night = state.nights; told = false; brings = null; shown = ''; view.fresh(seen); if (!$('over').hidden) { $('over').hidden = true; $('acts').hidden = false; }
+    if (state.nights !== night) { seen = night < 0 && room.where !== 'here' ? state.events.at(-1)?.id || 0 : 0; night = state.nights; tips.length = 0; brings = null; shown = ''; view.fresh(seen); if (!$('over').hidden) { $('over').hidden = true; $('acts').hidden = false; }
         if (state.house) say(`${HOUSES[state.house].name}: ${HOUSES[state.house].says}`, 900);
         else say('Lay what you like, then press Done. At the bell you run for the gold: you go where your pointer is, or by the arrow keys', 900);
     }
-    const late = [];
     for (const e of state.events) {
         if (e.id <= seen) continue;
         seen = e.id;
@@ -103,23 +111,26 @@ function news() {
         if (e.what === 'open' && mine) say('Something is laid out that is no circuit yet: finish it, or press Esc to take it back');
         if (e.what === 'taken' && mine) say(`${state.players[e.by].name} was quicker: a piece you had laid out is in another circuit now`);
         if (e.what === 'quiet') {
-            ui.hint = null; brings = null;
-            if (!told && me().haul) { told = true; say(`You carry ${me().haul}. Bank puts it away at the bell; carried on, it is worth more after every run without a hit`, 700); }
-            else if (state.round === ROUNDS) say('The last bell. Whatever you still carry after it is banked for you', 700);
-            else say(state.round === 2 ? 'New pieces. A circuit that stays as it was pays half' : state.round === 3 ? 'Rest the pointer on a red row at the right: it says what the warden is after' : '', 500);
+            ui.hint = null; brings = null; say('');
+            if (state.round === ROUNDS) tip('The last bell. Whatever you still carry after it is banked for you');
+            if (state.round > 1) {
+                tip('A circuit made of the same pieces as at the last bell pays half, wherever it lies. One piece more or less, and it pays all', 'worn');
+                if (me().haul) tip(`You carry ${me().haul}, and it counts ${times(me().times)}. Bank puts that away at the bell. Carried on it counts for more after each run without a hit, and only once after a hit`, 'bank');
+                tip('Rest the pointer on a red row at the right: it says what the warden is after, and what stops it', 'rows');
+            }
         }
+        if (e.what === 'swept' && e.thrown > e.got) { const lay = e.thrown - e.got - e.crushed; tip(`Of ${e.thrown} gold you picked up ${e.got} together. ${[e.crushed && `${e.crushed} lay under the hammer`, lay > 0 && `${lay} was left lying`].filter(Boolean).join(', ')}`); }
         if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
-        // (Said last, over whatever the new round says.)
-        if (e.what === 'shut') late.push(`The lock keeps what it has: ${e.lacks} more ${e.lacks === 1 ? 'opens' : 'open'} it. ` + (state.round === 2 ? 'And new pieces: a circuit that stays as it was pays half' : ''));
-        if (e.what === 'hit' && mine) say(e.times > 2 && e.haul ? `Hit: what you carry counts once again, not ${times(e.times)}` : 'Hit: you keep your gold, but stand still for a moment', 200);
-        if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); late.push(`${gift.name}: ${gift.says}`); }
-        if (e.what === 'unlocked') late.push(`${e.last ? 'The vault is open' : 'The lock is open'}: ${e.pays} for each of you`);
-        if (e.what === 'bell') { about = ''; ui.hint = null; ui.drag = null; ui.picked.clear(); say(state.round < 3 ? 'Run! You go where the pointer is, or by the arrow keys: to the gold, and out of the red' : 'Run to the gold, and out of the red', state.round < 3 ? 420 : 150); }
+        if (e.what === 'shut') tip(`The lock keeps what it has: ${e.lacks} more ${e.lacks === 1 ? 'opens' : 'open'} it`);
+        if (e.what === 'hit' && mine) say((e.drops ? `Hit: ${e.drops} of your gold falls down about you` : 'Hit: you stand still for a moment') + (e.times > 2 && e.haul ? `, and the rest counts once again, not ${times(e.times)}` : ''), 200);
+        if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); tips.length = 0; tip(`${gift.name}: ${gift.says}`); if (state.room === ROOMS) tip('The last lock is the vault itself. It begins empty'); }
+        if (e.what === 'unlocked') say(e.last ? 'The vault is open! Nothing strikes any more: gather what you can' : `The lock is open: ${e.pays} for each of you`, e.last ? 480 : 260);
+        if (e.what === 'bell') { about = ''; tips.length = 0; if (!kept.rung) { kept.rung = 1; keep(); } ui.hint = null; ui.drag = null; ui.picked.clear(); say(state.round < 3 ? 'Run! You go where the pointer is, or by the arrow keys: to the gold, and out of the red' : 'Run to the gold, and out of the red', state.round < 3 ? 420 : 150); }
     }
     if (state.phase === QUIET) brings = forecast(state);
-    for (const e of late) say(e);
     if (room.where !== 'here') comings.look(state.players, ui.me, state.phase === QUIET);
     if (quiet && !--quiet) $('say').textContent = '';
+    if (!quiet && tips.length && state.phase === QUIET) { const text = tips.shift(); say(text, 120 + 4 * text.length); }
     const p = me(), open = state.phase === QUIET, now = [open, p.done, p.banking, p.haul, p.times, state.phase, state.players.map((o) => o.door)].join();
     if (now === shown) return;
     shown = now;
@@ -308,7 +319,11 @@ function town() {
         return b;
     }));
     says(kept.house);
+    // Who has not rung a bell yet reads how it goes; the others have the town, and the rules one click away.
+    $('rules').hidden = !!kept.rung; $('places').hidden = !kept.rung;
 }
+$('how').addEventListener('click', () => { $('rules').hidden = false; $('places').hidden = true; });
+$('known').addEventListener('click', () => { $('rules').hidden = true; $('places').hidden = false; });
 town();
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');

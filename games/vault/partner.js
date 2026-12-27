@@ -119,7 +119,11 @@ export function choose(state, p, wit, draw) {
         const a = 1 + Math.floor(draw() * 5), b = Math.min(9, a + 3 + Math.floor(draw() * 6)), w = longRun(state, hand, draw() < 0.7 ? DRILL : COIL, a, b);
         if (w) ways.push(w);
     }
+    // Once people are done nothing they have seen lying there is moved: it only adds from its own hand.
+    // And the great remakings are theirs: with people there it moves three pieces that lie at one go, no more.
+    const most_ = !p.computer || !state.players.some((o) => o.on && !o.computer) ? 99 : state.wait > 0 ? 0 : 3;
     for (const moves of ways) {
+        if (moves.filter(([id]) => state.where[id] !== 100 + p.i).length > most_) continue;
         if (draw() > 0.35 + 0.65 * wit || moves.some(([id, b]) => busy.has(b) || busy.has(state.where[id]) || theirs.has(id))) continue;
         const where = [...state.where];
         for (const [id, b] of moves) where[id] = b;
@@ -159,9 +163,9 @@ export function think(state, p, wit) {
     const away = dodge(state, p, wit);
     if (away) return aimAt(...away);
     // (The gold is shared out: whoever is nearest to a coin of all has it, then the next, until p has one.)
-    // What lies near a person is theirs, until it is about to go.
+    // What lies near a person is theirs, until it is about to go; and for the first while whatever they could still run to.
     const people = state.players.filter((o) => o.on && !o.computer && o !== p), free = state.players.filter((o) => o.on && !o.stun);
-    const left = state.coins.filter((c) => !danger(state, p, c.x, c.y, wit) && (c.left < 50 || !people.some((o) => !o.stun && far(c.x - o.x, c.y - o.y) < 2.6)));
+    const left = state.coins.filter((c) => !danger(state, p, c.x, c.y, wit) && (c.left < 50 || !people.some((o) => !o.stun && far(c.x - o.x, c.y - o.y) < (c.left > 130 ? 5.5 : 2.6))));
     while (free.length && left.length) {
         let who = null, coin = null, d = 1e9;
         for (const o of free) for (const c of left) { const e = far(c.x - o.x, c.y - o.y) - 0.04 * c.v; if (e < d && e / 5.4 * FPS < c.left) { d = e; who = o; coin = c; } }

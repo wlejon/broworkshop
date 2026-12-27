@@ -25,6 +25,8 @@ export const QUIET = 0, SWEEP = 1, OVER = 2, DOORS = 3;
 export const BEAT = 66, LEAD = 90, TAIL = 100;
 export const SWEEP_LONG = LEAD + 9 * BEAT + TAIL;
 export const SPEED = 5.4 / FPS, BLAST = 2.3, GRAB = 0.75, STUN = 80, HAND = 14, TRADES = 3;
+/** For so many frames gold pours out of the vault once it is open. */
+export const FLOOD = 8 * FPS;
 /** Pieces dealt at the start and at every bell, by how many play: the fewer, the more each has to build with. */
 export const DEAL = [0, 11, 9, 8, 7], DRAW = [0, 6, 4, 3, 3];
 /** With fewer circuits than this left after a sweep, the vault lays new ones of its own, by how many play: enough to remake. */
@@ -36,7 +38,7 @@ export const HABITS = [
     { name: 'Longest', says: 'the circuit with the most pieces' },
     { name: 'Richest', says: 'the circuit that drills the most' },
     { name: 'Newest', says: 'the circuit that was changed last' },
-    { name: 'Greedy', says: 'whoever carries the most, wherever they run' },
+    { name: 'Hunter', says: 'whoever carries the most, wherever they run' },
 ];
 /** Strikes at each level of the night (locks.js), by how many play; and how many of the habits it draws them from. */
 const STRIKES = [[], [1, 1, 2, 2, 2, 3, 3, 4], [1, 2, 2, 2, 3, 3, 4, 5], [1, 2, 3, 3, 4, 4, 5, 6], [1, 2, 3, 4, 4, 5, 6, 7]], KNOWS = [1, 2, 2, 3, 3, 4, 4, 4];
@@ -64,6 +66,8 @@ export function createState(seed, seats, house = 0) {
         /** How often people have laid something since the bell, and in which frame last; and for how long all of them have been done. */
         turns: 0, laid: -999, wait: 0,
         strikes: [], coins: [], alarm: 0, nextId: 1, events: [],
+        /** Of this sweep's gold: thrown out, picked up, crushed. And how long the open vault still pours. */
+        tally: { thrown: 0, got: 0, crushed: 0 }, flood: 0,
         /** What the room's lock asks for and has; how many have opened; what everybody has been given; the doors to choose from. */
         lock: null, opened: 0, gifts: [], doors: [],
         warden: { x: 8, y: 0.4 },
@@ -286,7 +290,7 @@ export function tick(state, held) {
     // The bell rings when everybody is done. No person waits long for the computer.
     const on = state.players.filter((p) => p.on), people = on.filter((p) => !p.computer);
     state.wait = people.length && people.every((p) => p.done) ? state.wait + 1 : 0;
-    if (on.length && (on.every((p) => p.done) ? !people.length || state.wait > 30 : state.wait > 5 * FPS)) ring(state);
+    if (on.length && (on.every((p) => p.done) ? !people.length || state.wait > 30 : state.wait > 3 * FPS)) ring(state);
 }
 /** Whether the computer may lay something now: no more often than people do, and not while one of them is at it, until they are done. */
 export const mayLay = (state, p) => !state.players.some((o) => o.on && !o.computer) || state.wait > 0 || (p.turns <= state.turns && state.frame - state.laid > 2 * FPS);
@@ -306,7 +310,8 @@ function toward(o, x, y, near, speed = SPEED) {
     return false;
 }
 
-const wardenPlace = ([x, y]) => [x, y + (y < 4 ? -1.1 : 1.45)];
+// (Behind a bench, never before it: what lies there can be read.)
+const wardenPlace = ([x, y]) => [x, y - 1.1];
 function walkWarden(state, s) {
     if (!s) return;
     const { x, y } = s.locked ? s : foresee(state, s);
@@ -317,6 +322,7 @@ function walkWarden(state, s) {
 function ring(state) {
     // (The first time there is longer until the first beat: to find out how one runs.)
     state.phase = SWEEP; state.t = state.round === 1 ? -LEAD : 0; state.wait = 0; state.turns = 0;
+    state.tally = { thrown: 0, got: 0, crushed: 0 };
     for (const p of state.players) {
         if (!p.on) continue;
         if (p.banking) bank(state, p);
@@ -334,26 +340,50 @@ export function bank(state, p) {
     p.haul = 0; p.times = 2;
 }
 
+/** The vault is open: nothing goes off and nothing strikes any more, and its gold lies wherever one looks. */
+function pour(state) {
+    state.t--; state.flood--;
+    if (state.flood > 70 && state.flood % 8 === 0) state.coins.push({ id: state.nextId++, x: 0.8 + chance(state, 145) / 10, y: (chance(state, 2) ? 2.8 : 5.5) + chance(state, 8) / 10, v: 2 + Math.floor(state.lock.need / 100), left: 4 * FPS });
+    gather(state);
+    if (!state.flood) endRound(state);
+}
+
 function sweep(state) {
+    if (state.flood) { pour(state); return; }
     const at = state.t - LEAD, beat = Math.floor(at / BEAT) + 1;
     // A strike is settled a beat before it falls, so that one sees where.
     for (const s of state.strikes) if (!s.locked && state.t >= LEAD + (s.beat - 2) * BEAT) { Object.assign(s, foresee(state, s)); s.locked = true; say(state, 'aims', { b: s.target, x: s.x, y: s.y, beat: s.beat }); }
     walkWarden(state, state.strikes.find((s) => !s.done));
     if (at >= 0 && at % BEAT === 0 && beat <= 9) onBeat(state, beat);
+    gather(state);
+    if (state.flood) return;
+    // Once nothing can happen any more nobody waits for the empty beats.
+    if (at >= 0 && !state.coins.length && !state.strikes.some((s) => !s.done) && !state.where.some((w, id) => w >= 0 && w < 10 && turned(state, numberOf(id)) > beat)) state.t = Math.max(state.t, SWEEP_LONG - 45);
+    if (state.t >= SWEEP_LONG) endRound(state);
+}
+
+/** Whoever is near enough to gold has it, and so has the lock. (`again`: somebody dropped it; the lock has had it.) */
+function gather(state) {
     for (const c of state.coins) c.left--;
     state.coins = state.coins.filter((c) => c.left > 0);
     const reach = GRAB * (has(state, 'arms') ? 1.7 : 1), { lock } = state;
     for (const p of state.players) {
         if (!p.on || p.stun) continue;
         for (const c of state.coins) if (c.left && (c.x - p.x) ** 2 + (c.y - p.y) ** 2 < reach ** 2) {
-            p.haul += c.v; p.did.grabbed += c.v; c.left = 0; lock.got += c.v;
-            if (!lock.open && lock.got >= lock.need) { lock.open = true; state.opened++; for (const o of state.players) if (o.on) o.bank += lock.pays; say(state, 'unlocked', { pays: lock.pays, last: state.room === ROOMS }); }
-            say(state, 'grab', { p: p.i, v: c.v, x: c.x, y: c.y }); }
+            p.haul += c.v; c.left = 0;
+            if (!c.again) { p.did.grabbed += c.v; lock.got += c.v; state.tally.got += c.v; }
+            if (!lock.open && lock.got >= lock.need) unlock(state);
+            say(state, 'grab', { p: p.i, v: c.v, x: c.x, y: c.y });
+        }
     }
     state.coins = state.coins.filter((c) => c.left > 0);
-    // Once nothing can happen any more nobody waits for the empty beats.
-    if (at >= 0 && !state.coins.length && !state.strikes.some((s) => !s.done) && !state.where.some((w, id) => w >= 0 && w < 10 && turned(state, numberOf(id)) > beat)) state.t = Math.max(state.t, SWEEP_LONG - 45);
-    if (state.t >= SWEEP_LONG) endRound(state);
+}
+function unlock(state) {
+    const { lock } = state, last = state.room === ROOMS;
+    lock.open = true; state.opened++;
+    for (const o of state.players) if (o.on) o.bank += lock.pays;
+    say(state, 'unlocked', { pays: lock.pays, last });
+    if (last) { state.flood = FLOOD; for (const s of state.strikes) s.done = true; }
 }
 
 function onBeat(state, beat) {
@@ -368,6 +398,7 @@ function onBeat(state, beat) {
 
 function throwCoins(state, b, v) {
     const [x, y] = BENCHES[b], many = Math.min(4, 1 + Math.floor(v / 5));
+    state.tally.thrown += v;
     for (let i = 0; i < many; i++) {
         const dx = (chance(state, 41) - 20) / 10, dy = (y < 4 ? 1 : y > 5 ? -1 : chance(state, 2) ? 1 : -1) * (0.9 + chance(state, 9) / 10);
         state.coins.push({ id: state.nextId++, x: Math.max(0.5, Math.min(WIDE - 0.5, x + dx)), y: Math.max(0.5, Math.min(DEEP - 0.5, y + dy)), v: Math.floor(v / many) + (i < v % many ? 1 : 0), left: 4 * FPS });
@@ -388,11 +419,16 @@ function strike(state, s, live) {
     for (const id of ids) state.where[id] = -1;
     // Gold that lies under the blow is crushed.
     let crushed = 0;
-    for (const c of state.coins) if ((c.x - x) ** 2 + (c.y - y) ** 2 < far ** 2) { crushed += c.v; c.left = 0; }
+    for (const c of state.coins) if ((c.x - x) ** 2 + (c.y - y) ** 2 < far ** 2) { if (!c.again) crushed += c.v; c.left = 0; }
+    state.tally.crushed += crushed;
     say(state, 'struck', { b: s.target, x, y, ids, spent, crushed });
     for (const p of state.players) {
         if (!p.on || (p.x - x) ** 2 + (p.y - y) ** 2 > far ** 2) continue;
-        say(state, 'hit', { p: p.i, times: p.times, haul: p.haul });
+        // A quarter of what one carries falls down about one, for whoever picks it up.
+        const drops = Math.floor(p.haul / 4), many = Math.min(3, drops);
+        p.haul -= drops;
+        for (let i = 0; i < many; i++) state.coins.push({ id: state.nextId++, x: Math.max(0.5, Math.min(WIDE - 0.5, p.x + (chance(state, 31) - 15) / 10)), y: Math.max(0.5, Math.min(DEEP - 0.5, p.y + (chance(state, 21) - 10) / 10)), v: Math.floor(drops / many) + (i < drops % many ? 1 : 0), left: 4 * FPS, again: true });
+        say(state, 'hit', { p: p.i, times: p.times, haul: p.haul, drops });
         p.stun = STUN; p.clean = false; p.times = 2; p.did.hit++; p.tx = -1;
         state.alarm++;
     }
@@ -407,6 +443,7 @@ function endRound(state) {
         return;
     }
     state.coins = [];
+    say(state, 'swept', state.tally);
     // A lock that has held keeps what it has, and is no harder at the next bell.
     if (!lock.open) { state.tries++; say(state, 'shut', { lacks: lock.need - lock.got }); nextRound(state); return; }
     state.phase = DOORS; state.t = 0;

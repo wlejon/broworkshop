@@ -116,7 +116,7 @@ export async function createStage(canvas) {
             const lying = new Set();
             state.coins.slice(0, COINS).forEach((c, i) => {
                 lying.add(c.id);
-                if (!born.has(c.id)) { const b = BENCHES.reduce((a, q) => (Math.hypot(q[0] - c.x, q[1] - c.y) < Math.hypot(a[0] - c.x, a[1] - c.y) ? q : a)); born.set(c.id, { t: 0, x: b[0], y: b[1], turn: rnd() * TAU }); }
+                if (!born.has(c.id)) { const b = state.flood ? EXIT : BENCHES.reduce((a, q) => (Math.hypot(q[0] - c.x, q[1] - c.y) < Math.hypot(a[0] - c.x, a[1] - c.y) ? q : a)); born.set(c.id, { t: 0, x: b[0], y: b[1], turn: rnd() * TAU }); }
                 const o = born.get(c.id), t = o.t = Math.min(1, o.t + dt * 2.6), r = (0.3 + Math.min(0.2, c.v * 0.015)) * (c.left < 50 ? 0.4 + 0.6 * Math.abs(Math.sin(clock * 9)) : 1);
                 gold.setInstanceTransform(i, matrix(mix(o.x, c.x, t), 0.06 + 4 * t * (1 - t) * 1.1 + 0.03 * Math.sin(clock * 3 + o.turn), mix(o.y, c.y, t) / S, o.turn + clock * 1.6 + (1 - t) * 9, r, r, r, 0.35 + (1 - t) * 6));
                 gold.setInstanceColor(i, [1, 1, 1, 0.16 + 0.3 * (1 - t)]);
@@ -151,8 +151,9 @@ export async function createStage(canvas) {
                 q.sack.position = [x - Math.sin(yaw) * 0.22, up + 0.7, z - Math.cos(yaw) * 0.22]; q.sack.rotation = quat(0.12 * Math.sin(clock * 13) * q.hop, yaw); q.sack.scale = [q.big, q.big, q.big];
             }
 
-            // The bank's hatch shines for whoever banks. The lock's wheel turns with the gold; then the door swings.
-            const banking = state.phase === QUIET && state.players.some((p) => p.on && p.banking); open = Math.max(banking ? 0.35 : 0, open - dt * 0.7);
+            // The bank's hatch shines for whoever banks, and the vault's gold springs out of it. The lock's wheel turns with the gold; then the door swings.
+            const banking = state.phase === QUIET && state.players.some((p) => p.on && p.banking); open = Math.max(state.flood ? 1 : banking ? 0.35 : 0, open - dt * 0.7);
+            if (state.flood > 40 && frames % 9 === 0) burst(EXIT[0], EXIT[1], 9, [1, 0.75, 0.2], 3, 0.2);
             glory.intensity = 26 * open; bank.setShaderUniform('own', open * 0.5);
             const { got, need, open: free } = state.lock, d = lay.door, r = d.r / u;
             ajar += ((free ? 1 : 0) - ajar) * (1 - Math.exp(-dt * 2.4)); turned += (Math.min(1, got / need) * TAU * 1.5 - turned) * quick * 0.3;

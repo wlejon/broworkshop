@@ -3,10 +3,13 @@
 body { margin: 0; height: 100vh; overflow: hidden; background: #12181b; color: #ece7da; font: 17px/1.45 system-ui, "Helvetica Neue", sans-serif; user-select: none; }
 #hall, #room { position: absolute; left: 0; top: 0; }
 #room { touch-action: none; }
-#start { background: radial-gradient(ellipse at center, #12181bee 34%, #12181b59 78%); }
+#start { background: radial-gradient(ellipse at center, #12181bfa 44%, #12181b59 82%); }
+#rules, #places { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+#over { background-color: #12181bf8; }
 #go:disabled { background: #2a383e; color: #94a3a8; cursor: default; }
 section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background-color: #12181be6; }
-#say { position: absolute; left: calc(50% - 470px); width: 940px; bottom: 136px; text-align: center; font-size: 19px; font-weight: 600; color: #ffe2a6; text-shadow: 0 1px 4px #000, 0 0 10px #000, 0 0 16px #000; pointer-events: none; }
+#say { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 940px; bottom: 134px; padding: 5px 16px; border-radius: 9px; background: #12181be6; text-align: center; font-size: 19px; font-weight: 600; color: #ffe2a6; pointer-events: none; }
+#say:empty { display: none; }
 #talk { position: absolute; left: 14px; bottom: 150px; width: 200px; }
 .comings { margin-bottom: 10px; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
 .comings p { margin-top: 4px; text-align: left; font-size: 15px; line-height: 1.25; color: #ece7da; }

@@ -13,8 +13,11 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   whatever is none says what it lacks. What one has laid can be taken back until
   the bell.
 - **No clock.** Nobody is hurried. The computer lays something no more often than
-  people do, leaves what a person has just laid where it is, and in the run leaves
-  them the gold beside them. The bell rings when all are done. Menu goes to the
+  people do, leaves what a person has just laid where it is, and moves no more than
+  three pieces that lie at one go; once people are done it only adds from its own
+  hand. What another has laid or moved is framed for a while, with their name. In
+  the run it leaves people the gold beside them, and for the first while whatever
+  they could still run to. The bell rings when all are done. Menu goes to the
   first page and back; the night waits.
 - **Kinds.** A Drill throws out gold on its beat, as much as its circuit is long.
   A Coil doubles the drills that go off with it, a second one trebles them. A
@@ -27,7 +30,8 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   hold it. What it strikes goes back into the bag, and gold that lies there is
   crushed. It comes on beats that nothing holds yet.
 - **Running.** In the sweep nothing is remade; the gold has to be picked up. A
-  runner who is hit stands still a moment and loses the multiplier, never the gold.
+  runner who is hit stands still a moment, loses the multiplier, and a quarter of
+  the gold falls down about them for whoever picks it up.
 - **The bet.** Each sweep without a hit makes what is carried worth half as much
   again, up to four times. Whoever banks puts it away at the next bell, and the
   multiplier begins anew.
@@ -36,11 +40,12 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
 
 Four locks, one behind the other, and nine bells until dawn. A lock fills with the
 gold everybody picks up, whoever does, for as many bells as it takes: it keeps what
-it has, and what is over goes to the next. When it opens it pays each of them, and
+it has, and what is over goes to the next, only the vault itself begins empty. When it opens it pays each of them, and
 they choose one of three gifts for the rest of the night; the third comes with a
 harder lock that pays three times as much. The warden grows stronger with every
-lock that opens, and never because one has held. The fourth lock is the vault: the
-night ends when it opens, and each bell that is left pays half of what the lock
+lock that opens, and never because one has held. The fourth lock is the vault:
+when it opens nothing strikes any more, its gold pours over the floor for eight
+seconds, and the night is won. Each bell that is left pays half of what the lock
 pays. The best sum is kept for each house and number of players.
 
 ## The town

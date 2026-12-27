@@ -1,7 +1,7 @@
 // locks.js — the longer way through a night: four locks, one behind the other,
 // and so many bells until dawn. A lock opens for the gold everybody together
 // picks up, however many bells that takes: what it has it keeps, and what is over
-// goes to the next. An open lock pays all, and gives a choice of three gifts for
+// goes to the next, but not into the vault. An open lock pays all, and gives a choice of three gifts for
 // the rest of the night. The night ends with the last lock, or at dawn.
 
 /** Bells in a night, and its locks. The last lock is the vault itself. */
@@ -21,9 +21,9 @@ export const GIFTS = [
 ];
 export const has = (state, gift) => state.gifts.includes(gift);
 
-/** `ask`: how much more than the first house's locks this one asks for. What the last lock had too much is in this one already. */
+/** `ask`: how much more than the first house's locks this one asks for. What the last lock had too much is in this one already; only the vault itself begins with nothing. */
 export function openRoom(state, many, bold = false, ask = 1) {
-    const need = Math.floor(NEED[many || 1][state.room - 1] * ask * (bold ? 1.4 : 1)), over = state.lock ? Math.max(0, state.lock.got - state.lock.need) : 0;
+    const need = Math.floor(NEED[many || 1][state.room - 1] * ask * (bold ? 1.4 : 1)), over = state.lock && state.room < ROOMS ? Math.max(0, state.lock.got - state.lock.need) : 0;
     state.lock = { need, got: Math.min(over, need - 1), open: false, bold, pays: Math.floor(need / 2 * (bold ? 3 : 1) / (many || 1)) };
 }
 /** What each gets for every bell that is left when the vault opens. */

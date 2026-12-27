@@ -32,7 +32,7 @@ export async function createView(canvas, under_) {
     let W = 0, H = 0, u = 60, ox = 0, oy = 0, tw = 34, th = 45;
     /** Of every piece: where it is drawn now, how large, and since when it glows. */
     const at = Array.from({ length: PIECES }, () => ({ x: 0, y: 0, seen: false, flash: -1e9, fell: -1e9 }));
-    const pops = [], rings = [];
+    const pops = [], rings = [], deeds = [], DEED = 260;
     let seen = 0, clock = 0, handBox = null, chute = null, door = null, beats = null;
 
     function size() {
@@ -78,7 +78,7 @@ export async function createView(canvas, under_) {
     }
 
     /** What has happened since the last picture, as things for the eye. */
-    function take(state) {
+    function take(state, me) {
         for (const e of state.events) {
             if (e.id <= seen) continue;
             seen = e.id;
@@ -91,7 +91,8 @@ export async function createView(canvas, under_) {
             if (e.what === 'unlocked') { rise(EXIT[0], 3.2, e.last ? 'The vault is open' : 'The lock is open', '#ffe9b0', 44); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
             if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.times > 2 ? `hit: \u00d7${e.times / 2} is gone` : 'hit', '#ff7a66', 24); }
             if (e.what === 'banked') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'banked ' + e.v, '#ffe9b0', 28); }
-            if (e.what === 'landed' && e.moved) { const p = state.players[e.p]; rise(p.x + (p.x < WIDE / 2 ? -0.95 : 0.95), p.y + 0.2, e.moved + ' remade', PEOPLE[e.p], 18); }
+            // What another has laid or moved is framed for a while, with their name: nothing changes unseen.
+            if (e.what === 'landed' && e.p !== me && (e.laid || e.moved)) e.benches.forEach((b, k) => deeds.push({ b, p: e.p, t: clock, text: k ? '' : `${state.players[e.p].name}: ${[e.laid && `${e.laid} laid`, e.moved && `${e.moved} moved`].filter(Boolean).join(', ')}` }));
         }
     }
 
@@ -104,7 +105,7 @@ export async function createView(canvas, under_) {
 
     function draw(state, ui) {
         clock++;
-        take(state);
+        take(state, ui.me);
         g.clearRect(0, 0, W, H);
         room(state);
         // What anybody has laid out is seen by all, in their colour; one's own comes before another's.
@@ -151,7 +152,7 @@ export async function createView(canvas, under_) {
             });
             const beside = [sx(x) - w / 2 + 10, sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15)];
             // (Short where the numbers of many strikes stand beside it.)
-            const long = (tags.get(b) || []).length < 3;
+            const long = (tags.get(b) || []).length < 2;
             if (bad) write(lacks(ids), ...beside, 17, '#f5b56a', 'left', 650);
             else if (mute.has(b) && !touched) write(long ? `struck on ${mute.get(b).on}, before ${mute.get(b).n === 1 ? 'one goes' : mute.get(b).n + ' go'} off` : `${mute.get(b).n} too late`, ...beside, 17, '#ff9a8a', 'left', 650);
             else if (f && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids)) write(long ? 'as before: pays half' : 'pays half', ...beside, 17, '#d9c48a', 'left', 650);
@@ -166,6 +167,14 @@ export async function createView(canvas, under_) {
         // One's own way: from the runner to where the pointer is.
         if (state.phase === SWEEP && !ui.keys && ui.y > oy && ui.y < oy + u * DEEP && Math.hypot(ui.x - sx(me.x), ui.y - sy(me.y)) > u * 0.6) { g.setLineDash([3, 9]); g.lineCap = 'round'; g.lineWidth = 3; g.strokeStyle = '#ffffff90'; g.beginPath(); g.moveTo(sx(me.x), sy(me.y)); g.lineTo(ui.x, ui.y); g.stroke(); g.setLineDash([]); g.lineCap = 'butt'; }
         for (const p of state.players) if (p.on) runner(p, p === me);
+        while (deeds.length && clock - deeds[0].t > DEED) deeds.shift();
+        if (state.phase === QUIET) for (const { b, p, t, text } of deeds) {
+            const [x, y] = BENCHES[b], w = u * 3.42, h = th + 22;
+            g.globalAlpha = Math.min(1, (DEED - clock + t) / 40);
+            round(sx(x) - w / 2, sy(y) - h / 2, w, h, 8); g.lineWidth = 3; g.strokeStyle = PEOPLE[p]; g.stroke();
+            if (text) plate(text, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 16), 16, PEOPLE[p]);
+            g.globalAlpha = 1;
+        }
         // Where somebody points, and what they have said.
         for (const { by: who, b, at: since } of ui.points) {
             const t = (performance.now() - since) / 1000; if (t > 5 || !state.players[who]?.on) continue;
@@ -258,7 +267,7 @@ export async function createView(canvas, under_) {
         lock(state, f);
         const mid = x + w / 2, over = beats.y - 21;
         if (f) { g.font = `750 28px ${FONT}`; const a = g.measureText(String(f.coins)).width, all = a + 100; write(String(f.coins), mid - all / 2, over, 28, '#ffd98a', 'left', 750); write('at this bell', mid - all / 2 + a + 9, over + 2, 16, TEXT, 'left', 600); }
-        else write('Run!', mid, over, 28, '#ff9a8a', 'center', 750);
+        else write(state.flood ? 'Gather!' : 'Run!', mid, over, 28, state.flood ? '#ffd98a' : '#ff9a8a', 'center', 750);
     }
 
     /** The room's lock: a ring about its door that fills with the gold picked up; lighter, what the next bell can bring. */
@@ -329,7 +338,7 @@ export async function createView(canvas, under_) {
 
     size();
     /** Another night, or another table: nothing of the one before is left on the screen. What happened up to `upto` is no news to whoever has just come. */
-    function fresh(upto = 0) { stage.fresh(); seen = upto; pops.length = rings.length = 0; for (const a of at) { a.seen = false; a.flash = a.fell = -1e9; } }
+    function fresh(upto = 0) { stage.fresh(); seen = upto; pops.length = rings.length = deeds.length = 0; for (const a of at) { a.seen = false; a.flash = a.fell = -1e9; } }
     /** Which of the nine beats is at a point of the screen, or 0. */
     const rowAt = (x, y) => { const k = Math.floor((y - beats.y) / Math.min(beats.h, 72)); return x >= beats.x && k >= 0 && k < 9 ? k + 1 : 0; };
     return { draw, still, stage, size, fresh, under, rowAt, toRoom: (x, y) => [(x - ox) / u, (y - oy) / u], toScreen: (x, y) => [sx(x), sy(y)], pieceAt: (id) => at[id], chuteAt: () => [chute.x + chute.w / 2, chute.y + chute.h / 2] };

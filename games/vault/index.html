@@ -23,7 +23,8 @@
   </section>
   <section id="start">
     <h1>The Vault</h1>
-    <p>Remake the circuits on the benches as long as you like. When everybody is done the bell rings, and each piece goes off on the beat of its own number.</p>
+    <div id="rules">
+    <p>Remake the circuits on the benches as long as you like. When everybody is done the bell rings and counts from one to nine: at one every piece with a 1 goes off, at two every 2, and so on.</p>
     <div id="sets">
       <figure><div><i class="k0">5&#9650;</i><i class="k1">5&#9632;</i><i class="k3">5&#10010;</i></div>a group: one number, different kinds</figure>
       <figure><div><i class="k0">3&#9650;</i><i class="k0">4&#9650;</i><i class="k0">5&#9650;</i></div>a run: one kind, in order, three or more</figure>
@@ -35,9 +36,14 @@
       <li><b class="k3">&#10010; Coil</b> doubles every drill of its number</li>
     </ul>
     <p>Then run: grab the gold, and stay out of the red. The gold opens four locks, one after the other, and behind the last lies the vault. Dawn comes after nine bells.</p>
+    <button id="known">The houses</button>
+    </div>
+    <div id="places" hidden>
     <div id="town"></div>
     <p id="house-says"></p>
     <ul id="to-win"></ul>
+    <button id="how">How it goes</button>
+    </div>
     <div class="pick">Partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
     <div class="pick">They are <button data-set="wit=15">easygoing</button><button data-set="wit=50">steady</button><button data-set="wit=95">sharp</button></div>
     <div class="pick"><button id="resume" hidden>Go on with the night</button><button id="go" disabled>Opening&hellip;</button></div>
