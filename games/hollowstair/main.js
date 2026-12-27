@@ -103,6 +103,10 @@ function mark(id, how) {
     e.classList.toggle('open', !!how.open); e.classList.toggle('fresh', !!how.fresh); e.classList.toggle('naps', !!how.naps); e.classList.toggle('acts', !!how.acts); e.classList.toggle('shown', hint.has(id));
     const to = s.phase === 'plan' && s.seats[me].hand.includes(id) ? neededBy(s, me, id) : -1;
     if (to >= 0) e.dataset.wants = s.seats[to].name + ' needs it: click to give'; else delete e.dataset.wants;
+    // Who is building with it just now: the first of a set somebody has begun bears their name.
+    const busy = s.phase === 'plan' ? s.seats.findIndex((p, i) => i !== me && p.in && p.show.some((o) => o.includes(id))) : -1;
+    e.classList.toggle('busy', busy >= 0);
+    if (busy >= 0 && s.seats[busy].show.some((o) => o.find((x) => at.has(x) && !s.seats[me].hand.includes(x)) === id)) e.dataset.busy = s.seats[busy].name + ' builds here'; else delete e.dataset.busy;
     e.classList.toggle('can', s.phase === 'spoils' && !!s.table.find((t) => t.includes(id)));
 }
 

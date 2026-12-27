@@ -100,3 +100,5 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #home .hill.c2 { --k: var(--c2); }
 #home .hill.c3 { --k: var(--c3); }
 .half #light, .half #keeper span, .half .ours, .half .theirs { opacity: 0.4; }
+.piece.busy b { box-shadow: 0 0 0 3px #ffd479; }
+.piece[data-busy]::after { content: attr(data-busy); position: absolute; left: 50%; bottom: -36px; transform: translateX(-50%); padding: 0 8px; border-radius: 9px; background: #ffd479; color: #2b2008; font-size: 14px; font-weight: 650; white-space: nowrap; pointer-events: none; }
