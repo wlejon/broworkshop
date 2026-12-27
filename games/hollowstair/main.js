@@ -82,6 +82,21 @@ function why(ids) {
     return numbers.size < colours.size ? 'numbers differ' : 'kinds differ';
 }
 
+/** Where the number of one who stands at `to` is on the screen: [left, top, right, bottom]. */
+function numberAt(id, to, side) {
+    const b = pieces[id].firstChild, [x, y, k] = onScreen(to.x, (to.y || 0) + 0.6, to.z), r = k / box.scale, w = (b.offsetWidth || box.p * 0.5) * r, h = (b.offsetHeight || box.p * 0.33) * r, cx = x + side * 0.46 * w, low = y + (box.p / 2 + 13) * r - (side ? 0.45 * h : 0);
+    return [cx - w / 2, low - h, cx + w / 2, low];
+}
+/** What is said beneath a set moves aside until it covers no number and nothing else that is said. */
+function settleSigns(signs, taken) {
+    for (const [l, x, y, , up] of signs) {
+        const w = l.offsetWidth / 2 + 2, h = l.offsetHeight, top = up ? y - h : y, covers = (dx) => taken.reduce((n, o) => n + Math.max(0, Math.min(x + dx + w, o[2]) - Math.max(x + dx - w, o[0])) * Math.max(0, Math.min(top + h, o[3]) - Math.max(top, o[1])), 0);
+        let best = 0, least = covers(0);
+        for (let d = 6; d <= 90 && least > 0; d += 6) for (const dx of [d, -d]) { const n = covers(dx); if (n < least) { least = n; best = dx; } }
+        l.style.transform = `translate(${x + best}px, ${top}px) translate(-50%, 0)`;
+        taken.push([x + best - w, top, x + best + w, top + h]);
+    }
+}
 function draw(wish = null) {
     // On every floor those who climbed on spread out again.
     if (s.floor !== spread) { if (!spread || storyOf(spread) !== storyOf(s.floor)) { document.querySelector('.arrive')?.remove(); const e = el('div', 'arrive', STORIES[storyOf(s.floor)].name); document.body.appendChild(e); setTimeout(() => e.remove(), 5200); } spread = s.floor; places.at = []; picked = -1; drop = -1; }
@@ -90,6 +105,7 @@ function draw(wish = null) {
     const spots = places.settle([...sets.map((o) => o.ids), ...lone(s).map((id) => [id])], wish, loose), alones = lone(s);
     if (places.rows !== was || !box) measure();
     const out = new Map(), mine = s.seats[me], acting = s.phase === 'act' && s.beat >= 1 && s.beat <= 9 ? s.beat : 0, lights = [], naps = new Set(s.phase === 'plan' || s.phase === 'act' ? asleep(s, sets.map((o) => o.ids)) : []);
+    const signs = [], taken = [];
     whys.textContent = '';
     for (const o of spots) {
         const single = alones.includes(o.ids[0]), open = !kindOf(o.ids) && !single, at = o.cells.map((c) => stand(c)), xs = at.map((p) => p.x), zs = at.map((p) => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
@@ -98,12 +114,12 @@ function draw(wish = null) {
         const going = s.phase === 'spoils' && !s.keeper.great ? s.carry.includes(s.table.findIndex((t) => t.includes(o.ids[0]))) : null;
         const naps_ = naps.has(o.ids[0]);
         Object.assign(lights.at(-1), { warm: going, asleep: naps_ });
-        if (single) { const l = el('div', 'why on', 'this turn only'), [x, y] = onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${last ? '-100%' : 0})`; whys.appendChild(l); }
-        else if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? (x1 - x0 < 1 ? 'climbs' : 'climbs on') : (x1 - x0 < 1 ? 'home' : 'goes home') + (mine.album.includes(placeOf(o.ids)) ? '' : x1 - x0 < 1 ? ' ★' : '  ★ lights a hut')), [x, y] = onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${last ? '-100%' : 0})`; whys.appendChild(l); }
-        else if (s.phase === 'plan' && draft.sets.some((d) => d.length === o.ids.length && d.every((id) => o.ids.includes(id))) && sets.length > roomFor(s)) { const l = el('div', 'why', 'no room for this one'), [x, y] = onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${last ? '-100%' : 0})`; whys.appendChild(l); }
-        else if (naps_) { const l = el('div', 'why naps', 'asleep'), [x, y] = onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${last ? '-100%' : 0})`; whys.appendChild(l); }
-        o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id), side: o.high > 1 && !c.down ? Math.sign(c.col - Math.round(c.col)) : 0 }); });
+        const over = !single && !open && s.phase === 'plan' && sets.length > roomFor(s) && draft.sets.some((d) => d.length === o.ids.length && d.every((id) => o.ids.includes(id)));
+        const [text, kind] = single ? ['this turn only', 'on'] : open ? [why(o.ids), ''] : going ? ['climbs', 'on'] : going === false ? [mine.album.includes(placeOf(o.ids)) ? 'home' : 'home ★', 'home'] : over ? ['no room for this one', ''] : naps_ ? [s.phase !== 'plan' || s.started.some((t) => t.length === o.ids.length && t.every((id) => o.ids.includes(id))) ? 'asleep' : 'asleep: just like before', 'naps'] : ['', ''];
+        if (text) { const l = el('div', 'why ' + kind, text); whys.appendChild(l); signs.push([l, ...onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62), last]); }
+        o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); const side = o.high > 1 && !c.down ? Math.sign(c.col - Math.round(c.col)) : 0; mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id), side }); taken.push(numberAt(c.id, at[i], side)); });
     }
+    settleSigns(signs, taken);
     const hand = rowOfHand(mine.hand), step = Math.min(1.3, 10.6 / Math.max(1, hand.length));
     hand.forEach((id, k) => { if (out.has(id) || !mine.hand.includes(id)) return; out.set(id, { x: (k - (hand.length - 1) / 2) * step, y: -0.32, z: HAND_Z }); mark(id, {}); });
     at = out;
