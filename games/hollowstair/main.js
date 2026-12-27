@@ -583,8 +583,12 @@ function target(cx, cy, id) {
         if (d < least) { least = d; near = { ids }; }
         if (away && others.length === o.cells.length && d < best && kindOf([...ids, id])) { best = d; whole = { ids }; }
     }
-    // One that was laid just here and has moved aside for a neighbour is still meant.
-    if (!near && !whole && laidAt && laidAt.turn === s.floor + ':' + s.keeper.turn && Math.hypot(laidAt.x - fx, laidAt.z - fz) < 0.9) { const o = places.at.find((q) => q.ids.includes(laidAt.id)), ids = o ? o.ids.filter((x) => x !== id) : []; if (ids.length && goes(ids, id)) near = { ids }; }
+    // One that was laid just here and has moved aside for a neighbour is still meant, and so is the place beside it for the next of its run.
+    if (!near && !whole && laidAt && laidAt.turn === s.floor + ':' + s.keeper.turn && Math.abs(laidAt.z - fz) < 0.9) {
+        const o = places.at.find((q) => q.ids.includes(laidAt.id)), ids = o ? o.ids.filter((x) => x !== id) : [], run = ids.some((x) => numberOf(x) !== numberOf(id));
+        const off = Math.min(...ids.map((x) => Math.abs(laidAt.x + (numberOf(x) - numberOf(laidAt.id)) * LANES.width - fx)));
+        if (ids.length && off < (run ? LANES.width * 1.35 : 0.9) && goes(ids, id)) near = { ids };
+    }
     // Pulled out of its set, it goes to one it completes, though its own is nearer.
     return whole || (near && near.ids.length && kindOf([...near.ids, id]) ? near : under(id) || near);
 }
