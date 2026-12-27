@@ -25,23 +25,31 @@ export function said(answers, person) {
 }
 
 /**
- * The cards the person has not dealt with, in the order they come. Things of a
- * brief are shown one at a time, and together only when the brief says they are
- * `alike`: versions of one thing. Everybody has their own order, and one brief
- * does not come twice running while there is another.
+ * The cards the person has not dealt with, in the order they come. The things of
+ * a brief follow each other in the order they were added, so that nothing like
+ * what was seen comes back later; a brief that was begun is finished first.
+ * They are on one card only when the brief says they are `alike`: versions of one
+ * thing, and those are in the person's own order. So are the briefs, but two of one
+ * kind do not follow each other while there is another.
  */
 export function queue(briefs, answers, person) {
-    const known = said(answers, person), cards = [];
+    const known = said(answers, person), left = [];
     for (const b of briefs) {
-        const ids = b.items.map((i) => i.id).sort((x, y) => hash(person + x) - hash(person + y));
+        const ids = b.items.map((i) => i.id), cards = [];
         if (!b.alike) cards.push(...ids.map((id) => ({ brief: b.id, items: [id] })));
-        else for (let i = 0; i < ids.length; i += SET_OF) cards.push({ brief: b.id, items: ids.slice(i, i + SET_OF) });
+        else {
+            ids.sort((x, y) => hash(person + x) - hash(person + y));
+            for (let i = 0; i < ids.length; i += SET_OF) cards.push({ brief: b.id, items: ids.slice(i, i + SET_OF) });
+        }
+        const open = cards.filter((c) => c.items.some((id) => !known.has(id)));
+        if (open.length) left.push({ kind: b.kind, cards: open, begun: ids.some((id) => known.has(id)), at: hash(person + b.id) });
     }
-    const left = cards.filter((c) => c.items.some((id) => !known.has(id))).sort((a, b) => hash(person + a.items.join()) - hash(person + b.items.join()));
+    left.sort((a, b) => b.begun - a.begun || a.at - b.at);
     const out = [];
-    while (left.length) {
-        const last = out.length ? out[out.length - 1].brief : '', i = left.findIndex((c) => c.brief !== last);
-        out.push(...left.splice(Math.max(0, i), 1));
+    for (let last = ''; left.length;) {
+        const i = left[0].begun ? 0 : Math.max(0, left.findIndex((b) => b.kind !== last)), [next] = left.splice(i, 1);
+        out.push(...next.cards);
+        last = next.kind;
     }
     return out;
 }

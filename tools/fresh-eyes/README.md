@@ -33,8 +33,9 @@ zooms into it; scrolling back brings all of them back, and one in the strip take
 Clicking a spot says "I like this" or "I don't like this" about it, with words
 if they want. In an app, what they type is kept with a picture of it.
 
-Nobody is told how a thing was made, and each person has their own order. A
-person's latest stars for a thing are the ones that count.
+Nobody is told how a thing was made. The things of one brief follow each other, in the
+order they were added, and do not come back later; the briefs come in each person's own
+order, with images, clips, models and apps taking turns. A person's latest stars for a thing are the ones that count.
 
 ## What is asked
 
