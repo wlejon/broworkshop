@@ -31,11 +31,11 @@ export const SOUNDS = {
     /** What the great ones strike with. */
     great: () => make(1.5, (out) => { ring(out, 44, 1, 0.26, { bend: 1.2, rise: 0.003 }); ring(out, 92, 0.4, 0.16, { bend: 0.4 }); breath(out, 23, 210, 0.9, (t) => 1.1 * Math.exp(-t * 11)); breath(out, 25, 1500, 0.8, (t) => 0.3 * Math.exp(-t * 20)); }),
     hurt: () => make(0.3, (out) => { wood(out, 460, 0.8); wood(out, 610, 0.3, 0.012); breath(out, 27, 900, 0.8, (t) => 0.3 * Math.exp(-t * 80)); }),
-    bump: () => make(0.3, (out) => { wood(out, 290, 0.8); ring(out, 118, 0.4, 0.03, { bend: 0.4 }); }),
+    bump: () => make(0.3, (out) => { wood(out, 310, 0.8); wood(out, 235, 0.35, 0.03); ring(out, 165, 0.12, 0.018); }),
     /** A mask falls: it strikes the stone, rocks, and lies still. */
     fell: () => make(1.1, (out) => { wood(out, 330, 0.9); breath(out, 29, 380, 0.9, (t) => 0.6 * Math.exp(-t * 32)); let from = 0.14, gap = 0.13; for (let k = 0; k < 7; k++) { wood(out, 390 + 24 * k, 0.5 * 0.7 ** k, from); from += gap; gap *= 0.74; } }),
     /** A lantern goes out: a breath, and the wick. */
-    out: () => make(1.2, (out) => { breath(out, 31, 340, 0.9, (t) => 0.3 * Math.sin(Math.PI * Math.min(1, t / 0.34)) ** 2); bar(out, note(2), 0.3, 0.05); bar(out, note(1), 0.34, 0.27); }),
+    out: () => make(1.2, (out) => { breath(out, 31, 620, 0.9, (t) => 0.13 * Math.sin(Math.PI * Math.min(1, t / 0.34)) ** 2); bar(out, note(2), 0.3, 0.05); bar(out, note(1), 0.34, 0.27); }),
     /** A shutter that holds. */
     shut: () => make(0.4, (out) => { wood(out, 250, 0.8); wood(out, 260, 0.5, 0.06); }),
     reel: () => make(0.6, (out) => { ring(out, 92, 0.9, 0.07, { bend: 0.8 }); breath(out, 35, 420, 0.9, (t) => 0.8 * Math.exp(-t * 30)); }),
@@ -66,7 +66,7 @@ export function createSound(loud) {
             if (e.what === 'bell') { felled = 0; play('bell', { g: 0.36, wet: 0.5, rate: [1, 1.122, 0.891, 1][s.bell % 4] }); }
             if (e.what === 'strike') play(STRIKES[e.kind] || 'pike', { g: MASKS[e.kind]?.great ? 0.6 : 0.34, pan: side(e.x), wet: 0.25 });
             if (e.what === 'hurt') play('hurt', { g: 0.4, pan: side(e.x), wait: 0.1 });
-            if (e.what === 'bump') play('bump', { g: 0.4, pan: side(e.x), wait: 0.12 });
+            if (e.what === 'bump') play('bump', { g: 0.24, pan: side(e.x), wait: 0.12 });
             // (Every one that falls at the same bell is a note higher: that is what one is after.)
             if (e.what === 'fell') { play('fell', { g: 0.5, pan: side(e.x), wait: 0.14 }); play('note' + Math.min(8, felled++ + 1), { g: 0.42, pan: side(e.x), wait: 0.2, wet: 0.5 }); }
             if (e.what === 'out') play('out', { g: 0.6, pan: side(e.x), wait: 0.12, wet: 0.5 });

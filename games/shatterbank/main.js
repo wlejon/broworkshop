@@ -24,6 +24,8 @@ const ui = { me: 0, tile: -1, from: -1, half: false, x: undefined, y: undefined,
 let talk = null, comings = null, asks = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, wished = '', drag = -1;
 /** What somebody else has done last: who, on which tiles, and when. */
 let touched = { by: -1, tiles: [], at: -1e9 };
+/** What one had in hand when somebody else took it: a click that was still meant for it is not to pick up something else. */
+let lost = null;
 const lately = (t, ms) => touched.tiles.includes(t) && performance.now() - touched.at < ms && house().players[touched.by].name;
 export const page = { ui, view, running: true, begin, step, get state() { return room && house(); }, get room() { return room; } };
 
@@ -129,10 +131,10 @@ function news() {
     for (const e of s.events) {
         if (e.id <= seen) continue;
         seen = e.id; sound.hear(e, s, ui.me);
-        if (e.what === 'deed' || e.what === 'undo') { ui.hint = null; if (ui.from >= 0 && !s.floor.gold[ui.from] && !s.floor.guards.some((g) => g.at === ui.from)) ui.from = -1; }
+        if (e.what === 'deed' || e.what === 'undo') { ui.hint = null; if ((e.what === 'undo' || e.p === ui.me) && ui.from >= 0 && !s.floor.gold[ui.from] && !s.floor.guards.some((g) => g.at === ui.from)) ui.from = -1; }
         if (e.what === 'deed') { ui.points = ui.points.filter((o) => ![e.from, e.to].some((t) => t === o.tile || t === o.from)); if (e.p !== ui.me) touched = { by: e.p, tiles: [e.from, e.to], at: performance.now() }; }
         // (What one had chosen, as somebody else has just changed it, is to be looked at again.)
-        if (e.what === 'deed' && e.p !== ui.me && ui.from >= 0 && [e.from, e.to].includes(ui.from)) { ui.from = -1; say(`${s.players[e.p].name} has just moved something there: look at it again`); }
+        if (e.what === 'deed' && e.p !== ui.me && ui.from >= 0 && [e.from, e.to].includes(ui.from)) { const was = s.back.at(-1); lost = { floor: was && was.by === e.p ? was.floor : s.floor, from: ui.from, half: ui.half, at: performance.now(), by: e.p }; ui.from = -1; say(`${s.players[e.p].name} has just moved something there: look at it again`); }
         if (e.what === 'again' && e.p === ui.me) say(`After the bell it would be ${e.now} gold now, and was ${e.then} when you rang. Look again, then ring`, 900);
         if (e.what === 'moved' && e.p === ui.me) say(`${s.players[touched.by]?.name || 'Somebody'} was quicker there: nothing is done, and nothing used up`);
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has built on it since: it cannot be taken back`);
@@ -172,12 +174,11 @@ function trying(s) {
     trying.key = key; trying.words = w; const g = copy(f); ui.trial = act(g, ...w) ? g : null;
 }
 /** What a click on tile t would do with what is chosen: [deed, from, to, half], or null. */
-function meantBy(f, t) {
-    const { from } = ui;
+function meantBy(f, t, { from, half } = ui) {
     if (t < 0 || t === from) return null;
     if (f.gold[from]) {
-        if (near(from, t) === 1 && f.guards.some((o) => o.at === t) && growth(f.gold[from]) && !ui.half) return [SMASH, from, t, 0];
-        return reach(f, CARRY, from).includes(t) ? [CARRY, from, t, ui.half ? 1 : 0] : null;
+        if (near(from, t) === 1 && f.guards.some((o) => o.at === t) && growth(f.gold[from]) && !half) return [SMASH, from, t, 0];
+        return reach(f, CARRY, from).includes(t) ? [CARRY, from, t, half ? 1 : 0] : null;
     }
     return f.guards.some((o) => o.at === from) && reach(f, SHIFT, from).includes(t) ? [SHIFT, from, t, 0] : null;
 }
@@ -274,7 +275,8 @@ canvas.addEventListener('pointerdown', (e) => {
 // Dragging does the same as two clicks.
 canvas.addEventListener('pointerup', (e) => { where(e); if (e.button === 2) { aimed(e); return; } if (drag >= 0 && ui.from === drag && ui.tile !== drag && mayAct()) send(ui.tile); drag = -1; });
 function choose(t) {
-    const f = house().floor, had = ui.from;
+    const f = house().floor, had = ui.from, was = lost; lost = null;
+    if (was && had < 0 && performance.now() - was.at < 8000 && meantBy(was.floor, t, was)) { say(`${house().players[was.by].name} has just moved what you had chosen: nothing is done. Choose again`); return; }
     ui.from = -1; ui.half = false;
     if (t < 0 || !(f.gold[t] || f.guards.some((o) => o.at === t))) { const who = lately(t, 5000); if (who) say(`${who} was quicker: what was there has just been moved`); else if (had >= 0) say(t >= 0 && f.cracks[t] >= HOLES ? 'There is a hole' : 'Too far, or no way there'); return; }
     if (!me().hands) { say('Nothing left for you to do before this bell. Undo gives something back'); return; }

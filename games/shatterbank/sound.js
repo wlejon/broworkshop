@@ -1,16 +1,22 @@
 // sound.js — what one hears in the bank: coins, how many of them, the floor, and feet that
 // should not be there. The bell is heard step by step, as the page shows it.
-import { make, ring, modes, breath, many, clink, createEars } from "/lib/together/sound.js";
+import { make, ring, modes, breath, many, createEars } from "/lib/together/sound.js";
 import { WIDE, THROWER, HAMMER, TOLL, CARRY, SMASH, SHIFT, xOf } from "./floor.js";
 
 /** Notes that go together, G major without its half steps. */
 const STEPS = [0, 2, 4, 7, 9, 12, 14, 16, 19], note = (k) => 392 * 2 ** (STEPS[Math.max(0, Math.min(8, k))] / 12);
+/** A gold coin on others: soft metal and heavy, so lower and duller than small change. */
+function clink(out, from, loud, one) {
+    const hz = 1050 + 800 * one(), last = 0.009 + 0.012 * one() ** 2;
+    modes(out, hz, [[1, loud * (0.4 + 0.5 * one()), last], [1.37 + 0.2 * one(), loud * 0.3, last * 0.7], [2.2 + 0.4 * one(), loud * 0.08, last * 0.4]], { from, rise: 0.0025 });
+    ring(out, 330 + 200 * one(), loud * 0.6, 0.012, { from, rise: 0.002 });
+}
 const coins = (out, seed, count, seconds, thick, loud) => many(seed, count, seconds, (from, one) => clink(out, from, loud * (0.25 + 0.75 * one() ** 2), one), thick);
 const stone = (out, seed, loud, from, seconds) => many(seed, 24, seconds, (at, one) => { const hz = 260 + 1300 * one() ** 2; modes(out, hz, [[1, loud * one(), 0.02 + 0.02 * one()], [2.3, loud * 0.4 * one(), 0.012]], { from: from + at }); }, 1.7);
 
 export const SOUNDS = {
     /** A few coins, a pile, a heap set down. */
-    few: () => make(0.4, (out) => { coins(out, 3, 7, 0.16, 1.2, 0.5); ring(out, 210, 0.45, 0.025, { bend: 0.4 }); breath(out, 49, 600, 0.9, (t) => 0.5 * Math.exp(-t * 55)); }),
+    few: () => make(0.4, (out) => { coins(out, 3, 6, 0.2, 1.2, 0.34); ring(out, 190, 0.5, 0.035, { bend: 0.3, rise: 0.003 }); breath(out, 49, 480, 0.9, (t) => 0.4 * Math.min(1, t / 0.005) * Math.exp(-t * 45)); }),
     pile: () => make(0.7, (out) => { coins(out, 5, 13, 0.26, 1.5, 0.34); ring(out, 150, 0.6, 0.04, { bend: 0.4 }); breath(out, 51, 480, 0.9, (t) => 0.55 * Math.exp(-t * 40)); }),
     heap: () => make(1, (out) => { coins(out, 7, 26, 0.42, 1.6, 0.3); ring(out, 98, 0.6, 0.06, { bend: 0.5 }); breath(out, 9, 300, 0.9, (t) => 0.4 * Math.exp(-t * 28)); }),
     /** A guard goes to another tile: iron feet. */
@@ -23,14 +29,14 @@ export const SOUNDS = {
     step: () => make(0.16, (out) => { ring(out, 150, 0.4, 0.016, { rise: 0.004 }); breath(out, 17, 420, 0.9, (t) => 0.4 * Math.min(1, t / 0.006) * Math.exp(-t * 60)); }),
     /** And of the Toll: a crown's weight. */
     toll: () => make(0.8, (out) => { ring(out, 46, 0.9, 0.13, { bend: 0.9 }); breath(out, 19, 200, 0.9, (t) => 0.8 * Math.exp(-t * 20)); modes(out, 520, [[1, 0.07, 0.12], [2.7, 0.05, 0.08]], { from: 0.05 }); }),
-    take: () => make(0.5, (out) => { breath(out, 21, 700, 0.8, (t) => 0.8* Math.sin(Math.PI * Math.min(1, t / 0.14)) ** 2); coins(out, 23, 9, 0.2, 1, 0.5); }),
+    take: () => make(0.6, (out) => { breath(out, 21, 520, 0.8, (t) => 0.8 * Math.sin(Math.PI * Math.min(1, t / 0.22)) ** 2); ring(out, 170, 0.35, 0.05, { from: 0.06, rise: 0.008 }); many(23, 6, 0.26, (from, one) => clink(out, 0.05 + from, 0.22 * (0.4 + 0.6 * one()), one)); }),
     thrown: () => make(0.3, (out) => { breath(out, 25, 700, 0.8, (t) => 0.4 * Math.min(1, t / 0.02) * Math.exp(-t * 40)); modes(out, 390, [[1, 0.45, 0.025], [1.52, 0.25, 0.018], [2.3, 0.1, 0.01]], { from: 0.04, rise: 0.002 }); ring(out, 180, 0.3, 0.03, { from: 0.04 }); }),
     hammer: () => make(0.6, (out) => { ring(out, 88, 0.9, 0.07, { bend: 0.9 }); modes(out, 240, [[1, 0.3, 0.04], [1.6, 0.15, 0.025]], { rise: 0.003 }); breath(out, 27, 420, 0.9, (t) => 0.5 * Math.min(1, t / 0.006) * Math.exp(-t * 50)); }),
     /** A thief goes down, and what they carried rolls about. */
     down: () => make(0.9, (out) => { ring(out, 118, 0.7, 0.05, { bend: 0.6 }); breath(out, 29, 480, 0.9, (t) => 0.6 * Math.exp(-t * 34)); coins(out, 31, 12, 0.5, 1.5, 0.35); }),
     /** Gone, with a sack: a door, and coins getting fainter. */
     gone: () => make(0.9, (out) => { modes(out, 175, [[1, 0.5, 0.05], [2.6, 0.2, 0.03]]); for (const [k, from] of [[5, 0.08], [2, 0.26]]) ring(out, note(k) / 2, 0.26, 0.18, { from, rise: 0.006 }); }),
-    crack: () => make(0.6, (out) => { ring(out, 110, 0.5, 0.045, { bend: 0.6, rise: 0.004 }); breath(out, 33, 340, 0.9, (t) => 0.5 * Math.min(1, t / 0.008) * Math.exp(-t * 34)); stone(out, 35, 0.16, 0.03, 0.35); }),
+    crack: () => make(0.6, (out) => { ring(out, 110, 0.5, 0.045, { bend: 0.6, rise: 0.004 }); breath(out, 33, 340, 0.9, (t) => 0.5 * Math.min(1, t / 0.008) * Math.exp(-t * 34)); stone(out, 35, 0.09, 0.03, 0.35); }),
     /** The floor gives way: stone, a long way down, and all the gold after it. */
     fell: () => make(2.4, (out) => { ring(out, 52, 0.6, 0.2, { bend: 0.7, rise: 0.012 }); breath(out, 37, 210, 0.9, (t) => 0.8 * Math.min(1, t / 0.05) * Math.exp(-t * 5)); stone(out, 41, 0.14, 0.05, 1.1); many(43, 34, 1.7, (from, one) => clink(out, 0.15 + from, 0.13 * (1 - from / 2) * one(), one), 1.2); }),
     /** Gold from the other house comes rolling in. */
@@ -71,11 +77,11 @@ export function createSound(loud) {
                 const pan = side(e.at), kind = s.before.thieves[e.i]?.kind, by = e.what === 'hit' ? s.before.guards.find((g) => g.at === e.by)?.kind : -1;
                 // (However many walk, they are heard as one, and the Toll besides.)
                 if ((e.what === 'step' || e.what === 'in') && !walked.has(kind) && (kind === TOLL || !walked.size)) { walked.add(kind); again(kind === TOLL ? 'toll' : 'step', step, { g: kind === TOLL ? 0.4 : 0.07, pan, rate: 0.85 + ((e.i * 5) % 7) * 0.06 }); }
-                if (e.what === 'take') again('take', step, { g: 0.2, pan, wait: 0.06 });
+                if (e.what === 'take') again('take', step, { g: 0.15, pan, wait: 0.06 });
                 if (e.what === 'hit') again(by === HAMMER ? 'hammer' : 'thrown', step, { g: by === THROWER ? 0.12 : 0.22, pan, wait: 0.1 });
                 if (e.what === 'down') again('down', step, { g: 0.28, pan, wait: 0.16, rate: 0.85 });
                 if (e.what === 'out' && e.n) again('gone', step, { g: 0.4 });
-                if (e.what === 'crack') again('crack', step, { g: 0.34, pan });
+                if (e.what === 'crack') again('crack', step, { g: 0.24, pan });
                 if (e.what === 'fell') again('fell', step, { g: 0.5, pan, wait: 0.05, wet: 0.45 });
                 if (e.what === 'bears' && paid < 2) play('note' + (from + 2 * paid), { g: 0.2, pan, wait: 0.35 + 0.13 * paid++, wet: 0.4 });
             }

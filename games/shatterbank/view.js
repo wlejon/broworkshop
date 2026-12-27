@@ -107,9 +107,10 @@ export function createView(canvas) {
         const now = performance.now(), points = ui.points.filter((o) => now - o.at < POINTS);
         for (const o of points) frameOf(o.tile, PEOPLE[o.by], 5);
         for (const o of ui.hands) frameOf(o.from, PEOPLE[o.by], 4, [4, 5]);
-        const over = (t, words, by, at = -0.5) => { const [x, y] = centre(t); plate(words, x, y + u * DEEPNESS * at - 4, { colour: PEOPLE[by], size: Math.max(12, u * 0.12) }); };
+        // (In the upper part of its own tile: on the edge it would cover the number of the one behind.)
+        const over = (t, words, by, at = -0.34) => { const [x, y] = centre(t); plate(words, x, y + u * DEEPNESS * at - 4, { colour: PEOPLE[by], size: Math.max(12, u * 0.12) }); };
         const pointing = () => {
-            for (const o of points) { if (o.from >= 0) arrow(o.from, o.tile, PEOPLE[o.by]); over(o.tile, o.by === ui.me ? (o.from >= 0 ? 'You: to here' : 'You point here') : `${s.players[o.by].name}: ${o.from >= 0 ? 'to here' : 'here'}`, o.by, o.from >= 0 ? 0.4 : -0.5); }
+            for (const o of points) { if (o.from >= 0) arrow(o.from, o.tile, PEOPLE[o.by]); over(o.tile, o.by === ui.me ? (o.from >= 0 ? 'You: to here' : 'You point here') : `${s.players[o.by].name}: ${o.from >= 0 ? 'to here' : 'here'}`, o.by, o.from >= 0 ? 0.4 : -0.34); }
             for (const o of ui.hands) { if (o.to >= 0) arrow(o.from, o.to, PEOPLE[o.by]); over(o.from, `${s.players[o.by].name} has this`, o.by); }
         };
         if (ui.hint) { frameOf(ui.hint[1], '#7fe0a0', 5, [12, 6]); frameOf(ui.hint[2], '#7fe0a0', 5, [12, 6]); arrow(ui.hint[1], ui.hint[2], '#7fe0a0'); }
@@ -252,7 +253,7 @@ export function createView(canvas) {
             const w = text(p.i === ui.me ? 'You' : p.name, 56, y, { size: 18 });
             if (ui.word(p.i)) plate(ui.word(p.i), 56 + w + 46, y, { colour: PEOPLE[p.i], size: 15 }); else if (p.done && s.phase === PLAY) text('done', 56 + w + 12, y, { size: 14, colour: GREEN });
             for (let k = 0; k < p.hands; k++) { g.fillStyle = s.phase === PLAY || s.phase === MATES ? PEOPLE[p.i] : '#575061'; g.beginPath(); g.roundRect(57 + k * 17, y + 16, 12, 12, 3); g.fill(); }
-            text(s.phase === PLAY || s.phase === MATES ? (p.computer && s.phase === PLAY && p.hands ? 'a computer, after you' : p.hands ? `${p.hands} to do` : 'nothing left to do') : '', 57 + p.hands * 17 + (p.hands ? 5 : 0), y + 23, { size: 14, colour: SOFT });
+            text(s.phase === PLAY || s.phase === MATES ? (p.computer && s.phase === PLAY && p.hands ? 'computer' : p.hands ? `${p.hands} to do` : 'nothing left to do') : '', 57 + p.hands * 17 + (p.hands ? 5 : 0), y + 23, { size: 14, colour: SOFT });
             y += 60;
         }
     }
@@ -286,8 +287,8 @@ export function createView(canvas) {
         const { after } = look, then = sum(after);
         text(trial ? 'With this, after the bell' : 'After the bell', x, 112, { size: 15, colour: trial ? GREEN : SOFT, align: 'right' }); text(String(then), x, 142, { size: 32, colour: then >= now ? GREEN : RED, align: 'right', weight: 800 });
         line('stolen', after.stolen, 180, after.stolen ? RED : TEXT); line('falls through', after.lost, 206, after.lost ? RED : TEXT); line('interest', '+' + after.bears, 232, GREEN); line('thieves felled', `${after.felled}/${look.before.thieves.length}`, 258, TEXT);
-        // What stands on its last crack then, a bell before it falls. (A new floor is whole.)
-        const last = s.bell % ON_FLOOR ? after.gold.filter((n, t) => n > HEAVY && after.cracks[t] === HOLES - 1) : [];
+        // What stands on its last crack then, or is too heavy for any tile, a bell before it falls. (A new floor is whole, but too much is too much there too.)
+        const last = s.bell < BELLS ? after.gold.filter((n, t) => n > MOST || (s.bell % ON_FLOOR && n > HEAVY && after.cracks[t] === HOLES - 1)) : [];
         if (last.length) text(`the bell after: ${some(last.length, 'pile')} may fall, ${last.reduce((a, n) => a + n, 0)} gold`, x, 281, { size: 15, colour: '#f0a24a', align: 'right' });
     }
     /** In words, what the pointer rests on. */

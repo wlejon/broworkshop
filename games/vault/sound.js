@@ -24,8 +24,8 @@ export const VOICES = {
     }),
     /** A brace: an iron foot set down. */
     brace: (n) => make(0.45, (out) => { const hz = pitch(n, 165); modes(out, hz, [[1, 0.45, 0.06], [2.32, 0.26, 0.05], [4.25, 0.08, 0.025]], { rise: 0.004 }); breath(out, n * 11, 900, 0.8, (t) => 0.25 * Math.exp(-t * 90)); }),
-    /** A lure: two notes of a musical box, the second asking. */
-    lure: (n) => make(0.9, (out) => { const hz = pitch(n, 440); for (const [k, from, l] of [[1, 0, 0.5], [1.5, 0.09, 0.42]]) modes(out, hz * k, [[1, l, 0.16], [3.93, l * 0.22, 0.05], [0.5, l * 0.12, 0.1]], { from }); }),
+    /** A lure: two notes of a musical box, the second asking. (The higher, the softer the mallet: else it rings like a telephone.) */
+    lure: (n) => make(0.9, (out) => { const hz = pitch(n, 440); for (const [k, from, l] of [[1, 0, 0.5], [1.5, 0.09, 0.42 - 0.02 * n]]) modes(out, hz * k, [[1, l, 0.16], [3.93, l * 0.22 * (440 / hz) ** 2, 0.05], [0.5, l * (0.12 + 0.04 * n), 0.14]], { from, rise: 0.001 + 0.0007 * n }); }),
 };
 const NAMES = []; NAMES[DRILL] = 'drill'; NAMES[COIL] = 'coil'; NAMES[BRACE] = 'brace';
 const voiceOf = (kind) => NAMES[kind] || 'lure';
@@ -54,7 +54,7 @@ export const SOUNDS = {
         const r = dice(47); for (const from of [0, 0.17, 0.34]) { modes(out, 142 * (1 + 0.04 * r()), [[1, 0.6, 0.06], [2.9, 0.3, 0.05], [5.3, 0.16, 0.03]], { from }); ring(out, 70, 0.4, 0.05, { from, bend: 0.8 }); }
         // (Wooden bars, not glass: it is heard several times a night.)
         [[4, 0.52], [6, 0.64], [8, 0.76]].forEach(([n, from]) => modes(out, pitch(n, 220), [[1, 0.2, 0.32], [1.004, 0.08, 0.36], [3.93, 0.03, 0.06]], { from, rise: 0.006 }));
-        breath(out, 53, 240, 0.9, (t) => (t < 0.45 ? 0 : 0.3 * Math.min(1, (t - 0.45) / 0.2) * Math.exp(-(t - 0.45) * 3)));
+        breath(out, 53, 420, 0.9, (t) => (t < 0.45 ? 0 : 0.12 * Math.min(1, (t - 0.45) / 0.2) * Math.exp(-(t - 0.45) * 3)));
     }),
     /** A lock that has not opened: one bolt, and it stays. */
     shut: () => make(0.6, (out) => { modes(out, 118, [[1, 0.6, 0.07], [2.4, 0.24, 0.04]]); breath(out, 59, 300, 0.9, (t) => 0.5 * Math.exp(-t * 45)); }),
