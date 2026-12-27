@@ -5,6 +5,7 @@ import { PLAY, DOORS, OVER, OPS, COURTS, createState } from "./rules.js";
 import { carryOut, sentence } from "./intent.js";
 import { game } from "./game.js";
 import { search } from "./partner.js";
+import { SIGNS } from "./signs.js";
 import { createView } from "./view.js";
 import { PORT } from "./port.js";
 import { Room, join } from "/lib/together/room.js";
@@ -82,8 +83,9 @@ function doors(s) {
     $('lit').textContent = `${lit} ${lit === 1 ? 'lantern' : 'lanterns'} lit: +${got}.${again ? ' One more is lit again.' : ''} ${COURTS - s.court === 1 ? 'One court' : COURTS - s.court + ' courts'} to go`;
     const list = s.doors.map((d, k) => {
         const b = document.createElement('button'), boon = boonOf(d.boon), who = s.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name)), thorn = [d.more && 'more masks', d.tough && 'each with a heart more'].filter(Boolean).join(', ');
-        b.className = 'door'; b.innerHTML = '<strong></strong><span></span><em></em><i></i><small></small>';
-        [boon.name, boon.says, thorn ? 'But ' + thorn : 'A quiet court', d.worth > 1 ? `Points times ${d.worth}` : 'Points as they are', who.join(', ')].forEach((t, i) => { b.children[i].textContent = t; });
+        b.className = 'door'; b.innerHTML = '<div></div><strong></strong><span></span><em></em><i></i><small></small>';
+        b.children[0].innerHTML = SIGNS[d.boon];
+        ['', boon.name, boon.says, thorn ? 'But ' + thorn : 'A quiet court', d.worth > 1 ? `Points times ${d.worth}` : 'Points as they are', who.join(', ')].forEach((t, i) => { if (i) b.children[i].textContent = t; });
         b.classList.toggle('mild', !thorn);
         b.classList.toggle('on', s.players[ui.me].door === k);
         b.addEventListener('click', () => tell(OPS.DOOR, k));

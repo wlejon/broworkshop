@@ -35,8 +35,16 @@ export async function createView(canvas, under) {
     const box = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
     const font = (px, weight) => { g.font = `${weight} ${px}px ${FONT}`; };
     const write = (s, x, y, px, colour = TEXT, align = 'center', weight = 600) => { font(px, weight); g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = colour; g.fillText(s, x, y); };
+    /** What this picture has written over the court so far: whatever comes later finds a place beside it, a little higher or lower. */
+    const taken = [];
+    function spot(x, y, w, h) {
+        const over = (v) => taken.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 && Math.abs(o.y - v) < (o.h + h) / 2);
+        const v = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2].map((k) => y + k * h).find((t) => !over(t)) ?? y;
+        taken.push({ x, y: v, w, h });
+        return v;
+    }
     /** Words on a dark plate, so that they can be read over anything. */
-    const plate = (s, x, y, px, colour = TEXT, weight = 700) => { font(px, weight); const w = g.measureText(s).width + px; box(x - w / 2, y - px * 0.85, w, px * 1.7, px * 0.5); g.fillStyle = '#120e16d0'; g.fill(); write(s, x, y + 1, px, colour, 'center', weight); };
+    const plate = (s, x, y, px, colour = TEXT, weight = 700) => { font(px, weight); const w = g.measureText(s).width + px; y = spot(x, y, w, px * 1.75); box(x - w / 2, y - px * 0.85, w, px * 1.7, px * 0.5); g.fillStyle = '#120e16d0'; g.fill(); write(s, x, y + 1, px, colour, 'center', weight); };
     function lines(s, x, y, px, wide, colour) { let line = ''; font(px, 500); for (const w of s.split(' ')) { if (line && g.measureText(line + ' ' + w).width > wide) { write(line, x, y, px, colour, 'left', 500); y += px * 1.35; line = w; font(px, 500); } else line = line ? line + ' ' + w : w; } write(line, x, y, px, colour, 'left', 500); return y + px * 1.35; }
 
     /** What has happened since the last picture. */
@@ -59,9 +67,9 @@ export async function createView(canvas, under) {
     /** The name, turn and hearts of a mask, at its feet. */
     function label(m, k, how) {
         const at = stage.maskAt(m.id); if (!at) return;
-        const [x, y, u] = onScreen(at[0], at[1] + 0.42, 0), px = Math.max(12, Math.round(u * 0.135)), name = MASKS[m.kind].name.replace('The ', ''), dot = Math.min(px * 0.66, u * 0.8 / m.most);
+        const [x, low, u] = onScreen(at[0], at[1] + 0.42, 0), px = Math.max(12, Math.round(u * 0.135)), name = MASKS[m.kind].name.replace('The ', ''), dot = Math.min(px * 0.66, u * 0.8 / m.most);
         font(px, 700);
-        const wide = Math.max(g.measureText(name).width + (m.kind === DRUM ? 0 : px * 1.6), dot * m.most) + px, high = px * 2.35;
+        const wide = Math.max(g.measureText(name).width + (m.kind === DRUM ? 0 : px * 1.6), dot * m.most) + px, high = px * 2.35, y = spot(x, low, wide, high);
         box(x - wide / 2, y - high / 2, wide, high, px * 0.45); g.fillStyle = how.chosen ? '#40364cf0' : '#120e16cc'; g.fill();
         if (how.chosen) { g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); }
         const left = x - wide / 2 + px * 0.5;
@@ -100,7 +108,7 @@ export async function createView(canvas, under) {
         const now = performance.now(), dt = Math.min(0.05, Math.max(0.001, (now - (then || now - 16)) / 1000));
         then = now; clock += dt;
         take(s);
-        g.clearRect(0, 0, W, H);
+        g.clearRect(0, 0, W, H); taken.length = 0;
         const me = s.players[ui.me], play = s.phase === PLAY && me.on, chosen = play && s.masks.find((m) => m.id === ui.chosen);
         // Over a button the court is shown as it would be after that deed.
         let c = s, trying = null;
@@ -121,6 +129,8 @@ export async function createView(canvas, under) {
 
         for (const n of s.coming) { const [x, y, u] = onScreen(n.x, n.y); const [ax, ay] = onScreen(n.x - 0.4, n.y - 0.4), [bx, by] = onScreen(n.x + 0.4, n.y - 0.4), [dx, dy] = onScreen(n.x + 0.4, n.y + 0.4), [ex, ey] = onScreen(n.x - 0.4, n.y + 0.4); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(dx, dy); g.lineTo(ex, ey); g.closePath(); g.setLineDash([7, 6]); g.lineWidth = 2; g.strokeStyle = '#d3b9e2'; g.stroke(); g.setLineDash([]); write(MASKS[n.kind].name.replace('The ', ''), x, y - u * 0.07, u * 0.17, '#e4d3ee', 'center', 700); write('comes', x, y + u * 0.13, u * 0.14, '#c3b2cd'); }
         if (after) s.lamps.forEach((l, i) => { if (l.lit && !after.court.lamps[i].lit) { const [x, y] = onScreen(l.x, l.y, 1.75); plate('goes out', x, y, 16, '#ff9a8a'); } });
+        // (No tag on a face: that of whoever stands behind gives way.)
+        for (const o of [...c.masks, ...c.players.filter((p) => p.on)]) { const [x, y, u] = onScreen(o.x, o.y, 1.02); taken.push({ x, y, w: u * 0.4, h: u * 0.36 }); }
         if (quiet) c.masks.forEach((m, k) => { const o = after.court.masks.find((q) => q.id === m.id); label(m, k, { chosen: chosen && chosen.id === m.id, falls: !o, lose: o ? m.hp - o.hp : 0 }); });
         for (const p of c.players) if (p.on) {
             const at = stage.personAt(p.i), [x, y, u] = onScreen(at[0], at[1] + 0.44), mine = p.i === ui.me, o = s.players[p.i];
@@ -153,8 +163,11 @@ export async function createView(canvas, under) {
         g.restore();
         for (const o of steps) {
             if (!o.says) continue;
-            const m = c.masks.find((q) => q.id === o.id) || o, k = on.get(o.id) || 0, [x, y, u] = onScreen(m.x, m.y, 1.12), r = Math.max(13, u * 0.15), X = x + u * 0.3 + k * (2 * r + 3);
-            on.set(o.id, k + 1);
+            const m = c.masks.find((q) => q.id === o.id) || o, [x, high, u] = onScreen(m.x, m.y, 1.12), r = Math.max(13, u * 0.15), wide = 2 * r + 3, row = on.get(o.id) || { k: 0 };
+            // (Those on one mask stand in a row, where no tag is.)
+            if (!row.k) { const n = steps.filter((q) => q.says && q.id === o.id).length; row.y = spot(x + u * 0.3 + (n - 1) * wide / 2, high, n * wide - 6, 2 * r - 4); }
+            const y = row.y, X = x + u * 0.3 + row.k++ * wide;
+            on.set(o.id, row);
             g.beginPath(); g.arc(X, y, r, 0, TAU); g.fillStyle = colour; g.fill(); g.lineWidth = 2; g.strokeStyle = '#1b1720'; g.stroke();
             if (o.deed === PUSH) arrow(X, y, o.f, r * 0.95, '#1b1720'); else write(o.deed === TURN ? ['', '\u21BB', '180\u00b0', '\u21BA'][o.turn] : o.deed === SWAP ? '\u21C4' : '\u21E3', X, y + 1, o.deed === TURN && o.turn === 2 ? r * 0.8 : r * 1.4, '#1b1720', 'center', 800);
         }

@@ -60,6 +60,7 @@ left (`lib/together/talk.js`).
 | `stage.js`, `shaders/` | the court at night in 3D: stones, lanterns, bell, and how everybody moves |
 | `figures.js`, `figures_worker.js` | the masks and the rest, carved from distance functions (`lib/together/forms.js`) |
 | `view.js`, `main.js` | what is written over the court, and one person's hands on it |
+| `signs.js` | the small pictures on the door cards |
 | `tools/portraits.js` | a picture of all the figures side by side |
 | `tests/test_bellcourt.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |
