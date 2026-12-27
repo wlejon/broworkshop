@@ -1,0 +1,35 @@
+module hook;
+import mesh;
+import scene;
+// The sea's floor: dry above, wet and dark where the water has just been, rippled, with the
+// line the next surge will reach drawn on it in gold. A vertex has its height as its colour.
+
+struct Params { level: f32, next: f32, night: f32 }
+@binding(4, 0) var params: uniform<Params>;
+
+fn hash(p: vec2<f32>) -> f32 { let q: f32 = sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453; return q - floor(q); }
+fn soft(p: vec2<f32>) -> f32 {
+  let i: vec2<f32> = floor(p); let f: vec2<f32> = p - i; let u: vec2<f32> = f * f * (vec2<f32>(3.0, 3.0) - f * 2.0);
+  return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+pub fn vertex(v: mesh::Vertex) -> mesh::Vertex { var out = v; out.v0 = vec4<f32>(v.pos.x, v.pos.z, v.color.x, 0.0); return out; }
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+  var out = s;
+  let p: vec2<f32> = v.v0.xy; let h: f32 = v.v0.z; let above: f32 = h - params.level;
+  let wet: f32 = 1.0 - smoothstep(0.02, 0.30, above + (soft(p * 1.7) - 0.5) * 0.10);
+  let grain: f32 = hash(floor(p * 70.0)); let broad: f32 = soft(p * 0.9) * 0.6 + soft(p * 3.1) * 0.4;
+  // Ripples the sea has left, running along the shore and bent by the ground.
+  let bend: f32 = p.y * 13.0 + h * 34.0 + soft(p * 1.3) * 5.0; let crest: f32 = sin(bend); let amount: f32 = (0.35 + 0.65 * soft(p * 0.7 + vec2<f32>(9.0, 2.0))) * (1.0 - smoothstep(0.86, 0.96, h));
+  var c: vec3<f32> = mix(vec3<f32>(0.50, 0.37, 0.215), vec3<f32>(0.66, 0.52, 0.33), broad); c = c * (0.93 + grain * 0.12) * (1.0 + crest * 0.055 * amount);
+  let dark: vec3<f32> = vec3<f32>(0.175, 0.125, 0.082) * (0.85 + broad * 0.4); c = mix(c, dark, wet * 0.86);
+  // Scattered bits of shell.
+  let cell: vec2<f32> = floor(p * 9.0); let pick: f32 = hash(cell + vec2<f32>(3.0, 8.0)); let at: vec2<f32> = p * 9.0 - cell - vec2<f32>(0.2 + 0.6 * hash(cell), 0.2 + 0.6 * hash(cell + vec2<f32>(5.0, 1.0)));
+  if (pick > 0.93) { c = mix(c, vec3<f32>(0.8, 0.74, 0.66), 1.0 - smoothstep(0.05, 0.10, length(at * vec2<f32>(1.0, 1.5)))); }
+  out.normal = normalize(s.normal + vec3<f32>((soft(p * 6.0) - 0.5) * 0.14, 0.0, cos(bend) * 0.17 * amount));
+  out.base_color = c; out.roughness = mix(0.92, 0.24, wet * wet); out.specular = mix(0.3, 1.0, wet);
+  if (params.next > 0.0) {
+    let line: f32 = 1.0 - smoothstep(0.003, 0.0085, abs(h - params.next)); let dash: f32 = 0.55 + 0.45 * smoothstep(-0.3, 0.3, sin(p.x * 14.0 + v.time * 2.0));
+    out.emissive = vec3<f32>(1.0, 0.62, 0.12) * line * dash * 1.7;
+  }
+  return out;
+}

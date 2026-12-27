@@ -1,21 +1,22 @@
 // main.js — the page and the keys. All that counts is in rules.js, played by a room: this computer's own, or a table that another one holds.
 import { Room, join } from '/lib/together/room.js';
-import { SURGES, HIGH, levelAt, partOf, surgeAt, tideOf } from './shore.js';
+import { H, HIGH, SURGES, W, levelAt, partOf, surgeAt, tideOf } from './shore.js';
 import { KEYS, ROLE, ROLES, TIDES } from './rules.js';
 import { CLAMP, DARE, GO, LAND, READY, WISH, game, isMate } from './game.js';
 import { createWallView } from './wallview.js';
 import { spotsToBytes } from '/lib/together/commands.js';
 import { createDraw } from './draw.js';
+import { createStage } from './stage.js';
 import { createSound } from './sound.js';
 import { createTips } from './tips.js';
 
 import { PORT } from './port.js';
-const $ = (id) => document.getElementById(id), view = $('view'), draw = createDraw(view), sound = createSound();
+const $ = (id) => document.getElementById(id), view = $('view'), draw = createDraw(view), stage = await createStage($('shore')), sound = createSound();
 const kept = { role: 0, all: 3, skill: 1, sea: 0, name: '', where: '', best: {}, nights: 0, seen: [], ...JSON.parse(localStorage.getItem('low-water') ?? '{}') };
 const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ' ': 'act', Shift: 'power', e: 'power' }, down = new Set();
 const save = () => localStorage.setItem('low-water', JSON.stringify(kept)), own = () => new Room(game, { seed: Date.now() % 1e6, name: kept.name || 'You' });
 const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), sound: (kind) => sound.play(kind) }, kept.seen);
-let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, nights = 0, told = 0;
+let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, nights = 0, told = 0, before = 0;
 
 /** A row of buttons of which one is chosen. */
 function choice(id, list, value, pick) { $(id).replaceChildren(...list.map(([v, name]) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(value === v)); b.onclick = () => pick(v); return b; })); }
@@ -51,10 +52,12 @@ function follow() {
     if (!s.on || paused) return; if (n.over) { if (told !== s.nights && $('start').hidden) finish(s); return; }
     sound.hear(n, room.seat); if (n.phase === 'wall') { sound.water(0.12); return; } const t = tideOf(n.tide), part = partOf(n.tide, n.f), k = part === 'back' ? surgeAt(n.tide, n.f - t.ebb - t.slack) + 1 : 0; if (k > surge) sound.play('surge'); surge = k; sound.water(part === 'back' ? 0.1 + k * 0.2 / SURGES : 0.05 * levelAt(n.tide, n.f) / HIGH);
 }
-function frame() {
+function frame(now) {
     const k = devicePixelRatio || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
     if (!paused) room.frame(input()); follow(); const s = room.state;
-    const names = room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), walling = s.on && s.night.phase === 'wall' && $('start').hidden; if (walling) wall.draw(view.getContext('2d'), w, h, s.night, room.seat, names);
+    const names = room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), walling = s.on && s.night.phase === 'wall' && $('start').hidden, dt = Math.min(0.05, (now - before) / 1000 || 0); before = now; $('shore').hidden = walling;
+    if (!walling) { stage.resize(w, h, Math.min(w / W, h / H)); stage.draw(s.night, room.seat, paused ? 0 : dt); }
+    if (walling) wall.draw(view.getContext('2d'), w, h, s.night, room.seat, names);
     else draw(s.night, $('start').hidden ? room.seat : -1, names, $('start').hidden && s.on ? tips.look(s.night, room.seat) : null);
     if (paused) { const g = view.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `600 ${32 * k}px system-ui`; g.textAlign = 'center'; g.fillText('Paused. P goes on, M leaves.', w / 2, h / 2); }
     requestAnimationFrame(frame);

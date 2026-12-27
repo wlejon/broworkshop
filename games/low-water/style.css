@@ -1,5 +1,5 @@
 html, body { margin: 0; height: 100%; background: #0c1820; color: #eef3f5; font-family: system-ui, sans-serif; overflow: hidden; }
-#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+#shore, #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
 #start, #end { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, 92vw); max-height: 94vh; overflow: auto; box-sizing: border-box; padding: 26px 34px; background: rgba(12, 24, 32, 0.95); border: 2px solid #35505e; border-radius: 14px; }
 [hidden] { display: none !important; }
 h1 { margin: 0; font-size: 40px; } h2 { margin: 0 0 12px; font-size: 28px; } .lead { font-size: 19px; margin: 4px 0 12px; }

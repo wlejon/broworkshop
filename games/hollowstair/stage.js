@@ -1,7 +1,7 @@
 // stage.js — the drowned tower as it is seen: lanes for the nine beats, whoever stands
 // on them, the keeper behind, and one lantern, as bright as there is light left.
 import { colourOf, numberOf } from '/lib/together/table.js';
-import { block, blend, clamp, ease, limb, mix, noise, rough, shape } from './forms.js';
+import { block, blend, clamp, ease, limb, mix, noise, rough, shape } from '/lib/together/forms.js';
 import { LOOKS, makeKinds } from './creatures.js';
 
 const EYE = [0, 12.3, 12.7], AIM = [0, 0.35, -1.05], LANE = 1.56, ROW = 1.24, BACK = -4.35, WATER = -1.25, BIG = 1.24;

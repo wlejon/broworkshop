@@ -1,7 +1,7 @@
 // creatures.js — the four kinds. Each stands about one high on y = 0 and looks to +z;
 // its outline is that of its sign: Ember a triangle, Tide a ball, Stone a block, Dusk a
 // diamond. A kind is a few meshes: `body`, `glow` (what shines) and `eyes`.
-import { ball, block, blend, carve, clamp, ease, egg, limb, melt, noise, rough, shape } from './forms.js';
+import { ball, block, blend, carve, clamp, ease, egg, limb, melt, noise, rough, shape } from '/lib/together/forms.js';
 
 const side = (x) => Math.abs(x);
 const eyes = (at, r, tall = 1.15) => shape((x, y, z) => egg(side(x), y, z, at, [r, r * tall, r * 0.8]), { from: [-0.42, at[1] - 0.2, at[2] - 0.2], to: [0.42, at[1] + 0.2, at[2] + 0.2], cell: 0.014,

@@ -1,6 +1,6 @@
 // keeper.js — a hundred keepers, each a great head and two hands of stone, grown from
 // the number of its floor and marked by its habits.
-import { ball, block, blend, carve, clamp, ease, egg, limb, melt, mix, noise, rough, shape } from './forms.js';
+import { ball, block, blend, carve, clamp, ease, egg, limb, melt, mix, noise, rough, shape } from '/lib/together/forms.js';
 
 function dice(seed) { let s = seed * 2654435761 >>> 0; return () => { s = s + 0x6d2b79f5 >>> 0; let t = Math.imul(s ^ s >>> 15, s | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const STONES = [[[0.17, 0.19, 0.2], [0.4, 0.42, 0.4]], [[0.2, 0.14, 0.11], [0.48, 0.34, 0.25]], [[0.08, 0.16, 0.16], [0.2, 0.42, 0.38]], [[0.3, 0.28, 0.23], [0.66, 0.61, 0.5]], [[0.07, 0.07, 0.1], [0.22, 0.22, 0.3]], [[0.2, 0.1, 0.13], [0.45, 0.24, 0.27]]];
