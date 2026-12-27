@@ -8,10 +8,10 @@ const shot = (name) => { if (folder) { advanceTime(17); flush(); screenshot(`${f
 assert(waitUntil(() => globalThis.vault, 20000), 'the page is there');
 vault.running = false;
 $('known').click(); document.querySelector('[data-set="mode=1"]').click(); shot('start');
-assert($('mates').hidden && $('mode-says').textContent.includes('one of you in each'), 'against each other nobody asks for partners');
+assert($('mates').hidden && document.querySelector('[data-set="mode=1"]').dataset.says.includes('one of you in each'), 'against each other nobody asks for partners');
 vault.begin({ seed: 21, wit: 60 }); go(8);
 const s = () => vault.state, g = () => vault.room.state, theirs = () => g().vaults[1], say = (w) => vault.room.say(w);
-console.log('reads: ' + $('say').textContent, $('rivals').hidden, $('rival-sums').hidden); assert($('say').textContent.startsWith('Against Edda, who has the same house') && !$('rivals').hidden && $('rival-sums').hidden, 'one reads against whom, and nothing of them yet');
+console.log('reads: ' + $('say').textContent, $('rivals').hidden, $('rival-sums').hidden); assert($('say').dataset.signs.startsWith('You : Edda') && !$('rivals').hidden && $('rival-sums').hidden, 'one reads against whom, and nothing of them yet');
 let x = 7; const draw = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
 /** Plays on: lays what the computer would, and runs by its aim. */
 function on(until) {
@@ -26,9 +26,9 @@ function on(until) {
     go(1); assert(until(), 'it goes on');
 }
 on(() => s().round === 3 && s().phase === QUIET); go(300);
-assert(theirs().round <= 3, 'the computer waits'); assert(!$('rival-sums').hidden && $('rival-bell').textContent === 'after bell 2', 'one sees how the other vault did'); shot('play');
+assert(theirs().round <= 3, 'the computer waits'); assert(!$('rival-sums').hidden && $('rival-bell').dataset.signs === '{bell} 2', 'one sees how the other vault did'); shot('play');
 on(() => s().phase === OVER); go(1);
 assert(!$('over').hidden && !$('against').hidden, 'the sums say how the other vault stands'); console.log($('against').textContent); shot('over');
 for (let i = 0; i < 20000 && theirs().phase !== OVER; i++) vault.step();
-go(3); assert(/win|Even/.test($('against').textContent), 'at the end they say who has won'); console.log($('against').textContent); shot('end');
+go(3); assert(/\{cup\}|=/.test($('against').dataset.signs), 'at the end they say who has won'); console.log($('against').textContent); shot('end');
 console.log('RESULT one against another, to the end');

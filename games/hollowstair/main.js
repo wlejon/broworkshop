@@ -77,7 +77,7 @@ function why(ids) {
     const numbers = new Set(ids.map(numberOf)), colours = new Set(ids.map(colourOf));
     const nobody = ids.length > 1 && s.seats.some((p, i) => i !== me && p.in) && !s.seats.some((p, i) => p.in && p.hand.some((id) => completes(ids, id)));
     const there = nobody && s.table.some((t) => t.some((id) => completes(ids, id))), sent_ = nobody && !there && s.seats.find((p) => p.in && p.out >= 0 && completes(ids, p.out));
-    if (ids.length < 3) return 'needs ' + (3 - ids.length) + ' more' + (there ? ', only on the stair' : sent_ ? ', ' + (sent_ === s.seats[me] ? 'you' : sent_.name) + ' sent it alone' : nobody ? ', nobody has it' : '');
+    if (ids.length < 3) return 'needs ' + (3 - ids.length) + ' more' + (there ? ' from the stair' : sent_ ? ', ' + (sent_ === s.seats[me] ? 'you' : sent_.name) + ' sent it alone' : nobody ? ', nobody has it' : '');
     if (numbers.size === 1) return 'one kind twice';
     if (colours.size === 1) return numbers.size < ids.length ? 'one number twice' : 'not in a row';
     return numbers.size < colours.size ? 'numbers differ' : 'kinds differ';
@@ -176,11 +176,11 @@ function tell() {
     const chosen = s.log.findLast((o) => o.t === 'charm'), first_ = !k.turn && s.phase === 'plan' && s.seats.filter((p) => p.in && !p.mate).length > 1, names = (l) => l.map((i) => (i === me ? 'You' : s.seats[i].name)).join(' + ');
     const rules_ = [first_ && s.spared && s.spared.length && [s.spared.join(' + ') + ' z', 'It was not woken: ' + s.spared.join(' and ') + ' did not want to'],
         first_ && chosen && s.floor > 1 && chosen.floor === s.floor && [names(chosen.by) + ' > ' + CHARM_SIGNS[chosen.c], CHARMS[chosen.c].name + ': ' + CHARMS[chosen.c].says],
-        k.fears && [SHAPES[k.fears] + ' > ♥− ▲ ½', 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard'],
-        k.woken && ['♥+' + Math.round(wokenLife(s.floor) * 100) + '% ⚔+' + Math.round(wokenMight(s.floor) * 100) + '%', 'Woken by you. Win: two charms'],
-        rearsAt(k) ? ['♥½ > ⛨ ⚔+', 'At half its life it rears up and shrugs off the rest. Your sets wake; it strikes harder, and armours the beats that hurt it most'] : k.reared && k.reared === k.turn && ['⛨ b' + (k.hides || [k.sore]).join(''), 'Reared up: all of yours are awake, these beats are armoured'],
+        k.fears && [SHAPES[k.fears] + ' > K♥− ▲ ½', 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard'],
+        k.woken && ['K♥+' + Math.round(wokenLife(s.floor) * 100) + '% ⚔+' + Math.round(wokenMight(s.floor) * 100) + '%', 'Woken by you. Win: two charms'],
+        rearsAt(k) ? ['K♥½ > ⛨ ⚔+', 'At half its life it rears up and shrugs off the rest. Your sets wake; it strikes harder, and armours the beats that hurt it most'] : k.reared && k.reared === k.turn && ['⛨ b' + (k.hides || [k.sore]).join(''), 'Reared up: all of yours are awake, these beats are armoured'],
         ...k.habits.map((h) => [HABIT_SIGNS[h], HABITS[h].says]), sunk(k) && ['⚔+' + sunk(k) * 20 + '%', 'The stair sinks: it strikes harder every turn'],
-        k.roused && ['♥+ ⚔+' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%', 'Roused by your quick wins: tougher, but one more charm to choose from'], !acting && !done && !t.won && t.light > 0 && soon(k, t)].filter(Boolean), habits = $('#habits');
+        k.roused && ['K♥+ ⚔+' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%', 'Roused by your quick wins: tougher, but one more charm to choose from'], !acting && !done && !t.won && t.light > 0 && soon(k, t)].filter(Boolean), habits = $('#habits');
     if (habits.dataset.now !== rules_.join()) { habits.dataset.now = rules_.join(); habits.replaceChildren(...rules_.map((o) => drawn_(...o))); }
     $('#who').textContent = room.where === 'here' ? 'Together' : 'Table';
     $('#where').textContent = 'Floor ' + s.floor + '  ·  ⌂ ' + s.seats[me].album.length;
@@ -197,7 +197,7 @@ function tell() {
         else if (does.strike && out_ >= 0) sign('strike', '⚔' + does.strike, 'It would strike here too, but the light goes out before');
         else if (does.strike) sign('shell', '–', 'It is beaten before it can strike');
         if (does.shell) sign('shell', '⛨', 'Armoured: nothing hurts it on this beat');
-        if (does.open) sign('open', '×2', 'Open: all strikes hurt it twice as much');
+        if (does.open) sign('open', '▲×2', 'Open: all strikes hurt it twice as much');
         if (does.mend) sign(r && r.hit ? 'held' : 'strike', '+' + does.mend, r && r.hit ? 'Struck here, it cannot mend' : 'It mends ' + does.mend + ', unless struck here');
         if (does.snatch) sign(r && r.guard ? 'held' : 'strike', '↩', r && r.guard ? 'Guarded: it cannot snatch' : 'It snatches one from your longest set, unless guarded');
         if (i === out_) {
@@ -347,13 +347,13 @@ function over() {
         if (s.skip) o.append(el('p', 'ask', 'Charm ' + (FIRST_CHARMS + 1 - s.skip) + ' / ' + FIRST_CHARMS));
         // Who waits above is told whole: what one takes along, chooses and dares hangs on it.
         const next_ = el('div', 'above');
-        next_.append(el('b', '', '↑ ' + nameOf(above)), ...(fear ? [drawn_(SHAPES[fear] + ' > ♥− ▲ ½', 'Fears ' + SHAPES[fear] + ' ' + KINDS[fear].toLowerCase() + 's: take some along')] : []), ...habitsOf(above).map((h) => drawn_(HABIT_SIGNS[h], HABITS[h].says)));
+        next_.append(el('b', '', '↑ ' + nameOf(above)), ...(fear ? [drawn_(SHAPES[fear] + ' > K♥− ▲ ½', 'Fears ' + SHAPES[fear] + ' ' + KINDS[fear].toLowerCase() + 's: take some along')] : []), ...habitsOf(above).map((h) => drawn_(HABIT_SIGNS[h], HABITS[h].says)));
         // What it will have, as things are chosen now: with it one can tell what waking it costs.
         const chosen_ = picked >= 0 ? s.offer[picked] : '', calm = s.skip > 1 ? null : above_(s, false, chosen_), wild = s.skip > 1 ? null : above_(s, true, chosen_);
-        if (calm) next_.append(drawn_('♥' + calm.life + (calm.least ? '+' : '') + ' ⚔' + calm.might, 'Its life, and how hard it strikes' + (calm.sets ? '. ' + calm.sets + ' of its life come from how hard your sets and charms hit' : s.roused && !s.skip ? '. Roused by your quick wins' : '')));
+        if (calm) next_.append(drawn_('K♥' + calm.life + (calm.least ? '+' : '') + ' ⚔' + calm.might, 'Its life, and how hard it strikes' + (calm.sets ? '. ' + calm.sets + ' of its life come from how hard your sets and charms hit' : s.roused && !s.skip ? '. Roused by your quick wins' : '')));
         o.append(next_);
         const row = el('div', 'offer'), lifeWith = (c) => above_(s, !!s.seats[me].dares, c).life, bare = s.skip > 1 ? 0 : lifeWith('');
-        s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'None' : CHARMS[c].name + (again ? ' ×2' : '')), c === 'keep' ? drawn_('☀ +' + REST) : drawn_(CHARM_SIGNS[c])); b.dataset.says = c === 'keep' ? 'Your charms stay, and ' + REST + ' more light comes back' : CHARMS[c].says + (again ? ' more, and takes no place' : ''); const dear = bare && c !== 'keep' ? lifeWith(c) - bare : 0; if (dear > 0) b.append(el('u', '', '♥ +' + dear)); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who || s.seats.filter((p) => p.in && !p.mate).length > 1) b.append(el('i', '', who || '\u00a0')); b.onclick = () => { picked = i; pressing = false; over(); }; row.appendChild(b); });
+        s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'None' : CHARMS[c].name + (again ? ' ×2' : '')), c === 'keep' ? drawn_('☀ +' + REST) : drawn_(CHARM_SIGNS[c])); const dear = bare && c !== 'keep' ? lifeWith(c) - bare : 0; b.dataset.says = c === 'keep' ? 'Your charms stay, and ' + REST + ' more light comes back' : CHARMS[c].says + (again ? ' more, and takes no place' : '') + (dear > 0 ? '. The next keeper has ' + dear + ' more life' : ''); if (dear > 0) b.append(drawn_('K♥+' + dear)); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who || s.seats.filter((p) => p.in && !p.mate).length > 1) b.append(el('i', '', who || '\u00a0')); b.onclick = () => { picked = i; pressing = false; over(); }; row.appendChild(b); });
         const full = shelf(s).length >= placesFor(s) && picked >= 0 && s.offer[picked] !== 'keep' && !s.charms.includes(s.offer[picked]), gives = el('div', 'offer gives');
         // (The list comes below all the rest, so that nothing moves away under the pointer.)
         if (full) { gives.append(el('span', '', 'Instead of')); shelf(s).forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.dataset.says = CHARMS[c].says; b.onclick = () => { drop = i; pressing = false; over(); }; gives.appendChild(b); }); }
@@ -361,16 +361,15 @@ function over() {
         up.disabled = picked < 0 || (full && drop < 0) || !!s.seats[me].took;
         up.onclick = () => room.say([PICK, picked, Math.max(0, drop)]);
         if (!s.keeper.great && !s.skip && s.table.length > carries(s)) o.append(el('p', 'ask', 'Climbs: ' + s.carry.length + ' / ' + carries(s) + ' sets'));
-        const back = Math.round((s.us.full - s.us.light) * 0.5), lights = s.table.some((t) => !s.seats[me].album.includes(placeOf(t)));
+        const back = Math.round((s.us.full - s.us.light) * 0.5);
         if (s.seats[me].late) o.append(...TIPS[1].shows.map((line) => drawn_(line)));
-        else if (!s.skip && lights && s.seats[me].album.length < 12) o.append(drawn_('_ _ _ > ⌂★', 'The first of its sort to go home lights a hut. Huts give you more light on every climb to come'));
         if (back && !s.keeper.great && !s.skip) o.append(drawn_('☀ +' + back, 'Half of the light that is missing comes back'));
         const home_ = el('button', '', s.seats[me].news.length ? '⌂ +' + s.seats[me].news.length : '⌂'), rest = el('div', 'rest');
         home_.onclick = () => home(true);
         rest.append(home_);
         if (room.where !== 'here') { const l = el('button', '', 'Leave'); l.onclick = leave; rest.append(l); }
         const dare = el('button', 'dare' + (s.seats[me].dares ? ' on' : '')), others = s.seats.filter((p, j) => p.in && !p.mate && !p.late && j !== me);
-        dare.append(el('b', '', 'Wake the next one'), drawn_(wild ? '♥' + calm.life + ' > ♥' + wild.life + ' ⚔' + calm.might + ' > ⚔' + wild.might : ''), drawn_('✓ > 2 charms'), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' ✓' : ' ✓') : 'all of you') : ''));
+        dare.append(el('b', '', 'Wake the next one'), drawn_(wild ? 'K♥' + calm.life + ' > ♥' + wild.life + ' ⚔' + calm.might + ' > ⚔' + wild.might : ''), drawn_('✓ > 2 charms'), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' ✓' : ' ✓') : 'all of you') : ''));
         dare.dataset.says = 'Harder. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : '') + (others.length ? '. Only if all of you want to' : '');
         dare.onclick = () => { pressing = false; room.say([DARE, s.seats[me].dares ? 0 : 1]); };
         o.append(row, ...(s.seats[me].late || s.skip > 1 ? [] : [dare]), ...(full ? [gives] : []));
@@ -395,7 +394,7 @@ function over() {
             b.onclick = () => { pressing = false; room.say([AGAIN, f]); };
             where.append(b);
         }
-        o.append(el('h2', '', 'Floor ' + e.floor), el('p', 'ask', nameOf(e.who) + '  ♥ ' + e.left), ...(e.came ? [drawn_('b' + e.beat + ' ⚔' + e.came + ' > ⛨' + (e.held || 0) + ' > ☀0', 'The strike that put the light out, and what was held off')] : []), el('p', '', '⌂ +' + s.home.reduce((n, t) => n + t.length, 0) + (s.seats[me].news.length ? '  ·  ★ ' + s.seats[me].news.length : '') + '  ·  best ' + s.seats[me].best), drawn_('♥ −' + Math.round(100 - strengthLeft(s) * 100) + '%', 'The keepers here are tired: weaker next time'), where, ...(many && mine.again ? [el('p', '', waiting('again'))] : []), see, mates());
+        o.append(el('h2', '', 'Floor ' + e.floor), el('p', 'ask', nameOf(e.who) + '  ♥ ' + e.left), ...(e.came ? [drawn_('b' + e.beat + ' ⚔' + e.came + ' > ⛨' + (e.held || 0) + ' > ☀0', 'The strike that put the light out, and what was held off')] : []), el('p', '', '⌂ +' + s.home.reduce((n, t) => n + t.length, 0) + (s.seats[me].news.length ? '  ·  ★ ' + s.seats[me].news.length : '') + '  ·  best ' + s.seats[me].best), drawn_('K♥−' + Math.round(100 - strengthLeft(s) * 100) + '%', 'The keepers here are tired: weaker next time'), where, ...(many && mine.again ? [el('p', '', waiting('again'))] : []), see, mates());
     }
 }
 function mates() {
@@ -610,10 +609,13 @@ function fits(id) {
 /** Shows creatures of the hand and the stair that make sets together. */
 function help() {
     if (s.phase !== 'plan') return;
-    const got = find(s.table, s.seats[me].hand, { deep: 3, tries: 4000 });
+    // What it shows must do the climb good: of all it finds, what leaves the keeper least, then the most light, and nothing that is worse than striking now.
+    const hand = s.seats[me].hand, worth = (plan) => { const t = forecast({ ...s, table: withPlan(s.table, plan).map((o) => o.ids) }); return t.light > 0 || t.won ? t.life * 1000 - t.light : 1e9; }, now_ = worth([]);
+    let got = null, best = now_;
+    for (const o of [find(s.table, hand, { deep: 3, tries: 4000 }), ...hand.map((id) => find(s.table, [id], { deep: 2, tries: 500 }))]) if (o && worth(o.plan) <= best) { got = o; best = worth(o.plan); }
     hint.clear();
     if (got && !holds(got.plan)) note('Full: ' + roomFor(s) + ' sets');
-    else if (got) { for (const id of got.plan.flat()) hint.add(id); note('Those that shine make sets together'); } else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note((p.hand.length ? 'Nothing of your hand goes down as it is' : 'All of your hand is down') + (more ? ': ' + more : ': move those on the stair, or strike')); }
+    else if (got) { for (const id of got.plan.flat()) hint.add(id); note('Those that shine make sets together'); } else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note(more ? 'Strike, or ' + more : 'Strike'); }
     draw();
 }
 /** Gives one of the hand to whoever needs it for a set they have begun, if anybody does. */
@@ -679,7 +681,7 @@ function laid() {
         const by = o.who !== me && s.frame - o.f < 60 && s.seats[o.who] ? s.seats[o.who].name : '';
         if (o.t === 'give') { if (o.to === me && s.seats[o.who] && s.frame - o.f < 60) { note(s.seats[o.who].name + ' gives you ' + SHAPES[colourOf(o.id)] + ' ' + numberOf(o.id)); setTimeout(() => label(o.id, 'from ' + s.seats[o.who].name, 15000), 50); sound.swap(); } continue; }
         if (o.t === 'charm') for (const e of pieces) delete e.dataset.by;
-        if (o.t === 'charm' && s.frame - o.f < 60 && s.seats.filter((p) => p.in && !p.mate).length > 1) { note(CHARMS[o.c].name + ' comes along, chosen by ' + o.by.map((i) => (i === me ? 'you' : s.seats[i].name)).join(' and ') + (o.turn >= 0 && s.seats[o.turn] ? '. You chose differently, and between two floors one of you decides in turn' : '')); continue; }
+        if (o.t === 'charm' && s.frame - o.f < 60 && s.seats.filter((p) => p.in && !p.mate).length > 1) { note(CHARMS[o.c].name + ': ' + o.by.map((i) => (i === me ? 'You' : s.seats[i].name)).join(' + ') + (o.turn >= 0 && s.seats[o.turn] ? ((l) => (l.length === 1 ? '  ·  next: ' + l[0] : ''))(s.seats.flatMap((p, i) => (p.in && i !== o.turn ? [i === me ? 'You' : p.name] : []))) : '')); continue; }
         if (o.t === 'ends' && s.frame - o.f < 60) note('Your sets finish it');
         if (o.t === 'theirs' && o.who === me && s.frame - o.f < 60) note(s.seats[o.whom].name + ' wants that to climb: it stays');
         if (o.t === 'worse' && s.frame - o.f < 60) { worse = o; note((by ? by + ' has changed something: ' : 'With that ') + (o.light ? 'light ' + o.light[1] + ' would be left, not ' + o.light[0] + '. Strike again if that is right' : o.won ? nameOf(s.keeper.who) + ' would stand, with ' + o.life + ' left' : 'the light would go out')); }

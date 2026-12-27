@@ -4,12 +4,12 @@
 const PLACES = [[6.85, 6.15], [9.3, 6.15], [6.85, 2.8], [9.35, 2.8]];
 /** What somebody can have been best at: how much of it, from how much on it counts, and how it is said. The rarer come first. */
 const FEATS = [
-    [(d) => d.best, 4, (n) => `remade ${n} pieces at one go`],
-    [(d) => d.moved, 6, (n) => `remade ${n} pieces in all`],
-    [(d) => d.banked, 60, (n) => `banked ${n} at one time`],
-    [(d) => d.laid, 5, (n) => `laid ${n} pieces`],
-    [(d) => (d.hit ? 0 : 1), 1, () => 'was never hit'],
-    [(d) => d.grabbed, 1, (n) => `picked up ${n} gold`],
+    [(d) => d.best, 4, (n) => `{swap}${n} {star}`],
+    [(d) => d.moved, 6, (n) => `{swap}${n}`],
+    [(d) => d.banked, 60, (n) => `{bank}+${n}`],
+    [(d) => d.laid, 5, (n) => `{hand}{to}${n}`],
+    [(d) => (d.hit ? 0 : 1), 1, () => '{hammer}{no}'],
+    [(d) => d.grabbed, 1, (n) => `{coin}${n}`],
 ];
 
 /** By seat, what each did best. Nobody is told the same as somebody else, as long as there is something else to tell. */
@@ -20,7 +20,7 @@ export function feats(players) {
         if (!p || of(p.did) < least) continue;
         out.set(p.i, say(of(p.did))); left.splice(left.indexOf(p), 1);
     }
-    for (const p of left) out.set(p.i, p.did.grabbed ? `picked up ${p.did.grabbed} gold` : 'came along');
+    for (const p of left) out.set(p.i, p.did.grabbed ? `{coin}${p.did.grabbed}` : '{p}');
     return out;
 }
 

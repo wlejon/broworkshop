@@ -14,12 +14,12 @@ export const level = (state) => 2 * (state.room - 1) + Math.min(1, state.tries);
 const NEED = [[], [50, 110, 170, 240], [80, 180, 370, 640], [110, 270, 480, 760], [140, 350, 600, 860]];
 
 export const GIFTS = [
-    { id: 'sharp', name: 'Sharp drills', says: 'every drill throws two gold more' },
-    { id: 'arms', name: 'Long arms', says: 'runners reach much further for gold' },
-    { id: 'boots', name: 'Light boots', says: 'everybody runs a quarter faster' },
-    { id: 'pockets', name: 'Deep pockets', says: 'everybody gets one piece more at every bell' },
-    { id: 'braces', name: 'Golden braces', says: 'a strike that is held throws out twice the gold' },
-    { id: 'small', name: 'Small blows', says: 'the warden\'s blows are a quarter smaller' },
+    { id: 'sharp', name: 'Sharp drills', sign: '{d}+2{coin}', says: 'every drill throws two gold more' },
+    { id: 'arms', name: 'Long arms', sign: '{magnet}{coin}', says: 'runners reach much further for gold' },
+    { id: 'boots', name: 'Light boots', sign: '{boot}+\u00bc', says: 'everybody runs a quarter faster' },
+    { id: 'pockets', name: 'Deep pockets', sign: '{hand}+1', says: 'everybody gets one piece more at every bell' },
+    { id: 'braces', name: 'Golden braces', sign: '{b}{coin}\u00d72', says: 'a strike that is held throws out twice the gold' },
+    { id: 'small', name: 'Small blows', sign: '{hammer}\u2212\u00bc', says: 'the warden\'s blows are a quarter smaller' },
 ];
 export const has = (state, gift) => state.gifts.includes(gift);
 

@@ -85,7 +85,7 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 .far .held, .theirs .held { text-decoration: line-through; }
 #over.beside { left: auto; right: 0; top: 0; width: min(340px, 22vw); padding-top: 9vh; } #over.beside .go { margin-top: auto; } #over.beside .offer { flex-direction: column; width: 100%; } #over.beside .offer button { width: 100%; padding: 12px; } #over.beside .ask { font-size: 18px; }
 #over.beside .gives { flex-flow: row wrap; gap: 6px; justify-content: center; align-items: center; } #over.beside .gives span { flex: 1 0 100%; } #over.beside .gives button { width: auto; padding: 6px 12px; font-size: 14px; }
-.spoils #side, .spoils footer, .spoils #where { visibility: hidden; }
+.spoils footer, .spoils #where { visibility: hidden; }
 #charms .rare, .offer .rare:not(.on) { box-shadow: inset 0 0 0 2px #ffd479; } #charms .rare b, .offer .rare:not(.on) b { color: #ffd479; }
 #room.push { color: #ffd479; }
 .piece[data-wants]::before { content: attr(data-wants); position: absolute; left: 50%; top: -20px; transform: translateX(-50%); padding: 0 8px; border-radius: 9px; background: #ffd479; color: #2b2008; font-size: 14px; font-weight: 700; white-space: nowrap; }
@@ -167,3 +167,12 @@ header { z-index: 71; }
 .look { border-color: #ffd479 !important; animation: look 1.2s ease-in-out infinite alternate; } @keyframes look { to { box-shadow: 0 0 0 6px #ffd47955; } }
 .sign .to { color: #cfd6df; } #over .dare .sign i { display: inline-block; min-height: 0; color: var(--text); } #over .dare .sign .life { color: #ff8068; } #over .dare .sign .bad { color: #ff9a86; } #over .dare .sign, .offer .sign { display: inline-flex; }
 #note { font-size: 18px; width: auto; max-width: 270px; }
+/* The keeper itself, wherever its life is meant, and two people. */
+.sign .keeper { width: 21px; height: 19px; border-radius: 6px 6px 8px 8px; background: radial-gradient(circle at 30% 42%, #ffe27a 0 3px, #0000 3.5px), radial-gradient(circle at 70% 42%, #ffe27a 0 3px, #0000 3.5px), #a2513f; } .sign .keeper + .mark { margin-left: -2px; }
+.sign .one { width: 16px; height: 19px; --p: var(--c1); background: radial-gradient(circle at 50% 4.5px, var(--p) 0 3.6px, #0000 4.2px), radial-gradient(7px 9.5px at 50% 100%, var(--p) 0 94%, #0000 100%); } .sign .Q { --p: #ffd479; }
+.offer button .sign + .sign { margin-left: 12px; }
+/* While one chooses, who sits here and what they say stays in sight, on the other side. */
+.spoils #side { left: 20px; right: auto; top: 62px; } .spoils #habits { visibility: hidden; } .spoils #note { right: calc(min(340px, 22vw) + 20px); }
+/* A chosen card is light: its drawing keeps its own dark tiles and their colours. */
+.offer .on .sign .tile { color: var(--k, #fff); } .offer .on .sign .any { background: #5b6472; } .offer .on .sign .strip i { background: #0003; } .offer .on .sign .strip .on { background: #171a21; color: #ffd479; } .offer .on .sign .light { color: #8a5a00; } .offer .on .sign .life, .offer .on .sign .bad { color: #b3301c; } .offer .on .sign .hard { color: #3d4a66; }
+#seats b { overflow: hidden; text-overflow: ellipsis; } #seats b, #seats span { white-space: nowrap; }

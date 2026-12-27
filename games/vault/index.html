@@ -12,8 +12,8 @@
   <div id="talk"></div>
   <div id="wish" hidden></div>
   <div id="rivals" hidden>
-    <span>The other vault</span><b id="rival-names"></b><span id="rival-at"></span>
-    <table id="rival-sums"><tr><td id="rival-bell"></td><td>they</td><td>you</td></tr><tr><td>locks</td><td id="their-locks"></td><td id="my-locks"></td></tr><tr><td>gold</td><td id="their-gold"></td><td id="my-gold"></td></tr><tr><td>thrown</td><td id="their-thrown"></td><td id="my-thrown"></td></tr><tr><td>hits so far</td><td id="their-hits"></td><td id="my-hits"></td></tr></table>
+    <div><b id="rival-names"></b> <span id="rival-at"></span></div>
+    <table id="rival-sums"><tr><td id="rival-bell"></td><td data-line="{p1}"></td><td data-line="{p0}"></td></tr><tr><td data-line="{open}"></td><td id="their-locks"></td><td id="my-locks"></td></tr><tr><td data-line="{coin}"></td><td id="their-gold"></td><td id="my-gold"></td></tr><tr><td data-line="{d}"></td><td id="their-thrown"></td><td id="my-thrown"></td></tr><tr><td data-line="{boom}"></td><td id="their-hits"></td><td id="my-hits"></td></tr></table>
   </div>
   <div id="acts" hidden>
     <button id="done">Done</button>
@@ -23,56 +23,56 @@
   </div>
   <section id="doors" hidden>
     <h2 id="unlocked"></h2>
-    <p>Choose a gift for everybody, for the rest of the night</p>
+
     <div id="door-list"></div>
     <p id="vote"></p>
-    <button id="toss" hidden>Let chance decide</button>
+    <button id="toss" data-line="{dice}" data-tells="Let chance decide" data-px="26" hidden></button>
   </section>
   <section id="start" class="opening">
     <h1>The Vault</h1>
     <div id="rules">
-    <p><b>1</b> Lay pieces from your hand, and remake whatever lies on the benches, as long as you like:</p>
-    <div id="sets">
-      <figure><div><i class="k0">5&#9650;</i><i class="k1">5&#9632;</i><i class="k3">5&#10010;</i></div>a group: one number, different kinds</figure>
-      <figure><div><i class="k0">3&#9650;</i><i class="k0">4&#9650;</i><i class="k0">5&#9650;</i></div>a run: one kind, in order, three or more</figure>
+    <div id="cards">
+      <div class="way">
+        <span data-line="{3d}{4d}{5d}" data-px="40" data-tells="A run: one kind, in order, three or more"></span>
+        <span data-line="{5d}{5b}{5c}" data-px="40" data-tells="Or a group: one number, different kinds"></span>
+        <span data-line="{to} {bell} {to} {coin}" data-px="40" data-tells="The bell counts 1 to 9, and each piece goes off at its number"></span>
+        <span data-line="{p0} {to} {lock}{lock}{lock}{goldvault}" data-px="40" data-tells="Run for the gold, out of the red. It opens four locks, the last is the vault, within nine bells"></span>
+      </div>
+      <div class="way kinds">
+        <span data-line="{d} {coin}" data-px="28" data-tells="Drill: throws gold, more in a longer row"></span>
+        <span data-line="{c} {coin}&#215;2" data-px="28" data-tells="Coil: doubles the drills of its number"></span>
+        <span data-line="{b} {hammer}{no}" data-px="28" data-tells="Brace: holds the warden's hammer"></span>
+        <span data-line="{hammer} {to} {l}" data-px="28" data-tells="Lure: draws the hammer to its own bench"></span>
+      </div>
     </div>
-    <p><b>2</b> Done. The bell counts from one to nine, and each piece goes off at its number:</p>
-    <ul>
-      <li><b class="k0">&#9650; Drill</b> throws out gold, more the longer its row is; a row that lies as it did at the last bell pays half</li>
-      <li><b class="k3">&#10010; Coil</b> doubles the drills of its number</li>
-      <li><b class="k1">&#9632; Brace</b> holds the warden's hammer</li>
-      <li><b class="k2">&#9679; Lure</b> draws it to its own bench</li>
-    </ul>
-    <p><b>3</b> Run for the gold, and out of the red. It opens four locks, and the last is the vault.</p>
-    <p><b>4</b> What you carry grows with every run without a hit. Bank makes it safe. Open the vault within nine bells, or all you still carry is lost.</p>
-    <button id="known">Houses, partners, one against one</button>
+    <button id="known" data-line="{p0} : {p1}" data-tells="Houses, partners, one against one" data-px="20"></button>
     </div>
     <div id="places" hidden>
     <div id="town"></div>
     <p id="house-says"></p>
     <ul id="to-win"></ul>
-    <button id="how">How it goes</button>
+    <button id="how" data-tells="How it goes. Keys: D done, B bank, H hint, S sort, Esc back, Shift takes several" data-line="?"></button>
     </div>
-    <div class="pick sets"><button data-set="mode=0">All together</button><button data-set="mode=1">1 against 1</button><button data-set="mode=2">2 against 2</button><button data-set="mode=3">2 against 2, people in one vault</button></div>
-    <p id="mode-says"></p>
-    <div class="pick" id="mates">Computer partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
-    <div class="pick sets">Computers are <button data-set="wit=15">easygoing</button><button data-set="wit=50">steady</button><button data-set="wit=95">sharp</button></div>
-    <div class="pick"><button id="resume" hidden>Go on with the night</button><button id="go" disabled>Opening&hellip;</button></div>
-    <div class="pick" id="friends"><label>Or with friends: your name <input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <div class="pick sets"><button data-set="mode=0"></button><button data-set="mode=1"></button><button data-set="mode=2"></button><button data-set="mode=3"></button></div>
+    <div class="pick sets"><span id="mates" data-line="{robot}+" data-tells="Computer partners" data-px="24"></span><button data-set="partners=0">0</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button><i></i><button data-set="wit=15"></button><button data-set="wit=50"></button><button data-set="wit=95"></button></div>
+    <div class="pick"><button id="resume" hidden>Go on</button><button id="go" disabled>Opening&hellip;</button></div>
+    <div class="pick" id="friends"><input id="name" maxlength="16" placeholder="Your name" aria-label="Your name"><input id="where" placeholder="10.1.0.8" aria-label="Another computer's table" data-says="Another computer's table: its name or address"><button id="join">Sit down</button></div>
     <p id="table-says"></p>
-    <p class="keys"><b>Click</b> or <b>drag</b> a piece &nbsp; <b>Shift</b> several &nbsp; <b>D</b> done &nbsp; <b>B</b> bank &nbsp; <b>H</b> hint &nbsp; <b>S</b> sort &nbsp; <b>Esc</b> take back what is laid out</p>
+
   </section>
   <section id="over" hidden>
-    <h2 id="locks"></h2>
+    <h2 id="house"></h2>
+    <div id="locks"></div>
     <h1 id="sum"></h1>
     <p id="against" hidden></p>
     <p id="than"></p>
     <div id="story"></div>
     <ul id="marks"></ul>
     <table id="table"></table>
-    <div class="pick"><button id="on"></button><button id="again">Again</button><button id="back">To the town</button><button id="up" hidden>Leave the table</button></div>
+    <div class="pick"><button id="on"></button><button id="again">Again</button><button id="back">Town</button><button id="up" hidden>Leave</button></div>
     <p id="waits"></p>
   </section>
+  <div id="tip" hidden></div>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>
