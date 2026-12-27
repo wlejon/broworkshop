@@ -102,7 +102,8 @@ export function turn(table, keeper, us, charms, changed = 0) {
         const of = (kind) => beats[b].filter((c) => c.colour === kind);
         for (const c of of(DUSK)) now.mark += c.q;
         mark += now.mark;
-        now.guard = of(STONE).reduce((n, c) => n + c.q * 2, 0) + (has('moss') ? over : 0);
+        const own = of(STONE).reduce((n, c) => n + c.q * 2, 0);
+        now.guard = own + (has('moss') ? over : 0);
         // Embers are who strikes; everybody else gets one in too.
         let hit = beats[b].reduce((n, c) => n + (c.colour === EMBER ? c.q + Math.min(c.q, Math.floor(mark / 4)) : 1), 0);
         if (has('needle')) hit += Math.floor(now.mark / 2);
@@ -121,7 +122,7 @@ export function turn(table, keeper, us, charms, changed = 0) {
             if (does.mend && !now.hit) { now.mend = Math.min(keeper.full - life, does.mend); life += now.mend; }
             if (does.snatch && !now.guard) now.snatch = snatched = true;
         }
-        over = Math.max(0, now.guard - does.strike);
+        over = Math.min(own, Math.max(0, now.guard - does.strike));
         dealt += now.hit + now.back;
         if (now.hit > worst) { worst = now.hit; sore = b; }
         now.life = Math.max(0, life);
