@@ -4,27 +4,15 @@
 // is on its way to, numbers that rise) is kept here.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit } from "./sets.js";
 import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, OVER, LEAD, BEAT, HABITS, HUNTER, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, forces, worn } from "./rules.js";
-import { houseOf, turned, askOf, apart } from "./houses.js";
-import { jointly, asLaidOut, laidOut, lacks } from "./plans.js";
+import { MARKS, houseOf, turned, askOf, apart } from "./houses.js";
+import { jointly, asLaidOut, laidOut } from "./plans.js";
 import { BELLS, ROOMS, GIFTS, BY, kept as keeps, needOf } from "./locks.js";
+import { KIND, PEOPLE, mark, sign, hasSigns, widthOf, drawLine, lackSigns } from "./signs.js";
 import { createStage } from "./stage.js";
 import { createFinale, feats } from "./finale.js";
 
-export const KIND = [
-    { ink: '#c8452a', glow: '#ff8a5c' }, { ink: '#2567b8', glow: '#6fb2ff' }, { ink: '#9a3fa8', glow: '#e79af2' }, { ink: '#23804a', glow: '#74dc98' },
-];
-export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
 const TEXT = '#f3eee2', SOFT = '#b7c2c4', INK = '#210a07', FONT = 'system-ui, "Helvetica Neue", sans-serif', TAU = 2 * Math.PI;
 
-/** A kind's own shape, so that colour is never alone. */
-export function mark(g, kind, x, y, r) {
-    g.beginPath();
-    if (kind === DRILL) { g.moveTo(x, y - r); g.lineTo(x + r * 0.95, y + r * 0.75); g.lineTo(x - r * 0.95, y + r * 0.75); }
-    else if (kind === BRACE) g.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
-    else if (kind === LURE) g.arc(x, y, r * 0.92, 0, TAU);
-    else { const a = r * 0.34, b = r * 0.98; g.moveTo(x - a, y - b); for (const [u, v] of [[a, -b], [a, -a], [b, -a], [b, a], [a, a], [a, b], [-a, b], [-a, a], [-b, a], [-b, -a], [-a, -a]]) g.lineTo(x + u, y + v); }
-    g.closePath(); g.fill();
-}
 
 /** Null where there is nothing to draw the room with. */
 export async function createView(canvas, under_) {
@@ -35,6 +23,9 @@ export async function createView(canvas, under_) {
     const at = Array.from({ length: PIECES }, () => ({ x: 0, y: 0, seen: false, flash: -1e9, fell: -1e9 }));
     const pops = [], rings = [], deeds = [], DEED = 260;
     let seen = 0, clock = 0, hurt = -1e9, laid = null, handBox = null, chute = null, door = null, beats = null;
+    /** What stands on the screen as signs, and what each says in words to a pointer that rests on it. */
+    let tells = [];
+    const tells_ = (x, y, w, h, text) => tells.push({ x, y, w, h, text });
 
     function size() {
         const k = globalThis.devicePixelRatio || 1;
@@ -58,7 +49,7 @@ export async function createView(canvas, under_) {
     }
     const sx = (x) => ox + x * u, sy = (y) => oy + y * u;
     const round = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
-    const write = (s, x, y, px, colour = TEXT, align = 'center', weight = 500) => { g.font = `${weight} ${px}px ${FONT}`; g.textAlign = align; g.textBaseline = 'middle'; if (colour !== INK) { g.lineJoin = 'round'; g.lineWidth = 2.5 + px * 0.09; g.strokeStyle = '#0c1214d9'; g.strokeText(s, x, y); } g.fillStyle = colour; g.fillText(s, x, y); };
+    const write = (s, x, y, px, colour = TEXT, align = 'center', weight = 500) => { if (hasSigns(s)) { drawLine(g, s, x, y, px, align, weight, (t, l) => write(t, l, y, px, colour, 'left', weight)); return; } g.font = `${weight} ${px}px ${FONT}`; g.textAlign = align; g.textBaseline = 'middle'; if (colour !== INK) { g.lineJoin = 'round'; g.lineWidth = 2.5 + px * 0.09; g.strokeStyle = '#0c1214d9'; g.strokeText(s, x, y); } g.fillStyle = colour; g.fillText(s, x, y); };
 
     /** Where the k-th of n pieces of bench b lies: its middle, on the screen. */
     const fits = (n) => Math.min(1, u * 3.3 / (n * (tw + 2))), slot = (b, k, n) => { const w = (tw + 2) * fits(n); return [sx(BENCHES[b][0]) + (k - (n - 1) / 2) * w, sy(BENCHES[b][1])]; };
@@ -110,15 +101,15 @@ export async function createView(canvas, under_) {
             const rise = (x, y, s, colour, px = 22) => pops.push({ x: sx(x), y: sy(y), s, colour, px, t: clock });
             if (e.what === 'fire') for (const id of e.ids) at[id].flash = clock;
             if (e.what === 'grab') rise(e.x, e.y, '+' + e.v, '#ffd98a', 15 + Math.min(16, e.v));
-            if (e.what === 'held') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: KIND[BRACE].glow, t: clock }); rise(...BENCHES[e.by], 'held', KIND[BRACE].glow, 24); }
+            if (e.what === 'held') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: KIND[BRACE].glow, t: clock }); rise(...BENCHES[e.by], `{b}{hammer}{no}`, KIND[BRACE].glow, 28); }
             if (e.what === 'struck') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: '#ff5a48', t: clock, full: true }); for (const id of e.ids) at[id].fell = clock; }
-            if (e.what === 'unlocked') { rise(EXIT[0], 3.2, e.last ? 'The vault is open' : 'The lock is open', '#ffe9b0', 44); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
-            if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.times > 2 ? `hit: \u00d7${e.times / 2} is now \u00d7${e.now / 2}` : 'hit', '#ff7a66', e.p === me ? 40 : 24); if (e.p === me) hurt = clock; }
-            if (e.what === 'up' && e.p !== me) deeds.push({ b: e.b, p: e.p, t: clock, text: `${state.players[e.p].name} took this row up` });
-            if (e.what === 'forced' && e.v) { rise(EXIT[0] + (e.p % 2 ? 1.2 : -1.2), 2.2 - 0.5 * (e.p >> 1), `lock +${e.v}`, '#ffd98a', 32); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 3 * u, colour: '#ffd98a', t: clock }); }
-            if (e.what === 'banked') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'banked ' + e.v, '#ffe9b0', 28); }
+            if (e.what === 'unlocked') { rise(EXIT[0], 3.2, e.last ? '{openvault}' : `{open} +${e.pays}`, '#ffe9b0', 64); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
+            if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.times > 2 ? `{boom} \u00d7${e.times / 2} {to} \u00d7${e.now / 2}` : '{boom}', '#ff7a66', e.p === me ? 40 : 24); if (e.p === me) hurt = clock; }
+            if (e.what === 'up' && e.p !== me) deeds.push({ b: e.b, p: e.p, t: clock, text: `${state.players[e.p].name} {up}` });
+            if (e.what === 'forced' && e.v) { rise(EXIT[0] + (e.p % 2 ? 1.2 : -1.2), 2.2 - 0.5 * (e.p >> 1), `{hammer}{lock} +${e.v}`, '#ffd98a', 32); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 3 * u, colour: '#ffd98a', t: clock }); }
+            if (e.what === 'banked') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, '{bank} +' + e.v, '#ffe9b0', 28); }
             // What another has laid or moved is framed for a while, with their name: nothing changes unseen.
-            if (e.what === 'landed' && e.p !== me && (e.laid || e.moved)) e.benches.forEach((b, k) => deeds.push({ b, p: e.p, t: clock, text: k ? '' : `${[e.p, ...e.with].map((i) => (i === me ? 'you' : state.players[i].name)).join(' and ')}: ${[e.laid && `${e.laid} laid`, e.moved && `${e.moved} moved`].filter(Boolean).join(', ')}` }));
+            if (e.what === 'landed' && e.p !== me && (e.laid || e.moved)) e.benches.forEach((b, k) => deeds.push({ b, p: e.p, t: clock, text: k ? '' : `${[e.p, ...e.with].map((i) => (i === me ? 'you' : state.players[i].name)).join(' + ')} ${[e.laid && `+${e.laid}`, e.moved && `{swap}${e.moved}`].filter(Boolean).join(' ')}` }));
         }
     }
 
@@ -132,7 +123,7 @@ export async function createView(canvas, under_) {
     function draw(state, ui) {
         clock++;
         take(state, ui.me);
-        g.clearRect(0, 0, W, H);
+        g.clearRect(0, 0, W, H); tells = [];
         if (state.phase === OVER) { ended(state, ui.me); return; }
         room(state);
         // What anybody has laid out is seen by all, in their colour; one's own comes before another's.
@@ -170,6 +161,7 @@ export async function createView(canvas, under_) {
         if (f) for (const { n: on, target, held, lost: many } of f.falls) if (!held && many && !lost.has(target)) lost.set(target, on);
         if (f) for (const { beat, n: on, target, held } of f.falls) if (!held && target >= 0) for (const id of onBench(state, target)) if (turned(state, numberOf(id)) > beat && !silent.has(id)) { silent.add(id); mute.set(target, { on, n:(mute.get(target)?.n || 0) + 1 }); }
 
+        const olds = f ? BENCHES.map((_, b) => b).filter((b) => { const ids = onBench(state, b); return !plans.has(b) && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids); }) : [], first = olds.length === 1 ? olds[0] : -1;
         const tags = new Map();
         for (const s of state.strikes) if (!s.done) { const { target } = s.locked ? s : foresee(state, s); if (target >= 0) tags.set(target, [...(tags.get(target) || []), s]); }
 
@@ -177,7 +169,7 @@ export async function createView(canvas, under_) {
             // (A piece that is laid out in two places lies where its owner's plan says.)
             const [x, y] = BENCHES[b], touched = plans.get(b), ids = (touched ? touched.ids : onBench(state, b)).filter((id) => !seen_.has(id)), bad = touched && ids.length && !isCircuit(ids), odd = bad && ids.length > 3 ? misfits(ids) : [];
             const w = u * 3.42, h = th + 22, over = ui.over === b;
-            if (shut(state, b)) { round(sx(x) - w / 2, sy(y) - h / 2, w, h, 8); g.fillStyle = '#0c1214c8'; g.fill(); g.setLineDash([7, 7]); g.lineWidth = 2; g.strokeStyle = '#94a3a8'; g.stroke(); g.setLineDash([]); write('shut', sx(x), sy(y), 19, SOFT); continue; }
+            if (shut(state, b)) { round(sx(x) - w / 2, sy(y) - h / 2, w, h, 8); g.fillStyle = '#0c1214c8'; g.fill(); g.setLineDash([7, 7]); g.lineWidth = 2; g.strokeStyle = '#94a3a8'; g.stroke(); g.setLineDash([]); write('{shut}', sx(x), sy(y), 30, SOFT); continue; }
             const shown = ui.hint && ui.hint.benches.has(b);
             if (over || shown || touched) { round(sx(x) - w / 2, sy(y) - h / 2, w, h, 8); if (over) { g.fillStyle = '#ffffff1c'; g.fill(); } g.lineWidth = shown ? 5 : 3; g.strokeStyle = shown ? '#7fe0c0' : bad ? '#f0a04a' : touched ? PEOPLE[touched.p.i] : '#ffffff80'; g.stroke(); }
             const { xs, scale } = places(b, ids, state.phase === QUIET && ui.y > 0 && placeAt(ui.x, ui.y).b === b);
@@ -189,14 +181,12 @@ export async function createView(canvas, under_) {
                 piece(id, at[id].x, at[id].y, { scale, ghost: ui.hint && ui.hint.ids.has(id) ? '#7fe0c0' : ui.picked.has(id) ? '#fff' : by.get(id) || '', bad: odd.includes(id), mute: silent.has(id) });
             });
             const beside = [sx(x) - w / 2 + 10, sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15)];
-            // (Short where the numbers of many strikes stand beside it.)
-            const long = (tags.get(b) || []).length < 2;
             // (While one holds something over a bench: that it would pay half there, before it lies.)
             const next = over && ui.drag && !bad ? [...ids.filter((id) => !ui.drag.ids.includes(id)), ...ui.drag.ids] : null;
-            if (next && next.some((id) => kindOf(id) === DRILL) && isCircuit(next) && worn(state, next)) write(long ? 'would pay half: it lay like this' : 'would pay half', ...beside, 17, '#d9c48a', 'left', 650);
-            else if (bad) write((touched.on.length > 1 ? 'together: ' : '') + lacks(ids), ...beside, 17, '#f5b56a', 'left', 650);
-            else if (lost.has(b) && !touched) write(`${long ? `all lost on ${lost.get(b)}` : 'all lost'}${mute.has(b) ? `, ${mute.get(b).n} unused` : ''}`, ...beside, 17, '#ff9a8a', 'left', 650);
-            else if (f && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids)) write(long ? 'as at the last bell: pays half' : 'pays half', ...beside, 17, '#d9c48a', 'left', 650);
+            if (next && next.some((id) => kindOf(id) === DRILL) && isCircuit(next) && worn(state, next)) write('{half}\u00bd', ...beside, 22, '#e2cf9a', 'left', 700);
+            else if (bad) { const need = lackSigns(ids), px = 27 + (ui.wrong.has(b) ? 3 * Math.abs(Math.sin(clock / 12)) : 0); write(need, beside[0], beside[1] + (y < 4 ? 9 : -9), px, '#f5b56a', 'left', 650); }
+            // (Half: as it lay at the last bell. With one piece more it pays all again: shown while the pointer is on it, and as long as there is only one such row.)
+            else if (f && !lost.has(b) && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids)) write(ids.length < 9 && (first === b || ui.at === b) ? '{half}\u00bd  +{_} {to} {coin}' : '{half}\u00bd', ...beside, 20, '#e2cf9a', 'left', 700);
             // The strikes that would fall here, as things lie: on which number.
             (tags.get(b) || []).forEach((s, k) => {
                 const tx = sx(x) + w / 2 - 14 - k * 27, ty = sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15);
@@ -204,12 +194,16 @@ export async function createView(canvas, under_) {
                 if (s.bare) { g.beginPath(); for (let i = 0; i < 16; i++) { const q = i * TAU / 16, r = i % 2 ? 11 : 17; g.lineTo(tx + r * Math.cos(q), ty + r * Math.sin(q)); } g.closePath(); g.fillStyle = '#ffd98a'; } else { g.beginPath(); g.arc(tx, ty, 12, 0, TAU); g.fillStyle = (s.locked ? s : foresee(state, s)).braced ? KIND[BRACE].glow : '#ff5a48'; }
                 g.fill();
                 write(String(s.n), tx, ty + 1, 15, INK, 'center', 800);
+                // (The hammer once, before the numbers: all that lies here is lost.)
+                if (k === tags.get(b).length - 1 && lost.has(b) && !touched) write('{hammer}', tx - 28, ty, 21, INK);
             });
         }
 
         // One's own way: from the runner to where the pointer is.
         if (state.phase === SWEEP && !ui.keys && ui.y > oy && ui.y < oy + u * DEEP && Math.hypot(ui.x - sx(me.x), ui.y - sy(me.y)) > u * 0.6) { g.setLineDash([3, 9]); g.lineCap = 'round'; g.lineWidth = 3; g.strokeStyle = '#ffffff90'; g.beginPath(); g.moveTo(sx(me.x), sy(me.y)); g.lineTo(ui.x, ui.y); g.stroke(); g.setLineDash([]); g.lineCap = 'butt'; }
         { const at = apart(state.players, me.i); for (const p of state.players) if (p.on) runner(p, p === me, at[p.i]); }
+        // Whom the Hunter is after, at their shoulder.
+        if (state.phase === QUIET) { let k = 0; for (const s of state.strikes) { if (s.done || s.habit !== HUNTER) continue; const o = foresee(state, s); if (o.target >= 0 || o.x < 0) continue; const X = sx(o.x) + u * 0.52, Y = sy(o.y) - u * 0.42 + 28 * k++; write('{hammer}', X, Y, 22, INK); g.beginPath(); g.arc(X + 25, Y, 12, 0, TAU); g.fillStyle = o.braced ? KIND[BRACE].glow : '#ff5a48'; g.fill(); write(String(s.n), X + 25, Y + 1, 15, INK, 'center', 800); } }
         while (deeds.length && clock - deeds[0].t > DEED) deeds.shift();
         if (state.phase === QUIET) for (const { b, p, t, text } of deeds) {
             const [x, y] = BENCHES[b], w = u * 3.42, h = th + 22;
@@ -222,26 +216,29 @@ export async function createView(canvas, under_) {
         // Why a piece has gone back, said where one let go of it.
         if (ui.refused && clock - ui.refused.t0 < 130) plate(ui.refused.text, ui.refused.x, Math.max(30, ui.refused.y - 44), 17, '#f5b56a'); else if (ui.refused && ui.refused.t0 === undefined) ui.refused.t0 = clock;
         // Where somebody points, and what they have said.
-        for (const { by: who, b, text, at: since } of ui.points) {
+        for (const { by: who, b, text, sign: shown, at: since } of ui.points) {
             // (What somebody means to do with it, or not, is good for longer than a look.)
             const long = text === 'Look here' ? 5 : 25, t = (performance.now() - since) / 1000; if (t > long || state.phase !== QUIET || !state.players[who]?.on) continue;
-            const [x, y] = BENCHES[b], w = u * 3.42 + 14 - 6 * Math.sin(t * 6), h = th + 25 - 4 * Math.sin(t * 6), said = `${who === ui.me ? 'You' : state.players[who].name}: ${text[0] === 'I' ? text : text[0].toLowerCase() + text.slice(1)}`;
+            const [x, y] = BENCHES[b], w = u * 3.42 + 14 - 6 * Math.sin(t * 6), h = th + 25 - 4 * Math.sin(t * 6), said = `${who === ui.me ? 'You' : state.players[who].name} ${shown || text}`;
             g.globalAlpha = Math.min(1, (long - t) * 2);
             round(sx(x) - w / 2, sy(y) - h / 2, w, h, 11); g.lineWidth = 6; g.strokeStyle = PEOPLE[who]; g.stroke();
-            plate(said, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 18), 17, PEOPLE[who]); g.globalAlpha = 1;
+            plate(said, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 18), 21, PEOPLE[who]); g.globalAlpha = 1;
         }
         // Who has a hand on a bench: the others see it before anything has changed there.
         if (state.phase === QUIET) for (let b = 0; b < BENCHES.length; b++) {
             if (!atWork(state, me, b)) continue;
             const [who] = state.holds[b], [x, y] = BENCHES[b], w = u * 3.42 + 10, h = th + 32;
+            // (Striped in their colour, for nobody else can use it now.)
+            g.save(); round(sx(x) - w / 2, sy(y) - h / 2, w, h, 10); g.clip(); g.globalAlpha = 0.4; g.lineWidth = 7; g.strokeStyle = PEOPLE[who]; for (let k = -h; k < w; k += 30) { g.beginPath(); g.moveTo(sx(x) - w / 2 + k, sy(y) + h / 2); g.lineTo(sx(x) - w / 2 + k + h, sy(y) - h / 2); g.stroke(); } g.restore();
             round(sx(x) - w / 2, sy(y) - h / 2, w, h, 10); g.setLineDash([12, 8]); g.lineWidth = 4; g.strokeStyle = PEOPLE[who]; g.stroke(); g.setLineDash([]);
-            plate(`${state.players[who].name} is at work here`, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 14), 16, PEOPLE[who]);
+            plate(`${state.players[who].name} {busy}`, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 14), 17, PEOPLE[who]);
         }
         // (Beside them, where neither the strikes on a bench nor what they carry stands.)
-        for (const [who, { beat, text, at: since }] of ui.asks) {
-            const t = (performance.now() - since) / 1000; if (t > 8 || state.phase !== QUIET || !state.players[who]?.on) { ui.asks.delete(who); continue; }
-            const { x, y } = state.players[who]; g.font = `750 18px ${FONT}`;
-            plate(text, sx(x) + (who % 2 ? 1 : -1) * (u * 0.5 + g.measureText(text).width / 2), sy(y) + u * 0.1, 18, PEOPLE[who]);
+        for (const [who, { beat, text, sign: shown = text, met, at: since }] of ui.asks) {
+            // (What was asked for lies there: the wish is gone.)
+            const t = (performance.now() - since) / 1000; if (t > 8 || met?.(state) || state.phase !== QUIET || !state.players[who]?.on) { ui.asks.delete(who); continue; }
+            const { x, y } = state.players[who];
+            plate(shown, sx(x) + (who % 2 ? 1 : -1) * (u * 0.5 + widthOf(g, shown, 22, 750) / 2), sy(y) + u * 0.1, 22, PEOPLE[who]);
             if (beat) { const h = Math.min(beats.h, 72); round(beats.x - 3, beats.y + (beat - 1) * h - 1, beats.w + 6, h - 3, 8); g.lineWidth = 4; g.strokeStyle = PEOPLE[who]; g.stroke(); }
         }
         for (const p of state.players) if (p.on && ui.word(p.i)) { g.font = `750 20px ${FONT}`; plate(ui.word(p.i), sx(p.x) + (p.i % 2 ? 1 : -1) * (u * 0.5 + g.measureText(ui.word(p.i)).width / 2), sy(p.y) - u * 0.35, 20, PEOPLE[p.i]); }
@@ -254,7 +251,7 @@ export async function createView(canvas, under_) {
             round(sx(x) - w / 2, sy(y) - h / 2, w, h, 11); g.lineWidth = 7; g.strokeStyle = '#ff9f2e'; g.stroke();
         }
         // The first time one runs: what the runner goes by.
-        if (state.phase === SWEEP && state.round === 1 && state.t < LEAD + BEAT) plate(ui.keys ? 'You go by the arrow keys' : 'You run to where your pointer is', sx(me.x), sy(me.y) - u * 1.25, 20, '#fff');
+        if (state.phase === SWEEP && state.round === 1 && state.t < LEAD + BEAT) plate(ui.keys ? '{keys} {to} {coin}' : '{pointer} {to} {coin}', sx(me.x), sy(me.y) - u * 1.3, 30, '#fff');
 
         for (const r of rings) { const k = (clock - r.t) / 26; if (k > 1) continue; g.globalAlpha = 1 - k; g.lineWidth = 7 * (1 - k) + 1; g.strokeStyle = r.colour; g.beginPath(); g.arc(r.x, r.y, r.r * (0.35 + 0.75 * k), 0, TAU); g.stroke(); if (r.full) { g.globalAlpha = 0.35 * (1 - k); g.fillStyle = r.colour; g.fill(); } g.globalAlpha = 1; }
         while (rings.length && clock - rings[0].t > 26) rings.shift();
@@ -265,7 +262,8 @@ export async function createView(canvas, under_) {
         for (let id = 0; id < PIECES; id++) { const k = (clock - at[id].fell) / 24; if (k < 1 && !seen_.has(id)) piece(id, at[id].x + 26 * k * ((id * 7) % 5 - 2), at[id].y - 90 * k * (1 - k) + 34 * k * k, { scale: 1 - 0.55 * k, tip: 0.01 + 5 * k }); }
 
         hand(state, me, ui, seen_);
-        track(state, f, f && plans.size ? forecast(state, asLaidOut(state)).coins : -1);
+        track(state, f, f && plans.size ? forecast(state, asLaidOut(state)).coins : -1, ui);
+        if (state.phase === QUIET && ui.lesson) lesson(ui.lesson, state);
         people(state, ui);
         // (Hit oneself: the edges of the picture go red for a moment.)
         const ache = 1 - (clock - hurt) / 50;
@@ -283,7 +281,7 @@ export async function createView(canvas, under_) {
     function ended(state, me) {
         const s = finale.at(state), best = feats(state.players);
         still(s);
-        if (finale.there) for (const p of s.players) if (p.on) { const y = sy(p.y) + u * 0.42; plate(p.i === me ? 'You' : p.name, sx(p.x), y, 19, PEOPLE[p.i]); plate(best.get(p.i), sx(p.x), y + 31, 16, TEXT); }
+        if (finale.there) for (const p of s.players) if (p.on) { const y = sy(p.y) + u * 0.42; plate(p.i === me ? 'You' : p.name, sx(p.x), y, 19, PEOPLE[p.i]); plate(best.get(p.i), sx(p.x), y + 34, 21, TEXT); }
     }
     /** The room without a word on it, behind the first page. */
     function still(state) {
@@ -297,10 +295,24 @@ export async function createView(canvas, under_) {
 
     /** Words on a dark plate, so that they can be read over anything. */
     function plate(text, x, y, px, colour) {
-        g.font = `750 ${px}px ${FONT}`;
-        const w = g.measureText(text).width + 18;
+        const w = widthOf(g, text, px, 750) + 18;
         round(x - w / 2, y - px * 0.85, w, px * 1.7, 7); g.fillStyle = '#12181be6'; g.fill();
         write(text, x, y + 1, px, colour, 'center', 750);
+    }
+
+    /** The first move, shown and not told: a pointer takes pieces of the hand up and brings them to a bench, again and again. */
+    function lesson({ moves }, state) {
+        const all = moves.filter(([id]) => at[id].seen && state.where[id] >= 100); if (!all.length) return;
+        const k = clock % 170 / 170, ease = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, go_ = ease((k - 0.12) / 0.6), fade = Math.min(1, k / 0.1, (1 - k) / 0.12);
+        const [bx, by] = BENCHES[all[0][1]], there = onBench(state, all[0][1]).length, n = there + all.length;
+        let px = 0, py = 0;
+        g.globalAlpha = 0.9 * fade;
+        round(sx(bx) - u * 1.71, sy(by) - (th + 22) / 2, u * 3.42, th + 22, 8); g.lineWidth = 4; g.setLineDash([12, 8]); g.strokeStyle = '#fff'; g.stroke(); g.setLineDash([]);
+        all.forEach(([id], i) => {
+            const x0 = at[id].x, y0 = at[id].y - th * 0.1, x1 = there ? sx(bx) + u * 1.3 - (all.length - 1 - i) * tw : slot(all[0][1], i, n)[0], x = x0 + (x1 - x0) * go_, y = y0 + (sy(by) - y0) * go_ - 50 * Math.sin(Math.PI * go_);
+            sign(g, `${numberOf(id)}${'dblc'[kindOf(id)]}`, x, y, tw * 0.95); if (!i) { px = x; py = y; }
+        });
+        sign(g, 'pointer', px + tw * 0.35, py + tw * 0.55, tw * 0.8); g.globalAlpha = 1;
     }
 
     /** At somebody's feet their letter, one's own in a ring; over their head what they carry. */
@@ -310,13 +322,14 @@ export async function createView(canvas, under_) {
         g.beginPath(); g.arc(X, Y + u * 0.31, r, 0, TAU); g.fillStyle = c; g.fill(); g.lineWidth = 2; g.strokeStyle = '#12181b'; g.stroke();
         write('ABCD'[p.i], X, Y + u * 0.31 + 1, r * 1.45, INK, 'center', 800);
         if (p.haul) write(String(p.haul), X, Y - u * 0.96, 19, c, 'center', 750);
+        if (p.stun) { sign(g, 'boom', X, Y - u * 0.62, u * (0.7 + 0.12 * Math.sin(clock / 3))); if (mine) { g.beginPath(); g.arc(X, Y - u * 0.1, u * 0.85, 0, TAU); g.lineWidth = 6; g.strokeStyle = '#ff5a48'; g.stroke(); } }
     }
 
     /** What lies in the hand to be seen: without what is laid out, with what is being taken back. */
     const inHand = (state, me, sort) => sort([...handOf(state, me.i).filter((id) => !me.plan.some((m) => m[0] === id) && !me.trade.includes(id)), ...me.plan.filter((m) => m[2] >= 100).map((m) => m[0])]);
     function hand(state, me, ui, seen_) {
         const ids = inHand(state, me, ui.sort), step = Math.min(tw * 1.32 + 4, handBox.w / Math.max(1, ids.length));
-        if (!ids.length) write('Nothing left in your hand', handBox.x + handBox.w / 2, handBox.y + 56, 16, SOFT);
+
         // (While the pointer is over the hand its pieces stay where they are, with gaps where some have gone: the next click hits what it was meant for.)
         const over =state.phase === QUIET && ui.y > handBox.y && ui.x < chute.x && !ui.drag;
         if (!over || !laid || laid.byNumber !== ui.byNumber || laid.W !== W || !ids.every((id) => laid.xs.has(id))) laid = { byNumber: ui.byNumber, W, xs: new Map(ids.map((id, k) => [id, handBox.x + handBox.w / 2 + (k - (ids.length - 1) / 2) * step])) };
@@ -326,23 +339,25 @@ export async function createView(canvas, under_) {
             if (!ui.drag || !ui.drag.ids.includes(id)) piece(id, at[id].x, at[id].y, { scale: 1.3, ghost: ui.hint && ui.hint.ids.has(id) ? '#7fe0c0' : ui.picked.has(id) ? '#fff' : ui.no === id ? '#f0a04a' : '' });
         });
         if (ui.overChute) { round(chute.x, chute.y, chute.w, chute.h, 8); g.fillStyle = '#ffffff1c'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ffffff80'; g.stroke(); }
-        write('Swap up to 3', chute.x + chute.w / 2, chute.y + 17, 17, TEXT, 'center', 650);
-        if (!me.trade.length) { write('drop them here: as many', chute.x + chute.w / 2, chute.y + 48, 14, SOFT); write('others come after the', chute.x + chute.w / 2, chute.y + 66, 14, SOFT); write('bell, at no cost', chute.x + chute.w / 2, chute.y + 84, 14, SOFT); }
+        // (Three places for what one would rather change for others at the bell.)
+        write('{swap}', chute.x + chute.w / 2, chute.y + 19, 23, TEXT);
+        for (let k = me.trade.length; k < 3; k++) { round(chute.x + chute.w / 2 + (k - 1) * (tw * 0.9 + 5) - tw * 0.38, chute.y + 40, tw * 0.76, 54, 7); g.setLineDash([6, 5]); g.lineWidth = 2; g.strokeStyle = '#d8d2c380'; g.stroke(); g.setLineDash([]); }
+        tells_(chute.x, chute.y, chute.w, chute.h, '{hand} {to} {swap} {bell} {to} {hand}  up to 3, free');
         me.trade.forEach((id, k) => { seen_.add(id); go(id, chute.x + chute.w / 2 + (k - 1) * (tw * 0.9 + 5), chute.y + 66); if (!ui.drag || !ui.drag.ids.includes(id)) piece(id, at[id].x, at[id].y, { scale: 0.9 }); });
     }
 
     /** The nine beats, one under the other: what goes off on each, what it brings, and where the warden comes. */
-    function track(state, f, laid) {
-        const { x, w, h } = beats, tall = Math.min(h, 72), { where } = state, high = tall * 0.31, low = tall * 0.68;
+    function track(state, f, laid, ui) {
+        const { x, w, h } = beats, tall = Math.min(h, 72), { where } = state, flat = tall < 50, /* (In a low window all of a row stands on one line.) */ high = tall * 0.31, low = tall * 0.68;
         const beat = state.phase === SWEEP ? (state.t - LEAD) / BEAT + 1 : 0;
         for (let row = 1; row <= 9; row++) {
             const n = turned(state, row), y = beats.y + (row - 1) * tall, s = state.strikes.find((q) => q.beat === row), live = [0, 0, 0, 0];
             for (let id = 0; id < PIECES; id++) if (where[id] >= 0 && where[id] < 10 && numberOf(id) === n) live[kindOf(id)]++;
-            const on = beat >= row && beat < row + 1, past = beat >= row + 1, many = live[0] + live[1] + live[2] + live[3], gap = Math.min(15, (w - (f && f.by[n] ? 104 : 84)) / Math.max(1, many));
+            const on = beat >= row && beat < row + 1, past = beat >= row + 1, many = live[0] + live[1] + live[2] + live[3], gap = Math.min(15, (flat && s ? 58 : w - (f && f.by[n] ? 104 : 84)) / Math.max(1, many)), aim = flat ? [x + 98, y + tall / 2 - 1, Math.min(17, tall * 0.5)] : [x + 36, y + low, Math.min(w < 170 ? 14 : 19, tall * 0.36)];
             round(x, y, w, tall - 4, 8); g.fillStyle = on ? '#4a5f55' : s && !s.done ? '#4a2523' : '#1f2a2e'; g.globalAlpha = past ? 0.5 : 1; g.fill();
             write(String(n), x + 19, y + tall / 2 - 1, Math.min(28, tall * 0.55), s ? '#ffb3a6' : TEXT, 'center', 750);
             let k = 0;
-            for (let kind = 0; kind < 4; kind++) for (let i = 0; i < live[kind]; i++, k++) { g.fillStyle = KIND[kind].glow; mark(g, kind, x + 46 + k * gap, y + high, Math.min(6, tall * 0.13)); }
+            for (let kind = 0; kind < 4; kind++) for (let i = 0; i < live[kind]; i++, k++) { g.fillStyle = KIND[kind].glow; mark(g, kind, x + (flat ? 42 : 46) + k * gap, y + (flat ? tall / 2 - 1 : high), Math.min(6, flat ? gap * 0.45 : tall * 0.13)); }
             if (s) {
                 const held = !s.bare && live[BRACE] >= s.need, a = Math.min(12, tall * 0.26);
                 // As many squares as braces are needed, filled for those that are there; a square struck out where none holds it.
@@ -350,76 +365,87 @@ export async function createView(canvas, under_) {
                     const cx = x + w - 10 - a / 2, cy = y + low;
                     g.lineWidth = 2; g.strokeStyle = '#ffd98a'; g.beginPath(); g.rect(cx - a / 2, cy - a / 2, a, a); g.moveTo(cx - a * 0.8, cy + a * 0.8); g.lineTo(cx + a * 0.8, cy - a * 0.8); g.stroke();
                 } else for (let i = 0; i < s.need; i++) { g.fillStyle = g.strokeStyle = KIND[BRACE].glow; g.lineWidth = 2; g.beginPath(); g.rect(x + w - 10 - a - i * (a + 5), y + low - a / 2, a, a); if (live[BRACE] > i) g.fill(); else g.stroke(); }
-                write(HABITS[s.habit].name, x + 40, y + low, Math.min(17, tall * 0.38), held ? KIND[BRACE].glow : s.bare ? '#ffd98a' : '#ff9a8a', 'left', 700);
+                write(`${s.bare ? '{boom}' : '{hammer}'} ${HABITS[s.habit].sign}`, ...aim, TEXT, 'left', 700);
+                if (held) write('{no}', aim[0] + aim[2] * 0.1, aim[1], aim[2] * 1.05, TEXT, 'left');
             }
             if (f && f.by[n]) write('+' + f.by[n], x + w - 9, y + (s ? high : tall / 2 - 1), Math.min(18, tall * 0.4), '#ffd98a', 'right', 700);
             g.globalAlpha = 1;
         }
-        lock(state, f);
+        lock(state, f, ui);
         const mid = x + w / 2, over = beats.y - 21;
-        if (f) { g.font = `750 28px ${FONT}`; // (While something lies there that is not whole yet: what the bell would bring, going by what of it is.)
-            const a = g.measureText(String(f.coins)).width, b = laid >= 0 ? `now, ${laid} as laid` : 'thrown at this bell'; g.font = `600 16px ${FONT}`; const long = g.measureText(b).width, px = Math.min(16, 16 * (w - a - 9) / long), all = a + 9 + long * px / 16;
-            write(String(f.coins), mid - all / 2, over, 28, '#ffd98a', 'left', 750); write(b, mid - all / 2 + a + 9, over + 2, px, laid < 0 || laid === f.coins ? TEXT : laid < f.coins ? '#ff9a8a' : '#9ad8a6', 'left', 600); }
-        else write(state.flood ? 'Gather!' : 'Run!', mid, over, 28, state.flood ? '#ffd98a' : '#ff9a8a', 'center', 750);
+        // (While something lies there that is not whole yet: what the bell would bring, going by what of it is.)
+        if (f) { const b = laid >= 0 && laid !== f.coins ? `{to}${laid}` : '', px = 28, one = `{bell}${f.coins}`, wide = widthOf(g, one, px, 750) + (b ? widthOf(g, b, 24, 750) + 6 : 0); write(one, mid - wide / 2, over, px, '#ffd98a', 'left', 750); if (b) write(b, mid + wide / 2, over, 24, laid < f.coins ? '#ff9a8a' : '#9ad8a6', 'right', 750); tells_(x, over - 18, w, 36, `{bell} {to} ${f.coins}{coin}`); }
+        else write(state.flood ? '{coins}' : 'Run!', mid, over, 28, state.flood ? '#ffd98a' : '#ff9a8a', 'center', 750);
     }
 
     /** The room's lock: a ring about its door that fills with the gold picked up; lighter, what the next bell can bring. */
-    function lock(state, f) {
+    function lock(state, f, ui) {
         const { need, got, open, pays } = state.lock, { x, y, r } = door, R = r + 15, low = y + R;
         const arc = (v, colour, wide = 13) => { if (v <= 0) return; g.beginPath(); g.arc(x, y, R, -TAU / 4, -TAU / 4 + TAU * Math.min(1, v / need)); g.lineWidth = wide; g.strokeStyle = colour; g.stroke(); };
-        write(state.room === ROOMS ? 'The vault' : 'The lock', x, y - R - 20, 18, TEXT, 'center', 700);
         arc(need, '#0c1214d9', 19); arc(need, '#26343a');
         // (Paler: what the bell would bring; in the sweep, what still lies on the floor.)
         // (And before the bell, reddish, the blow of those who bank.)
-        const blow = state.phase === QUIET ? state.players.reduce((a, p) => a + (p.on && p.banking ? forces(state, p) : 0), 0) : 0;
-        if (!open && blow) arc(got + (f ? f.coins : 0) + blow, '#c8744a');
+        // (And while the pointer is on Bank, what one's own would be: it beats, and a line leads there.)
+        const own = state.players[ui.me], asks = state.phase === QUIET && ui.onBank && own.haul && !own.banking ? forces(state, own) : 0;
+        const blow = asks + (state.phase === QUIET ? state.players.reduce((a, p) => a + (p.on && p.banking ? forces(state, p) : 0), 0) : 0);
+        if (!open && blow) { if (asks) g.globalAlpha = 0.55 + 0.45 * Math.sin(clock / 7); arc(got + (f ? f.coins : 0) + blow, '#ff8f5a'); g.globalAlpha = 1; }
         if (!open) arc(got + (f ? f.coins : state.coins.reduce((a, c) => a + c.v, 0)), f ? '#80693a' : '#b9964a');
         arc(open ? need : got, open ? '#9ad8a6' : '#ffcf5c');
-        write(open ? 'open' : `${need - got} to pick up`, x, low + 27, 21, open ? '#9ad8a6' : TEXT, 'center', 700);
-        write(open ? `paid ${pays} each` : `of ${need}, pays ${pays} each`, x, low + 51, 16, TEXT);
-
+        write(open ? '{open}' : `${got} / ${need}${blow ? ` +${blow}` : ''}`, x, low + 27, open ? 26 : 23, open ? '#9ad8a6' : TEXT, 'center', 700);
+        const who = Array.from({ length: Math.min(3, state.players.filter((p) => p.on).length) }, () => '{p}').join('');
+        write(open ? `${who} +${pays}` : `{open} {to} ${who} +${pays}`, x, low + 53, 15, TEXT, 'center', 650);
+        tells_(x - R, y - R, 2 * R, 2 * R + 66, open ? `{open} ${who} +${pays}` : `{coin} picked up {to} {lock} ${got} / ${need}    {open} {to} +${pays} each`);
     }
 
     /** At the left: which room it is, everybody, and what they have been given. */
     function people(state, ui) {
-        write(`Lock ${state.room} of ${ROOMS}`, 14, 32, 23, TEXT, 'left', 700);
-        // The bells of the night, those that have rung dark: what is left until dawn.
-        const left = BELLS - state.round + (state.phase === QUIET ? 1 : 0);
-        for (let k = 0; k < BELLS; k++) { g.beginPath(); g.arc(21 + k * 21, 60, 6.5, 0, TAU); g.fillStyle = k < BELLS - left ? '#26343a' : '#ffd166'; g.fill(); g.lineWidth = 2; g.strokeStyle = k < BELLS - left ? '#4a5b62' : '#12181b'; g.stroke(); }
-        write(left > 1 ? `${left} bells until dawn` : left ? 'the last bell before dawn' : 'dawn', 14, 84, 16, left > 1 ? TEXT : '#ffd98a', 'left', 600);
-        // Whether one is in time for the vault: by which bell this lock should be open.
-        if (state.round === BELLS) { if (!state.lock.open) write(`shut at dawn: you keep ${Math.floor(100 * keeps(state))} %`, 14, 105, 15, '#ffd98a', 'left', 600); }
-        else if (state.room < ROOMS && !state.lock.open) { const late = state.round > BY[state.room - 1]; write(late ? `late: in time was bell ${BY[state.room - 1]}` : `in time: this lock by bell ${BY[state.room - 1]}`, 14, 105, 15, late ? '#ff9a7a' : '#9ad8a6', 'left', 600); }
-        // What the locks behind this one will ask.
-        const many = state.players.filter((p) => p.on).length, behind = Array.from({ length: ROOMS - state.room }, (_, k) => `${state.room + k + 1 === ROOMS ? 'vault ' : ''}${needOf(state.room + k + 1, many, false, askOf(state.house, many))}`);
-        if (behind.length) write(`then ${behind.join(', ')}`, 14, 125, 15, SOFT, 'left', 600);
-        let y = 160;
-        if (state.house) {
-            write(houseOf(state).name, 14, 149, 17, '#ffe2a6', 'left', 700);
-            y = 171;
-            let line = '';
-            for (const word of [...houseOf(state).says.split(' '), '']) {
-                g.font = `600 15px ${FONT}`;
-                if (word && g.measureText(`${line} ${word}`).width < 196) { line += (line ? ' ' : '') + word; continue; }
-                write(line, 14, y, 15, SOFT, 'left', 600); y += 20; line = word;
-            }
-            y += 20;
-        }
+        // The bells of the night, those that have rung dark; and under the bell by which each lock is open in good time that lock, with what it asks.
+        const left = BELLS - state.round + (state.phase === QUIET ? 1 : 0), many = state.players.filter((p) => p.on).length, bx = (k) => 22 + k * 21;
+        for (let k = 0; k < BELLS; k++) { const gone = k < BELLS - left, now = k === BELLS - left; g.beginPath(); g.arc(bx(k), 28, now ? 8 : 6.5, 0, TAU); g.fillStyle = gone ? '#26343a' : '#ffd166'; g.fill(); g.lineWidth = now ? 3 : 2; g.strokeStyle = gone ? '#4a5b62' : now ? '#fff' : '#12181b'; g.stroke(); }
+        write('{dawn}', bx(BELLS) + 2, 27, 19);
+        BY.forEach((bell, k) => {
+            const room = k + 1, X = bx(bell - 1) - 4, open = room < state.room || (room === state.room && state.lock.open), now = room === state.room, late = now && !open && state.round > bell, vault = room === ROOMS;
+            // (What a lock has too much runs on into the next, but not into the vault.)
+            if (k) { g.lineWidth = 4; g.strokeStyle = vault ? '#5b6f77' : '#d9a93c'; g.beginPath(); if (vault) { g.moveTo(X - 18, 50); g.lineTo(X - 18, 70); } else { g.moveTo(X - 30, 60); g.lineTo(X - 13, 60); } g.stroke(); }
+            if (now && !open) { round(X - 20, 44, 40, 61, 8); g.fillStyle = '#33474f'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffd166'; if (late) g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]); }
+            g.globalAlpha = now || open ? 1 : 0.75;
+            write(vault ? (open ? '{openvault}' : now ? '{goldvault}' : '{vault}') : open ? '{open}' : now ? '{lock}' : '{shut}', X, 60, 20);
+            write(open ? '{tick}' : String(now ? state.lock.need : needOf(room, many, false, askOf(state.house, many))), X, 83, open ? 12 : 15, now ? '#ffe2a6' : SOFT, 'center', 700);
+            // (Each fills by itself, from nothing.)
+            if (!open) { round(X - 15, 95, 30, 5, 2.5); g.fillStyle = '#0c1214'; g.fill(); if (now && state.lock.got) { round(X - 15, 95, Math.max(4, 30 * Math.min(1, state.lock.got / state.lock.need)), 5, 2.5); g.fillStyle = '#ffcf5c'; g.fill(); } }
+            g.globalAlpha = 1;
+        });
+        tells_(0, 14, 215, 28, '{bell} 9, then {dawn}'); tells_(0, 42, 215, 64, `each {lock} from 0; best open by the bell above, but later pays as much     {lock}{lock} surplus {to} next, never into {goldvault}`);
+        let y = 128;
+        // (Dawn at this bell: how much of what one carries is one's own if it stays shut.)
+        if (state.round === BELLS && !state.lock.open) { write(`{dawn}{shut} {to} {coin} ${Math.floor(100 * keeps(state))} %`, 14, y + 2, 18, '#ffd98a', 'left', 700); tells_(0, y - 14, 215, 32, `shut at dawn: you keep ${Math.floor(100 * keeps(state))} % of {coin}`); y += 34; }
+        if (state.house) { write(houseOf(state).name, 14, y, 17, '#ffe2a6', 'left', 700); write(houseOf(state).sign, 14, y + 27, 19, TEXT, 'left', 700); tells_(0, y - 12, 215, 54, houseOf(state).says); y += 62; }
+        y += 6;
         for (const p of state.players) {
             if (!p.on) continue;
             const x = 14;
             g.beginPath(); g.arc(x + 15, y, 14, 0, TAU); g.fillStyle = PEOPLE[p.i]; g.fill(); write('ABCD'[p.i], x + 15, y + 1, 17, INK, 'center', 800);
             if (ui.speaks(p.i)) { g.beginPath(); g.arc(x + 15, y, 16, 0, TAU); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
-            write(p.i === ui.me ? 'You' : p.name, x + 38, y - (p.computer ? 6 : 0), 19, TEXT, 'left', 700);
-            if (p.computer) write('computer', x + 38, y + 10, 13, SOFT, 'left', 500);
-            write('banked ' + p.bank, x, y + 29, 17, TEXT, 'left', 600);
-            write(`carries ${p.haul}`, x, y + 52, 17, TEXT, 'left', 600);
-            write(`\u00d7${p.times / 2}`, x + 112, y + 52, 20, '#ffd98a', 'left', 750);
-            if (p.done) write('done', x + 112, y, 17, '#9ad8a6', 'left', 700);
-            y += 92;
+            const name = p.i === ui.me ? 'You' : p.name; write(name, x + 38, y, 19, TEXT, 'left', 700);
+            const wide = widthOf(g, name, 19, 700); if (p.computer) write('{robot}', x + 44 + wide, y - 1, 15, SOFT, 'left');
+            if (p.done) write('{tick}', x + 176, y, 20, TEXT);
+            write(`{bank}${p.bank}`, x, y + 30, 16, TEXT, 'left', 650);
+            const carries = `{coin}${p.haul}`, high = p.times > 2; write(carries, x + 76, y + 30, 16, TEXT, 'left', 650);
+            write(`\u00d7${p.times / 2}`, x + 82 + widthOf(g, carries, 16, 650), y + 30, high ? 18 : 15, high ? '#ffd98a' : SOFT, 'left', 750);
+            tells_(0, y + 14, 215, 30, `{bank} ${p.bank} safe    {coin} ${p.haul} carried, \u00d7${p.times / 2} once in the {bank}`);
+            y += H < 800 ? 57 : 66;
         }
-        state.gifts.forEach((id, k) => write(GIFTS.find((o) => o.id === id).name, 14, y + 4 + k * 25, 17, '#e7c9f2', 'left', 600));
+        // What has been given to all, and the three marks of this house: what wins each, and how far that is.
+        let l = 14;
+        for (const id of state.gifts) { const { sign: s, says } = GIFTS.find((o) => o.id === id), w = widthOf(g, s, 17, 650) + 14; round(l, y - 2, w, 28, 7); g.fillStyle = '#4a3a55'; g.fill(); write(s, l + 7, y + 12, 17, TEXT, 'left', 650); tells_(l, y - 2, w, 28, says); l += w + 6; if (l > 150) { l = 14; y += 33; } }
+        if (l > 14) y += 38;
+        const best = Math.max(0, ...state.players.filter((p) => p.on && !p.computer).map((p) => p.did.best)), won = [state.opened === ROOMS, state.opened === ROOMS && BELLS - state.round >= 2, best >= 5];
+        l = 14;
+        MARKS.forEach((m, k) => { const s = `${won[k] ? '{star}' : '{nostar}'}${m.sign}${k === 2 && !won[2] ? `${best}/5` : ''}`, w = widthOf(g, s, 14, 650); if (l > 14 && l + w > ox - 4 && ox < 212) { l = 14; y += 26; } g.globalAlpha = k === 1 && !won[1] && BELLS - state.round < 2 ? 0.35 : 1; write(s, l, y + 8, 14, won[k] ? '#ffd98a' : SOFT, 'left', 650); g.globalAlpha = 1; tells_(l, y - 6, w, 28, `{star} ${m.says}`); l += w + 9; });
+        ui.low = y + 30;
     }
+    /** What a sign at a point of the screen says in words. */
+    const tellAt = (x, y) => tells.findLast((o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h)?.text || '';
 
     /** What is under a point of the screen: the place, and the piece, taken where it is seen, also on its way. */
     function under(state, me, x, y) {
@@ -445,5 +471,5 @@ export async function createView(canvas, under_) {
     function fresh(upto = 0) { stage.fresh(); seen = upto; pops.length = rings.length = deeds.length = 0; for (const a of at) { a.seen = false; a.flash = a.fell = -1e9; } }
     /** Which of the nine beats is at a point of the screen, or 0. */
     const rowAt = (x, y) => { const k = Math.floor((y - beats.y) / Math.min(beats.h, 72)); return x >= beats.x && k >= 0 && k < 9 ? k + 1 : 0; };
-    return { draw, still, stage, size, fresh, under, rowAt, toRoom: (x, y) => [(x - ox) / u, (y - oy) / u], toScreen: (x, y) => [sx(x), sy(y)], pieceAt: (id) => at[id], chuteAt: () => [chute.x + chute.w / 2, chute.y + chute.h / 2] };
+    return { draw, still, stage, size, fresh, under, rowAt, tellAt, toRoom: (x, y) => [(x - ox) / u, (y - oy) / u], toScreen: (x, y) => [sx(x), sy(y)], pieceAt: (id) => at[id], chuteAt: () => [chute.x + chute.w / 2, chute.y + chute.h / 2] };
 }

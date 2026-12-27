@@ -16,7 +16,7 @@ const { ui, view } = vault;
 until('the page sits at the table', () => vault.room && vault.room.seated && vault.state.players[ui.me].on);
 const seat = ask(other).seat;
 until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 1 + Object.keys(WORDS).length);
-assert(!$('say').textContent.includes('was quicker'), 'what happened before is no news');
+assert(!($('say').dataset.signs || '').includes('{hand} {to} {_}'), 'what happened before is no news');
 
 ask(other, { pass: { point: { bench: 6 } } }); ask(other, { pass: { word: 'wait' } });
 until('the other points, and says a word', () => ui.points.some((o) => o.by === seat && o.b === 6) && ui.word(seat) === 'Wait');
@@ -64,7 +64,7 @@ if (folder) { flush(); screenshot(folder + '/vault-talk.png'); }
 let pressed = 0;
 until('the second bell', () => { if (Date.now() - pressed < 700) return false; pressed = Date.now(); if (vault.state.phase === 0 && !vault.state.players[ui.me].done && !vault.state.players[ui.me].plan.length) $('done').click(); if (vault.state.phase === 3) document.querySelector('.door')?.click(); return vault.state.round > 1; });
 $('out').click(); $('join').click(); until('up from the table', () => !vault.room); $('join').click();
-until('and down again', () => vault.room && vault.room.seated && $('say').textContent.startsWith('You join Ada at lock')); if (folder) { flush(); screenshot(folder + '/vault-late-join.png'); }
+until('and down again', () => vault.room && vault.room.seated && ($('say').dataset.signs || '').startsWith('Ada + You    {lock}')); if (folder) { flush(); screenshot(folder + '/vault-late-join.png'); }
 ask(other, { close: 1 }); other.terminate();
 until('and who has gone', () => says().includes('Ada has got up: the computer goes on'));
 const banked = vault.state.players[ui.me].bank; table.terminate();

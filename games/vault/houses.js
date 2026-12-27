@@ -8,20 +8,20 @@ import { BELLS, ROOMS } from "./locks.js";
  * `groups`: how much more a group pays. `newest`: the warden goes for nothing
  * but the newest circuit. `heavy`: every strike needs both braces, and pays
  * that much more when it is held. `ask`: what its locks ask for, over the first
- * house's, by how many play.
+ * house's, by how many play. `sign`: the rule in signs (signs.js).
  */
 export const HOUSES = [
-    { name: 'The Counting House', says: 'Nothing out of the ordinary' },
-    { name: 'The Mirror House', says: 'The beats run from nine down to one', down: true },
-    { name: 'The Foundry', says: 'A group pays three times, a run as ever', groups: 3, ask: [1.35, 1.5, 1.3, 1.1] },
-    { name: 'The Narrow House', says: 'Three of the benches are shut', shut: [1, 5, 8], ask: [0.55, 0.55, 0.55, 0.55] },
-    { name: 'The Restless House', says: 'Every strike goes for the circuit changed last', newest: true, ask: [1.2, 1.1, 1.1, 1] },
-    { name: 'The Deep Vault', says: 'Every strike needs both braces, and pays four times when it is held', heavy: 4, ask: [0.8, 1, 1, 1] },
+    { name: 'The Counting House', sign: '{bell} 1 {to} 9', says: 'Nothing out of the ordinary' },
+    { name: 'The Mirror House', sign: '{bell} 9 {to} 1', says: 'The beats run from nine down to one', down: true },
+    { name: 'The Foundry', sign: '{5d}{5b}{5c} \u00d73', says: 'A group pays three times, a run as ever', groups: 3, ask: [1.35, 1.5, 1.3, 1.1] },
+    { name: 'The Narrow House', sign: '{shut}{shut}{shut}', says: 'Three of the benches are shut', shut: [1, 5, 8], ask: [0.55, 0.55, 0.55, 0.55] },
+    { name: 'The Restless House', sign: '{hammer} {to} {new}', says: 'Every strike goes for the circuit changed last', newest: true, ask: [1.2, 1.1, 1.1, 1] },
+    { name: 'The Deep Vault', sign: '{hammer} {b}{b} {to} {coin}\u00d74', says: 'Every strike needs both braces, and pays four times when it is held', heavy: 4, ask: [0.8, 1, 1, 1] },
 ];
 export const MARKS = [
-    { name: 'The vault', says: 'the last lock opens' },
-    { name: 'Before dawn', says: 'it opens with two bells left' },
-    { name: 'One stroke', says: 'one of you takes circuits apart and has five of their pieces on other benches when all is whole again' },
+    { name: 'The vault', sign: '{goldvault}', says: 'the vault opens' },
+    { name: 'Before dawn', sign: '{goldvault}{bell}{bell}', says: 'it opens with two bells left' },
+    { name: 'One stroke', sign: '{swap}', says: 'five pieces moved between benches at one go' },
 ];
 export const houseOf = (state) => HOUSES[state.house];
 export const askOf = (house, many) => HOUSES[house].ask?.[Math.max(1, many) - 1] ?? 1;
