@@ -127,8 +127,8 @@ A piece somebody drags is seen by the others on its way, framed in that person's
 and with their name. The bench somebody has a hand on is striped for the others in that person's colour, with their name, and is theirs
 for as long as they are at work there, and a few seconds after they have laid something:
 nobody else moves its pieces. What goes with a circuit somebody has begun may still be
-laid to it. While the pointer is over a bench or the hand, the pieces there stay where
-they are. When everybody waits for somebody who has not stirred for a minute and a
+laid to it. While the pointer is over a bench, the pieces there stay where they are; those of
+the hand keep their places until the bell. When everybody waits for somebody who has not stirred for a minute and a
 quarter, whoever is done may go on without them (`lib/together/still.js`): they stand by
 the bank, nothing strikes them, and with their first movement they are asked again.
 

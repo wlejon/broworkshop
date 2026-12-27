@@ -21,7 +21,7 @@ export const HOUSES = [
 export const MARKS = [
     { name: 'The vault', sign: '{goldvault}', says: 'the vault opens' },
     { name: 'Before dawn', sign: '{goldvault}{bell}{bell}', says: 'it opens with two bells left' },
-    { name: 'One stroke', sign: '{swap}', says: 'five pieces moved between benches at one go' },
+    { name: 'One stroke', sign: '{_}{swap}{_}', says: 'five pieces moved between benches at one go' },
 ];
 export const houseOf = (state) => HOUSES[state.house];
 export const askOf = (house, many) => HOUSES[house].ask?.[Math.max(1, many) - 1] ?? 1;

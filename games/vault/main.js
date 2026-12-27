@@ -155,6 +155,7 @@ function less(was, now) {
 function lesson(state) {
     const p = me(), learns = state.phase === QUIET && !kept.told?.lay && !p.plan.length && !p.done && !ui.drag && $('start').hidden;
     $('done').classList.toggle('next', state.phase === QUIET && !!kept.told?.lay && !kept.rung && !p.done);
+    ui.runs = state.phase === QUIET && !!kept.told?.lay && !kept.rung && !ui.drag && $('start').hidden;
     if (!learns) { ui.lesson = null; return; }
     if (ui.lesson?.moves.length && ui.lesson.moves.every(([id]) => state.where[id] === 100 + ui.me) && ui.lesson.where === state.where.join()) return;
     if (state.t < 40 || state.t % 30) return;
@@ -207,7 +208,7 @@ function news() {
             if (state.room === ROOMS && state.round < ROUNDS && me().haul) tip(`{openvault} {to} {bank} ${me().haul} ${times(me().times)}`, 'last');
             if (state.room === 1 && state.round > 1) tip(`{p${ui.me}} {to} {coin} {to} {lock}`, 'pick');
             if (state.round === ROUNDS - 1) tip('{bell}{bell} {to} {dawn}', 'dawn');
-            if (state.round === ROUNDS) tip(`{bell} {to} {dawn}    ${state.room < ROOMS ? '' : `{openvault} {to} {coin} ${times(me().times)}    `}{shut} {to} {coin} ${Math.floor(100 * keeps(state))} %${me().haul ? '    {bank} {to} 100 %' : ''}`);
+            if (state.round === ROUNDS) tip(`{bell} {to} {dawn}    ${state.room < ROOMS ? '' : `{openvault} {to} {coin} ${times(me().times)}    `}{shut} {to} {bank} 100 %   {p${ui.me}}{coin} ${Math.floor(100 * keeps(state))} %`);
             const bare = state.strikes.filter((s) => s.bare).length;
             if (bare) { if (!kept.told?.bare) tips.length = 0; tip('{hammer}{b}  {hammer}{b}  {to}  {boom} {b}{no}  {l}{tick}', 'bare'); }
             if (state.round > 1) {
@@ -320,7 +321,7 @@ function hint() {
     // (Never one after which the bell would bring less: that is what one reads beside it.)
     const { coins } = forecast(state), after = (list) => { const where = [...state.where]; for (const [id, b] of list) where[id] = b; return forecast(state, where).coins; };
     for (let k = 0; k < 6 && !moves; k++) { moves = choose({ ...state, where: [...state.where] }, me(), 1, Math.random); if (moves && after(moves) < coins) moves = null; }
-    if (!moves) { say('{robot} {no}    {swap}{swap} ?', 420); return; }
+    if (!moves) { say('Nothing to add    {swap} ?', 420); return; }
     ui.hint = { moves: new Map(moves), ids: new Set(moves.map((m) => m[0])), benches: new Set(moves.map((m) => m[1])) };
 }
 
@@ -457,7 +458,7 @@ function finish() {
     const spare = ROUNDS - state.round, share = Math.floor(100 * keeps(state));
     $('house').textContent = HOUSES[state.house].name;
     // The four locks as they stand; then the bells left over and what each brought, or how full the next one was.
-    signs($('locks'), Array.from({ length: ROOMS }, (_, k) => (k < state.opened ? (k === ROOMS - 1 ? '{openvault}' : '{open}') : k === ROOMS - 1 ? '{vault}' : '{shut}')).join(' ') + (state.opened < ROOMS ? `   {dawn}${state.lock.open ? '' : ` ${share} %`}` : spare ? `   ${'{bell}'.repeat(spare)} +${spare * early(state)}` : ''), state.opened < ROOMS ? `${state.opened} of ${ROOMS} locks open${state.lock.open ? '' : `; the next was ${share} % full, so you kept that much of what you carried`}` : spare ? `${spare === 1 ? 'one bell' : `${spare} bells`} to spare, ${early(state)} for each` : '', 34);
+    signs($('locks'), Array.from({ length: ROOMS }, (_, k) => (k < state.opened ? (k === ROOMS - 1 ? '{openvault}' : '{open}') : k === ROOMS - 1 ? '{vault}' : '{shut}')).join(' ') + (state.opened < ROOMS ? `   ${state.opened} / ${ROOMS}` : ' {tick}') + (state.opened < ROOMS ? `   {dawn}${state.lock.open ? '' : ` ${share} %`}` : spare ? `   ${'{bell}'.repeat(spare)} +${spare * early(state)}` : ''), state.opened < ROOMS ? `${state.opened} of ${ROOMS} locks open${state.lock.open ? '' : `; the next was ${share} % full, so you kept that much of what you carried`}` : spare ? `${spare === 1 ? 'one bell' : `${spare} bells`} to spare, ${early(state)} for each` : '', 34);
     $('sum').textContent = state.sum;
     signs($('than'), !before ? '' : state.sum > before ? `{cup} ! ${before} {to} ${state.sum}` : `{cup} ${before}`, `Your best here, ${on.length > 1 ? `with ${on.length} playing` : 'alone'}`, 22);
     story(state);
@@ -513,7 +514,7 @@ for (const el of document.querySelectorAll('[data-line]')) signs(el, el.dataset.
 addEventListener('pointerover', (e) => {
     const on = e.target.closest?.('[data-says]'), box = $('tip'); box.hidden = !on || !on.dataset.says; if (box.hidden) return;
     box.textContent = on.dataset.says; const r = on.getBoundingClientRect(), { width, height } = box.getBoundingClientRect();
-    box.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, r.left + r.width / 2 - width / 2))}px`; box.style.top = `${r.top > height + 14 ? r.top - height - 8 : r.bottom + 8}px`;
+    box.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, r.left + r.width / 2 - width / 2))}px`; box.style.top = `${r.top > height + 14 && !on.matches('input') ? r.top - height - 8 : r.bottom + 8}px`;
 });
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');

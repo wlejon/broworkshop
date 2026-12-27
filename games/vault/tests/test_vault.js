@@ -277,6 +277,10 @@ vault.running = false;
     same(me().plan, [], 'dragged back it is in the hand');
     const five = view.pieceAt(pieceOf(DRILL, 5)); settle(); click(five.x, five.y); go(12);
     same([onBench(state, 0), onBench(state, 6)], [run(DRILL, 1, 4), run(DRILL, 5, 8)], 'a click puts it where it fits, and of two benches where it brings more: at the other it would be struck');
+    // (What is left in the hand does not move together when a piece leaves it, wherever the pointer is.)
+    { const xs = () => [pieceOf(LURE, 2), pieceOf(COIL, 9)].map((id) => Math.round(view.pieceAt(id).x)); mouseMove(700, 420); settle(); const was = xs(); state.where[pieceOf(LURE, 2)] = -1; settle(); same(xs()[1], was[1], 'the hand keeps its places'); state.where[pieceOf(LURE, 2)] = 100; settle(); same(xs(), was, 'and what comes back takes the gap'); }
+    // Once a first piece lies, and until a bell has rung, it is shown what the pointer does after the bell.
+    ok(vault.ui.runs, 'the first run is shown beforehand'); for (let i = 0; i < 70; i++) go(1); shot('runs');
     settle(); drag(pieceOf(DRILL, 5), ...bench(0)); same(onBench(state, 0), run(DRILL, 1, 5), 'dragged it goes where one likes');
     settle(); drag(pieceOf(DRILL, 5), ...hand());
     same([onBench(state, 0), state.where[pieceOf(DRILL, 5)]], [run(DRILL, 1, 4), 100], 'what one laid can be taken back into the hand');
@@ -305,7 +309,7 @@ vault.running = false;
     for (let i = 0; i < 900 && state.phase === SWEEP; i++) { const c = state.coins[0]; if (c) { const [cx, cy] = view.toScreen(c.x, c.y); mouseMove(cx, cy); } if (i === 330) { settle(); shot('sweep'); } if (i % 6) vault.step(); else go(1); got = Math.max(got, me().haul); }
     ok(got > 10, 'the runner follows the pointer to the gold');
     ok(state.phase === QUIET && state.round === 2, 'and the next round begins');
-    keyDown('h'); keyUp('h'); go(4); ok(vault.ui.hint || said().startsWith('{robot} {no}'), 'a hint'); settle(); shot('hint');
+    keyDown('h'); keyUp('h'); go(4); ok(vault.ui.hint || said().startsWith('Nothing to add'), 'a hint'); settle(); shot('hint');
 }
 {
     // A whole night: the person's seat played by the computer too, seen through the page.

@@ -21,9 +21,10 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #12181b; color: #
 section#over { right: auto; width: 800px; padding: 60px 150px 0 44px; align-items: flex-start; justify-content: flex-start; background: linear-gradient(90deg, #12181bfc 74%, #12181b00 96%); }
 
 #over .pick { flex-wrap: wrap; }
+@media (max-height: 800px) { section#over { padding-top: 22px; gap: 6px; } #over #than:empty { min-height: 0; } #over td, #over th { padding-top: 1px; padding-bottom: 1px; } }
 /* The night's bells side by side, each with the gold it threw out. */
-#story { display: flex; align-items: flex-end; gap: 6px; }
-#story div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 62px; font-size: 13px; line-height: 1.25; color: #b9c3c5; }
+#story { display: flex; align-items: flex-end; gap: 4px; width: 540px; }
+#story div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; flex: 0 1 62px; min-width: 0; font-size: 13px; line-height: 1.25; color: #b9c3c5; }
 #story i { width: 34px; margin: 2px 0 3px; border-radius: 3px 3px 0 0; background: #6d7f86; }
 #story b { font-weight: 400; }
 #story small { height: 32px; font-size: 12px; text-align: center; color: #f2a48c; }
