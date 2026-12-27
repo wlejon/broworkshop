@@ -1,9 +1,9 @@
 // test_shatterbank.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --no-gpu --grant declared games/shatterbank games/shatterbank/tests/test_shatterbank.js [-- <folder for pictures>]
 import { TILES, HOLES, CARRY, SHIFT, SMASH, THROWER, HAMMER, BELL, MIRROR, SNEAK, TOLL, ring, act, reach, force, growth, interest, tileAt, sum, copy } from '/app/floor.js';
-import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS } from '/app/rules.js';
+import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS, playing } from '/app/rules.js';
 import { ahead } from '/app/partner.js';
-import { game } from '/app/game.js';
+import { game, others, ONE, TWO, ALLIES } from '/app/game.js';
 
 let n = 0;
 const ok = (is, what) => { if (!is) throw new Error('not so: ' + what); n++; };
@@ -35,27 +35,58 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
 {
     // What is shown beforehand is what comes, partners and all; and it is the same each time.
     for (const wit of [30, 95]) {
-        const s = game.begin(5), none = [null, null, null, null]; game.sit(s, 0, 'Ann', null); game.step(s, none, [[OPS.RUN, 2, wit], null, null, null]);
-        let bells = 0;
+        const table = game.begin(5), none = [null, null, null, null]; game.sit(table, 0, 'Ann', null); game.step(table, none, [[OPS.RUN, 2, wit], null, null, null]);
+        const [s] = table.houses; let bells = 0;
         for (let i = 0; i < 30000 && s.phase !== OVER; i++) {
             let say = null, then = null;
             if (s.phase === PLAY && !s.players[0].done && s.t > 2) { then = ahead(s, s.floor); say = [OPS.DONE]; }
             if (s.phase === GIFTS && s.players[0].gift < 0) say = [OPS.GIFT, 1];
-            game.step(s, none, [say, null, null, null]);
+            game.step(table, none, [say, null, null, null]);
             if (!then) continue;
-            while (s.phase !== RINGS && s.phase !== OVER) game.step(s, none, none);
+            while (s.phase !== RINGS && s.phase !== OVER) game.step(table, none, none);
             if (JSON.stringify(s.floor.gold) !== JSON.stringify(then.after.gold) || s.floor.stolen !== then.after.stolen) ok(false, `bell ${s.bell} came as it was shown`);
             bells++;
         }
         ok(s.phase === OVER && bells >= 3, `${bells} bells came as they were shown`); ok(s.players[0].book.nights === 1, 'and the night is in the book');
     }
-    const none = [null, null, null, null], s = game.begin(6); game.sit(s, 0, 'Ann', null); game.sit(s, 1, 'Ben', null); const run = [OPS.RUN, 1, 60];
-    game.step(s, none, [run, null, null, null]); same(s.runs, 0, 'one alone does not end the night of the others'); game.step(s, none, [null, run, null, null]); same([s.runs, s.players.map((p) => p.on)], [1, [true, true, true, false]], 'both do');
+    const none = [null, null, null, null], table = game.begin(6); game.sit(table, 0, 'Ann', null); game.sit(table, 1, 'Ben', null); const run = [OPS.RUN, 1, 60];
+    game.step(table, none, [run, null, null, null]); same(table.runs, 0, 'one alone does not end the night of the others'); game.step(table, none, [null, run, null, null]); const [s] = table.houses; same([table.runs,s.players.map((p) => p.on)], [1, [true, true, true, false]], 'both do');
     const t = s.floor.gold.findIndex((g) => g), to = reach(s.floor, CARRY, t)[0], was = JSON.stringify(s.floor), { hands } = s.players[0];
     order(s, s.players[0], [OPS.DEED, CARRY, t, to, 0]); ok(s.players[0].hands === hands - 1 && !s.floor.gold[t], 'a pile is carried'); order(s, s.players[1], [OPS.UNDO]); ok(!s.floor.gold[t], 'nobody takes back what another did'); order(s, s.players[0], [OPS.UNDO]);
     ok(JSON.stringify(s.floor) === was && s.players[0].hands === hands, 'and taken back');
-    game.leave(s, 1); same([s.players[1].on, s.players[1].computer, s.players[1].name], [true, true, 'Mirre'], 'the computer goes on for whoever goes');
-    game.sit(s, 1, 'Ben', null); ok(!s.players[1].computer && s.players[1].name === 'Ben', 'and gives the seat back');
+    game.leave(table, 1); same([s.players[1].on, s.players[1].computer, s.players[1].name], [true, true, 'Mirre'], 'the computer goes on for whoever goes');
+    game.sit(table, 1, 'Ben', null); ok(!s.players[1].computer && s.players[1].name === 'Ben', 'and gives the seat back');
+}
+{
+    // Two houses: how people and computers are spread, that the thieves are the same, and who wins.
+    const none = [null, null, null, null], kinds = (g) => g.houses.map((h) => h.players.map((p) => (p.on ? (p.computer ? 'c' : 'p') : '-')).join('')), at = (mode, names) => { const g = game.begin(9); names.forEach((name, i) => game.sit(g, i, name, null)); game.step(g, none, names.map(() => [OPS.RUN, 0, 60, mode])); return g; };
+    same(kinds(at(ONE, ['Ann'])), ['p---', 'c---'], 'one against a computer'); same(kinds(at(ONE, ['Ann', 'Ben'])), ['p---', '-p--'], 'one against one');
+    same(kinds(at(TWO, ['Ann', 'Ben'])), ['pc--', 'cp--'], 'two against two, people in both'); same(kinds(at(ALLIES, ['Ann', 'Ben'])), ['pp--', 'cc--'], 'and people in one');
+    same(kinds(at(TWO, ['Ann', 'Ben', 'Cid', 'Dee'])), ['p-p-', '-p-p'], 'four people');
+    const g = at(ONE, ['Ann', 'Ben']), [a, b] = g.houses, kindsOf = (s) => s.floor.thieves.map((t) => t.kind).join();
+    game.sit(g, 2, 'Cid', null); same(g.houses.map(playing), [2, 2], 'a third does not make it uneven');
+    game.leave(g, 2);
+    let alike = 0; const came = [{}, {}];
+    for (let i = 0; i < 60000 && !g.counted; i++) {
+        const words = g.houses.map((s, h) => { const p = s.players[h]; return s.phase === PLAY && !p.done && (h === 0 || s.t > 200) ? [OPS.DONE] : s.phase === GIFTS && p.gift < 0 ? [OPS.GIFT, 0] : null; });
+        g.houses.forEach((s, h) => { if (s.phase !== PLAY || came[h][s.bell]) return; came[h][s.bell] = kindsOf(s); const there = came[1 - h][s.bell]; if (there) { ok(there === came[h][s.bell], 'the same thieves come to both'); alike++; } });
+        if (others(g, 1).rung > b.sums.length) ok(false, 'nobody hears of a bell they have not come to');
+        game.step(g, none, [...words, null, null]);
+    }
+    ok(g.counted && alike > 1, 'both nights end'); const won = [0, 1].map((h) => g.houses[h].players[h].book.duels);
+    // A game that is copied after every step stays the same as one that never is: nothing in it is there twice.
+    for (const mode of [0, ONE, TWO, ALLIES]) {
+        let x = game.begin(4), y = game.begin(4), apart = -1; const both = (f) => { f(x); f(y); };
+        both((g) => game.sit(g, 0, 'Ann', null)); both((g) => game.step(g, none, [[OPS.RUN, 2, 60, mode], null, null, null]));
+        for (let i = 0; i < 2400 && apart < 0; i++) {
+            if (i === 90 || i === 1500) both((g) => game.sit(g, 1, 'Ben', null)); if (i === 700 || i === 2100) both((g) => game.leave(g, 1)); if (i === 1000) both((g) => game.sit(g, 2, 'Cid', null));
+            const words = [0, 1, 2, 3].map((k) => { const h = x.houses[x.at[k]], p = h.players[k]; if (!p.on || p.computer) return null; if (h.phase === GIFTS && p.gift < 0) return [OPS.GIFT, 1]; if (h.phase !== PLAY || p.done) return null; const from = h.floor.gold.findIndex((q) => q); return p.hands > 1 && from >= 0 ? [OPS.DEED, CARRY, from, reach(h.floor, CARRY, from)[0] ?? 0, 0] : h.t % 40 ? null : [OPS.DONE]; });
+            y = JSON.parse(JSON.stringify(y)); both((g) => game.step(g, none, words));
+            if (JSON.stringify(x) !== JSON.stringify(y)) apart = i;
+        }
+        ok(apart < 0, `mode ${mode} stays the same when copied (apart at step ${apart})`);
+    }
+    same(won, [{ nights: 1, won: a.sum > b.sum ? 1 : 0 }, { nights: 1, won: b.sum > a.sum ? 1 : 0 }], `and the richer has won, ${a.sum} against ${b.sum}`);
 }
 {
     ok(waitUntil(() => globalThis.shatterbank, 60000), 'the page is there');
@@ -91,6 +122,15 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     page.begin({ partners: 3, wit: 60, seed: 77 }); go(4); s = page.state;
     for (let i = 0; i < 60000 && s.phase !== OVER; i++) { if (s.phase === PLAY && !s.players[0].done) { if (s.bell === 7 && s.t > 3) { looked(); for (let k = 0; k < 90; k++) page.view.draw(s, ui); shot('late'); } if (s.t > 3) $('done').click(); } if (s.phase === GIFTS && s.players[0].gift < 0) document.querySelectorAll('.gift')[0]?.click(); page.step(); }
     go(2); ok(s.phase === OVER && !$('over').hidden && $('sum').textContent === String(s.sum), 'the night ends with its sum'); shot('over');
-    ok(JSON.parse(localStorage.getItem('shatterbank')).book.nights >= 1, 'which is kept'); page.running = true;
+    ok(JSON.parse(localStorage.getItem('shatterbank')).book.nights >= 1, 'which is kept');
+    // Against another house.
+    $('back').click(); document.querySelector('[data-set="mode=1"]').click(); ok($('mates').hidden && $('mode-says').textContent.includes('Two houses'), 'the ways to play say what they are'); shot('modes');
+    page.begin({ mode: ONE, wit: 60, seed: 31 }); go(4); s = page.state; ok(ui.they && ui.they.many === 1, 'the other house is known');
+    for (let i = 0; i < 90000 && !page.room.state.counted; i++) {
+        if (s.phase === PLAY && !s.players[0].done && s.t > 3) { if (s.bell === 3 && ui.they.rung === 2) { looked(); shot('against'); } $('done').click(); }
+        if (s.phase === GIFTS && s.players[0].gift < 0) document.querySelectorAll('.gift')[0]?.click();
+        page.step(); if (s.phase === OVER && !page.room.state.counted && i % 40 === 0) go();
+    }
+    go(2); ok(page.room.state.counted && !$('against').hidden && $('against').textContent.includes(' against '), 'and who has won is said: ' + $('against').textContent); shot('against-over'); page.running = true;
 }
 console.log(`RESULT ${n} things hold`);

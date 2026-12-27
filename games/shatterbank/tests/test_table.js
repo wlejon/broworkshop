@@ -32,6 +32,13 @@ if (folder) { flush(); screenshot(folder + '/shatter-table.png'); }
 $('out').click(); assert(!$('start').hidden && !$('resume').hidden, 'the menu'); $('resume').click(); assert($('start').hidden && !$('acts').hidden && shatterbank.room.seated, 'and on with the night');
 $('out').click(); $('join').click(); assert($('table-says').textContent.startsWith('You have got up'), 'one gets up there');
 until('and the computer goes on', () => !ask(a).kinds.slice(1).includes('p'));
+// Two houses against each other: who comes takes the computer's place in the other one.
+ask(a, { say: [OPS.RUN, 0, 40, 1] });
+until('one against one, the other a computer', () => { const s = ask(a); return s.kinds === 'p---' && s.theirs === 'c---'; });
+const d = worker(); ask(d, { join: PORT, name: 'Dee' });
+until('who comes is in the other house', () => { const s = ask(d); return s.seated && s.kinds === 'p---' && s.theirs === '-p--'; });
+const now = far(ask(table)); until('and their bells ring', () => far(ask(table)) >= now + 2);
+ask(d, { close: 1 }); until('and the computer goes on there', () => ask(a).theirs === '-c--'); d.terminate();
 const s = ask(table);
 assert(s.stats.diverged === 0, 'all had the same game');
 console.log(`RESULT a table of Shatterbank: bell ${s.bell}, ${JSON.stringify(ask(a).stats)}`);

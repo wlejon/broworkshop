@@ -9,7 +9,7 @@ export const BELLS = 12, ON_FLOOR = 4, SEATS = 4, PLAY = 0, RINGS = 1, GIFTS = 2
 export const NAMES =['Osk', 'Mirre', 'Tavi', 'Brann'];
 export const OPS = { DEED: 1, DONE: 2, UNDO: 3, GIFT: 4, RUN: 5 };
 /** Things each may do before a bell, by how many play; a computer partner does fewer, so that it helps and does not play the night by itself. */
-const HANDS = [0, 4, 3, 3, 2], FEWER = [0, 4, 2, 1, 1], handsOf = (s, p) => (p.computer && people(s).length ? FEWER : HANDS)[playing(s)];
+const HANDS = [0, 4, 3, 3, 2], FEWER = [0, 4, 2, 1, 1], handsOf = (s, p) => (p.computer && (people(s).length || s.players.filter((o) => o.on && o.i > p.i).length < s.fewer) ? FEWER : HANDS)[playing(s)];
 /** What a night is measured by: three marks, by how many play. */
 export const MARKS = [0, [90, 150, 200], [120, 180, 250], [150, 220, 300], [170, 250, 330]], reached = (many, sum) => MARKS[many].filter((n) => sum >= n).length;
 /** How slowly thieves grow from bell to bell. */
@@ -21,13 +21,14 @@ const chance = (s, n) => { let x = s.seed; x ^= x << 13; x >>>= 0; x ^= x >>> 17
 const say = (s, e) => { s.events.push({ id: s.nextId++, ...e }); if (s.events.length > 90) s.events.shift(); };
 export const playing = (s) => Math.max(1, s.players.filter((p) => p.on).length);
 
-export function createState(seed, seats = [], wit = 0.6) {
+/** `fewer`: how many of a house of computers alone do as few things as a person's partner does, so that two houses are even. */
+export function createState(seed, seats = [], wit = 0.6, fewer = 0) {
     const s = {
         /** `luck`: what computer players draw from at this bell; `runs`: which night it is at this table. */
-        seed: (seed >>> 0) || 1, luck: 1, wit, runs: 0, frame: 0, phase: PLAY, t: 0, bell: 1, floor: { gold: new Array(TILES).fill(0), cracks: new Array(TILES).fill(0), guards: [], thieves: [], lost: 0, stolen: 0, felled: 0, bears: 0 },
-        players: Array.from({ length: SEATS }, (_, i) => ({ i, on: !!seats[i], name: seats[i]?.name || '', computer: !!seats[i]?.computer, hands: 0, done: false, gift: -1, next: null, means: null, book: seats[i]?.book || null, before: 0, did: { deeds: 0, smashed: 0, most: 0 } })),
+        seed: (seed >>> 0) || 1, luck: 1, wit, fewer, runs: 0, frame: 0, phase: PLAY, t: 0, bell: 1, floor: { gold: new Array(TILES).fill(0), cracks: new Array(TILES).fill(0), guards: [], thieves: [], lost: 0, stolen: 0, felled: 0, bears: 0 },
+        players: Array.from({ length: SEATS }, (_, i) => ({ i, on: !!seats[i], name: seats[i]?.name || '', computer: !!seats[i]?.computer, hands: 0, done: false, gift: -1, next: null, book: seats[i]?.book || null, before: 0, did: { deeds: 0, smashed: 0, most: 0 } })),
         /** What was done since the bell: the floor before each deed, and by whom. */
-        back: [], gifts: [], show: [], last: null, best: 0, events: [], nextId: 1, wait: 0,
+        back: [], gifts: [], show: [], last: null, /* The gold there was after each bell. */ sums: [], best: 0, events: [], nextId: 1, wait: 0,
     };
     const { floor } = s, many = playing(s);
     [[2, 3], [4, 2], [6, 3], [4, 4]].slice(0, 2 + (many > 2)).forEach(([x, y]) => { floor.gold[tileAt(x, y)] = 6; });
@@ -48,7 +49,7 @@ function begin(s) {
     const open = []; for (let k = 0; k < 2 + (bell > 4) && doors.length; k++) open.push(doors.splice(chance(s, doors.length), 1)[0]);
     for (let i = 0; i < count - (great ? 1 : 0); i++) { const kind = kinds[chance(s, kinds.length)]; floor.thieves.push({ kind, door: open[chance(s, open.length)], at: -1, late: Math.floor(i * 1.5), hearts: THIEVES[kind].hearts + more }); }
     if (great) floor.thieves.unshift({ kind: TOLL, door: open[0], at: -1, late: 3, hearts: Math.floor(THIEVES[TOLL].hearts * (1 + (bell / 4 - 1) * 2.6) * (0.7 + 0.3 * many)) });
-    for (const p of s.players) Object.assign(p, { hands: handsOf(s, p), done: false, means: null });
+    for (const p of s.players) Object.assign(p, { hands: handsOf(s, p), done: false });
     s.luck = 1 + chance(s, 1e9); s.back = []; s.phase = PLAY; s.t = 0; s.wait = 0;
     say(s, { what: 'quiet' });
 }
@@ -60,20 +61,12 @@ export const people = (s) => s.players.filter((p) => p.on && !p.computer);
 /** Somebody takes seat i: in place of the computer with what it had left to do, or as one more. */
 export function sit(s, i, { name = '', computer = false, book = null } = {}) {
     const p = s.players[i], was = p.on;
-    Object.assign(p, { on: true, name, computer, book, done: false, gift: -1, next: null, means: null });
+    Object.assign(p, { on: true, name, computer, book, done: false, gift: -1, next: null });
     // (What was done before they came cannot be taken back.)
     if (!was) Object.assign(p, { hands: s.phase === PLAY ? handsOf(s, p) : 0, did: { deeds: 0, smashed: 0, most: 0 } });
     s.back = [];
 }
 export function leave(s, i) { s.players[i].on = false; s.back = []; }
-/** A new night with the same people, and as many partners as they want. */
-export function newRun(s, partners, wit) {
-    const seats = s.players.map((p) => (p.on && !p.computer ? { name: p.name, book: p.book } : null));
-    let left = Math.min(partners, SEATS - seats.filter(Boolean).length);
-    for (let i = 0; i < SEATS && left > 0; i++) if (!seats[i]) { seats[i] = { name: NAMES[i], computer: true }; left--; }
-    Object.assign(s, createState(s.seed ^ (s.frame + 1) * 2654435761, seats, wit / 100), { runs: s.runs + 1 });
-}
-
 /** What p says: [op, ...]. */
 export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0]) {
     if (s.phase === GIFTS && op === OPS.GIFT && a < s.gifts.length) p.gift = p.gift === a ? -1 : a;
@@ -108,9 +101,10 @@ export function tick(s) {
         if (s.t % 28) return;
         const p = on.find((o) => o.computer && !o.done);
         if (!p) { bell(s); return; }
-        const [first] = p.hands ? (p.means ??= meant(s, s.floor, p)) : [];
-        if (!first) { p.done = true; p.means = null; s.t = 27; return; }
-        deed(s, p, p.means.shift());
+        // (One thing is thought of at a time, so that no picture has to wait for all of them.)
+        const w = p.hands && meant(s, s.floor, p, p.hands);
+        if (!w) { p.done = true; s.t = 27; return; }
+        deed(s, p, w);
     } else if (s.phase === RINGS && s.t > (s.steps + 3) * STEP) after(s);
     else if (s.phase === GIFTS && s.t > 20) {
         if (people.some((p) => p.gift < 0)) return;
@@ -125,7 +119,7 @@ function bell(s) {
     s.steps = s.show.reduce((a, e) => (e.step < 99 ? Math.max(a, e.step) : a), 0) + 1;
     s.phase = RINGS; s.t = 0; s.back = [];
     const { stolen, lost, bears, felled } = s.floor;
-    s.last = { stolen, lost, bears, felled, sum: sum(s.floor) }; s.best = Math.max(s.best, s.last.sum);
+    s.last = { stolen, lost, bears, felled, sum: sum(s.floor) }; s.best = Math.max(s.best, s.last.sum); s.sums.push(s.last.sum);
     say(s, { what: 'bell', ...s.last });
 }
 /** What can be had when a floor is behind them: a guard more, or something for those there are. */

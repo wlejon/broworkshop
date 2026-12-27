@@ -19,11 +19,11 @@ export function value(f, left) {
     // (Gold on a tile that is nearly through, or too tall to stay, is half gone.)
     return sum(g) - (sum(g) < 6 ? 12 : 0) + Math.min(3, 0.4 * left) * grown - (left ? g.gold.reduce((a, n, t) => a + (n > MOST ? 0.3 * n : n > HEAVY && g.cracks[t] === HOLES - 1 ? 0.2 * n : 0), 0) : 0);
 }
-/** The deeds, up to `hands` of them, that the computer would do; `wit` 0 to 1 is how many it looks at. */
-export function plan(f, hands, left, wit, draw, smashes = true) {
+/** The deeds, up to `hands` of them, that the computer would do; `wit` 0 to 1 is how many it looks at. `first`: no more than so many are worked out. */
+export function plan(f, hands, left, wit, draw, smashes = true, first = hands) {
     const out = [];
     let now = copy(f), best = value(now, left);
-    for (let k = 0; k < hands; k++) {
+    for (let k = 0; k < Math.min(hands, first); k++) {
         let found = null, most = best + 0.4;
         // (No more than so many looks at a time: it thinks while a picture is drawn.)
         const all = deeds(now).filter((w) => smashes || w[0] !== SMASH), looks = Math.round(16 + 60 * wit), ways = all.filter(() => draw() * all.length < looks);
@@ -54,16 +54,17 @@ export function plan(f, hands, left, wit, draw, smashes = true) {
 export function ahead(s, f) {
     // (As rules.js has them do it: one after another, each on what the one before has left.)
     const g = copy(f), mates = s.players.filter((p) => p.on && p.computer && !p.done).map((p) => {
-        const words = meant(s, g, p).map((w) => { const [deed, from, to] = w, n = g.gold[from]; act(g, ...w); return { deed, from, to, n }; });
+        const words = [];
+        for (let hands = p.hands, w; hands > 0 && (w = meant(s, g, p, hands)); hands--) { const [deed, from, to] = w, n = g.gold[from]; act(g, ...w); words.push({ deed, from, to, n }); }
         return { i: p.i, words };
     });
     const show = [], before = copy(g), after = ring(g, (e) => show.push(e));
     return { mates, before, after, show };
 }
-/** One partner's part of that. */
-export function meant(s, f, p) {
-    let x = (s.luck ^ (p.i + 1) * 2654435761) >>> 0 || 1;
+/** The next thing one partner does, with so many `hands` left; nothing when it sees nothing better. */
+export function meant(s, f, p, hands) {
+    let x = (s.luck ^ (p.i * 5 + hands + 1) * 2654435761) >>> 0 || 1;
     const draw = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
     // (To give everybody's gold away for a guard is for people to decide.)
-    return plan(f, p.hands, BELLS - s.bell, s.wit, draw, !s.players.some((o) => o.on && !o.computer));
+    return plan(f, hands, BELLS - s.bell, s.wit, draw, !s.players.some((o) => o.on && !o.computer), 1)[0];
 }

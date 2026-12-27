@@ -43,7 +43,9 @@ button.on { background: #e9dfc9; color: #201b24; }
 #start.opening > * { visibility: hidden; }
 #start.opening > h1 { visibility: visible; }
 #sum { font-size: 72px; color: #ffe08a; }
-#marks { white-space: pre; font-size: 20px; color: #ffd166; }
+#mode-says { color: #e9d9a6; }
+#against { color: #9fd0ff; }
+#marks {white-space: pre; font-size: 20px; color: #ffd166; }
 table {border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: #a39fa8; padding: 5px 26px 5px 0; }
 td { text-align: right; min-width: 96px; padding: 5px 0; font-weight: 600; }

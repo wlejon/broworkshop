@@ -213,6 +213,13 @@ export function createView(canvas) {
         const marks = MARKS[Math.max(1, s.players.filter((p) => p.on).length)], most = marks[2] * 1.1, wide = 190;
         g.fillStyle = '#3a3344'; g.beginPath(); g.roundRect(x - wide, 300, wide, 10, 5); g.fill(); g.fillStyle = '#ffd166'; g.beginPath(); g.roundRect(x - wide, 300, Math.max(10, wide * Math.min(1, now / most)), 10, 5); g.fill();
         for (const n of marks) { const mx = x - wide + wide * n / most, is = now >= n; g.fillStyle = is ? '#ffd166' : '#17131d'; g.strokeStyle = is ? '#fff2c9' : '#8b8296'; g.lineWidth = 2; g.beginPath(); g.arc(mx, 305, 8, 0, TAU); g.fill(); g.stroke(); text(String(n), mx, 328, { size: 14, align: 'center', colour: is ? '#ffd166' : SOFT }); }
+        // The other house, as far as one has come oneself.
+        if (ui.they) {
+            const { names, rung, gold, mine, bell, over } = ui.they, mx = x - wide + wide * Math.min(1, gold / most), far = over ? 'at the end' : `at bell ${bell}`;
+            if (rung) { g.fillStyle = '#9fd0ff'; g.strokeStyle = '#17131d'; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, 298); g.lineTo(mx - 8, 284); g.lineTo(mx + 8, 284); g.closePath(); g.fill(); g.stroke(); }
+            text('The other house', x, 372, { size: 15, colour: SOFT, align: 'right' }); text(names.join(' and '), x, 394, { size: 18, colour: '#9fd0ff', align: 'right', weight: 700 }); text(far, x, 416, { size: 15, colour: SOFT, align: 'right' });
+            if (rung) { text(`after bell ${rung}`, x, 448, { size: 15, colour: SOFT, align: 'right' }); text(`they ${gold}, you ${mine}`, x, 472, { size: 20, colour: mine >= gold ? GREEN : RED, align: 'right', weight: 700 }); }
+        }
         if (s.phase === RINGS) {
             // What it has brought up to now.
             const so = s.show.filter((e) => (e.step < 99 ? e.step : s.steps + 0.4) <= s.t / STEP), all = (what) => so.reduce((a, e) => a + (e.what === what ? e.n : 0), 0), stolen = all('out'), lost = all('fell');
