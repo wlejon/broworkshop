@@ -5,6 +5,8 @@ import { WIDE, DEEP, DX, DY, MASKS, ROLES, PUSH, TURN, SWAP, PULL, DRUM, TIDE, c
 import { PLAY, MATES, OVER, TIRED, runners, strays, greatOf, pays, GREAT_PAYS, STRAY_PAYS } from "./rules.js";
 import { lookahead, sentence, fate } from "./intent.js";
 import { createStage, onScreen, onGround } from "./stage.js";
+/** So many frames the court is still seen after the last bell, before the last page. */
+export const LINGER = 100;
 
 export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
 const TEXT = '#f3ede0', SOFT = '#cdc6d3', RED = '#ff6a55', MINT = '#7fe0c0', FONT = 'system-ui, "Helvetica Neue", sans-serif', TAU = 2 * Math.PI;
@@ -91,7 +93,7 @@ export async function createView(canvas, under) {
     /** The name, turn and hearts of a mask, at its feet. */
     function label(m, k, how) {
         const at = stage.maskAt(m.id); if (!at) return;
-        const [mid, low, u] = onScreen(at[0], at[1] + 0.42, 0), px = Math.max(12, Math.round(u * 0.135)), name = MASKS[m.kind].name.replace('The ', '') + (m.stray ? `  +${STRAY_PAYS * how.worth}` : ''), dot = Math.min(px * 0.66, u * 0.8 / m.most);
+        const [mid, low, u] = onScreen(at[0], at[1] + 0.42, 0), px = Math.max(12, Math.round(u * 0.135)), name = MASKS[m.kind].name.replace('The ', '') + (m.stray ? `  +${STRAY_PAYS}` : ''), dot = Math.min(px * 0.66, u * 0.8 / m.most);
         font(px, 700);
         const wide = Math.max(g.measureText(name).width + (m.kind === DRUM ? 0 : px * 1.6), dot * m.most) + px, high = px * 2.35, [x, y] = spot(mid, low, wide, high);
         tags.push({ x, y, wide, high, square: m.y * WIDE + m.x });
@@ -143,7 +145,7 @@ export async function createView(canvas, under) {
         then = now; clock += dt;
         take(s);
         g.clearRect(0, 0, W, H); taken.length = tags.length = 0;
-        if (s.phase === OVER) { ended(s, ui.me, dt); return; }
+        if (s.phase === OVER && s.t > LINGER) { ended(s, ui.me, dt); return; }
         left = null;
         // (What the bell brings stands there: no tag slides under it.)
         taken.push({ x: W / 2, y: H - 92, w: 700, h: 40 }, { x: W / 2, y: H - 47, w: 600, h: 62 });
@@ -247,7 +249,7 @@ export async function createView(canvas, under) {
         if (after) {
             const n = after.court.fell, out = s.lamps.filter((l, i) => l.lit && !after.court.lamps[i].lit).length;
             const great = s.great && !after.court.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS : 0, stray = (s.strays - strays(after.court.masks)) * STRAY_PAYS, mates = s.players.filter((p) => p.on && p.computer).map((p) => p.name);
-            const a = n ? `${n} ${n === 1 ? 'falls' : 'fall'}: +${(pays(n, after.court.struck) + great + stray) * s.worth}` : 'Nobody falls', b = out ? `${out} ${out === 1 ? 'lantern goes' : 'lanterns go'} out${after.log?.some((e) => e.what === 'shut') ? ', one is shut' : ''}` : 'All lanterns hold', y = H - 92;
+            const a = n ? `${n} ${n === 1 ? 'falls' : 'fall'}: +${(pays(n, after.court.struck) + great) * s.worth + stray}` : 'Nobody falls', b = out ? `${out} ${out === 1 ? 'lantern goes' : 'lanterns go'} out${after.log?.some((e) => e.what === 'shut') ? ', one is shut' : ''}` : 'All lanterns hold', y = H - 92;
             if (mates.length && s.phase === PLAY) { const w = plan ? `With ${mates.slice(0, -1).join(', ')}${mates.length > 1 ? ' and ' : ''}${mates.at(-1)}` : 'You alone'; font(16, 600); const wide = g.measureText(w).width; box(W / 2 - 245 - wide, y - 19, wide + 24, 38, 11); g.fillStyle = '#120e16cc'; g.fill(); write(w, W / 2 - 233, y + 1, 16, plan ? '#e9d9a6' : SOFT, 'right'); }
             box(W / 2 - 215, y - 19, 430, 38, 11); g.fillStyle = '#120e16cc'; g.fill();
             write(a, W / 2 - 14, y + 1, 19, n ? '#ffe08a' : SOFT, 'right', 750); write(b, W / 2 + 14, y + 1, 19, out ? '#ff9a8a' : '#9ad8a6', 'left', 750);
@@ -283,7 +285,7 @@ export async function createView(canvas, under) {
             // (One from the other court has a line more; the sums of that court then give way.)
             box(x - 16, y - 24, 264, m.stray ? 190 : 164, 12); g.fillStyle = '#120e16cc'; g.fill();
             write(MASKS[m.kind].name, x, y, 23, TEXT, 'left', 750); write(`${m.hp} of ${m.most} hearts`, x + 232, y, 16, '#ff9d8b', 'right', 650);
-            if (m.stray) write(`From the other court: +${STRAY_PAYS * s.worth}`, x, 252, 17, '#ffe08a', 'left', 650);
+            if (m.stray) write(`From the other court: +${STRAY_PAYS}`, x, 252, 17, '#ffe08a', 'left', 650);
             y = lines(MASKS[m.kind].says[0].toUpperCase() + MASKS[m.kind].says.slice(1), x, y + 31, 17, 236, TEXT);
             if (k >= 0) { write(`Takes ${hurtOf(s, look)} ${hurtOf(s, look) === 1 ? 'heart' : 'hearts'}`, x, y + 6, 17, '#ff9d8b', 'left', 650); write(`Strikes ${nth(k)} of ${s.masks.filter((o) => o.kind !== DRUM).length}`, x, y + 31, 17, '#efe6d2', 'left', 650); }
         } else if (!s.reserve.length && !s.masks.length) return;

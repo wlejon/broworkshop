@@ -3,7 +3,8 @@
 // masks that run from one court to the other do there.
 //   bro-headless --no-gpu --grant declared games/bellcourt games/bellcourt/tests/duels.js -- [runs] [the person's wit, 0 to 100] [the computer's wit] [courts] [apart]
 // With `apart` no mask gets from one court to the other.
-import { OPS, PLAY, DOORS, OVER, faults, strays } from "/app/rules.js";
+import { OPS, PLAY, DOORS, OVER, faults, strays, mayRun } from "/app/rules.js";
+import { ring } from "/app/court.js";
 import { choose } from "/app/partner.js";
 import { game } from "/app/game.js";
 
@@ -15,7 +16,9 @@ for (let k = 0; k < RUNS; k++) {
     const s = g.runsOf[0], p = s.players[0], seen = [0, 0], here = [0, 0]; let bell = -1, queue = [], x = 5 + k;
     const draw = (n) => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor(x / 2147483648 * n); };
     for (let i = 0; i < 1e6 && !g.counted; i++) {
-        if (s.phase === PLAY && s.t > 2 && bell !== s.court * 100 + s.bell) { bell = s.court * 100 + s.bell; queue = [...choose(s, p, WIT / 100, draw), [OPS.DONE]]; }
+        if (s.phase === PLAY && s.t > 2 && bell !== s.court * 100 + s.bell) { bell = s.court * 100 + s.bell; queue = [...choose(s, p, WIT / 100, draw), ['send'], [OPS.DONE]]; }
+        // (Once all is done they send a mask over as the computer does.)
+        if (s.phase === PLAY && queue[0]?.[0] === 'send') { queue.shift(); const all = ring(s).court.masks, may = all.filter((m) => mayRun(s, m)).sort((a, b) => b.hp - a.hp || a.id - b.id); if (all.length > 1 && may.length && !APART) queue.unshift([OPS.SEND, may[0].id]); }
         const say = s.phase === DOORS && p.door < 0 ? [OPS.DOOR, s.lamps.filter((l) => l.lit).length < 3 ? 0 : 1] : s.phase === PLAY ? queue.shift() || null : null;
         game.step(g, none, [say, null, null, null]);
         g.runsOf.forEach((o, h) => {

@@ -1,6 +1,6 @@
 // The page in one of two courts, against the computer in the other: what is told of it, the end, and watching it.
 //   bro-headless --grant declared,files games/bellcourt games/bellcourt/tests/test_duel.js [-- <folder for pictures>]
-import { OPS, PLAY, DOORS, OVER } from '/app/rules.js';
+import { OPS, PLAY, DOORS, OVER, mayRun } from '/app/rules.js';
 import { search } from '/app/partner.js';
 
 const last = bro.app.argv.at(-1) || '', folder = last.startsWith('/') && !last.endsWith('.js') ? last : '', $ = (id) => document.getElementById(id);
@@ -20,8 +20,15 @@ function on(until, well = 99) {
 }
 on(() => s().bell === 2 && s().phase === PLAY); go(400);
 assert(theirs().bell <= 2 && theirs().court === 1, 'the computer waits'); assert(bellcourt.ui.they.then && !bellcourt.ui.they.over, 'one sees how the other court did'); shot('play');
+// A mask is sent over also when no deed is left: the button first, then the mask.
+{
+    on(() => s().phase === PLAY && s().t > 5 && s().masks.some((m) => mayRun(s(), m))); const m = s().masks.find((o) => mayRun(s(), o)), { deeds } = s().players[0]; s().players[0].deeds = 0;
+    $('send').click(); go(2); assert(/Which one/.test($('send').textContent) && /50 points/.test($('say').textContent), 'it says what sending does'); shot('send');
+    { const [x, y] = bellcourt.view.centre(m.x, m.y); mouseMove(x, y); click(x, y); } go(8); assert(s().send === m.id, 'that one runs'); $('send').click(); go(2); assert(!s().send, 'or stays after all'); s().players[0].deeds = deeds;
+    s().beside = false; const was = $('send').disabled; assert(!was, 'the button can be asked why it is not one\u2019s turn');
+}
 // One's own lanterns go out in the second court; the other plays on, and can be watched.
-on(() => s().phase === OVER, 20); go(1);
+on(() => s().phase === OVER, 20); go(120);
 assert(!$('over').hidden && !$('against').hidden, 'the sums say how the other court stands'); console.log($('against').textContent); shot('over');
 if (theirs().phase !== OVER) {
     assert(!$('look').hidden, 'one may look on'); bellcourt.running = true; $('look').click(); flush(); assert($('over').hidden && !$('watching').hidden, 'and sees the other court');

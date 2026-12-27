@@ -51,12 +51,16 @@ lantern the run ends. The best points are kept for each number of players and co
 
 ## Against each other
 
+Whoever sits down against somebody who is still in the first court begins with them: both
+start again at the first bell. A strike of the other side that brings much is told, once
+both have come to that bell.
+
 Two courts, 1 against 1 or 2 against 2, with the same masks at the same places as long
 as the same is done, and the side with more points at the end wins, whether its
 lanterns held or not. Each goes at its own pace. Where the last ordinary masks run, one of
 them gets to the other court. Before the bell people may also choose one that is to run there, which it does if it
 still stands afterwards; a great one cannot be sent. It is seen there a bell before it comes, and whoever fells it
-has 20 points more (as many times as the door said), but each lantern it puts out brings 50
+has 20 points more; there it has a heart more than others, and each lantern it puts out brings 50
 to the side it ran from, and 25 when nobody there has felled it by the end. From there it gets
 no further, and no court sends a second one before one has come back. Whoever it ran from hears
 when it runs, when it stands there, when it puts out a lantern, and what became of it. Nothing

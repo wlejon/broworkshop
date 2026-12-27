@@ -1,6 +1,6 @@
 // test_bellcourt.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --grant declared games/bellcourt games/bellcourt/tests/test_bellcourt.js [-- <folder for pictures>]
-import { PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, PUSH, TURN, SWAP, PULL, WIDE, ring, reach, strike, act, can, walk, copy, stands } from '/app/court.js';
+import { MASKS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, PUSH, TURN, SWAP, PULL, WIDE, ring, reach, strike, act, can, walk, copy, stands } from '/app/court.js';
 import { lookahead } from '/app/intent.js';
 import { createState, order, plan, pays, tick, OPS, PLAY, BELL, MOVE, DOORS, OVER, faults, touched } from '/app/rules.js';
 import { game as whole, others, sentOf, byCourt, runOf, WITHOUT } from '/app/game.js';
@@ -27,7 +27,7 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
     step(30); step(1, [[OPS.DONE], null, null, null]); step(900); same(g.runsOf.map((s) => s.bell), [2, 1], 'each goes at their own pace');
     same([others(g, 1).then, others(g, 0).then], [null, null], 'neither sees more of the other than they have come to');
     step(1, [null, [OPS.DONE], null, null]); step(900); same(seen(g.runsOf[0]), seen(g.runsOf[1]), 'who does the same meets the same'); ok(others(g, 1).then.points === g.runsOf[0].points && others(g, 1).mine.bell === 1, 'and then one sees how the other did');
-    whole.sit(g, 2, 'Cid', null); same([g.runsOf.map((s) => s.players.filter((p) => p.on).length), g.at[2]], [[2, 2], 0], 'whoever comes makes both sides one more');
+    whole.sit(g, 2, 'Cid', null); same([g.runsOf.map((s) => s.players.filter((p) => p.on).length), g.at[2]], [[2, 2], 1], 'whoever comes makes both sides one more');
     whole.sit(g, 3, 'Dot', null); same([g.runsOf.map((s) => s.players.filter((p) => p.on && !p.computer).length), g.at[3]], [[2, 2], 1], 'or takes the computer\'s place, where fewer people are'); ok(!g.runsOf.some(faults), 'and all is in order');
     whole.leave(g, 3); same(g.runsOf[1].players.filter((p) => p.on).map((p) => p.computer), [false, true], 'and it goes on for whoever goes');
     // After a duel one gets up, and the other begins a run with everybody in one court: no seat stays in a court that is gone.
@@ -48,6 +48,11 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
     same(others(r, 0).told.at(-1), { what: 'fell', kind: PIKE, got: 20 }, 'and those it ran from hear what became of it');
     { const { points } = a; b.told.push({ what: 'out', kind: PIKE }); hop(1); same(a.points, points + 50, 'and have points for a lantern it puts out'); }
     ok(b.events.some((e) => e.what === 'sum' && e.stray === 1 && e.got >= 30) && b.points >= had + 30, 'and whoever fells it has twenty more'); ok(!r.runsOf.some(faults), 'all is in order');
+    ok(over.most === MASKS[PIKE].hp + 1, 'it comes with a heart more');
+    // Whoever comes to somebody who is still in the first court begins with them; not one who only comes back, nor later.
+    { const d = whole.begin(8), go = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(d, none, say); }; whole.sit(d, 0, 'Ann', null); go(1, [[OPS.RUN, 0, 60, 1, 6], null, null, null]); go(30); d.runsOf[0].bell = 2; const { runs } = d; whole.sit(d, 1, 'Ben', null);
+        same([d.runs, d.runsOf.map((s) => [s.court, s.bell, s.courts])], [runs + 1, [[1, 1, 6], [1, 1, 6]]], 'both begin at the first bell'); ok(d.runsOf.every((s) => s.events.some((e) => e.what === 'together')), 'and are told so');
+        whole.leave(d, 1); whole.sit(d, 1, 'Ben', null); same(d.runs, runs + 1, 'whoever comes back goes on'); for (const s of d.runsOf) s.court = 2; whole.sit(d, 2, 'Cid', null); same(d.runs, runs + 1, 'later nothing begins again'); }
     // Those it ran from hear of all of it; and when the run over there ends before it was felled, that counts too.
     same(sentOf(r, 0)[0], { kind: PIKE, what: 'fell', out: 0, brought: 0, cost: 20 }, 'what became of it is known in one piece'); b.told.splice(-1, 1); b.paid--; same(others(r, 0).told[0], { what: 'came', kind: PIKE }, 'and that it has come');
     { const { points } = a; r.sent[0]++; a.ranKind = PIKE; same(sentOf(r, 0).at(-1).what, 'way', 'the next is on its way'); b.guests.push(PIKE); b.coming = []; b.reserve = []; for (const l of b.lamps) l.lit = false; b.masks = [mask(93, PIKE, 0, 0, 0), mask(94, PIKE, 8, 6, 0)]; hop(1, [null, [OPS.DONE], null, null]); hop(600); same([b.phase, a.points - points, sentOf(r, 0).at(-1).what], [OVER, 25, 'stays'], 'one that nobody could fell any more brings something'); }

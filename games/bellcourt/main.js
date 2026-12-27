@@ -2,12 +2,12 @@
 // lib/together), seen through view.js.
 import { WIDE, BOONS, ROLES, MASKS, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands, free } from "./court.js";
 import { mayRun, PLAY, DOORS, OVER, OPS, TIRED, STRAY_PAYS, LOOT, THROUGH, greatOf, createState, without } from "./rules.js";
-import { carryOut, sentence, fate } from "./intent.js";
+import { carryOut, sentence } from "./intent.js";
 import { game, ready, runOf, seatOf, everybody, others, sentOf, byCourt, MODES, WITHOUT, ANSWER } from "./game.js";
 import { TOGETHER } from "/lib/together/sides.js";
 import { search } from "./partner.js";
 import { SIGNS } from "./signs.js";
-import { createView } from "./view.js";
+import { createView, LINGER } from "./view.js";
 import { createSound, SOUNDS } from "./sound.js";
 import { slider } from "/lib/together/sound.js";
 import { PORT } from "./port.js";
@@ -112,8 +112,14 @@ function news() {
     const g = room.state, s = court();
     // Whoever comes to an empty table begins a run there; to others one goes along.
     if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit, kept.mode, kept.courts); else say(s.phase !== PLAY ? 'You have sat down. You play from the next bell on' : `You have sat down in a run that is on: court ${s.court} of ${s.courts}, bell ${s.bell}. For a new one: Menu, then \u201cAsk for a new run\u201d`, 900); tell(OPS.ROLE, kept.role); }
-    if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.chosen = -1; watch_(false); view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
+    if (s.runs !== run) { ui.sending = false; theirs = null; seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.chosen = -1; watch_(false); view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
     ui.they = others(g, g.at[ui.me]);
+    // A great strike of theirs is told, once both have come to that bell.
+    if (ui.they?.then) {
+        const { then } = ui.they, at = `${then.court} ${then.bell}`, more = theirs && theirs.at !== at ? then.points - theirs.points : 0;
+        if (!theirs || theirs.at !== at) theirs = { at, points: then.points };
+        if (more > 149 && s.phase !== OVER) say(`${list(ui.they.names)}: ${then.fell > 1 ? `${then.fell} fell at one bell, ` : ''}+${more} at bell ${then.bell} of court ${then.court}`, 700);
+    }
     // What a mask that ran from here has done over there.
     if (heardOf.run !== s.runs) heardOf = { run: s.runs, n: ui.they?.told.length || 0 };
     while (ui.they && heardOf.n < ui.they.told.length) { const o = ui.they.told[heardOf.n++], name = `The ${MASKS[o.kind].name} that ran from you`, where = `${list(ui.they.names)}\u2019s court`; say({ came: `${name} stands in ${where} now, and strikes at the next bell`, out: `${name} has put out a lantern in ${where}: ${LOOT} points for you`, fell: `${name} has fallen in ${where}: ${o.got} points for them`, stays: `${name} was never felled in ${where}: ${THROUGH} points for you` }[o.what], 900); }
@@ -127,6 +133,7 @@ function news() {
         seen = e.id; sound.hear(e, s, ui.me);
         if (e.what === 'again' && e.p === ui.me) say(`${e.fewer ? `${e.fewer === 1 ? 'A lantern goes' : e.fewer + ' lanterns go'} out now that held when you rang` : `When you rang ${e.fell} would have fallen, and now ${e.falls || 'none'}`}. Look again, then ring`, 900);
         if (e.what === 'moved' && e.p === ui.me) say('Somebody has just moved it: nothing is done');
+        if (e.what === 'together') say(e.name === me().name ? 'You have come in time: both courts begin together, at the first bell' : `${e.name} has come: both courts begin again together, at the first bell`, 900);
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has built on it since: it cannot be taken back`);
         if (e.what === 'reel' && e.p === ui.me && !struck) { struck = true; say(s.boons.includes('feet') ? 'You were struck, and stand on Sure feet: no deed is lost' : 'You were struck: one deed fewer at the next bell', 600); }
         if (e.what === 'has' && e.p === ui.me) say(`${s.players[e.by].name} is the ${ROLES[e.role].name} already: you are the ${ROLES[me().role].name}, who ${ROLES[me().role].says}`, 900);
@@ -140,17 +147,18 @@ function news() {
             ui.lately.clear();
         }
         if (e.what === 'rears') say('It has lost half its hearts and rears up: nothing hurts it more before the next bell', 700);
-        if (e.what === 'send' && ui.they) { const m = s.masks.find((o) => o.id === e.mask), who = e.p === ui.me ? 'You let' : `${s.players[e.p].name} lets`; say(m ? `${who} the ${MASKS[m.kind].name} run to ${list(ui.they.names)} after this bell, if it still stands. You: ${LOOT} for each lantern it puts out there, ${THROUGH} if nobody fells it. They: ${STRAY_PAYS} times what their court is worth for felling it` : 'No mask is sent over: what stands stays', 1000); }
+        if (e.what === 'send' && ui.they) { const m = s.masks.find((o) => o.id === e.mask), who = e.p === ui.me ? 'You let' : `${s.players[e.p].name} lets`; say(m ? `${who} the ${MASKS[m.kind].name} run to ${list(ui.they.names)} after this bell, if it still stands. You: ${LOOT} for each lantern it puts out there, ${THROUGH} if nobody fells it. They: ${STRAY_PAYS} for felling it, and it has a heart more there` : 'No mask is sent over: what stands stays', 1000); }
         if (e.what === 'flees' && e.over && ui.they) say(`The ${MASKS[e.over - 1].name} runs to ${list(ui.they.names)}. Each lantern it puts out there brings you ${LOOT} points, and ${THROUGH} if nobody fells it`, 900);
         // What somebody else has just done to a mask is written beside it, before one does the same.
         if (e.what === 'deed') { if (e.p === ui.me) ui.lately.delete(e.mask); else ui.lately.set(e.mask, { by: e.p, deed: e.deed, at: performance.now(), sure: false }); }
         if (e.what === 'deed' && s.phase === PLAY && !s.masks.length) say('All of them have fallen: the bell rings by itself');
         if (e.what === 'undone') for (const [id, o] of ui.lately) if (o.by === e.p) ui.lately.delete(id);
-        if (e.what === 'turn' && s.bell === 1 && s.court % 3 === 0) say('A great mask. It calls others for as long as it stands. Fell it, and once the bell has rung out the others run. At half its hearts it rears up, and nothing hurts it more before the next bell', 1100);
+        if (e.what === 'turn' && s.bell === 1 && s.court === s.courts && s.court % 3) say(LAST, 900);
+        if (e.what === 'turn' && s.bell === 1 && s.court % 3 === 0) say((s.court === s.courts ? LAST + '. ' : '') +'A great mask. It calls others for as long as it stands. Fell it, and once the bell has rung out the others run. At half its hearts it rears up, and nothing hurts it more before the next bell', 1100);
         if (e.what === 'door') { const b = boonOf(e.boon); say(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${b.name}: ${b.says}`, 600); }
         if (e.what === 'turn' && s.bell === 2 && s.court === 1 && s.players.some((p) => p.on && p.computer)) say('Right click one of the buttons about a mask, and a partner does that. Right click a mask to say you take it', 900);
         if (e.what === 'turn' && s.bell === 1 && s.court === 1) say('Click a mask for what you can do to it. You walk there by yourself', 900);
-        if (e.what === 'turn') { const n = s.coming.find((o) => o.stray); if (n) say(`A ${MASKS[n.kind].name} has run from ${list(ui.they?.names || [])} and comes here next. Fell it for ${STRAY_PAYS * s.worth} points more: each lantern it puts out brings them ${LOOT}`, 900); }
+        if (e.what === 'turn') { const n = s.coming.find((o) => o.stray); if (n) say(`A ${MASKS[n.kind].name} has run from ${list(ui.they?.names || [])} and comes here next. It has a heart more than others. Fell it for ${STRAY_PAYS} points more: each lantern it puts out brings them ${LOOT}`, 900); }
         if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
     }
     watch(s); sending(s);
@@ -161,7 +169,7 @@ function news() {
     if (watching) { $('watched').textContent = ui.they.over ? `${list(ui.they.names)}: at the end, with ${ui.they.points}` : `${list(ui.they.names)}, court ${ui.they.court}, bell ${ui.they.bell}`; if (!ui.they.over) lingers = LINGERS; else if (!--lingers) { watch_(false); shown = ''; } }
     if (quiet && !--quiet) $('say').textContent = '';
     // (How the court ended is seen first; then the doors stand before it.)
-    const p = me(), mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, s.phase === DOORS && s.t > 80, p.done, mine, s.court, s.players.map((o) => o.door), s.phase === OVER && ui.they && [ui.they.court, ui.they.over, g.counted, s.points]]);
+    const p = me(), mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, s.phase === DOORS && s.t > 80, p.done, mine, s.court, s.players.map((o) => o.door), s.phase === OVER && s.t > LINGER, s.phase === OVER && ui.they && [ui.they.court, ui.they.over, g.counted, s.points]]);
     if (now === shown) return;
     shown = now;
     const play = s.phase === PLAY;
@@ -169,7 +177,7 @@ function news() {
     $('done').textContent = !play ? 'The bell' : p.done ? 'I\u2019m not done' : 'Ring the bell'; $('done').classList.toggle('on', p.done);
     $('doors').hidden = s.phase !== DOORS || s.t <= 80;
     if (s.phase === DOORS) doors(s);
-    if (s.phase === OVER) finish(s);
+    if (s.phase === OVER && s.t > LINGER) finish(s);
 }
 function doors(s) {
     const { lit, got, again } = s.ended;
@@ -177,7 +185,7 @@ function doors(s) {
     $('vote').hidden = all.length < 2; $('toss').hidden = !vote?.tied;
     $('vote').textContent = asking(all.length, vote, me().door, list(there.filter((p) => p.door < 0 && p.i !== ui.me).map((p) => p.name)));
     $('ended').textContent = `Court ${s.court} is clear`;
-    $('lit').textContent = `${lit} ${lit === 1 ? 'lantern' : 'lanterns'} lit: +${got}.${again ? ' One more is lit again.' : ''} ${s.courts - s.court === 1 ? 'One court' : s.courts - s.court + ' courts'} to go`;
+    $('lit').textContent = `${lit} ${lit === 1 ? 'lantern' : 'lanterns'} lit: +${got}.${again ? ' One more is lit again.' : ''} ${s.courts - s.court === 1 ? 'One court' : s.courts - s.court + ' courts'} to go${s.courts - s.court === 1 ? ', the last: every lantern that burns at its end brings 100 more' : ''}`;
     const great = MASKS[greatOf(s.court + 1)]; $('great').hidden = !great;
     if (great) $('great').textContent = `Behind each of them stands ${great.name}, a great mask: it ${great.says}`;
     // (The cards stay the same ones while people point: a new one would lose the click that is on its way.)
@@ -218,8 +226,8 @@ function finish(s) {
         if (they) {
             const { taken } = s, card = (list_, k) => (list_[k] ? boonOf(list_[k].boon).name + (list_[k].worth > 1 ? ` \u00d7${list_[k].worth}` : '') : '');
             [...$('courts').querySelectorAll('tr')].slice(2).forEach((tr, k) => { if (k + 1 < n - 1) [they.taken, taken].forEach((l, i) => { if (card(l, k)) { const em = document.createElement('small'); em.textContent = card(l, k) + ' '; tr.children[i + 1].prepend(em); } }); });
-            const back = sentOf(room.state, 1 - room.state.at[ui.me]), told = [...they.sent.map((o) => `Your ${MASKS[o.kind].name} ${fate(o)}`), ...back.map((o) => `The ${MASKS[o.kind].name} from ${list(they.names)} ${{ fell: `fell in your court: ${o.cost} for you`, stays: 'was not felled by you' }[o.what] || 'came to you'}${o.brought ? `, ${o.brought} for them` : ''}`)];
-            $('ran').textContent = told.join('. ');
+            const back = sentOf(room.state, 1 - room.state.at[ui.me]), told = [[`Sent to ${list(they.names)}`, they.sent, 'you', 'them'], ['Sent to you', back, 'them', 'you']].filter(([, o]) => o.length).map(([label, all, from, to]) => { const sum = (k) => all.reduce((a, o) => a + o[k], 0); return `${label}: ${all.length} ${all.length === 1 ? 'mask' : 'masks'}, ${sum('out')} ${sum('out') === 1 ? 'lantern' : 'lanterns'} put out. +${sum('brought')} for ${from}, +${sum('cost')} for ${to}`; });
+            $('ran').replaceChildren(...told.map((t) => { const line = document.createElement('div'); line.textContent = t; return line; }));
         }
         $('ran').hidden = !they || !$('ran').textContent;
         $('courts').querySelectorAll('.who').forEach((td, k) => { td.textContent = k ? 'You' : list(they.names); });
@@ -267,6 +275,11 @@ canvas.addEventListener('pointerdown', (e) => {
     }
     ui.hint = null;
     const x = ui.square % WIDE, y = (ui.square - x) / WIDE, m = s.masks.find((o) => o.x === x && o.y === y);
+    if (ui.sending) {
+        ui.sending = false;
+        if (mayRun(s, m)) tell(OPS.SEND, m.id); else say(!m ? 'None is sent' : m.stray ? 'That one came from the other court: it does not run back' : 'A great mask does not run');
+        return;
+    }
     if (m) {
         // (With nothing left to do, and nobody to ask for it, no buttons come up that would only be in the way.)
         if (!p.deeds && !s.players.some((o) => o.on && o !== p)) { ui.chosen = -1; say('You have no deeds left before this bell. Ring it, or take something back'); return; }
@@ -311,14 +324,20 @@ let idled = '';
 /** The mask that is chosen runs to the other court after this bell, or stays after all. */
 function send() {
     const s = court(), m = s.masks.find((o) => o.id === (ui.chosen >= 0 ? ui.chosen : s.send));
-    if (!mayRun(s, m)) { say('Click the mask first that is to run to the other court. One from there does not, nor does a great one', 600); return; }
-    tell(OPS.SEND, m.id); ui.chosen = -1;
+    if (!s.beside) { say('Masks run by turns: one from here, then one from there. Yours has run, so the next is theirs, and then you may send one again', 800); return; }
+    // (With none chosen yet the next click on a mask says which: also when one has no deeds left.)
+    if (!mayRun(s, m)) { ui.sending = !ui.sending; ui.chosen = -1; if (ui.sending) say(`Now click the mask that is to run to ${list(ui.they.names)} after this bell, if it still stands. There it has a heart more. ${LOOT} points for you for each lantern it puts out, ${THROUGH} if nobody fells it; ${STRAY_PAYS} for them if they do`, 1500); else say(''); return; }
+    tell(OPS.SEND, m.id); ui.chosen = -1; ui.sending = false;
 }
+const LAST = 'The last court: every lantern that burns at its end brings 100 points more';
+/** How the other court stood when it was last looked at: { at, points }. */
+let theirs = null;
 /** What that button says: which mask it would be, and why none can be sent just now. */
 function sending(s) {
     const b = $('send'), they = ui.they; b.hidden = !they || they.over; if (b.hidden) return;
-    const m = s.masks.find((o) => o.id === ui.chosen), now = s.masks.find((o) => o.id === s.send), name = (o) => MASKS[o.kind].name, text = !s.beside ? 'The next to run is theirs' : m && m !== now && mayRun(s, m) ? `Let the ${name(m)} run over` : now ? `Keep the ${name(now)} here` : 'Let one run over';
-    b.disabled = s.phase !== PLAY || !s.beside; b.classList.toggle('on', !!now && !b.disabled); if (b.textContent !== text) b.textContent = text;
+    const m = s.masks.find((o) => o.id === ui.chosen), now = s.masks.find((o) => o.id === s.send), name = (o) => MASKS[o.kind].name, text = ui.sending ? 'Which one? Click it' : !s.beside ? 'The next to run is theirs' : m && m !== now && mayRun(s, m) ? `Let the ${name(m)} run over` : now ? `Keep the ${name(now)} here` : 'Let one run over';
+    if (s.phase !== PLAY || !s.beside) ui.sending = false;
+    b.disabled = s.phase !== PLAY; b.classList.toggle('not', !s.beside); b.classList.toggle('wait', !!ui.sending); b.classList.toggle('on', !!now && !b.disabled); if (b.textContent !== text) b.textContent = text;
 }
 const DONE = ['pushed', 'turned', 'changed places with', 'called'];
 /** Does something to a mask; whoever stands too far for it walks there first. */
