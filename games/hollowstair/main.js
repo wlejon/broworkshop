@@ -25,7 +25,7 @@ const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
 /** For whom a partner of the computer's plays on. */
 const gone = new Map();
-let comings = null, at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = -1, seated = [], asked = '';
+let comings = null, at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), spaced = 0, drop = -1, seated = [], asked = '';
 const sound = createSound(kept.loud);
 addEventListener('pointerdown', () => sound.begin(), { capture: true }); addEventListener('keydown', () => sound.begin(), { capture: true });
 const draft = new Draft({ remake: true }), places = new Places(), hint = new Set();
@@ -83,8 +83,9 @@ function why(ids) {
 function draw(wish = null) {
     // On every floor those who climbed on spread out again.
     if (s.floor !== spread) { if (!spread || storyOf(spread) !== storyOf(s.floor)) { document.querySelector('.arrive')?.remove(); const e = el('div', 'arrive', STORIES[storyOf(s.floor)].name); document.body.appendChild(e); setTimeout(() => e.remove(), 5200); } spread = s.floor; places.at = []; picked = -1; drop = -1; }
-    const sets = withPlan(s.table, plans()), was = places.rows;
-    const spots = places.settle([...sets.map((o) => o.ids), ...lone(s).map((id) => [id])], wish), alones = lone(s);
+    const sets = withPlan(s.table, plans()), was = places.rows, now_ = s.floor * 100 + s.keeper.turn, loose = s.phase === 'plan' && now_ !== spaced && !hold;
+    if (loose) spaced = now_;
+    const spots = places.settle([...sets.map((o) => o.ids), ...lone(s).map((id) => [id])], wish, loose), alones = lone(s);
     if (places.rows !== was || !box) measure();
     const out = new Map(), mine = s.seats[me], acting = s.phase === 'act' && s.beat >= 1 && s.beat <= 9 ? s.beat : 0, lights = [], naps = new Set(s.phase === 'plan' || s.phase === 'act' ? asleep(s, sets.map((o) => o.ids)) : []);
     whys.textContent = '';
