@@ -86,6 +86,13 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
     game.sit(s, 1); assert(s.night.players[1].bank === 0 && s.mated === 30 && s.night.players[0].bank === 7, 'a mate\'s points went to a person'); s.night.players[1].bank = 12; game.leave(s, 1); game.sit(s, 1); assert(s.night.players[1].bank === 12, 'who came back lost what was theirs');
     s.night.over = 1; assert(game.result(s).bank === 49, 'the sum of all: ' + game.result(s).bank);
 }
+{   // Who is ready stays so while others make it better, and is asked again when less holds than before.
+    const none = [0, 0, 0, 0], held = [KEYS.here, KEYS.here, 0, 0], s = game.begin(5), n = s.night; game.sit(s, 0); game.sit(s, 1); game.step(s, none, [[2, 2, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]);
+    const v = s.night, w = v.wall; v.phase = 'wall'; v.rest = 0; w.at = -1; w.spots = [{ place: 0, ids: [0, 1, 2] }]; w.foot = [9, 10, 11]; w.strikes = [6, 6, 30, 30, 30].map((weight) => ({ weight, no: -1, half: '', soft: 0 }));
+    game.step(s, held, [[4, 1], 0, 0, 0]); assert(v.ready[0] === 1); game.step(s, held, [0, [3, ...spotsToBytes([{ place: 3, ids: [9, 10, 11] }])], 0, 0]); assert(w.spots.length === 2 && v.ready[0] === 1, 'ready went although more holds');
+    game.step(s, held, [0, [3, ...spotsToBytes([{ place: 0, ids: [] }, { place: 4, ids: [0, 1, 2] }].slice(1))], 0, 0]); assert(w.spots.some((o) => o.place === 4), 'the set moved'); assert(v.ready[0] === 0, 'ready stayed although less holds');
+    w.at = 1; w.landed = [0, 0, 0, 0]; w.spots = [{ place: 0, ids: [0, 1, 2] }, { place: 3, ids: [9, 10, 11] }]; game.step(s, held, [[4, 1], 0, 0, 0]); game.step(s, held, [0, [3, ...spotsToBytes([{ place: 6, ids: [0, 1, 2] }])], 0, 0]); assert(w.spots.some((o) => o.place === 6) && v.ready[0] === 1, 'what stands behind the wave may go on without asking again');
+}
 {   // A calm sea takes half as long again over a tide.
     const last = (sea) => { const s = createNight({ seed: 3, seats: 1, here: [1], sea }); let n = 0; while (s.phase === 'run' && n++ < 60 * 200) tick(s, [KEYS.here]); return n; }, long = last(0) / last(1); assert(long > 1.45 && long < 1.55, `a calm tide: ${long.toFixed(2)} times as long`);
 }

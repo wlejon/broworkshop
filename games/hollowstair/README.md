@@ -10,7 +10,7 @@ Whoever has said strike stays ready while others go on, unless a change would le
 end worse; then all are asked again, and told whose change it was. Falling loses what stands on the stair; a set sent home after a floor is safe for good, but
 fights no more. Every tenth floor has a great keeper, and beating it brings everything home.
 
-Everybody can undo their own last change as long as nobody has built on it. Bringing a keeper down in its first turn with four fifths of the light
+Everybody can undo their own last change as long as nobody has built on it. Bringing a keeper down in its first turn with half of the light
 left rouses the next one: it is stronger, and leaves one charm more to choose from. Any other win calms it by one.
 
 People come and go while a climb is on. Whoever sits down while the others choose a charm between two floors may choose too, but nobody waits for them. Keepers are fitted to how many are there when a floor begins.
