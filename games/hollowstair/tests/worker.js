@@ -22,6 +22,7 @@ onmessage = async ({ data: m }) => {
     if (m.table) table = serve(game, { port: m.table });
     if (m.join) { try { room = await join(game, { host: '127.0.0.1', port: m.join, name: m.name }); setInterval(() => { if (room) play(); }, 8); } catch (x) { postMessage({ why: x.message }); return; } }
     if (m.say) room.say(m.say);
+    if (m.pass) room.pass(null, m.pass);
     if (m.close) { room.close(); room = null; postMessage({}); return; }
     const r = room || table, s = r && r.state;
     postMessage({ seat: room && room.seat, seated: room && room.seated, stats: r && r.stats(), floor: s && s.floor, phase: s && s.phase, frame: s && s.frame, runs: s && s.runs, turn: s && s.keeper && s.keeper.turn, seats: s && s.seats.map((p) => ({ in: p.in, mate: p.mate, laid: p.laid, name: p.name })) });

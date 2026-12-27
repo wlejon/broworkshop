@@ -1,7 +1,7 @@
 // ahead_worker.js — looks ahead for the page on a line of its own, so that the
 // picture does not stand still meanwhile: what partners will do and what the bell
 // then brings, or what the computer would do in somebody's place.
-import { act, copy } from "./floor.js";
+import { act, copy, sum } from "./floor.js";
 import { ahead, plan, value } from "./partner.js";
 import { BELLS, follow } from "./rules.js";
 import { played } from "/lib/together/still.js";
@@ -20,5 +20,7 @@ onmessage = ({ data: { key, s, floor, hint } }) => {
         const is = worth(f, held);
         if (is > most) { most = is; best = words; }
     }
-    postMessage({ key, hint: best });
+    // (And why: the gold after the bell with it, and as things stand.)
+    const f = copy(floor); let { held } = s; for (const w of best) { held = follow(held, w); act(f, ...w); }
+    postMessage({ key, hint: best, then: sum(ahead({ ...s, held }, f).after), now: sum(ahead(s, floor).after) });
 };

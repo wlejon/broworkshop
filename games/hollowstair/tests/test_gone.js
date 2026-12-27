@@ -10,6 +10,17 @@ const [name, , where] = document.querySelectorAll('#party input'); name.value = 
 [...document.querySelectorAll('#party button')].find((b) => b.textContent === 'Sit down').click();
 until('one sits there', () => view.room.where !== 'here' && view.room.seated && view.s.keeper && view.s.phase === 'plan');
 until('and the two partners chosen at home come along', () => view.s.seats.filter((p) => p.mate).length === 2);
+// What somebody else drags over the stair bears their name, until they let go.
+{
+    const bo = new Worker('/app/tests/worker.js'); let got = null; bo.onmessage = (e) => { got = e.data; };
+    bo.postMessage({ join: PORT, name: 'Bo' });
+    const sits = () => view.s.seats.findIndex((p) => p.in && !p.mate && p.name === 'Bo');
+    until('Bo sits there too', () => got && sits() >= 0);
+    const id = view.s.table[0][0], e = document.querySelector('.piece[data-id="' + id + '"]');
+    bo.postMessage({ pass: { hold: { id } } }); until('Bo has it', () => e.dataset.busy === 'Bo has this');
+    bo.postMessage({ pass: { hold: null } }); until('and lets go', () => e.dataset.busy !== 'Bo has this');
+    bo.postMessage({ close: 1 }); until('and goes', () => sits() < 0); bo.terminate();
+}
 const seat = view.room.seat, hand = view.s.seats[seat].hand.join(), keeper = view.s.keeper.life;
 w.terminate();
 until('the climb goes on here', () => view.room.where === 'here');

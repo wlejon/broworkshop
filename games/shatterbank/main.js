@@ -58,16 +58,17 @@ function hint() {
     const s = house();
     if (!me().hands) { say('Nothing left for you to do before this bell. Undo gives something back'); return; }
     const key = keyOf(s, s.floor), say1 = { key, s: plain(s), floor: copy(s.floor), hint: me().hands };
-    say('It thinks\u2026'); wants = () => ahead.postMessage(say1); if (!busy) next();
+    say('Looking\u2026'); wants = () => ahead.postMessage(say1); if (!busy) next();
 }
-function hinted({ key, hint: words }) {
+function hinted({ key, hint: words, then, now }) {
     if (!mayAct() || key !== keyOf(house(), house().floor)) return;
     const [first] = words, f = house().floor;
     ui.from = -1;
-    if (!first) { ui.hint = null; say(ui.look && ui.look.mates.some((m) => m.words.length) ? 'It sees nothing better than what your partners will do. Ring the bell' : 'It sees nothing better to do. Ring the bell'); return; }
+    if (!first) { ui.hint = null; say(ui.look && ui.look.mates.some((m) => m.words.length) ? 'The hint sees nothing better than what your partners will do. Ring the bell' : 'The hint sees nothing better to do. Ring the bell'); return; }
     ui.hint = first;
     const [deed, from, to, half] = first, o = f.guards.find((g) => g.at === (deed === SHIFT ? from : to));
-    say(`It would ${deed === CARRY ? `carry ${half ? 'half of' : ''} the ${f.gold[from]} coins there`.replace('  ', ' ') : deed === SHIFT ? `send the ${GUARDS[o.kind].name} there` : `smash the ${f.gold[from]} coins into the ${GUARDS[o.kind].name}`}${words.length > 1 ? ', and then do more' : ''}`, 900);
+    const why = then > now ? `${then} gold after the bell, not ${now}` : words.some((w) => w[0] === SMASH) ? `${then < now ? `${now - then} gold less after this bell` : 'as much gold after this bell'}, and a guard that hits harder at all the others` : 'better placed for the bells to come';
+    say(`The hint would ${deed === CARRY ? `carry ${half ? 'half of' : ''} the ${f.gold[from]} coins there`.replace('  ', ' ') : deed === SHIFT ? `send the ${GUARDS[o.kind].name} there` : `smash the ${f.gold[from]} coins into the ${GUARDS[o.kind].name}`}${words.length > 1 ? ', and then do more' : ''}: ${why}`, 900);
 }
 
 // --- the table -----------------------------------------------------------------------------------

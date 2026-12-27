@@ -119,6 +119,8 @@ function rests(p, i) {
     if (!was || was.now !== now) { works[i] = { now, f: s.frame }; return false; }
     return s.frame - was.f > 30 * 60 || s.frame < was.f;
 }
+/** The seat of whoever is dragging that one over the stair just now, or -1. */
+const dragging = (id) => s.seats.findIndex((p, i) => i !== me && p.in && (talk.held(i) || {}).id === id);
 function mark(id, how) {
     const e = pieces[id];
     e.classList.toggle('open', !!how.open); e.classList.toggle('fresh', !!how.fresh); e.classList.toggle('naps', !!how.naps); e.classList.toggle('acts', !!how.acts); e.classList.toggle('shown', hint.has(id));
@@ -128,8 +130,10 @@ function mark(id, how) {
     if (to >= 0) e.dataset.wants = s.seats[to].name + ' needs it: click to give'; else delete e.dataset.wants;
     // Who is building with it just now: the first of a set somebody has begun bears their name.
     const busy = s.phase === 'plan' ? s.seats.findIndex((p, i) => i !== me && p.in && !rests(p, i) && p.show.some((o) => o.includes(id))) : -1;
-    e.classList.toggle('busy', busy >= 0);
-    if (busy >= 0 && s.seats[busy].show.some((o) => o.find((x) => at.has(x) && !s.seats[me].hand.includes(x)) === id)) e.dataset.busy = s.seats[busy].name + ' builds here'; else delete e.dataset.busy;
+    const by = s.phase === 'plan' ? dragging(id) : -1;
+    e.classList.toggle('busy', busy >= 0 || by >= 0);
+    if (by >= 0) e.dataset.busy = s.seats[by].name + ' has this';
+    else if (busy >= 0 && s.seats[busy].show.some((o) => o.find((x) => at.has(x) && !s.seats[me].hand.includes(x)) === id)) e.dataset.busy = s.seats[busy].name + ' builds here'; else delete e.dataset.busy;
     e.classList.toggle('can', s.phase === 'spoils' && !!s.table.find((t) => t.includes(id)));
 }
 
@@ -725,6 +729,7 @@ function frame(now) {
     look();
     ask();
     laid();
+    talk.hold(hold && hold.moved && s.phase === 'plan' && !s.seats[me].hand.includes(hold.id) ? { id: hold.id } : null);
     // Whoever is held is under the pointer; the rest go where their set stands.
     if (hold && hold.moved) { const [x, , z] = onFloor(...hold.at, 1); at.set(hold.id, { x, y: 0.4, z, held: true }); }
     if (!$('#home').hidden) { if (isle.home) isle.home.draw(dt); return; }
@@ -741,7 +746,7 @@ function ask() {
 function look() {
     const mine = s.seats[me];
     sent = sent.filter((o) => s.frame < o.until && o.plan.some((p) => !s.table.some((t) => t.length === p.length && p.every((id) => t.includes(id)))));
-    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.out, p.in, p.ready, p.took, p.dares, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life, s.seats.map((p, i) => [p.show, rests(p, i)])]);
+    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.out, p.in, p.ready, p.took, p.dares, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life, s.seats.map((p, i) => [p.show, rests(p, i), i !== me && p.in ? talk.held(i) : null])]);
     if (look === drawn) return;
     // Nothing shifts while one is dragging: what the others did meanwhile is shown when one lets go.
     if (hold && hold.moved && s.phase === 'plan' && phase === 'plan') return;

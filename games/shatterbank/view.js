@@ -103,7 +103,7 @@ export function createView(canvas) {
         if (after) for (let t = 0; t < TILES; t++) if (look.before.cracks[t] < HOLES && after.cracks[t] > look.before.cracks[t]) frameOf(t, after.cracks[t] >= HOLES ? '#ff5a48' : '#f0a24a', after.cracks[t] >= HOLES ? 5 : 3, after.cracks[t] >= HOLES ? [] : [8, 6]);
         if (chosen >= 0) frameOf(chosen, PEOPLE[ui.me], 4);
         else if (play && hover >= 0 && (floor.gold[hover] || shown)) frameOf(hover, '#fff8', 3);
-        if (after) routes(look);
+        if (after) routes(look, waiting(floor, ui));
         const now = performance.now(), points = ui.points.filter((o) => now - o.at < POINTS);
         for (const o of points) frameOf(o.tile, PEOPLE[o.by], 5);
         for (const o of ui.hands) frameOf(o.from, PEOPLE[o.by], 4, [4, 5]);
@@ -180,10 +180,13 @@ export function createView(canvas) {
         thief(g, x, y, u, w.kind, { sack: w.sack, hop: f });
         plate(`${Math.max(0, w.hearts)}\u2665${w.sack ? ` ${w.sack}` : ''}`, x, y + u * 0.07, { size: Math.max(11, u * 0.105), colour: w.sack ? '#ffe08a' : TEXT });
     }
-    /** The way each thief will take: until it falls, or out again with what it has. */
-    function routes(look) {
+    /** Which thief waits where the pointer is, or -1. */
+    const waiting = (floor, ui) => (ui.x === undefined || ui.still ? -1 : floor.thieves.findIndex((_, k) => { const [x, y] = outside(floor, k); return Math.abs(ui.x - x) < u * 0.18 && ui.y < y + u * 0.1 && ui.y > y - u * 0.6; }));
+    /** The way each thief will take: until it falls, or to the last pile it takes from. Of the one that is pointed at, `only`, the whole way, out again too, and no other. */
+    function routes(look, only) {
         look.before.thieves.forEach((t, i) => {
-            const mine = look.show.filter((e) => e.i === i), out = mine.find((e) => e.what === 'out' && e.n > 0), line = mine.filter((e) => e.what === 'in' || e.what === 'step'), off = ((i % 5) - 2) * u * 0.05, spot = (k) => { const [x, y] = centre(k); return [x + off, y + off]; };
+            if (only >= 0 && i !== only) return;
+            const all = look.show.filter((e) => e.i === i), end_ = only < 0 && all.some((e) => e.what === 'out' && e.n > 0) ? all.findLastIndex((e) => e.what === 'take') : -1, mine = end_ < 0 ? all : [...all.slice(0, end_ + 1), ...all.filter((e) => e.what === 'out')], out = mine.find((e) => e.what === 'out' && e.n > 0), line = mine.filter((e) => e.what === 'in' || e.what === 'step'), off = ((i % 5) - 2) * u * 0.05, spot = (k) => { const [x, y] = centre(k); return [x + off, y + off]; };
             if (!line.length) return;
             g.save(); g.setLineDash([3, 7]); g.lineCap = 'round'; g.lineWidth = out ? 4 : 3; g.strokeStyle = out ? '#d8402e' : '#4b4256aa';
             g.beginPath(); line.forEach((e, k) => { const [x, y] = spot(e.at); if (k) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.restore();
@@ -199,7 +202,7 @@ export function createView(canvas) {
     /** What has just happened at a bell, over the place where it did. */
     function told(e, ring) {
         if (e.spot === undefined || e.spot < 0) return;
-        const [x, y] = foot(e.spot), up = y - u * (0.75 + e.fresh * 0.22), say = { take: [`-${e.n}`, RED], down: [`+${e.n}`, '#ffe08a'], out: [`${e.n} stolen`, RED], fell: [`${e.n} fell through`, RED], bears: [`+${e.n}`, GREEN], crack: ['', ''] }[e.what];
+        const [x, y] = foot(e.spot), up = y - u * (0.75 + e.fresh * 0.22), say = { take: [`-${e.n}`, RED], down: [`+${e.n}`, '#ffe08a'], out: [`${e.n} stolen`, RED], fell: [`${e.n} \u2193`, RED], bears: [`+${e.n}`, GREEN], crack: ['', ''] }[e.what];
         if (e.what === 'out' && !e.n) return;
         if (e.what === 'hit') { const o = ring.f.guards.find((q) => q.at === e.by), [ax, ay] = foot(e.by); if (o && e.fresh < 0.7) { const f = Math.min(1, e.fresh * 2); if (o.kind === 0) { g.fillStyle = '#f4f8ff'; g.beginPath(); g.arc(ax + (x - ax) * f, ay - u * 0.5 + (y - ay) * f - Math.sin(f * Math.PI) * u * 0.3, u * 0.07, 0, TAU); g.fill(); } else { g.strokeStyle = '#ffd9a0'; g.lineWidth = 5 * (1 - e.fresh); g.beginPath(); g.ellipse(ax, ay, u * (0.4 + f), u * (0.3 + f * 0.7), 0, 0, TAU); g.stroke(); } } return; }
         if (e.what === 'crack') { if (e.fresh > 0.8) return; g.strokeStyle = '#fff5dd'; g.lineWidth = 4 * (1 - e.fresh); g.beginPath(); for (let k = 0; k < 7; k++) { const a = k * TAU / 7; g.moveTo(x + Math.cos(a) * u * 0.2, y + Math.sin(a) * u * 0.12); g.lineTo(x + Math.cos(a) * u * (0.3 + e.fresh * 0.4), y + Math.sin(a) * u * (0.2 + e.fresh * 0.3)); } g.stroke(); return; }
@@ -249,7 +252,7 @@ export function createView(canvas) {
             const w = text(p.i === ui.me ? 'You' : p.name, 56, y, { size: 18 });
             if (ui.word(p.i)) plate(ui.word(p.i), 56 + w + 46, y, { colour: PEOPLE[p.i], size: 15 }); else if (p.done && s.phase === PLAY) text('done', 56 + w + 12, y, { size: 14, colour: GREEN });
             for (let k = 0; k < p.hands; k++) { g.fillStyle = s.phase === PLAY || s.phase === MATES ? PEOPLE[p.i] : '#575061'; g.beginPath(); g.roundRect(57 + k * 17, y + 16, 12, 12, 3); g.fill(); }
-            text(s.phase === PLAY || s.phase === MATES ? (p.computer && s.phase === PLAY && p.hands ? 'after you, as its arrows show' : p.hands ? `${p.hands} to do` : 'nothing left to do') : '', 57 + p.hands * 17 + (p.hands ? 5 : 0), y + 23, { size: 14, colour: SOFT });
+            text(s.phase === PLAY || s.phase === MATES ? (p.computer && s.phase === PLAY && p.hands ? 'a computer, after you' : p.hands ? `${p.hands} to do` : 'nothing left to do') : '', 57 + p.hands * 17 + (p.hands ? 5 : 0), y + 23, { size: 14, colour: SOFT });
             y += 60;
         }
     }
@@ -290,17 +293,17 @@ export function createView(canvas) {
     /** In words, what the pointer rests on. */
     function about(s, floor, ui, after) {
         if (ui.x === undefined || ui.still) return;
-        const i = floor.thieves.findIndex((_, k) => { const [x, y] = outside(floor, k); return Math.abs(ui.x - x) < u * 0.18 && ui.y < y + u * 0.1 && ui.y > y - u * 0.6; }), o = floor.guards.find((q) => q.at === ui.tile), n = ui.tile >= 0 ? floor.gold[ui.tile] : 0, c = ui.tile >= 0 ? floor.cracks[ui.tile] : 0;
+        const i = waiting(floor, ui), o = floor.guards.find((q) => q.at === ui.tile), n = ui.tile >= 0 ? floor.gold[ui.tile] : 0, c = ui.tile >= 0 ? floor.cracks[ui.tile] : 0;
         const say = i >= 0 ? [`${THIEVES[floor.thieves[i].kind].name}, ${some(floor.thieves[i].hearts, 'heart')}`, THIEVES[floor.thieves[i].kind].says, floor.thieves[i].kind === TOLL ? 'the floor cracks where it does' : `carries off up to ${THIEVES[floor.thieves[i].kind].sack}`]
             : ui.from >= 0 ? null
             : o ? [GUARDS[o.kind].name, GUARDS[o.kind].says, o.kind === MIRROR ? `grown by ${o.grown}` : `hits for ${force(floor, o)}, grown by ${o.grown}`]
             : n ? [some(n, 'coin'), interest(n) ? `bears ${interest(n)} at the bell, if it is still there` : 'bears interest from ten coins on', n > MOST ? (after && after.cracks[ui.tile] < HOLES ? `more than ${MOST} breaks the floor, but by the end of this bell it is lighter` : `more than ${MOST}: the floor breaks at the bell`) : n > HEAVY ? `more than ${HEAVY}: one crack at every bell. More than ${MOST} breaks the floor, with what falls onto it during the bell but without the interest` : `light enough for the floor, up to ${HEAVY}`,
-                growth(n) ? `smashed into a guard: +${growth(n)}, twice that for a Hammer. From ${upTo(n)} coins +${growth(upTo(n))}` : 'too few to smash into a guard: it takes four']
+                growth(n) ? `smashed into a guard: +${growth(n)}, twice that for a Hammer, and the blow ${n >= 12 ? 'breaks' : 'cracks'} this tile. From ${upTo(n)} coins +${growth(upTo(n))}` : 'too few to smash into a guard: it takes four']
             : c >= HOLES ? ['A hole', 'nobody can cross it'] : c ? [`${some(c, 'crack')}`, `${c === 2 ? 'one more' : 'two more'} and it breaks`] : null;
         if (!say) return;
         // (It has a place of its own at the left: beside the pointer it would cover the numbers one looks at.)
-        // (And it ends before those who wait at the left door.)
-        const wide = Math.min(330, ox - u * 1.78 - 36); let y = 410; g.font = `600 15px ${FONT}`;
+        // (And it ends before those who wait at the left door, if anybody does.)
+        const most = Math.max(0, ...floor.thieves.map((_, k) => ox - outside(floor, k)[0])), wide = Math.min(330, ox - 48 - (most ? most + u * 0.2 : 0)); let y = 410; g.font = `600 15px ${FONT}`;
         say.forEach((t, k) => {
             const rows = ['']; g.font = `600 15px ${FONT}`;
             for (const word of t.split(' ')) { const longer = (rows.at(-1) + ' ' + word).trim(); if (g.measureText(longer).width > wide && rows.at(-1)) rows.push(word); else rows[rows.length - 1] = longer; }
@@ -311,7 +314,7 @@ export function createView(canvas) {
     return {
         /** How much room the last page has at the left. */
         aside: () => W - WIDE * u - 28 - 0.2 * u,
-        size, draw, centre, foot, tileOf, buttons: () => buttons,
+        size, draw, centre, foot, outside, tileOf, buttons: () => buttons,
         buttonAt: (x, y) => buttons.find((b) => Math.abs(x - b.x) < b.w / 2 + 3 && Math.abs(y - b.y) < b.h / 2 + 3) || null,
         /** A new night, or somebody else's: what was done before does not move any more. */
         fresh(from = 0) { seen = from; pops.length = 0; },
