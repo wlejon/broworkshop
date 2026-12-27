@@ -30,6 +30,7 @@ export class Places {
         const free = (o, row) => { for (let r = row; r < row + o.high; r++) for (let c = o.from; c <= o.to; c++) if (taken.has(r + ':' + c)) return false; return true; };
         /** On how many sides somebody stands right before or behind it. */
         const tight = (o, row) => [row - 1, row + o.high].filter((r) => { for (let c = o.from; c <= o.to; c++) if (taken.has(r + ':' + c)) return true; return false; }).length;
+        const beside = (o, row) => { for (let r = row; r < row + o.high; r++) if (taken.has(r + ':' + (o.from - 1)) || taken.has(r + ':' + (o.to + 1))) return 1; return 0; };
         const order = sets.map((_, j) => j).sort((a, b) => (from[b] ? 1 : 0) - (from[a] ? 1 : 0) || (from[a] ? (from[a].ids.length === sets[a].length ? 0 : 1) - (from[b].ids.length === sets[b].length ? 0 : 1) : 0));
         for (const j of order) {
             const o = shape(sets[j]), want = from[j] ? from[j].row : wish === null ? 0 : wish;
@@ -37,7 +38,7 @@ export class Places {
             // Those who stand keep their row; one that comes, or grows, keeps clear of the rows beside it.
             const stays = from[j] && from[j].ids.length === o.ids.length;
             for (let r = 0; r < 16; r++) if (free(o, r)) {
-                const far = Math.abs(r - want) + (stays ? 0 : tight(o, r) * 6) + Math.max(0, r + o.high - ROWS) * 4;
+                const far = Math.abs(r - want) + (stays ? 0 : tight(o, r) * 6 + beside(o, r) * 3) + Math.max(0, r + o.high - ROWS) * 4;
                 if (far < least) { least = far; row = r; }
             }
             for (let r = row; r < row + o.high; r++) for (let c = o.from; c <= o.to; c++) taken.add(r + ':' + c);

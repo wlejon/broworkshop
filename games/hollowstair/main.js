@@ -19,7 +19,7 @@ const SHAPES = ['▲', '●', '■', '◆'];
 const kept = { loud: 0.7, name: '', where: '', mates: 1, bank: 0, best: 0, album: [], from: 1, tired: 0, tip: 0, laid: 0, turns: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
 const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
-let at = new Map(), phase = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', seenLog = 0;
+let at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', seenLog = 0;
 const sound = createSound(kept.loud);
 addEventListener('pointerdown', () => sound.begin(), { capture: true }); addEventListener('keydown', () => sound.begin(), { capture: true });
 const draft = new Draft({ remake: true }), places = new Places(), hint = new Set();
@@ -32,7 +32,7 @@ const pieces = Array.from({ length: PIECES }, (_, id) => {
     document.body.appendChild(e);
     return e;
 });
-const cols = Array.from({ length: 9 }, (_, i) => { const far = el('div', 'far'), near = el('div', 'near'); near.innerHTML = '<div class="n">' + (i + 1) + '</div><div class="ours"></div>'; $('#beats').append(far, near); return { far, near }; });
+const cols = Array.from({ length: 9 }, (_, i) => { const far = el('div', 'far'), near = el('div', 'near'); near.innerHTML = '<div class="n">' + (i + 1) + '</div><div class="theirs"></div><div class="ours"></div>'; $('#beats').append(far, near); return { far, near }; });
 const stage = await createStage($('#view')), whys = el('div');
 document.body.appendChild(whys);
 
@@ -65,7 +65,7 @@ function why(ids) {
 
 function draw(wish = null) {
     // On every floor those who climbed on spread out again.
-    if (s.floor !== spread) { spread = s.floor; places.at = []; }
+    if (s.floor !== spread) { spread = s.floor; places.at = []; picked = -1; }
     const sets = withPlan(s.table, plans()), was = places.rows;
     const spots = places.settle([...sets.map((o) => o.ids), ...lone(s).map((id) => [id])], wish), alones = lone(s);
     if (places.rows !== was || !box) measure();
@@ -110,16 +110,16 @@ function tell() {
     cols.forEach(({ far: d, near }, i) => {
         const does = t.plan[i + 1], r = t.beats[i];
         near.classList.toggle('now', acting && s.beat === i + 1);
-        const sign = (cls, text, says) => { const e = el('span', cls, text); e.dataset.says = says; d.appendChild(e); };
-        d.textContent = '';
-        if (done) { near.children[1].textContent = ''; return; }
+        const sign = (cls, text, says) => { const e = el('span', cls, text); e.dataset.says = says; d.appendChild(e); near.children[1].appendChild(e.cloneNode(true)).dataset.says = says; };
+        d.textContent = near.children[1].textContent = '';
+        if (done) { near.children[1].textContent = near.children[2].textContent = ''; return; }
         if (does.strike && r) sign(r.strike ? 'strike' : 'held', '⚔' + does.strike + (r.strike && r.strike !== does.strike ? '→' + r.strike : ''), r.strike ? 'It strikes: ' + r.strike + ' light lost. Stones on this beat guard' : 'It strikes, and your stones hold');
         else if (does.strike) sign('shell', '–', 'It is beaten before it can strike');
         if (does.shell) sign('shell', '⛨', 'Armoured: nothing hurts it on this beat');
         if (does.open) sign('open', '×2', 'Open: all strikes hurt it twice as much');
         if (does.mend) sign(r && r.hit ? 'held' : 'strike', '+' + does.mend, r && r.hit ? 'Struck here, it cannot mend' : 'It mends ' + does.mend + ', unless struck here');
         if (does.snatch) sign(r && r.guard ? 'held' : 'strike', '↩', r && r.guard ? 'Guarded: it cannot snatch' : 'It snatches one from your longest set, unless guarded');
-        near.children[1].innerHTML = r ? [r.hit ? '<b class="c0">▲' + r.hit + '</b>' : '', r.guard ? '<b class="c2">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3">◆' + r.mark + '</b>' : ''].join('') : '';
+        near.children[2].innerHTML = r ? [r.hit ? '<b class="c0">▲' + r.hit + '</b>' : '', r.guard ? '<b class="c2">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3">◆' + r.mark + '</b>' : ''].join('') : '';
     });
     const seats = $('#seats');
     seats.textContent = '';
@@ -137,6 +137,8 @@ function tell() {
     $('#bag').classList.toggle('used', mine.swapped >= SWAPS || !s.bag.length);
     $('#out').classList.toggle('used', mine.out >= 0);
     $('#bag span').textContent = '●'.repeat(Math.max(0, SWAPS - mine.swapped)) + '○'.repeat(Math.min(SWAPS, mine.swapped));
+    const free = s.phase === 'plan' && s.keeper.turn > 0 && !mine.moves && t.won && !mine.ready;
+    if (free && freed !== s.floor + ':' + s.keeper.turn) { freed = s.floor + ':' + s.keeper.turn; note('It falls this turn already: build what you want to take along'); }
     $('#ready').disabled = s.phase !== 'plan';
     tip();
     over();
@@ -151,7 +153,7 @@ function tip() {
 }
 
 function over() {
-    const o = $('#over'), key = s.phase + s.floor + s.seats.map((p) => p.took) + s.runs;
+    const o = $('#over'), key = s.phase + s.floor + s.seats.map((p) => p.took) + s.runs + picked;
     if (key === told) return;
     told = key;
     o.textContent = '';
@@ -162,9 +164,12 @@ function over() {
         o.append(el('h2', '', nameOf(s.floor) + ' gives way'));
         if (s.keeper.great) o.append(el('p', '', 'Everything that stood on the stair is home: ' + s.home.reduce((n, t) => n + value(t), 0)));
         const row = el('div', 'offer');
-        s.offer.forEach((c, i) => { const b = el('button', s.seats[me].took === c ? 'on' : ''); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name), c === 'keep' ? CHARMS[s.charms[0]].name + ' stays' : CHARMS[c].says); if (c !== 'keep' && s.charms.length >= CHARMS_MOST) b.append(el('u', '', CHARMS[s.charms[0]].name + ' goes')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => room.say([PICK, i]); row.appendChild(b); });
-        o.append(row);
-        if (!s.keeper.great) o.append(el('p', '', carries(s) + ' sets climb on with you, the others go home. Click them to choose.'));
+        s.offer.forEach((c, i) => { const b = el('button', picked === i ? 'on' : ''); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name), c === 'keep' ? CHARMS[s.charms[0]].name + ' stays' : CHARMS[c].says); if (c !== 'keep' && s.charms.length >= CHARMS_MOST) b.append(el('u', '', CHARMS[s.charms[0]].name + ' goes')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => { picked = i; over(); }; row.appendChild(b); });
+        const up = el('button', 'go', s.seats[me].took ? 'Waiting for the others' : picked < 0 ? 'Choose one' : 'Climb on');
+        up.disabled = picked < 0 || !!s.seats[me].took;
+        up.onclick = () => room.say([PICK, picked]);
+        if (!s.keeper.great && s.table.length > carries(s)) o.append(el('p', 'ask', 'Click the ' + carries(s) + ' sets on the stair that climb on with you. The others go home'));
+        o.append(row, up);
     }
     if (s.phase === 'fallen') {
         const e = s.ended;
@@ -210,7 +215,7 @@ addEventListener('pointerdown', (ev) => {
 });
 /** What a creature does, beside it, while the pointer rests on it. */
 function about(ev) {
-    const at = !hold && ev.target.closest, e = at && ev.target.closest('.piece'), sign = at && ev.target.closest('.far span'), t = $('#about');
+    const at = !hold && ev.target.closest, e = at && ev.target.closest('.piece'), sign = at && ev.target.closest('.far span, .theirs span'), t = $('#about');
     t.hidden = !e && !sign;
     if (sign) { const r = sign.getBoundingClientRect(); t.textContent = sign.dataset.says; Object.assign(t.style, { left: r.left + r.width / 2 + 'px', top: r.top - 6 + 'px' }); return; }
     if (!e || !s) return;

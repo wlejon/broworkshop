@@ -79,3 +79,6 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 .offer u { display: block; margin-top: 6px; text-decoration: none; color: #ff9a8a; font-size: 14px; }
 #ready.falls { background: #e2563f; color: #fff; }
 #over.late { animation: late 1.5s; } @keyframes late { 0%, 80% { opacity: 0; } 100% { opacity: 1; } }
+.near .theirs { min-height: 24px; font-size: 15px; font-weight: 750; } .near .theirs span { padding: 0 5px; margin: 0 1px; border-radius: 7px; background: #12151cd9; }
+.theirs .strike { color: #ff9a86; } .theirs .held { color: var(--good); } .theirs .shell { color: #c5d0e2; } .theirs .open { color: #ffe27a; }
+#over .ask { font-size: 20px; color: var(--text); } #over .go:disabled { opacity: 0.55; }

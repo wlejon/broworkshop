@@ -57,6 +57,7 @@ for (let n = 0; n < 40 && wins < 3 && view.s.phase !== 'fallen'; n++) {
             sent = true;
         }
         press('#over .offer button');
+        press('#over .go');
         go(600);
         assert(view.s.table.length <= 2 && me().bank > 0, 'the others go home');
         assert(view.s.phase === 'plan' && view.s.floor === wins + 1, 'on to the next floor');
