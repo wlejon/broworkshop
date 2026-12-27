@@ -94,7 +94,7 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #home .title { position: absolute; left: 0; right: 0; top: 20px; text-align: center; pointer-events: none; text-shadow: 0 2px 8px #000; } #home h2 { margin: 0; font-size: 34px; } #home p { margin: 4px 0 0; } #home .how { color: var(--soft); }
 #home .go { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); }
 #home .says, #home .hill { position: absolute; transform: translate(-50%, -100%); padding: 3px 11px; border-radius: 9px; background: #10161dd8; white-space: nowrap; pointer-events: none; }
-#home .hill { font-weight: 700; color: var(--k, #ffd479); } #home .says { z-index: 2; background: #f2ecdc; color: #20242b; font-weight: 700; }
+#home .hill { z-index: 1; font-weight: 700; color: var(--k, #ffd479); } #home .says { z-index: 2; background: #f2ecdc; color: #20242b; font-weight: 700; }
 #home .hill.c0 { --k: var(--c0); }
 #home .hill.c1 { --k: var(--c1); }
 #home .hill.c2 { --k: var(--c2); }
@@ -151,3 +151,4 @@ header { z-index: 71; }
 #feast[hidden] { display: none; } #feast h2 { margin: 0; font-size: 46px; color: #ffd479; text-shadow: 0 0 30px #ffb84d90; } #feast p { margin: 0; color: var(--soft); } #feast .ask { color: var(--text); font-size: 21px; }
 #feast .fallen span { font-size: 18px; font-weight: 700; padding: 7px 15px; } #feast .fallen i { font-style: normal; font-weight: 400; font-size: 14px; color: var(--soft); margin-left: 8px; } #feast .fallen .mate { font-weight: 400; opacity: 0.8; } #feast .offer { margin-top: 6px; } #feast .offer button { white-space: nowrap; padding: 16px 26px; min-width: 0; } #feast .go { background: #ffd479; color: #2a1f05; font-weight: 700; }
 .piece.aim { z-index: 58; } .piece.aim b { box-shadow: 0 0 0 3px #fff, 0 0 14px #ffffff80; }
+#home .new { position: absolute; color: #ffd479; font-size: 19px; text-shadow: 0 0 9px #ffb84d, 0 1px 3px #000; pointer-events: none; animation: came 0.7s backwards; } @keyframes came { from { opacity: 0; transform: translate(-50%, -260%) scale(2.6); } to { opacity: 1; transform: translate(-50%, -100%); } } #home .new { transform: translate(-50%, -100%); }

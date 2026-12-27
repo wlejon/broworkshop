@@ -762,7 +762,7 @@ function leave() {
     hint.clear(); room.close(); alone(); farewell(left);
 }
 /** What one did at a table since one sat down there: whom one saw fall, and with whom. */
-let tale = { beaten: [], with: new Set() };
+let tale = { beaten: [], with: new Set(), had: [] };
 /** The page for whoever gets up: what was done together, and what comes home. */
 function farewell({ beaten, with: who, floor, laid, lit, others }) {
     const p = $('#party'), names = [...who], fallen = el('div', 'fallen'), on = el('button', 'go', 'Good');
@@ -779,9 +779,9 @@ async function home(open) {
     const h = $('#home');
     h.hidden = !open;
     if (!open) { swap(isle.canvas, view_); return; }
-    const { album, news } = s.seats[me], n = album.length, next = (Math.floor(n / 8) + 1) * 8, b = el('button', 'go', 'Back to the stair'), says = el('div', 'says'), title = el('div', 'title');
+    const { album, news } = s.seats[me], since = album.filter((p) => !tale.had.includes(p)), n = album.length, next = (Math.floor(n / 8) + 1) * 8, b = el('button', 'go', 'Back to the stair'), says = el('div', 'says'), title = el('div', 'title');
     b.onclick = () => home(false);
-    title.append(el('h2', '', 'Home'), el('p', '', n + ' of ' + PLACES + ' huts lit  ·  every climb begins with ' + glow(album) + ' more light' + (next <= PLACES ? '  ·  2 more at ' + next : '')), el('p', 'how', 'A set that goes home for the first time lights a hut'));
+    title.append(el('h2', '', 'Home'), el('p', '', n + ' of ' + PLACES + ' huts lit' + (since.length ? ', ' + since.length + ' of them since you sat down' : '') + '  ·  every climb begins with ' + glow(album) + ' more light' + (next <= PLACES ? '  ·  2 more at ' + next : '')), el('p', 'how', 'A set that goes home for the first time lights a hut'));
     if (!isle.canvas) { isle.canvas = el('canvas'); isle.coming = createHome(isle.canvas, stage.kinds).then((o) => { isle.home = o; }); }
     view_.canvas.remove();
     h.replaceChildren(isle.canvas, title, says, b);
@@ -792,12 +792,13 @@ async function home(open) {
     o.scene.attachTo(isle.canvas);
     o.resize(innerWidth, innerHeight); o.show(album, news);
     for (let k = 0; k < 5; k++) { const have = album.filter((p) => o.of(p).style === k).length, l = el('div', 'hill c' + k, k < 4 ? SHAPES[k] + ' ' + ABOUT[k][0] + '  ' + have + ' of 28' : 'One number, different kinds  ' + have + ' of 45'), [x, y] = o.over(k); l.style.left = x + 'px'; l.style.top = y + 'px'; h.append(l); }
+    since.forEach((p, i) => { const { at } = o.of(p), [x, y] = o.onScreen(at[0], at[1] + 0.95, at[2]), e = el('div', 'new', '★'); e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.animationDelay = Math.min(2.4, i * 0.09) + 's'; h.append(e); });
     isle.canvas.onpointermove = (ev) => {
         const p = o.at(ev.clientX, ev.clientY);
         says.hidden = p < 0;
         if (p < 0) return;
         const { kinds, numbers, at } = o.of(p), [x, y] = o.onScreen(at[0], at[1] + 1.05, at[2]);
-        says.textContent = (kinds.length > 1 ? kinds.map((k) => SHAPES[k] + numbers[0]).join(' ') : SHAPES[kinds[0]] + ' ' + numbers[0] + ' to ' + numbers.at(-1)) + (album.includes(p) ? (news.includes(p) ? '  ★ just came' : '') : '  still dark');
+        says.textContent = (kinds.length > 1 ? kinds.map((k) => SHAPES[k] + numbers[0]).join(' ') : SHAPES[kinds[0]] + ' ' + numbers[0] + ' to ' + numbers.at(-1)) + (album.includes(p) ? (since.includes(p) ? '  ★ came today' : '') : '  still dark');
         says.style.left = x + 'px'; says.style.top = y + 'px';
     };
 }
@@ -811,7 +812,7 @@ export function enter(r) { rowOfTurn = '';
     $('#talk').append(talk.bar);
     heard = 0;
     seated = [];
-    tale = { beaten: [], with: new Set() };
+    tale = { beaten: [], with: new Set(), had: [...kept.album] };
     gone.clear();
     comings = new Comings({ goesOn: true });
     $('#comings').replaceChildren(comings.box);
