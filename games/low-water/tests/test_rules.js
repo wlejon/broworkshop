@@ -172,3 +172,7 @@ console.log('low water: rules hold');
     const steps = (sea, broken) => { const s = createNight({ seed: 5, seats: 1, here: [1], sea }), seen = []; let n = 0, tide = 0; while (s.tide < 7 && !s.over && n++ < 60 * 2400) { if (s.tide !== tide) { tide = s.tide; seen.push(s.swell); } if (s.phase === 'wall') { s.wall.strikes.forEach((q, i) => { q.weight = s.tide === broken && !i ? 999 : 0; }); s.ready[0] = 1; } tick(s, [H]); } return [...seen, s.swell].join(''); };
     const strong = steps(1, 4), calm = steps(0, 9); assert(strong.startsWith('012301'), strong); assert(calm.startsWith('000123'), calm);
 }
+{   // When all people are home and say that they have had enough, the tide ends once the mates are home too; one who is still out keeps it going.
+    const s = createNight({ seed: 5, seats: 2, here: [1, 1], sea: 1 }), until = (keys, most) => { let n = 0; while (s.phase === 'run' && n < most) { tick(s, keys); n++; } return n; }, t = tideOf(1);
+    until([H, H], t.ebb + 10); assert(s.phase === 'run'); assert(until([H | KEYS.act, H], 200) === 200, 'one alone does not end it for the other'); assert(until([H, H | KEYS.act], 200) < 40 && s.phase === 'wall', 'both do, one after the other');
+}
