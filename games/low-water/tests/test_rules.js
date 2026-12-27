@@ -3,7 +3,7 @@ import { createNight, tick, KEYS, headUp, seenBy, stormAhead, under, winner } fr
 import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
 import { kindOf, numberOf } from '/lib/together/table.js';
 import { planFor, setsOf } from '../mason.js';
-import { blow, makeWave, storm, weakest } from '../wall.js';
+import { blow, blowsOf, makeWave, storm, weakest } from '../wall.js';
 import { STILL, game } from '../game.js';
 import { spotsToBytes } from '/lib/together/commands.js';
 import { createMate } from '../mates.js';
@@ -56,8 +56,9 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 {   // Who stands by a seal when it makes for the shore is carried there.
     const t = tideOf(1), s = bare(t.ebb + t.slack + 10, 800, 330); s.seals = [{ x: 800, y: 330, wake: 2, run: 0, dir: 1, drift: 0, by: 0 }]; let rode = 0; for (let i = 0; i < 100; i++) { tick(s, [H, H]); rode ||= s.moments.some((m) => m.kind === 'rode'); } assert(rode && s.players[0].y > 600, `carried to ${s.players[0].y}`);
 }
-{   // The last hour: three blows, each where least stands; a level wall holds them.
-    const w = createWall(); w.spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }, { place: 6, ids: [24, 25, 26] }, { place: 9, ids: [33, 34, 35] }, { place: 12, ids: [0, 1, 2] }]; storm(w, 7, 1, 0); assert(weakest(w) === 4 && !dareTo(w, 2) && w.at === -1, 'it goes for the weakest'); const r = blow(w); assert(r.stretch === 4 && w.storm === 2 && w.at === -1 && w.hits.length === 1, 'and comes again'); blow(w); blow(w); assert(w.storm === 4 && w.hits.length === 3, 'three times');
+{   // The last hour: two blows where least stands, and a third that stays before one stretch, whatever is built; there everything helps, elsewhere nothing.
+    const w = createWall(); w.spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }, { place: 6, ids: [24, 25, 26] }, { place: 9, ids: [33, 34, 35] }, { place: 12, ids: [0, 1, 2] }]; storm(w, 7, 1, 0); assert(weakest(w) === 4 && !dareTo(w, 2) && w.at === -1, 'it goes for the weakest'); const r = blow(w); assert(r.stretch === 4 && w.storm === 2 && w.at === -1 && w.hits.length === 1, 'and comes again'); blow(w); assert(w.storm === 3 && w.aim >= 0 && w.strikes.filter((q) => q.weight).length === 1, 'the last is for one'); const aim = w.aim; w.spots = [0, 1, 2].map((r) => ({ place: aim * 3 + r, ids: Array.from({ length: 9 }, (_, i) => r * 9 + i) })); assert(weakest(w) === aim, 'it stays, though that is the strongest now'); const last = blow(w); assert(last.held && last.stretch === aim && w.storm === 4 && w.hits.length === 3, 'three times');
+    const [, , one] = blowsOf(7, 3, 1, 1, 1), [, , three] = blowsOf(7, 3, 1, 1, 3); assert(three < one * 2, `called three times the last must stay within reach: ${one}, ${three}`);
 }
 {   // No chest holds a set; two of it belong together, and what makes them three lies on the same sand.
     for (let seed = 1; seed < 30; seed++) { const s = createNight({ seed, seats: 2, here: [1, 1] }), loose = s.items.filter((i) => !i.chest && !i.fake).map((i) => i.id); for (const c of s.items.filter((i) => i.chest)) assert(!kindOf(c.holds) && loose.some((id) => [0, 1, 2].some((k) => kindOf([...c.holds.filter((_, i) => i !== k), id]))), `a chest of night ${seed}`); }
