@@ -5,8 +5,8 @@ import { COLS, STALLS, GUESTS, TABLE, worth } from "./stalls.js";
 /** Columns a second, by how many stretches the street has: a longer one is walked faster, so that no night drags. */
 const PACE = [0, 0.4, 0.62, 0.82, 1];
 /** Guests need more and more from night to night, the faster the hungrier a festival one has asked for, and more on a longer street, where they pass more stalls, if faster. (An object, so that tests can try others.) */
-export const HUNGER = { base: 4.2, grows: [1.21, 1.235, 1.26, 1.29], /* From the sixth night on, nights without a crowd or a great guest are hungrier in themselves. */ plain: 1.25, /* Steeper up to the tenth night, and gentler after it, so that the way up is not a plain with a wall at its end. */ early: 1.035, late: 0.94, great: [0, 0.7, 1.35, 1.5, 1.6], many: [0, 0.77, 1.35, 1.5, 1.6], /* The first, second and third crowded night: so many times as many, and so much closer. */ crowd: [1.8, 1.65, 1.5], close: [2.2, 1.8, 1.4] };
-export const hunger = (night, level = 0) => HUNGER.base * HUNGER.grows[level] ** (night - 1) * HUNGER.early ** Math.min(9, night - 1) * HUNGER.late ** Math.max(0, night - 10) * (night > 5 && night % 5 && night % 5 !== 3 ? HUNGER.plain : 1);
+export const HUNGER = { /* The hungrier a festival, the more its guests need from the first night on, so that the early nights of a hard one are no rest before a wall. */ base: [4.2, 4.6, 5.1, 6], grows: [1.21, 1.22, 1.23, 1.235], /* From the sixth night on, nights without a crowd or a great guest are hungrier in themselves. */ plain: [1.25, 1.22, 1.18, 1.12], /* A crowd is many already: at the harder festivals each of it needs less. */ throng: [1, 0.95, 0.88, 0.8], /* Steeper up to the tenth night, and gentler after it, so that the way up is not a plain with a wall at its end. */ early: 1.035, late: 0.94, great: [0, 0.7, 1.35, 1.5, 1.6], many: [0, 0.77, 1.35, 1.5, 1.6], /* The first, second and third crowded night: so many times as many, and so much closer. */ crowd: [1.8, 1.65, 1.5], close: [2.2, 1.8, 1.4] };
+export const hunger = (night, level = 0) => HUNGER.base[level] * HUNGER.grows[level] ** (night - 1) * HUNGER.early ** Math.min(9, night - 1) * HUNGER.late ** Math.max(0, night - 10) * (night % 5 === 3 ? HUNGER.throng[level] : 1) * (night > 5 && night % 5 && night % 5 !== 3 ? HUNGER.plain[level] : 1);
 /** Guests come from both ends (`from` 1: the right one). How far q has come along the street, from whichever end. */
 export const along = (st, q) => (q.dir < 0 ? st.parts * COLS - 1 - q.x : q.x);
 
@@ -59,6 +59,12 @@ export function alone(st, night, kind, craves, charmsOf, level = 0) {
     while (!q.gone && q.fed < 3 * need && t.t < 12000 && walk(t, () => {}));
     return q.fed / need;
 }
+/** A night to be walked through beforehand, without a bun, on a copy of the street. `more`: so many times as hungry as they will be. */
+export function rehearse(st, night, queue, charmsOf, level = 0, more = 1) {
+    const t = { parts: st.parts, lanterns: 999, points: 0, stalls: st.stalls.map((o) => ({ ...o })), queue };
+    open(t, night, charmsOf, level); t.hunger *= more;
+    return t;
+}
 /** One frame. `say(e)`: what happens. Returns whether the night goes on. */
 export function walk(st, say) {
     if (st.closed) return false;
@@ -76,7 +82,7 @@ export function walk(st, say) {
         if (c !== q.seen) { q.seen = c; if (k.changes) q.craves = (q.craves + 1 + (c + 8) % 2) % 4; if (k.hush) for (const o of st.stalls) if (o.col === c) o.hush = st.t + k.hush; }
         if (along(st, q) < end - 0.2) continue;
         if (q.turns) { q.turns = false; q.dir = -q.dir; say({ what: 'turns', id: q.id, kind: q.kind }); continue; }
-        q.gone = st.t; st.hungry++; const out = Math.min(k.out, st.lanterns); st.lanterns -= out; st.left.push({ kind: q.kind, craves: q.craves, part: Math.round(100 * q.fed / q.need) });
+        q.gone = st.t; st.hungry++; const out = Math.min(k.out, st.lanterns); st.lanterns -= out; st.left.push({ kind: q.kind, craves: q.craves, part: Math.round(100 * q.fed / q.need), called: !!q.party });
         say({ what: 'hungry', id: q.id, kind: q.kind, out, right: q.dir > 0 });
     }
     // (How far it still is to where a guest puts out lanterns.)

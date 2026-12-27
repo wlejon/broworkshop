@@ -1,8 +1,8 @@
 // The rules of Ghost Supper, and the page by its real controls.
 //   bro-headless --no-gpu --grant declared games/ghost-supper games/ghost-supper/tests/test_supper.js [-- <folder for pictures>]
 import { COLS, PLOTS, STALLS, GUESTS, CHARMS, BROTH, GRILL, SWEET, TEA, worth, PICKY, VEILED, ABBOT, JUDGE } from '/app/stalls.js';
-import { open, walk, wants, throwBun, alone } from '/app/street.js';
-import { lineUp, createState, tick, order, sit, leave, OPS, DAY, NIGHT, CHARM, OVER, ON_STREET, BENCH, LANTERNS, lies, owned, placed, copies, interest, income, present, people, marks, PLACE, whyNot, crowded, strokes, most } from '/app/rules.js';
+import { open, walk, wants, throwBun, alone, rehearse, hunger } from '/app/street.js';
+import { lineUp, createState, tick, order, sit, leave, OPS, DAY, NIGHT, CHARM, OVER, ON_STREET, BENCH, LANTERNS, lies, owned, placed, copies, interest, income, present, people, marks, PLACE, whyNot, crowded, strokes, most, queueOf } from '/app/rules.js';
 import { game, ONE, TWO, ALLIES, WITHOUT, ANSWER } from '/app/game.js';
 import { NO } from '/lib/together/again.js';
 
@@ -92,6 +92,22 @@ const street = (stalls, queue, parts = 1) => { const st = { k: 0, parts, lantern
     const u = game.begin(6); game.sit(u, 0, 'Ann', null); game.step(u, none, [[OPS.RUN, 1, 60, 0], null, null, null]); u.s.streets[0].lanterns = 1; u.s.streets[0].stalls = []; for (const p of u.s.players) p.done = p.on; for (let i = 0; i < 9000 && u.s.phase === DAY; i++) game.step(u, none, none); u.s.streets[0].stalls = []; for (let i = 0; i < 9000 && u.s.phase !== OVER; i++) game.step(u, none, none);
     same([u.s.won, marks(u.s.streets[0], u.s.won)], [false, 0], 'with the last lantern it is over'); game.step(u, none, [[OPS.RUN, 2, 60, 0], null, null, null]); same([u.s.runs, present(u.s).length], [2, 3], 'and begins again');
 }
+{   // The night walked through beforehand is the night as it comes, gong and all, and leaves the street as it was.
+    let nights = 0; const s = createState(77, [{ computer: true, name: 'A' }, { computer: true, name: 'B' }, { name: 'C' }], { wit: 95, level: 3 }), st = s.streets[0]; let fore = null;
+    for (let i = 0; i < 60000 && s.phase !== OVER && nights < 8; i++) {
+        if (s.phase === DAY && s.t === 1) order(s, s.players[2], [OPS.GONG]);
+        if (s.phase === CHARM) s.players[2].pick = 0;
+        if (s.phase === DAY && s.t > 20 && s.players.every((p) => !p.on || p.done || p.i === 2)) { s.players[2].done = true; const was = JSON.stringify(st); fore = rehearse(st, s.night, queueOf(s, st), (k) => s.players[k].charms, s.level); while (walk(fore, () => {})); if (was !== JSON.stringify(st)) ok(false, 'the street is as it was'); }
+        const phase = s.phase, buns = s.players.map((p) => p.buns); tick(s);
+        if (s.phase === NIGHT) for (const p of s.players) p.buns = 0;
+        st.lanterns = LANTERNS; if (phase === NIGHT && s.phase !== NIGHT) { nights++; same(st.last.left, fore.left, `night ${nights} as foretold`); }
+    }
+    ok(nights > 5, 'some nights were foretold: ' + nights);
+}
+{   // Every festival is hungrier than the one below it on every night, and no night is a wall after the one before.
+    for (let level = 0; level < 4; level++) for (let n = 1; n <= 15; n++) { if (level && hunger(n, level) <= hunger(n, level - 1) && n % 5 !== 3) ok(false, `level ${level} on night ${n}`); { const from = n % 5 === 4 ? n - 2 : n - 1, up = from > 0 ? hunger(n, level) / hunger(from, level) : 1; if (up > 1.75) ok(false, `a wall on night ${n} at ${level}: ${up}`); } /* (A crowd is many instead of hungry: the night after it is measured by the one before.) */ }
+    ok(true, 'how hunger grows');
+}
 {   // The page.
     const $ = (id) => document.getElementById(id), { ui, view } = supper, frames = (n) => { for (let i = 0; i < n; i++) supper.step(); }, settle = () => { advanceTime(17); flush(); }, at = (x, y) => { $('street').dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true })); }, down = (x, y) => $('street').dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y, button: 0, bubbles: true })), up = (x, y) => $('street').dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y, button: 0, bubbles: true })), tap = (x, y) => { at(x, y); down(x, y); up(x, y); frames(12); settle(); };
     supper.running = false; settle(); shot('start'); supper.begin({ partners: 1, wit: 60, mode: 0, seed: 9 }); frames(10); settle();
@@ -102,7 +118,7 @@ const street = (stalls, queue, parts = 1) => { const st = { k: 0, parts, lantern
     tap(...offer(1)); at(...bench(0)); down(...bench(0)); at(...plot(3)); up(...plot(3)); frames(12); same(lies(s, p, ON_STREET + 3)?.kind, K.skewer, 'so does dragging'); at(...plot(3)); down(...plot(3)); at(...offer(3)); up(...offer(3)); frames(12); same(lies(s, p, ON_STREET + 3), null, 'dragged to the market it is sold');
     tap(...offer(2)); $('order').click(); frames(12); same(p.order, K.cup, 'one like it is ordered'); $('sell').click(); frames(12); same(p.bench[0], null, 'and it is sold');
     tap(...offer(3)); $('done').click(); frames(6); ok(!p.done && $('say').textContent.includes('Press once more'), 'an idle stall is mentioned'); $('done').click(); frames(6); ok(p.done, 'and one may open anyway');
-    for (let i = 0; i < 3000 && s.phase !== NIGHT; i++) supper.step(); for (let i = 0; i < 400 && !s.streets[0].guests.some((q) => q.x > 0.4); i++) supper.step(); settle(); const g = view.ghosts()[0], had = p.buns; tap(g.x + g.w / 2, g.y + g.h / 2); same(p.buns, had - 1, 'a click on a ghost throws a bun'); shot('night');
+    for (let i = 0; i < 3000 && s.phase !== NIGHT; i++) supper.step(); for (let i = 0; i < 400 && !s.streets[0].guests.some((q) => q.x > 0.4); i++) supper.step(); settle(); const g = view.ghosts()[0], had = p.buns; tap(g.x + g.w / 2, g.y + g.h / 2); same(p.buns, had - 1, 'a click on a ghost throws a bun'); { const q = view.ghosts()[0]; tap(q.x + q.w / 2, q.y - 30); same(p.buns, had - 2, 'and one beside it as well'); } shot('night');
     for (let i = 0; i < 9000 && s.phase === NIGHT; i++) supper.step(); ok(s.night === 2 && /went/.test($('say').textContent), 'in the morning one line says how it was: ' + $('say').textContent); shot('morning');
     s.night = 5; s.phase = CHARM; s.t = 0; s.tonight = [{ kind: ABBOT, craves: 0 }]; for (const q of present(s)) { q.choice = [0, 1, 2]; q.pick = -1; } frames(4); ok(!$('charms').hidden && document.querySelectorAll('.charm').length === 3, 'three charms'); shot('charms'); document.querySelectorAll('.charm')[1].click(); for (let i = 0; i < 200 && s.phase === CHARM; i++) supper.step(); same([p.charms, $('charms').hidden], [[CHARMS[1].id], true], 'and one of them is one\'s own');
     s.night = 15; for (const q of present(s)) q.done = true; for (let i = 0; i < 9000 && s.phase !== OVER; i++) supper.step(); supper.step(); ok(!$('over').hidden && $('sum').textContent.includes('points'), 'the last page'); shot('over'); const before = supper.state; $('again').click(); frames(10); same([supper.state !== before, supper.state.phase, supper.state.night, $('over').hidden], [true, DAY, 1, true], 'and again');

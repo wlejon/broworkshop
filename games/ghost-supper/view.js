@@ -246,6 +246,8 @@ export function createView(canvas) {
         },
         /** What lies at (x, y), the uppermost first: { offer } or { bench } or { stall, by } or { ghost } or { guest } or { keeper }, or null. */
         what: (x, y) => { for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h; } return null; },
+        /** The ghost nearest to (x, y), if one is near enough that it must be meant: they walk, and a hand is slower. */
+        nearest: (x, y) => { let best = null, least = 70; for (const h of hits) { if (h.ghost === undefined) continue; const d = Math.hypot(Math.max(h.x - x, 0, x - h.x - h.w), Math.max(h.y - y, 0, y - h.y - h.h)); if (d < least) { least = d; best = h; } } return best; },
         /** Whose plot, and which: { by, at }. */
         plot(s, me, x, y) { const L = streets.find((o) => o.own); if (!L || Math.abs(y - L.y) > L.u * 1.55 || x < L.x0 || x >= L.end) return null; const c = Math.floor((x - L.x0) / L.u), p = mates(s, L.k).find((q) => !q.late && q.part === Math.floor(c / COLS)); return p ? { by: p.i, at: ON_STREET + (y > L.y ? COLS : 0) + c % COLS } : null; },
         selling: (x, y) => y > slots.offers - 32 && y < slots.bench - 8 && x > slots.left - 14 && x < slots.right + 14,
