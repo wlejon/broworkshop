@@ -11,7 +11,7 @@
 //           that load is. Then it lies there a while, and nothing goes on under it.
 //   lure    looks like salvage. Salvage winks twice, a lure three times. It holds a foot for a while.
 import { heaviest } from './mason.js';
-import { BLOWS, DRY, blow, blowsOf, createWall, ebb, lean, makeWave, sight, storm, strike } from './wall.js';
+import { BLOWS, DRY, STRETCHES, blow, blowsOf, createWall, ebb, lean, makeWave, sight, storm, strike } from './wall.js';
 import { joins, spare } from './hand.js';
 import { colourOf, kindOf, numberOf, PIECES } from '/lib/together/table.js';
 import { DEEP, FPS, H, W, WALL, groundOf, heightAt, lengthOf, levelAt, partOf, roll, tideOf } from './shore.js';
@@ -32,7 +32,7 @@ const piece = (id, x, y) => ({ id, x: Math.round(x), y: Math.round(y), kind: col
 
 /** A night. `seats` up to four; who is not here holds nobody up. */
 export function createNight({ seed = 1, seats = 4, sea = 1, here = [], walls = 0, mates = [] } = {}) {
-    const s = { seed, sea, rng: Math.imul(seed, 48271) | 0, frame: 0, tide: 0, f: 0, phase: 'run', rest: 0, over: 0, lamps: LAMPS, done: 0, out: 0, next: 1, walls, wall: createWall(), other: walls ? { wall: createWall(), lamps: LAMPS, rest: 0, done: 0, out: 0 } : null, ready: [0, 0, 0, 0], players: [], items: [], herons: [], seals: [], planks: [], posts: [], grey: null, tracks: new Array(32).fill(0), moments: [], sums: [] };
+    const s = { seed, sea, rng: Math.imul(seed, 48271) | 0, frame: 0, tide: 0, offer: -1, taken: 0, taker: -1, event: -1, wreck: null, f: 0, phase: 'run', rest: 0, over: 0, lamps: LAMPS, done: 0, out: 0, next: 1, walls, wall: createWall(), other: walls ? { wall: createWall(), lamps: LAMPS, rest: 0, done: 0, out: 0 } : null, ready: [0, 0, 0, 0], players: [], items: [], herons: [], seals: [], planks: [], posts: [], grey: null, tracks: new Array(32).fill(0), moments: [], sums: [] };
     for (let i = 0; i < seats; i++) s.players.push({ here: 0, mate: mates[i] ? 1 : 0, side: 0, role: i, x: W / 2 + (i - 1.5) * 90, y: WALL + 40, dx: 0, dy: -1, moving: 0, load: [], posts: [], busy: 0, held: 0, cool: 0, dash: 0, loud: 0, planks: 3, was: 0, bank: 0, got: 0, laid: 0, wet: 0, best: 0, rode: 0 });
     for (const mate of [0, 1]) s.players.forEach((p, i) => { if (here[i] && p.mate === mate) { choose(s, p); p.here = 1; } }); turn(s); return s;
 }
@@ -55,6 +55,19 @@ function weightOf(s, side = 0) { const all = s.players.filter((p) => p.here && p
 const hereOf = (s) => s.players.filter((p) => p.here).length;
 export const tell = (s, kind, player, x, y, n = 0, side = -1) => { s.moments.push({ f: s.frame, kind, player, side, x: Math.round(x), y: Math.round(y), n }); if (s.moments.length > 24) s.moments.shift(); };
 
+/** The open bet between two tides: something special out there, which the people go for or let lie. Each comes up at most once a night. `heavy`: how much
+ * heavier the wave after it is. */
+export const EVENTS = [
+    { name: 'The wreck', says: 'A wreck lies out there: three more chests close together, and herons round it', heavy: 1 },
+    { name: 'The roost', says: 'Four more herons, and a chest beside each. What a heron strikes, it opens', heavy: 1 },
+    { name: 'The seals', says: 'No herons, but seals everywhere. The wave after it is a little heavier', heavy: 1.15 },
+    { name: 'The gleam', says: 'Six of the highest lie within reach, and eight lures among them', heavy: 1 },
+    { name: 'The hush', says: 'No heron, no seal, no lure, no grey one. The wave after it is a quarter heavier', heavy: 1.25 },
+];
+const offerOf = (s) => (s.other || s.tide < 1 || s.tide > TIDES - 2 ? -1 : (s.seed + s.tide * (1 + Math.floor(s.seed / 5) % 4)) % EVENTS.length);
+/** Going for it, or letting it lie after all, once the wave is over. */
+export function take(s, on, by) { if (s.phase !== 'wall' || s.offer < 0 || s.wall.at < STRETCHES || s.wall.storm || s.rest || !!on === !!s.taken) return false; s.taken = on ? 1 : 0; s.taker = by; return true; }
+
 /** A place the tide will lay bare between two heights, away from others. */
 function place(s, g, lo, hi, room, others, side = -1) {
     let best = null;
@@ -65,27 +78,32 @@ function place(s, g, lo, hi, room, others, side = -1) {
 function chestOf(s, sea) { for (let k = 0; k < 60; k++) { const c = Math.floor(roll(s) * 4), n = 4 + Math.floor(roll(s) * 4) + (k < 30 ? 2 : 0), same = roll(s) < 0.5, want = [0, 1, 2].map((i) => sea.find((id) => (same ? numberOf(id) === n && colourOf(id) === (c + i) % 4 : numberOf(id) === n - i && colourOf(id) === c))); if (want.every((id) => id !== undefined) && kindOf(want)) { for (const id of want) sea.splice(sea.indexOf(id), 1); const third = want.splice(Math.floor(roll(s) * 3), 1)[0], odd = [...sea].sort((a, b) => numberOf(b) - numberOf(a) || a - b).find((id) => !kindOf([...want, id])); if (odd === undefined) { sea.push(third); return null; } sea.splice(sea.indexOf(odd), 1); return { holds: [...want, odd], third }; } } return null; }
 /** A new tide: what lies out there, and who stands about. */
 function turn(s) {
-    even(s); s.tide++; s.f = 0; s.phase = 'run'; const g = groundOf(s.seed), t = tideOf(s.tide), here = Math.max(1, hereOf(s)), low = t.low + 0.03, all = [];
-    const from = s.rng; partsOf(s).forEach((o, side) => { s.rng = from; o.done = o.rest = 0; sight(o.wall, makeWave(() => roll(s), s.tide, weightOf(s, side), s.sea, o.wall.spots, share(s))); });
+    even(s); s.event = s.taken ? s.offer : -1; s.tide++; s.offer = offerOf(s); s.taken = 0; s.taker = -1; s.wreck = null; const ev = s.event; s.f = 0; s.phase = 'run'; const g = groundOf(s.seed), t = tideOf(s.tide), here = Math.max(1, hereOf(s)), low = t.low + 0.03, all = [];
+    const from = s.rng; partsOf(s).forEach((o, side) => { s.rng = from; o.done = o.rest = 0; sight(o.wall, makeWave(() => roll(s), s.tide, weightOf(s, side), s.sea, o.wall.spots, share(s) * (EVENTS[ev]?.heavy ?? 1))); });
     s.planks = []; s.items = []; const away = new Set(partsOf(s).flatMap(({ wall }) => [...wall.foot, ...wall.spots.flatMap((o) => o.ids)])), sea = [];
     for (let id = 0; id < PIECES; id++) if (!away.has(id)) sea.push(id);
     // A chest holds three that make a set, from deeper than the sea goes back.
     for (let k = 0; k < 1 + (here + s.tide) / 3; k++) { const o = place(s, g, low, low + 0.25, 70, all); if (!o) continue; const c = chestOf(s, sea); if (!c) break; all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: 0, num: 0, fake: 0, chest: 1, ask: 0, holds: c.holds });
         // The third lies as deep, but a good way off.
         let q = null; for (let n = 0; n < 12 && !(q && Math.abs(q.x - o.x) > 380); n++) q = place(s, g, low, low + 0.25, 60, all); q ??= o; all.push(q); s.items.push(piece(c.third, q.x, q.y)); }
+    const chest = (x, y) => { if (heightAt(g, x, y) < low - 0.02 || x < 50 || x > W - 50 || y < 60 || y > WALL - 70) return; const c = chestOf(s, sea); if (!c) return; all.push({ x, y }); s.items.push({ id: 100 + s.next++, x: Math.round(x), y: Math.round(y), kind: 0, num: 0, fake: 0, chest: 1, ask: 0, holds: c.holds }); const q = place(s, g, low, low + 0.25, 60, all) ?? { x, y: y + 60 }; all.push(q); s.items.push(piece(c.third, q.x, q.y)); }, guards = [];
+    if (ev === 0) { const o = place(s, g, low + 0.04, low + 0.2, 150, all); if (o) { s.wreck = { x: Math.round(o.x), y: Math.round(o.y) }; for (const [x, y] of [[-75, 10], [70, -5], [0, 62]]) chest(o.x + x, o.y + y); guards.push({ x: o.x - 190, y: o.y + 40 }, { x: o.x + 190, y: o.y + 40 }); } }
+    if (ev === 1) for (let k = 0; k < 4; k++) { const o = place(s, g, low + 0.04, 0.6, 290, guards); if (o) { chest(o.x, o.y); guards.push({ x: o.x + (o.x < W / 2 ? 95 : -95), y: o.y - 10 }); } }
+    if (ev === 3) for (const id of sea.filter((id) => bedOf(numberOf(id)) < low).sort((a, b) => numberOf(b) - numberOf(a) || a - b).slice(s.tide < 3 ? 0 : 2, s.tide < 3 ? 6 : 8)) { const o = place(s, g, low, low + 0.35, 44, all); if (o) { sea.splice(sea.indexOf(id), 1); all.push(o); s.items.push(piece(id, o.x, o.y)); } }
     // On its back the grey one carries the two highest, from where nobody gets to this time.
     const back = s.tide < 3 ? [] : sea.filter((id) => bedOf(numberOf(id)) < low).sort((a, b) => numberOf(b) - numberOf(a) || a - b).slice(0, 2); for (const id of back) sea.splice(sea.indexOf(id), 1);
     for (const id of sea) { const h = bedOf(numberOf(id)); if (h < low) continue; const o = place(s, g, h - 0.05, h + 0.05, 44, all); if (o) { all.push(o); s.items.push(piece(id, o.x, o.y)); } }
     // By a calm sea fewer lures, herons and seals: one has longer there, and would only meet them more often.
-    const more = s.sea && here > 2 ? 1 : 0; for (let k = 0; k < (s.sea ? Math.min(7, s.tide - 1) : Math.floor(s.tide / 2)); k++) { const o = place(s, g, low, 0.75, 70, all); if (o) { all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: Math.floor(roll(s) * 4), num: 9, fake: 1, chest: 0, ask: 0 }); } }
+    const more = s.sea && here > 2 ? 1 : 0; for (let k = 0; k < (ev === 4 ? 0 : (s.sea ? Math.min(7, s.tide - 1) : Math.floor(s.tide / 2)) + (ev === 3 ? 8 : 0)); k++) { const o = place(s, g, low, 0.75, 70, all); if (o) { all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: Math.floor(roll(s) * 4), num: 9, fake: 1, chest: 0, ask: 0 }); } }
     // Herons stand where most went the tide before, seals where they like.
     const warm = s.tracks.map((v, i) => [v, i]).filter(([v]) => v > 40).sort((a, b) => b[0] - a[0] || a[1] - b[1]); s.herons = []; s.seals = [];
-    for (let k = 0; k < Math.min(s.sea ? 5 : 2, Math.floor((s.tide + 1) / 2) + more); k++) { const c = warm[k]?.[1], o = c === undefined ? place(s, g, low, 0.68, 260, s.herons) : { x: (c % 8 + 0.3 + roll(s) * 0.4) * W / 8, y: (Math.floor(c / 8) + 0.3 + roll(s) * 0.4) * WALL / 4 }; if (o) s.herons.push({ x: Math.round(o.x), y: Math.round(clamp(o.y, 40, WALL - 150)), t: Math.floor(roll(s) * 200), up: 0, aim: null }); }
-    for (let k = 0; k < Math.min(s.sea ? 4 : 2, Math.floor(s.tide / 2) + more); k++) { const o = place(s, g, low + 0.05, 0.7, 260, s.seals); if (o) s.seals.push({ x: Math.round(o.x), y: Math.round(o.y), wake: 0, run: 0, dir: -1, drift: 0 }); }
+    for (let k = 0; k < (ev === 2 || ev === 4 ? 0 : Math.min(s.sea ? 5 : 2, Math.floor((s.tide + 1) / 2) + more)); k++) { const c = warm[k]?.[1], o = c === undefined ? place(s, g, low, 0.68, 260, s.herons) : { x: (c % 8 + 0.3 + roll(s) * 0.4) * W / 8, y: (Math.floor(c / 8) + 0.3 + roll(s) * 0.4) * WALL / 4 }; if (o) s.herons.push({ x: Math.round(o.x), y: Math.round(clamp(o.y, 40, WALL - 150)), t: Math.floor(roll(s) * 200), up: 0, aim: null }); }
+    for (let k = 0; k < (ev === 4 ? 0 : Math.min(s.sea ? 4 : 2, Math.floor(s.tide / 2) + more) + (ev === 2 ? 4 : 0)); k++) { const o = place(s, g, low + 0.05, 0.7, 260, s.seals); if (o) s.seals.push({ x: Math.round(o.x), y: Math.round(o.y), wake: 0, run: 0, dir: -1, drift: 0 }); }
+    for (const o of guards) s.herons.push({ x: Math.round(clamp(o.x, 40, W - 40)), y: Math.round(clamp(o.y, 40, WALL - 150)), t: Math.floor(roll(s) * 200), up: 0, aim: null });
     s.tracks = s.tracks.map(() => 0);
     // Two posts to a row, left and right; a row the sea does not lay bare is not there.
     s.posts = []; POSTS.forEach((h, row) => { if (h < low) return; for (const side of [0, 1]) { const o = place(s, g, h - 0.03, h + 0.03, 0, s.posts, side); if (o) s.posts.push({ x: Math.round(o.x), y: Math.round(o.y), row }); } });
-    s.grey = s.tide >= 3 ? { x: W / 2, y: -80, up: 0, lie: 0, wait: 120, by: -1, tx: 0, ty: 0, holds: back } : null;
+    s.grey = s.tide >= 3 && ev !== 4 ? { x: W / 2, y: -80, up: 0, lie: 0, wait: 120, by: -1, tx: 0, ty: 0, holds: back } : null;
     for (const p of s.players) { p.got = 0; p.planks = 3; }
     tell(s, 'tide', -1, W / 2, WALL, s.tide);
 }

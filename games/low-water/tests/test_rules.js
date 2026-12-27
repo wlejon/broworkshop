@@ -116,6 +116,26 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 {   // A load the hauler throws over the wall is brought home, with the clamps of the posts it has lit; with fewer than three the posts stay lit.
     for (const count of [4, 2]) { const s = createNight({ seed: 3, seats: 1, here: [1] }), p = s.players[0]; p.role = 1; p.x = 800; p.y = WALL - 120; p.load = [0, 1, 2, 9].slice(0, count).map((id) => ({ id, kind: 0, num: 1 })); p.posts = [0, 1]; s.herons = []; s.seals = []; s.f = tideOf(1).ebb + 60; const had = s.wall.clamps; tick(s, [KEYS.here | KEYS.power]); assert(!p.load.length && s.wall.foot.length === count && s.wall.clamps - had === (count > 2 ? 2 : 0) && p.posts.length === (count > 2 ? 0 : 2), `thrown ${count}: ${s.wall.foot.length} home, ${s.wall.clamps - had} clamps, ${p.posts.length} posts`); }
 }
+{   // Between two strikes one's own landing can be taken back until the next strike, by nobody else, and leaves the wall as it was.
+    const none = [0, 0, 0, 0], id = (c, n) => c * 9 + n - 1, s = game.begin(5); game.sit(s, 0); game.sit(s, 1); game.step(s, none, [[2, 2, 1, 1], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]);
+    const n = s.night, w = n.wall; n.phase = 'wall'; n.rest = 0; w.at = 1; w.landed = [0, 0, 0, 0]; w.spots = []; w.foot = [id(1, 3), id(1, 4), id(1, 5)]; w.strikes.forEach((q) => { q.weight = 5; q.no = -1; q.half = ''; q.soft = 0; });
+    const before = JSON.stringify([w.spots, w.foot, w.clamps]), laid = n.players[0].laid; game.step(s, none, [[3, ...spotsToBytes([{ place: 3, ids: [id(1, 3), id(1, 4), id(1, 5)] }])], 0, 0, 0]); assert(w.landed[0] && w.spots.length === 1, 'not laid');
+    game.step(s, none, [0, [11], 0, 0]); assert(w.spots.length === 1, 'taken back by somebody else'); game.step(s, none, [[11], 0, 0, 0]); assert(!w.landed[0] && JSON.stringify([w.spots, w.foot, w.clamps]) === before && n.players[0].laid === laid, 'not as before');
+    game.step(s, none, [[11], 0, 0, 0]); assert(JSON.stringify([w.spots, w.foot, w.clamps]) === before, 'taken back twice');
+}
+{   // Between two tides something special is offered, each kind at most once a night, and only comes when somebody went for it; after the bet everybody is asked again.
+    const none = [0, 0, 0, 0], kinds = new Set(); for (let seed = 1; seed <= 25; seed++) {
+        const s = game.begin(seed); game.sit(s, 0); game.sit(s, 1); game.step(s, none, [[2, 2, 1, 1], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]); const n = s.night, seen = [], w = () => n.wall;
+        for (let tide = 1; tide <= 6; tide++) {
+            let g = 0; while (n.phase !== 'wall' && g++ < 60 * 200) game.step(s, none, none); w().strikes.forEach((q) => { q.weight = 0; q.soft = 1; }); g = 0; while ((w().at < 5 || n.rest) && g++ < 6000) game.step(s, none, [n.ready[0] ? 0 : [4, 1], n.ready[1] ? 0 : [4, 1], 0, 0]);
+            assert((n.offer >= 0) === (tide < 6), `offer ${n.offer} after tide ${tide}`); if (n.offer >= 0) { assert(!seen.includes(n.offer), 'the same twice'); seen.push(n.offer); }
+            const go = tide % 2 && n.offer >= 0, offer = n.offer; if (go) { game.step(s, none, [[4, 1], 0, 0, 0]); game.step(s, none, [0, [10, 1], 0, 0]); assert(n.taken && !n.ready[0] && n.taker === 1, 'not asked again'); } game.step(s, none, [[4, 1], [4, 1], 0, 0]); game.step(s, none, none);
+            assert(n.phase === 'run' && n.event === (go ? offer : -1), `came ${n.event}, wanted ${go ? offer : -1}`); if (go) { kinds.add(offer); const chests = n.items.filter((i) => i.chest).length; if (offer === 4) assert(!n.herons.length && !n.seals.length && !n.items.some((i) => i.fake), 'the hush is not quiet'); if (offer === 0) assert(n.wreck && chests >= 3, `wreck with ${chests}`); if (offer === 2) assert(!n.herons.length && n.seals.length >= 4); const ids = [...n.items.flatMap((i) => (i.chest ? i.holds : i.fake ? [] : [i.id])), ...n.wall.foot, ...n.wall.spots.flatMap((o) => o.ids), ...(n.grey?.holds ?? [])]; assert(new Set(ids).size === ids.length, 'a piece twice'); }
+            for (const p of n.players) p.load = [];
+        }
+        if (seed > 5 && kinds.size === 5) break;
+    } assert(kinds.size === 5, `only ${[...kinds]}`);
+}
 {   // A calm sea takes half as long again over a tide.
     const last = (sea) => { const s = createNight({ seed: 3, seats: 1, here: [1], sea }); let n = 0; while (s.phase === 'run' && n++ < 60 * 200) tick(s, [KEYS.here]); return n; }, long = last(0) / last(1); assert(long > 1.45 && long < 1.55, `a calm tide: ${long.toFixed(2)} times as long`);
 }

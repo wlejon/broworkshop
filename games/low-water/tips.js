@@ -1,7 +1,7 @@
 // tips.js — each thing explained once, when it first turns up, in the place where it is. What has been understood is not said again.
 import { FPS, SURGES, WALL, partOf, tideOf } from './shore.js';
 import { TIDES, headUp, holds, litAt } from './rules.js';
-import { DRY, weakest } from './wall.js';
+import { DRY, STRETCHES, weakest } from './wall.js';
 import { layOut } from './hand.js';
 import { kindOf } from '/lib/together/table.js';
 
@@ -23,7 +23,7 @@ const TIPS = [
     ['surge', (s, p, part) => (part === 'back' || litAt(s)) && p.y < WALL && p, `The bell: the sea turns, and comes in ${SURGES} surges. The yellow line is where the next one ends, the clock says when`, (s, p) => p.y > WALL, 1],
     ['need', (s, p, part) => part === 'ebb' && p.y < WALL && { x: 190, y: WALL + 60 }, 'After the tide a wave strikes the wall, stretch by stretch. This one needs numbers that add up to so much. Bring pieces for it', () => false],
     ['seal', (s, p) => s.seals.find((q) => near(p, q, 200)), 'A seal. Come close and it runs, for the sea, or for the wall once the sea returns. It takes along what is in its way', () => false],
-    ['lure', (s, p) => s.items.find((i) => i.fake && near(p, i, 420)), 'Salvage winks twice. This one winks three times. It is a lure: leave it', () => false, 1],
+    ['lure', (s, p) => s.items.find((i) => i.fake && near(p, i, 420)), 'White rings wink over salvage, twice each time. This one winks three times. It is a lure: leave it', () => false, 1],
     ['grey', (s) => s.grey && partOf(s.tide, s.f) === 'back' && s.grey.y > -60 && { x: s.grey.x, y: Math.max(20, s.grey.y + 60) }, 'The grey one goes after the heaviest load. When it lifts its head, step off its line. If it meets nobody, what it has on its back slides off: the left piece to the left, the right one to the right', () => false, 1],
     ...POWER.map((said, role) => ['power' + role, (s, p, part) => s.tide >= 2 && part === 'slack' && p.role === role && p.planks === 3 && !p.cool && p.y < WALL && p, said, (s, p) => p.cool > 0]),
 ];
@@ -51,6 +51,7 @@ const AT_WALL = [
     ['alone', (w) => w.aim >= 0 && { x: 188 + w.aim * 304, y: 220, w: 290 }, 'Now it stays here. The other places no longer matter: take them apart, drag whole sets over by their handle, and make the three best you can'],
     ['build', (w) => w.at < 0 && w.foot.length > 2 && { x: 84, y: 665 }, 'Three make a set: one number in different colours, or a row in one colour. Click them and then a stretch, or drag them there'],
     ['others', (w, s) => s.players.filter((q) => q.here && !q.mate && (!s.other || q.side === s.side)).length > 1 && { x: 811, y: 862, w: 510, h: 38 }, 'With the right button you point at something, for all to see. What somebody else has marked or is building carries their name'],
+    ['offer', (w, s) => w.at >= STRETCHES && !w.storm && s.offer >= 0 && { x: 625, y: 762, w: 344, h: 54 }, 'Each low water something special is offered, for one tide. Go for it or let it lie: whoever changes it, everybody is asked again'],
     ['ask', (w, s, short) => w.at < 0 && w.spots.length > 1 && short >= 0 && s.players.some((q) => q.here && q.mate) && { x: 188 + short * 304, y: 138, w: 190 }, 'Right click a place, and a mate lays there what makes it hold, if it can'],
     ['twice', (w) => w.at < 0 && w.spots.length > 1 && w.foot.some((id) => w.spots.some((o) => kindOf([...o.ids, id]))) && { x: 440, y: 665, w: 780, h: 74 }, 'Quicker: click a piece down here twice, and it goes by itself to a set it fits'],
     ['short', (w, s, short) => w.at < 0 && !w.storm && w.spots.length > 0 && short >= 0 && { x: 188 + short * 304, y: 138, w: 190 }, 'So much stands here, of what it takes. If it stays short, the wave breaks through and a lamp goes out'],

@@ -22,6 +22,8 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const SHAPES = ['▲', '●', '■', '◆'];
 const kept = { loud: 0.7, name: '', where: '', mates: 1, bank: 0, best: 0, album: [], from: 1, tired: 0, tip: 0, laid: 0, turns: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
 const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
+/** What one takes along to a table, one's own or somebody else's. */
+const mineToo = () => ({ bank: kept.bank, best: kept.best, album: kept.album, from: kept.from, tired: kept.tired });
 
 /** For whom a partner of the computer's plays on. */
 const gone = new Map();
@@ -558,7 +560,7 @@ function party(open, says = '') {
         if (!kept.name || !kept.where) { party(true, kept.name ? 'Which computer?' : 'A name first'); return; }
         const [host, port] = kept.where.split(':');
         sit.disabled = true; sit.textContent = 'Going there';
-        try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, onclose: (why) => { alone(); party(true, why); } })); party(false); } catch (e) { party(true, e.message); }
+        try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, kept: mineToo(), onclose: (why) => { alone(); party(true, why); } })); party(false); } catch (e) { party(true, e.message); }
     };
     // With a computer named, sitting down there is what one is about to do.
     const lit = () => { const there = !away && !!where.value.trim(); sit.classList.toggle('go', there); back.classList.toggle('go', !there); };
@@ -631,7 +633,7 @@ export function enter(r) { rowOfTurn = '';
     if (s.keeper) draw();
 }
 export function alone(seed = Date.now() % 1e9, mates_ = kept.mates) {
-    const r = new Room(rules, { seed, name: kept.name || 'You', kept: { bank: kept.bank, best: kept.best, album: kept.album, from: kept.from, tired: kept.tired } });
+    const r = new Room(rules, { seed, name: kept.name || 'You', kept: mineToo() });
     r.say([MATES, mates_]);
     enter(r);
 }
@@ -705,7 +707,7 @@ function look() {
     if (draft.empty || s.phase !== 'plan') draw(); else changed();
     // At somebody else's table the stair may begin lower: what one had is kept.
     if (s.from > kept.from || (s.from === kept.from && s.tired > kept.tired)) { kept.from = s.from; kept.tired = s.tired; keep(); }
-    if (mine.bank !== kept.bank || mine.best !== kept.best) { kept.bank = mine.bank; kept.album = [...new Set([...kept.album, ...mine.album])]; kept.best = mine.best; keep(); }
+    if (room.seated !== false && (mine.bank !== kept.bank || mine.best !== kept.best)) { kept.bank = mine.bank; kept.album = [...new Set([...kept.album, ...mine.album])]; kept.best = mine.best; keep(); }
 }
 requestAnimationFrame(frame);
 alone();

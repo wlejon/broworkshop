@@ -16,7 +16,8 @@ export function makeWave(roll, tide, people, sea = 1, spots = [], share = 1) {
     for (let i = 0; i < STRETCHES; i++) {
         const s = { weight: Math.round(base * (0.55 + 0.17 * i + roll() * 0.3)), no: -1, half: '', soft: 0 }, u = roll();
         if (tide > 1) { if (u < 0.12 + tide * 0.03) s.no = Math.floor(roll() * 4); else if (u < 0.2 + tide * 0.06) s.half = roll() < 0.5 ? 'run' : 'group'; else if (u > 0.9) { s.soft = 1; s.weight = Math.round(s.weight * 1.4); } }
-        strikes.push(s);
+        // Three sets are all a stretch has room for: more than they can well come to is never asked.
+        s.weight = Math.min(s.weight, s.no >= 0 || s.half ? 46 : 58); strikes.push(s);
     }
     const stood = strikes.map((_, i) => { const sets = spots.filter((o) => stretchOf(o.place) === i).map((o) => o.ids), sum = (how) => sets.reduce((v, ids) => v + holdsOf(ids, how), 0); return { i, sets, sum, all: sum(PLAIN) }; }).filter((o) => o.all).sort((a, b) => b.all - a.all || a.i - b.i);
     for (const o of stood.slice(0, Math.max(0, tide - 1))) { let worst = PLAIN, least = o.all; for (const how of HABITS) { const v = o.sum(how); if (v < least) { least = v; worst = how; } } Object.assign(strikes[o.i], worst, { soft: 0, kept: 1 }); }
@@ -30,7 +31,7 @@ export const strengthOf = (w, i) => w.spots.reduce((v, s) => v + (stretchOf(s.pl
 /** How heavy a tide is, before the chances of each strike. */
 function baseOf(tide, people, sea) { const k = Math.max(1, people), i = Math.min(3, Math.floor(k)), table = [0, 0.4, 1.45, 1.75, 1.95]; return (GROW[0] + GROW[1] * tide + GROW[2] * tide * tide) * (table[i] + (table[i + 1] - table[i]) * (k - i)) * SEA[sea]; }
 
-export const createWall = () => ({ spots: [], foot: [], strikes: [], at: -1, landed: [0, 0, 0, 0], clamps: 0, clamped: [], held: 0, dare: 1, hits: [], last: null, storm: 0, aim: -1, blows: [], hand: -1, caller: -1, lit: 0 });
+export const createWall = () => ({ spots: [], foot: [], strikes: [], at: -1, landed: [0, 0, 0, 0], clamps: 0, clamped: [], held: 0, dare: 1, hits: [], last: null, storm: 0, aim: -1, blows: [], hand: -1, caller: -1, lit: 0, back: null });
 /** The wave is seen: from now on it is known what comes. */
 export function sight(w, strikes) { w.strikes = strikes; w.dare = 1; w.caller = -1; w.at = -1; w.landed = [0, 0, 0, 0]; w.clamped = []; w.hits = []; w.last = null; w.lit = 0; }
 /** The open bet, before the wave: called two or three times as high, it is that much more held back, or that much more to break. */
@@ -44,14 +45,17 @@ export function build(w, seat, hand, plan) {
     if (!mayLand(w, seat)) return { ok: false, why: 'once' };
     if (plan.some((s) => s.place >= STRETCHES * SLOTS)) return { ok: false, why: 'place' };
     const r = landAt(w.spots, [...hand, ...w.foot], plan); if (!r.ok) return r;
+    w.back = w.at >= 0 && w.at < STRETCHES ? { seat, spots: w.spots, foot: w.foot, clamped: w.clamped, clamps: w.clamps, laid: r.laid.length } : null;
     const gone = new Set(r.laid); w.spots = r.spots; w.hand = seat; w.foot = w.foot.filter((id) => !gone.has(id)); if (w.at >= 0) w.landed[seat] = 1; { const was = w.clamped.length; w.clamped = w.clamped.filter((p) => w.spots.some((s) => s.place === p)); w.clamps += was - w.clamped.length; }
     return { ...r, hand: hand.filter((id) => !gone.has(id)) };
 }
+/** Takes back one's own landing between two strikes, as long as nobody has laid since and the next strike has not come. Gives how many pieces lie at the foot again. */
+export function unlay(w, seat) { const b = w.back; if (!b || b.seat !== seat) return -1; w.spots = b.spots; w.foot = b.foot; w.clamped = b.clamped; w.clamps = b.clamps; w.landed[seat] = 0; w.back = null; return b.laid; }
 /** The wave is over: of what still lies at the wall's foot the sea leaves eighteen, the lowest, and takes the rest. */
 export const DRY = 18;
 export function ebb(w, dry = DRY) { w.foot = sorted(w.foot).slice(0, dry); w.at = -1; w.strikes = []; w.clamped = []; }
 /** Holds a set fast, so that the next strike on it carries nothing off; or lets go again before the wave. */
-export function clampOn(w, place) { if (w.clamped.includes(place)) { w.clamped = w.clamped.filter((p) => p !== place); w.clamps++; return true; } if (!w.clamps || !w.spots.some((s) => s.place === place) || stretchOf(place) < w.at) return false; w.clamps--; w.clamped.push(place); return true; }
+export function clampOn(w, place) { if (w.clamped.includes(place)) { w.clamped = w.clamped.filter((p) => p !== place); w.clamps++; return true; } if (!w.clamps || !w.spots.some((s) => s.place === place) || stretchOf(place) < w.at) return false; w.back = null; w.clamps--; w.clamped.push(place); return true; }
 /** The last hour of a night: the grey one itself comes to the wall, three times. Twice it goes to where least stands, so that all have to be level; the last
  * time it stays where it is, with far more weight, and everything goes to that one stretch. It has no habits. */
 export const BLOWS = 3, weakest = (w) => { if (w.aim >= 0) return w.aim; let at = 0; for (let i = 1; i < STRETCHES; i++) if (strengthOf(w, i) < strengthOf(w, at)) at = i; return at; };
@@ -65,7 +69,7 @@ export function lean(w, most) { const v = w.blows[BLOWS - 1] = Math.max(w.blows[
 export function blow(w) { const hits = [...w.hits], r = strike(w, weakest(w)); w.hits = [...hits, r.held]; w.storm++; if (w.storm <= BLOWS) brace(w); return r; }
 /** The next strike. Gives what it did: { stretch, strength, weight, held, taken, fell }; the taken pieces are the sea's again. */
 export function strike(w, i = Math.max(0, w.at)) {
-    if (w.at < 0) w.at = 0; const s = w.strikes[i], strength = strengthOf(w, i), held = strength >= s.weight, taken = [], fell = [], spots = [];
+    w.back = null; if (w.at < 0) w.at = 0; const s = w.strikes[i], strength = strengthOf(w, i), held = strength >= s.weight, taken = [], fell = [], spots = [];
     for (const o of w.spots) {
         if (stretchOf(o.place) !== i || s.soft || w.clamped.includes(o.place)) { spots.push(o); continue; }
         const ids = sorted(o.ids); taken.push(ids.pop()); if (kindOf(ids)) spots.push({ place: o.place, ids }); else fell.push(...ids);
