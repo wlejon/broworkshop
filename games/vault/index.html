@@ -32,25 +32,18 @@
     <h1>The Vault</h1>
     <div id="rules">
     <div id="cards">
-      <div class="card"><b>1</b>
-        <span data-line="{hand} {to} {_}{_}{_}" data-tells="Lay pieces from your hand, and remake whatever lies there"></span>
-        <span data-line="{5d}{5b}{5c}" data-tells="A group: one number, different kinds"></span>
-        <span data-line="{3d}{4d}{5d}" data-tells="A run: one kind, in order, three or more"></span></div>
-      <div class="card"><b>2</b>
-        <span data-line="{bell} 1 2 3 &hellip; 9" data-tells="Each piece goes off at its number"></span>
-        <span data-line="{d} {to} {coin}" data-tells="Drill: throws gold, more in a longer row"></span>
-        <span data-line="{d}{c} {to} {coin}&#215;2" data-tells="Coil: doubles the drills of its number"></span>
-        <span data-line="{b}{hammer} {to} {hammer}{no}" data-tells="Brace: holds the warden's hammer"></span>
-        <span data-line="{hammer} {to} {l}" data-tells="Lure: draws the hammer to its own bench"></span></div>
-      <div class="card"><b>3</b>
-        <span data-line="{p0} {to} {coin}" data-tells="Run for the gold"></span>
-        <span data-line="{boom} {no}" data-tells="And out of the red"></span>
-        <span data-line="{coin} {to} {lock}{lock}{lock}{goldvault}" data-tells="Gold opens four locks, the last is the vault"></span></div>
-      <div class="card"><b>4</b>
-        <span data-line="{coin} &#215;1 &#215;1.5 &#215;2" data-tells="What you carry grows with every run without a hit"></span>
-        <span data-line="{boom} {to} &#215;1" data-tells="A hit takes half of that growth away"></span>
-        <span data-line="{bank} {tick}" data-tells="Banked it is safe"></span>
-        <span data-line="{bell}9 {to} {dawn}" data-tells="Nine bells, then it is dawn"></span></div>
+      <div class="way">
+        <span data-line="{3d}{4d}{5d}" data-px="40" data-tells="A run: one kind, in order, three or more"></span>
+        <span data-line="{5d}{5b}{5c}" data-px="40" data-tells="Or a group: one number, different kinds"></span>
+        <span data-line="{to} {bell} {to} {coin}" data-px="40" data-tells="The bell counts 1 to 9, and each piece goes off at its number"></span>
+        <span data-line="{p0} {to} {lock}{lock}{lock}{goldvault}" data-px="40" data-tells="Run for the gold, out of the red. It opens four locks, the last is the vault, within nine bells"></span>
+      </div>
+      <div class="way kinds">
+        <span data-line="{d} {coin}" data-px="28" data-tells="Drill: throws gold, more in a longer row"></span>
+        <span data-line="{c} {coin}&#215;2" data-px="28" data-tells="Coil: doubles the drills of its number"></span>
+        <span data-line="{b} {hammer}{no}" data-px="28" data-tells="Brace: holds the warden's hammer"></span>
+        <span data-line="{hammer} {to} {l}" data-px="28" data-tells="Lure: draws the hammer to its own bench"></span>
+      </div>
     </div>
     <button id="known" data-line="{p0} : {p1}" data-tells="Houses, partners, one against one" data-px="20"></button>
     </div>
