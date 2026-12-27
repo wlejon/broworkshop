@@ -130,6 +130,8 @@ export function without(s, p) {
     const floor = copy(last.floor), back = s.back.slice(0, k), [deed_, from, to] = last.words;
     for (const o of s.back.slice(k + 1)) {
         const [a, b, c, half] = o.words;
+        // (Nor if somebody else has put anything there, or taken it: it would come back onto what they have made.)
+        if (o.by !== p.i && [b, c].some((t) => t === from || t === to)) return null;
         if (lies(floor, b) !== lies(o.floor, b) || (a === SMASH && lies(floor, c) !== lies(o.floor, c))) return null;
         back.push({ ...o, floor: copy(floor) });
         if (!act(floor, a, b, c, half)) return null;

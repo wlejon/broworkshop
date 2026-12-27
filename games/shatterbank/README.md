@@ -62,14 +62,15 @@ to do as the house of people.
 ## Coming, going and agreeing
 
 A deed is meant for a pile as one sees it: if somebody else changes it first nothing
-is done or used up. One's own last deed can be taken back also after others have done
-something, as long as that does not rest on it. When the last person rings and the bell would leave clearly less
+is done or used up, and a click still meant for what somebody else has just moved picks up
+nothing else. One's own last deed can be taken back also after others have done
+something, as long as that does not rest on it or touch the same tiles. When the last person rings and the bell would leave clearly less
 gold than when another rang, that other is asked again.
 
 What somebody has picked up, and where they are about to put it, the others in the
 house see as it happens. A right click points at a tile, a drag with the right button
 from one to another; that stays until something is done there, or the bell. The page
-says a bell ahead which piles will then stand on a tile's last crack. Dashed lines show
+says a bell ahead how many piles will then stand on a tile's last crack or be too heavy for any. Dashed lines show
 how each thief comes, red for those who get away with gold; pointing at one that waits
 shows its whole way, out again too, and hides the others. The hint says what it would do
 and what comes of it.
