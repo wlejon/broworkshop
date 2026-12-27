@@ -13,7 +13,7 @@ fights no more. Every tenth floor has a great keeper, and beating it brings ever
 Everybody can undo their own last change as long as nobody has built on it. Bringing a keeper down in its first turn with four fifths of the light
 left rouses the next one: it is stronger, and leaves one charm more to choose from. Any other win calms it by one.
 
-People come and go while a climb is on. Keepers are fitted to how many are there when a floor begins.
+People come and go while a climb is on. Whoever sits down while the others choose a charm between two floors may choose too, but nobody waits for them. Keepers are fitted to how many are there when a floor begins.
 
 - `beats.js` what a set does, the charms, the habits of keepers, and one whole turn worked out in advance. `rules.js` the climb, commands, partners.
 - `album.js` the 157 places at home, one for every set there can be, and the light they give a climb.

@@ -5,7 +5,7 @@ import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
 import { CHARMS, HABITS, KINDS, PUSH_COST, value, sunk, muster } from '/app/beats.js';
-import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, BEAT } from '/app/rules.js';
+import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -174,7 +174,7 @@ function tell() {
     over();
 }
 /** Whom one waits for. */
-function waiting(what) { const slow = s.seats.filter((p, i) => p.in && i !== me && !p[what]).map((p) => p.name); return slow.length ? 'Waiting for ' + slow.join(' and ') : 'Waiting'; }
+function waiting(what) { const slow = s.seats.filter((p, i) => p.in && i !== me && (what === 'took' ? awaited(s, p) : !p[what])).map((p) => p.name); return slow.length ? 'Waiting for ' + slow.join(' and ') : 'Waiting'; }
 /** Who sits here, what they have, and what they say. */
 function who() {
     const seats = $('#seats');
@@ -210,7 +210,8 @@ function over() {
     // The keeper goes down first, then one is asked.
     if (s.phase === 'spoils' && stage.sinking) o.classList.add('late'); else o.classList.remove('late');
     if (s.phase === 'spoils') {
-        o.append(el('h2', '', nameOf(s.floor) + ' gives way'));
+        if (s.seats[me].late) o.append(el('h2', '', 'You are in'), el('p', 'ask', 'The others have just beaten floor ' + s.floor + '. They choose what helps all of you from here on. Choose too if you like: nobody waits for you, and the next floor brings you a hand of your own'));
+        else o.append(el('h2', '', nameOf(s.floor) + ' gives way'));
         if (s.keeper.great) { const news = s.seats[me].news.length; o.append(el('p', 'ask', 'Its story is done. Every creature on the stair has gone home' + (news ? ', and ' + news + ' hut' + (news > 1 ? 's are' : ' is') + ' lit there' : '')), el('p', '', 'Next comes ' + STORIES[storyOf(s.floor + 1)].name + ': a fresh stair, new hands, full light')); }
         const row = el('div', 'offer');
         s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Nothing changes' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => { picked = i; over(); }; row.appendChild(b); });

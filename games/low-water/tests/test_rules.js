@@ -81,6 +81,11 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
     const spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }], quiet = () => 0.5; assert(makeWave(quiet, 1, 1, 0, spots).every((s) => !s.kept), 'nothing to remember at first'); const s = makeWave(quiet, 3, 1, 0, spots); assert(s[0].kept && s[0].no === 0 && s[1].kept && s[1].no === 1, 'against each its colour');
     const w = createWall(); w.spots = spots; sight(w, s); assert(!strengthOf(w, 0) && !strengthOf(w, 1), 'as they stand they withstand nothing'); const plan = planFor(w, [], { skill: 0.6, seat: 0 }); assert(build(w, 0, [], plan).ok && strengthOf(w, 0) && strengthOf(w, 1), 'changed about they do');
 }
+{   // Who takes a mate's place begins with nothing brought in, and the sum of all stays; who comes back finds theirs.
+    const s = game.begin(5), none = [0, 0, 0, 0]; game.sit(s, 0); game.step(s, none, [[2, 3, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]); s.night.players[0].bank = 7; s.night.players[1].bank = 30;
+    game.sit(s, 1); assert(s.night.players[1].bank === 0 && s.mated === 30 && s.night.players[0].bank === 7, 'a mate\'s points went to a person'); s.night.players[1].bank = 12; game.leave(s, 1); game.sit(s, 1); assert(s.night.players[1].bank === 12, 'who came back lost what was theirs');
+    s.night.over = 1; assert(game.result(s).bank === 49, 'the sum of all: ' + game.result(s).bank);
+}
 {   // A calm sea takes half as long again over a tide.
     const last = (sea) => { const s = createNight({ seed: 3, seats: 1, here: [1], sea }); let n = 0; while (s.phase === 'run' && n++ < 60 * 200) tick(s, [KEYS.here]); return n; }, long = last(0) / last(1); assert(long > 1.45 && long < 1.55, `a calm tide: ${long.toFixed(2)} times as long`);
 }

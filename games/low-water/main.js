@@ -32,7 +32,7 @@ function gliding(n, dt) {
     return { ...n, players: n.players.map((p, i) => { if (i === room.seat || !p.here) { glide.delete(i); return p; } let g = glide.get(i); if (!g || Math.hypot(p.x - g.x, p.y - g.y) > 160) glide.set(i, g = { x: p.x, y: p.y }); g.x += (p.x - g.x) * u; g.y += (p.y - g.y) * u; return { ...p, x: g.x, y: g.y }; }) };
 }
 /** Who sits at the table, and whether they are out: the first page follows it. */
-let shownFor = ''; const at = () => JSON.stringify([room.where, room.who, room.state.on, room.state.night.over, room.state.wish]);
+let shownFor = '', entering = false, overAt = 0; const at = () => JSON.stringify([room.where, room.who, room.state.on, room.state.night.over, room.state.wish]);
 /** A row of buttons of which one is chosen. */
 function choice(id, list, value, pick) { $(id).replaceChildren(...list.map(([v, name]) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(value === v)); b.onclick = () => pick(v); return b; })); }
 function menu() {
@@ -45,7 +45,7 @@ async function sit() {
     if (room.where !== 'here') { room.close(); room = own(); $('table').textContent = ''; menu(); return; }
     kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); save(); if (!kept.where) { $('table').textContent = 'Where? Give the name or address of the computer that holds the table.'; $('where').focus(); return; }
     const [host, port] = kept.where.split(':'); $('table').textContent = `Going to ${host}…`;
-    try { room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { room = own(); $('start').hidden = false; $('end').hidden = true; menu(); $('table').textContent = why; } }); nights = room.state.on ? room.state.nights : 0; } catch (e) { $('table').textContent = `${e.message}.`; }
+    try { room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { room = own(); $('start').hidden = false; $('end').hidden = true; menu(); $('table').textContent = why; } }); nights = room.state.on ? room.state.nights : 0; entering = true; } catch (e) { $('table').textContent = `${e.message}.`; }
     menu();
 }
 /** Out onto the sand: a new night, or along with the one that is going on. */
@@ -59,17 +59,17 @@ function finish(s) {
     $('end').querySelector('h2').textContent = n.other ? `${{ [-1]: 'Even', [mySide(s.night)]: 'Your wall has it' }[winner(s.night)] ?? 'The other wall has it'}: ${n.lamps} lamps to ${n.theirs.lamps}${n.lamps === n.theirs.lamps ? `, ${n.wall.held} held back to ${n.theirs.wall.held}` : ''}.` : n.lamps > 0 ? `The wall stands: ${n.lamps} lamps burning after ${TIDES} tides.` : `Dark after ${n.sums.length} tides.`;
     const row = (cells, tag = 'td') => { const tr = document.createElement('tr'); tr.append(...cells.map((c) => { const e = document.createElement(tag); e.textContent = c; return e; })); return tr; };
     $('end').querySelector('table').replaceChildren(row(['', 'brought in', 'best haul', 'laid in the wall', 'swept home'], 'th'), ...[...n.players.entries()].sort(([, a], [, b]) => (a.side !== n.side) - (b.side !== n.side)).flatMap(([i, p]) => (p.bank || p.here ? [row([`${n.other && p.side !== n.side ? 'Over there: ' : ''}${i === room.seat ? 'You' : room.who[i] || 'Mate'}, ${ROLES[p.role].name.toLowerCase()}`, p.bank, p.best, p.laid, p.wet])] : [])));
-    $('best').textContent = `You held back ${total} of the sea. ${old && total > old ? `Your best yet like this: before it was ${old}.` : old ? `Your best like this is ${old}.` : ''}`; book.hush(); const list = book.tonight; $('tonight').textContent = list.length ? `In your book tonight: ${list.sort((a, b) => b.fresh - a.fresh).map((f) => (f.fresh ? `★ ${f.name} (new)` : f.name)).join(', ')}.` : ''; $('end').hidden = false; $('again').focus();
+    $('best').textContent = `You held back ${total} of the sea. ${old && total > old ? `Your best yet like this: before it was ${old}.` : old ? `Your best like this is ${old}.` : ''}`; book.hush(); const list = book.tonight; $('tonight').textContent = list.length ? `In your book tonight: ${list.sort((a, b) => b.fresh - a.fresh).map((f) => (f.fresh ? `★ ${f.name} (new)` : f.name)).join(', ')}.` : ''; $('leave').hidden = room.where === 'here'; $('end').hidden = false; $('again').focus();
 }
 /** What is to be heard and shown of where the room has got to. */
 function follow() {
-    const s = room.state, n = s.night; if (s.nights !== nights) { nights = s.nights; book.begin(); if (s.on && !n.over) { $('end').hidden = true; surge = 0; if ($('start').hidden) view.focus(); } else menu(); wall.clear(); }
-    if (!s.on || paused) return; book.follow(s.marks.done[room.seat] ?? [], performance.now(), () => sound.play('post')); $('note').className = n.phase === 'wall' ? 'wall' : ''; if (n.over) { if (told !== s.nights && $('start').hidden) finish(s); return; }
+    const s = room.state, n = s.night; if (s.nights !== nights) { nights = s.nights; book.begin(); if (s.on && !n.over) { $('end').hidden = true; if (room.where !== 'here') $('start').hidden = true; surge = 0; if ($('start').hidden) view.focus(); } else menu(); wall.clear(); }
+    if (!s.on || paused) return; book.follow(s.marks.done[room.seat] ?? [], performance.now(), () => sound.play('post')); $('note').className = n.phase === 'wall' ? 'wall' : ''; if (n.over) { if (told !== s.nights && $('start').hidden) { overAt ||= performance.now(); if (performance.now() - overAt > 1500) finish(s); } return; } overAt = 0;
     sound.hear(seen(n), room.seat); if (n.phase === 'wall') { sound.water(0.12); return; } const t = tideOf(n.tide), part = partOf(n.tide, n.f), k = part === 'back' ? surgeAt(n.tide, n.f - t.ebb - t.slack) + 1 : 0; if (k > surge) sound.play('surge'); surge = k; sound.water(part === 'back' ? 0.1 + k * 0.2 / SURGES : 0.05 * levelAt(n.tide, n.f) / HIGH);
 }
 function frame(now) {
     const k = devicePixelRatio || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
-    if (!paused) room.frame(input()); if (!$('start').hidden && room.where !== 'here' && at() !== shownFor) menu(); follow(); const s = room.state;
+    if (!paused) room.frame(input()); if (entering && room.who[room.seat]) { entering = false; if (room.state.on && !room.state.night.over) go(); } if (!$('start').hidden && room.where !== 'here' && at() !== shownFor) menu(); follow(); const s = room.state;
     const names = room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), walling = s.on && s.night.phase === 'wall' && $('start').hidden, dt = Math.min(0.05, (now - before) / 1000 || 0); before = now;
     const night = gliding(seen(s.night), dt); stage.draw(walling && wall.peeking ? seenBy(night, 1 - night.side) : night, room.seat, paused ? 0 : dt, !walling); stage.resize(w, h, Math.min(w / W, h / H));
     if (walling) wall.draw(view.getContext('2d'), w, h, night, room.seat, names, s.night.players.some((p, i) => isMate(s, i) && p.side === mySide(s.night)) ? s.hush[mySide(s.night)] : -1, among.minds(night, room.seat));
@@ -90,6 +90,6 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { const n = KEY[e.key] ?? KEY[e.key.toLowerCase()]; if (n) down.delete(n); });
 addEventListener('blur', () => { down.clear(); if (room.where === 'here' && room.state.on && !room.state.night.over && $('start').hidden) { paused = true; sound.quiet(); } });
-$('go').onclick = $('again').onclick = go; $('change').onclick = () => { $('end').hidden = true; $('start').hidden = false; menu(); }; $('join').onclick = sit; $('read').onclick = () => book.open(); $('book').querySelector('button').onclick = () => { $('book').hidden = true; $('read').focus(); }; $('tips').onclick = () => { kept.seen.length = 0; tips = createTips(kept.seen); wall.again(); save(); $('table').textContent = 'Everything will be explained again as it turns up.'; }; $('name').value = kept.name; $('where').value = kept.where;
+$('go').onclick = $('again').onclick = go; $('change').onclick = () => { $('end').hidden = true; $('start').hidden = false; menu(); }; $('join').onclick = sit; $('leave').onclick = () => { $('end').hidden = true; $('start').hidden = false; sit(); $('table').textContent = 'You got up. What you brought in stays with the wall. Good night!'; }; $('read').onclick = () => book.open(); $('book').querySelector('button').onclick = () => { $('book').hidden = true; $('read').focus(); }; $('tips').onclick = () => { kept.seen.length = 0; tips = createTips(kept.seen); wall.again(); save(); $('table').textContent = 'Everything will be explained again as it turns up.'; }; $('name').value = kept.name; $('where').value = kept.where;
 wished(); room.once(); menu(); requestAnimationFrame(frame);
 globalThis.page = { wall, among, get seen() { return kept.seen; }, get room() { return room; }, step(held) { room.once(held ?? input()); follow(); } };
