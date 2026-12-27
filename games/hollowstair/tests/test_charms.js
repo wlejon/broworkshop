@@ -39,4 +39,12 @@ for (let i = 0; i < 60; i++) {
     if (i % 2) great += rare === 3; else small += rare;
 }
 assert(great === 30 && small === 0, `rare ones after great keepers only: ${great} of 30, ${small}`);
+{
+    // Two heavy strikes never meet on one beat, whatever the dice say.
+    const { intent, muster } = await import('/app/beats.js');
+    for (const habits of [['pound', 'weigh'], ['weigh', 'pound']]) for (let r = 0; r < 27; r++) {
+        const plan = intent({ life: 90, full: 90, might: 20, habits, roll: [r % 3, Math.floor(r / 3) % 3, 0], turn: 0, sore: 0, few: true }, muster([], []));
+        assert(plan.filter((p) => p.strike).length === 3 && Math.max(...plan.map((p) => p.strike)) === 20, 'three beats, none struck twice: ' + JSON.stringify(plan.map((p) => p.strike)));
+    }
+}
 console.log('PASS charms');
