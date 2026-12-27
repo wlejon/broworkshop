@@ -223,6 +223,8 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     { const [a, b, u] = view.centre(4, 3); tap(a, b + u * 0.15); } same([p.x, p.y, bellcourt.ui.chosen], [3, 4, 91], 'a click on a figure means the figure, also where a stone lies behind it'); keyDown('Escape'); keyUp('Escape'); go(8); settle();
     { const [a, b] = view.centre(4, 3), [c] = view.centre(5, 3); tap(a + (c - a) * 0.42, b); } same([p.x, p.y, bellcourt.ui.chosen], [4, 3, -1], 'and one beside the figure walks to that stone'); press('undo');
     square(4, 4); settle(); ok(bellcourt.ui.chosen === 91 && view.buttons().length === 8, 'a click on a mask gives what can be done to it'); shot('wheel');
+    // While the hand that shows the first deed rests on its button, the court shows what it would do.
+    { const { sign } = view.buttons().find((b) => b.ok), all = () => view.trying(); bellcourt.ui.lesson = { id: 91, sign }; bellcourt.ui.hint = null; mouseMove(5, 5); let seen = 0, not = 0; for (const end = Date.now() + 3600; Date.now() < end;) { go(1); if (bellcourt.ui.chosen === 91 && all()) seen++; else not++; } ok(seen > 10 && not > 10, `the hand shows it, and does not all the time: ${seen}, ${not}`); bellcourt.ui.lesson = null; }
     const turn = view.buttons().find((b) => b.deed === TURN && b.turn === 1); mouseMove(turn.x, turn.y); settle(); shot('trying');
     same(s.masks[0].face, 0, 'to point at a button only shows it'); tap(turn.x, turn.y); same([s.masks[0].face, p.deeds], [1, 1], 'a click does it');
     same(bellcourt.ui.chosen, -1, 'and the buttons are gone'); press('undo'); same([s.masks[0].face, p.deeds], [0, 2], 'Undo takes it back');

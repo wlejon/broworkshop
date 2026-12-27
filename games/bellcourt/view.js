@@ -109,8 +109,8 @@ export async function createView(canvas, under) {
         const [hx, hy] = onScreen(at[0], at[1], 1.55);
         // (Under the buttons about it there is no room.)
         if (how.runs && !how.chosen) plate('{run}{to}{court}', x, y + high * 1.05, px * 1.1, GOLD);
-        else if (!how.chosen) for (const { i, name } of how.takers) plate(`{hand}${i === how.me ? 'You' : name}`, x, y + high * 1.05, px, PEOPLE[i]);
-        if (how.falls) plate('{broken}', hx, hy, 24, GOLD); else if (how.lose) plate(`\u2212${how.lose}{heart}`, hx, hy, 17, '#fff');
+        else if (!how.chosen) for (const { i, name } of how.takers) plate(i === how.me ? 'Mine' : `{hand}${name}`, x, y + high * 1.05, px, PEOPLE[i]);
+        if (how.falls) { g.globalAlpha = soon(); plate('{broken}', hx, hy, 24, GOLD); g.globalAlpha = 1; } else if (how.lose) plate(`\u2212${how.lose}{heart}`, hx, hy, 17, '#fff');
     }
 
 
@@ -139,12 +139,17 @@ export async function createView(canvas, under) {
         }
         const b = buttons.find((o) => o.over);
         // (What it does stands under them, or over them where there is no room below.)
-        if (b) { const under = Math.max(...buttons.map((o) => o.y)) + b.r + 20, low = under < H - 150 ? under : Math.min(...buttons.map((o) => o.y)) - b.r - 20, lost = `\u2212${heavy ? 2 : 1}{heart}`; plate(b.name + (!b.ok ? '  ' + b.why : b.reared ? '  {held}' : b.bumps ? (b.again ? '  \u22120{heart}' : `  ${lost}${b.both ? ' ' + lost : ''}`) : ''), Math.max(200, Math.min(W - 200, b.x)), low, 18, b.ok ? TEXT : '#ffb3a6'); }
+        if (b) { const under = Math.max(...buttons.map((o) => o.y)) + b.r + 20, low = under < H - 150 ? under : Math.min(...buttons.map((o) => o.y)) - b.r - 20, lost = `\u2212${heavy ? 2 : 1}{heart}`; plate(b.name + (!b.ok ? '  ' + b.why : b.reared ? '  {held}' : b.bumps ? (b.again ? '  \u22120{heart}' : `  ${lost}${b.both ? ' ' + lost : ''}`) : '') + (ui.again && b.deed === PUSH && ui.again.id === b.id && ui.again.f === b.f ? '   Again?' : ''), Math.max(200, Math.min(W - 200, b.x)), low, 18, b.ok ? TEXT : '#ffb3a6'); }
     }
+    /** What the last picture showed as if it were done already. */
+    let tried = null;
+    const soon = () => 0.7 + 0.3 * Math.sin(clock * 5);
+    /** The hand of the first deed: how far it is in its round, and whether it rests on the button before it presses. */
+    const LESSON = 3.4, resting = () => { const f = (clock % LESSON) / LESSON; return f > 0.36 && f < 0.86; };
     /** The first move, shown and not told: a hand goes to a mask, and to the button about it, until one has done something. */
     function lesson({ id, sign }, s, me, chosen) {
         const m = s.masks.find((o) => o.id === id); if (!m || (chosen && chosen.id !== id)) return;
-        const p = onScreen(me.x, me.y, 0.5), b = chosen && buttons.find((o) => o.sign === sign && o.ok), u = p[2], q = onScreen(m.x, m.y, 0.6), from = b ? q : p, to = b ? [b.x, b.y] : q, f = (clock % 2.1) / 2.1, go = Math.max(0, Math.min(1, (f - 0.1) / 0.45)), e = go * go * (3 - 2 * go), press = f > 0.6 && f < 0.78, x = from[0] + (to[0] - from[0]) * e, y = from[1] + (to[1] - from[1]) * e;
+        const p = onScreen(me.x, me.y, 0.5), b = chosen && buttons.find((o) => o.sign === sign && o.ok), u = p[2], q = onScreen(m.x, m.y, 0.6), from = b ? q : p, to = b ? [b.x, b.y] : q, f = (clock % LESSON) / LESSON, go = Math.max(0, Math.min(1, (f - 0.06) / 0.3)), e = go * go * (3 - 2 * go), press = f > 0.72 && f < 0.84, x = from[0] + (to[0] - from[0]) * e, y = from[1] + (to[1] - from[1]) * e;
         g.lineWidth = 4; g.strokeStyle = MINT; g.beginPath(); g.arc(to[0], to[1], (b ? b.r : u * 0.42) + 5 + 4 * Math.sin(clock * 5), 0, TAU); g.stroke();
         g.save(); g.globalAlpha = f > 0.88 ? (1 - f) / 0.12 : Math.min(1, f * 12); g.shadowColor = '#000'; g.shadowBlur = 10; mark(g, 'hand', x + u * 0.1, y + u * 0.2, u * (press ? 0.21 : 0.25), '#fff'); g.restore();
     }
@@ -165,7 +170,8 @@ export async function createView(canvas, under) {
         let c = s, trying = null;
         if (chosen) {
             wheel(s, me, chosen, ui);
-            const b = buttons.find((o) => o.over && o.ok);
+            // (While the hand that shows the first deed rests on its button, the court shows what it would do, as it does for a pointer.)
+            const b = buttons.find((o) => o.over && o.ok) || (ui.lesson?.id === chosen.id && !ui.hint && resting() && !buttons.some((o) => o.over) ? buttons.find((o) => o.sign === ui.lesson.sign && o.ok) : undefined);
             if (b) { const there = copy(s), p = there.players[me.i]; if (b.to.steps) walk(there, p, b.to.x, b.to.y); if (act(there, p, b.deed, b.id, b.turn)) { c = there; trying = b; } }
         } else buttons.length = 0;
         // (With partners who go after one, what the bell brings is what it brings once they have been at it.)
@@ -190,7 +196,8 @@ export async function createView(canvas, under) {
         if (lamp) { const [x, y] = onScreen(lamp.x, lamp.y, 1.9); plate(after_.length ? `{hits}${after_.map(([m, k]) => FACES[m.kind] + (k + 1)).join(' ')}` : '{lantern}{ok}', x, y, 19, after_.length ? RED : '#9ad8a6'); }
         // (No tag over the light of a lantern either.)
         for (const l of s.lamps) { const [x, y, u] = onScreen(l.x, l.y, 0.42); taken.push({ x, y, w: u * 0.4, h: u * 0.5 }); }
-        if (after) s.lamps.forEach((l, i) => { if (l.lit && !after.court.lamps[i].lit) { const [x, y] = onScreen(l.x, l.y, 1.4); plate('{out}', x, y, 22, RED); } });
+        // (What is only to come beats; what has happened stands still.)
+        if (after) { g.globalAlpha = soon(); s.lamps.forEach((l, i) => { if (l.lit && !after.court.lamps[i].lit) { const [x, y] = onScreen(l.x, l.y, 1.4); plate('{out}', x, y, 22, RED); } }); g.globalAlpha = 1; }
         if (quiet) c.masks.forEach((m, k) => { const o = after.court.masks.find((q) => q.id === m.id); label(m, k, { runs: s.send === m.id && !!ui.they, me: ui.me, worth: s.worth, takers: play ? s.players.filter((p) => p.on && s.takes[p.i] === m.id) : [], chosen: chosen && chosen.id === m.id, falls: !o, lose: o ? m.hp - o.hp : 0 }); });
         for (const p of c.players) if (p.on) {
             const at = stage.personAt(p.i), [x, y, u] = onScreen(at[0], at[1] + 0.44), mine = p.i === ui.me, o = s.players[p.i];
@@ -237,6 +244,7 @@ export async function createView(canvas, under) {
         for (const p of pops) { const long = p.long || 1.05, k = (clock - p.t) / long; if (k >= 1) continue; const y = p.y - 40 * k; g.globalAlpha = 1 - k ** 3; write(p.text, p.x, y, p.px, p.colour, 'center', 800, '#17131bdd'); g.globalAlpha = 1; }
         for (let i = pops.length - 1; i >= 0; i--) if (clock - pops[i].t > (pops[i].long || 1.05)) pops.splice(i, 1);
         around(s, ui, after, looked, look, plan);
+        tried = trying;
         return trying;
     }
 
@@ -268,7 +276,7 @@ export async function createView(canvas, under) {
             x += 46;
         }
         zone(16, 10, x - 30, 46, `Court ${s.court} of ${s.courts}. Every third has a great mask`);
-        const w = write(`{bell}${s.bell}${s.bell >= TIRED ? '   {mask}\u22121{heart}' : ''}`, 24, 76, 20, SOFT, 'left', 700); zone(20, 62, w + 12, 28, s.bell >= TIRED ? 'The masks tire: a heart less at every bell' : 'Bells in this court');
+        const w = write(`{bell}${s.bell}${s.bell >= TIRED ? '   {mask}\u22121{heart}' : s.bell > 1 ? `   ${TIRED}{to}{mask}\u22121{heart}` : ''}`, 24, 76, 20, SOFT, 'left', 700); zone(20, 62, w + 12, 28, s.bell >= TIRED ? 'The masks tire: a heart less at every bell' : `Bells in this court. From bell ${TIRED} the masks lose a heart at every bell`);
     }
     /** What those felled at one bell bring, as a ladder; `n` fall as things stand, `struck` of them by another mask. */
     function ladder(s, n, struck) {
@@ -307,7 +315,7 @@ export async function createView(canvas, under) {
             write(did, 58, y + 28, 17, p.done ? '#8f8796' : PEOPLE[p.i], 'left', 700, '#120e16d9'); if (did && !p.computer) zone(54, y + 14, 130, 28, p.done ? 'Has rung' : 'Deeds left before the bell');
             y += 68;
         }
-        s.boons.forEach((b, k) => { const spent = b === 'shutters' && !s.shut, w = write(ui.boon(b) + (spent ? ' {no}' : ''), 24, y + 10 + k * 25, 16, spent ? SOFT : '#dcc8e8', 'left', 650, '#120e16d9'); zone(20, y - 2 + k * 25, w + 12, 25, ui.boon(b, true)); });
+        s.boons.forEach((b, k) => { const spent = b === 'shutters' && !s.shut, w = write(ui.boon(b) + (spent ? ', used' : ''), 24, y + 10 + k * 25, 16, spent ? SOFT : '#dcc8e8', 'left', 650, '#120e16d9'); zone(20, y - 2 + k * 25, w + 12, 25, ui.boon(b, true)); });
         // The other court, as far as one has come oneself.
         if (ui.they && !(look && m && m.stray)) {
             const { names, court, bell, over, then, mine, points, taken, sent, more } = ui.they, X = W - 24, card = taken.at(-1), last = sent.at(-1), low = then ? 100 : 0, THEIRS = '#9fd0ff', L = X - 200, row = (label, a, b, v) => { write(label, L, v, 17, SOFT, 'left'); write(String(a), X - 76, v, 19, THEIRS, 'right', 700); write(String(b), X, v, 19, b >= a ? '#9ad8a6' : RED, 'right', 700); };
@@ -338,7 +346,7 @@ export async function createView(canvas, under) {
         if (!s.reserve.length && !s.masks.length) return;
         if (s.great && s.masks.some((m) => MASKS[m.kind].great)) next(`${FACES[s.great]}{broken} +${GREAT_PAYS * s.worth}`, 'It calls more as long as it stands. When it falls the others run');
         else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s) + 1 && !s.great) next(s.masks.length <= runners(s) ? `{bell}{to}${'{run}'.repeat(s.masks.length)}{to}{court}{ok}` : `{broken}{to}${'{run}'.repeat(runners(s))}{to}{court}{ok}`, s.masks.length <= runners(s) ? 'What is left runs away at the bell, and the court is won' : 'Fell one, and what is left runs away: the court is won');
-        else if (s.reserve.length) next(`{mask}${s.reserve.length}`, 'Masks still to come');
+        else if (s.reserve.length) next(`+${s.reserve.length} {mask}`, 'Masks still to come');
     }
 
     /** After a run: everybody among the lanterns, under each what they did best, and if it was won the bell rings and the great masks stand there as trophies. */
@@ -371,5 +379,5 @@ export async function createView(canvas, under) {
     /** Another run; what happened up to `upto` is no news to whoever has just come. */
     function fresh(upto = 0) { seen = upto; pops.length = 0; stage.fresh(); }
     size();
-    return { draw, still, size, fresh, squareAt, stage, /** What the sign at (x, y) means, or ''. */ saysAt: (x, y) => (buttons.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 8) ? '' : zones.find((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h)?.says) || '', /** The masks that strike the lantern under the pointer. */ aims: () => aims, centre: (x, y) => onScreen(x, y, 0.1), /** What somebody asks for, where its sign stands. */ askAt: (x, y) => asked.find((o) => Math.hypot(x - o.x, y - o.y) < o.r) || null, buttonAt: (x, y) => buttons.find((b) => Math.hypot(x - b.x, y - b.y) < b.r) || null, buttons: () => buttons };
+    return { draw, still, trying: () => tried, size, fresh, squareAt, stage, /** What the sign at (x, y) means, or ''. */ saysAt: (x, y) => (buttons.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 8) ? '' : zones.find((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h)?.says) || '', /** The masks that strike the lantern under the pointer. */ aims: () => aims, centre: (x, y) => onScreen(x, y, 0.1), /** What somebody asks for, where its sign stands. */ askAt: (x, y) => asked.find((o) => Math.hypot(x - o.x, y - o.y) < o.r) || null, buttonAt: (x, y) => buttons.find((b) => Math.hypot(x - b.x, y - b.y) < b.r) || null, buttons: () => buttons };
 }
