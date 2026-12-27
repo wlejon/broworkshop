@@ -59,6 +59,8 @@ export const BLOWS = 3, weakest = (w) => { if (w.aim >= 0) return w.aim; let at 
 export const blowsOf = (tide, people, sea, share, dare) => { const base = baseOf(tide, people, sea); return [...BLOW.map((v) => Math.round(base * share * dare * v)), Math.round((base * 0.9 + 8) * share * CALLED[dare - 1])]; };
 export function storm(w, tide, people, sea, share = 1) { w.blows = blowsOf(tide, people, sea, share, w.dare); w.storm = 1; w.aim = -1; w.last = null; w.hits = []; brace(w); }
 function brace(w) { w.at = -1; w.landed = [0, 0, 0, 0]; if (w.storm === BLOWS) w.aim = weakest(w); w.strikes = Array.from({ length: STRETCHES }, (_, i) => ({ weight: w.aim < 0 || w.aim === i ? w.blows[w.storm - 1] : 0, no: -1, half: '', soft: 0 })); }
+/** The last blow asks for what the wall really has: at least what was said beforehand, and more where more could stand. */
+export function lean(w, most) { const v = w.blows[BLOWS - 1] = Math.max(w.blows[BLOWS - 1], Math.floor(most * 0.7)); w.strikes[w.aim].weight = v; }
 /** Its next blow; as strike() gives it. */
 export function blow(w) { const hits = [...w.hits], r = strike(w, weakest(w)); w.hits = [...hits, r.held]; w.storm++; if (w.storm <= BLOWS) brace(w); return r; }
 /** The next strike. Gives what it did: { stretch, strength, weight, held, taken, fell }; the taken pieces are the sea's again. */

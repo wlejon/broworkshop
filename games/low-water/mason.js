@@ -9,6 +9,8 @@ export function setsOf(ids) {
     for (let n = 1; n <= 9; n++) { const g = [0, 1, 2, 3].map((c) => have[c][n]).filter((id) => id >= 0); if (g.length >= 3) { out.push(g); if (g.length === 4) for (const x of g) out.push(g.filter((id) => id !== x)); } }
     return out;
 }
+/** About the most that three sets out of these pieces can come to. */
+export function heaviest(ids, sets = SLOTS) { if (!sets) return 0; const sum = (o) => o.reduce((v, id) => v + numberOf(id), 0); return setsOf(ids).sort((a, b) => sum(b) - sum(a)).slice(0, 10).reduce((v, o) => Math.max(v, sum(o) + heaviest(ids.filter((id) => !o.includes(id)), sets - 1)), 0); }
 /** Up to `slots` sets that together withstand `need`, spending the least; or, when that cannot be, the strongest found. */
 function choose(ids, strike, need, slots, tries) {
     let best = null; const look = (left, sum, spent, list) => {
@@ -23,6 +25,8 @@ function shuffle(w, from, steps, keep) {
     const at = new Map(w.spots.filter((s) => stretchOf(s.place) >= from).map((s) => [s.place, s.ids])), value = () => { let n = 0; for (let i = from; i < STRETCHES; i++) { let v = 0; for (let r = 0; r < SLOTS; r++) { const ids = at.get(i * SLOTS + r); if (ids) v += holdsOf(ids, w.strikes[i]); } n += v >= w.strikes[i].weight ? 4 : v / w.strikes[i].weight; } return n; };
     const first = value(); let now = first; const swap = (a, b) => { const x = at.get(a), y = at.get(b); if (y) at.set(a, y); else at.delete(a); if (x) at.set(b, x); else at.delete(b); };
     for (let n = 0; n < steps; n++) { let best = null, most = now + 0.01; for (const a of [...at.keys()].sort((x, y) => x - y)) for (let b = from * SLOTS; b < STRETCHES * SLOTS; b++) { if (stretchOf(a) === stretchOf(b) || (at.has(b) && b < a) || keep.includes(a) || keep.includes(b)) continue; swap(a, b); const v = value(); swap(a, b); if (v > most) { most = v; best = [a, b]; } } if (!best) break; swap(...best); now = most; }
+    // Nothing that held may fall by it.
+    const holds = (sets) => Array.from({ length: STRETCHES }, (_, i) => i < from || sets.reduce((v, [p, ids]) => v + (stretchOf(p) === i ? holdsOf(ids, w.strikes[i]) : 0), 0) >= w.strikes[i].weight), after = holds([...at]); if (holds(w.spots.map((s) => [s.place, s.ids])).some((ok, i) => ok && !after[i])) return null;
     if (now < first + 2) return null; const plan = [...at].filter(([p, ids]) => w.spots.find((s) => s.place === p)?.ids !== ids).map(([place, ids]) => ({ place, ids })).sort((a, b) => a.place - b.place); return plan.length ? plan : null;
 }
 /** A landing for this seat: [{ place, ids }], or null when there is nothing it would better. The sets on the places in `keep` stay as they are; `rest`: once
