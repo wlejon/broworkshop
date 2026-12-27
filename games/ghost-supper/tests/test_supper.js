@@ -62,6 +62,8 @@ const street = (stalls, queue, parts = 1) => { const st = { k: 0, parts, lantern
 {   // A bun calls the stalls to whom it hits; and what a great guest would find is known days before.
     const two = street([on('ladle', 1, 0, 3)], [{ kind: 2, craves: SWEET, at: 1 }, { kind: 2, craves: SWEET, at: 40 }]); for (let i = 0; i < 170; i++) walk(two, () => {}); const [a, b] = two.guests, was = [a.fed, b.fed]; throwBun(two, b.id, 1, () => {}); for (let i = 0; i < 100; i++) walk(two, () => {}); ok(b.fed - was[1] > 5 && a.fed === was[0], `the stall serves the one behind first: ${JSON.stringify([was, a.fed, b.fed])}`);
     const none = alone(two, 5, 5, 0, () => []), more = (two.stalls.push(on('griddle', 2, 0, 3)), alone(two, 5, 5, 0, () => [])); ok(none > 0 && more > none && two.guests.length === 2, `more stalls fill more: ${none} ${more}`);
+    // (Moon tea sets a great guest back, over and over: the reckoning must come to an end.)
+    for (let k = 0; k < 4; k++) two.stalls.push(on('moon', k, 1, 3)); const three = alone(two, 5, 7, 3, () => []); ok(three >= more && three < 4, `with moon tea too: ${three}`);
 }
 {   // Half way to every great guest comes a crowd, and if none of it stays hungry a lantern is lit again.
     const s = createState(8, [{ name: 'Ann' }]), [st] = s.streets, night = () => { s.players[0].done = true; const n = s.night; for (let i = 0; i < 9000 && s.night === n && s.phase !== OVER; i++) tick(s); }, counts = []; same([1, 2, 3, 4, 5, 8, 13, 15].filter(crowded), [3, 8, 13], 'the crowded nights');

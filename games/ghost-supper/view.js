@@ -1,7 +1,7 @@
 // view.js — draws the festival: the street with its stalls and guests, who is expected
 // tonight, the market and one's bench. It only looks; what is done is in main.js.
 import { COLS, PLOTS, STALLS, GUESTS, TASTES, worth } from "./stalls.js";
-import { wants } from "./street.js";
+import { wants, CALLED } from "./street.js";
 import { DAY, NIGHT, CHARM, OVER, BENCH, ON_STREET, OFFERS, LANTERNS, lineUp, lies, placed, whyNot, streetOf, mates, owned, copies } from "./rules.js";
 import { TAU, TASTE_COLOURS, OWNERS, glow, taste, ghost, tall, stall, wares, stars, lantern, coin, bun, dish, keeper } from "./shapes.js";
 import * as scene from "./scene.js";
@@ -129,6 +129,8 @@ export function createView(canvas) {
             scene.mirrored(g, x, y + u * 0.04, tall(q.kind, u) * 0.5, u * 0.26, left > 0.02 ? TASTE_COLOURS[q.craves] : '#aebcec', 0.16, at);
             ghost(g, x, y, u, q.kind, o);
             const top = y - tall(q.kind, u) - u * 0.12;
+            // (Whoever has caught a bun is served first for a while: a ring at the feet, which runs down.)
+            if (q.called > st.t) { const wide = tall(q.kind, u) * 0.5; g.lineCap = 'round'; g.lineWidth = Math.max(3, u * 0.035); for (const [c, part] of [['#1a162690', 1], ['#ffe08a', (q.called - st.t) / CALLED]]) { g.strokeStyle = c; g.beginPath(); g.ellipse(x, y + u * 0.02, wide, wide * 0.32, 0, -TAU / 4, -TAU / 4 + TAU * part); g.stroke(); } }
             // (Which way it goes: a small arrow beside what it craves. Who bears coins shows one.)
             const r = Math.max(7, u * 0.1), ax = x + q.dir * r * 1.5; g.fillStyle = '#efe9dccc'; g.beginPath(); g.moveTo(ax, top - r * 0.6); g.lineTo(ax + q.dir * r * 0.8, top); g.lineTo(ax, top + r * 0.6); g.fill();
             taste(g, q.craves, x, top, r);

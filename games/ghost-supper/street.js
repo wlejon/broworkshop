@@ -55,7 +55,8 @@ export function alone(st, night, kind, craves, charmsOf, level = 0) {
     const t = { parts: st.parts, lanterns: 99, points: 0, stalls: st.stalls.map((o) => ({ ...o })), queue: [{ kind, craves, from: 0, at: 1, more: 1 }] };
     open(t, night, charmsOf, level); walk(t, () => {});
     const [q] = t.guests, need = q.need; q.need = 1e9;
-    while (!q.gone && walk(t, () => {}));
+    // (Moon tea sets a guest back again and again: whoever can eat no end would never leave. Three times full is enough to know.)
+    while (!q.gone && q.fed < 3 * need && t.t < 12000 && walk(t, () => {}));
     return q.fed / need;
 }
 /** One frame. `say(e)`: what happens. Returns whether the night goes on. */

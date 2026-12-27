@@ -146,7 +146,7 @@ function outlook(s, p, o) {
     if (glance.sums.length < 4) return;
     const full = Math.round(100 * glance.sums.reduce((a, b) => a + b, 0) / 4); box.classList.toggle('short', full < 100);
     box.children[0].textContent = `${GUESTS[kind].name} comes ${when === 0 ? 'tonight' : when === 1 ? 'tomorrow' : `in ${when} nights`}`;
-    box.children[1].textContent = `${full} % full at the end of the street as it stands, if nobody else came`;
+    box.children[1].textContent = `${full > 250 ? 'More than twice as' : `${full} %`} full at the end of the street as it stands, if nobody else came`;
 }
 /** The page's own parts, when something about them has changed. */
 function parts(s, p, o) {
@@ -164,7 +164,7 @@ function parts(s, p, o) {
     $('fresh').textContent = p.free ? 'New offers: free' : `New offers: ${FRESH}`; $('fresh').disabled = !day || (!p.free && p.coins < FRESH);
     $('hold').textContent = p.hold ? 'Kept' : 'Keep these'; $('hold').classList.toggle('on', p.hold); $('hold').disabled = !day || s.night >= NIGHTS;
     const cost = PLACE[p.places]; $('place').textContent = cost ? `Place ${p.places + 1} for a stall: ${cost}` : 'All eight places are yours'; $('place').disabled = !day || !cost || p.coins < cost;
-    { const n = strokes(s, p.street), full = n >= most(s, p.street); $('gong').textContent = !n ? 'Ring the gong: 3 guests more' : full ? `The gong: ${n} strokes, no more` : `Gong: stroke ${n + 1}, 3 hungrier guests`; $('gong').classList.toggle('on', n > 0); $('gong').disabled = !day || full; $('ungong').hidden = !p.gong || !day; }
+    { const n = strokes(s, p.street), full = n >= most(s, p.street); $('gong').textContent = !n ? 'Ring the gong: 3 guests more' : full ? `The gong: ${n} strokes, no more` : s.phase === NIGHT ? `The gong: ${plural(n, 'stroke')}` : `Again: 3 hungrier (${n})`; $('gong').classList.toggle('on', n > 0); $('gong').disabled = !day || full; $('ungong').hidden = !p.gong || !day; }
     const others = mates(s, o.k).filter((q) => !q.done && q !== p);
     $('done').textContent = s.phase === NIGHT ? 'Night\u2026' : p.done ? (others.length || people(s).some((q) => !q.done) ? 'Not yet after all' : '\u2026') : 'Open for the night'; $('done').classList.toggle('on', p.done && s.phase === DAY); $('done').disabled = !day;
     const x = ui.from >= 0 && lies(s, p, ui.from); $('chosen').hidden = !x || !day;
