@@ -2,7 +2,8 @@
 //
 // Run: bro-headless --grant files,declared demos/merrowan demos/merrowan/tests/remake.js
 import { pack, unpack, version } from '../keep.js';
-import { make } from '../make.js';
+import { raise, settle } from '../make.js';
 const fs = require('fs'), zlib = require('zlib'), dir = `${bro.app.dir}/made`, of = await version();
 fs.mkdirSync(dir, { recursive: true }); for (const f of fs.readdirSync(dir)) fs.unlinkSync(`${dir}/${f}`);
-await make({ keep: (name, fresh) => { const file = pack(fresh()); fs.writeFileSync(`${dir}/${name}-${of}.gz`, zlib.gzipSync(file, { level: 9 })); console.log('RESULT', name, of, file.length); return unpack(file); } });
+const keep = (name, fresh) => { const file = pack(fresh()); fs.writeFileSync(`${dir}/${name}-${of}.gz`, zlib.gzipSync(file, { level: 9 })); console.log('RESULT', name, of, file.length); return unpack(file); };
+await settle(await raise({ keep }), { keep });

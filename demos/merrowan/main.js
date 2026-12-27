@@ -1,16 +1,18 @@
 // Merrowan: a country that is not anywhere, on one sheet, from the whole of it down to the houses.
 import { way } from '/lib/atlas/routes.js';
 import { keeper } from './keep.js';
-import { make } from './make.js';
+import { raise, settle } from './make.js';
+import { steps } from './steps.js';
 import { view, FROM, TO } from './view.js';
 
 const $ = id => document.getElementById(id), ground = $('ground'), ink = $('ink'), frame = () => new Promise(requestAnimationFrame);
-const say = async what => { $('doing').textContent = what; await frame(); await frame(); };
+const say = what => { $('doing').textContent = what; };
 document.fonts.add(await new FontFace('Hearth', 'url(/lib/type/hearth/Hearth-Regular.ttf)').load());
 
-// The land and its roads take a while to make, and come out the same each time: they come with the app.
-const keep = await keeper();
-const M = await make({ say, keep }), V = await view(M, { say }), { P } = M, g = ink.getContext('2d');
+// The land and its roads take a while to make, and come out the same each time: they come with the app. The rest is made
+// while the sheet lies open: it can be moved from the first, and what is made comes on it as it is.
+const keep = await keeper(), run = steps(() => drag || flight || Math.abs(Math.log(want.per / now.per)) > 1e-3);
+const M = await raise({ keep }), V = await view(M, { run, say }), { P } = M, g = ink.getContext('2d');
 let wide = 0, high = 0, dirty = true, shown = null, flight = null; const now = { x: 0, y: 0, per: FROM }, want = { ...now }, least = () => Math.min(TO, Math.min((wide - 60) / M.WIDE, (high - 60) / M.HIGH)), held = () => { want.per = Math.max(least(), Math.min(TO, want.per)); want.x = Math.max(0, Math.min(M.WIDE, want.x)); want.y = Math.max(0, Math.min(M.HIGH, want.y)); };
 function fit() { const d = devicePixelRatio; wide = innerWidth; high = innerHeight; for (const c of [ground, ink]) { c.width = Math.round(wide * d); c.height = Math.round(high * d); } g.setTransform(d, 0, 0, d, 0, 0); held(); dirty = true; }
 addEventListener('resize', fit); fit(); Object.assign(want, { x: M.WIDE / 2, y: M.HIGH / 2, per: least() }); Object.assign(now, want);
@@ -44,7 +46,7 @@ function tell(x, y) {
     const h = M.L.height(x, y); let best = 14 / now.per + 0.2, at = null; for (const p of P) { const d = Math.hypot(p.x - x, p.y - y) - (now.per > 40 ? p.radius : 0); if (d < best) { best = d; at = p; } }
     $('here').textContent = (at ? `${at.name}, ${at.people.toLocaleString()} people · ` : '') + (h > 0 ? `${Math.round(h)} m` : `sea, ${Math.round(-h)} m deep`);
 }
-$('names').append(...P.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => Object.assign(document.createElement('option'), { value: p.name })));
+const offer = () => $('names').append(...P.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => Object.assign(document.createElement('option'), { value: p.name })));
 const placed = t => { t = t.trim().toLowerCase(); return t ? P.findIndex(p => p.name.toLowerCase() === t) >= 0 ? P.findIndex(p => p.name.toLowerCase() === t) : t.length > 2 ? P.findIndex(p => p.name.toLowerCase().startsWith(t)) : -1 : -1; };
 function find(from, to) {
     const a = placed(from), b = placed(to), said = $('answer'); shown = null; said.textContent = '';
@@ -60,6 +62,10 @@ $('ask').addEventListener('submit', e => { e.preventDefault(); find($('from').va
 
 function rule() { let km = 100; for (const k of [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]) if (k * now.per > 90) { km = k; break; } $('scale').querySelector('i').style.width = km * now.per + 'px'; $('scale').querySelector('b').textContent = km < 1 ? `${km * 1000} m` : `${km} km`; }
 function draw() { V.draw(ground, g, corner(), wide, high, shown); rule(); dirty = false; }
-function tick(t) { const dt = Math.min(0.05, (t - last) / 1000); last = t; if (step(dt) || dirty) draw(); requestAnimationFrame(tick); }
-draw(); await frame(); $('cover').classList.add('gone'); $('ask').hidden = $('foot').hidden = false; requestAnimationFrame(t => { last = t; tick(t); });
-globalThis.merrowan = { M, V, now, want, fly, find, busy: () => !!flight };
+function tick(t) { const dt = Math.min(0.05, (t - last) / 1000); last = t; if (step(dt) || dirty || V.changing()) draw(); requestAnimationFrame(tick); }
+draw(); await frame(); $('cover').classList.add('gone'); $('foot').hidden = false; requestAnimationFrame(t => { last = t; tick(t); });
+const open = globalThis.merrowan = { M, V, now, want, fly, find, busy: () => !!flight, whole: false };
+(async () => {
+    await frame(); await settle(M, { keep, run, say, add: (kind, things) => { const added = V.add(kind, things); if (kind === 'ferries') { offer(); $('ask').hidden = false; } return added; } });
+    await V.write(); open.whole = true; $('doing').classList.add('gone');
+})();

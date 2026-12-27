@@ -3,12 +3,20 @@
 // Run: bro-headless --grant files,declared demos/merrowan demos/merrowan/tests/test_merrowan.js
 import { check, eq, test, done } from '/lib/kit/test.js';
 import { shipped, version } from '../keep.js';
-const $ = id => document.getElementById(id), m = await (async () => { assert(waitUntil(() => globalThis.merrowan, 120000), 'the map opens'); return globalThis.merrowan; })();
+const $ = id => document.getElementById(id), m = await (async () => { assert(waitUntil(() => globalThis.merrowan, 60000), 'the sheet opens'); return globalThis.merrowan; })();
 const land = () => assert(waitUntil(() => !m.busy(), 20000), 'the flight lands');
 const put = (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event('change', { bubbles: true })); };
 
 const of = await version(), own = await Promise.all(['land', 'ways'].map(n => shipped(n, of)));
 test('the land and its roads come with the app, as its sources make them', () => { check(own.every(Boolean), 'made/ is of older sources: run tests/remake.js'); });
+
+test('the map is there, and can be moved, while it is made', () => {
+  const was = performance.now; performance.now = () => perf.now();   // (the page's clock stands still within a frame here, and the work would never stop for one)
+  let frames = 0; const said = new Set(), centre = m.M.WIDE / 2; m.want.per *= 2; m.want.x = centre + 20;
+  assert(waitUntil(() => { if (!m.whole) { frames++; said.add($('doing').textContent); } return m.whole; }, 120000), 'the map is made'); performance.now = was;
+  check(frames > 25 && said.size > 3, `it is seen as it is made: ${frames} frames, ${said.size} stages`);
+  check(Math.abs(m.now.x - centre - 20) < 0.01, 'and went where it was moved to'); advanceTime(1000); m.fly(m.M.WIDE / 2, m.M.HIGH / 2, 6); land();
+});
 
 test('the whole country, then one place', () => {
   check(!$('ask').hidden && !$('foot').hidden, 'the panels are there');
