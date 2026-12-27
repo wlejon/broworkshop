@@ -56,10 +56,11 @@ export function createView(canvas) {
     /** Where those who wait to come in stand, outside their door. */
     function outside(floor, i) {
         const { door } = floor.thieves[i], [x, y] = foot(door), k = floor.thieves.slice(0, i).filter((t) => t.door === door).length;
-        const dx = xOf(door), dy = yOf(door), down = dy === DEEP - 1, up = dy === 0, side = dx === 0 ? -1 : 1, row = Math.floor(k / (up || down ? 5 : 3)), col = [0, -1, 1, -2, 2][k % 5];
+        const dx = xOf(door), dy = yOf(door), down = dy === DEEP - 1, up = dy === 0, side = dx === 0 ? -1 : 1, row = Math.floor(k / (up || down ? 5 : 3)), col = [0, -1, 1, -2, 2][k % 5], wide = ox - 200 > 1.62 * u ? 3 : 2, back = Math.floor(k / wide);
         // (Beside each other as long as there is room, so that everybody's hearts can be read.)
         if (up || down) return [x + col * u * 0.36, y + (up ? -1 : 1) * u * DEEPNESS * (0.86 + row * (up ? 0.42 : 0.62)) + (up ? 0.05 : 0.1) * u];
-        return [x + side * u * (0.76 + (k % 3) * 0.35), y + row * u * 0.68];
+        // (And clear of what is written at the sides: two abreast where three would not fit.)
+        return [x + side * u * (0.76 + (k % wide) * 0.35), y + back * u * 0.68];
     }
     /** The floor in the middle of a bell: `at` in steps. Follows the bell's own account of itself. */
     function during(s, at) {
@@ -268,6 +269,7 @@ export function createView(canvas) {
         const marks = MARKS[Math.max(1, s.players.filter((p) => p.on).length)], most = marks[2] * 1.1, wide = 190;
         g.fillStyle = '#3a3344'; g.beginPath(); g.roundRect(x - wide, 300, wide, 10, 5); g.fill(); g.fillStyle = '#ffd166'; g.beginPath(); g.roundRect(x - wide, 300, Math.max(10, wide * Math.min(1, now / most)), 10, 5); g.fill();
         for (const n of marks) { const mx = x - wide + wide * n / most, is = now >= n; g.fillStyle = is ? '#ffd166' : '#17131d'; g.strokeStyle = is ? '#fff2c9' : '#8b8296'; g.lineWidth = 2; g.beginPath(); g.arc(mx, 305, 8, 0, TAU); g.fill(); g.stroke(); text(String(n), mx, 328, { size: 14, align: 'center', colour: is ? '#ffd166' : SOFT }); }
+        text(now >= marks[2] ? 'all three marks of a night' : `${marks.find((n) => now < n) - now} more for the ${['first', 'second', 'third'][marks.findIndex((n) => now < n)]} mark`, x, 349, { size: 14, colour: SOFT, align: 'right' });
         // The other house, as far as one has come oneself.
         if (ui.they) {
             const { names, rung, gold, mine, bell, over } = ui.they, mx = x - wide + wide * Math.min(1, gold / most), far = over ? `at the end, with ${ui.they.sum}` : `at bell ${bell}`;
