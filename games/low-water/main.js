@@ -47,7 +47,7 @@ async function sit() {
     if (room.where !== 'here') { room.close(); room = own(); $('table').textContent = ''; menu(); return; }
     kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); save(); if (!kept.where) { $('table').textContent = 'Where? Give the name or address of the computer that holds the table.'; $('where').focus(); return; }
     const [host, port] = kept.where.split(':'); $('table').textContent = `Going to ${host}…`;
-    try { room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { room = own(); $('start').hidden = false; $('end').hidden = true; menu(); $('table').textContent = why; } }); nights = room.state.on ? room.state.nights : 0; entering = true; } catch (e) { $('table').textContent = `${e.message}.`; }
+    try { room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why, left) => { if (left?.state.on && !left.state.night.over) { room = left; among.at(room); among.welcome('The table is gone. The night goes on here, with mates for the others'); return; } room = own(); $('start').hidden = false; $('end').hidden = true; menu(); $('table').textContent = why; } }); nights = room.state.on ? room.state.nights : 0; entering = true; } catch (e) { $('table').textContent = `${e.message}.`; }
     menu();
 }
 /** Out onto the sand: a new night, or along with the one that is going on. */
