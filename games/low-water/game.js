@@ -2,7 +2,7 @@
 import { KEYS, ROLE, away, createNight, tick } from './rules.js';
 import { mateKeys, newMind } from './mates.js';
 import { planFor } from './mason.js';
-import { STRETCHES, build, clampOn, dareTo, stretchOf } from './wall.js';
+import { STRETCHES, build, clampOn, dareTo, stretchOf, weakest } from './wall.js';
 import { before, beforeLanding, landed, newMarks, watch } from './feats.js';
 import { spotsFromBytes } from '/lib/together/commands.js';
 
@@ -24,11 +24,11 @@ function mates(s) {
     const n = s.night, w = n.wall, { turns } = s; if (n.rest || turns.wait-- > 0) { if (n.rest) { turns.people = turns.mates = 0; turns.wait = 60; } return; } const people = s.people.every((p, i) => !p || n.ready[i]) && s.people.some(Boolean), seats = [0, 1, 2, 3].filter((i) => isMate(s, i));
     turns.wait = people ? 40 : 100; const skill = SKILLS[s.wish.skill];
     if (people || turns.mates <= turns.people) for (const i of seats) { const plan = planFor(w, [], { skill, seat: i }); if (!plan) continue; const r = build(w, i, [], plan); if (r.ok) { n.players[i].laid += r.laid.length; turns.mates++; return; } }
-    if (!people) return; const at = Math.max(0, w.at); if (at < STRETCHES && w.clamps > 2) { const o = w.spots.find((q) => stretchOf(q.place) === at && !w.clamped.includes(q.place)); if (o && clampOn(w, o.place)) return; } for (const i of seats) n.ready[i] = 1;
+    if (!people) return; const at = w.storm ? weakest(w) : Math.max(0, w.at); if (at < STRETCHES && w.clamps > 2) { const o = w.spots.find((q) => stretchOf(q.place) === at && !w.clamped.includes(q.place)); if (o && clampOn(w, o.place)) return; } for (const i of seats) n.ready[i] = 1;
 }
 
 export const game = {
-    id: 'low-water', version: 6, seats: SEATS, fps: 60,
+    id: 'low-water', version: 7, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), wish: { all: 3, skill: 1, sea: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: { people: 0, mates: 0, wait: 0 }, marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
     sit(s, seat) { away(s.night, seat); s.people[seat] = 1; Object.assign(s.marks, { done: s.marks.done.with(seat, []), hurt: s.marks.hurt.with(seat, 1), lured: s.marks.lured.with(seat, 0), swept: s.marks.swept.with(seat, 0), since: s.marks.since.with(seat, s.on ? s.night.tide + (s.night.phase === 'wall' ? 1 : 0) : 0) }); },
     leave(s, seat) { away(s.night, seat); s.people[seat] = 0; s.minds[seat] = newMind(); },

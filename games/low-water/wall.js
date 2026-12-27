@@ -12,7 +12,7 @@ export const STRETCHES = 5, SLOTS = 3, stretchOf = (place) => Math.floor(place /
 /** The sea remembers the wall it left (`spots`): the strongest stretches it meets with the habit they withstand worst, from tide to tide more of them. So a
  *  wall that only stands there is not enough, and nothing has to be brought to mend that: its sets have to change places, or be made into others. */
 export function makeWave(roll, tide, people, sea = 1, spots = []) {
-    const k = Math.max(1, people), i = Math.min(3, Math.floor(k)), table = [0, 0.5, 1.45, 1.75, 1.95], base = (GROW[0] + GROW[1] * tide + GROW[2] * tide * tide) * (table[i] + (table[i + 1] - table[i]) * (k - i)) * SEA[sea], strikes = [];
+    const base = baseOf(tide, people, sea), strikes = [];
     for (let i = 0; i < STRETCHES; i++) {
         const s = { weight: Math.round(base * (0.55 + 0.17 * i + roll() * 0.3)), no: -1, half: '', soft: 0 }, u = roll();
         if (tide > 1) { if (u < 0.12 + tide * 0.03) s.no = Math.floor(roll() * 4); else if (u < 0.2 + tide * 0.06) s.half = roll() < 0.5 ? 'run' : 'group'; else if (u > 0.9) { s.soft = 1; s.weight = Math.round(s.weight * 1.4); } }
@@ -22,16 +22,19 @@ export function makeWave(roll, tide, people, sea = 1, spots = []) {
     for (const o of stood.slice(0, Math.max(0, tide - 1))) { let worst = PLAIN, least = o.all; for (const how of HABITS) { const v = o.sum(how); if (v < least) { least = v; worst = how; } } Object.assign(strikes[o.i], worst, { soft: 0, kept: 1 }); }
     return strikes;
 }
-const PLAIN = { no: -1, half: '' }, HABITS = [0, 1, 2, 3].map((no) => ({ no, half: '' })).concat({ no: -1, half: 'run' }, { no: -1, half: 'group' }), GROW = [8, 2.4, 0.25], SEA = [0.5, 0.7, 0.9];
+const PLAIN = { no: -1, half: '' }, HABITS = [0, 1, 2, 3].map((no) => ({ no, half: '' })).concat({ no: -1, half: 'run' }, { no: -1, half: 'group' }), BLOW = [0.4, 0.5, 0.6], GROW = [8, 2.4, 0.25], SEA = [0.5, 0.7, 0.9];
 /** What a set withstands of a strike. */
 export function holdsOf(ids, strike) { let v = 0; for (const id of ids) if (colourOf(id) !== strike.no) v += numberOf(id); return strike.half && kindOf(ids) === strike.half ? Math.floor(v / 2) : v; }
 export const strengthOf = (w, i) => w.spots.reduce((v, s) => v + (stretchOf(s.place) === i ? holdsOf(s.ids, w.strikes[i]) : 0), 0);
 
-export const createWall = () => ({ spots: [], foot: [], strikes: [], at: -1, landed: [0, 0, 0, 0], clamps: 0, clamped: [], held: 0, dare: 1, hits: [], last: null });
+/** How heavy a tide is, before the chances of each strike. */
+function baseOf(tide, people, sea) { const k = Math.max(1, people), i = Math.min(3, Math.floor(k)), table = [0, 0.5, 1.45, 1.75, 1.95]; return (GROW[0] + GROW[1] * tide + GROW[2] * tide * tide) * (table[i] + (table[i + 1] - table[i]) * (k - i)) * SEA[sea]; }
+
+export const createWall = () => ({ spots: [], foot: [], strikes: [], at: -1, landed: [0, 0, 0, 0], clamps: 0, clamped: [], held: 0, dare: 1, hits: [], last: null, storm: 0, blows: [] });
 /** The wave is seen: from now on it is known what comes. */
 export function sight(w, strikes) { w.strikes = strikes; w.dare = 1; w.at = -1; w.landed = [0, 0, 0, 0]; w.clamped = []; w.hits = []; w.last = null; }
 /** The open bet, before the wave: called two or three times as high, it is that much more held back, or that much more to break. */
-export function dareTo(w, times) { if (w.at >= 0 || times < 1 || times > 3) return false; for (const s of w.strikes) s.weight = Math.round(s.weight / w.dare) * times; w.dare = times; return true; }
+export function dareTo(w, times) { if (w.at >= 0 || w.storm || times < 1 || times > 3) return false; for (const s of w.strikes) s.weight = Math.round(s.weight / w.dare) * times; w.dare = times; return true; }
 /** Whether a seat may land now: as often as it likes before the wave and after it, once between two strikes. */
 export const mayLand = (w, seat) => w.at < 0 || w.at >= STRETCHES || !w.landed[seat];
 /** Lays a plan down with a seat's own pieces and those at the wall's foot. Gives what landAt() gives; `hand` is then the seat's. */
@@ -47,9 +50,15 @@ export const DRY = 6;
 export function ebb(w) { w.foot = sorted(w.foot).slice(0, DRY); w.at = -1; w.strikes = []; w.clamped = []; }
 /** Holds a set fast, so that the next strike on it carries nothing off; or lets go again before the wave. */
 export function clampOn(w, place) { if (w.clamped.includes(place)) { w.clamped = w.clamped.filter((p) => p !== place); w.clamps++; return true; } if (!w.clamps || !w.spots.some((s) => s.place === place) || stretchOf(place) < w.at) return false; w.clamps--; w.clamped.push(place); return true; }
+/** The last hour of a night: the grey one itself comes to the wall, three times, and each time to where least stands. It has no habits, only weight. */
+export const BLOWS = 3, weakest = (w) => { let at = 0; for (let i = 1; i < STRETCHES; i++) if (strengthOf(w, i) < strengthOf(w, at)) at = i; return at; };
+export function storm(w, tide, people, sea) { const base = baseOf(tide, people, sea) * w.dare; w.blows = BLOW.map((v) => Math.round(base * v)); w.storm = 1; w.last = null; w.hits = []; brace(w); }
+function brace(w) { w.at = -1; w.landed = [0, 0, 0, 0]; w.strikes = Array.from({ length: STRETCHES }, () => ({ weight: w.blows[w.storm - 1], no: -1, half: '', soft: 0 })); }
+/** Its next blow; as strike() gives it. */
+export function blow(w) { const hits = [...w.hits], r = strike(w, weakest(w)); w.hits = [...hits, r.held]; w.storm++; if (w.storm <= BLOWS) brace(w); return r; }
 /** The next strike. Gives what it did: { stretch, strength, weight, held, taken, fell }; the taken pieces are the sea's again. */
-export function strike(w) {
-    if (w.at < 0) w.at = 0; const i = w.at, s = w.strikes[i], strength = strengthOf(w, i), held = strength >= s.weight, taken = [], fell = [], spots = [];
+export function strike(w, i = Math.max(0, w.at)) {
+    if (w.at < 0) w.at = 0; const s = w.strikes[i], strength = strengthOf(w, i), held = strength >= s.weight, taken = [], fell = [], spots = [];
     for (const o of w.spots) {
         if (stretchOf(o.place) !== i || s.soft || w.clamped.includes(o.place)) { spots.push(o); continue; }
         const ids = sorted(o.ids); taken.push(ids.pop()); if (kindOf(ids)) spots.push({ place: o.place, ids }); else fell.push(...ids);

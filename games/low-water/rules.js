@@ -10,7 +10,7 @@
 //   the grey one   swims behind the edge of the water when it comes back, after the heaviest load. It lifts its head, and throws itself up the sand at where
 //           that load is. Then it lies there a while, and nothing goes on under it.
 //   lure    looks like salvage. Salvage winks twice, a lure three times. It holds a foot for a while.
-import { createWall, ebb, makeWave, sight, strike } from './wall.js';
+import { BLOWS, blow, createWall, ebb, makeWave, sight, storm, strike } from './wall.js';
 import { spare } from './hand.js';
 import { colourOf, kindOf, numberOf, PIECES } from '/lib/together/table.js';
 import { DEEP, FPS, H, W, WALL, groundOf, heightAt, lengthOf, levelAt, partOf, roll, tideOf } from './shore.js';
@@ -35,6 +35,8 @@ export function createNight({ seed = 1, seats = 4, sea = 1, here = [] } = {}) {
     for (let i = 0; i < seats; i++) s.players.push({ here: here[i] ?? 0, mate: 0, role: i, x: W / 2 + (i - 1.5) * 90, y: WALL + 40, dx: 0, dy: -1, moving: 0, load: [], posts: [], busy: 0, held: 0, cool: 0, dash: 0, loud: 0, planks: 3, was: 0, bank: 0, got: 0, laid: 0, wet: 0, best: 0, rode: 0 });
     turn(s); return s;
 }
+/** For how many the wave is made: a mate counts half. */
+const weightOf = (s) => s.players.reduce((v, p) => v + (p.here ? (p.mate ? 0.5 : 1) : 0), 0);
 const hereOf = (s) => s.players.filter((p) => p.here).length;
 const tell = (s, kind, player, x, y, n = 0) => { s.moments.push({ f: s.frame, kind, player, x: Math.round(x), y: Math.round(y), n }); if (s.moments.length > 24) s.moments.shift(); };
 
@@ -49,7 +51,7 @@ function chestOf(s, sea) { for (let k = 0; k < 60; k++) { const c = Math.floor(r
 /** A new tide: what lies out there, and who stands about. */
 function turn(s) {
     s.tide++; s.f = 0; s.phase = 'run'; const g = groundOf(s.seed), t = tideOf(s.tide), here = Math.max(1, hereOf(s)), low = t.low + 0.03, all = [];
-    sight(s.wall, makeWave(() => roll(s), s.tide, s.players.reduce((v, p) => v + (p.here ? (p.mate ? 0.5 : 1) : 0), 0), s.sea, s.wall.spots)); s.planks = []; s.items = []; const away = new Set([...s.wall.foot, ...s.wall.spots.flatMap((o) => o.ids)]), sea = [];
+    sight(s.wall, makeWave(() => roll(s), s.tide, weightOf(s), s.sea, s.wall.spots)); s.planks = []; s.items = []; const away = new Set([...s.wall.foot, ...s.wall.spots.flatMap((o) => o.ids)]), sea = [];
     for (let id = 0; id < PIECES; id++) if (!away.has(id)) sea.push(id);
     // A chest holds three that make a set, from deeper than the sea goes back.
     for (let k = 0; k < 1 + (here + s.tide) / 3; k++) { const o = place(s, g, low, low + 0.25, 70, all); if (!o) continue; const three = chestOf(s, sea); if (!three) break; all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: 0, num: 0, fake: 0, chest: 1, ask: 0, holds: three }); }
@@ -72,9 +74,10 @@ function settle(s) { s.phase = 'wall'; s.rest = 0; s.ready = [0, 0, 0, 0]; s.her
 /** What the wave does next, once all are ready: strike by strike, and then the ebb. */
 function wave(s) {
     s.ready = [0, 0, 0, 0]; const w = s.wall;
+    if (w.storm) { if (w.storm <= BLOWS) { const r = blow(w); s.rest = 1.5 * FPS; if (!r.held) s.lamps--; tell(s, r.held ? 'held' : 'dark', -1, W / 2, WALL, r.stretch); if (s.lamps > 0 && w.storm <= BLOWS) return; } s.over = s.frame; return; }
     if (w.at < w.strikes.length) { const r = strike(w); s.rest = 1.5 * FPS; if (!r.held) s.lamps--; tell(s, r.held ? 'held' : 'dark', -1, W / 2, WALL, r.stretch); if (s.lamps > 0) return; }
     const outs = 5 - w.strikes.filter((_, i) => w.hits[i]).length; if (!outs && s.lamps > 0 && s.lamps < LAMPS) { s.lamps++; tell(s, 'relit', -1, W / 2, WALL, 1); }
-    s.sums.push({ tide: s.tide, out: outs, by: s.players.map((p) => p.got) }); if (s.tide >= TIDES || s.lamps <= 0) { s.over = s.frame; return; } ebb(w); turn(s);
+    s.sums.push({ tide: s.tide, out: outs, by: s.players.map((p) => p.got) }); if (s.lamps <= 0) { s.over = s.frame; return; } if (s.tide >= TIDES) { storm(w, s.tide, weightOf(s), s.sea); tell(s, 'storm', -1, W / 2, WALL); return; } ebb(w); turn(s);
 }
 
 function drop(s, p, i, at) { s.items.push(piece(i.id, clamp(at.x, 20, W - 20), clamp(at.y, 20, WALL - 12))); }

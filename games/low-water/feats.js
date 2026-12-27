@@ -1,7 +1,7 @@
 // feats.js — the book: thirty-six things worth doing, each by reading the sea or by remaking the wall well, none by playing long. This watches a night
 // and notes who did what; it changes nothing that counts. What a person at the wall does for all is written into everybody's book.
 import { kindOf } from '/lib/together/table.js';
-import { SLOTS, STRETCHES, strengthOf } from './wall.js';
+import { BLOWS, SLOTS, STRETCHES, strengthOf } from './wall.js';
 import { HERON, LAMPS, headUp, holds } from './rules.js';
 import { layOut } from './hand.js';
 import { partOf, surgeAt, tideOf } from './shore.js';
@@ -36,7 +36,7 @@ export const FEATS = [
     [2, 'Ten on a calm sea', 'End a night on a calm sea with all ten lamps burning'],
     [2, 'Ten on a strong sea', 'End a night on a strong sea with all ten lamps burning'],
     [2, 'Ten on a wild sea', 'End a night on a wild sea with all ten lamps burning'],
-    [2, 'Five hundred', 'Hold back 500 in a night'],
+    [2, 'Eye to eye', 'Hold all three blows of the grey one, at the end of a night'],
     [2, 'A thousand', 'Hold back 1000 in a night'],
     [2, 'Two thousand', 'Hold back 2000 in a night'],
     [2, 'By two lamps', 'Be down to two lamps, and still see the morning'],
@@ -50,7 +50,7 @@ const SAND = 0, STONE = 12, NIGHT = 24;
 export const newMarks = () => ({ done: [[], [], [], []], hurt: [0, 0, 0, 0], lured: [0, 0, 0, 0], swept: [0, 0, 0, 0], since: [0, 0, 0, 0], least: LAMPS, exact: 0, broke: 0 });
 
 /** Before a tick: what it may use up. */
-export const before = (n) => ({ loads: n.players.map((p) => [...p.load]), posts: n.players.map((p) => p.posts.length), phase: n.phase, at: n.wall.at, over: n.over, tide: n.tide });
+export const before = (n) => ({ loads: n.players.map((p) => [...p.load]), posts: n.players.map((p) => p.posts.length), phase: n.phase, at: n.wall.at, over: n.over, lamps: n.lamps, tide: n.tide });
 /** After it. `people` says for each seat whether a person sits there. */
 export function watch(n, k, was, people) {
     const give = (seat, i) => { if (people[seat] && !k.done[seat].includes(i)) k.done[seat].push(i); }, all = (i) => people.forEach((_, seat) => give(seat, i)), w = n.wall;
@@ -67,15 +67,15 @@ export function watch(n, k, was, people) {
         if (m.kind === 'struck' || m.kind === 'swept' || m.kind === 'lure') k.hurt[seat] = 1; if (m.kind === 'lure') k.lured[seat] = 1; if (m.kind === 'swept') k.swept[seat] = 1;
     }
     if (was.phase === 'run' && n.phase === 'wall') { n.players.forEach((p, seat) => { if (!k.hurt[seat] && p.got >= 40) give(seat, SAND + 11); }); k.hurt = [0, 0, 0, 0]; k.exact = 0; }
-    k.least = Math.min(k.least, n.lamps);
-    if (was.phase === 'wall' && w.last && w.at !== was.at && n.phase === 'wall') {
+    k.least = Math.min(k.least, n.lamps); if (was.phase === 'wall' && n.lamps < was.lamps) k.broke++;
+    if (was.phase === 'wall' && w.last && w.at !== was.at && n.phase === 'wall' && !w.storm) {
         if (was.at < 0) { if (w.spots.length + w.last.taken.length >= 10 && k.before?.sets >= 10 && !k.before.foot) all(STONE + 6); if (k.before?.sets === STRETCHES * SLOTS) all(STONE + 5); }
-        if (w.last.held && w.last.strength === w.last.weight) { all(STONE); if (++k.exact === 2) all(STONE + 1); } if (!w.last.held) k.broke++;
+        if (w.last.held && w.last.strength === w.last.weight) { all(STONE); if (++k.exact === 2) all(STONE + 1); }
         if (w.at === STRETCHES && w.hits.every(Boolean)) { if (w.dare === 2) all(STONE + 2); if (w.dare === 3) all(STONE + 3); if (w.strikes.filter((q) => q.kept).length >= 4) all(STONE + 4); }
     }
     if (n.phase === 'wall') { k.before = { sets: w.spots.length, foot: w.foot.length }; if (w.spots.some((s) => s.ids.length >= 7)) all(STONE + 7); }
     if (n.over && !was.over) {
-        const held = w.held; [500, 1000, 2000].forEach((v, i) => { if (held >= v) all(NIGHT + 3 + i); }); if (n.lamps <= 0) return; const company = people.filter(Boolean).length;
+        const held = w.held; [1000, 2000].forEach((v, i) => { if (held >= v) all(NIGHT + 4 + i); }); if (w.storm > BLOWS && w.hits.every(Boolean)) all(NIGHT + 3); if (n.lamps <= 0) return; const company = people.filter(Boolean).length;
         if (n.lamps === LAMPS) all(NIGHT + n.sea); if (k.least <= 2) all(NIGHT + 6); if (!k.broke) all(NIGHT + 11); if (n.players.filter((p) => p.here).length === 1) all(NIGHT + 9); if (company > 1) all(NIGHT + 10);
         // Of a whole night only who was there for it.
         people.forEach((_, seat) => { if (k.since[seat] > 1 || n.players[seat].bank < 60) return; if (!k.lured[seat]) give(seat, NIGHT + 7); if (!k.swept[seat]) give(seat, NIGHT + 8); });

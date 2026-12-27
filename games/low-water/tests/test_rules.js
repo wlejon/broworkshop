@@ -2,7 +2,7 @@
 import { createNight, tick, KEYS, headUp } from '../rules.js';
 import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
 import { planFor } from '../mason.js';
-import { makeWave } from '../wall.js';
+import { blow, makeWave, storm, weakest } from '../wall.js';
 import { createMate } from '../mates.js';
 import { FPS, WALL, floodsAt, levelAt, lengthOf, tideOf } from '../shore.js';
 
@@ -52,6 +52,9 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 }
 {   // Who stands by a seal when it makes for the shore is carried there.
     const t = tideOf(1), s = bare(t.ebb + t.slack + 10, 800, 330); s.seals = [{ x: 800, y: 330, wake: 2, run: 0, dir: 1, drift: 0, by: 0 }]; let rode = 0; for (let i = 0; i < 100; i++) { tick(s, [H, H]); rode ||= s.moments.some((m) => m.kind === 'rode'); } assert(rode && s.players[0].y > 600, `carried to ${s.players[0].y}`);
+}
+{   // The last hour: three blows, each where least stands; a level wall holds them.
+    const w = createWall(); w.spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }, { place: 6, ids: [24, 25, 26] }, { place: 9, ids: [33, 34, 35] }, { place: 12, ids: [0, 1, 2] }]; storm(w, 7, 1, 0); assert(weakest(w) === 4 && !dareTo(w, 2) && w.at === -1, 'it goes for the weakest'); const r = blow(w); assert(r.stretch === 4 && w.storm === 2 && w.at === -1 && w.hits.length === 1, 'and comes again'); blow(w); blow(w); assert(w.storm === 4 && w.hits.length === 3, 'three times');
 }
 {   // The sea remembers what stood: it comes against it, and two sets that change places hold again.
     const spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }], quiet = () => 0.5; assert(makeWave(quiet, 1, 1, 0, spots).every((s) => !s.kept), 'nothing to remember at first'); const s = makeWave(quiet, 3, 1, 0, spots); assert(s[0].kept && s[0].no === 0 && s[1].kept && s[1].no === 1, 'against each its colour');

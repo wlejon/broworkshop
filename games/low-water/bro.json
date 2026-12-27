@@ -9,5 +9,20 @@
     "minWidth": 720,
     "minHeight": 480,
     "lib": "../../lib",
-    "permissions": ["net"]
+    "permissions": [
+        "net"
+    ],
+    "shelf": {
+        "facts": [
+            "1 to 4, all on one side",
+            "A clock on the sand, none at the wall",
+            "Come and go any time"
+        ],
+        "how": [
+            "When the sea draws back, run out and bring in numbered pieces: three of one number in different colours, or a row in one colour, make a set.",
+            "Be home before the water is: this part goes by the tide, a little under a minute.",
+            "Then build the wall of sets together, as long as you like. Everything that stands may be taken apart and made anew.",
+            "The wave comes only when all of you say so. The sea remembers your wall, and at the end of the night the grey one comes itself."
+        ]
+    }
 }
