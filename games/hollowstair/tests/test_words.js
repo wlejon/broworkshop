@@ -47,6 +47,6 @@ for (let t = 0; t < 1500; t += 50) advanceTime(50);
 flush();
 assert(document.querySelector('#ready').textContent === 'Strike and fall', 'the turn would end it: ' + document.querySelector('#ready').textContent);
 const dark = [...document.querySelectorAll('.theirs .out')].map((e) => e.textContent);
-assert(dark.includes('light out') && document.querySelectorAll('.far .out').length === 1, 'one beat is where the light goes out: ' + dark);
+assert(dark.includes('☀ 0') && document.querySelectorAll('.far .out').length === 1, 'one beat is where the light goes out: ' + dark);
 assert(document.querySelectorAll('.far.after').length > 0 && ![...document.querySelectorAll('.far span')].some((e) => (e.dataset.says || '').includes('beaten')), 'nothing after it claims that the keeper is beaten');
 console.log('PASS words');

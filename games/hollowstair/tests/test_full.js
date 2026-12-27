@@ -35,7 +35,7 @@ drag(eights[0], empty());
 assert(!view.draft.empty && ready() === 'A set is not whole', 'a set with one taken out: ' + ready());
 drag(id(2, 8), down);
 assert(view.draft.empty && s.table.some((t) => t.length === 3 && eights.every((x) => t.includes(x))), 'the neighbour is back with it');
-assert(words().includes('falls apart') && !s.seats[0].hand.includes(id(2, 8)), 'and one reads why it stays: ' + words());
+assert(words().includes('fall apart') && !s.seats[0].hand.includes(id(2, 8)), 'and one reads why it stays: ' + words());
 drag(eights[0], empty()); view.draft.past = [];
 document.querySelector('#undo').click(); go(300);
 assert(view.draft.empty && ready().startsWith('Strike'), 'Undo leaves nothing begun: ' + ready());
