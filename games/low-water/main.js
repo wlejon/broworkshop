@@ -31,13 +31,15 @@ function gliding(n, dt) {
     if (room.where === 'here' || n.phase === 'wall') { glide.clear(); return n; } const u = 1 - Math.exp(-dt / 0.05);
     return { ...n, players: n.players.map((p, i) => { if (i === room.seat || !p.here) { glide.delete(i); return p; } let g = glide.get(i); if (!g || Math.hypot(p.x - g.x, p.y - g.y) > 160) glide.set(i, g = { x: p.x, y: p.y }); g.x += (p.x - g.x) * u; g.y += (p.y - g.y) * u; return { ...p, x: g.x, y: g.y }; }) };
 }
+/** Who sits at the table, and whether they are out: the first page follows it. */
+let shownFor = ''; const at = () => JSON.stringify([room.where, room.who, room.state.on, room.state.night.over, room.state.wish]);
 /** A row of buttons of which one is chosen. */
 function choice(id, list, value, pick) { $(id).replaceChildren(...list.map(([v, name]) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(value === v)); b.onclick = () => pick(v); return b; })); }
 function menu() {
     $('read').textContent = `Your book: ${book.count} of ${book.of}`; const w = room.state.wish, wish = (o) => { Object.assign(kept, o); save(); wished(); if (room.where === 'here') room.once(); menu(); }, here = room.where === 'here' ? kept : w;
     choice('role', ROLES.map((r, i) => [i, r.name]), kept.role, (role) => { kept.role = role; save(); menu(); }); const r = ROLES[kept.role]; $('does').textContent = `${r.power}: ${r.does}.`;
     choice('mates', [1, 2, 3, 4].map((n) => [n, String(n)]), here.all, (all) => wish({ all })); choice('skill', [[0, 'new to it'], [1, 'steady'], [2, 'sharp']], here.skill, (skill) => wish({ skill })); choice('walls', [[0, 'one wall, all together'], [1, 'two walls: we against each other'], [2, 'two walls: we against the mates']], here.all > 1 ? here.walls : 0, (walls) => wish({ walls, all: Math.max(walls ? 2 : 1, here.all) })); choice('sea', [[0, 'calm, and takes its time'], [1, 'strong'], [2, 'wild']], here.sea, (sea) => wish({ sea }));
-    const people = room.who.filter(Boolean); $('table').textContent = room.where === 'here' ? $('table').textContent : !people.length ? 'Sitting down…' : `At the table: ${people.join(', ')}.${room.state.on && !room.state.night.over ? ' They are out already: go along.' : ''}`; $('join').textContent = room.where === 'here' ? 'Sit down' : 'Get up';
+    const people = room.who.filter(Boolean); $('table').textContent = room.where === 'here' ? $('table').textContent : !people.length ? 'Sitting down…' : `At the table: ${people.join(', ')}.${room.state.on && !room.state.night.over ? ' The night has begun: press Go out and go along.' : ' Press Go out: it begins for everybody.'}`; shownFor = at(); $('join').textContent = room.where === 'here' ? 'Sit down' : 'Get up';
 }
 async function sit() {
     if (room.where !== 'here') { room.close(); room = own(); $('table').textContent = ''; menu(); return; }
@@ -67,12 +69,12 @@ function follow() {
 }
 function frame(now) {
     const k = devicePixelRatio || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
-    if (!paused) room.frame(input()); follow(); const s = room.state;
+    if (!paused) room.frame(input()); if (!$('start').hidden && room.where !== 'here' && at() !== shownFor) menu(); follow(); const s = room.state;
     const names = room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), walling = s.on && s.night.phase === 'wall' && $('start').hidden, dt = Math.min(0.05, (now - before) / 1000 || 0); before = now;
     const night = gliding(seen(s.night), dt); stage.draw(walling && wall.peeking ? seenBy(night, 1 - night.side) : night, room.seat, paused ? 0 : dt, !walling); stage.resize(w, h, Math.min(w / W, h / H));
-    if (walling) wall.draw(view.getContext('2d'), w, h, night, room.seat, names, s.night.players.some((p, i) => isMate(s, i) && p.side === mySide(s.night)) ? s.hush[mySide(s.night)] : -1);
+    if (walling) wall.draw(view.getContext('2d'), w, h, night, room.seat, names, s.night.players.some((p, i) => isMate(s, i) && p.side === mySide(s.night)) ? s.hush[mySide(s.night)] : -1, among.minds(night, room.seat));
     else draw(night, $('start').hidden ? room.seat : -1, names, $('start').hidden && s.on ? tips.look(night, room.seat) : null);
-    among.at(room); $('talk').hidden = !among.company || !$('start').hidden || !$('end').hidden; $('talk').className = walling ? 'wall' : ''; if ($('start').hidden && s.on && !s.night.over) among.draw(view.getContext('2d'), w, h, night, room.seat, names);
+    among.at(room); if (walling && !wall.peeking) among.mind(wall.mind); $('talk').hidden = !among.company || !$('start').hidden || !$('end').hidden; $('talk').className = walling ? 'wall' : ''; if ($('start').hidden && s.on && !s.night.over) among.draw(view.getContext('2d'), w, h, night, room.seat, names);
     if (paused) { const g = view.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `600 ${32 * k}px system-ui`; g.textAlign = 'center'; g.fillText('Paused. P goes on, M leaves.', w / 2, h / 2); }
     requestAnimationFrame(frame);
 }

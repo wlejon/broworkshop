@@ -5,6 +5,7 @@ import { DRY, weakest } from './wall.js';
 import { layOut } from './hand.js';
 
 const near = (p, o, d) => (p.x - o.x) ** 2 + (p.y - o.y) ** 2 < d * d;
+const POWER = ['Shift: you dash, however much you carry. Good when the water is close behind', 'Shift throws your whole load ten steps towards the wall, and you run back light', 'Shift whistles: herons strike at you and seals wake. So others get by, or a chest breaks open', 'Shift lays a plank over the water before you: a shorter way, for everybody. Three a tide'];
 /** [name, when (night, me, part) gives a place or null, what is said, when it need not be said any more, whether it is a danger: then it does not wait] */
 const TIPS = [
     ['out', (s, p, part) => part === 'ebb' && p.y > WALL && s.f > FPS / 2 && { x: p.x, y: WALL - 110, arrow: 1 }, 'The sea draws back. Go up, out onto the sand: ↑ or W', (s, p) => p.y < WALL - 60],
@@ -23,6 +24,7 @@ const TIPS = [
     ['seal', (s, p) => s.seals.find((q) => near(p, q, 200)), 'A seal. Come close and it runs, for the sea, or for the wall once the sea returns. It takes along what is in its way', () => false],
     ['lure', (s, p) => s.items.find((i) => i.fake && near(p, i, 420)), 'Salvage winks twice. This one winks three times. It is a lure: leave it', () => false, 1],
     ['grey', (s) => s.grey && partOf(s.tide, s.f) === 'back' && s.grey.y > -60 && { x: s.grey.x, y: Math.max(20, s.grey.y + 60) }, 'The grey one goes after the heaviest load. When it lifts its head, step off its line. If it meets nobody, what it has on its back slides off: the left piece to the left, the right one to the right', () => false, 1],
+    ...POWER.map((said, role) => ['power' + role, (s, p, part) => s.tide >= 2 && part === 'slack' && p.role === role && p.planks === 3 && !p.cool && p.y < WALL && p, said, (s, p) => p.cool > 0]),
 ];
 
 /** @param {string[]} seen names of what has been said before; grows */
