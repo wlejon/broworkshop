@@ -169,7 +169,10 @@ header { z-index: 71; }
 #note { font-size: 18px; width: auto; max-width: 270px; }
 /* The keeper itself, wherever its life is meant, and two people. */
 .sign .keeper { width: 21px; height: 19px; border-radius: 6px 6px 8px 8px; background: radial-gradient(circle at 30% 42%, #ffe27a 0 3px, #0000 3.5px), radial-gradient(circle at 70% 42%, #ffe27a 0 3px, #0000 3.5px), #a2513f; } .sign .keeper + .mark { margin-left: -2px; }
-.sign .one { width: 16px; height: 19px; --p: var(--c1); background: radial-gradient(circle at 50% 26%, var(--p) 0 4px, #0000 4.5px), radial-gradient(ellipse at 50% 100%, var(--p) 0 8px, #0000 8.5px); } .sign .Q { --p: #ffd479; }
+.sign .one { width: 16px; height: 19px; --p: var(--c1); background: radial-gradient(circle at 50% 4.5px, var(--p) 0 3.6px, #0000 4.2px), radial-gradient(7px 9.5px at 50% 100%, var(--p) 0 94%, #0000 100%); } .sign .Q { --p: #ffd479; }
 .offer button .sign + .sign { margin-left: 12px; }
 /* While one chooses, who sits here and what they say stays in sight, on the other side. */
 .spoils #side { left: 20px; right: auto; top: 62px; } .spoils #habits { visibility: hidden; } .spoils #note { right: calc(min(340px, 22vw) + 20px); }
+/* A chosen card is light: its drawing keeps its own dark tiles and their colours. */
+.offer .on .sign .tile { color: var(--k, #fff); } .offer .on .sign .any { background: #5b6472; } .offer .on .sign .strip i { background: #0003; } .offer .on .sign .strip .on { background: #171a21; color: #ffd479; } .offer .on .sign .light { color: #8a5a00; } .offer .on .sign .life, .offer .on .sign .bad { color: #b3301c; } .offer .on .sign .hard { color: #3d4a66; }
+#seats b { overflow: hidden; text-overflow: ellipsis; } #seats b, #seats span { white-space: nowrap; }
