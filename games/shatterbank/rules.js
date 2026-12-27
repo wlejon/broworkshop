@@ -86,9 +86,10 @@ export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0, saw = 0]) {
         return;
     }
     if (op === OPS.UNDO) {
-        const last = s.back.at(-1);
-        if (last && last.by === p.i) { s.floor = last.floor; s.held = last.held; p.did = last.did; p.hands++; p.done = false; s.back.pop(); say(s, { what: 'undo', p: p.i }); }
-        else if (last && s.back.some((o) => o.by === p.i)) say(s, { what: 'late', p: p.i, by: last.by });
+        // One takes back one's own last thing, as long as nothing that others have done since rests on it.
+        const then = without(s, p);
+        if (then) { Object.assign(s, { floor: then.floor, held: then.held, back: then.back }); p.did = then.did; p.hands++; p.done = false; say(s, { what: 'undo', p: p.i }); }
+        else if (s.back.some((o) => o.by === p.i)) say(s, { what: 'late', p: p.i, by: s.back.at(-1).by });
         return;
     }
     if (op === OPS.HOLD && something(s.floor, a)) s.held = s.held.includes(a) ? s.held.filter((t) => t !== a) : [...s.held, a];
@@ -96,13 +97,33 @@ export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0, saw = 0]) {
 }
 /** What lies or stands on a tile, as one number from 0 to 250: what people say about it they say about it as they saw it. */
 export const lies = (f, t) => (f.gold[t] ? 10 + Math.min(240, f.gold[t]) : 1 + (f.guards.find((g) => g.at === t)?.kind ?? -1));
+/**
+ * The floor as it would be had p not done their last thing: what others have done
+ * since is done again without it. null if one of those things could not be done
+ * then, or would have been done to another pile or guard.
+ */
+export function without(s, p) {
+    const k = s.back.findLastIndex((o) => o.by === p.i), last = s.back[k];
+    if (!last) return null;
+    const floor = copy(last.floor), back = s.back.slice(0, k), [deed_, from, to] = last.words;
+    for (const o of s.back.slice(k + 1)) {
+        const [a, b, c, half] = o.words;
+        if (lies(floor, b) !== lies(o.floor, b) || (a === SMASH && lies(floor, c) !== lies(o.floor, c))) return null;
+        back.push({ ...o, floor: copy(floor) });
+        if (!act(floor, a, b, c, half)) return null;
+    }
+    // (A mark that went along with what was moved goes back with it.)
+    const goes = last.held.includes(from) && !last.held.includes(to) && deed_ !== SMASH, held = s.held.map((t) => (goes && t === to ? from : t));
+    if (deed_ === SMASH && last.held.includes(from)) held.push(from);
+    return { floor, back, held: [...new Set(held)].filter((t) => something(floor, t)), did: { ...last.did } };
+}
 /** One deed. `saw`: what the person saw there; if somebody has changed it meanwhile nothing is done, and nothing is used up. */
 function deed(s, p, [a, b, c, d], saw = 0) {
     if (!p.hands) return;
     if (saw && lies(s.floor, b) !== saw) { say(s, { what: 'moved', p: p.i }); return; }
     const was = copy(s.floor), n = s.floor.gold[b];
     if (!act(s.floor, a, b, c, !!d)) { if (p.computer) p.hands--; else say(s, { what: 'moved', p: p.i }); return; }
-    s.back.push({ by: p.i, floor: was, held: [...s.held], did: { ...p.did } });
+    s.back.push({ by: p.i, words: [a, b, c, !!d], floor: was, held: [...s.held], did: { ...p.did } });
     s.held = follow(s.held, [a, b, c, d]);
     p.hands--; p.done = false; p.did.deeds++;
     if (a === SMASH) { p.did.smashed += n; p.did.most = Math.max(p.did.most, n); }

@@ -352,7 +352,8 @@ export async function createView(canvas, under_) {
             const x = 14;
             g.beginPath(); g.arc(x + 15, y, 14, 0, TAU); g.fillStyle = PEOPLE[p.i]; g.fill(); write('ABCD'[p.i], x + 15, y + 1, 17, INK, 'center', 800);
             if (ui.speaks(p.i)) { g.beginPath(); g.arc(x + 15, y, 16, 0, TAU); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
-            write(p.i === ui.me ? 'You' : p.name, x + 38, y, 19, TEXT, 'left', 700);
+            write(p.i === ui.me ? 'You' : p.name, x + 38, y - (p.computer ? 6 : 0), 19, TEXT, 'left', 700);
+            if (p.computer) write('computer', x + 38, y + 10, 13, SOFT, 'left', 500);
             write('banked ' + p.bank, x, y + 29, 17, TEXT, 'left', 600);
             write(`carries ${p.haul}`, x, y + 52, 17, TEXT, 'left', 600);
             write(`\u00d7${p.times / 2}`, x + 112, y + 52, 20, '#ffd98a', 'left', 750);

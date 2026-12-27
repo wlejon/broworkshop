@@ -252,6 +252,8 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
         return;
     }
     if (op === OPS.BANK) { p.banking = !p.banking; return; }
+    // (What somebody else has laid out and not finished is still theirs.)
+    if (op === OPS.STAGE && state.where[piece] >= 100 && state.where[piece] !== 100 + p.i) { say(state, 'theirs', { p: p.i, by: state.where[piece] - 100 }); return; }
     p.done = false;
     if (op === OPS.CLEAR) p.plan = [];
     if (op === OPS.TRADE && state.where[piece] === 100 + p.i) {
@@ -259,8 +261,14 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
         else if (p.trade.length < TRADES) { p.trade.push(piece); p.plan = p.plan.filter((m) => m[0] !== piece); }
     }
     if (op === OPS.STAGE) stage(state, p, piece, bench);
+    if (!land(state, p)) return;
+    // What others have laid out may have become whole by it, and stands then too.
+    while (state.players.some((o) => o !== p && o.on && o.plan.length && land(state, o)));
+}
+/** What is whole of what p has laid out stands, and all hear of it. False when nothing is. */
+function land(state, p) {
     const got = settle(state, p);
-    if (!got) return;
+    if (!got) return false;
     if (got.laid || got.moved) {
         if (!p.computer) { state.turns++; state.laid = state.frame; for (const b of got.benches) if (!state.theirs.includes(b)) state.theirs.push(b); }
         p.did.landed++; p.did.moved += got.moved; p.did.best = Math.max(p.did.best, got.moved);
@@ -268,6 +276,7 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
     }
     p.did.laid += got.laid - got.back;
     for (const [i, id] of got.lost) say(state, 'taken', { p: i, id, by: p.i });
+    return true;
 }
 
 // --- a frame ------------------------------------------------------------------------------------
@@ -345,7 +354,7 @@ export function bank(state, p) {
     p.haul = 0; p.times = 2;
 }
 
-/** The vault is open: nothing goes off and nothing strikes any more, and its gold lies wherever one looks. */
+/** The vault is open and the last beat is over: nothing strikes any more, and its gold lies wherever one looks. */
 function pour(state) {
     state.t--; state.flood--;
     if (state.flood > 70 && state.flood % 8 === 0) state.coins.push({ id: state.nextId++, x: 0.8 + chance(state, 145) / 10, y: (chance(state, 2) ? 2.8 : 5.5) + chance(state, 8) / 10, v: 2 + Math.floor(state.lock.need / 100), left: 4 * FPS });
@@ -361,10 +370,11 @@ function sweep(state) {
     walkWarden(state, state.strikes.find((s) => !s.done));
     if (at >= 0 && at % BEAT === 0 && beat <= 9) onBeat(state, beat);
     gather(state);
-    if (state.flood) return;
     // Once nothing can happen any more nobody waits for the empty beats.
     if (at >= 0 && !state.coins.length && !state.strikes.some((s) => !s.done) && !state.where.some((w, id) => w >= 0 && w < 10 && turned(state, numberOf(id)) > beat)) state.t = Math.max(state.t, SWEEP_LONG - 45);
-    if (state.t >= SWEEP_LONG) endRound(state);
+    if (state.t < SWEEP_LONG) return;
+    // (What was laid out for the last bell goes off to its end; then the vault pours out.)
+    if (state.lock.open && state.room === ROOMS) { state.flood = FLOOD; say(state, 'pours'); } else endRound(state);
 }
 
 /** Whoever is near enough to gold has it, and so has the lock. (`again`: somebody dropped it; the lock has had it.) */
@@ -388,7 +398,6 @@ function unlock(state) {
     lock.open = true; state.opened++;
     for (const o of state.players) if (o.on) o.bank += lock.pays;
     say(state, 'unlocked', { pays: lock.pays, last });
-    if (last) { state.flood = FLOOD; for (const s of state.strikes) s.done = true; }
 }
 
 function onBeat(state, beat) {
@@ -461,10 +470,11 @@ function endRound(state) {
 /** Everybody points at a door; when all people have, the one most point at is gone through. */
 function doors(state) {
     if (state.t < 40) return;
-    const door = chosen(state, state.players.filter((p) => p.on && !p.computer), (n) => chance(state, n));
-    if (!door) return;
+    const vote = chosen(state, state.players.filter((p) => p.on && !p.computer), (n) => chance(state, n));
+    if (!vote) return;
+    const { door, tie } = vote;
     state.gifts.push(door.gift);
-    say(state, 'gift', { gift: door.gift });
+    say(state, 'gift', { gift: door.gift, tie });
     nextRound(state, door.bold);
 }
 function nextRound(state, bold = false) {

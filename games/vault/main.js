@@ -126,6 +126,7 @@ function news() {
         seen = e.id;
         const mine = e.p === ui.me;
         if (e.what === 'open' && mine) say('Something is laid out that is no circuit yet: finish it, or press Esc to take it back');
+        if (e.what === 'theirs' && mine) say(`${state.players[e.by].name} is still at work with that one: only they can move it`);
         if (e.what === 'taken' && mine) say(`${state.players[e.by].name} was quicker: a piece you had laid out is in another circuit now`);
         if (e.what === 'quiet') {
             ui.hint = null; brings = null; say('');
@@ -142,9 +143,10 @@ function news() {
         if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
         if (e.what === 'shut') tip(`The lock keeps what it has: ${e.lacks} more ${e.lacks === 1 ? 'opens' : 'open'} it`);
         if (e.what === 'hit' && mine) say((e.drops ? `Hit: ${e.drops} of your gold falls down about you` : 'Hit: you stand still for a moment') + (e.times > 2 && e.haul ? `, and the rest counts once again, not ${times(e.times)}` : ''), 200);
-        if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); tips.length = 0; tip(`${gift.name}: ${gift.says}`); if (state.room === ROOMS) tip('The last lock is the vault itself. It begins empty. When it opens the night is won, and what you carry is banked for you, as many times as it counts'); }
+        if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); tips.length = 0; tip(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${gift.name}: ${gift.says}`); if (state.room === ROOMS) tip('The last lock is the vault itself. It begins empty. When it opens the night is won, and what you carry is banked for you, as many times as it counts'); }
         if (e.what === 'banked' && mine && state.phase === SWEEP) tip('The lock counts all gold you pick up, banked or not', 'counts');
-        if (e.what === 'unlocked') say(e.last ? 'The vault is open! Nothing strikes any more: gather what you can' : `The lock is open: ${e.pays} for each of you`, e.last ? 480 : 260);
+        if (e.what === 'unlocked') say(e.last ? 'The vault is open! Gather on: when the last beat is over it pours out' : `The lock is open: ${e.pays} for each of you`, e.last ? 480 : 260);
+        if (e.what === 'pours') say('Nothing strikes any more: gather what you can', 480);
         if (e.what === 'bell') { about = ''; tips.length = 0; if (!kept.rung) { kept.rung = 1; keep(); } ui.hint = null; ui.drag = null; ui.picked.clear(); say(state.round < 3 ? 'Run! You go where the pointer is, or by the arrow keys: to the gold, and out of the red' : 'Run to the gold, and out of the red', state.round < 3 ? 420 : 150); }
     }
     if (state.phase === QUIET) brings = forecast(state);
@@ -170,15 +172,18 @@ const asks = (state, bold) => needOf(state.room + 1, state.players.filter((p) =>
 function doors(state) {
     $('unlocked').textContent = `The lock is open: ${state.lock.pays} for each of you`;
     const all = state.players.filter((p) => p.on && !p.computer), slow = all.filter((p) => p.door < 0 && p.i !== ui.me).map((p) => p.name);
-    $('vote').textContent = all.length < 2 ? '' : 'Everybody points at one, and the one most point at is taken' + (me().door >= 0 && slow.length ? `. Waiting for ${list(slow)}` : '');
-    $('door-list').replaceChildren(...state.doors.map((d, k) => {
-        const b = document.createElement('button'), gift = GIFTS.find((o) => o.id === d.gift), who = state.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name));
-        b.className = 'door'; b.innerHTML = '<strong></strong><span></span><em></em><small></small>';
+    $('vote').textContent = all.length < 2 ? '' : 'Everybody points at one, and the one most point at is taken; of several, chance takes one' + (me().door >= 0 && slow.length ? `. Waiting for ${list(slow)}` : '');
+    // (The cards stay the same ones while people point: a new one would lose the click that is on its way.)
+    const cards = $('door-list'), key = JSON.stringify([state.nights, state.room, state.doors]);
+    if (cards.dataset.key !== key) {
+        cards.dataset.key = key;
+        cards.replaceChildren(...state.doors.map((_, k) => { const b = document.createElement('button'); b.className = 'door'; b.innerHTML = '<strong></strong><span></span><em></em><small></small>'; b.addEventListener('click', () => tell(OPS.DOOR, k)); return b; }));
+    }
+    state.doors.forEach((d, k) => {
+        const b = cards.children[k], gift = GIFTS.find((o) => o.id === d.gift), who = state.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name));
         [gift.name, gift.says, d.bold ? `The next lock asks ${asks(state, true)} gold, not ${asks(state)}, and pays three times as much` : '', who.join(', ')].forEach((t, i) => { b.children[i].textContent = t; });
         b.classList.toggle('on', me().door === k);
-        b.addEventListener('click', () => tell(OPS.DOOR, k));
-        return b;
-    }));
+    });
 }
 
 // --- the hands ----------------------------------------------------------------------------
