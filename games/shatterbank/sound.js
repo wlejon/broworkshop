@@ -29,7 +29,7 @@ export const SOUNDS = {
     step: () => make(0.16, (out) => { ring(out, 150, 0.4, 0.016, { rise: 0.004 }); breath(out, 17, 420, 0.9, (t) => 0.4 * Math.min(1, t / 0.006) * Math.exp(-t * 60)); }),
     /** And of the Toll: a crown's weight. */
     toll: () => make(0.8, (out) => { ring(out, 46, 0.9, 0.13, { bend: 0.9 }); breath(out, 19, 200, 0.9, (t) => 0.8 * Math.exp(-t * 20)); modes(out, 520, [[1, 0.07, 0.12], [2.7, 0.05, 0.08]], { from: 0.05 }); }),
-    take: () => make(0.6, (out) => { breath(out, 21, 520, 0.8, (t) => 0.8 * Math.sin(Math.PI * Math.min(1, t / 0.22)) ** 2); ring(out, 170, 0.35, 0.05, { from: 0.06, rise: 0.008 }); many(23, 6, 0.26, (from, one) => clink(out, 0.05 + from, 0.22 * (0.4 + 0.6 * one()), one)); }),
+    take: () => make(0.6, (out) => { breath(out, 21, 520, 0.8, (t) => 0.2 * Math.sin(Math.PI * Math.min(1, t / 0.22)) ** 2); ring(out, 170, 0.35, 0.05, { from: 0.06, rise: 0.008 }); many(23, 6, 0.26, (from, one) => clink(out, 0.05 + from, 0.22 * (0.4 + 0.6 * one()), one)); }),
     thrown: () => make(0.3, (out) => { breath(out, 25, 700, 0.8, (t) => 0.4 * Math.min(1, t / 0.02) * Math.exp(-t * 40)); modes(out, 390, [[1, 0.45, 0.025], [1.52, 0.25, 0.018], [2.3, 0.1, 0.01]], { from: 0.04, rise: 0.002 }); ring(out, 180, 0.3, 0.03, { from: 0.04 }); }),
     hammer: () => make(0.6, (out) => { ring(out, 88, 0.9, 0.07, { bend: 0.9 }); modes(out, 240, [[1, 0.3, 0.04], [1.6, 0.15, 0.025]], { rise: 0.003 }); breath(out, 27, 420, 0.9, (t) => 0.5 * Math.min(1, t / 0.006) * Math.exp(-t * 50)); }),
     /** A thief goes down, and what they carried rolls about. */
@@ -77,7 +77,7 @@ export function createSound(loud) {
                 const pan = side(e.at), kind = s.before.thieves[e.i]?.kind, by = e.what === 'hit' ? s.before.guards.find((g) => g.at === e.by)?.kind : -1;
                 // (However many walk, they are heard as one, and the Toll besides.)
                 if ((e.what === 'step' || e.what === 'in') && !walked.has(kind) && (kind === TOLL || !walked.size)) { walked.add(kind); again(kind === TOLL ? 'toll' : 'step', step, { g: kind === TOLL ? 0.4 : 0.07, pan, rate: 0.85 + ((e.i * 5) % 7) * 0.06 }); }
-                if (e.what === 'take') again('take', step, { g: 0.15, pan, wait: 0.06 });
+                if (e.what === 'take') again('take', step, { g: 0.09, pan, wait: 0.06 });
                 if (e.what === 'hit') again(by === HAMMER ? 'hammer' : 'thrown', step, { g: by === THROWER ? 0.12 : 0.22, pan, wait: 0.1 });
                 if (e.what === 'down') again('down', step, { g: 0.28, pan, wait: 0.16, rate: 0.85 });
                 if (e.what === 'out' && e.n) again('gone', step, { g: 0.4 });

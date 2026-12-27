@@ -73,7 +73,7 @@ export function createSound(loud) {
             if (e.what === 'shut') play('shut', { g: 0.5, pan: side(e.x), wait: 0.12 });
             if (e.what === 'reel') play('reel', { g: 0.6 * own, pan: side(e.x), wait: 0.1 });
             if (e.what === 'sum' && e.n > 1) for (let k = 0; k <= Math.min(5, e.n); k++) play('note' + (k + 2), { g: 0.3, wait: 0.1 + k * 0.09, wet: 0.5 });
-            if (e.what === 'flees') play('flees', { g: 0.4, pan: side(e.x) });
+            if (e.what === 'flees') play('flees', { g: 0.18, pan: side(e.x) });
             if (e.what === 'turn' && s.bell > 1) play('move', { g: 0.28 });
             if (e.what === 'clear') for (let k = 0; k < e.lit; k++) play('note' + (3 + k), { g: 0.36, wait: 0.25 + k * 0.2, wet: 0.5 });
             if (e.what === 'over') ENDS[e.won ? 'won' : 'lost'].forEach((k, i) => play('note' + k, { g: 0.4, wait: 0.3 + i * (e.won ? 0.15 : 0.34), wet: 0.6 }));
