@@ -22,7 +22,7 @@ export function makeWave(roll, tide, people, sea = 1, spots = []) {
     for (const o of stood.slice(0, Math.max(0, tide - 1))) { let worst = PLAIN, least = o.all; for (const how of HABITS) { const v = o.sum(how); if (v < least) { least = v; worst = how; } } Object.assign(strikes[o.i], worst, { soft: 0, kept: 1 }); }
     return strikes;
 }
-const PLAIN = { no: -1, half: '' }, HABITS = [0, 1, 2, 3].map((no) => ({ no, half: '' })).concat({ no: -1, half: 'run' }, { no: -1, half: 'group' }), BLOW = [0.4, 0.5, 0.6], GROW = [8, 2.4, 0.25], SEA = [0.5, 0.7, 0.9];
+const PLAIN = { no: -1, half: '' }, HABITS = [0, 1, 2, 3].map((no) => ({ no, half: '' })).concat({ no: -1, half: 'run' }, { no: -1, half: 'group' }), BLOW = [0.34, 0.42, 0.5], GROW = [8, 2.4, 0.25], SEA = [0.5, 0.7, 0.9];
 /** What a set withstands of a strike. */
 export function holdsOf(ids, strike) { let v = 0; for (const id of ids) if (colourOf(id) !== strike.no) v += numberOf(id); return strike.half && kindOf(ids) === strike.half ? Math.floor(v / 2) : v; }
 export const strengthOf = (w, i) => w.spots.reduce((v, s) => v + (stretchOf(s.place) === i ? holdsOf(s.ids, w.strikes[i]) : 0), 0);

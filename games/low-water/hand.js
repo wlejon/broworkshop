@@ -12,6 +12,8 @@ export function layOut(load) {
 }
 /** With one piece too many: which to lay down so that the best hand stays (the last one, if the new piece is no help). */
 export function spare(load) { let best = -1, which = load.length - 1; for (let i = load.length - 1; i >= 0; i--) { const v = layOut(load.filter((_, k) => k !== i)).points; if (v > best) { best = v; which = i; } } return { which, points: best }; }
+/** Whether a piece would stand in a set with what is carried. */
+export const joins = (load, i) => { const r = layOut([...load, i]).inSet, k = r[r.length - 1]; return k > 0; };
 export function isSet(a) {
     if (a.length < 3) return false; if (a.every((i) => i.num === a[0].num)) return new Set(a.map((i) => i.kind)).size === a.length;
     if (a.some((i) => i.kind !== a[0].kind)) return false; const s = a.map((i) => i.num).sort((p, q) => p - q); return s.every((v, i) => !i || v === s[i - 1] + 1);

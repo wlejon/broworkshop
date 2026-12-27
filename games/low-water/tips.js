@@ -22,7 +22,7 @@ const TIPS = [
     ['need', (s, p, part) => part === 'ebb' && p.y < WALL && { x: 190, y: WALL + 60 }, 'After the tide a wave strikes the wall, stretch by stretch. This one needs numbers that add up to so much. Bring pieces for it', () => false],
     ['seal', (s, p) => s.seals.find((q) => near(p, q, 200)), 'A seal. Come close and it runs, for the sea, or for the wall once the sea returns. It takes along what is in its way', () => false],
     ['lure', (s, p) => s.items.find((i) => i.fake && near(p, i, 200)), 'Salvage winks twice. This winks three times: leave it', () => false],
-    ['grey', (s) => s.grey && partOf(s.tide, s.f) === 'back' && s.grey.y > 0 && { x: s.grey.x, y: s.grey.y + 60 }, 'The grey one goes after the heaviest load. When it lifts its head, step off its line', () => false],
+    ['grey', (s) => s.grey && partOf(s.tide, s.f) === 'back' && s.grey.y > 0 && { x: s.grey.x, y: s.grey.y + 60 }, 'The grey one goes after the heaviest load. When it lifts its head, step off its line. If it meets nobody, what it carries on its back is yours', () => false],
 ];
 
 /** @param {string[]} seen names of what has been said before; grows */

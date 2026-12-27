@@ -2,7 +2,7 @@
 // changes nothing. The eye is fixed, tilted and without perspective, and every place is put so that it is seen exactly where the map has it: what is
 // written and ringed over the picture (draw.js) fits without being told.
 import { H, HIGH, SURGES, W, WALL, groundOf, heightAt, levelAt, partOf, surgeAt, tideOf } from './shore.js';
-import { LAMPS, headUp, litAt } from './rules.js';
+import { LAMPS, headUp, litAt, onBack } from './rules.js';
 import { chest, flame, greyOne, heron, lantern, linear, person, pieceShape, plank, post, seal, stoneBlock } from './figures.js';
 import { COLOURS, KINDS } from './draw.js';
 import { ASIDE, createWallStage } from './wallstage.js';
@@ -63,6 +63,7 @@ export async function createStage(canvas) {
         aside = wall && !shore ? ASIDE : 0; if (aside) { drawWall(s, dt, dark); return; }
         sand.setShaderUniform('level', level); sand.setShaderUniform('next', surge ? t.low + (HIGH - t.low) * Math.min(1, surge / SURGES) : -1); sea.setShaderUniform('level', level); sea.setShaderUniform('stir', part === 'back' ? 0.6 : 0.15); sea.position = [0, level * RISE, level * RISE * C / S];
         for (const p of pools) p.begin();
+        if (s.grey && part === 'back' && s.grey.y > -70) for (const i of onBack(s.grey)) { const n = pieces[i.kind].next(); n.position = spot(i.x, i.y, Math.max(high(i.x, i.y), level - 0.2), s.grey.up ? 1.15 : s.grey.lie ? 0.85 : 0.5); n.rotation = FACE; }
         for (const i of s.items) { const h = high(i.x, i.y); if (i.chest) { const n = chests.next(); n.position = spot(i.x, i.y, h, -0.04); n.rotation = quatY((i.id % 7 - 3) * 0.16); const v = i.ask ? 1 + 0.05 * Math.sin(clock * 40) : 1; n.scale = [v, v, v]; } else { const n = pieces[i.kind].next(); n.position = spot(i.x, i.y, h, 0.02); n.rotation = FACE; } }
         const bell = !wall && litAt(s); for (const o of s.posts) { const h = high(o.x, o.y), p = spot(o.x, o.y, h, -0.03); posts.next().position = p; if (bell && (o.row !== undefined)) { const lit = s.players[me]?.posts.includes(o.row), f = fires.next(), v = lit ? 1.5 : 0.75; f.position = [p[0] + 0.02, p[1] + 0.62, p[2]]; f.scale = [v, v, v]; } }
         for (const o of s.planks) { const n = planks.next(); n.position = spot(o.x, o.y, Math.max(high(o.x, o.y), level), 0.02); n.scale = [1, 1, 1 / S]; }

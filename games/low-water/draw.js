@@ -3,7 +3,7 @@ import { DEEP, FPS, H, SURGES, W, WALL, groundOf, heightAt, levelAt, partOf, sur
 import { layOut } from './hand.js';
 import { STRETCHES, strengthOf } from './wall.js';
 import { drawTip } from './tips.js';
-import { HERON, ROLES, TIDES, REACH, headUp, holds, litAt } from './rules.js';
+import { HERON, ROLES, TIDES, headUp, holds, litAt, onBack, under } from './rules.js';
 
 export const COLOURS = ['#ffd166', '#ef6f6c', '#7ad0ff', '#b9e769'], KINDS = ['#f79a45', '#4fd68f', '#c38cff', '#79cdf5'], SIGNS = '▲●■◆';
 const clamp = (v) => Math.min(1, Math.max(0, v)), INK = '#0c1820';
@@ -28,7 +28,7 @@ export function createDraw(canvas) {
             else { text(String(i.num || ''), i.x, i.y + 1, 19, INK); const w = wink(i, f); if (w) { x.globalAlpha = w; disc(i.x, i.y, 21, null, '#fff', 4); } }
             x.globalAlpha = 1;
         }
-        const own = s.players[me]; if (own?.here && own.y < WALL && !own.held) { let near = null, least = REACH * REACH; for (const i of s.items) { const v = (i.x - own.x) ** 2 + (i.y - own.y) ** 2; if (v < least) { least = v; near = i; } } if (near) { disc(near.x, near.y, near.chest ? 34 : 19, null, '#fff', 5); disc(near.x, near.y, near.chest ? 38 : 23, null, INK, 2); } }
+        const own = s.players[me]; if (own?.here && own.y < WALL && !own.held) { const near = under(s, own); if (near) { disc(near.x, near.y, near.chest ? 34 : 19, null, '#fff', 5); disc(near.x, near.y, near.chest ? 38 : 23, null, INK, 2); } }
         for (const q of s.seals) {
             if (level - heightAt(groundOf(s.seed), q.x, q.y) > 0.16) continue; const d = q.dir;
             if (q.wake) { const u = 1 - q.wake / 48; x.fillStyle = 'rgba(255,120,90,0.35)'; x.fillRect(q.x - 24, d > 0 ? q.y : q.y - 560 * u, 48, 560 * u); text('!', q.x, q.y - 40, 34, '#ff7a5a'); }
@@ -39,7 +39,7 @@ export function createDraw(canvas) {
             if (up) text('◉', q.x, q.y - 104, 24, '#ff5a5a');
             if (q.aim) { const u = 1 - q.up / 34; disc(q.aim.x, q.aim.y, 34, 'rgba(255,60,60,0.35)', '#ff3c3c', 4); disc(q.aim.x, q.aim.y, 34 * u, 'rgba(255,60,60,0.5)'); }
         }
-        const q = s.grey; if (q && part === 'back' && q.y > -70) { if (q.up) { x.strokeStyle = `rgba(255,60,60,${0.75 - q.up / 110})`; x.lineWidth = 84; x.lineCap = 'round'; x.beginPath(); x.moveTo(q.x, q.y); x.lineTo(q.tx, q.ty); x.stroke(); x.lineCap = 'butt'; } }
+        const q = s.grey; if (q && part === 'back' && q.y > -70) { if (!q.up) for (const i of onBack(q)) text(String(i.num), i.x, i.y - (q.lie ? 34 : 20), 19, INK); if (q.up) { x.strokeStyle = `rgba(255,60,60,${0.75 - q.up / 110})`; x.lineWidth = 84; x.lineCap = 'round'; x.beginPath(); x.moveTo(q.x, q.y); x.lineTo(q.tx, q.ty); x.stroke(); x.lineCap = 'butt'; } }
         s.players.forEach((p, n) => {
             if (!p.here) return; const r = 17; if (n === me) disc(p.x, p.y, r + 8, null, '#fff', 3); if (p.loud) disc(p.x, p.y, 40 + (80 - p.loud) * 4, null, 'rgba(255,255,255,0.6)', 4);
             if (p.held) text('✶', p.x, p.y - 78, 28, '#fff'); if (p.load.length) { p.load.forEach((i, a) => disc(p.x - (p.load.length - 1) * 5 + a * 10, p.y + r + 11, 6, KINDS[i.kind], INK, 2)); text(String(p.load.length), p.x + r + 16, p.y - 14, n === me ? 24 : 18, '#fff'); if (n === me && p.load.length >= holds(p)) text('full', p.x, p.y - 78, 18, '#ffd166'); }

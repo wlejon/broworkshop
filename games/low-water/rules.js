@@ -11,7 +11,7 @@
 //           that load is. Then it lies there a while, and nothing goes on under it.
 //   lure    looks like salvage. Salvage winks twice, a lure three times. It holds a foot for a while.
 import { BLOWS, blow, createWall, ebb, makeWave, sight, storm, strike } from './wall.js';
-import { spare } from './hand.js';
+import { joins, spare } from './hand.js';
 import { colourOf, kindOf, numberOf, PIECES } from '/lib/together/table.js';
 import { DEEP, FPS, H, W, WALL, groundOf, heightAt, lengthOf, levelAt, partOf, roll, tideOf } from './shore.js';
 
@@ -57,6 +57,8 @@ function turn(s) {
     for (let k = 0; k < 1 + (here + s.tide) / 3; k++) { const o = place(s, g, low, low + 0.25, 70, all); if (!o) continue; const c = chestOf(s, sea); if (!c) break; all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: 0, num: 0, fake: 0, chest: 1, ask: 0, holds: c.holds });
         // The third lies as deep, but a good way off.
         let q = null; for (let n = 0; n < 12 && !(q && Math.abs(q.x - o.x) > 380); n++) q = place(s, g, low, low + 0.25, 60, all); q ??= o; all.push(q); s.items.push(piece(c.third, q.x, q.y)); }
+    // On its back the grey one carries the two highest, from where nobody gets to this time.
+    const back = s.tide < 3 ? [] : sea.filter((id) => bedOf(numberOf(id)) < low).sort((a, b) => numberOf(b) - numberOf(a) || a - b).slice(0, 2); for (const id of back) sea.splice(sea.indexOf(id), 1);
     for (const id of sea) { const h = bedOf(numberOf(id)); if (h < low) continue; const o = place(s, g, h - 0.05, h + 0.05, 44, all); if (o) { all.push(o); s.items.push(piece(id, o.x, o.y)); } }
     for (let k = 0; k < Math.min(7, s.tide - 1); k++) { const o = place(s, g, low, 0.75, 70, all); if (o) { all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: Math.floor(roll(s) * 4), num: 9, fake: 1, chest: 0, ask: 0 }); } }
     // Herons stand where most went the tide before, seals where they like.
@@ -66,7 +68,7 @@ function turn(s) {
     s.tracks = s.tracks.map(() => 0);
     // Two posts to a row, left and right; a row the sea does not lay bare is not there.
     s.posts = []; POSTS.forEach((h, row) => { if (h < low) return; for (const side of [0, 1]) { const o = place(s, g, h - 0.03, h + 0.03, 0, s.posts, side); if (o) s.posts.push({ x: Math.round(o.x), y: Math.round(o.y), row }); } });
-    s.grey = s.tide >= 3 ? { x: W / 2, y: -80, up: 0, lie: 0, wait: 240, by: -1, tx: 0, ty: 0 } : null;
+    s.grey = s.tide >= 3 ? { x: W / 2, y: -80, up: 0, lie: 0, wait: 120, by: -1, tx: 0, ty: 0, holds: back } : null;
     for (const p of s.players) { p.got = 0; p.planks = 3; }
     tell(s, 'tide', -1, W / 2, WALL, s.tide);
 }
@@ -106,7 +108,7 @@ function move(s, p, n, input, g, level, part) {
     else if (part !== 'rest' && s.frame % 10 === 0) s.tracks[Math.min(3, Math.floor(p.y / (WALL / 4))) * 8 + Math.min(7, Math.floor(p.x / (W / 8)))]++;
     if (input & KEYS.act) {
         // Held down it goes on: one thing after another, a chest little by little.
-        const near = s.items.filter((i) => far(i, p) < REACH + (i.chest ? 14 : 0)).sort((a, b) => far(a, p) - far(b, p) || a.id - b.id)[0];
+        const near = under(s, p);
         if (near?.chest) { near.ask++; if (near.ask >= 3 * FPS) open(s, near, n); } else if (near && ++p.busy >= 7) { p.busy = 0; if (near.fake) { p.held = 130; s.items.splice(s.items.indexOf(near), 1); tell(s, 'lure', n, p.x, p.y); } else { // Full, it takes what makes a better hand, and lays down what helps least.
             const next = [...p.load, { id: near.id, kind: near.kind, num: near.num }], out = next.length > holds(p) ? spare(next).which : -1;
             if (out < next.length - 1) { p.load = next.filter((_, k) => k !== out); s.items.splice(s.items.indexOf(near), 1); if (out >= 0) drop(s, p, next[out], { x: p.x - p.dx * 46, y: p.y - p.dy * 46 }); tell(s, out < 0 ? 'take' : 'swap', n, p.x, p.y, near.num); } } }
@@ -148,6 +150,15 @@ function seal(s, k, part, level, g) {
     s.players.forEach((p, n) => { if (k.wake || !p.here || p.y > WALL) return; if (far(p, k) < (p.loud ? 420 : 78)) { k.wake = 48; k.by = n; k.dir = part === 'back' ? 1 : -1; k.drift = clamp((k.x - p.x) * 0.02, -1.2, 1.2); k.tired = 200; tell(s, 'wake', n, k.x, k.y); } });
 }
 
+/** What the hand takes: of all within reach the nearest that makes a set with what is carried, or else the nearest. A lure is looked at like any other. */
+export function under(s, p) {
+    const all = s.items.filter((i) => far(i, p) < REACH + (i.chest ? 14 : 0)).sort((a, b) => far(a, p) - far(b, p) || a.id - b.id);
+    return p.load.length > 1 && all.length > 1 && all.find((i) => !i.chest && joins(p.load, i)) || all[0];
+}
+
+/** What it carries, and where. */
+export const onBack = (q) => (q?.holds ?? []).map((id, k) => piece(id, q.x + (k ? 19 : -19), q.y));
+
 /** Along the water's edge after the heaviest load; it rises for 0.9 s, throws itself 190 up the sand, and lies there for 3. */
 function grey(s, q, part, level, g) {
     if (part !== 'back') { q.y = -80; return; }
@@ -156,12 +167,14 @@ function grey(s, q, part, level, g) {
         if (--q.up) return; const x0 = q.x, y0 = q.y; q.x = q.tx; q.y = q.ty; q.lie = 180; tell(s, 'lunge', -1, q.x, q.y);
         const on = (o) => { const a = q.tx - x0, b = q.ty - y0, l = a * a + b * b || 1, u = clamp(((o.x - x0) * a + (o.y - y0) * b) / l, 0, 1); return far(o, { x: x0 + a * u, y: y0 + b * u }) < 42; };
         for (const c of s.items.filter((i) => i.chest && on(i))) open(s, c, q.by); let hit = 0; s.players.forEach((p, n) => { if (!p.here || p.y > WALL || !on(p)) return; hit = 1; p.held = 60; p.dash = 0; for (let k = 0; k < 2; k++) { const i = p.load.pop(); if (i) drop(s, p, i, { x: p.x + 60 - k * 120, y: p.y + 60 }); } tell(s, 'struck', n, p.x, p.y); });
-        if (!hit) tell(s, 'missed', q.by, s.players[q.by].x, s.players[q.by].y); return;
+        if (hit) return; tell(s, 'missed', q.by, s.players[q.by].x, s.players[q.by].y);
+        // It met nobody: what it carried slides off, and lies on both sides of it.
+        onBack(q).forEach((i, k) => drop(s, null, i, { x: q.x + (k ? 72 : -72), y: q.y + 34 })); q.holds = []; return;
     }
     // Its place is where the water is just deep enough, on the line of whom it is after.
     let by = -1, best = 0; s.players.forEach((p, n) => { if (!p.here || p.y > WALL) return; let v = 1 + (p.loud ? 100 : 0); for (const i of p.load) v += i.num; if (v > best) { best = v; by = n; } }); if (by < 0) return;
     const p = s.players[by]; q.by = by; q.x += clamp(p.x - q.x, -3.4, 3.4); let y = 0; while (y < WALL - 40 && level - heightAt(g, q.x, y) > 0.05) y += 12; y -= 30; if (q.y < -60) q.y = y - 60; q.y += clamp(y - q.y, -4, 4);
-    if (q.wait) { q.wait--; return; } const d = far(p, q); if (d < 250 && p.y > q.y) { const l = Math.min(1, 210 / d); q.up = 54; const on = p.moving ? 54 * SPEED * (1 - p.load.length * 0.06) * 0.9 : 0; q.tx = Math.round(q.x + (p.x + p.dx * on - q.x) * l); q.ty = Math.round(q.y + (p.y + p.dy * on - q.y) * l); tell(s, 'rise', by, q.x, q.y); }
+    if (q.wait) { q.wait--; return; } const d = far(p, q); if (d < 320 && p.y > q.y) { const l = Math.min(1, 210 / d); q.up = 54; const on = p.moving ? 54 * SPEED * (1 - p.load.length * 0.06) * 0.9 : 0; q.tx = Math.round(q.x + (p.x + p.dx * on - q.x) * l); q.ty = Math.round(q.y + (p.y + p.dy * on - q.y) * l); tell(s, 'rise', by, q.x, q.y); }
 }
 
 /** Who goes keeps what was carried. */

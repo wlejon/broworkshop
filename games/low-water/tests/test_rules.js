@@ -1,5 +1,5 @@
 // The rules by themselves: same keys same night, going back and playing on, who leaves keeps what they carried, and each creature's use.
-import { createNight, tick, KEYS, headUp } from '../rules.js';
+import { createNight, tick, KEYS, headUp, under } from '../rules.js';
 import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
 import { kindOf, numberOf } from '/lib/together/table.js';
 import { planFor } from '../mason.js';
@@ -62,6 +62,12 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 }
 {   // What waits for its third stays: eighteen pieces lie dry, the lowest.
     const w = createWall(); w.foot = Array.from({ length: 24 }, (_, i) => i); const low = [...w.foot].sort((x, y) => numberOf(x) - numberOf(y)).slice(0, 18).map(numberOf); ebb(w); assert(w.foot.length === 18 && Math.max(...w.foot.map(numberOf)) === Math.max(...low), 'eighteen stay');
+}
+{   // The hand takes what makes a set before what lies nearer, and otherwise the nearest.
+    const s = bare(0, 800, 500), p = s.players[0], one = (id, kind, num, x) => ({ id, x, y: 500, kind, num, fake: 0 }); s.items = [one(900, 3, 1, 805), one(901, 0, 9, 822)]; assert(under(s, p).id === 900, 'the nearest'); p.load = [one(902, 1, 9, 0), one(903, 3, 9, 0)]; assert(under(s, p).id === 901, 'the third nine'); p.load = [one(902, 1, 9, 0), one(903, 3, 4, 0)]; assert(under(s, p).id === 900, 'no set, the nearest');
+}
+{   // The grey one throws itself at the heaviest load; who steps aside gets what it carried.
+    for (const dodge of [0, 1]) { const t = tideOf(4), s = bare(t.ebb + t.slack + 40, 800, 560), p = s.players[0]; s.tide = 4; p.load = [{ id: 0, kind: 0, num: 1 }]; s.grey = { x: 800, y: 380, up: 54, lie: 0, wait: 0, by: 0, tx: 800, ty: 560, holds: [8, 17] }; for (let i = 0; i < 54; i++) tick(s, [H | (dodge ? KEYS.right : 0), H]); const got = [8, 17].filter((id) => s.items.some((i) => i.id === id)).length; assert(got === (dodge ? 2 : 0) && s.grey.holds.length === (dodge ? 0 : 2) && (dodge ? p.load.length === 1 : p.held), `dodge ${dodge}: ${got} lie there`); }
 }
 {   // The sea remembers what stood: it comes against it, and two sets that change places hold again.
     const spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }], quiet = () => 0.5; assert(makeWave(quiet, 1, 1, 0, spots).every((s) => !s.kept), 'nothing to remember at first'); const s = makeWave(quiet, 3, 1, 0, spots); assert(s[0].kept && s[0].no === 0 && s[1].kept && s[1].no === 1, 'against each its colour');
