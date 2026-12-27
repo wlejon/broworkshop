@@ -311,7 +311,7 @@ export async function createView(canvas, under_) {
         g.globalAlpha = 0.9 * fade;
         round(sx(bx) - u * 1.71, sy(by) - (th + 22) / 2, u * 3.42, th + 22, 8); g.lineWidth = 4; g.setLineDash([12, 8]); g.strokeStyle = '#fff'; g.stroke(); g.setLineDash([]);
         all.forEach(([id], i) => {
-            const x0 = at[id].x, y0 = at[id].y - th * 0.1, x1 = there ? sx(bx) + u * 1.3 - (all.length - 1 - i) * tw : slot(all[0][1], i, n)[0], x = x0 + (x1 - x0) * go_, y = y0 + (sy(by) - y0) * go_ - 50 * Math.sin(Math.PI * go_);
+            const x0 = at[id].x, y0 = at[id].y - th * 0.95, x1 = there ? sx(bx) + u * 1.3 - (all.length - 1 - i) * tw : slot(all[0][1], i, n)[0], x = x0 + (x1 - x0) * go_, y = y0 + (sy(by) - y0) * go_ - 50 * Math.sin(Math.PI * go_);
             sign(g, `${numberOf(id)}${'dblc'[kindOf(id)]}`, x, y, tw * 0.95); if (!i) { px = x; py = y; }
         });
         sign(g, 'pointer', px + tw * 0.35, py + tw * 0.55, tw * 0.8); g.globalAlpha = 1;
@@ -457,7 +457,7 @@ export async function createView(canvas, under_) {
         if (l > 14) y += 38;
         const best = Math.max(0, ...state.players.filter((p) => p.on && !p.computer).map((p) => p.did.best)), won = [state.opened === ROOMS, state.opened === ROOMS && BELLS - state.round >= 2, best >= 5];
         l = 14;
-        MARKS.forEach((m, k) => { const s = `${won[k] ? '{star}' : '{nostar}'}${m.sign}${k === 2 && !won[2] ? `${best}/5` : ''}`, w = widthOf(g, s, 14, 650); if (l > 14 && l + w > Math.max(180, ox - 4)) { l = 14; y += 26; } g.globalAlpha = k === 1 && !won[1] && BELLS - state.round < 2 ? 0.35 : 1; write(s, l, y + 8, 14, won[k] ? '#ffd98a' : SOFT, 'left', 650); g.globalAlpha = 1; tells_(l, y - 6, w, 28, `{star} ${m.says}`); l += w + 9; });
+        MARKS.forEach((m, k) => { const s = `${won[k] ? '{star}' : '{nostar}'}${m.sign}${k === 2 && !won[2] ? `${best}/5` : ''}`, w = widthOf(g, s, 17, 650); if (l > 14 && l + w > Math.max(180, ox - 4)) { l = 14; y += 26; } g.globalAlpha = k === 1 && !won[1] && BELLS - state.round < 2 ? 0.35 : 1; write(s, l, y + 8, 17, won[k] ? '#ffd98a' : SOFT, 'left', 650); g.globalAlpha = 1; tells_(l, y - 6, w, 28, `{star} ${m.says}`); l += w + 9; });
         ui.low = y + 30;
     }
     /** What a sign at a point of the screen says in words. */
