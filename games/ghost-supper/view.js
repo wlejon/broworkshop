@@ -165,7 +165,7 @@ export function createView(canvas) {
     /** Who comes tonight, in their order. */
     function expected(s, ui) {
         const me = s.players[ui.me], st = me ? streetOf(s, me) : s.streets[0], line = lineUp(s, st);
-        const n = line.length, w = Math.min(42, (W - 360) / Math.max(1, n + 1)), x0 = 222, done = s.phase === NIGHT ? st.next : 0;
+        const n = line.length, w = Math.min(42, (W * 0.74 - 222) / Math.max(1, n + 1)), x0 = 222, done = s.phase === NIGHT ? st.next : 0;
         font(17, 700); text(s.phase === NIGHT ? 'Coming' : 'Tonight', 26, 72, '#efe9dc', 'left'); font(14, 500); text(`${n} guests`, 26, 92, '#c9c0d6', 'left');
         // Two rows, by the end of the street they come from; the first to come stands at the left in both.
         font(13, 600); for (const from of [0, 1]) text(from ? 'from the right \u25C2' : 'from the left \u25B8', x0 - 10, from ? 126 : 78, '#c9c0d6', 'right');
@@ -193,6 +193,8 @@ export function createView(canvas) {
             if (no && day) g.globalAlpha = 0.5;
             wares(g, x + w * 0.44, y + 76, 58, kind); taste(g, o.taste, x + 17, y + 24, 11);
             for (let c = 0; c < o.cost; c++) coin(g, x + w - 15 - c * 15, y + 23, 8);
+            // (How filling it is, at its first level: guests need about as much as is written on them.)
+            font(12, 600); text(`${Math.round(o.food * 60 / o.every)}/s`, x + w - 8, y + 50, '#d8d0e4', 'right'); if (o.all) text('to all', x + w - 8, y + 65, '#d8d0e4', 'right');
             font(15, 650); text(o.name, x + w / 2, y + 98);
             font(12.5, 500); text(no ? (p.coins < o.cost ? 'too dear today' : 'bench is full') : third ? 'makes three' : friend ? `third for ${friend.name}` : best > 1 ? `yours: level ${best}` : have ? `you have ${have}` : 'new', x + w / 2, y + 114, third ? '#ffe08a' : friend ? OWNERS[friend.i] : '#b9b0c8');
             if (day) g.globalAlpha = 1;

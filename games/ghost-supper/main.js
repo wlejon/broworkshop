@@ -1,8 +1,8 @@
 // main.js — the page: one person's hands on the festival (game.js, in a room of
 // lib/together), seen through view.js.
 import { STALLS, GUESTS, TASTES, CHARMS, ABBOT, BRIDE, JUDGE, COLS, POWER, TABLE, worth } from "./stalls.js";
-import { DAY, NIGHT, CHARM, OVER, NIGHTS, OPS, BENCH, ON_STREET, FRESH, PLACE, LANTERNS, PARTY_PAYS, STROKES, SHARED, strokes, most, returns, lies, owned, placed, copies, price, whyNot, streetOf, mates, people, income, crowded, marks, score, createState, tick, queueOf } from "./rules.js";
-import { hunger, alone, CALLED, rehearse, walk } from "./street.js";
+import { DAY, NIGHT, CHARM, OVER, NIGHTS, OPS, BENCH, ON_STREET, FRESH, PLACE, LANTERNS, PARTY_PAYS, PARTY_POINTS, takesIn, STROKES, SHARED, strokes, most, returns, lies, owned, placed, copies, price, whyNot, streetOf, mates, people, income, crowded, marks, score, createState, tick, queueOf } from "./rules.js";
+import { hunger, behind, reckon, CALLED, rehearse, walk } from "./street.js";
 import { game, MODES, LEVELS, TOGETHER, WITHOUT, ANSWER, ready } from "./game.js";
 import { createView } from "./view.js";
 import { createSound, SOUNDS } from "./sound.js";
@@ -96,7 +96,7 @@ function lesson(s, p, o) {
     const all = { 2: mate ? `You can give ${mate.name} a stall, one a day: take it in hand, and press \u201CGive\u201D or click ${mate.name}` : 'Two stalls of one taste side by side, or across the street, make each other better', 3: table ? '' : 'Four stalls of four different tastes on four plots in a square make a full table: its dishes please everybody', 4: 'Three alike make a better one. Take a stall in hand to order another like it for tomorrow', 6: 'Ten coins saved bring one more every morning, up to fifty' };
     return all[s.night] ? `\n${all[s.night]}` : '';
 }
-const party = (o) => (!o.gongs ? '' : o.won === o.gongs ? ` All whom the gong called went home full: ${plural(PARTY_PAYS * o.won, 'coin')} for each of you.` : o.won ? ` Of ${o.gongs} strokes of the gong ${o.won} paid: ${plural(PARTY_PAYS * o.won, 'coin')} for each of you.` : ' Not all whom the gong called went home full.');
+const party = (o) => (!o.gongs ? '' : o.won === o.gongs ? ` All whom the gong called went home full: ${plural(o.pays, 'coin')} for each of you.` : o.won ? ` Of ${o.gongs} strokes of the gong ${o.won} paid: ${plural(o.pays, 'coin')} for each of you.` : ' Not all whom the gong called went home full.');
 /** What decided the night, in one line. */
 const morning = (s, k) => { const n = s.streets[k].last.full; return (n === 1 && !s.streets[k].last.hungry ? 'The one guest went home full.' : how(s, k)) + party(s.streets[k]); };
 function how(s, k) {
@@ -127,14 +127,14 @@ function news() {
         // (What one has just bought is in hand, as long as there is a place for it.)
         if (e.what === 'bought' && mine && mayAct() && placed(s, p).length < p.places) { choose(p.bench.findLastIndex((q) => q && q.kind === e.kind && q.level === 1)); if (s.night === 1 && ui.from >= 0 && !placed(s, p).length) say('It is in your hand. Click one of your plots by the road, and it stands there', 900); }
         if (e.what === 'full-street' && mine) say(`You have ${placed(s, p).length} stalls out, and as many places. Buy one more place, or drop it onto a stall to change them over`);
-        if (e.what === 'gong') { const again = e.woke?.includes(ui.me) ? '. So you are asked once more: open when you are ready' : ''; say(e.on ? `${mine ? 'You strike' : `${who} strikes`} the gong${e.n > 1 ? `, stroke ${e.n}` : ''}: three guests more tonight${e.n > 1 ? `, ${f1(STROKES[e.n - 1])} times as hungry as others` : ''}. If these three go home full, ${mates(s, o.k).length > 1 ? 'each of you gets' : 'you get'} ${PARTY_PAYS} coins${again}` : `${mine ? 'You take' : `${who} takes`} back a stroke of the gong${again}`, 1200, !mine); }
+        if (e.what === 'gong') { const again = e.woke?.includes(ui.me) ? '. So you are asked once more: open when you are ready' : ''; say(e.on ? `${mine ? 'You strike' : `${who} strikes`} the gong${e.n > 1 ? `, stroke ${e.n}` : ''}: three guests more${e.n > 1 ? `, ${f1(STROKES[e.n - 1])} times as hungry` : ''}, and nobody knows what they crave${again}` : `${mine ? 'You take' : `${who} takes`} back a stroke of the gong${again}`, 1200, !mine); }
         // (The first stalls: how many more, and what for.)
         if (e.what === 'moved' && mine && s.night < 3 && s.phase === DAY && ui.from < 0) { const more = p.places - placed(s, p).length, n = [0, 1, 2, 3].map((t) => s.tonight.filter((g) => g.craves === t).length); if (more > 0) say(`You may set up ${more} more. Most guests tonight crave ${TASTES[n.indexOf(Math.max(...n))]}, and a dish of what they crave fills twice`, 900); }
         if (e.what === 'gave') say(e.back ? (mine ? `You give ${STALLS[e.kind].name} back to ${s.players[e.to].name}` : `${who} gives ${STALLS[e.kind].name} back`) : mine ? `You have given ${s.players[e.to].name} ${STALLS[e.kind].name}` : e.to === ui.me ? `${who} gives you ${STALLS[e.kind].name}: it is on your bench${e.woke ? '. So you are asked once more: open when you are ready' : ''}` : `${who} gives ${s.players[e.to].name} ${STALLS[e.kind].name}`, 1200, !mine);
         if (e.what === 'day') { choose(-1); ui.points = []; if (e.night > 1) say(morning(s, o.k) + (p.got?.shared ? ` ${plural(p.got.shared, 'coin')} for you from guests you filled together.` : '') + lesson(s, p, o), 2400); else if (!quiet) say(''); }
         if (e.what === 'night') { choose(-1); ui.points = []; say(p.buns ? `Click a ghost to throw it a bun: for ${CALLED / 60} seconds all stalls near it serve it first. You have ${p.buns}` : '', 500); }
         if (e.what === 'charms') { choose(-1); say(''); }
-        if (e.what === 'turns' && e.street === o.k) say(`${GUESTS[e.kind].name} turns round, and walks back up the street`, 400);
+        if (e.what === 'turns' && e.street === o.k) say(`${GUESTS[e.kind].name} turns round, half as full as before, and walks back up the street`, 400);
         if (e.what === 'lit' && e.street === o.k && e.n > 1) say('The great guest went home full: two lanterns are lit again', 700);
     }
     if (room.where !== 'here') comings.look(s.players.map((q) => ({ ...q, done: ready(s, q) })), ui.me, s.phase === DAY || s.phase === CHARM || s.phase === OVER);
@@ -142,19 +142,23 @@ function news() {
     sound.street(s, ui.me); outlook(s, p, o); tonight(s, p, o);
     parts(s, p, o); tip(s, p);
 }
-/** Who comes next of the great guests, days before, and how full the street as it stands would send such a one home, alone: what there is to build for. One of the four cravings is walked through a frame. */
-let glance = { key: '', sums: [] };
+/** What stroke n (from 0) of the gong brings: coins, but none on the last night, and points. */
+const pays = (s, k, n) => (s.night >= NIGHTS ? `the street gets ${PARTY_POINTS} points` : `${mates(s, k).length > 1 ? 'each of you gets' : 'you get'} ${PARTY_PAYS[Math.max(0, n)]} coins, and the street ${PARTY_POINTS} points`);
+/** Who comes next of the great guests, days before, and how full the street as it stands would send such a one home, behind guests like tonight's: what there is to build for. One of the four cravings after another is walked through, a piece a frame. */
+let glance = { key: '', sums: [], t: null };
 function outlook(s, p, o) {
     const box = $('outlook'), n = Math.ceil(s.night / 5), kind = [ABBOT, BRIDE, JUDGE][n - 1], when = 5 * n - s.night; box.hidden = s.phase !== DAY || s.night < 3 || p.late || !$('start').hidden;
     if (box.hidden) return;
     const key = JSON.stringify([s.runs, s.night, s.level, o.parts, o.stalls.map((q) => [q.kind, q.level, q.col, q.side, q.grown])]), sure = s.tonight.find((g) => g.kind === kind);
-    if (glance.key !== key) glance = { key, sums: [] };
+    if (glance.key !== key) glance = { key, sums: [], t: null };
     if (glance.sums.length === 4) return;
-    glance.sums.push(alone(o, 5 * n, kind, sure ? sure.craves : glance.sums.length, (i) => s.players[i].charms, s.level));
+    glance.t ??= behind(o, 5 * n, queueOf(s, o).filter((q) => !q.party && !GUESTS[q.kind].great), kind, sure ? sure.craves : glance.sums.length, (i) => s.players[i].charms, s.level);
+    const got = reckon(glance.t, 160); if (got < 0) return;
+    glance.t = null; glance.sums.push(got);
     if (glance.sums.length < 4) return;
     const full = Math.round(100 * glance.sums.reduce((a, b) => a + b, 0) / 4); box.classList.toggle('short', full < 100);
     box.children[0].textContent = `${GUESTS[kind].name} comes ${when === 0 ? 'tonight' : when === 1 ? 'tomorrow' : `in ${when} nights`}`;
-    box.children[1].textContent = `${full > 250 ? 'More than twice as' : `${full} %`} full at the end of the street as it stands, if nobody else came`;
+    box.children[1].textContent = `${full > 250 ? 'More than twice as' : `${full} %`} full at the end of the street as it stands, behind ${when ? 'as many guests as tonight\u2019s' : 'tonight\u2019s guests'}${when ? '' : ', the gong\u2019s not counted'}`;
 }
 /** The night to come as the street stands, gong and all, but without a bun: walked through as it will be, and once more with guests a quarter hungrier, to tell plenty from only just. */
 let guess = { key: '', walks: [], told: false };
@@ -167,9 +171,10 @@ function tonight(s, p, o) {
     for (let k = 0, w; k < 160 && (w = guess.walks.find((q) => !q.closed)); k++) walk(w, () => {});
     if (guess.walks.some((q) => !q.closed)) return;
     const [as, more] = guess.walks, all = as.queue.length, left = as.left, out = left.reduce((a, g) => a + GUESTS[g.kind].out, 0), called = left.filter((g) => g.called).length, great = left.find((g) => GUESTS[g.kind].great);
+    const secret = as.queue.some((g) => g.craves < 0);
     guess.told = true; box.classList.toggle('short', left.length > 0); box.classList.toggle('well', !more.left.length);
     box.children[0].textContent = !left.length ? (more.left.length ? 'Tonight: only just enough' : 'Tonight: enough for all') : left.length === all ? 'Tonight: nobody would be full' : `Tonight: ${left.length} of ${all} ${left.length === 1 ? 'stays' : 'stay'} hungry`;
-    box.children[1].textContent = !left.length ? `As the street stands all ${all} go home full${more.left.length ? ', but it is close' : ', with something to spare'}` : `As the street stands, and without a bun, that blows out ${plural(out, 'lantern')}${great ? `. ${GUESTS[great.kind].name} is one of them` : called ? `. ${called === left.length ? (called === 1 ? 'It is one' : 'All are') : `${called} are`} of those the gong calls` : ''}`;
+    box.children[1].textContent = !left.length ? `As the street stands all ${all} go home full${more.left.length ? ', but it is close' : ', with something to spare'}${secret ? ', even if the gong\u2019s guests crave nothing you serve' : ''}` : `As the street stands, and without a bun, that blows out ${out >= o.lanterns ? 'every lantern' : plural(out, 'lantern')}${great ? `. ${GUESTS[great.kind].name} is one of them` : called ? `. ${called === left.length ? (called === 1 ? 'It is one' : 'All are') : `${called} are`} of those the gong calls, if they crave nothing you serve. Nobody knows what they crave` : ''}`;
 }
 /** The page's own parts, when something about them has changed. */
 let again_ = '';
@@ -194,8 +199,8 @@ function parts(s, p, o) {
     const x = ui.from >= 0 && lies(s, p, ui.from); $('chosen').hidden = !x || !day;
     // To whom one may give it: marked if they have two of it.
     if (x) {
-        const no = (text) => { const b = document.createElement('button'); b.textContent = text; b.disabled = true; return b; }, full = mates(s, o.k).filter((q) => q !== p && !q.late && !q.bench.includes(null) && p.gave !== s.night);
-        const to = mates(s, o.k).filter((q) => q !== p && !q.late && q.bench.includes(null) && (p.gave !== s.night || returns(s, p, q.i, x))), two = (q) => owned(s, q).filter((y) => y.o.kind === x.kind && y.o.level === x.level).length === 2 && x.level < 3;
+        const no = (text) => { const b = document.createElement('button'); b.textContent = text; b.disabled = true; return b; }, full = mates(s, o.k).filter((q) => q !== p && !q.late && !takesIn(s, q, x) && p.gave !== s.night);
+        const to = mates(s, o.k).filter((q) => q !== p && !q.late && takesIn(s, q, x) && (p.gave !== s.night || returns(s, p, q.i, x))), two = (q) => owned(s, q).filter((y) => y.o.kind === x.kind && y.o.level === x.level).length === 2 && x.level < 3;
         $('give').replaceChildren(...(p.gave === s.night && !to.length && mates(s, o.k).length > 1 ? [no('Today\u2019s present is given')] : []), ...full.map((q) => no(`${q.name}: no room on the bench`)), ...to.map((q) => { const b = document.createElement('button'); b.textContent = returns(s, p, q.i, x) ? `Give back to ${q.name}` : two(q) ? `Give to ${q.name}: makes three` : `Give to ${q.name}`; b.classList.toggle('on', two(q)); b.addEventListener('click', () => { if (mayAct() && ui.from >= 0) { tell(OPS.GIVE, q.i, ui.from); choose(-1); } }); return b; }));
     }
     if (x) { $('order').hidden = s.night >= NIGHTS; $('sell').textContent = `Sell for ${price(x)}`; $('order').textContent = p.order === x.kind ? 'Ordered for tomorrow' : 'Order one for tomorrow'; $('order').classList.toggle('on', p.order === x.kind); beside(); }
@@ -206,7 +211,7 @@ function parts(s, p, o) {
 /** The sign on a charm's paper. */
 const SIGNS = { long: '\u2194', rows: '\u2016', purse: '\u25CF', fresh: '\u21BB', place: '+', buns: 'o', twins: '2', brisk: '\u00BB', saver: '\u25A3', tables: '\u2756', crave: '\u2665', lamp: '\u2600' };
 function charms(s, p, o) {
-    $('gone').textContent = `${GUESTS[[5, 6, 7][s.night / 5 - 1]].name} ${o.left.some((g) => GUESTS[g.kind].great) ? 'has left hungry' : 'went home full'}. ${plural(o.lanterns, 'lantern')} burn${o.lanterns === 1 ? 's' : ''}`;
+    $('gone').textContent = `${GUESTS[[5, 6, 7][s.night / 5 - 1]].name} ${o.left.some((g) => GUESTS[g.kind].great) ? `has left hungry, ${o.left.find((g) => GUESTS[g.kind].great).part} % full${o.last.gongs ? ': the gong\u2019s guests ate at the same stalls' : ''}` : `went home full${o.relit ? `, and ${plural(o.relit, 'lantern')} ${o.relit > 1 ? 'are' : 'is'} lit again` : ''}`}. ${plural(o.lanterns, 'lantern')} burn${o.lanterns === 1 ? 's' : ''}`;
     const box = $('charm-list'), key = JSON.stringify([s.runs, s.night, p.choice]);
     if (box.dataset.key !== key) { box.dataset.key = key; box.replaceChildren(...p.choice.map((k, n) => { const b = document.createElement('button'); b.className = 'charm'; b.innerHTML = '<i></i><strong></strong><span></span>'; b.children[0].textContent = SIGNS[CHARMS[k].id]; b.children[1].textContent = CHARMS[k].name; b.children[2].textContent = CHARMS[k].says[0].toUpperCase() + CHARMS[k].says.slice(1); b.addEventListener('click', () => tell(OPS.CHARM, n)); return b; })); }
     p.choice.forEach((_, n) => box.children[n].classList.toggle('on', p.pick === n));
@@ -228,7 +233,7 @@ function finish(s, p, o) {
     $('against').hidden = !two;
     if (two) { const them = s.streets[1 - o.k], names = list(mates(s, 1 - o.k).map((q) => q.name)); $('against').textContent = s.first < 0 ? `As many as ${names}` : `${s.first === o.k ? 'You win' : `${names} win${mates(s, 1 - o.k).length > 1 ? '' : 's'}`}: ${Math.max(it, score(them))} against ${Math.min(it, score(them))}. You have won ${p.book.duels.won} of ${p.book.duels.played}`; }
     const row = (label, f) => `<tr><th>${label}</th>${on.map((q) => `<td>${f(q)}</td>`).join('')}</tr>`, best = (q) => { const x = placed(s, q).sort((a, b) => price(b) - price(a))[0]; return x ? `${STALLS[x.kind].name} ${x.level}` : ''; };
-    $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Best stall', best) + row('Buns thrown', (q) => q.did.buns) + (on.length > 1 ? row('Presents given', (q) => q.did.gave) : '');
+    $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Dearest stall', best) + row('Buns thrown', (q) => q.did.buns) + (on.length > 1 ? row('Presents given', (q) => q.did.gave) : '');
     // What there is to tell: the great guests, and when it was closest.
     const name = (i) => (i === p.i ? 'you' : s.players[i].name), least = Math.min(...o.sums), told = [ABBOT, BRIDE, JUDGE].filter((k, n) => s.night >= 5 * (n + 1)).map((k) => { const x = o.greats.find((q) => q.kind === k); return x ? `${GUESTS[k].name} went home full${x.all.length ? `, fed by ${list(x.all.map(name))}` : ''}${x.bun ? ', and it was a bun that did it' : x.all.length > 1 ? `; the last dish was ${x.by === p.i ? 'yours' : `${s.players[x.by].name}\u2019s`}` : ''}.` : `${GUESTS[k].name} left hungry${o.missed.some((q) => q.kind === k) ? `, ${o.missed.find((q) => q.kind === k).part} % full` : ''}.`; });
     $('story').textContent = [...told, o.clean > 1 ? `On ${o.clean} of ${s.night} nights nobody stayed hungry.` : '', least < LANTERNS && s.won ? `It was closest on night ${o.sums.indexOf(least) + 1}, with ${plural(least, 'lantern')}.` : ''].filter(Boolean).join('\n');
@@ -248,7 +253,7 @@ const f1 = (n) => (Math.round(n * 10) / 10).toString();
 /** A stall explained: `o` as it stands on the street (then with what its neighbours do), or as it lies on a bench or is offered. */
 function about(s, o, stands) {
     const k = STALLS[o.kind], p = s.players[o.owner ?? ui.me], w = stands ? worth(streetOf(s, p).stalls, o, p.charms) : worth([], { ...o, col: 0, side: 0 }, p.charms), a = [el(`${k.name}${o.level > 1 ? `, level ${o.level}` : ''}`, 'b'), el(`${TASTES[k.taste]}. ${k.says[0].toUpperCase()}${k.says.slice(1)}`)];
-    a.push(el(`A dish of ${f1(w.food)} every ${f1(w.every / 60)} s${k.all ? ', to all in reach' : ''}. ${w.crave === 2 ? 'Twice' : `${f1(w.crave)} times`} as much if it is craved`));
+    a.push(el(`A dish of ${f1(w.food)} every ${f1(w.every / 60)} s, ${Math.round(w.food * 60 / w.every)} a second${k.all ? ', to all in reach' : ''}. ${w.crave === 2 ? 'Twice' : `${f1(w.crave)} times`} as much if it is craved`));
     if (stands) { if (w.row) a.push(el(`${plural(w.row, 'neighbour')} of its taste: ${20 * w.row * (p.charms.includes('rows') ? 2 : 1)} % more`, 'good')); if (w.helped) a.push(el(`Tea beside it: ${Math.round(100 * w.helped)} % faster`, 'good')); if (w.table) a.push(el(`Part of a full table: ${TABLE} times as much for whoever does not crave it, picky ones too`, 'good')); if (o.fed) a.push(el(`Last night: served ${Math.round(o.fed)}, sent ${o.filled} home full`, 'gold')); }
     if (o.grown) a.push(el(`${Math.round(100 * o.grown)} % better by its guests so far`, 'gold'));
     if (o.level < 3) { const have = owned(s, p).filter((x) => x.o.kind === o.kind && x.o.level === o.level).length; if (p.i === ui.me) a.push(el(`${plural(have, 'one', 'of these')} yours: three make level ${o.level + 1}`.replace('1 one yours', 'One is yours').replace(/^(\d) of these yours/, '$1 are yours'))); }
@@ -259,7 +264,7 @@ const HELP = {
     fresh: () => 'Five other stalls to choose from. What you have not bought of these is gone',
     hold: () => 'The market shows the same stalls tomorrow',
     place: (s, p) => `As many stalls may stand by the road as you have places: ${p.places} now, eight at most. Another place is yours until the end`,
-    gong: (s, p) => { const n = Math.min(strokes(s, p.street), most(s, p.street) - 1); return `Three guests more come tonight, last of all${n ? `, ${f1(STROKES[n])} times as hungry as others` : ''}. If these three go home full ${mates(s, p.street).length > 1 ? 'each of you gets' : 'you get'} ${PARTY_PAYS} coins. If not, they blow out lanterns like any other. Every stroke is a bet by itself, up to ${most(s, p.street)} a night`; },
+    gong: (s, p) => { const n = Math.min(strokes(s, p.street), most(s, p.street) - 1); return `Three guests more come tonight, last of all${n ? `, ${f1(STROKES[n])} times as hungry as others` : ''}. What they crave nobody knows before the street opens. If these three go home full ${pays(s, p.street, n)}. If not, they blow out lanterns like any other. Every stroke is a bet by itself, up to ${most(s, p.street)} a night`; },
     ungong: () => 'Takes back your last stroke of the gong',
     order: () => 'One like it is in your market tomorrow, whatever else is offered. You pay for it then',
 };
@@ -279,13 +284,13 @@ function tip(s, p) {
     const key = JSON.stringify([h.offer, h.bench, h.stall, h.by, guest && [guest.kind, guest.craves, guest.stranger], o, s.night, s.phase]) + streetOf(s, p).stalls.length;
     if (key !== tipped) {
         tipped = key;
-        if (guest) { const k = GUESTS[guest.kind]; box.replaceChildren(el(k.name, 'b'), el(`${k.says[0].toUpperCase()}${k.says.slice(1)}`), el(`Craves ${TASTES[guest.craves]}. Needs about ${Math.round(k.need * hunger(s.night, s.level))}${streetOf(s, p).parts > 1 ? ', and more on a long street' : ''}. Hungry it blows out ${plural(k.out, 'lantern')}`), ...(guest.stranger ? [el('Left hungry on the other street last night: a coin for each of you if you fill it', 'gold')] : []), ...(guest.party ? [el(`Called by the gong: ${PARTY_PAYS} coins if all of these go home full`, 'gold')] : [])); }
+        if (guest) { const k = GUESTS[guest.kind]; box.replaceChildren(el(k.name, 'b'), el(`${k.says[0].toUpperCase()}${k.says.slice(1)}`), el(`${guest.craves < 0 ? 'Nobody knows yet what it craves' : `Craves ${TASTES[guest.craves]}`}. Needs about ${Math.round(k.need * hunger(s.night, s.level))}${streetOf(s, p).parts > 1 ? ', and more on a long street' : ''}. Hungry it blows out ${plural(k.out, 'lantern')}`), ...(guest.stranger ? [el('Left hungry on the other street last night: a coin for each of you if you fill it', 'gold')] : []), ...(guest.party ? [el(`Called by the gong, ${f1(STROKES[guest.party - 1])} times as hungry. If all three of stroke ${guest.party} go home full, ${pays(s, p.street, guest.party - 1)}`, 'gold')] : [])); }
         else { const why = h.offer !== undefined ? whyNot(s, p, o.kind) : ''; box.replaceChildren(...about(s, o, h.stall !== undefined), ...(why && s.phase === DAY ? [el(why, 'gold')] : [])); }
     }
     box.hidden = false;
     // (By night it has a place of its own, at the left below: beside the pointer it would cover the ghosts one looks at.)
     if (s.phase === NIGHT) { box.style.left = '24px'; box.style.top = innerHeight - (box.offsetHeight || 130) - Math.max(16, $('left').offsetHeight + 28) + 'px'; return; }
-    const w = 290, hh = box.offsetHeight || 130, x = ui.x + 24 + w > innerWidth ? ui.x - w - 20 : ui.x + 24, y = Math.max(8, Math.min(innerHeight - hh - 8, h.offer !== undefined || h.bench !== undefined ? ui.y - hh - 20 : ui.y + 18));
+    const w = 290, hh = box.offsetHeight || 130, x = ui.x + 24 + w > innerWidth ? ui.x - w - 20 : ui.x + 24, y = Math.max(8, Math.min(innerHeight - hh - 8, h.offer !== undefined || h.bench !== undefined ? view.slots().offers - 42 - hh : ui.y + 18));
     box.style.left = x + 'px'; box.style.top = y + 'px';
 }
 
@@ -318,7 +323,7 @@ function drop() {
     if (ui.over >= 0) { if (ui.over === from) return false; tell(OPS.MOVE, from, ui.over); choose(-1); return true; }
     if (there) {
         const q = s.players[there.by];
-        if (me().gave === s.night && !returns(s, me(), q.i, lies(s, me(), from))) say('One present a day'); else if (!q.bench.includes(null)) say(`${q.name} has no room on the bench`); else tell(OPS.GIVE, there.by, from);
+        if (me().gave === s.night && !returns(s, me(), q.i, lies(s, me(), from))) say('One present a day'); else if (!takesIn(s, q, lies(s, me(), from))) say(`${q.name} has no room on the bench`); else tell(OPS.GIVE, there.by, from);
         choose(-1); return true;
     }
     return false;
@@ -356,7 +361,7 @@ function buy(k) {
     if (kind === undefined || kind < 0) return;
     const why = whyNot(s, p, kind); if (why) { say(why); return; }
     tell(OPS.BUY, k);}
-const press = { fresh: () => tell(OPS.FRESH), hold: () => tell(OPS.HOLD), place: () => tell(OPS.PLACE), gong: () => tell(OPS.GONG), ungong: () => tell(OPS.GONG, 1), done: () => { const s = st(), p = me(), free = p.places - placed(s, p).length, waits = p.bench.filter(Boolean).length, could = waits || p.offers.some((k) => k >= 0 && !whyNot(s, p, k)); if (!p.done && could && free > 0 && $('done').dataset.warned !== `${s.runs} ${s.night}`) { $('done').dataset.warned = `${s.runs} ${s.night}`; say(`You may set up ${plural(free, 'stall')} more, and ${waits ? `${waits} wait${waits === 1 ? 's' : ''} on your bench` : `have ${plural(p.coins, 'coin')} to buy one`}. Press once more to open anyway`, 700); return; } choose(-1); tell(OPS.DONE); }, sell: () => { tell(OPS.SELL, ui.from); choose(-1); }, order: () => { const o = lies(st(), me(), ui.from), was = me().order; if (!o) return; tell(OPS.ORDER, o.kind); say(was === o.kind ? 'The order is taken back' : `${STALLS[o.kind].name} will be in your market tomorrow${was >= 0 ? `, and ${STALLS[was].name} not: one order a day` : ''}. You pay for it then`); } };
+const press = { fresh: () => tell(OPS.FRESH), hold: () => tell(OPS.HOLD), place: () => tell(OPS.PLACE), gong: () => tell(OPS.GONG, 0, strokes(st(), me().street) + 1), ungong: () => tell(OPS.GONG, 1), done: () => { const s = st(), p = me(), free = p.places - placed(s, p).length, waits = p.bench.filter(Boolean).length, could = waits || p.offers.some((k) => k >= 0 && !whyNot(s, p, k)); if (!p.done && could && free > 0 && $('done').dataset.warned !== `${s.runs} ${s.night}`) { $('done').dataset.warned = `${s.runs} ${s.night}`; say(`You may set up ${plural(free, 'stall')} more, and ${waits ? `${waits} wait${waits === 1 ? 's' : ''} on your bench` : `have ${plural(p.coins, 'coin')} to buy one`}. Press once more to open anyway`, 700); return; } choose(-1); tell(OPS.DONE); }, sell: () => { tell(OPS.SELL, ui.from); choose(-1); }, order: () => { const o = lies(st(), me(), ui.from), was = me().order; if (!o) return; tell(OPS.ORDER, o.kind); choose(-1); say(was === o.kind ? 'The order is taken back' : `${STALLS[o.kind].name} will be in your market tomorrow${was >= 0 ? `, and ${STALLS[was].name} not: one order a day` : ''}. You pay for it then`); } };
 for (const [id, f] of Object.entries(press)) $(id).addEventListener('click', () => { if (mayAct()) f(); });
 addEventListener('keydown', (e) => {
     if (!live() || !$('start').hidden || e.repeat || e.target.tagName === 'INPUT') return;

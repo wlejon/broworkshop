@@ -38,7 +38,7 @@ export const GUESTS = [
     { name: 'Picky one', need: 13, pace: 1, out: 1, picky: true, says: 'eats nothing but what it craves' },
     { name: 'The Abbot', need: 170, pace: 0.62, out: 4, great: true, hush: 110, says: 'stalls fall silent for a moment as he goes by' },
     { name: 'The Bride', need: 190, pace: 0.62, out: 4, great: true, changes: true, says: 'craves something else at every plot' },
-    { name: 'The Judge', need: 350, pace: 0.8, out: 6, great: true, tires: true, turns: true, says: 'walks there and back; the same taste twice running fills him only half' },
+    { name: 'The Judge', need: 350, pace: 0.8, out: 6, great: true, tires: true, turns: true, says: 'walks there and back, and turns round half as full as he was; the same taste twice running fills him only half' },
 ];
 
 /** One of three for each, after every great guest. */

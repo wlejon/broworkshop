@@ -1,7 +1,7 @@
 // The rules of Ghost Supper, and the page by its real controls.
 //   bro-headless --no-gpu --grant declared games/ghost-supper games/ghost-supper/tests/test_supper.js [-- <folder for pictures>]
 import { COLS, PLOTS, STALLS, GUESTS, CHARMS, BROTH, GRILL, SWEET, TEA, worth, PICKY, VEILED, ABBOT, JUDGE } from '/app/stalls.js';
-import { open, walk, wants, throwBun, alone, rehearse, hunger } from '/app/street.js';
+import { open, walk, wants, throwBun, behind, reckon, rehearse, hunger } from '/app/street.js';
 import { lineUp, createState, tick, order, sit, leave, OPS, DAY, NIGHT, CHARM, OVER, ON_STREET, BENCH, LANTERNS, lies, owned, placed, copies, interest, income, present, people, marks, PLACE, whyNot, crowded, strokes, most, queueOf } from '/app/rules.js';
 import { game, ONE, TWO, ALLIES, WITHOUT, ANSWER } from '/app/game.js';
 import { NO } from '/lib/together/again.js';
@@ -54,14 +54,19 @@ const street = (stalls, queue, parts = 1) => { const st = { k: 0, parts, lantern
     order(s, q, [OPS.GIVE, 0, 0]); same([p.gave, q.gave, p.bench[0]?.level, p.did.gave, q.did.gave], [0, undefined, 2, 0, 0], 'and given back'); order(s, p, [OPS.GIVE, 1, 1]); same(q.bench[0]?.kind, K.bun, 'so another may be given');
 }
 {   // The gong is struck several times, for hungrier guests each time, and every stroke is a bet by itself.
-    const s = createState(8, [{ name: 'Ann' }, { name: 'Ben' }]), [p, q] = s.players, [st] = s.streets; for (let k = 0; k < 3; k++) order(s, p, [OPS.GONG]); order(s, q, [OPS.GONG]); order(s, q, [OPS.GONG]); same([p.gong, q.gong, strokes(s, 0), most(s, 0)], [3, 1, 4, 4], 'four strokes with two, and no more');
-    const line = lineUp(s, st).filter((g) => g.party); same([line.length, line.map((g) => g.party).join(''), line[0].more < line[11].more], [12, '111222333444', true], 'three guests each');
+    const s = createState(8, [{ name: 'Ann' }, { name: 'Ben' }]), [p, q] = s.players, [st] = s.streets; for (let k = 0; k < 4; k++) order(s, p, [OPS.GONG]); order(s, q, [OPS.GONG, 0, 4]); same(q.gong, 0, 'of two who strike at once only one does'); order(s, q, [OPS.GONG, 0, 5]); order(s, q, [OPS.GONG]); same([p.gong, q.gong, strokes(s, 0), most(s, 0)], [4, 1, 5, 5], 'five strokes with two, and no more');
+    const line = lineUp(s, st).filter((g) => g.party); same([line.length, line.map((g) => g.party).join(''), line[0].more < line[11].more, line.every((g) => g.craves < 0), lineUp(s, st, true).every((g) => g.craves >= 0)], [15, '111222333444555', true, true, true], 'three guests each, and nobody knows what they crave until the street opens');
     for (const o of [p, q]) o.done = true; while (s.phase !== NIGHT) tick(s); const had = p.coins, seen = []; st.queue = st.queue.filter((g) => g.party === 1 || g.party === 2); st.stalls = [];
-    for (let i = 0; i < 9000 && s.phase === NIGHT; i++) { for (const g of st.guests) if (g.party === 1) { g.fed = g.need - 1; throwBun(st, g.id, 9, (e) => { if (e.party) seen.push(e.party); if (e.what === 'full') st.fine[e.party - 1]++; }); } tick(s); } same([st.won, st.gongs, seen.length], [1, 4, 3], 'one of them paid'); ok(p.coins - had >= 2, 'and it is paid');
+    for (let i = 0; i < 9000 && s.phase === NIGHT; i++) { for (const g of st.guests) if (g.party === 1) { g.fed = g.need - 1; throwBun(st, g.id, 9, (e) => { if (e.party) seen.push(e.party); if (e.what === 'full') st.fine[e.party - 1]++; }); } tick(s); } same([st.won, st.gongs, seen.length], [1, 5, 3], 'one of them paid'); ok(p.coins - had >= 2, 'and it is paid');
+}
+{   // A present that makes three needs no room; the Judge turns round half as full, and does not go home before.
+    const s = createState(9, [{ name: 'Ann' }, { name: 'Ben' }]), [p, q] = s.players; p.bench = [{ kind: 2, level: 1 }, null, null, null, null, null]; q.bench = [2, 2, 0, 1, 3, 4].map((kind) => ({ kind, level: 1 })); order(s, p, [OPS.GIVE, 1, 0]); same([p.bench[0], q.bench.map((o) => o && [o.kind, o.level].join('')).join()], [null, ',22,01,11,31,41'], 'three alike free two places');
+    p.bench[0] = { kind: 5, level: 1 }; q.bench[0] = { kind: 6, level: 1 }; p.gave = 0; order(s, p, [OPS.GIVE, 1, 0]); ok(p.bench[0], 'another one has no room');
+    const way = street([], [{ kind: JUDGE, craves: TEA, at: 1 }]); let most = 0, turned = 0; run(way, (st) => { const [g] = st.guests; if (g && g.turns) { throwBun(st, g.id, 1e6, () => {}); most = g.fed / g.most; } else if (g && !turned) turned = g.fed / g.most; }); same([most, turned, way.lanterns], [1, 0.5, LANTERNS - GUESTS[JUDGE].out], 'full there, and half full again');
 }
 {   // A bun calls the stalls to whom it hits; and what a great guest would find is known days before.
     const two = street([on('ladle', 1, 0, 3)], [{ kind: 2, craves: SWEET, at: 1 }, { kind: 2, craves: SWEET, at: 40 }]); for (let i = 0; i < 170; i++) walk(two, () => {}); const [a, b] = two.guests, was = [a.fed, b.fed]; throwBun(two, b.id, 1, () => {}); for (let i = 0; i < 100; i++) walk(two, () => {}); ok(b.fed - was[1] > 5 && a.fed === was[0], `the stall serves the one behind first: ${JSON.stringify([was, a.fed, b.fed])}`);
-    const none = alone(two, 5, 5, 0, () => []), more = (two.stalls.push(on('griddle', 2, 0, 3)), alone(two, 5, 5, 0, () => [])); ok(none > 0 && more > none && two.guests.length === 2, `more stalls fill more: ${none} ${more}`);
+    const alone = (...a) => { const [t, night, ...more_] = a; return reckon(behind(t, night, [], ...more_)); }, none = alone(two, 5, 5, 0, () => []), more = (two.stalls.push(on('griddle', 2, 0, 3)), alone(two, 5, 5, 0, () => [])); ok(none > 0 && more > none && two.guests.length === 2, `more stalls fill more: ${none} ${more}`);
     // (Moon tea sets a great guest back, over and over: the reckoning must come to an end.)
     for (let k = 0; k < 4; k++) two.stalls.push(on('moon', k, 1, 3)); const three = alone(two, 5, 7, 3, () => []); ok(three >= more && three < 4, `with moon tea too: ${three}`);
 }
@@ -97,7 +102,7 @@ const street = (stalls, queue, parts = 1) => { const st = { k: 0, parts, lantern
     for (let i = 0; i < 60000 && s.phase !== OVER && nights < 8; i++) {
         if (s.phase === DAY && s.t === 1) order(s, s.players[2], [OPS.GONG]);
         if (s.phase === CHARM) s.players[2].pick = 0;
-        if (s.phase === DAY && s.t > 20 && s.players.every((p) => !p.on || p.done || p.i === 2)) { s.players[2].done = true; const was = JSON.stringify(st); fore = rehearse(st, s.night, queueOf(s, st), (k) => s.players[k].charms, s.level); while (walk(fore, () => {})); if (was !== JSON.stringify(st)) ok(false, 'the street is as it was'); }
+        if (s.phase === DAY && s.t > 20 && s.players.every((p) => !p.on || p.done || p.i === 2)) { s.players[2].done = true; const was = JSON.stringify(st); fore = rehearse(st, s.night, queueOf(s, st, true), (k) => s.players[k].charms, s.level); while (walk(fore, () => {})); if (was !== JSON.stringify(st)) ok(false, 'the street is as it was'); }
         const phase = s.phase, buns = s.players.map((p) => p.buns); tick(s);
         if (s.phase === NIGHT) for (const p of s.players) p.buns = 0;
         st.lanterns = LANTERNS; if (phase === NIGHT && s.phase !== NIGHT) { nights++; same(st.last.left, fore.left, `night ${nights} as foretold`); }
@@ -116,7 +121,7 @@ const street = (stalls, queue, parts = 1) => { const st = { k: 0, parts, lantern
     at(...offer(0)); settle(); supper.step(); ok(!$('tip').hidden && $('tip').textContent.includes('Ladle'), 'what the pointer is on is explained'); tap(...offer(0)); same(p.bench[0]?.kind, K.ladle, 'a click buys');
     ok(ui.from === 0 && !$('chosen').hidden, 'and has it in hand'); tap(...bench(0)); ok(ui.from < 0, 'a click puts it down'); tap(...bench(0)); ok(ui.from === 0, 'and takes it up again'); shot('chosen'); tap(...plot(2)); same([lies(s, p, ON_STREET + 2)?.kind, ui.from], [K.ladle, -1], 'and a second one places');
     tap(...offer(1)); at(...bench(0)); down(...bench(0)); at(...plot(3)); up(...plot(3)); frames(12); same(lies(s, p, ON_STREET + 3)?.kind, K.skewer, 'so does dragging'); at(...plot(3)); down(...plot(3)); at(...offer(3)); up(...offer(3)); frames(12); same(lies(s, p, ON_STREET + 3), null, 'dragged to the market it is sold');
-    tap(...offer(2)); $('order').click(); frames(12); same(p.order, K.cup, 'one like it is ordered'); $('sell').click(); frames(12); same(p.bench[0], null, 'and it is sold');
+    tap(...offer(2)); $('order').click(); frames(12); same(p.order, K.cup, 'one like it is ordered'); same(ui.from, -1, 'and it is out of hand'); tap(...bench(0)); $('sell').click(); frames(12); same(p.bench[0], null, 'and it is sold');
     tap(...offer(3)); $('done').click(); frames(6); ok(!p.done && $('say').textContent.includes('Press once more'), 'an idle stall is mentioned'); $('done').click(); frames(6); ok(p.done, 'and one may open anyway');
     for (let i = 0; i < 3000 && s.phase !== NIGHT; i++) supper.step(); for (let i = 0; i < 400 && !s.streets[0].guests.some((q) => q.x > 0.4); i++) supper.step(); settle(); const g = view.ghosts()[0], had = p.buns; tap(g.x + g.w / 2, g.y + g.h / 2); same(p.buns, had - 1, 'a click on a ghost throws a bun'); { const q = view.ghosts()[0]; tap(q.x + q.w / 2, q.y - 30); same(p.buns, had - 2, 'and one beside it as well'); } shot('night');
     for (let i = 0; i < 9000 && s.phase === NIGHT; i++) supper.step(); ok(s.night === 2 && /went/.test($('say').textContent), 'in the morning one line says how it was: ' + $('say').textContent); shot('morning');

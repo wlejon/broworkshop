@@ -15,6 +15,8 @@ export function glow(g, x, y, r, c, much = 1) { const s = g.createRadialGradient
 
 /** The sign of a taste, r high and wide to each side of (x, y): a shape of its own for each, not only a colour. */
 export function taste(g, k, x, y, r, { back = true } = {}) {
+    // (What nobody knows yet.)
+    if (k < 0) { disc(g, x, y, r, '#5a5470'); g.strokeStyle = '#fff6'; g.lineWidth = Math.max(1, r * 0.1); g.stroke(); g.fillStyle = '#fff'; g.font = `700 ${Math.round(r * 1.5)}px system-ui, sans-serif`; g.textAlign = 'center'; g.fillText('?', x, y + r * 0.55); return; }
     if (back) { disc(g, x, y, r, TASTE_COLOURS[k]); g.strokeStyle = '#fff6'; g.lineWidth = Math.max(1, r * 0.1); g.stroke(); }
     g.fillStyle = back ? INK : TASTE_COLOURS[k]; const c = g.fillStyle, w = Math.max(1.2, r * 0.17);
     if (k === BROTH) { g.beginPath(); g.arc(x, y + r * 0.02, r * 0.55, 0, Math.PI); g.fill(); for (const d of [-0.22, 0.22]) line(g, c, w, [x + d * r, y - r * 0.18], [x + (d + 0.1) * r, y - r * 0.36], [x + d * r, y - r * 0.55]); }
