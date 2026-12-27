@@ -1,7 +1,7 @@
 // houses.js — the longest way: a town of six houses, each with a vault of its own
 // and one rule of its own, and three marks to be won in each. A house opens to
 // whoever has had the vault of the one before it open.
-import { ROOMS } from "./locks.js";
+import { BELLS, ROOMS } from "./locks.js";
 
 /**
  * `down`: the beats run from nine to one. `shut`: benches nobody can use.
@@ -20,16 +20,15 @@ export const HOUSES = [
 ];
 export const MARKS = [
     { name: 'The vault', says: 'the last lock opens' },
-    { name: 'All four', says: 'every lock of the night opens' },
-    { name: 'One stroke', says: 'one of you remakes five pieces at one go' },
+    { name: 'Before dawn', says: 'it opens with two bells left' },
+    { name: 'One stroke', says: 'one of you moves five pieces from bench to bench at one go' },
 ];
 export const houseOf = (state) => HOUSES[state.house];
 /** The number that goes off on a beat, and the beat of a number: the same sum both ways. */
 export const turned = (state, n) => (houseOf(state).down ? 10 - n : n);
 
 /** The marks of a night that is over, a bit each. */
-export const marksOf = (state) => (state.lock.open ? 1 : 0) + (state.opened === ROOMS ? 2 : 0) + (state.players.some((p) => p.on && !p.computer && p.did.best >= 5) ? 4 : 0);
-export const countOf = (bits) => (bits & 1) + (bits >> 1 & 1) + (bits >> 2 & 1);
+export const marksOf = (state) => (state.opened === ROOMS ? 1 + (BELLS - state.round >= 2 ? 2 : 0) : 0) + (state.players.some((p) => p.on && !p.computer && p.did.best >= 5) ? 4 : 0);
 /** The last house that somebody's book opens to them. */
 export function lastOpen(book) {
     let k = 0;

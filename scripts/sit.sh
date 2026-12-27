@@ -3,7 +3,7 @@
 # screen and without sound, one looks at it, points, drags and presses keys.
 #   scripts/sit.sh open  NAME games/hollowstair [minutes]   starts it; ends by itself (default 40)
 #   scripts/sit.sh look  NAME picture.png                   what is on the screen now, 1920 by 1080
-#   scripts/sit.sh click NAME X Y                           also: move NAME X Y
+#   scripts/sit.sh click NAME X Y                           also: rclick NAME X Y (the right button), move NAME X Y
 #   scripts/sit.sh drag  NAME X1 Y1 X2 Y2
 #   scripts/sit.sh key   NAME up [milliseconds held]        keys as bro-ctl names them
 #   scripts/sit.sh type  NAME "text"
@@ -26,6 +26,7 @@ open)
     echo "it did not start:"; tail -5 "$home/log.txt"; exit 1 ;;
 look) ctl screenshot "$(native "$1")" ;;
 click) ctl click "$1,$2" ;;
+rclick) ctl click "$1,$2" --button=right ;;
 move) ctl move "$1,$2" ;;
 drag) ctl drag "$1,$2" "$3,$4" --ms=350 ;;
 key) ctl key "$1" --hold="${2:-60}" ;;

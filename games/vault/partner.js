@@ -112,13 +112,15 @@ export function choose(state, p, wit, draw) {
     let best = null, most = wit * value(state, state.where) + (1 - wit) * (2 * down(state.where) + 5) + 0.8;
     // Benches at which a person is laying something out are left alone.
     const busy = new Set(state.players.filter((o) => o !== p && o.on).flatMap((o) => o.plan.flatMap(([, from, to]) => [from, to])));
+    // What a person has just laid stays where they put it.
+    const theirs = new Set(state.players.filter((o) => o !== p && o.on && !o.computer).flatMap((o) => o.fresh));
     // The sharper, the more long runs of drills and coils it thinks through each time.
     for (let k = Math.round(10 * wit); k > 0; k--) {
         const a = 1 + Math.floor(draw() * 5), b = Math.min(9, a + 3 + Math.floor(draw() * 6)), w = longRun(state, hand, draw() < 0.7 ? DRILL : COIL, a, b);
         if (w) ways.push(w);
     }
     for (const moves of ways) {
-        if (draw() > 0.35 + 0.65 * wit || moves.some(([id, b]) => busy.has(b) || busy.has(state.where[id]))) continue;
+        if (draw() > 0.35 + 0.65 * wit || moves.some(([id, b]) => busy.has(b) || busy.has(state.where[id]) || theirs.has(id))) continue;
         const where = [...state.where];
         for (const [id, b] of moves) where[id] = b;
         // (The less wit, the less it sees of what the sweep will do; it only gets rid of pieces.)
@@ -157,7 +159,9 @@ export function think(state, p, wit) {
     const away = dodge(state, p, wit);
     if (away) return aimAt(...away);
     // (The gold is shared out: whoever is nearest to a coin of all has it, then the next, until p has one.)
-    const free = state.players.filter((o) => o.on && !o.stun), left = state.coins.filter((c) => !danger(state, p, c.x, c.y, wit));
+    // What lies near a person is theirs, until it is about to go.
+    const people = state.players.filter((o) => o.on && !o.computer && o !== p), free = state.players.filter((o) => o.on && !o.stun);
+    const left = state.coins.filter((c) => !danger(state, p, c.x, c.y, wit) && (c.left < 50 || !people.some((o) => !o.stun && far(c.x - o.x, c.y - o.y) < 2.6)));
     while (free.length && left.length) {
         let who = null, coin = null, d = 1e9;
         for (const o of free) for (const c of left) { const e = far(c.x - o.x, c.y - o.y) - 0.04 * c.v; if (e < d && e / 5.4 * FPS < c.left) { d = e; who = o; coin = c; } }

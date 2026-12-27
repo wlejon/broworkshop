@@ -21,6 +21,10 @@ const square = free(), [x, y] = view.centre(square % 9, Math.floor(square / 9));
 mouseMove(x, y); $('court').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true }));
 until('a right click points', () => ui.points.some((o) => o.by === ui.me && o.square === square));
 until('and the other hears of it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.square === square));
+const says = () => document.querySelector('.comings').textContent;
+until('one reads who is there', () => says().includes('Ada is here'));
 if (folder) { flush(); screenshot(folder + '/bell-talk.png'); }
-ask(other, { close: 1 }); other.terminate(); table.terminate();
+ask(other, { close: 1 }); other.terminate();
+until('and who has gone', () => says().includes('Ada has got up: the computer goes on'));
+table.terminate();
 console.log('RESULT the page points and is pointed to');

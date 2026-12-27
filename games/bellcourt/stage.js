@@ -70,7 +70,8 @@ export async function createStage(canvas) {
     scene.createLight({ type: 'point', position: [0, 1.6, BACK + 2.4], color: [1, 0.66, 0.36], intensity: 9, range: 6 });
 
     // --- lanterns, masks, people -------------------------------------------------------------------
-    const l = lantern(), lamps = Array.from({ length: 4 }, () => ({ frame: scene.createMesh({ mesh: l.frame, roughness: 0.6 }), paper: shining(scene.createMesh({ mesh: l.paper, castsShadow: false, roughness: 0.8 }), 4.5, 1), light: scene.createLight({ type: 'point', color: [1, 0.62, 0.28], intensity: 0, range: 7.5, castsShadow: true }), on: 1 }));
+    // (Its own foot would keep the light from the stone it stands on.)
+    const l = lantern(), lamps = Array.from({ length: 4 }, () => ({ frame: scene.createMesh({ mesh: l.frame, castsShadow: false, roughness: 0.6 }), paper: shining(scene.createMesh({ mesh: l.paper, castsShadow: false, roughness: 0.8 }), 4.5, 1), light: scene.createLight({ type: 'point', color: [1, 0.62, 0.28], intensity: 0, range: 7.5, castsShadow: true }), on: 1 }));
     // (The masks are carved on a line of their own, so that nothing waits for them but a mask that is wanted at once.)
     const meshes = [], meshOf = (kind) => (meshes[kind] ??= MAKERS[kind]()), carver = new Worker('/app/figures_worker.js');
     carver.onmessage = ({ data: { kind, mesh } }) => { meshes[kind] ??= mesh; if (kind === MAKERS.length - 1) carver.terminate(); };

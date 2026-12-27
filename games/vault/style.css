@@ -6,17 +6,21 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #12181b; color: #
 #start { background: radial-gradient(ellipse at center, #12181bee 34%, #12181b59 78%); }
 #go:disabled { background: #2a383e; color: #94a3a8; cursor: default; }
 section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background-color: #12181be6; }
-#say { position: absolute; left: 0; right: 0; bottom: 136px; text-align: center; font-size: 19px; font-weight: 600; color: #ffe2a6; text-shadow: 0 1px 4px #000, 0 0 10px #000, 0 0 16px #000; pointer-events: none; }
+#say { position: absolute; left: calc(50% - 470px); width: 940px; bottom: 136px; text-align: center; font-size: 19px; font-weight: 600; color: #ffe2a6; text-shadow: 0 1px 4px #000, 0 0 10px #000, 0 0 16px #000; pointer-events: none; }
 #talk { position: absolute; left: 14px; bottom: 150px; width: 200px; }
+.comings { margin-bottom: 10px; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
+.comings p { margin-top: 4px; text-align: left; font-size: 15px; line-height: 1.25; color: #ece7da; }
+.comings .waits { font-size: 17px; font-weight: 650; color: #ffd166; }
+#table-says { font-size: 15px; }
 .talk { display: flex; flex-wrap: wrap; gap: 8px; }
 .talk button { padding: 6px 12px; font-size: 15px; }
 .talk button.on { background: #3a5a45; color: #dff5e4; }
-#acts { position: absolute; right: 24px; bottom: 16px; width: 196px; height: 112px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 40px; gap: 8px; }
+#acts { position: absolute; right: 24px; bottom: 16px; width: 196px; height: 112px; display: grid; grid-template-columns: 1.5fr 1fr 1fr; grid-template-rows: 1fr 40px; gap: 8px; }
 #acts button { padding: 0 6px; }
 #acts button:disabled { opacity: 0.4; cursor: default; }
-#done { grid-column: 1 / 3; font-size: 22px; font-weight: 700; background: #ffd166; color: #2b2107; }
+#done { grid-column: 1 / 4; font-size: 22px; font-weight: 700; background: #ffd166; color: #2b2107; }
 #done.on { background: #3a5a45; color: #dff5e4; }
-#bank, #hint { font-size: 14px; }
+#bank, #hint, #out { font-size: 14px; }
 #bank.on { background: #d9c48a; color: #2b2107; }
 #doors { background: #12181be0; gap: 20px; }
 #door-list { display: flex; gap: 20px; }
@@ -37,14 +41,23 @@ li b { display: inline-block; width: 110px; }
 .keys { font-size: 14px; }
 .keys b { color: #ece7da; }
 label { color: #b9c3c5; margin-right: 8px; }
-input { font: inherit; width: 190px; padding: 8px 12px; border: 0; border-radius: 9px; background: #1f2a2e; color: #ece7da; }
+input { font: inherit; width: 190px; padding: 7px 12px; border: 2px solid #5b6f77; border-radius: 9px; background: #1f2a2e; color: #ece7da; }
 button { font: inherit; padding: 9px 18px; border: 0; border-radius: 9px; background: #2a383e; color: #ece7da; cursor: pointer; }
 button:hover { background: #38494f; }
 button.on { background: #e9e2cf; color: #1c2528; }
 :focus-visible { outline: 3px solid #ffd98a; outline-offset: 2px; }
 #town { display: flex; gap: 10px; }
 .house { width: 150px; height: 84px; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; line-height: 1.2; font-size: 16px; font-weight: 600; }
-.house:disabled { background: #1b2428; color: #7f8e93; cursor: default; }
+.house[aria-disabled="true"] { background: #1b2428; color: #94a3a8; cursor: default; }
+#to-win { display: flex; gap: 26px; min-height: 24px; font-size: 15px; color: #b9c3c5; }
+#to-win li { margin: 0; }
+#to-win li.won { color: #ffd98a; }
+#sets { display: flex; gap: 44px; font-size: 15px; color: #b9c3c5; }
+figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+figure div { display: flex; gap: 5px; }
+figure i { padding: 3px 8px; border-radius: 6px; background: #f3ede0; font-style: normal; font-size: 20px; font-weight: 750; }
+figure .k0 { color: #c8452a; } figure .k1 { color: #2f6fc4; } figure .k3 { color: #1f7d45; }
+#resume { font-size: 22px; padding: 12px 30px; }
 .dots { display: flex; gap: 7px; align-items: center; height: 14px; font-size: 13px; font-weight: 500; }
 .dots i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; }
 .dots i.won { background: #e0a020; border-color: #e0a020; }

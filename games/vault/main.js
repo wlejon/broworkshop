@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { createState, aimAt, forecast, onBench, handOf, shut, thanks, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
-import { GIFTS, ROOMS } from "./locks.js";
+import { GIFTS, ROOMS, early } from "./locks.js";
 import { HOUSES, MARKS, marksOf, lastOpen } from "./houses.js";
 import { kindOf, numberOf, isCircuit, sorted } from "./sets.js";
 import { laidOut } from "./plans.js";
@@ -10,6 +10,7 @@ import { choose } from "./partner.js";
 import { createView } from "./view.js";
 import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
+import { Comings } from "/lib/together/comings.js";
 import { PORT } from "./port.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('room'), view = await createView(canvas, $('hall'));
@@ -18,7 +19,7 @@ const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
 
 /** What only this person's screen knows. */
 const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
-let talk = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, told = false, brings = null;
+let talk = null, comings = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, told = false, brings = null;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
@@ -33,12 +34,12 @@ export function begin({ partners = kept.partners, wit = kept.wit, house = kept.h
 }
 /** Somebody points at a bench: all see it for a while. */
 function pointed(by, b) { if (b >= 0 && b < 10) { ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, b, at: performance.now() }); } }
-function hush() { if (talk) talk.close(); talk = null; ui.points = []; }
+function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; }
 /** The room is there to be played in. */
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.bench), note: say }); $('talk').append(talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.bench), note: say }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
     ui.me = room.seat; ui.drag = ui.down = ui.hint = null; ui.picked.clear(); night = -1; say('');
-    $('start').hidden = $('over').hidden = true; $('acts').hidden = false;
+    $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
 /** To a table that another computer holds; or up from it. */
 async function sit() {
@@ -53,7 +54,8 @@ async function sit() {
         alone = true; menu(''); enter();
     } catch (e) { menu(e.message + '.'); }
 }
-function menu(text) { $('table-says').textContent = text; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
+const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
+function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
 
 /** The keys that steer, held now; and whether they do, or the pointer: whichever was used last. */
 const WAY = { arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0], arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1] }, down = new Set();
@@ -104,17 +106,19 @@ function news() {
             ui.hint = null; brings = null;
             if (!told && me().haul) { told = true; say(`You carry ${me().haul}. Bank puts it away at the bell; carried on, it is worth more after every run without a hit`, 700); }
             else if (state.round === ROUNDS) say('The last bell. Whatever you still carry after it is banked for you', 700);
-            else say(state.round === 2 ? 'New pieces. A circuit that stays as it was pays half' : '', 500);
+            else say(state.round === 2 ? 'New pieces. A circuit that stays as it was pays half' : state.round === 3 ? 'Rest the pointer on a red row at the right: it says what the warden is after' : '', 500);
         }
         if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
         // (Said last, over whatever the new round says.)
-        if (e.what === 'shut') late.push('The lock has held. The warden comes once more at every bell');
+        if (e.what === 'shut') late.push(`The lock keeps what it has: ${e.lacks} more ${e.lacks === 1 ? 'opens' : 'open'} it. ` + (state.round === 2 ? 'And new pieces: a circuit that stays as it was pays half' : ''));
+        if (e.what === 'hit' && mine) say(e.times > 2 && e.haul ? `Hit: what you carry counts once again, not ${times(e.times)}` : 'Hit: you keep your gold, but stand still for a moment', 200);
         if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); late.push(`${gift.name}: ${gift.says}`); }
         if (e.what === 'unlocked') late.push(`${e.last ? 'The vault is open' : 'The lock is open'}: ${e.pays} for each of you`);
         if (e.what === 'bell') { about = ''; ui.hint = null; ui.drag = null; ui.picked.clear(); say(state.round < 3 ? 'Run! You go where the pointer is, or by the arrow keys: to the gold, and out of the red' : 'Run to the gold, and out of the red', state.round < 3 ? 420 : 150); }
     }
     if (state.phase === QUIET) brings = forecast(state);
     for (const e of late) say(e);
+    if (room.where !== 'here') comings.look(state.players, ui.me, state.phase === QUIET);
     if (quiet && !--quiet) $('say').textContent = '';
     const p = me(), open = state.phase === QUIET, now = [open, p.done, p.banking, p.haul, p.times, state.phase, state.players.map((o) => o.door)].join();
     if (now === shown) return;
@@ -160,8 +164,11 @@ function fit(id) {
 
 /** What the computer would do in one's place: the pieces that would move, and where to. */
 function hint() {
-    const { state } = room, moves = choose({ ...state, where: [...state.where] }, me(), 0.98, Math.random);
-    if (!moves) { say('Nothing better comes to mind'); return; }
+    const { state } = room;
+    if (me().plan.length) { say('First finish what you have laid out, or take it back with Esc: the hint goes by what lies there'); return; }
+    let moves = null;
+    for (let k = 0; k < 3 && !moves; k++) moves = choose({ ...state, where: [...state.where] }, me(), 1, Math.random);
+    if (!moves) { say('Nothing better comes to mind. Swap what fits nowhere, and Done'); return; }
     ui.hint = { ids: new Set(moves.map((m) => m[0])), benches: new Set(moves.map((m) => m[1])) };
 }
 
@@ -273,9 +280,11 @@ function finish() {
     $('on').hidden = next >= HOUSES.length || lastOpen(kept.book) < next; $('on').textContent = `On to ${HOUSES[next]?.name}`;
     $('again').textContent = $('on').hidden ? 'Again' : 'Here again';
     town();
-    $('locks').textContent = `${HOUSES[state.house].name}. ` + (state.lock.open ? `The vault is open: ${state.opened} of ${ROOMS} locks` : `The vault stayed shut: ${state.opened} of ${ROOMS} locks`);
+    const spare = ROUNDS - state.round;
+    $('locks').textContent = `${HOUSES[state.house].name}. ` + (state.opened < ROOMS ? `Dawn. ${state.opened} of ${ROOMS} locks are open, and the next lacked ${Math.max(0, state.lock.need - state.lock.got)}` : 'The vault is open' + (spare ? `, with ${spare === 1 ? 'one bell' : spare + ' bells'} to spare: ${spare * early(state)} more for each` : ' at the last bell'));
     $('sum').textContent = state.sum;
-    $('than').textContent = !before ? `Your first night with ${on.length} playing` : state.sum > before ? `The best yet with ${on.length} playing: before it was ${before}` : `The best with ${on.length} playing is ${before}`;
+    const many = on.length > 1 ? `with ${on.length} playing` : 'alone';
+    $('than').textContent = !before ? `Your first night here ${many}` : state.sum > before ? `The best yet ${many}: before it was ${before}` : `The best ${many} is ${before}`;
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Banked', (p) => p.bank) + row('Most at one time', (p) => p.did.banked) + row('Pieces laid', (p) => p.did.laid) + row('Pieces remade', (p) => p.did.moved) + row('Most remade at once', (p) => p.did.best) + row('Times hit', (p) => p.did.hit);
     document.querySelectorAll('.who').forEach((td, k) => { td.textContent = on[k].i === ui.me ? 'You' : on[k].name; });
@@ -283,14 +292,18 @@ function finish() {
 }
 /** The houses of the town, with the marks this person's book has in each. */
 function town() {
-    const last = lastOpen(kept.book), says = (k) => { $('house-says').textContent = k > last ? `Opens when the vault of ${HOUSES[k - 1].name} has been open` : HOUSES[k].says; };
+    const last = lastOpen(kept.book), has = (k, m) => (kept.book?.marks?.[k] || 0) >> m & 1, says = (k) => {
+        $('house-says').textContent = k > last ? `Opens once you have had the vault of ${HOUSES[k - 1].name} open` : HOUSES[k].says;
+        $('to-win').replaceChildren(...(k > last ? [] : MARKS.map((m, i) => { const li = document.createElement('li'); li.className = has(k, i) ? 'won' : ''; li.textContent = `${has(k, i) ? '\u25cf' : '\u25cb'} ${m.name}: ${m.says}`; return li; })));
+    };
     kept.house = Math.min(kept.house, last);
     $('town').replaceChildren(...HOUSES.map((h, k) => {
         const b = document.createElement('button'), dots = document.createElement('span');
-        b.className = 'house'; b.textContent = h.name; b.disabled = k > last; dots.className = 'dots';
-        if (k > last) dots.textContent = 'locked'; else for (let m = 0; m < 3; m++) { const i = document.createElement('i'); if ((kept.book?.marks?.[k] || 0) >> m & 1) i.className = 'won'; i.title = MARKS[m].name + ': ' + MARKS[m].says; dots.append(i); }
+        b.className = 'house'; b.textContent = h.name; b.setAttribute('aria-disabled', k > last); dots.className = 'dots';
+        if (k > last) dots.textContent = 'locked'; else for (let m = 0; m < 3; m++) { const i = document.createElement('i'); if (has(k, m)) i.className = 'won'; dots.append(i); }
         b.append(dots); b.classList.toggle('on', kept.house === k);
-        b.addEventListener('click', () => { kept.house = k; keep(); town(); });
+        // (One that is locked says how it opens.)
+        b.addEventListener('click', () => { if (k > last) { says(k); return; } kept.house = k; keep(); town(); });
         b.addEventListener('pointerenter', () => says(k)); b.addEventListener('pointerleave', () => says(kept.house));
         return b;
     }));
@@ -303,12 +316,15 @@ for (const b of document.querySelectorAll('[data-set]')) {
     b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
     show();
 }
-$('name').value = kept.name; $('where').value = kept.where;
+$('name').value = kept.name; $('where').value = kept.where; menu('');
 $('join').addEventListener('click', sit);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
+// Out to the first page and in again: the night waits, as long as nobody presses Start.
+$('out').addEventListener('click', () => { town(); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
+$('resume').addEventListener('click', () => { $('start').hidden = true; $('acts').hidden = false; });
 $('again').addEventListener('click', () => begin());
 $('on').addEventListener('click', () => { kept.house++; keep(); town(); begin(); });
-$('back').addEventListener('click', () => { $('over').hidden = true; $('start').hidden = false; });
+$('back').addEventListener('click', () => { $('resume').hidden = true; $('over').hidden = true; $('start').hidden = false; });
 
 /** What stands behind the first page. */
 const waiting = createState(12, [{ name: '' }, { name: '' }, { name: '' }]);
