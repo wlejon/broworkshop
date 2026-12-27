@@ -1,0 +1,53 @@
+# Bellcourt
+
+One to four people on a court, and masks that have come for their four lanterns.
+Nobody has a weapon. Every mask shows which squares it will strike and in what
+turn; people push, turn and swap the masks for as long as they like, and when all
+are done the bell rings and the masks strike, each other if it was done well.
+
+## A bell
+
+- **Steps and deeds.** Each has three steps and two deeds a bell; two people have
+  one more of each, somebody alone two more. Push, turn and swap work on a mask
+  straight beside one. A mask pushed against something loses a heart, and so does
+  a mask it is pushed against.
+- **Roles.** The Shoulder pushes two squares, the Wrist turns from three away, the
+  Heel swaps from three away, the Voice calls a mask closer from four away.
+- **Before the bell** the page shows what it would bring: hearts lost, who falls,
+  which lantern goes out. Pointing at a deed shows the court as it would be after.
+  One's own last deed can be taken back.
+- **Partners** played by the computer act after people are done.
+- **Points.** Those felled at one bell count their number times itself times ten.
+- A person who is struck has a deed less at the next bell. No person can hurt or
+  move another against their will.
+
+## A run
+
+Nine courts. The last ordinary mask runs away when no other is left or to come;
+from the eighth bell on, masks tire. Every third court has a great mask, which
+calls others for as long as it stands. Between two courts everybody points at one
+of three doors: a quiet one with oil for the lanterns, or a gift for the whole run
+behind a harder court whose points count twice or three times. With the last
+lantern the run ends. The best points are kept for each number of players.
+
+Keys: arrows walk; on the chosen mask F pushes, Q and E turn, R turns about, X
+swaps, C calls; Z takes back, H hints, Enter rings.
+
+## Together
+
+`bro-server --grant net games/bellcourt` holds a table, on the port in `port.js`;
+others give that computer's name or address on the first page. Whoever comes takes
+over from a partner or stands beside the rest; for whoever goes the computer goes on.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `court.js` | the masks, their strikes, and what can be done to them |
+| `rules.js` | bells, courts, doors and runs |
+| `partner.js` | how the computer finds its turn, and the hints |
+| `game.js`, `server.js`, `port.js` | the game as `lib/together/room.js` wants it, and a table for it |
+| `view.js`, `main.js` | the court as it is seen, and one person's hands on it |
+| `tests/test_bellcourt.js` | the rules, and the page by its real controls |
+| `tests/test_table.js` | two people at a table, one of whom goes |
+| `tests/runs.js` | whole runs played by the computer, with their numbers |
