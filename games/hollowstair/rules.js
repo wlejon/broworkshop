@@ -71,8 +71,8 @@ function meet(s, roll = dice(s)) {
     // Nothing gives way to what was carried up alone: untouched, it does two thirds at the most.
     const k = s.keeper;
     k.life = k.full = 9999;
-    const alone = turn(s.table, k, { light: 9999, full: 9999 }, s.charms).dealt;
-    k.life = k.full = Math.max(full, Math.min(round(alone * 1.5), k.drowsy ? round(full * 1.4) : Infinity));
+    const alone = turn(s.table, k, { light: 9999, full: 9999 }, s.charms, 0, [], asleep(s)).dealt;
+    k.life = k.full = Math.max(full, round(alone * 1.5));
 }
 
 /** At the foot of a story: all creatures back in the bag, new hands, a table to begin with. */
@@ -110,7 +110,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 29, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 30, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], whose: [], extra: 0, skip: 0, twice: 0, mixed: 0, dared: false, past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,

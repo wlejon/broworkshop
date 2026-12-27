@@ -117,7 +117,7 @@ function draw(wish = null) {
         Object.assign(lights.at(-1), { warm: going, asleep: naps_ });
         const over = !single && !open && s.phase === 'plan' && sets.length > roomFor(s) && draft.sets.some((d) => d.length === o.ids.length && d.every((id) => o.ids.includes(id)));
         const [text, kind] = single ? ['this turn only', 'on'] : open ? [why(o.ids), ''] : going ? ['climbs', 'on'] : going === false ? [mine.album.includes(placeOf(o.ids)) ? 'home' : 'home ★', 'home'] : over ? ['no room for this one', ''] : wakes.has(o.ids[0]) ? ['Wakeful', 'on'] : naps_ ? [s.phase !== 'plan' || s.started.some((t) => t.length === o.ids.length && t.every((id) => o.ids.includes(id))) ? 'asleep' : 'asleep: just like before', 'naps'] : ['', ''];
-        if (text) { const l = el('div', 'why ' + kind, text); whys.appendChild(l); signs.push([l, ...onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62), last]); }
+        if (text) { const l = el('div', 'why ' + kind, text); if (going !== null) { const id = o.ids[0]; l.classList.add('picks'); l.onclick = () => sends(id); } whys.appendChild(l); signs.push([l, ...onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62), last]); }
         o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); const side = o.high > 1 && !c.down ? Math.sign(c.col - Math.round(c.col)) : 0; mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id), side }); taken.push(numberAt(c.id, at[i], side)); });
     }
     settleSigns(signs, taken);
@@ -320,6 +320,8 @@ function over() {
         o.classList.toggle('many', s.offer.length > 3 || full);
         o.classList.toggle('full', full);
         o.append(row, ...(full ? [gives] : []), ...(s.seats[me].late || s.skip > 1 ? [] : [dare]), up, rest);
+        // With more to tell than there is room, who waits above is told in fewer words.
+        requestAnimationFrame(() => { if (rest.isConnected && rest.getBoundingClientRect().bottom > innerHeight - 4) o.classList.add('full', 'many'); });
     }
     if (s.phase === 'fallen') {
         const e = s.ended;
@@ -385,13 +387,15 @@ addEventListener('pointerdown', (ev) => {
     if (s && ev.button === 2 && s.phase === 'plan') { const n = beatAt(ev.clientX, ev.clientY); if (n) askOn(n); return; }
     if (!e || !s || ev.button) return;
     const id = +e.dataset.id, r = e.getBoundingClientRect();
-    if (s.phase === 'spoils') { const k = s.table.findIndex((t) => t.includes(id)); if (k >= 0) room.say([SEND, id, s.carry.includes(k) ? 2 : 1]); return; }
+    if (s.phase === 'spoils') { sends(id); return; }
     if (s.phase !== 'plan') { if (s.phase === 'act') note('The strike is running: move them when it is over'); return; }
     if (hint.size) { hint.clear(); draw(); }
     hold = { id, x: ev.clientX, y: ev.clientY, dx: ev.clientX - r.left, dy: ev.clientY - r.top, moved: false };
     sound.touch(colourOf(id), numberOf(id));
     ev.preventDefault();
 });
+/** After a win: the set of this creature climbs on, or goes home after all. */
+function sends(id) { const k = s.table.findIndex((t) => t.includes(id)); if (k >= 0) room.say([SEND, id, s.carry.includes(k) ? 2 : 1]); }
 /** What a creature does, beside it, while the pointer rests on it. */
 function beside(t, r) { const half = t.offsetWidth / 2 + 8; Object.assign(t.style, { left: Math.max(half, Math.min(innerWidth - half, r.left + r.width / 2)) + 'px', top: r.top - 6 + 'px' }); }
 function about(ev) {
@@ -538,6 +542,9 @@ function show(id) {
 /** The beat of the column at a place on the screen, on the stair or among the figures before it; 0 for none. */
 function beatAt(x, y) {
     if (y < onScreen(0, 0, LANES.back)[1] || y > below.line() + 90) return 0;
+    // (Under the stair the figures say which beat it is.)
+    const under = cols.findIndex(({ near }) => { const r = near.getBoundingClientRect(); return y >= r.top && x >= r.left && x < r.right; });
+    if (under >= 0) return under + 1;
     const n = Math.round(onFloor(x, Math.min(y, below.line()), 0)[0] / LANES.width) + 5;
     return n >= 1 && n <= 9 ? n : 0;
 }
@@ -646,7 +653,7 @@ function party(open, says = '') {
     sit.onclick = go; where.onkeydown = (ev) => { if (ev.key === 'Enter') go(); };
     back.onclick = () => party(false);
     const table = el('div', 'offer');
-    if (away) { const l = el('button', '', 'Leave the table'); l.onclick = leave; table.append(l); } else table.append(where, sit);
+    if (away) { const l = el('button', '', 'Leave the table'); l.onclick = leave; table.append(l); if (s.seats.some((p, i) => p.in && !p.mate && i !== me)) table.append(el('p', '', 'The computer plays on with your hand, and what you laid stays: the others lose nothing')); } else table.append(where, sit);
     const ends = s && s.keeper && (s.floor > 1 || s.charms.length) && !away ? el('p', '', 'Sitting down there ends your climb here. Your huts come along') : '';
     const loud = el('input');
     loud.type = 'range'; loud.min = 0; loud.max = 1; loud.step = 0.05; loud.value = kept.loud; loud.setAttribute('aria-label', 'How loud');
@@ -675,7 +682,7 @@ function takeHome() {
     keep();
 }
 /** One gets up from a table: the others play on, and what one has lit stays one's own. */
-function leave() { takeHome(); const others = s.seats.some((p, i) => p.in && !p.mate && i !== me); const floor = s.floor, lit = Math.max(kept.album.length, s.seats[me].album.length); hint.clear(); room.close(); alone(); party(true, 'You left on floor ' + floor + (others ? '. The others play on, and your ' : '. Your ') + lit + ' huts came with you' + (kept.from > 1 ? '. Your own stair begins at floor ' + kept.from + ', where you have been' : '')); }
+function leave() { takeHome(); const others = s.seats.some((p, i) => p.in && !p.mate && i !== me); const floor = s.floor, lit = Math.max(kept.album.length, s.seats[me].album.length); hint.clear(); room.close(); alone(); party(true, 'You left on floor ' + floor + (others ? '. The computer plays on for the others with your hand, and your ' : '. Your ') + lit + ' huts came with you' + (kept.from > 1 ? '. Your own stair begins at floor ' + kept.from + ', where you have been' : '')); }
 async function home(open) {
     const h = $('#home');
     h.hidden = !open;
