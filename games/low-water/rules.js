@@ -25,6 +25,8 @@ export const ROLES = [
 ];
 export const LEAST = 8, TIDES = 7, LAMPS = 10, POSTS = [0.63, 0.43, 0.23], BELL = 3 * FPS, REACH = 30, HERON = 175, SPEED = 3.1;
 const COOL = [4 * FPS, 7 * FPS, 8 * FPS, 2 * FPS], clamp = (v, a, b) => Math.min(b, Math.max(a, v)), far = (a, b) => { const x = a.x - b.x, y = a.y - b.y; return Math.sqrt(x * x + y * y); };
+/** By how much the sea grows for each tide in a row in which all five held. */
+export const SWELL = 0.15;
 export const holds = (p) => (p.role === 1 ? 5 : 4);
 /** How high the ground is where a number lies. */
 export const bedOf = (num) => 0.8 - 0.072 * (num - 1);
@@ -32,7 +34,7 @@ const piece = (id, x, y) => ({ id, x: Math.round(x), y: Math.round(y), kind: col
 
 /** A night. `seats` up to four; who is not here holds nobody up. */
 export function createNight({ seed = 1, seats = 4, sea = 1, here = [], walls = 0, mates = [] } = {}) {
-    const s = { seed, sea, rng: Math.imul(seed, 48271) | 0, frame: 0, tide: 0, offer: -1, taken: 0, taker: -1, event: -1, wreck: null, f: 0, phase: 'run', rest: 0, over: 0, lamps: LAMPS, done: 0, out: 0, next: 1, walls, wall: createWall(), other: walls ? { wall: createWall(), lamps: LAMPS, rest: 0, done: 0, out: 0 } : null, ready: [0, 0, 0, 0], players: [], items: [], herons: [], seals: [], planks: [], posts: [], grey: null, tracks: new Array(32).fill(0), moments: [], sums: [] };
+    const s = { seed, sea, swell: 0, high: 0, rng: Math.imul(seed, 48271) | 0, frame: 0, tide: 0, offer: -1, taken: 0, taker: -1, event: -1, wreck: null, f: 0, phase: 'run', rest: 0, over: 0, lamps: LAMPS, done: 0, out: 0, next: 1, walls, wall: createWall(), other: walls ? { wall: createWall(), lamps: LAMPS, rest: 0, done: 0, out: 0 } : null, ready: [0, 0, 0, 0], players: [], items: [], herons: [], seals: [], planks: [], posts: [], grey: null, tracks: new Array(32).fill(0), moments: [], sums: [] };
     for (let i = 0; i < seats; i++) s.players.push({ here: 0, mate: mates[i] ? 1 : 0, side: 0, role: i, x: W / 2 + (i - 1.5) * 90, y: WALL + 40, dx: 0, dy: -1, moving: 0, load: [], posts: [], busy: 0, held: 0, cool: 0, dash: 0, loud: 0, planks: 3, was: 0, bank: 0, got: 0, laid: 0, wet: 0, best: 0, rode: 0 });
     for (const mate of [0, 1]) s.players.forEach((p, i) => { if (here[i] && p.mate === mate) { choose(s, p); p.here = 1; } }); turn(s); return s;
 }
@@ -47,7 +49,7 @@ function choose(s, p) {
     p.side = (p.mate ? by(() => true) : by((q) => !q.mate) || by(() => true)) > 0 ? 1 : 0;
 }
 /** Two walls live on one beach: the wave is lighter for each. */
-const share = (s) => (s.other ? 0.6 : 1);
+const share = (s) => (s.other ? 0.6 : 1 + SWELL * s.swell);
 /** Mates even the two sides out; people stay where they are. */
 function even(s) { if (!s.other) return; const all = s.players.filter((p) => p.here && p.mate); for (const p of all) p.here = 0; for (const p of all) { choose(s, p); p.here = 1; } }
 /** Who came into a running night weighs nothing, or what the mate weighed whose place they had to take. For how many a wall's wave is made: a mate beside people counts half, mates by themselves count in full. */
@@ -80,6 +82,8 @@ function chestOf(s, sea) { for (let k = 0; k < 60; k++) { const c = Math.floor(r
 /** A new tide: what lies out there, and who stands about. */
 function turn(s) {
     even(s); s.event = s.taken ? s.offer : -1; s.tide++; s.offer = offerOf(s); s.taken = 0; s.taker = -1; s.wreck = null; const ev = s.event; s.f = 0; s.phase = 'run'; const g = groundOf(s.seed), t = tideOf(s.tide), here = Math.max(1, hereOf(s)), low = t.low + 0.03, all = [];
+    // The sea answers: a tide in which all held makes the next heavier by a step, and again, until something breaks: then it falls back at once. What is held back counts by its weight, so a high sea pays. The calm sea begins with it late.
+    if (!s.other && s.tide > (s.sea ? 1 : 3)) { s.swell = s.out ? 0 : s.swell + 1; s.high = Math.max(s.high, s.swell); }
     const from = s.rng; partsOf(s).forEach((o, side) => { s.rng = from; o.done = o.rest = 0; o.wall.by = {}; o.wall.masons = {}; o.wall.came = o.wall.surf = 0; sight(o.wall, makeWave(() => roll(s), s.tide, weightOf(s, side), s.sea, o.wall.spots, share(s) * (EVENTS[ev]?.heavy ?? 1), Math.min(...partsOf(s).map((_, i) => weightOf(s, i))))); });
     s.planks = []; s.items = []; const away = new Set(partsOf(s).flatMap(({ wall }) => [...wall.foot, ...wall.spots.flatMap((o) => o.ids)])), sea = [];
     for (let id = 0; id < PIECES; id++) if (!away.has(id)) sea.push(id);
