@@ -43,7 +43,7 @@ function pointed(by, b) { if (b >= 0 && b < 10) { ui.points = ui.points.filter((
 function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; }
 /** The room is there to be played in. */
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.bench), note: say }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.bench), note: say, how: 'Right click a bench: all see where you point' }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
     ui.me = room.seat; ui.drag = ui.down = ui.hint = null; ui.picked.clear(); night = -1; say('');
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
@@ -135,7 +135,7 @@ function news() {
     if (now === shown) return;
     shown = now;
     $('done').disabled = !open; $('bank').disabled = !open || !p.haul;
-    $('done').textContent = p.done ? 'Not yet' : 'Done';
+    $('done').textContent = p.done ? 'I\u2019m not done' : 'Done';
     $('done').classList.toggle('on', p.done); $('bank').classList.toggle('on', p.banking);
     $('bank').textContent = p.haul ? (p.banking ? 'Banking ' : 'Bank ') + Math.floor(p.haul * p.times / 2) : 'Bank';
     $('doors').hidden = state.phase !== DOORS;

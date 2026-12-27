@@ -12,10 +12,12 @@ are done the bell rings and the masks strike, each other if it was done well.
   straight beside one. A mask pushed against something loses a heart, and so does
   a mask it is pushed against.
 - **Roles.** The Shoulder pushes two squares, the Wrist turns from three away, the
-  Heel swaps from three away, the Voice calls a mask closer from four away.
+  Heel swaps from three away, the Caller calls a mask closer from four away.
+  Whoever sits down has the role they chose, unless another person has it.
 - **Before the bell** the page shows what it would bring: hearts lost, who falls,
   which lantern goes out. Pointing at a deed shows the court as it would be after.
-  One's own last deed can be taken back.
+  One's own last deed can be taken back, as long as nobody has done anything since;
+  a walk also after that. When something cannot be done the page says why.
 - **Partners** played by the computer act after people are done. What they are going
   to do stands on the court beforehand, in their colour and in words, and changes
   with what people do; what the bell is said to bring has it in it.
@@ -28,8 +30,9 @@ are done the bell rings and the masks strike, each other if it was done well.
 
 Nine courts. The last ordinary mask runs away when no other is left or to come;
 from the eighth bell on, masks tire. Every third court has a great mask, which
-calls others for as long as it stands; against one person it has fewer hearts and
-calls only at every second bell. Between two courts everybody points at one
+calls others for as long as it stands; when it falls, the others run and the court
+is won. Against one person it has fewer hearts, and against one or two it calls only
+at every second bell. Before an empty court the bell rings by itself. Between two courts everybody points at one
 of three doors: a quiet one with oil for the lanterns, or a gift for the whole run
 behind a harder court whose points count twice or three times. With the last
 lantern the run ends. The best points are kept for each number of players.
@@ -44,9 +47,11 @@ swaps, C calls; Z takes back, H hints, Enter rings.
 `bro-server --grant net games/bellcourt` holds a table, on the port in `port.js`;
 others give that computer's name or address on the first page. Whoever comes takes
 over from a partner or stands beside the rest; for whoever goes the computer goes on.
-A right click points at a stone for the others to see; "Wait", "Go on" and a
-microphone, which is off until somebody switches on their own, stand at the lower
-left (`lib/together/talk.js`). Above them one reads who has come, who has gone, and
+A right click points at a stone for the others to see, and on one of the buttons
+about a mask it proposes that deed to them. A few words ("Wait", "Go on", "Well
+done", "I can't") and a microphone, which is off until somebody switches on their
+own, stand at the lower left (`lib/together/talk.js`). "Menu" leads back to the first
+page, where one gets up from the table or goes on. Above them one reads who has come, who has gone, and
 whom one is waiting for (`lib/together/comings.js`).
 
 ## Files

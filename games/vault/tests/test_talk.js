@@ -13,7 +13,7 @@ $('name').value = 'Bo'; $('where').value = '127.0.0.1:' + PORT; $('join').click(
 const { ui, view } = vault;
 until('the page sits at the table', () => vault.room && vault.room.seated && vault.state.players[ui.me].on);
 const seat = ask(other).seat;
-until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 3);
+until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 5);
 assert(!$('say').textContent.includes('was quicker'), 'what happened before is no news');
 
 ask(other, { pass: { point: { bench: 6 } } }); ask(other, { pass: { word: 'wait' } });

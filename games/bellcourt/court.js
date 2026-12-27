@@ -26,7 +26,7 @@ export const ROLES = [
     { name: 'Shoulder', says: 'pushes two squares, not one' },
     { name: 'Wrist', says: 'turns from up to three squares away' },
     { name: 'Heel', says: 'changes places from up to three squares away' },
-    { name: 'Voice', says: 'calls a mask one square closer, from up to four away' },
+    { name: 'Caller', says: 'calls a mask one square closer, from up to four away' },
 ];
 /** What a door can give for the rest of the run. */
 export const BOONS = [
@@ -166,6 +166,22 @@ export function approach(c, p, deed, m, f = -1) {
     }
     p.x = x; p.y = y;
     return best;
+}
+
+/** Why p cannot do `deed` to m before the bell, in a few words. */
+export function whyNot(c, p, deed, m, f = -1) {
+    if (!p.deeds) return 'you have no deeds left';
+    const { steps } = p;
+    p.steps = 99;
+    const to = approach(c, p, deed, m, f);
+    p.steps = steps;
+    if (to) return `it takes ${to.steps} steps, you have ${steps}`;
+    if (deed === PUSH && f >= 0) {
+        const x = m.x - DX[f], y = m.y - DY[f];
+        if (!inside(x, y)) return 'the wall is where you would stand';
+        return `${lampAt(c, x, y) ? 'a lantern' : maskAt(c, x, y) ? 'a mask' : playerAt(c, x, y) ? 'somebody' : 'something'} stands where you would`;
+    }
+    return 'there is no way to where you would stand';
 }
 
 /** p does it. `turn` 1 to 3 quarter turns to the right. False when it cannot be done. */

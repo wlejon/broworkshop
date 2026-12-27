@@ -44,7 +44,7 @@ export function createState(seed, seats = [], { partners = 0, wit = 60, runs = 0
     return s;
 }
 function player(i, seat) {
-    return { i, on: !!seat, name: seat?.name || '', computer: !!seat?.computer, role: seat?.role ?? i, x: -1, y: -1, steps: 0, deeds: 0, reels: false, done: false, door: -1, book: seat?.book || null, did: { deeds: 0, felled: 0, reeled: 0 } };
+    return { i, on: !!seat, name: seat?.name || '', computer: !!seat?.computer, role: seat?.role ?? i, x: -1, y: -1, steps: 0, deeds: 0, reels: false, done: false, door: -1, fresh: false, wants: -1, book: seat?.book || null, did: { deeds: 0, felled: 0, reeled: 0 } };
 }
 function place(s, p) {
     const far = ([x, y]) => (x - PLACES[p.i][0]) ** 2 + (y - PLACES[p.i][1]) ** 2, all = [];
@@ -95,6 +95,8 @@ function begin(s, first = false) {
         p.steps = STEPS + (s.boons.includes('legs') ? 1 : 0) + EXTRA[present(s).length];
         p.deeds = DEEDS + EXTRA[present(s).length] +(first && s.boons.includes('third') ? 1 : 0) - (p.reels ? 1 : 0);
         p.reels = false; p.done = false;
+        if (p.wants >= 0) take(s, p, p.wants);
+        p.fresh = false;
     }
     // Where the next ones will stand is shown a bell before.
     const many = Math.min(s.reserve.length, Math.max(1, Math.ceil(present(s).length / 2)));
@@ -107,7 +109,12 @@ function begin(s, first = false) {
 
 const picture = (s) => ({ masks: s.masks.map((m) => ({ ...m })), players: s.players.map((p) => [p.x, p.y, p.steps, p.deeds]), fell: s.fell });
 export function order(s, p, [op, a = 0, b = 0, c = 1]) {
-    if (op === OPS.ROLE) { if (a < 4) { if (s.phase === PLAY && s.bell === 1 && !s.back.some((o) => o.by === p.i)) p.role = a; } return; }
+    if (op === OPS.ROLE) {
+        // At the first bell of a court, or by whoever has just come; else it waits for the next bell.
+        if (a > 3) return;
+        if (s.phase === PLAY && (s.bell === 1 || p.fresh) && !s.back.some((o) => o.by === p.i)) take(s, p, a); else if (p.fresh) p.wants = a;
+        return;
+    }
     if (op === OPS.DOOR) { if (s.phase === DOORS && a < s.doors.length) p.door = p.door === a ? -1 : a; return; }
     if (s.phase !== PLAY) return;
     if (op === OPS.DONE) { p.done = !p.done; return; }
@@ -115,7 +122,7 @@ export function order(s, p, [op, a = 0, b = 0, c = 1]) {
         // One takes back one's own last thing, as long as nobody has done anything since.
         const last = s.back.at(-1);
         if (!last) return;
-        if (last.by !== p.i) { say(s, 'late', { p: p.i, by: last.by }); return; }
+        if (last.by !== p.i) { if (!stepBack(s, p)) say(s, 'late', { p: p.i, by: last.by }); return; }
         s.back.pop();
         s.masks = last.was.masks; s.fell = last.was.fell;
         last.was.players.forEach(([x, y, steps, deeds], i) => { if (s.players[i].on) Object.assign(s.players[i], { x, y, steps, deeds }); });
@@ -123,7 +130,28 @@ export function order(s, p, [op, a = 0, b = 0, c = 1]) {
         return;
     }
     const was = picture(s);
-    if (doIt(s, p, [op, a, b, c])) { s.back.push({ by: p.i, was }); p.done = false; }
+    if (doIt(s, p, [op, a, b, c])) { s.back.push({ by: p.i, was, walk: op === OPS.WALK }); p.done = false; }
+}
+/** A walk can be taken back although others have done something since, as long as nothing has come to where one stood. */
+export function stepBack(s, p, only = false) {
+    const k = s.back.findLastIndex((o) => o.by === p.i), last = s.back[k];
+    if (!last || !last.walk) return false;
+    const [x, y, steps, deeds] = last.was.players[p.i], since = s.back.slice(k + 1);
+    if (!free(s, x, y) || since.some(({ was }) => was.masks.some((m) => m.x === x && m.y === y) || was.players.some((q, i) => i !== p.i && q[0] === x && q[1] === y))) return false;
+    if (only) return true;
+    s.back.splice(k, 1);
+    for (const { was } of since) was.players[p.i] = [x, y, steps, deeds];
+    Object.assign(p, { x, y, steps, deeds, done: false });
+    say(s, 'undone', { p: p.i });
+    return true;
+}
+/** p takes on role r, if no other person has it. A partner who had it gets p's. */
+function take(s, p, r) {
+    const other = present(s).find((o) => o !== p && o.role === r);
+    p.wants = -1;
+    if (other && !other.computer) { say(s, 'has', { p: p.i, by: other.i, role: r }); return; }
+    if (other) other.role = p.role;
+    p.role = r;
 }
 function doIt(s, p, [op, a, b, c]) {
     const log = [], before = s.fell;
@@ -140,6 +168,8 @@ function doIt(s, p, [op, a, b, c]) {
 export function tick(s) {
     s.frame++; s.t++;
     if (s.phase === PLAY && s.t > 10 && people(s).length && people(s).every((p) => p.done)) { s.phase = MATES; s.t = 0; s.back = []; }
+    // Before an empty court nobody has to say so: there is nothing to be done.
+    if (s.phase === PLAY && !s.masks.length && s.t > 90) { s.phase = MATES; s.t = 0; s.back = []; }
     // (With nobody but the computer at the table, for tests, it plays on.)
     if (s.phase === PLAY && !people(s).length && present(s).length) { s.phase = MATES; s.t = 0; }
     if (s.phase === MATES) mates(s);
@@ -171,14 +201,15 @@ function bell(s) {
     const n = s.fell, great = s.great && !s.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS * s.worth : 0, got = n * n * 10 * s.worth;
     s.points += got + great; s.best = Math.max(s.best, n);
     if (n) say(s, 'sum', { n, got: got + great, great: great ? s.great : 0 });
-    if (great) s.great = 0;
+    // With the great one down the others run, and the court is won.
+    if (great) { if (s.masks.length) say(s, 'flees', { x: s.masks[0].x, y: s.masks[0].y, mask: s.masks[0].id, all: true }); s.great = 0; s.masks = []; s.reserve = []; s.coming = []; }
     for (const p of present(s)) if (p.reels) p.did.reeled++;
     if (!s.lamps.some((l) => l.lit)) { end(s, false); return; }
     // From the eighth bell on the masks tire, a heart at every bell. (Nobody has felled those.)
     if (s.bell >= TIRED) { for (const m of s.masks) m.hp--; const gone = s.masks.filter((m) => m.hp <= 0); s.masks = s.masks.filter((m) => m.hp > 0); say(s, 'tire', { masks: gone.map((m) => m.id) }); }
-    // A great mask calls others for as long as it stands, against one person only at every second bell.
+    // A great mask calls others for as long as it stands, against one or two people only at every second bell.
     // A last one that is not great runs: nobody is left to strike it.
-    if (s.masks.some((m) => MASKS[m.kind].great)) { if (!s.coming.length && (present(s).length > 1 || s.bell % 2 === 0)) { const at = edge(s); if (at) s.coming.push({ kind: KNOWN[s.court - 1][0], ...at }); } } else if (!s.reserve.length && s.masks.length === 1) { say(s, 'flees', { mask: s.masks[0].id, x: s.masks[0].x, y: s.masks[0].y }); s.masks = []; }
+    if (s.masks.some((m) => MASKS[m.kind].great)) { if (!s.coming.length && (present(s).length > 2 || s.bell % 2 === 0)) { const at = edge(s); if (at) s.coming.push({ kind: KNOWN[s.court - 1][0], ...at }); } } else if (!s.reserve.length && s.masks.length === 1) { say(s, 'flees', { mask: s.masks[0].id, x: s.masks[0].x, y: s.masks[0].y }); s.masks = []; }
     // New ones come in, and all take their places.
     const come = s.coming.map((c) => ({ ...c }));
     s.reserve.splice(0, come.length); s.coming = [];
@@ -231,12 +262,17 @@ function end(s, won) {
 
 export function sit(s, i, { name = '', computer = false, book = null, role } = {}) {
     const was = s.players[i];
-    if (was.on) { Object.assign(was, { name, computer, book, done: false }); return; }
-    const p = s.players[i] = player(i, { name, computer, book, role });
+    if (was.on) { Object.assign(was, { name, computer, book, done: false, fresh: !computer }); return; }
+    // (A role nobody has yet, if there is one.)
+    const held = present(s).map((o) => o.role), open = role ?? [i, 0, 1, 2, 3].find((r) => !held.includes(r)) ?? i;
+    const p = s.players[i] = player(i, { name, computer, book, role: open });
+    p.fresh = !computer;
     p.x = p.y = -1; place(s, p);
-    if (s.phase === PLAY) { p.steps = STEPS; p.deeds = DEEDS; }
+    // (What was done before they came cannot be taken back: they were not there then.)
+    s.back = [];
+    if (s.phase === PLAY) { p.steps = STEPS + EXTRA[present(s).length]; p.deeds = DEEDS + EXTRA[present(s).length]; }
 }
-export function leave(s, i) { s.players[i].on = false; s.players[i].x = s.players[i].y = -1; }
+export function leave(s, i) { s.back = []; s.players[i].on = false; s.players[i].x = s.players[i].y = -1; }
 /** A new run with the same people and as many partners as they want. */
 export function newRun(s, partners, wit) {
     const seats = s.players.map((p) => (p.on && !p.computer ? { name: p.name, role: p.role, book: p.book } : null)), taken = new Set(seats.filter(Boolean).map((p) => p.role));

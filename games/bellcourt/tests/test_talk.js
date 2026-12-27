@@ -12,7 +12,7 @@ $('name').value = 'Bo'; $('where').value = '127.0.0.1:' + PORT; $('join').click(
 const { ui, view } = bellcourt;
 until('the page sits at the table', () => bellcourt.room && bellcourt.room.seated && bellcourt.state.players[ui.me].on);
 const seat = ask(other).seat;
-until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 3);
+until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 5);
 
 ask(other, { pass: { point: { square: 22 } } }); ask(other, { pass: { word: 'wait' } });
 until('the other points, and says a word', () => ui.points.some((o) => o.by === seat && o.square === 22) && ui.word(seat) === 'Wait');
@@ -21,6 +21,16 @@ const square = free(), [x, y] = view.centre(square % 9, Math.floor(square / 9));
 mouseMove(x, y); $('court').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true }));
 until('a right click points', () => ui.points.some((o) => o.by === ui.me && o.square === square));
 until('and the other hears of it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.square === square));
+// A deed is proposed on a button about a mask, both ways.
+const target = bellcourt.state.masks[0]; ask(other, { pass: { point: { id: target.id, deed: 1, turn: 1 } } });
+until('the other proposes a deed', () => ui.points.some((o) => o.by === seat && o.id === target.id && o.deed === 1));
+if (folder) { flush(); screenshot(folder + '/bell-proposed.png'); }
+ui.chosen = target.id; const b = until('the buttons stand about a mask', () => view.buttons()[0]), before = JSON.stringify(bellcourt.state.masks);
+mouseMove(b.x, b.y); $('court').dispatchEvent(new MouseEvent('contextmenu', { clientX: b.x, clientY: b.y, button: 2, bubbles: true, cancelable: true }));
+until('a right click on a button proposes it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.id === target.id && m.point.deed === b.deed));
+assert(JSON.stringify(bellcourt.state.masks) === before && ui.chosen === -1, 'and does nothing itself');
+// Out to the first page and in again.
+$('out').click(); assert(!$('start').hidden && !$('resume').hidden, 'the menu'); $('resume').click(); assert($('start').hidden && !$('acts').hidden && bellcourt.room.seated, 'and on with the run');
 const says = () => document.querySelector('.comings').textContent;
 until('one reads who is there', () => says().includes('Ada is here'));
 if (folder) { flush(); screenshot(folder + '/bell-talk.png'); }

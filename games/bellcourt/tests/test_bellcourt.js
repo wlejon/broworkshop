@@ -32,7 +32,7 @@ const left = (c) => c.masks.map((m) => [m.id, m.hp]);
     ok(!act(c, p, TURN, 1), 'no more deeds than there are');
     const d = court([mask(1, PIKE, 8, 5, 0)], [[7, 5, 0]]); act(d, d.players[0], PUSH, 1); same(left(d), [[1, 2]], 'against the wall it loses a heart');
     const e = court([mask(1, PIKE, 3, 0, 0)], [[0, 0, 2]]); act(e, e.players[0], SWAP, 1); same([e.players[0].x, e.masks[0].x], [3, 0], 'the Heel changes places from afar');
-    const f = court([mask(1, PIKE, 4, 0, 0)], [[0, 0, 3]]); act(f, f.players[0], PULL, 1); same(f.masks[0].x, 3, 'the Voice calls it closer');
+    const f = court([mask(1, PIKE, 4, 0, 0)], [[0, 0, 3]]); act(f, f.players[0], PULL, 1); same(f.masks[0].x, 3, 'the Caller calls it closer');
     const g = court([mask(1, PIKE, 1, 0, 0)], [[0, 0, 0], [2, 0, 0]]); act(g, g.players[0], PUSH, 1); same([left(g), g.players[1].x], [[[1, 3]], 2], 'nobody is pushed or hurt by another person');
     ok(!walk(court([]), { x: 0, y: 0, steps: 3 }, 4, 0), 'nobody walks further than they can');
 }
@@ -67,6 +67,24 @@ const left = (c) => c.masks.map((m) => [m.id, m.hp]);
     same(wrong, [], `partners do what was shown, at ${bells} bells`); console.log(`the longest thought of a partner: ${longest.toFixed(0)} ms`);
     const s = createState(3, [{ name: 'Ann' }]); Object.assign(s, { great: 6, masks: [], reserve: [FAN], fell: 1, worth: 2, phase: BELL, t: 19, queue: [], points: 0 });
     game.step(s, still, still); same([s.points, s.great], [220, 0], 'a great mask is worth a hundred more');
+    const g = createState(3, [{ name: 'Ann' }]); Object.assign(g, { great: 6, masks: [mask(5, PIKE, 4, 4, 0), mask(6, FAN, 6, 4, 0)], reserve: [FAN], fell: 1, phase: BELL, t: 19, queue: [] });
+    game.step(g, still, still); same([g.masks.length, g.reserve.length], [0, 0], 'and once it has fallen the others run');
+}
+{
+    // Whoever sits down during a bell plays, and is not put back outside when somebody takes something back.
+    const none = [null, null, null, null], s = game.begin(5); game.sit(s, 0, 'Ann', null); game.step(s, none, [[OPS.RUN, 0, 60], null, null, null]);
+    for (let i = 0; i < 300 && s.phase !== PLAY; i++) game.step(s, none, none);
+    const p = s.players[0], from = [p.x, p.y]; order(s, p, [OPS.WALK, p.x, p.y - 1]); game.sit(s, 2, 'Lou', null); const q = s.players[2];
+    ok(q.x >= 0 && q.steps > 0 && q.deeds > 0, 'whoever comes stands in the court and has something to do');
+    order(s, p, [OPS.UNDO]); ok(q.x >= 0 && q.steps > 0, 'whatever is taken back'); ok(p.x !== from[0] || p.y !== from[1], '(what was done before they came stays)');
+    order(s, q, [OPS.ROLE, 3]); same(q.role, 3, 'and has the role they chose'); order(s, q, [OPS.ROLE, p.role]); same(q.role, 3, 'but not one that a person has');
+    // One's own walk can be taken back although somebody else has done something since; a deed cannot.
+    const at = [q.x, q.y], ways = (o) => [...reach(s, o)].filter(([, d]) => d === 1).map(([k]) => [k % 9, Math.floor(k / 9)]);
+    order(s, q, [OPS.WALK, ...ways(q)[0]]); const w = ways(p).find(([x, y]) => x !== at[0] || y !== at[1]); order(s, p, [OPS.WALK, ...w]);
+    order(s, q, [OPS.UNDO]); same([q.x, q.y, p.x, p.y], [...at, ...w], 'a walk is taken back, and the other stays where they went');
+    order(s, p, [OPS.UNDO]); same([q.x, q.y], at, 'nor does the other\'s Undo move them'); ok(faults(s) === '', 'and all is in order');
+    // Before an empty court the bell rings by itself.
+    s.masks = []; s.t = 0; for (let i = 0; i < 95; i++) game.step(s, none, none); ok(s.phase !== PLAY, 'with nobody standing there nobody has to ring');
 }
 
 // --- the page ---------------------------------------------------------------------------------
@@ -86,7 +104,9 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     square(4, 4); settle(); ok(bellcourt.ui.chosen === 91 && view.buttons().length === 8, 'a click on a mask gives what can be done to it'); shot('wheel');
     const turn = view.buttons().find((b) => b.deed === TURN && b.turn === 1); mouseMove(turn.x, turn.y); settle(); shot('trying');
     same(s.masks[0].face, 0, 'to point at a button only shows it'); tap(turn.x, turn.y); same([s.masks[0].face, p.deeds], [1, 1], 'a click does it');
-    press('undo'); same([s.masks[0].face, p.deeds], [0, 2], 'Undo takes it back');
+    same(bellcourt.ui.chosen, -1, 'and the buttons are gone'); press('undo'); same([s.masks[0].face, p.deeds], [0, 2], 'Undo takes it back');
+    // Just beside a button nothing happens: whoever misses one does not walk away.
+    square(4, 4); settle(); const rim = view.buttons()[0], was = [p.x, p.y]; tap(rim.x - rim.r - 6, rim.y); same([p.x, p.y, bellcourt.ui.chosen], [...was, 91], 'a click just beside a button does nothing');
     keyDown('e'); keyUp('e'); go(8); same(s.masks[0].face, 1, 'by its key');
     // From too far away one walks there first; the push to the left is made from the right.
     press('undo'); s.masks[0].face = 0; s.back = []; Object.assign(p, { x: 3, y: 4, steps: 4, deeds: 2 }); if (bellcourt.ui.chosen !== 91) square(4, 4); settle();
