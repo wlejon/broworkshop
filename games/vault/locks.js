@@ -35,9 +35,9 @@ export function offer(state, chance) {
     const left = GIFTS.filter((o) => !has(state, o.id)).map((o) => o.id);
     state.doors = [0, 1, 2].map((k) => ({ gift: left.splice(chance(left.length), 1)[0], bold: k === 2 }));
 }
-/** The door most people point at; of several, one by chance. Null while somebody has not chosen. */
+/** { door, tie }: the door most people point at; of several, one by chance, and `tie` says so. Null while somebody has not chosen. */
 export function chosen(state, people, chance) {
     if (people.some((p) => p.door < 0)) return null;
     const votes = state.doors.map((_, k) => people.filter((p) => p.door === k).length), most = Math.max(...votes), tied = [0, 1, 2].filter((k) => votes[k] === most);
-    return state.doors[tied[chance(tied.length)]];
+    return { door: state.doors[tied[chance(tied.length)]], tie: people.length > 1 && tied.length > 1 };
 }

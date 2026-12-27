@@ -46,8 +46,8 @@ it has, and what is over goes to the next, only the vault itself begins empty. W
 they choose one of three gifts for the rest of the night; the third comes with a
 harder lock that pays three times as much. The warden grows stronger with every
 lock that opens, and never because one has held. The fourth lock is the vault:
-when it opens nothing strikes any more, its gold pours over the floor for eight
-seconds, and the night is won. Each bell that is left pays half of what the lock
+when it is open the bell still goes to its last beat, then its gold pours over the
+floor for eight seconds, and the night is won. Each bell that is left pays half of what the lock
 pays. After a bell that cost circuits, each draws a piece more for every one lost, up
 to three. The best sum is kept for each house and number of players.
 

@@ -56,6 +56,15 @@ function set(circuits, strike, many = 1) {
     ok(s.where[pieceOf(DRILL, 5)] === 100 && !p.plan.length, 'what one laid comes back to the hand, and both halves still stand') ;
 }
 {
+    // What one has laid out and somebody else makes whole stands too; what somebody is at work with nobody else moves.
+    const s = set([], null, 2), [p, q] = s.players, ones = [COIL, DRILL, LURE, BRACE].map((k) => pieceOf(k, 1));
+    s.where[ones[0]] = 101; for (const id of ones.slice(1)) s.where[id] = 100;
+    order(s, q, [OPS.STAGE, ones[0], 0]); same(q.plan.length, 1, 'one coil is no circuit'); order(s, p, [OPS.STAGE, ones[0], 3]); same([q.plan.length, s.events.at(-1).what], [1, 'theirs'], 'and is theirs');
+    for (const id of ones.slice(1)) order(s, p, [OPS.STAGE, id, 0]);
+    same([onBench(s, 0).length, q.plan, p.plan, q.fresh], [4, [], [], [ones[0]]], 'somebody else\'s three make it one, and all four stand');
+    order(s, q, [OPS.DONE]); ok(q.done, 'and nobody is kept from being done');
+}
+{
     const s = createState(8, seats(1));
     for (let i = 0; i < 9000; i++) tick(s, [0, 0, 0, 0]);
     same([s.phase, s.round], [QUIET, 1], 'nobody is hurried: after two and a half minutes nothing has happened');
@@ -133,7 +142,7 @@ function set(circuits, strike, many = 1) {
     game.sit(s, 1, 'Ben', { nights: 9, best: {}, marks: [1, 1, 3, 0, 0, 0] }); same(to(3), 3, 'whoever has got further takes the others along');
     { const { nights } = s, none = [null, null, null, null]; game.step(s, [0, 0, 0, 0], [[NIGHT, 0, 50, 2], null, null, null]); same([s.nights, s.house], [nights, 3], 'one alone does not end the night of the others'); game.step(s, [0, 0, 0, 0], [null, [NIGHT, 0, 50, 0], null, null]); same([s.nights, s.house, s.led], [nights + 1, 2, 0], 'both do, as the first would have it'); game.step(s, [0, 0, 0, 0], none); }
     game.sit(s, 2, 'Cid', { nights: 4, best: { 1: 50 } }); same(to(1), 1, 'a book from before there were houses is still good');
-    s.lock.open = true; s.room = s.opened = 4; s.players[0].did.best = 5; s.round = 7; s.phase = SWEEP; s.t = 100000; s.lock.open = true;
+    s.lock.open = true; s.room = s.opened = 4; s.players[0].did.best = 5; s.round = 7; s.phase = SWEEP; s.t = 100000; s.lock.open = true; s.flood = 1;
     game.step(s, [0, 0, 0, 0], [null, null, null, null]);
     same([s.phase, s.players.slice(0, 3).map((p) => p.book.marks[1]), s.players.slice(0, 3).map((p) => p.had)], [OVER, [7, 7, 7], [0, 1, 0]], 'marks are everybody\'s who is there');
 }
