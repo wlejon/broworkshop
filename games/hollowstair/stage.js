@@ -52,32 +52,41 @@ export async function createStage(canvas) {
     for (let r = -1; r < 7; r++) for (let c = 1; c <= 9; c++) { const [x, , z] = cellAt({ col: c, row: r }), g = 0.82 + rnd() * 0.3; laid[rnd() * 3 | 0].push([matrix(x, -0.33 + rnd() * 0.035, z, rnd() < 0.5 ? 0 : Math.PI, 1, 1, 1, (rnd() - 0.5) * 0.012), [g, g, g * (0.96 + rnd() * 0.08), 1]]); }
     // The step in front, a little lower, where the hand waits.
     for (let c = -4.5; c <= 4.5; c++) { const g = 0.8 + rnd() * 0.25; laid[rnd() * 3 | 0].push([matrix(c * LANE, -0.62, HAND_Z, 0, 1, 1, 1.15, (rnd() - 0.5) * 0.015), [g, g, g, 1]]); }
-    const stand = (made) => [...made.slabs.map((mesh, i) => scene.createInstancedMesh({ mesh, instances: rows(laid[i]), roughness: 0.82, vertexColorTint: true })), ...made.bricks.map((mesh, i) => scene.createInstancedMesh({ mesh, instances: rows(wall[i]), roughness: 0.86, vertexColorTint: true }))];
+    const lay = (made) => [...made.slabs.map((mesh, i) => scene.createInstancedMesh({ mesh, instances: rows(laid[i]), roughness: 0.82, vertexColorTint: true }))];
+    const build = (made, room) => made.bricks.map((mesh, i) => scene.createInstancedMesh({ mesh, instances: rows(room.wall[i]), roughness: 0.86, vertexColorTint: true }));
     scene.createMesh({ mesh: 'box', scale: [LANE * 8.9, 3, ROW * 7.9], position: [0, -2.12, BACK + 2.5 * ROW], color: [0.04, 0.045, 0.045], roughness: 0.9 });
 
-    const wall = [[], [], []], R = 16.5;
-    for (let j = 0; j < 23; j++) for (let i = 0; i < 64; i++) {
-        const a = (i + (j % 2) / 2) / 64 * Math.PI * 2, y = WATER - 0.3 + j * 0.76, x = Math.sin(a) * R, z = -Math.cos(a) * R - 1;
-        if (z > 7) continue;
-        // Niches let into the wall, and stones that have fallen out of it.
-        const n = Math.abs(((a / (Math.PI * 2) * 10 + 0.5) % 1 + 1) % 1 - 0.5) * 10.4, arch = n < 1.75 && y > 1.2 && y < 6.2 + Math.sqrt(Math.max(0, 1 - (n / 1.75) ** 2)) * 1.7;
-        if (arch || rnd() < 0.025 + (j > 18 ? (j - 18) * 0.16 : 0)) continue;
-        const g = 0.6 + rnd() * 0.45, out = (rnd() - 0.5) * 0.22;
-        wall[rnd() * 3 | 0].push([matrix(x * (1 + out / R), y, z * (1 + out / R), -a, 1, 1, 1), [g, g * (0.98 + rnd() * 0.05), g * (0.96 + rnd() * 0.1), 1]]);
+    const R = 16.5;
+    /** The walls of one floor: how many niches, how high, how much has fallen, how many candles somebody keeps there. */
+    function roomOf(floor) {
+        const own = chance(77 + floor * 1331), some = (from, to) => from + (to - from) * own(), niches = [10, 8, 12, 9, 7, 11][floor % 6], half = Math.min(2.2, 17.5 / niches), foot = some(0.6, 1.6), top = some(5.2, 8.4), whole = 19 - Math.round(some(0, 7)), kept = some(1.5, 6), turn = floor % 2 ? 0 : 0.5;
+        const wall = [[], [], []], lit = [];
+        for (let j = -3; j < 23; j++) for (let i = 0; i < 64; i++) {
+            const a = (i + (j & 1) / 2) / 64 * Math.PI * 2, y = WATER - 0.3 + j * 0.76, x = Math.sin(a) * R, z = -Math.cos(a) * R - 1;
+            if (z > 7) continue;
+            // Niches let into the wall, and stones that have fallen out of it.
+            const n = Math.abs(((a / (Math.PI * 2) * niches + 0.5 + turn) % 1 + 1) % 1 - 0.5) * 104 / niches, arch = n < half && y > foot && y < top + Math.sqrt(Math.max(0, 1 - (n / half) ** 2)) * half;
+            if (arch || own() < 0.025 + (j > whole ? (j - whole) * 0.16 : 0)) continue;
+            const g = 0.6 + own() * 0.45, out = (own() - 0.5) * 0.22;
+            wall[own() * 3 | 0].push([matrix(x * (1 + out / R), y, z * (1 + out / R), -a, 1, 1, 1), [g, g * (0.98 + own() * 0.05), g * (0.96 + own() * 0.1), 1]]);
+        }
+        for (let i = 0; i < niches; i++) {
+            const a = (i - turn) / niches * Math.PI * 2, z = -Math.cos(a) * (R + 0.2) - 1;
+            if (z > 5) continue;
+            for (let c = own() * kept; c > 0.4; c--) { const b = a + (own() - 0.5) * 0.16, r = R - 0.1 + own() * 0.5, h = 0.7 + own() * 0.9; lit.push([matrix(Math.sin(b) * r, foot - 0.05, -Math.cos(b) * r - 1, 0, 1, h, 1), [1, 1, 1, own()]]); }
+        }
+        return { wall, lit, moon: [some(-0.42, 0.42), -0.9, some(0.16, 0.42)], water: WATER - some(0, 1.1), roots: some(-0.2, 1) };
     }
-    let standing = stand(first);
+    let room = roomOf(1), standing = lay(first), around = [];
     // Behind the niches it is dark, but for a few candles somebody keeps.
     const candle = shape((x, y, z) => limb(x, y, z, [0, 0, 0], [0, 0.42, 0], 0.13, 0.11), { from: [-0.2, -0.2, -0.2], to: [0.2, 0.6, 0.2], cell: 0.04, paint: () => [0.8, 0.7, 0.5] });
     const wick = shape((x, y, z) => limb(x, y, z, [0, 0.62, 0], [0, 0.95, 0], 0.085, 0.01), { from: [-0.15, 0.45, -0.15], to: [0.15, 1.05, 0.15], cell: 0.03, paint: ([, y]) => blend([1, 0.8, 0.4], [1, 0.4, 0.1], ease(0.6, 0.95, y)) });
-    const lit = [];
-    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, z = -Math.cos(a) * (R + 0.2) - 1; if (z > 5) continue; for (let c = 0; c < 4; c++) { const b = a + (rnd() - 0.5) * 0.16, r = R - 0.1 + rnd() * 0.5, h = 0.7 + rnd() * 0.9; lit.push([matrix(Math.sin(b) * r, 1.15, -Math.cos(b) * r - 1, 0, 1, h, 1), [1, 1, 1, rnd()]]); } }
-    scene.createInstancedMesh({ mesh: candle, instances: rows(lit), roughness: 0.6 });
-    shining(scene.createInstancedMesh({ mesh: wick, instances: rows(lit), castsShadow: false }), 7, true, 0.6);
     // Roots that came in from above.
+    const roots = [];
     for (let i = 0; i < 11; i++) {
         const a = (i / 11 - 0.5) * 3.4, r = R - 1 - rnd() * 1.4, l = 3 + rnd() * 6, w = rnd() * 9;
         const node = scene.createMesh({ mesh: shape((x, y, z) => { const t = clamp(-y / l), bx = 0.5 * Math.sin(t * 5 + w) * t, bz = 0.35 * Math.cos(t * 4 + w) * t; return (Math.hypot(x - bx, z - bz) - mix(0.17, 0.015, t) - 0.02 * noise(x * 8, y * 5, z * 8)) * 0.8 + (y < -l || y > 0 ? 0.3 : 0); }, { from: [-0.8, -l - 0.1, -0.7], to: [0.8, 0.1, 0.7], cell: 0.06, paint: ([x, y]) => blend([0.07, 0.05, 0.035], [0.2, 0.15, 0.09], 0.5 + 0.5 * noise(x * 9, y * 3, w)) }), roughness: 0.9 });
-        node.position = [Math.sin(a) * r, 13.5, -Math.cos(a) * r - 1];
+        node.position = [Math.sin(a) * r, 13.5, -Math.cos(a) * r - 1]; roots.push(node);
     }
     const sea = scene.createMesh({ mesh: 'plane', scale: [44, 1, 44], position: [0, WATER, -1], color: [0.01, 0.03, 0.035], roughness: 0.04 });
     sea.setShader({ module: water, file: 'water.bk', uniforms: { stir: 0, ring: [0, 0, 9, 0], depth: STORIES[0].depth, hot: [0, 0, 0] } });
@@ -102,12 +111,23 @@ export async function createStage(canvas) {
     // --- which story it is: the light goes down, the stones are others, and it comes up again ---------
     const DRIFT = 150, drifting = shining(scene.createInstancedMesh({ mesh: shape((x, y, z) => Math.hypot(x, y, z) - 0.12, { from: [-0.16, -0.16, -0.16], to: [0.16, 0.16, 0.16], cell: 0.06, paint: () => [1, 1, 1] }), instances: rows(Array.from({ length: DRIFT }, () => [none])), castsShadow: false, followInstances: true }), 1.2, true);
     const flakes = Array.from({ length: DRIFT }, () => [(rnd() - 0.5) * 26, rnd() * 14, -13 + rnd() * 20, rnd()]), dressed = new Map([[0, first]]), dressing = new Set([0]);
-    let story = 0, next = 0, change = 1;
+    let story = 0, next = 0, change = 1, floorNow = 1, floorNext = 1;
+    /** The walls of a floor go up. */
+    function furnish(made) {
+        for (const n of around) scene.destroyNode(n);
+        around = build(made, room);
+        if (room.lit.length) around.push(scene.createInstancedMesh({ mesh: candle, instances: rows(room.lit), roughness: 0.6 }), shining(scene.createInstancedMesh({ mesh: wick, instances: rows(room.lit), castsShadow: false }), 7, true, 0.6));
+        moon.direction = room.moon; sea.position = [0, room.water, -1]; air.setShaderUniform('floor_y', room.water);
+        roots.forEach((n, i) => { n.visible = (i * 0.618) % 1 < room.roots; });
+    }
+    furnish(first);
     const wantStory = (n) => { if (!dressing.has(n)) { dressing.add(n); worker.postMessage({ story: n }); } };
     function dress() {
         const made = dressed.get(next), o = STORIES[next];
+        floorNow = floorNext; room = roomOf(floorNow); furnish(made);
+        if (story === next) return;
         for (const n of standing) scene.destroyNode(n);
-        standing = stand(made); story = next;
+        standing = lay(made); story = next;
         heaven(o.sky); moon.color = o.moon; lamp.color = o.lamp;
         sea.setShaderUniform('depth', o.depth); sea.setShaderUniform('hot', o.hot);
         air.setShaderUniform('thick', o.haze); air.setShaderUniform('warm', [o.lamp[0], o.lamp[1] * 0.94, o.lamp[2] * 0.88]);
@@ -115,8 +135,11 @@ export async function createStage(canvas) {
     }
     /** How much light there is while one story goes and the next one comes. */
     function turning(dt) {
-        if (next !== story && change >= 1 && dressed.has(next)) change = 0;
+        if (floorNext !== floorNow && change >= 1 && dressed.has(next)) change = 0;
         if (change < 1) { const was = change; change = Math.min(1, change + dt * 0.7); if (was < 0.5 && change >= 0.5) dress(); }
+        // One climbs: the walls of the old floor sink away, those of the new one come down from above.
+        const down = change < 1 ? (change < 0.5 ? -3.4 * (change * 2) ** 2 : 3.4 * (2 - change * 2) ** 2) : 0;
+        for (const n of around) n.position = [0, down, 0];
         const o = STORIES[story].drift, seen = Math.abs(1 - 2 * change);
         for (let i = 0; i < o.many; i++) {
             const p = flakes[i], w = p[3] * 6.28, k = o.size * (0.5 + 0.8 * p[3]);
@@ -128,7 +151,7 @@ export async function createStage(canvas) {
     }
     worker.onmessage = ({ data }) => { if (data.story !== undefined) dressed.set(data.story, data); else made.set(data.floor, data); };
     /** Whoever keeps `floor` comes up out of the water, as soon as it is shaped. */
-    function meet(floor, habits, great) { wanted = floor; next = storyOf(floor); wantStory(next); if (!keeper || keeper.floor !== floor) ask(floor, habits, great); }
+    function meet(floor, habits, great) { wanted = floor; floorNext = floor; next = storyOf(floor); wantStory(next); if (!keeper || keeper.floor !== floor) ask(floor, habits, great); }
     function arrive() {
         if (!made.has(wanted) || (keeper && (keeper.floor === wanted || (keeper.gone > 0 && keeper.gone < 1)))) return;
         if (keeper) for (const n of keeper.nodes) scene.destroyNode(n);

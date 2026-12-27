@@ -68,7 +68,7 @@ function why(ids) {
 
 function draw(wish = null) {
     // On every floor those who climbed on spread out again.
-    if (s.floor !== spread) { if (!spread || storyOf(spread) !== storyOf(s.floor)) { const e = el('div', 'arrive', STORIES[storyOf(s.floor)].name); document.body.appendChild(e); setTimeout(() => e.remove(), 5200); } spread = s.floor; places.at = []; picked = -1; drop = 0; }
+    if (s.floor !== spread) { if (!spread || storyOf(spread) !== storyOf(s.floor)) { document.querySelector('.arrive')?.remove(); const e = el('div', 'arrive', STORIES[storyOf(s.floor)].name); document.body.appendChild(e); setTimeout(() => e.remove(), 5200); } spread = s.floor; places.at = []; picked = -1; drop = 0; }
     const sets = withPlan(s.table, plans()), was = places.rows;
     const spots = places.settle([...sets.map((o) => o.ids), ...lone(s).map((id) => [id])], wish), alones = lone(s);
     if (places.rows !== was || !box) measure();
