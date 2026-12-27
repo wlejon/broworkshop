@@ -108,6 +108,7 @@ function tell() {
         const does = t.plan[i + 1], r = t.beats[i];
         near.classList.toggle('now', acting && s.beat === i + 1);
         d.textContent = '';
+        if (done) { near.children[1].textContent = ''; return; }
         if (does.strike) d.appendChild(r ? el('span', r.strike ? 'strike' : 'held', '⚔' + does.strike + (r.strike && r.strike !== does.strike ? '→' + r.strike : '')) : el('span', 'shell', '–'));
         if (does.shell) d.appendChild(el('span', 'shell', '⛨'));
         if (does.open) d.appendChild(el('span', 'open', '×2'));
