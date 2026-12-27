@@ -54,10 +54,12 @@ export function build(w, seat, hand, plan) {
     const r = landAt(w.spots, [...hand, ...w.foot], plan); if (!r.ok) return r;
     w.back = w.at >= 0 && w.at < STRETCHES ? { seat, spots: w.spots, foot: w.foot, clamped: w.clamped, clamps: w.clamps, laid: r.laid.length } : null;
     for (const o of r.spots) if (w.spots.find((q) => q.place === o.place)?.ids.join() !== o.ids.join()) w.masons[o.place] = seat;
-    const gone = new Set(r.laid); w.spots = r.spots; w.hand = seat; w.foot = w.foot.filter((id) => !gone.has(id)); if (w.at >= 0) w.landed[seat] = 1; { const was = w.clamped.length; w.clamped = w.clamped.filter((p) => w.spots.some((s) => s.place === p)); w.clamps += was - w.clamped.length; }
+    const gone = new Set(r.laid), stood = w.spots; w.spots = r.spots; w.hand = seat; w.foot = w.foot.filter((id) => !gone.has(id)); if (w.at >= 0) w.landed[seat] = 1; { const was = w.clamped.length; w.clamped = [...new Set(w.clamped.map((p) => follows(stood.find((s) => s.place === p)?.ids ?? [], w.spots)).filter((p) => p >= Math.max(0, w.at) * SLOTS))]; w.clamps += was - w.clamped.length; }
     return { ...r, hand: hand.filter((id) => !gone.has(id)) };
 }
 /** Takes back one's own landing between two strikes, as long as nobody has laid since and the next strike has not come. Gives how many pieces lie at the foot again. */
+/** Where a set that was held fast stands now: the clamp goes along with most of its pieces; -1 when it is no more. */
+function follows(ids, spots) { let best = -1, most = 0; for (const s of spots) { const n = s.ids.filter((id) => ids.includes(id)).length; if (n > most) { most = n; best = s.place; } } return best; }
 export function unlay(w, seat) { const b = w.back; if (!b || b.seat !== seat) return -1; w.spots = b.spots; w.foot = b.foot; w.clamped = b.clamped; w.clamps = b.clamps; w.landed[seat] = 0; w.back = null; return b.laid; }
 /** The wave is over: of what still lies at the wall's foot the sea leaves eighteen, the lowest, and takes the rest. */
 export const DRY = 18;

@@ -94,6 +94,7 @@ addEventListener('keydown', (e) => {
     if (out && !e.repeat && (e.key === 'Escape' || e.key.toLowerCase() === 'p')) { down.clear(); if (room.where === 'here') { paused = !paused; if (paused) sound.quiet(); } else { $('start').hidden = false; paged = true; menu(); } }
     if (paused && e.key.toLowerCase() === 'm') { paused = false; room = own(); nights = 0; $('start').hidden = false; menu(); }
 });
+$('talk').addEventListener('click', () => view.focus());      // the next Space is for the hand, not for the button just pressed
 addEventListener('keyup', (e) => { const n = KEY[e.key] ?? KEY[e.key.toLowerCase()]; if (n) down.delete(n); });
 addEventListener('blur', () => { down.clear(); if (room.where === 'here' && room.state.on && !room.state.night.over && $('start').hidden) { paused = true; sound.quiet(); } });
 $('go').onclick = $('again').onclick = go; $('change').onclick = () => { $('end').hidden = true; $('start').hidden = false; menu(); }; $('join').onclick = sit; $('leave').onclick = () => { $('end').hidden = true; $('start').hidden = false; sit(); $('table').textContent = 'Good night!'; }; $('read').onclick = () => book.open(); $('book').querySelector('button').onclick = () => { $('book').hidden = true; $('read').focus(); }; $('tips').onclick = () => { kept.seen.length = 0; tips = createTips(kept.seen); wall.again(); save(); $('table').textContent = '✓'; }; $('name').value = kept.name; $('where').value = kept.where;
