@@ -147,8 +147,13 @@ export function lineTo(c, p, m, most) {
     return null;
 }
 const FAR = [[PUSH, 1, 1, 1, 1], [TURN, 1, 3, 1, 1], [SWAP, 1, 1, 3, 1], [PULL, 0, 0, 0, 4]];
-/** Whether p could do `deed` to m from where they stand. */
-export const can = (c, p, deed, m) => p.deeds > 0 && FAR[deed][p.role + 1] > 0 && lineTo(c, p, m, FAR[deed][p.role + 1]);
+/** Whether p could do `deed` to m from where they stand. (A push against a person would move nothing: it cannot be done.) */
+export function can(c, p, deed, m) {
+    const far = FAR[deed][p.role + 1], way = p.deeds > 0 && far > 0 && lineTo(c, p, m, far);
+    return way && deed === PUSH && playerAt(c, m.x + DX[way.f], m.y + DY[way.f]) ? null : way;
+}
+/** How a mask stands: its square and where it faces, as one number from 1 to 252. What people say about a mask they say about it as they saw it. */
+export const stands = (m) => (m.y * WIDE + m.x) * 4 + m.face + 1;
 
 /**
  * Where p would have to go to do `deed` to m, by the shortest way: { x, y, steps },
@@ -171,6 +176,7 @@ export function approach(c, p, deed, m, f = -1) {
 /** Why p cannot do `deed` to m before the bell, in a few words. */
 export function whyNot(c, p, deed, m, f = -1) {
     if (!p.deeds) return 'you have no deeds left';
+    if (deed === PUSH && f >= 0) { const o = playerAt(c, m.x + DX[f], m.y + DY[f]); if (o) return `${o.i === p.i ? 'you stand' : 'somebody stands'} where it would go`; }
     const { steps } = p;
     p.steps = 99;
     const to = approach(c, p, deed, m, f);

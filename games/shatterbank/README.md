@@ -42,7 +42,8 @@ everybody's gold away is for people to decide.
 
 Two houses have a night each, with the same thieves, and the one with more gold at
 dawn wins. Nothing done in one reaches the other, and each goes at its own pace.
-One sees how much the other house had after each bell one has come to oneself.
+One sees how much gold the other house had, and how far its guards had grown, after
+each bell one has come to oneself.
 With two in each, people are spread over both houses, or all are in one against the
 computer. A house of computers alone may smash as people do, and has as many things
 to do as the house of people.

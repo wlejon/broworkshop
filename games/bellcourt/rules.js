@@ -5,7 +5,7 @@
 // The phases: PLAY (people act, undo, say done), MATES (the computer's partners
 // act after them), BELL (the masks strike one after another), MOVE (those left
 // take new places and new ones come), DOORS (which court next), OVER.
-import { WIDE, DEEP, MASKS, BOONS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, WHEEL, TIDE, free, strike, advance, act, walk, copy } from "./court.js";
+import { WIDE, DEEP, MASKS, BOONS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, WHEEL, TIDE, free, strike, advance, act, walk, copy, stands } from "./court.js";
 import { choose } from "./partner.js";
 
 export const PLAY = 0, MATES = 1, BELL = 2, MOVE = 3, DOORS = 4, OVER = 5;
@@ -108,7 +108,7 @@ function begin(s, first = false) {
 // --- what people say -----------------------------------------------------------------------------
 
 const picture = (s) => ({ masks: s.masks.map((m) => ({ ...m })), players: s.players.map((p) => [p.x, p.y, p.steps, p.deeds]), fell: s.fell });
-export function order(s, p, [op, a = 0, b = 0, c = 1]) {
+export function order(s, p, [op, a = 0, b = 0, c = 1, d = 0]) {
     if (op === OPS.ROLE) {
         // At the first bell of a court, or by whoever has just come; else it waits for the next bell.
         if (a > 3) return;
@@ -129,6 +129,10 @@ export function order(s, p, [op, a = 0, b = 0, c = 1]) {
         p.done = false; say(s, 'undone', { p: p.i });
         return;
     }
+    // Said of a mask as one saw it: if somebody has moved it meanwhile nothing is done, and nothing is used up.
+    // (With a walk goes the mask one walks to.)
+    const [id, saw] = op === OPS.WALK ? [c, d] : [b, d];
+    if (saw && !s.masks.some((m) => m.id === id && stands(m) === saw)) { if (op === OPS.DEED) say(s, 'moved', { p: p.i, mask: id }); return; }
     const was = picture(s);
     if (doIt(s, p, [op, a, b, c])) { s.back.push({ by: p.i, was, walk: op === OPS.WALK }); p.done = false; }
 }

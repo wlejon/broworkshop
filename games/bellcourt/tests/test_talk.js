@@ -1,13 +1,16 @@
 // The page at somebody else's table: it points at a stone, sees where the other points, and hears their word.
 //   bro-headless --grant declared games/bellcourt games/bellcourt/tests/test_talk.js [-- <folder for pictures>]
 // @realtime
+import { approach, stands, TURN } from '/app/court.js';
+import { OPS } from '/app/rules.js';
+
 const PORT = 29600 + Date.now() % 90, last = bro.app.argv.at(-1) || '', folder = last.startsWith('/') && !last.endsWith('.js') ? last : '';
 const ask = (w, m = {}) => { let got = null; w.onmessage = (e) => { got = e.data; }; w.postMessage(m); const end = Date.now() + 8000; while (!got && Date.now() < end) { wallSleep(3); advanceTime(3); } assert(got, 'a worker answers'); return got; };
 const until = (what, f) => { const end = Date.now() + 30000; let v; while (!(v = f()) && Date.now() < end) { wallSleep(8); advanceTime(8); flush(); } assert(v, what); return v; };
 const $ = (id) => document.getElementById(id), table = new Worker('/app/tests/worker.js'), other = new Worker('/app/tests/worker.js');
 
 assert(waitUntil(() => globalThis.bellcourt, 60000), 'the page is there');
-ask(table, { table: PORT }); ask(other, { join: PORT, name: 'Ada' });
+ask(table, { table: PORT }); ask(other, { join: PORT, name: 'Ada', still: true });
 $('name').value = 'Bo'; $('where').value = '127.0.0.1:' + PORT; $('join').click();
 const { ui, view } = bellcourt;
 until('the page sits at the table', () => bellcourt.room && bellcourt.room.seated && bellcourt.state.players[ui.me].on);
@@ -29,6 +32,20 @@ ui.chosen = target.id; const b = until('the buttons stand about a mask', () => v
 mouseMove(b.x, b.y); $('court').dispatchEvent(new MouseEvent('contextmenu', { clientX: b.x, clientY: b.y, button: 2, bubbles: true, cancelable: true }));
 until('a right click on a button proposes it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.id === target.id && m.point.deed === b.deed));
 assert(JSON.stringify(bellcourt.state.masks) === before && ui.chosen === -1, 'and does nothing itself');
+{
+    // While the buttons stand about a mask the other turns it: they go, a click on its way does nothing, and the proposal that was made of it goes too.
+    const s = () => bellcourt.state, other_ = s().players[seat], target = s().masks.find((m) => approach(s(), other_, TURN, m)), mask = () => s().masks.find((m) => m.id === target.id), at = target && stands(target), near = target && approach(s(), other_, TURN, target);
+    assert(near, 'the other can get to a mask');
+    {
+        ask(other, { pass: { point: { id: target.id, deed: 1, turn: 1, saw: at } } }); until('the other proposes it', () => ui.points.some((o) => o.saw === at));
+        ui.chosen = target.id; const c = until('the buttons stand', () => view.buttons().find((q) => q.id === target.id)), spot = { x: c.x, y: c.y }, had = JSON.stringify([s().players[ui.me].x, s().players[ui.me].y, s().players[ui.me].deeds, s().players[ui.me].steps]);
+        if (near.steps) ask(other, { say: [OPS.WALK, near.x, near.y] }); ask(other, { say: [OPS.DEED, TURN, target.id, 1] });
+        until('the other turns it', () => stands(mask()) !== at); until('the buttons go', () => ui.chosen === -1); const now = stands(mask());
+        $('court').dispatchEvent(new PointerEvent('pointerdown', { clientX: spot.x, clientY: spot.y, button: 0, bubbles: true })); for (let i = 0; i < 30; i++) { wallSleep(8); advanceTime(8); flush(); }
+        assert(stands(mask()) === now && JSON.stringify([s().players[ui.me].x, s().players[ui.me].y, s().players[ui.me].deeds, s().players[ui.me].steps]) === had, 'and a late click does nothing: ' + $('say').textContent);
+        assert(!ui.points.some((o) => o.saw === at), 'what is done is no longer proposed');
+    }
+}
 // Out to the first page and in again.
 $('out').click(); assert(!$('start').hidden && !$('resume').hidden, 'the menu'); $('resume').click(); assert($('start').hidden && !$('acts').hidden && bellcourt.room.seated, 'and on with the run');
 const says = () => document.querySelector('.comings').textContent;
