@@ -22,7 +22,7 @@ strikes both, everybody runs on the same sand, and the wall with more lamps burn
 - `draw.js`, `wallview.js`, `sound.js`, `tips.js`, `main.js` the picture, the wall's page, the sounds, what is explained when it first turns up, the keys.
 - `server.js` holds a table for other computers: `bro-server --grant net games/low-water`. It listens on the port in `port.js`.
 
-People come and go while a night is on; what who leaves carried goes to the wall, and a mate takes the place. Who has not stirred for long at the wall does not hold the others up (`lib/together/still.js`). Where two people or more share a wall the mates keep their hands off it, until somebody tells them to help.
+People come and go while a night is on; what who leaves carried goes to the wall, and a mate takes the place. Who has not stirred for long at the wall does not hold the others up (`lib/together/still.js`). Where two people or more share a wall the mates lay nothing until all have said that the wave may come; then they see to what would fall.
 
 `tests/test_rules.js` holds the rules to their word, `tests/test_table.js` has two people at a table, one of whom leaves.
 
