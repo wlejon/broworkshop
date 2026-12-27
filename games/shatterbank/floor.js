@@ -3,8 +3,13 @@
 // data and whole numbers only, so that every computer comes to the same end.
 export const WIDE = 9, DEEP = 7, TILES = WIDE * DEEP;
 export const xOf = (t) => t % WIDE, yOf = (t) => (t - t % WIDE) / WIDE, tileAt = (x, y) => (x < 0 || y < 0 || x >= WIDE || y >= DEEP ? -1 : y * WIDE + x);
-/** What lies on a tile weighs on it: more than HEAVY, and it cracks at every bell; more than MOST, and it breaks. With HOLES cracks it is gone, and what was on it. */
-export const HEAVY = 9, MOST = 24, HOLES = 3;
+/**
+ * What lies on a tile weighs on it: more than `heavy`, and it cracks at every bell; more than `most`, and it breaks. With HOLES cracks it
+ * is gone, and what was on it. Each of the three floors bears more than the one before (`f.ground`, 0 to 2): the gold has grown, and
+ * is to lie in a few tall piles worth a fight, not in many small ones worth a broom.
+ */
+export const GROUNDS = [{ name: 'wood', heavy: 9, most: 24 }, { name: 'marble', heavy: 12, most: 30 }, { name: 'granite', heavy: 16, most: 40 }], HOLES = 3;
+export const ground = (f) => GROUNDS[f.ground || 0];
 
 /** Guards: `reach` in tiles, any way; `every` so many steps they strike; how hard at growth 0. */
 export const THROWER = 0, HAMMER = 1, BELL = 2, MIRROR = 3;
@@ -106,10 +111,10 @@ export function ring(f, tell = () => {}) {
         }
     }
     // What is left bears its interest, and what is too heavy cracks its tile.
-    f.bears = 0; known = null;
+    f.bears = 0; known = null; const { heavy, most } = ground(f);
     for (let t = 0; t < TILES; t++) if (f.gold[t]) {
         const had = f.gold[t], n = interest(had);
-        if (had > HEAVY) for (let k = had > MOST ? HOLES : 1; k > 0; k--) crack(f, t, (e) => tell({ step: 99, ...e }));
+        if (had > heavy) for (let k = had > most ? HOLES : 1; k > 0; k--) crack(f, t, (e) => tell({ step: 99, ...e }));
         if (!f.gold[t] || !n) continue;
         f.bears += n; f.gold[t] += n;
         tell({ step: 99, what: 'bears', at: t, n });

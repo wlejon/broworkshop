@@ -1,6 +1,6 @@
 // view.js — the floor of Shatterbank as it is seen: what lies and stands on it, what
 // the bell will bring as things lie, and, while it rings, what it does bring.
-import { WIDE, DEEP, TILES, HOLES, HEAVY, MOST, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, gain, force, interest, sum } from "./floor.js";
+import { WIDE, DEEP, TILES, HOLES, ground as groundOf, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, gain, force, interest, sum } from "./floor.js";
 import { PLAY, MATES, RINGS, OVER, BELLS, ON_FLOOR, STEP, MARKS } from "./rules.js";
 import { TAU, DEEPNESS, rise, spread, GUARD_COLOURS, slab, hole, stack, guard, thief } from "./shapes.js";
 import { createHall, moonlight, veins } from "./hall.js";
@@ -120,7 +120,7 @@ export function createView(canvas) {
         for (let i = 0; waits && i < floor.thieves.length; i++) if (yOf(floor.thieves[i].door) === 0) wait(floor, i, look);
         for (let t = 0; t < TILES; t++) {
             const [x, y] = foot(t), coming = rest.filter((o) => o.to === t).reduce((a, o) => a + o.n, 0);
-            stack(g, x, y, u, floor.gold[t] - coming);
+            stack(g, x, y, u, floor.gold[t] - coming, groundOf(floor));
             const o = floor.guards.find((q) => q.at === t);
             if (o) { const m = moved.find((q) => q.to === t), f = m ? 1 - (clock - m.at) / 16 : 0, [bx, by] = m ? foot(m.from) : [x, y], bump = pops.some((q) => q.what === 'grow' && q.to === t && clock - q.at < 20); guard(g, x + (bx - x) * f, y + (by - y) * f, u * (bump ? 1.08 : 1), o, ring && ring.blows[t] !== undefined ? ring.blows[t] : 0); }
             if (ring) ring.who.forEach((w, i) => { if (w.on && w.at === t) walks(w, i, s.t / STEP); });
@@ -160,7 +160,7 @@ export function createView(canvas) {
         for (let t = 0; t < TILES; t++) {
             const [x, y] = centre(t);
             if (floor.cracks[t] >= HOLES) { hole(g, x, y, u, t); continue; }
-            slab(g, x, y, u, { light: (xOf(t) + yOf(t)) % 2 === 0, open: yOf(t) === DEEP - 1 || floor.cracks[t + WIDE] >= HOLES, tint: tintOf(t), cracks: floor.cracks[t], seed: t, veined: veins });
+            slab(g, x, y, u, { light: (xOf(t) + yOf(t)) % 2 === 0, open: yOf(t) === DEEP - 1 || floor.cracks[t + WIDE] >= HOLES, tint: tintOf(t), cracks: floor.cracks[t], seed: t, veined: veins, ground: floor.ground || 0 });
         }
         g.save(); g.beginPath(); g.rect(ox, oy, WIDE * u, DEEP * u * DEEPNESS); g.clip(); moonlight(g, { W, u, wall: hall.wall }, 0.4);
         const mx = ox + WIDE * u / 2, my = oy + DEEP * u * DEEPNESS * 0.45, lamp = g.createRadialGradient(mx, my, u, mx, my, u * 5.2); lamp.addColorStop(0, '#ffcf8a2b'); lamp.addColorStop(0.55, '#ffbe7010'); lamp.addColorStop(1, '#1a12304d'); g.fillStyle = lamp; g.fillRect(ox, oy, WIDE * u, DEEP * u * DEEPNESS); g.restore();
@@ -243,9 +243,10 @@ export function createView(canvas) {
     }
     function left(s, ui) {
         const on = Math.floor((s.bell - 1) / ON_FLOOR) + 1;
-        text(`Floor ${on} of 3`, 24, 34, { size: 24, weight: 700 });
+        const beside = 24 + text(`Floor ${on} of 3`, 24, 34, { size: 24, weight: 700 }) + 14;
         for (let b = 1; b <= BELLS; b++) { const great = b % ON_FLOOR === 0, x = 32 + (b - 1) * 17 + Math.floor((b - 1) / ON_FLOOR) * 9; g.beginPath(); g.arc(x, 64, great ? 7 : 5, 0, TAU); g.fillStyle = b < s.bell ? '#57506180' : great ? '#ff7a66' : '#ffd166'; g.fill(); if (b === s.bell) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, 64, great ? 11 : 9, 0, TAU); g.stroke(); } }
-        const go = ON_FLOOR - (s.bell - 1) % ON_FLOOR - 1;
+        const go = ON_FLOOR - (s.bell - 1) % ON_FLOOR - 1, { name, heavy, most } = groundOf(s.floor);
+        text(`${name}: ${heavy} coins lie safe, over ${most} break it`, beside, 35, { size: 15, colour: SOFT });
         text(go ? `The Toll comes in ${some(go, 'bell')}` : 'The Toll comes at this bell', 24, 90, { size: 15, colour: go ? SOFT : RED });
         let y = 134;
         for (const p of s.players) if (p.on) {
@@ -273,7 +274,7 @@ export function createView(canvas) {
             if (rung) {
                 const row = (label, a, b, y) => { text(label, x - 130, y, { size: 15, colour: SOFT, align: 'right' }); text(String(a), x - 62, y, { size: 20, colour: '#9fd0ff', align: 'right', weight: 700 }); text(String(b), x, y, { size: 20, colour: b >= a ? GREEN : RED, align: 'right', weight: 700 }); };
                 text(`after bell ${rung}`, x - 130, 448, { size: 15, colour: SOFT, align: 'right' }); text('they', x - 62, 448, { size: 15, colour: SOFT, align: 'right' }); text('you', x, 448, { size: 15, colour: SOFT, align: 'right' });
-                row('gold', gold, mine, 474); row('guards grown', ...ui.they.grown, 500);
+                row('gold', gold, mine, 474); row('guards hit for', ...ui.they.grown, 500);
             }
             if (s.coming) { text(`+${s.coming} from their floor`, x, 534, { size: 18, colour: '#ffd166', align: 'right', weight: 700 }); text('roll in at the next bell', x, 556, { size: 15, colour: SOFT, align: 'right' }); }
         }
@@ -288,13 +289,13 @@ export function createView(canvas) {
         text(trial ? 'With this, after the bell' : 'After the bell', x, 112, { size: 15, colour: trial ? GREEN : SOFT, align: 'right' }); text(String(then), x, 142, { size: 32, colour: then >= now ? GREEN : RED, align: 'right', weight: 800 });
         line('stolen', after.stolen, 180, after.stolen ? RED : TEXT); line('falls through', after.lost, 206, after.lost ? RED : TEXT); line('interest', '+' + after.bears, 232, GREEN); line('thieves felled', `${after.felled}/${look.before.thieves.length}`, 258, TEXT);
         // What stands on its last crack then, or is too heavy for any tile, a bell before it falls. (A new floor is whole, but too much is too much there too.)
-        const last = s.bell < BELLS ? after.gold.filter((n, t) => n > MOST || (s.bell % ON_FLOOR && n > HEAVY && after.cracks[t] === HOLES - 1)) : [];
-        if (last.length) text(`the bell after: ${some(last.length, 'pile')} may fall, ${last.reduce((a, n) => a + n, 0)} gold`, x, 281, { size: 15, colour: '#f0a24a', align: 'right' });
+        const bears = groundOf(s.bell % ON_FLOOR ? after : { ground: Math.min(2, (after.ground || 0) + 1) }), last = s.bell < BELLS ? after.gold.filter((n, t) => n > bears.most || (s.bell % ON_FLOOR && n > bears.heavy && after.cracks[t] === HOLES - 1)) : [];
+        if (last.length) text(`the bell after: ${some(last.length, 'pile')} may fall, ${last.reduce((a, n) => a + n, 0)} gold`, x, 277, { size: 15, colour: '#f0a24a', align: 'right' });
     }
     /** In words, what the pointer rests on. */
     function about(s, floor, ui, after) {
         if (ui.x === undefined || ui.still) return;
-        const i = waiting(floor, ui), o = floor.guards.find((q) => q.at === ui.tile), n = ui.tile >= 0 ? floor.gold[ui.tile] : 0, c = ui.tile >= 0 ? floor.cracks[ui.tile] : 0;
+        const { heavy: HEAVY, most: MOST } = groundOf(floor), i = waiting(floor, ui), o = floor.guards.find((q) => q.at === ui.tile), n = ui.tile >= 0 ? floor.gold[ui.tile] : 0, c = ui.tile >= 0 ? floor.cracks[ui.tile] : 0;
         const say = i >= 0 ? [`${THIEVES[floor.thieves[i].kind].name}, ${some(floor.thieves[i].hearts, 'heart')}`, THIEVES[floor.thieves[i].kind].says, floor.thieves[i].kind === TOLL ? 'the floor cracks where it does' : `carries off up to ${THIEVES[floor.thieves[i].kind].sack}`]
             : ui.from >= 0 ? null
             : o ? [GUARDS[o.kind].name, GUARDS[o.kind].says, o.kind === MIRROR ? `grown by ${o.grown}` : `hits for ${force(floor, o)}, grown by ${o.grown}`]

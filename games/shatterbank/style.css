@@ -43,6 +43,8 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 #gifts { background: #17131bf2; gap: 22px; }
 #gift-list { display: flex; gap: 20px; }
 #have { color: #ffe9a6; }
+#turn { color: #9fd0ff; }
+.gift:disabled { opacity: 0.55; cursor: default; }
 .gift { width: 250px; height: 330px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 18px; text-align: center; border: 3px solid #0000; }
 .gift strong { font-size: 24px; }
 .gift em { font-style: normal; color: #d9d2df; font-size: 15px; }

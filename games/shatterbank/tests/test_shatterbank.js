@@ -95,6 +95,15 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
         game.step(g, none, [...words, null, null]);
     }
     ok(g.counted && alike > 1, 'both nights end'); const won = [0, 1].map((h) => g.houses[h].players[h].book.duels);
+    {
+        // After a floor both houses meet before the same four gifts: the poorer one takes first, and nobody waits for a house that is over.
+        const m = at(ONE, ['Ann', 'Ben']), [x, y] = m.houses, to = (s, sum) => Object.assign(s, { phase: GIFTS, bell: 4, t: 0, gifts: [], waits: 1, taken: -1, last: { ...s.last, sum } }), go = (n, say = none) => { for (let i = 0; i < n; i++) game.step(m, none, say); };
+        x.meets && y.meets || ok(false, 'they are to meet'); to(x, 50); go(90, [[OPS.GIFT, 0], null, null, null]); same([x.phase, x.waits, x.gifts], [GIFTS, 1, []], 'the first to come waits'); to(y, 30); go(1);
+        same([x.waits, y.waits, x.gifts.length, `${x.gifts}` === `${y.gifts}`], [2, 0, 4, true], 'four gifts, and the poorer takes first'); go(30); const [, k] = y.gifts; go(1, [[OPS.GIFT, 0], [OPS.GIFT, 1], null, null]); go(4);
+        same([y.bell, x.phase, x.waits, x.gifts.includes(k), x.gifts.length, x.taken], [5, GIFTS, 0, false, 3, k], 'then the other, of what is left'); go(30); go(1, [[OPS.GIFT, 2], null, null, null]); go(3); same([x.bell, y.events.some((e) => e.what === 'theirs' && e.k === x.took[1])], [5, true], 'and each hears what the other took');
+        to(x, 50); y.phase = OVER; go(1); same([x.waits, x.gifts.length], [0, 3], 'nobody waits for a house that is over');
+    }
+    same([9, 10, 12, 13, 16, 17].map((n, i) => ring({ ...floor({ [A]: n }), ground: i >> 1 }).cracks[A]), [0, 1, 0, 1, 0, 1], 'each floor bears more than the one before');
     // Half of what falls through one floor lies in the other house at its next bell, and is added to a night that is over.
     {
         const q = at(ONE, ['Ann', 'Ben']), [one, two] = q.houses, t = one.floor.gold.findIndex((n) => n), ring = () => { game.step(q, none, [one.phase === PLAY ? [OPS.DONE] : null, null, null, null]); for (let i = 0; i < 6000 && one.bell === 1; i++) game.step(q, none, none); };
