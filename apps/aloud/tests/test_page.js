@@ -4,10 +4,12 @@ import { check, eq, text, q, clickOn, setValue, waitFor, shot, done } from '/lib
 import { app } from '/app/main.js';
 import { Said } from '/app/said.js';
 
-const { settings, all, player, link } = app;
+const { settings, all, player, link, away } = app;
 const before = Object.fromEntries(Object.keys(settings).map((k) => [k, settings[k]]));
 settings.muted = settings.quiet = false;
 settings.volumes = {};
+settings.seen = away.last = 1;
+away.after = 0;
 
 const door = new WebSocketServer({ port: 0 });
 const send = (m) => {
@@ -29,7 +31,9 @@ setValue('#server', '127.0.0.1:' + (door.address().port - 1));
 q('#server').dispatchEvent(new Event('change'));
 const card = (id) => document.querySelector('.one[data-id="' + id + '"]'), how = (id) => (all.get(id) || {}).how;
 waitFor(() => card(1), 'what was missed is written');
-eq(how(1), 'missed');
+eq([how(1), __host.appBadge(), q('#missed').hidden], ['missed', 1, true], 'and marked');
+dispatchEvent(new Event('pointermove'));
+eq([__host.appBadge(), text('#missed span'), card(1).classList.contains('unheard')], [null, '1 while you were away', true], 'until somebody looks');
 eq(player.now, null, 'and not spoken');
 
 said.add({ from: 'brass', text: 'The tests have passed.', kind: 'done' });
@@ -75,7 +79,30 @@ check(bro.app.opensAtLogin && q('#login').checked, 'it starts with the computer'
 q('#login').click();
 check(!bro.app.opensAtLogin, 'and no longer');
 eq(requestClose(), !bro.window.hasTray(), 'closed, it stays where there is a tray');
+if (document.hidden) {
+    said.add({ from: 'brass', text: 'You hear this.' });
+    waitFor(() => how(said.all.at(-1).id) === 'said' && !away.timers.size, 'said to somebody who is there');
+    eq(__host.appBadge(), null, 'it leaves no mark');
+    __host.setUserIdle(100000, false);
+    waitFor(() => away.gone(), 'they went');
+    said.add({ from: 'brass', text: 'One.' });
+    said.add({ from: 'bronze', text: 'Two.' });
+    waitFor(() => __host.appBadge() === 2, 'what is said now is marked');
+    __host.setUserIdle(0, false);
+    waitFor(() => !away.gone(), 'they are back');
+    eq(__host.appBadge(), 2, 'and it stays marked');
+}
 bro.window.show();
+if (away.tucked === false && !q('#missed').hidden) {
+    eq([__host.appBadge(), document.querySelectorAll('.unheard').length], [null, 2], 'opened, it shows which');
+    q('#setup').hidden = true;
+    flush();
+    shot('missed');
+    clickOn('#missed button');
+    waitFor(() => player.now && player.now.message.text === 'One.', 'and says them');
+    waitFor(() => player.now && player.now.message.text === 'Two.', 'in order');
+    eq([...document.querySelectorAll('.unheard')].length, 0);
+} else check(!bro.window.hasTray(), 'the window came back');
 
 for (const ws of door.clients) ws.close();
 waitFor(() => /No connection/.test(text('#state')), 'a lost service is said');

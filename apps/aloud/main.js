@@ -2,6 +2,7 @@ import { $, h, clear } from '/lib/kit/dom.js';
 import settings, { volumeOf, keepVolume, isQuiet } from './settings.js';
 import { Link } from './link.js';
 import { Player } from './player.js';
+import { Away } from './away.js';
 
 const MOST = 60, KINDS = { done: 'Done', question: 'Asks you', trouble: 'Trouble', note: '' };
 const all = new Map();           // id -> message, with `sound`, `whole` and `card`
@@ -10,7 +11,9 @@ let speakers = [], voices = {}, up = false;
 const percent = (v) => Math.round(v * 100) + '%';
 const silent = () => settings.muted || isQuiet(new Date());
 
-const player = new Player({ settings, volumeOf, change(m, how) { m.how = how; draw(m); state(); } });
+const player = new Player({ settings, volumeOf, change(m, how) { m.how = how; if (how === 'said') away.said(m); draw(m); state(); } });
+const away = new Away({ settings, change: () => state() });
+let missed = [];                 // what the window shows as missed, until it is left
 const link = new Link({
     up() { up = true; state(); },
     down() { up = false; for (const m of all.values()) if (!m.whole) { m.failed = true; } player.look(); state(); },
@@ -24,7 +27,7 @@ const link = new Link({
             if (m.state === 'coming') { one.sound.length = 0; one.whole = one.failed = false; }
             if (m.state === 'whole') one.whole = true;
             if (m.state === 'failed') one.failed = true;
-            if (one.wanted && m.state === 'coming') { one.wanted = false; player.first(one); }
+            if (one.wanted && m.state === 'coming') { const next = one.wanted === 'next'; one.wanted = ''; if (next) player.first(one); else player.add(one); }
             draw(one);
             player.look();
         }
@@ -37,20 +40,26 @@ function add(m, now) {
     const one = { ...m, sound: [], whole: false, failed: false, how: now ? '' : 'missed' };
     all.set(one.id, one);
     if (now) { if (silent()) one.how = 'silent'; else player.add(one); }
+    if (!now || silent()) away.miss(one);
     if (all.size > MOST) { const [old] = all.values(); if (old.card) old.card.remove(); all.delete(old.id); }
     draw(one);
     state();
 }
 
-/** The service came up: what it knows that we do not. A service begun anew counts from 1 again. */
+/** The service came up: what it knows that we do not. A service begun anew counts from 1 again and has none of the old ones. */
 function welcome(known) {
-    if (known.some((k) => all.has(k.id) && all.get(k.id).at !== k.at) || (all.size && !known.length)) { all.clear(); clear($('#log')); }
+    if (known.some((k) => all.has(k.id) && all.get(k.id).at !== k.at) || (all.size && !known.length)) {
+        for (const m of [...all.values()].filter((o) => typeof o.id === 'number')) { all.delete(m.id); m.id = 'was-' + m.at + '-' + m.id; all.set(m.id, m); draw(m); }
+    }
+    if (!settings.seen) settings.seen = away.last = Math.max(1, ...known.map((k) => k.at));
     for (const k of known) add(k, false);
 }
 
-function again(m) {
-    if (m.whole && m.sound.length) return player.first(m);
-    m.wanted = true;
+/** @param {'next'|'after'} [when] in place of what is being said, or after all that waits */
+function again(m, when = 'next') {
+    if (m.whole && m.sound.length) return when === 'next' ? player.first(m) : player.add(m);
+    if (m.wanted || typeof m.id !== 'number') return;
+    m.wanted = when;
     link.send({ again: m.id });
 }
 
@@ -64,6 +73,7 @@ function draw(m) {
             m.how && m.how !== 'speaking' ? h('button', { onclick: () => again(m) }, m.how === 'said' ? 'Again' : 'Say it') : null),
         h('p', null, m.text));
     card.classList.toggle('speaking', m.how === 'speaking');
+    card.classList.toggle('unheard', missed.includes(m));
     if (m.card) m.card.replaceWith(card); else log.appendChild(card);
     m.card = card;
     if (low) log.scrollTop = log.scrollHeight;
@@ -79,6 +89,8 @@ function state() {
     $('#mute').textContent = settings.muted ? 'Muted' : 'Mute';
     $('#mute').classList.toggle('on', settings.muted);
     tray();
+    $('#missed').hidden = !missed.length;
+    $('#missed span').textContent = missed.length + ' while you were away';
     const none = $('#log').querySelector('#none');
     if (all.size && none) none.remove();
     if (!all.size && !none) $('#log').appendChild(h('p#none', null, 'Nothing has been said yet.'));
@@ -137,24 +149,46 @@ for (const [id, key] of [['from', 'quietFrom'], ['to', 'quietTo']]) {
 $('#server').value = settings.server;
 $('#server').onchange = (ev) => { settings.server = ev.target.value.trim(); up = false; link.open(settings.server); state(); };
 
+/** Somebody looks at the window: what was missed is shown as that, and the mark goes. */
+function look() {
+    if (document.hidden || !away.unheard.size) return;
+    show([...missed, ...away.unheard]);
+    away.clear();
+    if (missed[0].card) missed[0].card.scrollIntoView({ block: 'nearest' });
+}
+function show(which) { const was = missed; missed = which; for (const m of new Set([...was, ...which])) draw(m); state(); }
+/** All that was missed, the oldest first. */
+function catchUp() {
+    const them = [...new Set([...missed, ...away.unheard])];
+    show([]);
+    away.clear();
+    for (const m of them.sort((a, b) => a.at - b.at)) again(m, 'after');
+}
+$('#missed button').onclick = catchUp;
+for (const type of ['pointermove', 'pointerdown', 'keydown']) addEventListener(type, look);
+bro.window.addEventListener('focus', look);
+document.addEventListener('visibilitychange', () => { if (document.hidden) return show([]); away.tucked = false; look(); });
+
 // In the tray it goes on being heard; its menu has what one wants in a hurry.
 let trayed = '';
 function tray() {
-    const now = [settings.tray, settings.muted, player.paused].join();
+    const n = away.unheard.size, now = [settings.tray, settings.muted, player.paused, n].join();
     if (now === trayed) return;
     trayed = now;
     if (!settings.tray) return void bro.window.removeTray();
-    bro.window.setTray({ icon: 'icon.png', tooltip: settings.muted ? 'Aloud, muted' : 'Aloud', click: () => bro.window.show(), menu: [
-        { label: 'Open Aloud', click: () => bro.window.show() }, 'separator',
+    bro.window.setTray({ icon: n ? 'icon-new.png' : 'icon.png', tooltip: 'Aloud' + (settings.muted ? ', muted' : '') + (n ? ', ' + n + ' while you were away' : ''), click: () => bro.window.show(), menu: [
+        { label: 'Open Aloud', click: () => bro.window.show() }, ...(n ? [{ label: 'Say what I missed (' + n + ')', click: catchUp }] : []), 'separator',
         { label: 'Mute', checked: settings.muted, click: () => $('#mute').click() },
         { label: 'Pause', checked: player.paused, click: () => $('#pause').click() },
         { label: 'Skip this one', click: () => player.skip() }, 'separator',
         { label: 'Quit', click: () => bro.quit() }] });
 }
-addEventListener('beforeunload', (ev) => { if (settings.tray && bro.window.hasTray()) { ev.preventDefault(); bro.window.hide(); } });
+addEventListener('beforeunload', (ev) => { if (settings.tray && bro.window.hasTray()) { ev.preventDefault(); away.tucked = true; bro.window.hide(); } });
 bro.app.addEventListener('instance', () => bro.window.show());
 $('#tray').checked = settings.tray;
 $('#tray').onchange = (ev) => { settings.tray = ev.target.checked; tray(); };
+$('#mark').checked = settings.mark;
+$('#mark').onchange = (ev) => { settings.mark = ev.target.checked; };
 $('#login').checked = bro.app.opensAtLogin;
 $('#login').onchange = (ev) => {
     try { bro.app.setOpenAtLogin(ev.target.checked, { hidden: true }); } catch (e) { console.warn(e.message); }
@@ -168,4 +202,4 @@ state();
 link.open(settings.server);
 setInterval(state, 30000);
 
-export const app = { all, player, link, settings };
+export const app = { all, player, link, settings, away };

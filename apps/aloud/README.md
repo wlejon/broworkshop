@@ -26,7 +26,9 @@ The voices are designed: `voices.js` describes each in words, and `make-cast.js`
 voices derived from CAMEO recordings (SUBESCO, Emozionalmente, JL corpus and Oréau; CC BY 4.0
 and CC0).
 
-Closed, the app stays in the tray, and it can start with the computer. It has a volume for all
+Closed, the app stays in the tray, and it can start with the computer. What was said while nobody
+was there (no key or mouse in the minute after it) puts a red dot on the tray icon and a counted
+taskbar button beside it until the window is opened, which shows which they were and says them. It has a volume for all
 and one for each, whose voice can be changed there; mute; pause, skip and again; speed at
 the same pitch; the device it plays on; quiet hours, in which it is only written; and a
 ceiling no voice gets above, after all are brought to the same loudness.
@@ -35,6 +37,7 @@ ceiling no voice gets above, after all are brought to the same loudness.
 |---|---|
 | `said.js` | what waits and what was said: one at a time, stopped if a take does not end |
 | `cast.js`, `cast.json` | the voices and moods, as the model takes them |
+| `away.js` | what was said while nobody was there, and the mark that says so |
 | `server.js` | the model, HTTP on `--port` (8775) and the listeners' WebSocket on the port after it |
 | `link.js`, `player.js`, `sound.js` | the listener's socket, its queue, and loudness and speed |
 | `main.js`, `settings.js` | the window, and what it remembers |

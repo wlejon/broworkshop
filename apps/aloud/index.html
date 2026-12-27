@@ -10,6 +10,7 @@
     <div id="line"><button id="mute" aria-label="Mute"></button><input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Volume"><output id="loud"></output></div>
     <div id="acts"><button id="pause">Pause</button><button id="skip">Skip</button><span id="state"></span><button id="more" class="plain">Settings</button></div>
   </header>
+  <div id="missed" hidden><span></span><button>Say them</button></div>
   <main id="log" aria-live="polite"></main>
   <section id="setup" hidden>
     <h2>Who speaks</h2>
@@ -23,6 +24,7 @@
     <label><input id="quiet" type="checkbox"> Only write, from <input id="from" type="time"> to <input id="to" type="time"></label>
     <h2>This computer</h2>
     <label><input id="tray" type="checkbox"> Closing it leaves it in the tray</label>
+    <label><input id="mark" type="checkbox"> Mark the taskbar when I missed something</label>
     <label><input id="login" type="checkbox"> Start with my computer, in the tray</label>
     <h2>Service</h2>
     <label>Address <input id="server" type="text" placeholder="10.0.0.5:8775" autocomplete="off"></label>
