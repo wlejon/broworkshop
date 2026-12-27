@@ -1,11 +1,11 @@
 // nights.js — whole nights played by the computer, and what they show: what is
 // broken, unwinnable or lopsided. (Whether it is fun they cannot show.)
-//   bro-headless --no-gpu --grant declared games/shatterbank games/shatterbank/tests/nights.js -- [nights] [wit] [how many play, 0 for all] [idle]
-import { createState, tick, order, OPS, OVER, RINGS, MATES, GIFTS, BELLS, STEP, forecast } from "/app/rules.js";
+//   bro-headless --no-gpu --grant declared games/shatterbank games/shatterbank/tests/nights.js -- [nights] [wit] [how many play, 0 for all] [idle or -] [how hard the third floor]
+import { createState, tick, order, OPS, OVER, RINGS, MATES, GIFTS, BELLS, STEP, HARDER, forecast } from "/app/rules.js";
 import { plan } from "/app/partner.js";
 import { sum } from "/app/floor.js";
 
-const args = bro.app.argv.slice(bro.app.argv.indexOf('--') + 1), NIGHTS = Number(args[0]) || 12, WIT = args[1] === undefined ? 0.6 : Number(args[1]), MANY = +args[2] ? [Number(args[2])] : [1, 2, 4], IDLE = args[3] === 'idle';
+const args = bro.app.argv.slice(bro.app.argv.indexOf('--') + 1), NIGHTS = Number(args[0]) || 12, WIT = args[1] === undefined ? 0.6 : Number(args[1]), MANY = +args[2] ? [Number(args[2])] : [1, 2, 4], IDLE = args[3] === 'idle'; if (args[4]) HARDER[2] = +args[4];
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), f = (v, d = 0) => v.toFixed(d);
 for (const many of MANY) {
     const t0 = Date.now(), ends = [], by = Array.from({ length: BELLS }, () => ({ sum: [], stolen: [], lost: [], bears: [], felled: [], come: [], idle: [], grown: [] })), broke = [], kinds = [0, 0, 0, 0]; let longest = 0;

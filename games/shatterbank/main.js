@@ -1,9 +1,9 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { TILES, HOLES, CARRY, SHIFT, SMASH, MIRROR, GUARDS, act, copy, reach, near, growth, force } from "./floor.js";
+import { TILES, HOLES, CARRY, SHIFT, SMASH, MIRROR, GUARDS, act, copy, reach, near, growth, force, ground } from "./floor.js";
 import { createSound, SOUNDS } from "./sound.js";
 import { slider } from "/lib/together/sound.js";
-import { PLAY, MATES, RINGS, STEP, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState, follow, lies, without } from "./rules.js";
+import { PLAY, MATES, RINGS, STEP, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, COMES, TURN, createState, follow, lies, without } from "./rules.js";
 import { game, MODES, TOGETHER, WITHOUT, ANSWER, houseOf, seatOf, everybody, others, ready } from "./game.js";
 import { createView } from "./view.js";
 import { portrait, course } from "./cards.js";
@@ -146,15 +146,16 @@ function news() {
         if (e.what === 'bell') { ui.from = -1; ui.hint = null; ui.points = []; say(''); }
         if (e.what === 'rolls' && ui.they) say(`The floor of ${list(ui.they.names)} broke: ${e.n} of the coins that fell ${e.late ? 'are counted with yours' : 'roll into your house at the next bell'}`, 600);
         if (e.what === 'rolled') say(`${e.n} coins from the other house have rolled in`, 600);
-        if (e.what === 'gift') say(`${GIFT[e.k].name}: ${GIFT[e.k].says}. The new floor is whole`, 600);
+        if (e.what === 'gift') { const { name, heavy, most } = ground(s.floor); say(`${GIFT[e.k].name}: ${GIFT[e.k].says}. The new floor is whole, and of ${name}: ${heavy} coins lie safe on a tile, and only more than ${most} break it. But stronger thieves come`, 900); }
+        if (e.what === 'theirs' && ui.they) say(`${list(ui.they.names)} took ${GIFT[e.k].name}`, 500);
     }
     if (s.phase === RINGS) sound.bell(s, s.t / STEP);
     if (s.phase === PLAY || s.phase === MATES) { trying(s); lookAhead(s); }
     hands(s); holding(s);
     // (Of the people in the other house only those are waited for who are wanted for a new night.)
-    if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : h !== at || ready(g, i) })), ui.me, s.phase === PLAY || s.phase === GIFTS || s.phase === OVER);
+    if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : (h !== at ? s.phase !== GIFTS || !s.waits || (houseOf(g, i).phase === GIFTS && !!houseOf(g, i).waits) : ready(g, i)) })), ui.me, s.phase === PLAY || s.phase === GIFTS || s.phase === OVER);
     if (quiet && !--quiet) $('say').textContent = '';
-    const mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, p.done, mine, p.hands, s.bell, s.players.map((o) => o.gift), s.phase === OVER && ui.they && [ui.they.bell, ui.they.over, g.counted, s.sum, ui.they.sum]]);
+    const mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, p.done, mine, p.hands, s.bell, s.waits, s.gifts, s.phase === GIFTS && ui.they && ui.they.bell, s.players.map((o) => o.gift), s.phase === OVER && ui.they && [ui.they.bell, ui.they.over, g.counted, s.sum, ui.they.sum]]);
     peeks(s); if (watching && (s.phase === RINGS || s.phase === GIFTS)) watch_(false);
     if (now === shown) return;
     shown = now;
@@ -184,7 +185,11 @@ function meantBy(f, t, { from, half } = ui) {
 }
 function gifts(s, many) {
     const there = s.players.filter((p) => p.on && !p.computer && !p.away), vote = tally(there.map((p) => p.gift));
-    $('vote').hidden = many < 2; $('toss').hidden = !vote?.tied;
+    // (Against another house one meets it here: whoever has less gold takes first, the other of what is left.)
+    const they = ui.they && s.meets ? list(ui.they.names) : '', are = ui.they?.names.length > 1 ? ['are', 'have', 'take'] : ['is', 'has', 'takes'], gold = they && [room.state.houses[1 - room.state.at[ui.me]].last?.sum ?? 0, s.last.sum];
+    $('what').textContent = s.waits === COMES ? `${they} ${are[0]} still at bell ${ui.they.bell}` : s.waits === TURN ? `${they} ${are[2]} first` : 'Who or what comes along?';
+    $('turn').hidden = !they; $('turn').textContent = !they ? '' : s.waits === COMES ? 'You meet here, before the same four gifts. Whoever has less gold takes first' : s.waits === TURN ? `They have ${gold[0]} gold, you ${gold[1]}: the poorer house takes first, then you` : s.taken >= 0 ? `${they} took ${GIFT[s.taken].name}` : s.gifts.length > 3 ? `You have ${gold[1]} gold, ${they} ${gold[0]}: the poorer house takes first. What will you leave them?` : '';
+    $('vote').hidden = many < 2 || !!s.waits; $('toss').hidden = !vote?.tied || !!s.waits;
     $('vote').textContent = asking(many, vote, me().gift, list(there.filter((p) => p.gift < 0 && p.i !== ui.me).map((p) => p.name)));
     $('gone').textContent = `Floor ${Math.floor(s.bell / ON_FLOOR)} is behind you`;
     $('left').textContent = `${s.last.sum} gold so far. All of it, and every guard, comes along to a floor without a crack`;
@@ -204,7 +209,7 @@ function gifts(s, many) {
     }
     s.gifts.forEach((_, n) => {
         cards.children[n].children[4].textContent = s.players.filter((p) => p.on && !p.computer && p.gift === n).map((p) => (p.i === ui.me ? 'You' : p.name)).join(', ');
-        cards.children[n].classList.toggle('on', s.players[ui.me].gift === n);
+        cards.children[n].classList.toggle('on', s.players[ui.me].gift === n); cards.children[n].disabled = !!s.waits;
     });
 }
 $('toss').addEventListener('click', () => tell(OPS.GIFT, CHANCE));
@@ -321,7 +326,9 @@ function hold() {
     tell(OPS.HOLD, ui.from); ui.from = -1;
     say(is ? 'Your partners may move it again' : 'Your partners leave it where it is, until you say otherwise');
 }
-const done = () => { ui.from = -1; tell(OPS.DONE); }, undo = () => { ui.from = -1; tell(OPS.UNDO); };
+/** (At the first two bells whoever rings without having done a thing is asked once whether they mean it.) */
+let sure = '';
+const done = () => { const s = house(), p = me(), key = `${s.runs} ${s.bell}`; ui.from = -1; if (mayAct() && !p.done && s.bell < 3 && p.did.deeds === 0 && p.hands && sure !== key) { sure = key; say(`You may still do ${p.hands} things before this bell. Ring once more if you want none of them`, 700); return; } tell(OPS.DONE); }, undo = () => { ui.from = -1; tell(OPS.UNDO); };
 addEventListener('keydown', (e) => {
     if (!mayAct() || !$('start').hidden || e.repeat) return;
     const key = e.key.toLowerCase();

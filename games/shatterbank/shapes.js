@@ -1,6 +1,6 @@
 // shapes.js — the plain shapes of Shatterbank on a flat canvas: slabs, cracks, stacks
 // of coins, guards and thieves. Each stands with its foot at (x, y); `u` is a tile wide.
-import { HEAVY, HOLES, THROWER, HAMMER, BELL, TOLL, BRUTE, SWIFT, MAGPIE } from "./floor.js";
+import { HOLES, THROWER, HAMMER, BELL, TOLL, BRUTE, SWIFT, MAGPIE } from "./floor.js";
 
 export const TAU = 2 * Math.PI, DEEPNESS = 0.72, THICK = 0.17;
 export const GUARD_COLOURS = ['#4f9be0', '#e0674a', '#59b98a', '#a884e0'];
@@ -16,11 +16,14 @@ export const spread = (u, n) => u * (ROUND + 0.1525 * (Math.min(3, Math.ceil(n /
 /** The same small chances for the same tile, always. */
 export const dice = (n) => { let x = (n + 1) * 2654435761 >>> 0; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; };
 
-export function slab(g, x, y, u, { light = false, open = false, tint = null, cracks = 0, seed = 0, veined = null } = {}) {
+export function slab(g, x, y, u, { light = false, open = false, tint = null, cracks = 0, seed = 0, veined = null, ground = 1 } = {}) {
     const w = u * 0.97, h = u * DEEPNESS * 0.96, l = x - w / 2, t = y - h / 2;
     if (open) { const s = g.createLinearGradient(0, t + h, 0, t + h + u * THICK); s.addColorStop(0, '#8d8574'); s.addColorStop(1, '#3c3a3e'); g.fillStyle = s; g.fillRect(l, t + h - 1, w, u * THICK); }
-    g.fillStyle = light ? '#ddd3bb' : '#c4b89e'; g.fillRect(l, t, w, h);
-    if (veined) veined(g, seed * 53 + 7, l + 2, t + 2, w - 4, h - 4, light ? '#a08f6c2e' : '#7d6c4c33');
+    g.fillStyle = [['#c9a273', '#b48c5e'], ['#ddd3bb', '#c4b89e'], ['#b9c1cd', '#a0a9b8']][ground][light ? 0 : 1]; g.fillRect(l, t, w, h);
+    // Wood lies in boards, and stone has grains in it.
+    if (!ground) { const r = dice(seed * 7 + 3); for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#7a532e14' : '#fff0d010'; g.fillRect(l, t + h * k / 4, w, h / 4); g.fillStyle = '#5c3c2066'; g.fillRect(l, t + h * k / 4 - 0.8, w, 1.6); g.fillRect(l + w * (0.15 + 0.7 * r()), t + h * k / 4, 1.6, h / 4); g.fillStyle = '#5c3c2022'; for (const d of [0.09, 0.16]) g.fillRect(l + w * 0.1 * r(), t + h * (k / 4 + d), w * (0.4 + 0.5 * r()), 1.2); } }
+    if (ground === 2) { const r = dice(seed * 11 + 5); for (let k = 0; k < 26; k++) { g.fillStyle = k % 3 ? '#4a536440' : '#f4f8ff50'; g.fillRect(l + 4 + (w - 10) * r(), t + 4 + (h - 10) * r(), 2 + 2 * r(), 1.5 + r()); } }
+    if (veined && ground) veined(g, seed * 53 + 7, l + 2, t + 2, w - 4, h - 4, light ? '#a08f6c2e' : '#7d6c4c33');
     // (A stone is a little round at its edges: light above, dark below.)
     g.fillStyle = '#fff8e680'; g.fillRect(l, t, w, 2); g.fillStyle = '#fff8e630'; g.fillRect(l, t, 2, h); g.fillStyle = '#5a48304d'; g.fillRect(l, t + h - 2.5, w, 2.5); g.fillRect(l + w - 2, t, 2, h);
     if (tint) { g.fillStyle = tint; g.fillRect(l, t, w, h); }
@@ -41,8 +44,8 @@ export function slab(g, x, y, u, { light = false, open = false, tint = null, cra
 }
 const shadow = (g, x, y, rx, ry = rx * 0.5) => { g.fillStyle = '#1b162055'; g.beginPath(); g.ellipse(x + rx * 0.18, y + 2, rx * 1.12, ry * 1.12, 0, 0, TAU); g.fill(); };
 
-/** n coins, one on the other. What is over HEAVY, and cracks the floor, is redder gold. */
-export function stack(g, x, y, u, n, { ghost = false } = {}) {
+/** n coins, one on the other. What is over `heavy`, and cracks the floor, is redder gold. */
+export function stack(g, x, y, u, n, { ghost = false, heavy = 99 } = {}) {
     const rx = u * ROUND, ry = rx * 0.48, coin = u * COIN;
     if (n <= 0) return;
     g.save(); if (ghost) g.globalAlpha = 0.45;
@@ -51,11 +54,11 @@ export function stack(g, x, y, u, n, { ghost = false } = {}) {
     for (let k = stand.length - 1; k >= 0; k--) {
         const [dx, dy] = stand[k], first = k * COLUMN, many = Math.min(COLUMN, n - first);
         for (let j = 0; j < many; j++) {
-            const i = first + j, cy = y + dy * u - j * coin, cx = x + dx * u + ((i * 7) % 5 - 2) * u * 0.0035, hot = i >= HEAVY;
+            const i = first + j, cy = y + dy * u - j * coin, cx = x + dx * u + ((i * 7) % 5 - 2) * u * 0.0035, hot = i >= heavy;
             g.fillStyle = hot ? '#a85a1c' : '#a8761c'; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, TAU); g.fill();
             g.fillStyle = hot ? (i % 2 ? '#f0913a' : '#e9842e') : (i % 2 ? '#f6c548' : '#efba38'); g.beginPath(); g.ellipse(cx, cy - coin * 0.72, rx, ry, 0, 0, TAU); g.fill();
         }
-        g.strokeStyle = first + many > HEAVY ? '#ffc48a' : '#ffe9a6'; g.lineWidth = Math.max(1, u * 0.012); g.beginPath(); g.ellipse(x + dx * u, y + dy * u - (many - 1 + 0.72) * coin, rx * 0.66, ry * 0.66, 0, 0, TAU); g.stroke();
+        g.strokeStyle = first + many > heavy ? '#ffc48a' : '#ffe9a6'; g.lineWidth = Math.max(1, u * 0.012); g.beginPath(); g.ellipse(x + dx * u, y + dy * u - (many - 1 + 0.72) * coin, rx * 0.66, ry * 0.66, 0, 0, TAU); g.stroke();
     }
     g.restore();
 }

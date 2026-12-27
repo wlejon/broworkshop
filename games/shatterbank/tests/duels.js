@@ -13,7 +13,7 @@ for (let k = 0; k < NIGHTS; k++) {
     const draw = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
     for (let i = 0; i < 1e6 && !g.counted; i++) {
         if (s.phase === PLAY && bell !== s.bell) { bell = s.bell; queue = [...plan(s.floor, p.hands, BELLS - bell, WIT, draw).map((w) => [OPS.DEED, ...w]), [OPS.DONE]]; }
-        const say = s.phase === GIFTS && p.gift < 0 ? [OPS.GIFT, Math.floor(draw() * 3)] : queue.shift() || null;
+        const say = s.phase === GIFTS && !s.waits && p.gift < 0 ? [OPS.GIFT, Math.floor(draw() * 3)] : queue.shift() || null;
         for (const h of g.houses) if (h.phase === RINGS) h.t = h.steps * STEP + 999;
         game.step(g, none, [say, null, null, null]);
     }

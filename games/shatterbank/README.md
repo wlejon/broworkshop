@@ -32,9 +32,11 @@ stand elsewhere.
 At the bell thieves come in by the doors they are seen waiting at, go for the
 tallest pile (the Magpie for the nearest) and carry off what they can. Guards
 strike after every step. A thief that falls drops what it has and a little more.
-Then every pile bears interest, more the taller it is, and a pile of more than
-nine cracks its tile; at the third crack, or under more than 24, it breaks and the
-gold is lost. Nobody crosses a hole.
+Then every pile bears interest, more the taller it is, and a pile that is too heavy
+cracks its tile; at the third crack, or under far too much, it breaks and the
+gold is lost. The first floor is of wood (more than 9 crack it, more than 24 break it), the
+second of marble (12 and 30), the third of granite (16 and 40): the gold stands in fewer and taller
+piles as the night goes on, and the thieves grow with them. Nobody crosses a hole.
 
 At every fourth bell comes the Toll, who takes a whole pile at once. After it all
 gold and guards go to a new floor without a crack, and everybody points at one of
@@ -47,11 +49,13 @@ everybody's gold away is for people to decide.
 ## Against each other
 
 Two houses have a night each, with the same thieves, and the one with more gold at
-dawn wins. Each goes at its own pace. Half of the gold that falls through the floor of
+dawn wins. Each goes at its own pace, but after every fourth bell they meet before the same four
+gifts: the poorer house takes one first, the other one of the three that are left. Nobody waits
+there for a house that is over, or whose people are all away. Half of the gold that falls through the floor of
 one rolls into the other: it is announced, and after the next bell it comes rolling in and
 lies in the middle of the floor there; to a night that is over it is added. A house with nothing left goes
 on as long as some is on its way.
-One sees how much gold the other house had, and how far its guards had grown, after
+One sees how much gold the other house had, and how hard its guards hit, after
 each bell one has come to oneself, and what it ended with as soon as it has. One may
 look in on the other house at any time, unless it is a bell ahead: the same thieves
 come to both.

@@ -2,7 +2,7 @@
 // houses with the same thieves, each at its own pace, of which the richer wins. Each
 // house is a night by itself (rules.js); all that goes from one to the other is half
 // of the gold that falls through its floor.
-import { createState, tick, order, sit, leave, roll, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, RINGS, SEATS } from "./rules.js";
+import { createState, tick, order, sit, leave, roll, deal, say, COMES, TURN, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, RINGS, SEATS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
 import { fade, ask, answer, agreed, firstOf } from "/lib/together/again.js";
 import { spread,TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
@@ -10,7 +10,7 @@ import { spread,TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
 export { TOGETHER, ONE, TWO, ALLIES };
 export const MODES = [
     { name: 'All together', says: 'One house, and all of you in it' },
-    { name: '1 against 1', says: 'Two houses with the same thieves, and one in each. Half of what falls through a floor rolls into the other house. More gold at dawn wins' },
+    { name: '1 against 1', says: 'Two houses with the same thieves, and one in each. After every floor you meet before the same four gifts, and the poorer house takes first. Half of what falls through a floor rolls into the other house. More gold at dawn wins' },
     { name: '2 against 2', says: 'Two houses with the same thieves, and two in each. People are spread over both' },
     { name: '2 against 2, people in one', says: 'Two houses with the same thieves. All people are in one, computers in the other' },
 ];
@@ -20,19 +20,19 @@ export const everybody = (g) => g.houses.flatMap((s, h) => people(s).filter((p) 
 /** Commands besides those of rules.js: going on without somebody who has not stirred for long, [WITHOUT, seat]; and what one says to somebody's wish for a new night, [ANSWER, YES, AFTER or NO]. */
 export const WITHOUT = 7, ANSWER = 8;
 /** Whether the person in seat i has done what their house waits for: rung, pointed at a gift, asked for another night. */
-export const ready = (g, i) => { const s = houseOf(g, i), p = seatOf(g, i); return s.phase === PLAY ? p.done : s.phase === GIFTS ? p.gift >= 0 : s.phase !== OVER || !!p.next; };
+export const ready = (g, i) => { const s = houseOf(g, i), p = seatOf(g, i); return s.phase === PLAY ? p.done : s.phase === GIFTS ? !!s.waits || p.gift >= 0 : s.phase !== OVER || !!p.next; };
 
 function newNight(g, partners, wit, mode) {
     const who = everybody(g).map(({ i, name, book }) => ({ i, name, book })), seed = (g.seed ^ (g.frame + 1) * 2654435761) >>> 0 || 1, houses = spread(who, mode, partners, SEATS);
     // (An empty seat must not stay in a house that is no longer there.)
     g.at.fill(0);
     houses.forEach((h, k) => h.forEach((p, i) => { if (p && p.computer) p.name = (k ? OTHERS : NAMES)[i]; else if (p) g.at[i] = k; }));
-    Object.assign(g, { seed, mode, runs: g.runs + 1, led: -1, counted: false, rung: [0, 0], houses: houses.map((h, k) => Object.assign(createState(seed, h, wit / 100, mode ? houses[1 - k].filter((p) => p && p.computer).length : 0), { runs: g.runs + 1 })) });
+    Object.assign(g, { seed, mode, runs: g.runs + 1, led: -1, counted: false, rung: [0, 0], houses: houses.map((h, k) => Object.assign(createState(seed, h, wit / 100, mode ? houses[1 - k].filter((p) => p && p.computer).length : 0), { runs: g.runs + 1, meets: houses.length > 1 })) });
 }
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 16, seats: SEATS, fps: 60,
+    id: 'shatterbank', version: 17, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many bells of each house have been told to the other. */ rung: [0, 0], at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {
@@ -75,6 +75,7 @@ export const game = {
             // (And once all people are done with their night, nobody waits long for it.)
             else for (let k = far === 99 ? 8 : 1; k > 0; k--) if ((s.phase !== PLAY && s.phase !== MATES) || s.bell <= far) tick(s);
         }
+        if (g.houses.length > 1) meet(g);
         // Half of what falls through the floor of one house rolls into the other.
         if (g.houses.length > 1) g.houses.forEach((s, h) => {
             if (s.sums.length === g.rung[h]) return;
@@ -91,6 +92,24 @@ export const game = {
     keep: (g, i) => seatOf(g, i).book,
     result: (g) => (g.houses.every((s) => s.phase === OVER) ? { at: g.runs, gold: g.houses.map((s) => s.sum) } : null),
 };
+/**
+ * When a floor is behind both houses they meet before the same four gifts. The poorer one takes first,
+ * the other one of the three that are left. Nobody waits for a house that is over, or whose people are all away.
+ */
+function meet(g) {
+    const [a, b] = g.houses;
+    if (a.phase === GIFTS && b.phase === GIFTS && a.bell === b.bell && a.waits === COMES && b.waits === COMES) {
+        deal(a, 4); const [first, second] = b.last.sum < a.last.sum ? [b, a] : [a, b];
+        b.gifts = [...a.gifts]; first.waits = 0; first.t = 0; second.waits = TURN;
+    }
+    g.houses.forEach((s, h) => {
+        const o = g.houses[1 - h], who = people(o);
+        if (s.phase !== GIFTS || !s.waits) return;
+        if (s.waits === TURN && o.took[0] === s.bell) { [, s.taken] = o.took; s.gifts = s.gifts.filter((k) => k !== s.taken); s.waits = 0; s.t = 0; } else if (o.phase === OVER || o.bell > s.bell || (who.length && who.every((p) => p.away))) deal(s);
+    });
+    // (Whoever chose first is told what the other took.)
+    g.houses.forEach((s, h) => { const o = g.houses[1 - h]; if (o.taken >= 0 && o.took[0] > (s.heard || 0) && o.took[0] === s.took[0]) { s.heard = o.took[0]; say(s, { what: 'theirs', k: o.took[1] }); } });
+}
 /** What is to be told of the other house to somebody in house h: never more than they have come to themselves. */
 export function others(g, h) {
     const mine = g.houses[h], s = g.houses[1 - h];
