@@ -4,7 +4,7 @@
 
 import { h, clear } from '/lib/kit/dom.js';
 import settings from '../settings.js';
-import { barLength } from '../sound/gate.js';
+import { barLength } from '/lib/voice/gate.js';
 import { Camera } from '../camera.js';
 
 const KEYS = [['Ctrl+Shift+Space'], ['Ctrl+Alt+T'], ['F8'], ['F9'], ['', 'No key']];

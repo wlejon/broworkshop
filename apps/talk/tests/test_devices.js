@@ -3,7 +3,7 @@
 // Run: scripts/validate.sh --tests apps/talk
 
 import { check, eq } from '/lib/kit/test.js';
-import { Mic } from '/app/sound/mic.js';
+import { Mic } from '/lib/voice/mic.js';
 import { Setup } from '/app/ui/setup.js';
 import settings from '/app/settings.js';
 import { until, finish } from './home.js';

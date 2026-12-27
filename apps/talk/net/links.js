@@ -5,7 +5,7 @@
 // Either side may dial. When both did, the socket dialled by the lower id
 // stays, which both ends work out alike.
 
-import { isHomeAddress, plainAddress } from './addresses.js';
+import { isHomeAddress, plainAddress } from '/lib/voice/addresses.js';
 
 const PING_EVERY = 2000;
 const LONGEST = 512 * 1024;

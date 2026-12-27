@@ -3,9 +3,9 @@
 // Run: scripts/validate.sh --tests apps/talk
 
 import { check, eq, near, test, done } from '/lib/kit/test.js';
-import { isHomeAddress, isHomeCandidate, homeDescription, homeInterfaces, everyoneAtHome, networkSignature } from '/app/net/addresses.js';
+import { isHomeAddress, isHomeCandidate, homeDescription, homeInterfaces, everyoneAtHome, networkSignature } from '/lib/voice/addresses.js';
 import { readBeacon } from '/app/net/discovery.js';
-import { Gate, Loudness, barLength } from '/app/sound/gate.js';
+import { Gate, Loudness, barLength } from '/lib/voice/gate.js';
 import { TalkKey } from '/app/sound/talkkey.js';
 import { Files } from '/app/net/files.js';
 import { until } from './home.js';

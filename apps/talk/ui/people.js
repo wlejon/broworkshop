@@ -3,7 +3,7 @@
 // face, and their volume shows while they are to be heard.
 
 import { h } from '/lib/kit/dom.js';
-import { barLength } from '../sound/gate.js';
+import { barLength } from '/lib/voice/gate.js';
 
 export const ALL = 'all';
 

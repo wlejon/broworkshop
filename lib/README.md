@@ -78,6 +78,7 @@ its usage in the file's header comment.
 | `openrouter.js` | OpenRouter model catalog, picker, `chatCompletion` with retries | kit/agent-llm, kit/agent-backend, ai/maker-agent |
 | `tot-reasoning.js` | Tree-of-Thought search over `bro.ai.game.createGenericMcts` | lib-tests only (a library for LLM apps) |
 | `netroom.js` | lobby + tagged-JSON messages over `bro.net` | games/crater |
+| `voice/` | voices between machines at home: a peer connection that comes back by itself (`peer.js`), the microphone with its gate (`mic.js`, `gate.js`), hearing people each at their own volume (`listen.js`), which addresses are at home (`addresses.js`) | apps/talk, `together/voice.js` |
 | `bot-aim.js` | turret aim with reaction lag, turn rate and a fire cone | games/fps, demos/ai-arena, lib-tests |
 | `crosshair.js` | screen-centre reticle overlay (bloom, ADS) | games/fps, demos/terrain, demos/voxel-world |
 | `system-menu.js` | `bro.menu` bar: File, View, Debug (inspector, perf HUD) | kit/app.js `boot()`, the hands-off speech/image labs |

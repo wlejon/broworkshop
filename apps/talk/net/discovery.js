@@ -7,7 +7,7 @@
 //   d.announce({ id, boot, name, port });   // now and then, once joined
 //   d.close();
 
-import { everyoneAtHome, isHomeAddress, plainAddress } from './addresses.js';
+import { everyoneAtHome, isHomeAddress, plainAddress } from '/lib/voice/addresses.js';
 
 const dgram = require('dgram');
 
