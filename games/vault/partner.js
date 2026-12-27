@@ -8,7 +8,7 @@
 // acts and when it dodges.
 import { PIECES, DRILL, COIL, numberOf, kindOf, isCircuit } from "./sets.js";
 import { arrange } from "/lib/together/table.js";
-import { BENCHES, QUIET, SWEEP, LEAD, BEAT, BLAST, OPS, FPS, TRADES, WIDE, DEEP, aimAt, onBench, handOf, shut, forecast, order, mayLay } from "./rules.js";
+import { BENCHES, QUIET, SWEEP, LEAD, BEAT, BLAST, OPS, FPS, TRADES, WIDE, DEEP, aimAt, onBench, handOf, shut, heldBy, forecast, order, mayLay } from "./rules.js";
 
 /** Remakings worth a look: lists of [piece, to], each leaving nothing but circuits. */
 export function remakings(state, hand, limit = 400) {
@@ -111,7 +111,7 @@ export function choose(state, p, wit, draw) {
     const hand = handOf(state, p.i), ways = remakings(state, hand);
     let best = null, most = wit * value(state, state.where) + (1 - wit) * (2 * down(state.where) + 5) + 0.8;
     // Benches at which a person is laying something out are left alone.
-    const busy = new Set(state.players.filter((o) => o !== p && o.on).flatMap((o) => o.plan.flatMap(([, from, to]) => [from, to])));
+    const busy = new Set(state.players.filter((o) => o !== p && o.on).flatMap((o) => o.plan.flatMap(([, from, to]) => [from, to])).concat(BENCHES.flatMap((_, b) => (heldBy(state, p, b) < 0 ? [] : [b]))));
     // What a person has just laid stays where they put it.
     const theirs = new Set(state.players.filter((o) => o !== p && o.on && !o.computer).flatMap((o) => o.fresh));
     // The sharper, the more long runs of drills and coils it thinks through each time.

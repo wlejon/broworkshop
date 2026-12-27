@@ -3,7 +3,7 @@
 // frames, the beats, the lock, the people. What is only for the eye (where a piece
 // is on its way to, numbers that rise) is kept here.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit } from "./sets.js";
-import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, LEAD, BEAT, HABITS, blastOf, onBench, handOf, shut, foresee, forecast, worn } from "./rules.js";
+import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, LEAD, BEAT, HABITS, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, worn } from "./rules.js";
 import { houseOf, turned } from "./houses.js";
 import { laidOut, lacks } from "./plans.js";
 import { BELLS, ROOMS, GIFTS } from "./locks.js";
@@ -33,7 +33,7 @@ export async function createView(canvas, under_) {
     /** Of every piece: where it is drawn now, how large, and since when it glows. */
     const at = Array.from({ length: PIECES }, () => ({ x: 0, y: 0, seen: false, flash: -1e9, fell: -1e9 }));
     const pops = [], rings = [], deeds = [], DEED = 260;
-    let seen = 0, clock = 0, handBox = null, chute = null, door = null, beats = null;
+    let seen = 0, clock = 0, hurt = -1e9, laid = null, handBox = null, chute = null, door = null, beats = null;
 
     function size() {
         const k = globalThis.devicePixelRatio || 1;
@@ -83,17 +83,20 @@ export async function createView(canvas, under_) {
     }
 
     /** A piece about (x, y): the thing itself, and at its foot a plate with its number and its kind's mark. */
+    /** Whether somebody else is at work on bench b now, not only has just laid something there. */
+    const atWork = (state, me, b) => heldBy(state, me, b) >= 0 && !state.holds[b][2];
     function piece(id, x, y, { scale = 1, ghost = '', bad = false, mute = false, held = false, tip = 0 } = {}) {
-        const w = tw * scale - 2, h = th * scale, k = kindOf(id), glow = Math.max(0, 1 - (clock - at[id].flash) / 34), high = w * 0.56, top = y + h / 2 - high;
+        // (In a long row, where a piece is narrow, the mark stands under the number, and that is larger.)
+        const narrow = scale < 0.86, w = tw * scale - 2, h = th * scale, k = kindOf(id), glow = Math.max(0, 1 - (clock - at[id].flash) / 34), high = w * (narrow ? 1.16 : 0.56), top = y + (narrow && !tip ? th : h) / 2 - high;
         stage.piece(id, x, y + h * 0.1, scale, { lift: held ? 0.4 : 0.075, glow, tip });
         if (tip) return;
         round(x - w / 2, top, w, high, 6 * scale);
         g.fillStyle = glow > 0 ? KIND[k].glow : bad ? '#f0b36a' : mute ? '#dba198' : '#f4efe2'; g.fill();
         if (ghost) { g.lineWidth = 3; g.strokeStyle = ghost; round(x - w / 2 - 1.5, top - 1.5, w + 3, high + 3, 7 * scale); g.stroke(); }
         g.fillStyle = KIND[k].ink;
-        g.font = `750 ${Math.round(w * 0.55)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(String(numberOf(id)), x - w * 0.18, top + high * 0.53);
-        mark(g, k, x + w * 0.23, top + high * 0.5, w * 0.155);
+        g.font = `750 ${Math.round(w * (narrow ? 0.8 : 0.55))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(String(numberOf(id)), x - (narrow ? 0 : w * 0.18), top + high * (narrow ? 0.38 : 0.53));
+        if (narrow) mark(g, k, x, top + high * 0.82, w * 0.17); else mark(g, k, x + w * 0.23, top + high * 0.5, w * 0.155);
         if (mute) { g.lineWidth = 2.5; g.strokeStyle = '#8e2415'; g.beginPath(); g.moveTo(x - w * 0.42, top + high * 0.82); g.lineTo(x + w * 0.42, top + high * 0.18); g.stroke(); }
     }
 
@@ -109,7 +112,7 @@ export async function createView(canvas, under_) {
             if (e.what === 'held') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: KIND[BRACE].glow, t: clock }); rise(...BENCHES[e.by], 'held', KIND[BRACE].glow, 24); }
             if (e.what === 'struck') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: '#ff5a48', t: clock, full: true }); for (const id of e.ids) at[id].fell = clock; }
             if (e.what === 'unlocked') { rise(EXIT[0], 3.2, e.last ? 'The vault is open' : 'The lock is open', '#ffe9b0', 44); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
-            if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.times > 2 ? `hit: \u00d7${e.times / 2} is gone` : 'hit', '#ff7a66', 24); }
+            if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.times > 2 ? `hit: \u00d7${e.times / 2} is gone` : 'hit', '#ff7a66', e.p === me ? 40 : 24); if (e.p === me) hurt = clock; }
             if (e.what === 'banked') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'banked ' + e.v, '#ffe9b0', 28); }
             // What another has laid or moved is framed for a while, with their name: nothing changes unseen.
             if (e.what === 'landed' && e.p !== me && (e.laid || e.moved)) e.benches.forEach((b, k) => deeds.push({ b, p: e.p, t: clock, text: k ? '' : `${state.players[e.p].name}: ${[e.laid && `${e.laid} laid`, e.moved && `${e.moved} moved`].filter(Boolean).join(', ')}` }));
@@ -200,21 +203,22 @@ export async function createView(canvas, under_) {
             g.globalAlpha = Math.min(1, (DEED - clock + t) / 40);
             round(sx(x) - w / 2, sy(y) - h / 2, w, h, 8); g.lineWidth = 3; g.strokeStyle = PEOPLE[p]; g.stroke();
             // (One line to a bench: the last, and none where somebody has a hand.)
-            if (text && !deeds.some((o) => o.b === b && o.text && o.t > t) && ![...ui.busy.values()].some((o) => o.b === b)) plate(text, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 16), 16, PEOPLE[p]);
+            if (text && !deeds.some((o) => o.b === b && o.text && o.t > t) && !atWork(state, me, b)) plate(text, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 16), 16, PEOPLE[p]);
             g.globalAlpha = 1;
         }
         // Where somebody points, and what they have said.
-        for (const { by: who, b, at: since } of ui.points) {
-            const t = (performance.now() - since) / 1000; if (t > 5 || !state.players[who]?.on) continue;
-            const [x, y] = BENCHES[b], w = u * 3.42 + 14 - 6 * Math.sin(t * 6), h = th + 36 - 6 * Math.sin(t * 6), said = who === ui.me ? 'You point here' : state.players[who].name + ': here';
-            g.globalAlpha = Math.min(1, (5 - t) * 2);
+        for (const { by: who, b, text, at: since } of ui.points) {
+            // (What somebody means to do with it, or not, is good for longer than a look.)
+            const long = text === 'Look here' ? 5 : 25, t = (performance.now() - since) / 1000; if (t > long || state.phase !== QUIET || !state.players[who]?.on) continue;
+            const [x, y] = BENCHES[b], w = u * 3.42 + 14 - 6 * Math.sin(t * 6), h = th + 25 - 4 * Math.sin(t * 6), said = `${who === ui.me ? 'You' : state.players[who].name}: ${text[0] === 'I' ? text : text[0].toLowerCase() + text.slice(1)}`;
+            g.globalAlpha = Math.min(1, (long - t) * 2);
             round(sx(x) - w / 2, sy(y) - h / 2, w, h, 11); g.lineWidth = 6; g.strokeStyle = PEOPLE[who]; g.stroke();
             plate(said, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 18), 17, PEOPLE[who]); g.globalAlpha = 1;
         }
         // Who has a hand on a bench: the others see it before anything has changed there.
-        if (state.phase === QUIET) for (const [who, { b, at: since }] of ui.busy) {
-            if (who === ui.me || performance.now() - since > 3500 || !state.players[who]?.on) { ui.busy.delete(who); continue; }
-            const [x, y] = BENCHES[b], w = u * 3.42 + 10, h = th + 32;
+        if (state.phase === QUIET) for (let b = 0; b < BENCHES.length; b++) {
+            if (!atWork(state, me, b)) continue;
+            const [who] = state.holds[b], [x, y] = BENCHES[b], w = u * 3.42 + 10, h = th + 32;
             round(sx(x) - w / 2, sy(y) - h / 2, w, h, 10); g.setLineDash([12, 8]); g.lineWidth = 4; g.strokeStyle = PEOPLE[who]; g.stroke(); g.setLineDash([]);
             plate(`${state.players[who].name} is at work here`, sx(x), sy(y) + (y < 4 ? -1 : 1) * (h / 2 + 14), 16, PEOPLE[who]);
         }
@@ -227,6 +231,16 @@ export async function createView(canvas, under_) {
         }
         for (const p of state.players) if (p.on && ui.word(p.i)) { g.font = `750 20px ${FONT}`; plate(ui.word(p.i), sx(p.x) + (p.i % 2 ? 1 : -1) * (u * 0.5 + g.measureText(ui.word(p.i)).width / 2), sy(p.y) - u * 0.35, 20, PEOPLE[p.i]); }
 
+        // The benches that kept a Done from being said, for as long as they are not whole.
+        const since = (performance.now() - ui.wrongAt) / 1000;
+        if (state.phase === QUIET && since < 12) for (const b of ui.wrong.keys()) {
+            const now = plans.get(b); if (!now || now.p !== me || !now.ids.length || isCircuit(now.ids)) { ui.wrong.delete(b); continue; }
+            const [x, y] = BENCHES[b], grow = 6 * Math.abs(Math.sin(since * 5)) * (since < 3 ? 1 : 0), w = u * 3.42 + 14 + grow, h = th + 26 + grow;
+            round(sx(x) - w / 2, sy(y) - h / 2, w, h, 11); g.lineWidth = 7; g.strokeStyle = '#ff9f2e'; g.stroke();
+        }
+        // The first time one runs: what the runner goes by.
+        if (state.phase === SWEEP && state.round === 1 && state.t < LEAD + BEAT) plate(ui.keys ? 'You go by the arrow keys' : 'You run to where your pointer is', sx(me.x), sy(me.y) - u * 1.25, 20, '#fff');
+
         for (const r of rings) { const k = (clock - r.t) / 26; if (k > 1) continue; g.globalAlpha = 1 - k; g.lineWidth = 7 * (1 - k) + 1; g.strokeStyle = r.colour; g.beginPath(); g.arc(r.x, r.y, r.r * (0.35 + 0.75 * k), 0, TAU); g.stroke(); if (r.full) { g.globalAlpha = 0.35 * (1 - k); g.fillStyle = r.colour; g.fill(); } g.globalAlpha = 1; }
         while (rings.length && clock - rings[0].t > 26) rings.shift();
         for (const p of pops) { const k = (clock - p.t) / 62; g.globalAlpha = Math.max(0, 1 - k ** 3); write(p.s, p.x, p.y - 44 * (1 - (1 - k) ** 2), p.px, p.colour, 'center', 750); g.globalAlpha = 1; }
@@ -238,6 +252,9 @@ export async function createView(canvas, under_) {
         hand(state, me, ui, seen_);
         track(state, f);
         people(state, ui);
+        // (Hit oneself: the edges of the picture go red for a moment.)
+        const ache = 1 - (clock - hurt) / 50;
+        if (ache > 0) { const red = g.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.6); red.addColorStop(0, '#ff2a1800'); red.addColorStop(1, '#ff2a18b0'); g.globalAlpha = ache; g.fillStyle = red; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
         if (ui.drag) ui.drag.ids.forEach((id, k) => { at[id].x = ui.x + (k - ui.drag.ids.indexOf(ui.drag.id)) * (tw + 3); at[id].y = ui.y; piece(id, at[id].x, at[id].y, { scale: 1.12, held: true }); });
         for (let id = 0; id < PIECES; id++) at[id].seen = seen_.has(id);
         stage.show(state, 1 / 60);
@@ -274,9 +291,12 @@ export async function createView(canvas, under_) {
     function hand(state, me, ui, seen_) {
         const ids = inHand(state, me, ui.sort), step = Math.min(tw * 1.32 + 4, handBox.w / Math.max(1, ids.length));
         if (!ids.length) write('Nothing left in your hand', handBox.x + handBox.w / 2, handBox.y + 56, 16, SOFT);
-        ids.forEach((id, k) => {
+        // (While the pointer is over the hand its pieces stay where they are, with gaps where some have gone: the next click hits what it was meant for.)
+        const over =state.phase === QUIET && ui.y > handBox.y && ui.x < chute.x && !ui.drag;
+        if (!over || !laid || laid.byNumber !== ui.byNumber || laid.W !== W || !ids.every((id) => laid.xs.has(id))) laid = { byNumber: ui.byNumber, W, xs: new Map(ids.map((id, k) => [id, handBox.x + handBox.w / 2 + (k - (ids.length - 1) / 2) * step])) };
+        ids.forEach((id) => {
             seen_.add(id);
-            go(id, handBox.x + handBox.w / 2 + (k - (ids.length - 1) / 2) * step, handBox.y + 56);
+            go(id, laid.xs.get(id), handBox.y + 56);
             if (!ui.drag || !ui.drag.ids.includes(id)) piece(id, at[id].x, at[id].y, { scale: 1.3, ghost: ui.hint && ui.hint.ids.has(id) ? '#7fe0c0' : ui.picked.has(id) ? '#fff' : ui.no === id ? '#f0a04a' : '' });
         });
         if (ui.overChute) { round(chute.x, chute.y, chute.w, chute.h, 8); g.fillStyle = '#ffffff1c'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ffffff80'; g.stroke(); }

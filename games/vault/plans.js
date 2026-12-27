@@ -10,6 +10,17 @@ const BENCHES = 10, HOME = 15;
 export const shut = (state, b) => !!houseOf(state).shut?.includes(b);
 export const onBench = (state, b) => { const ids = []; for (let id = 0; id < PIECES; id++) if (state.where[id] === b) ids.push(id); return sorted(ids); };
 export const handOf = (state, p) => { const ids = []; for (let id = 0; id < PIECES; id++) if (state.where[id] === 100 + p) ids.push(id); return ids; };
+/** Which other than p is at work on bench b, or -1. Who is done, away or gone holds nothing. */
+export function heldBy(state, p, b) {
+    const h = b >= 0 && b < BENCHES ? state.holds[b] : null, o = h && state.players[h[0]];
+    return o && o !== p && o.i !== p.i && state.frame < h[1] && o.on && !o.computer && !o.done && !o.away ? o.i : -1;
+}
+/** Whether piece `id` is a help on bench b, where `o` has laid out something that is not whole yet: it goes with all that lies there. */
+export function helps(state, o, b, id) {
+    if (!o.plan.some((m) => m[1] === b || m[2] === b)) return false;
+    const all = [...(laidOut(state, o).get(b) || []), id], kinds = new Set(all.map(kindOf)).size, numbers = new Set(all.map(numberOf)).size;
+    return (kinds === 1 && numbers === all.length) || (numbers === 1 && kinds === all.length);
+}
 
 /**
  * The benches as they would stand with what p has laid out, in the parts that
@@ -78,7 +89,7 @@ export function stage(state, p, id, to) {
 function cut(state, p, b) {
     const now = laidOut(state, p), ids = now.get(b) || [], at = ids.findIndex((id, k) => k && numberOf(id) > numberOf(ids[k - 1]) + 1);
     if (at < 0 || !isCircuit(ids.slice(0, at)) || !isCircuit(ids.slice(at))) return;
-    const free = Array.from({ length: BENCHES }, (_, k) => k).find((k) => !shut(state, k) && !(now.get(k) || onBench(state, k)).length && !state.players.some((o) => o.plan.some((m) => m[2] === k)));
+    const free = Array.from({ length: BENCHES }, (_, k) => k).find((k) => !shut(state, k) && heldBy(state, p, k) < 0 && !(now.get(k) || onBench(state, k)).length && !state.players.some((o) => o.plan.some((m) => m[2] === k)));
     if (free === undefined) return;
     for (const id of ids.slice(at)) { p.plan = p.plan.filter((m) => m[0] !== id); if (state.where[id] !== free) p.plan.push([id, state.where[id], free]); }
 }

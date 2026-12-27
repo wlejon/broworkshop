@@ -21,7 +21,7 @@ export const HOUSES = [
 export const MARKS = [
     { name: 'The vault', says: 'the last lock opens' },
     { name: 'Before dawn', says: 'it opens with two bells left' },
-    { name: 'One stroke', says: 'one of you moves five pieces from bench to bench at one go' },
+    { name: 'One stroke', says: 'one of you takes circuits apart and has five of their pieces on other benches when all is whole again' },
 ];
 export const houseOf = (state) => HOUSES[state.house];
 /** The number that goes off on a beat, and the beat of a number: the same sum both ways. */
