@@ -7,7 +7,7 @@ import { blow, blowsOf, makeWave, storm, weakest } from '../wall.js';
 import { STILL, game } from '../game.js';
 import { spotsToBytes } from '/lib/together/commands.js';
 import { createMate } from '../mates.js';
-import { FPS, WALL, floodsAt, levelAt, lengthOf, tideOf } from '../shore.js';
+import { FPS, WALL, floodsAt, groundOf, heightAt, levelAt, lengthOf, tideOf } from '../shore.js';
 
 const H = KEYS.here, same = (a, b) => JSON.stringify(a) === JSON.stringify(b), copy = (s) => JSON.parse(JSON.stringify(s)), kinds = (s) => s.moments.map((m) => m.kind);
 /** An empty shore with one runner standing on dry sand while the sea is far out. */
@@ -102,6 +102,15 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
     for (let i = 0; i < STILL; i++) game.step(s, here, [0, 0, 0, 0]); assert(v.wall.at === -1, 'went on by itself, without anybody asking'); ask(here); assert(s.off[1] && v.rest > 0, 'the wave did not come');
     while (v.rest) game.step(s, here, [0, 0, 0, 0]); const at = v.wall.at; let_(); assert(v.rest > 0 || v.wall.at > at, 'the next strike waited for them'); while (v.rest) game.step(s, here, [0, 0, 0, 0]);
     game.step(s, awake, [0, 0, 0, 0]); assert(!s.off[1] && !v.ready[1], 'back, but not asked'); const then = v.wall.at; let_(); game.step(s, here, [0, 0, 0, 0]); assert(v.wall.at === then && !v.rest, 'not waited for, though back');
+}
+{   // Asked, a mate goes for that very piece, small or large; at the wall it lays where it was asked to, or says that it cannot.
+    const none = [0, 0, 0, 0]; let got = 0; for (let seed = 1; seed <= 6; seed++) {
+        const s = game.begin(seed * 77); game.sit(s, 0); game.step(s, none, [[2, 2, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]); const n = s.night; for (let i = 0; i < 60 * 25; i++) game.step(s, none, none);
+        const o = n.items.filter((i) => !i.chest && !i.fake && i.num >= 6 && heightAt(groundOf(n.seed), i.x, i.y) > levelAt(1, n.f)).sort((a, b) => b.y - a.y)[0] ?? n.items.filter((i) => !i.fake).sort((a, b) => b.y - a.y)[0];
+        game.step(s, none, [[9, Math.round(o.x / 1600 * 255), Math.round(o.y / 900 * 255)], 0, 0, 0]); assert(n.moments.some((m) => m.kind === 'yes' || m.kind === 'busy'), 'no answer on the sand'); const id = s.errands[1]?.id; for (let i = 0; i < 60 * 26 && n.phase === 'run' && s.errands[1]; i++) game.step(s, none, none); assert(!s.errands[1], 'an errand without end'); if (id && !n.items.some((i) => i.id === id)) got++;
+    } assert(got === 6, `fetched what it was asked for ${got} of 6 times`);
+    const s = game.begin(5); game.sit(s, 0); game.step(s, none, [[2, 2, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]); const n = s.night, w = n.wall; n.phase = 'wall'; n.rest = 0; w.at = -1; w.spots = []; w.foot = [0, 1, 2, 6, 7, 8]; w.strikes = Array.from({ length: 5 }, () => ({ weight: 20, no: -1, half: '', soft: 0 })); s.hush = [1, 0]; const at = (x) => game.step(s, none, [[9, Math.round(x / 1600 * 255), 110], 0, 0, 0]);
+    at(188 + 2 * 304); assert(w.spots.length === 1 && w.spots[0].place === 6 && w.spots[0].ids.join() === '6,7,8', JSON.stringify(w.spots)); at(188); assert(w.spots.length === 1 && n.moments.at(-1).kind === 'cannot', 'nothing said, or laid what does not hold'); at(188 + 2 * 304); assert(n.moments.at(-1).kind === 'holds');
 }
 {   // A calm sea takes half as long again over a tide.
     const last = (sea) => { const s = createNight({ seed: 3, seats: 1, here: [1], sea }); let n = 0; while (s.phase === 'run' && n++ < 60 * 200) tick(s, [KEYS.here]); return n; }, long = last(0) / last(1); assert(long > 1.45 && long < 1.55, `a calm tide: ${long.toFixed(2)} times as long`);

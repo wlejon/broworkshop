@@ -1,12 +1,13 @@
 // game.js — Low Water as a room plays it (lib/together/room.js): who sits where, mates in the empty places, one night after another.
-import { KEYS, ROLE, away, createNight, seenBy, tick, winner } from './rules.js';
+import { KEYS, ROLE, away, createNight, seenBy, tell, tick, winner } from './rules.js';
 import { mateKeys, newMind } from './mates.js';
 import { planFor } from './mason.js';
-import { DRY, STRETCHES, ahead, build, clampOn, dareTo, stretchOf, weakest } from './wall.js';
+import { DRY, STRETCHES, ahead, build, clampOn, dareTo, strengthOf, stretchOf, weakest } from './wall.js';
 import { before, beforeLanding, landed, newMarks, watch } from './feats.js';
+import { H, W } from './shore.js';
 import { spotsFromBytes } from '/lib/together/commands.js';
 
-export const SEATS = 4, GO = 1, WISH = 2, LAND = 3, READY = 4, CLAMP = 5, DARE = 6, HUSH = 7, WITHOUT = 8, STILL = 75 * 60, SKILLS = [0.3, 0.6, 0.9], AHEAD = 20, UPTO = [5, 5, 7];
+export const SEATS = 4, GO = 1, WISH = 2, LAND = 3, READY = 4, CLAMP = 5, DARE = 6, HUSH = 7, WITHOUT = 8, ASK = 9, STILL = 75 * 60, SKILLS = [0.3, 0.6, 0.9], AHEAD = 20, UPTO = [5, 5, 7];
 /** On the sand mates bring in the small pieces, the sharp ones up to 7, and never get far ahead of the people: the chests and the deep are theirs. Mates behind
  * a wall of their own, against the people, take what they can get. */
 const sideOf = (s, seat) => (s.night.other ? s.night.players[seat].side : 0), alone = (s, side) => !s.people.some((p, i) => p && sideOf(s, i) === side);
@@ -14,6 +15,21 @@ const sideOf = (s, seat) => (s.night.other ? s.night.players[seat].side : 0), al
 export const isMate = (s, seat) => { if (s.people[seat]) return false; let room = s.wish.all - s.people.filter(Boolean).length; for (let i = 0; i < SEATS; i++) if (!s.people[i] && room-- > 0 && i === seat) return true; return false; };
 /** A role nobody who sits before it has. */
 function roleOf(s, seat) { const taken = s.night.players.filter((p, i) => i !== seat && (s.people[i] || i < seat && isMate(s, i))).map((p) => p.role); return [0, 1, 2, 3].find((r) => !taken.includes(r)) ?? 0; }
+
+/** Somebody asks the mates for something by pointing at it: on the sand one of them goes for that piece or chest, at the wall one lays on that stretch what
+ * makes it hold. Whoever is asked answers, also when it cannot. */
+const REACHED = 70, ERRAND = 25 * 60;
+function ask(s, seat, [, a, b]) {
+    const n = s.night, side = sideOf(s, seat), x = a / 255 * W, y = b / 255 * H, mates = [0, 1, 2, 3].filter((i) => isMate(s, i) && n.players[i].here && sideOf(s, i) === side), far = (o) => (o.x - x) ** 2 + (o.y - y) ** 2; if (!mates.length) return;
+    if (n.phase === 'run') {
+        const o = n.items.filter((i) => far(i) < REACHED ** 2 && !s.errands.some((e) => e?.id === i.id)).sort((p, q) => far(p) - far(q))[0]; if (!o) return;
+        const who = mates.filter((i) => !s.errands[i] && !n.players[i].held).sort((p, q) => (n.players[p].x - o.x) ** 2 + (n.players[p].y - o.y) ** 2 - (n.players[q].x - o.x) ** 2 - (n.players[q].y - o.y) ** 2)[0];
+        if (who === undefined) { tell(n, 'busy', mates[0], n.players[mates[0]].x, n.players[mates[0]].y, 0, side); return; } s.errands[who] = { id: o.id, until: n.frame + ERRAND }; s.minds[who].at = -999; tell(n, 'yes', who, n.players[who].x, n.players[who].y, 0, side); return;
+    }
+    const v = seenBy(n, side), w = v.wall, i = Math.floor((x - 40) / 304); if (v.rest || v.done || y < 60 || y > 590 || i < 0 || i >= STRETCHES || w.at < STRETCHES && i < w.at) return;
+    const say = (kind) => tell(n, kind, mates[0], 188 + i * 304, 226, 0, side), only = { ...w, strikes: w.strikes.map((q, j) => (j === i ? q : { ...q, weight: 0 })) }; if (strengthOf(w, i) >= w.strikes[i].weight) { say('holds'); return; }
+    for (const m of mates) { const plan = planFor(only, [], { skill: 0.9, seat: m, rest: false, lent: true }), r = plan && build(w, m, [], plan); if (r?.ok) { n.players[m].laid += r.laid.length; s.turns[side].quiet = 0; say('laid'); return; } } say('cannot');
+}
 
 /** What a person does at the wall. Who has said "let it come" has said it, whatever others still lay: the wave waits for those too. Only a higher call asks
  * everybody again, and a landing after which fewer stretches hold than before: that is not what they agreed to. */
@@ -44,16 +60,16 @@ function mates(s, side, busy) {
 }
 
 export const game = {
-    id: 'low-water', version: 19, seats: SEATS, fps: 60,
-    begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), sat: Array(SEATS).fill(0), still: Array(SEATS).fill(0), off: Array(SEATS).fill(0), mated: 0, wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
+    id: 'low-water', version: 20, seats: SEATS, fps: 60,
+    begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), sat: Array(SEATS).fill(0), errands: Array(SEATS).fill(null), still: Array(SEATS).fill(0), off: Array(SEATS).fill(0), mated: 0, wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
     /** Who sits down in a mate's place begins with nothing brought in: that was the mates'. Where people have sat before, it stays with the place. */
     sit(s, seat) { away(s.night, seat); s.people[seat] = 1; s.still[seat] = s.off[seat] = 0; if (s.on && !s.night.over && !s.sat[seat]) { const p = s.night.players[seat]; s.mated += p.bank; p.bank = p.best = p.laid = p.wet = 0; } s.sat[seat] = 1; Object.assign(s.marks, { done: s.marks.done.with(seat, []), hurt: s.marks.hurt.with(seat, 1), lured: s.marks.lured.with(seat, 0), swept: s.marks.swept.with(seat, 0), since: s.marks.since.with(seat, s.on ? s.night.tide + (s.night.phase === 'wall' ? 1 : 0) : 0) }); },
     leave(s, seat) { away(s.night, seat); s.people[seat] = 0; s.still[seat] = s.off[seat] = 0; s.minds[seat] = newMind(); },
     step(s, held, commands) {
         commands.forEach((c, seat) => {
-            if (!c || !s.people[seat]) return; if (s.on && !s.night.over) { atWall(s, seat, c); return; }
+            if (!c || !s.people[seat]) return; if (s.on && !s.night.over) { if (c[0] === ASK) ask(s, seat, c); else atWall(s, seat, c); return; }
             if (c[0] === WISH) s.wish = { all: Math.min(SEATS, Math.max(1, c[1])), skill: Math.min(2, c[2]), sea: Math.min(2, c[3]), walls: Math.min(2, c[4] ?? 0) };
-            if (c[0] === GO) { s.nights++; s.on = 1; s.still.fill(0); s.off.fill(0); s.sat = [...s.people]; s.mated = 0; s.hush = [0, 0]; s.marks = newMarks(); s.minds = s.minds.map(newMind); s.night = createNight({ seed: (s.seed + s.nights * 7919) % 100000 + 1, seats: SEATS, sea: s.wish.sea, walls: s.wish.all > 1 ? s.wish.walls : 0, mates: s.people.map((p) => (p ? 0 : 1)), here: held.map((_, i) => (s.people[i] || isMate(s, i) ? 1 : 0)) }); }
+            if (c[0] === GO) { s.nights++; s.on = 1; s.still.fill(0); s.off.fill(0); s.errands.fill(null); s.sat = [...s.people]; s.mated = 0; s.hush = [0, 0]; s.marks = newMarks(); s.minds = s.minds.map(newMind); s.night = createNight({ seed: (s.seed + s.nights * 7919) % 100000 + 1, seats: SEATS, sea: s.wish.sea, walls: s.wish.all > 1 ? s.wish.walls : 0, mates: s.people.map((p) => (p ? 0 : 1)), here: held.map((_, i) => (s.people[i] || isMate(s, i) ? 1 : 0)) }); }
         });
         if (!s.on) return; stirring(s, held, commands); if (s.night.phase === 'wall' && !s.night.over) for (const side of s.night.other ? [0, 1] : [0]) mates(s, side, held.some((h, i) => s.people[i] && sideOf(s, i) === side && !seenBy(s.night, side).ready[i] && h & KEYS.act)); else s.turns = newTurns(90);
         s.night.players.forEach((p, i) => { p.mate = s.people[i] ? 0 : 1; });
@@ -61,7 +77,9 @@ export const game = {
             if (s.people[i]) return h & 511 | KEYS.here; if (!isMate(s, i)) return 0; if (s.night.phase === 'wall') return KEYS.here;
             // At the wall with empty hands a mate takes a role that is missing.
             const p = s.night.players[i]; if (!p.here || p.y > 820 && !p.load.length) s.roles[i] = roleOf(s, i); const rival = s.night.other && alone(s, sideOf(s, i));
-            return mateKeys(seenBy(s.night, sideOf(s, i)), i, s.minds[i], { skill: SKILLS[s.wish.skill], role: s.roles[i], waits: !rival && p.got > most + AHEAD, upTo: rival ? 9 : UPTO[s.wish.skill] });
+            const e = s.errands[i]; if (e && (s.night.frame > e.until || !s.night.items.some((o) => o.id === e.id))) { if (s.night.frame > e.until) tell(s.night, 'cannot', i, p.x, p.y, 0, sideOf(s, i)); s.errands[i] = null; }
+            const keys = mateKeys(seenBy(s.night, sideOf(s, i)), i, s.minds[i], { errand: s.errands[i]?.id ?? 0, skill: SKILLS[s.wish.skill], role: s.roles[i], waits: !s.errands[i] && !rival && p.got > most + AHEAD, upTo: rival ? 9 : UPTO[s.wish.skill] });
+            if (s.minds[i].no) { s.minds[i].no = 0; if (s.errands[i]) { s.errands[i] = null; tell(s.night, 'cannot', i, p.x, p.y, 0, sideOf(s, i)); } } return keys;
         })); for (const side of sides) watch(seenBy(s.night, side), s.marks, was[side], s.people.map((p, i) => (p && sideOf(s, i) === side ? 1 : 0)), side);
     },
     result: (s) => (s.on && s.night.over ? { at: s.nights, bank: s.night.players.reduce((a, p) => a + p.bank, s.mated), lamps: s.night.lamps, held: s.night.wall.held, ...(s.night.other ? { theirs: s.night.other.lamps, won: winner(s.night) } : {}), tides: s.night.sums.length, sea: s.wish.sea, by: s.night.players.map((p) => p.bank) } : null),
