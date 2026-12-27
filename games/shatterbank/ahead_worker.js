@@ -4,13 +4,14 @@
 import { act, copy } from "./floor.js";
 import { ahead, plan, value } from "./partner.js";
 import { BELLS, follow } from "./rules.js";
+import { played } from "/lib/together/still.js";
 
 onmessage = ({ data: { key, s, floor, hint } }) => {
     if (hint === undefined) { postMessage({ key, ...ahead(s, floor) }); return; }
     let x = 7; const draw = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
     // Something is worth doing only if it is better than what partners then do without it.
     const left = BELLS - s.bell, worth = (f, held) => value(ahead({ ...s, held }, f).before, left), rows = [plan(floor, hint, left, 1, draw)];
-    if (s.players.some((p) => p.on && p.computer && !p.done)) rows.push(plan(ahead(s, floor).before, hint, left, 1, draw));
+    if (s.players.some((p) => p.on && played(p) && !p.done)) rows.push(plan(ahead(s, floor).before, hint, left, 1, draw));
     let most = worth(floor, s.held) + 0.4, best = [];
     for (const row of rows) for (let k = row.length; k > 0; k--) {
         let f = copy(floor), held = s.held;

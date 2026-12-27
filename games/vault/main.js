@@ -11,6 +11,7 @@ import { createView } from "./view.js";
 import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
 import { Comings, list } from "/lib/together/comings.js";
+import { watchMoves } from "/lib/together/still.js";
 import { PORT } from "./port.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('room'), view = await createView(canvas, $('hall'));
@@ -58,9 +59,7 @@ function busy(b) {
     tell(OPS.HANDS, b);
 }
 /** Whether this person has moved within the last second: whoever does not for long can be gone on without. */
-let moved = -1e9;
-for (const what of ['pointermove', 'pointerdown', 'keydown']) addEventListener(what, () => { moved = performance.now(); }, true);
-const stirs = () => performance.now() - moved < 1000;
+const stirs = watchMoves();
 function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; ui.asks.clear(); }
 /** The room is there to be played in. */
 function enter() {

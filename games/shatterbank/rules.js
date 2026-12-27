@@ -4,6 +4,7 @@
 // the end is what the night was worth. `tick(state)` runs one frame.
 import { WIDE, DEEP, TILES, HOLES, THROWER, HAMMER, BELL, MIRROR, CARRY, SMASH, SNEAK, SWIFT, BRUTE, MAGPIE, TOLL, THIEVES, tileAt, xOf, yOf, copy, ring, act, sum, near } from "./floor.js";
 import { ahead, meant } from "./partner.js";
+import { played } from "/lib/together/still.js";
 
 export const BELLS = 12, ON_FLOOR = 4, SEATS = 4, PLAY = 0, RINGS = 1, GIFTS = 2, OVER = 3, MATES = 4;
 export const NAMES =['Osk', 'Mirre', 'Tavi', 'Brann'];
@@ -78,7 +79,7 @@ export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0, saw = 0]) {
     if (s.phase !== PLAY || !p.on) return;
     if (op === OPS.DONE) {
         p.done = !p.done;
-        const all = people(s);
+        const all = people(s).filter((o) => !o.away);
         if (!p.done || all.length < 2) return;
         // Whoever said so when clearly more gold would have been left is asked again: they have agreed to something else.
         p.saw = sum(ahead(s, s.floor).after);
@@ -132,14 +133,16 @@ function deed(s, p, [a, b, c, d], saw = 0) {
 
 export function tick(s) {
     s.frame++; s.t++;
-    const on = s.players.filter((p) => p.on), people = on.filter((p) => !p.computer);
+    // (For whoever is away the computer plays; where all people of a house are, it waits.)
+    const on = s.players.filter((p) => p.on), people = on.filter((p) => !played(p));
+    if (!people.length && on.some((p) => p.away)) return;
     if (s.phase === PLAY) {
         s.wait = people.every((p) => p.done) ? s.wait + 1 : 0;
         if (on.length && s.wait > 20) { s.phase = MATES; s.t = 0; }
     } else if (s.phase === MATES) {
         // The computer players do what was seen to be coming, one thing after another.
         if (s.t % 28) return;
-        const p = on.find((o) => o.computer && !o.done);
+        const p = on.find((o) => played(o) && !o.done);
         if (!p) { bell(s); return; }
         // (One thing is thought of at a time, so that no picture has to wait for all of them.)
         const w = p.hands && meant(s, s.floor, p, p.hands);
