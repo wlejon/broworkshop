@@ -9,13 +9,13 @@ export const KINDS = ['Ember', 'Tide', 'Stone', 'Dusk'];
 
 /** What people pick after a floor; it helps everybody at the table. `at` changes a creature's strength, and those with it can be had twice. `rare` ones come from great keepers only. */
 export const CHARMS = {
-    longsong: { name: 'Long Song', says: 'Five or more in a row: +2', at: (q, c) => (c.kind === 'run' && c.size >= 5 ? q + 2 : q) },
-    choir: { name: 'Choir', says: 'Sets of one number: +2', at: (q, c) => (c.kind === 'group' ? q + 2 : q) },
-    dawn: { name: 'Dawn', says: 'Beats 1 to 3: +2', at: (q, c) => (c.beat <= 3 ? q + 2 : q) },
-    midnight: { name: 'Midnight', says: 'Beats 7 to 9: +2', at: (q, c) => (c.beat >= 7 ? q + 2 : q) },
-    quartet: { name: 'Quartet', says: 'All four of one number: +4', at: (q, c) => (c.kind === 'group' && c.size === 4 ? q + 4 : q) },
-    trio: { name: 'Small Company', says: 'Sets of three: +1', at: (q, c) => (c.size === 3 ? q + 1 : q) },
-    flint: { name: 'Flint', says: '▲ Embers: +1', at: (q, c) => (c.colour === EMBER ? q + 1 : q) },
+    longsong: { name: 'Long Song', says: 'Five or more in a row: each +2', at: (q, c) => (c.kind === 'run' && c.size >= 5 ? q + 2 : q) },
+    choir: { name: 'Choir', says: 'Sets of one number: each +2', at: (q, c) => (c.kind === 'group' ? q + 2 : q) },
+    dawn: { name: 'Dawn', says: 'Beats 1 to 3: each +2', at: (q, c) => (c.beat <= 3 ? q + 2 : q) },
+    midnight: { name: 'Midnight', says: 'Beats 7 to 9: each +2', at: (q, c) => (c.beat >= 7 ? q + 2 : q) },
+    quartet: { name: 'Quartet', says: 'All four of one number: each +4', at: (q, c) => (c.kind === 'group' && c.size === 4 ? q + 4 : q) },
+    trio: { name: 'Small Company', says: 'Sets of three: each +1', at: (q, c) => (c.size === 3 ? q + 1 : q) },
+    flint: { name: 'Flint', says: '▲ Embers: each +1', at: (q, c) => (c.colour === EMBER ? q + 1 : q) },
     moss: { name: 'Moss', says: '■ Guard left over lasts one beat more' },
     thorns: { name: 'Thorns', says: 'Half of what is guarded strikes back' },
     spring: { name: 'Spring Tide', says: 'Healing beyond full strikes the keeper' },

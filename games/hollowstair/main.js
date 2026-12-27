@@ -64,7 +64,8 @@ const plans = () => [...draft.sets, ...sent.flatMap((o) => o.plan)];
 function why(ids) {
     const numbers = new Set(ids.map(numberOf)), colours = new Set(ids.map(colourOf));
     const nobody = ids.length > 1 && s.seats.some((p, i) => i !== me && p.in) && !s.seats.some((p, i) => p.in && p.hand.some((id) => completes(ids, id)));
-    if (ids.length < 3) return 'needs ' + (3 - ids.length) + ' more' + (nobody ? ', nobody has it' : '');
+    const there = nobody && s.table.some((t) => t.some((id) => completes(ids, id)));
+    if (ids.length < 3) return 'needs ' + (3 - ids.length) + ' more' + (there ? ', only on the stair' : nobody ? ', nobody has it' : '');
     if (numbers.size === 1) return 'one kind twice';
     if (colours.size === 1) return numbers.size < ids.length ? 'one number twice' : 'not in a row';
     return numbers.size < colours.size ? 'numbers differ' : 'kinds differ';
@@ -142,7 +143,7 @@ function tell() {
     $('#room').classList.toggle('full', n >= most);
     const mine = s.seats[me];
     const falls = !t.won && t.light <= 0;
-    $('#ready').textContent = mine.ready ? waiting('ready') : !draft.empty && s.phase === 'plan' ? 'A set is not whole' : t.won ? 'Strike and win' : falls ? 'Strike and fall' : 'Strike';
+    $('#ready').textContent = mine.ready ? waiting('ready') : !draft.empty && s.phase === 'plan' ? (draft.sets.every(kindOf) ? 'One set too many' : 'A set is not whole') : t.won ? 'Strike and win' : falls ? 'Strike and fall' : 'Strike';
     $('#ready').classList.toggle('falls', falls && s.phase === 'plan');
     $('#ready').classList.toggle('waits', mine.ready);
     // (The numbers at the top are those of the whole sets; they are faint while one is not.)
@@ -203,6 +204,9 @@ function over() {
         up.disabled = picked < 0 || !!s.seats[me].took;
         up.onclick = () => room.say([PICK, picked, drop]);
         if (!s.keeper.great && s.table.length > carries(s)) o.append(el('p', 'ask', 'Click the ' + carries(s) + ' sets on the stair that climb on with you. The others go home'));
+        const back = Math.round((s.us.full - s.us.light) * 0.5), lights = s.table.some((t) => !s.seats[me].album.includes(placeOf(t)));
+        if (lights && s.seats[me].album.length < 12) o.append(el('p', '', '★ The first of its sort to go home lights a hut there. Huts give you more light on every climb to come'));
+        if (back && !s.keeper.great) o.append(el('p', '', '+' + back + ' light: half of what is missing comes back'));
         o.append(row, ...(full ? [gives] : []), up);
     }
     if (s.phase === 'fallen') {
@@ -223,10 +227,18 @@ function mates() {
 
 // --- what one does ---------------------------------------------------------------------------
 function note(text) { $('#note').textContent = text; clearTimeout(note.t); note.t = setTimeout(() => { $('#note').textContent = ''; }, 2200 + text.length * 45); }
+/** Whether the stair has room for a part of the plan. */
+function holds(part) { const after = withPlan(s.table, [...part, ...sent.flatMap((o) => o.plan)]).length; return after <= roomFor(s) || after <= s.table.length; }
+/** What of the plan can be laid now: a part of it, or, where that is a set too many, all that is whole together, or another part that makes room. */
+function next() {
+    const hand = s.seats[me].hand, part = draft.part(s.table, hand);
+    if (!part || holds(part)) return part;
+    const whole = draft.sets.filter(kindOf);
+    return [whole, ...whole.map((o) => [o])].find((p) => draft.look(s.table, hand, p).ready && holds(p)) || part;
+}
 function changed(wish) {
-    for (let part; (part = draft.part(s.table, s.seats[me].hand));) {
-        const after = withPlan(s.table, [...part, ...sent.flatMap((o) => o.plan)]).length;
-        if (after > roomFor(s) && after > s.table.length) { note('The stair holds ' + roomFor(s) + ' sets: make two into one'); break; }
+    for (let part; (part = next());) {
+        if (!holds(part)) { note('The stair holds ' + roomFor(s) + ' sets: make two into one'); break; }
         room.say([LAY, ...planToBytes(part)]);
         kept.laid++;
         sound.whole(part.reduce((a, b) => (b.length > a.length ? b : a)).map((id) => [colourOf(id), numberOf(id)]).sort((a, b) => a[1] - b[1]));
@@ -316,7 +328,7 @@ addEventListener('pointerup', (ev) => {
     const [fx, , fz] = onFloor(cx, cy, 0.6);
     if ((inHand || inPlan) && !target(cx, cy, h.id) && lone(s).some((o) => o !== h.id && at.has(o) && Math.hypot(at.get(o).x - fx, at.get(o).z - fz) < 0.7)) { note('That one stands alone this turn: nothing goes with it'); draw(); return; }
     if (lone(s).includes(h.id)) { note(mine.out === h.id ? 'It stands alone this turn: drag it back to your hand first' : 'It stands alone this turn'); draw(); return; }
-    if (!inHand && !inPlan && cx < Math.max(bag.right, slot.right) + 12 && cy > slot.top - 12 && !mine.fresh.includes(h.id) && mine.out !== h.id) { note('Only creatures of your hand can go there'); draw(); return; }
+    if (!inHand && !inPlan && (on(bag) || on(slot) || (cx < Math.max(bag.right, slot.right) + 12 && cy > slot.top - 12)) && !mine.fresh.includes(h.id) && mine.out !== h.id) { note('Only creatures of your hand can go there'); draw(); return; }
     const to = target(cx, cy, h.id);
     draft.put([h.id], to && to.ids[0], s.table);
     changed(Math.max(0, Math.round(rowOf(onFloor(cx, cy, 0.6)[2]))));

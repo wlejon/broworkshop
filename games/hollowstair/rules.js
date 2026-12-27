@@ -42,7 +42,7 @@ function meet(s, roll = [chance(s, 99), chance(s, 99), chance(s, 99)]) {
     // Fitted to what tables of that floor do in a turn, so that a keeper lasts two or three.
     const habits = habitsOf(f), many = [1, 1, 1.5, 2.1, 2.5][n], hard = [1, 1, 1.12, 1.35, 1.5][n];
     const full = round((f === 1 ? 18 : 28 + within * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s) * (1 + 0.15 * s.roused));
-    s.keeper = { floor: f, roused: s.roused, drowsy: n > 1 && within > 0, great, habits, life: full, full, might: round((f === 1 ? 5 : 8 + within * 1.1 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + 0.2 * s.roused)), roll, turn: 0, sore: 0 };
+    s.keeper = { floor: f, roused: s.roused, drowsy: n > 1 && within > 0, great, habits, life: full, full, might: round((f === 1 ? 5 : 10 + within * 0.9 + story * 2.5) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + 0.2 * s.roused)), roll, turn: 0, sore: 0 };
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
     s.past = [];
@@ -51,7 +51,7 @@ function meet(s, roll = [chance(s, 99), chance(s, 99), chance(s, 99)]) {
     const k = s.keeper;
     k.life = k.full = 9999;
     const alone = turn(s.table, k, { light: 9999, full: 9999 }, s.charms).dealt;
-    k.life = k.full = Math.max(full, round(alone * 1.5));
+    k.life = k.full = Math.max(full, Math.min(round(alone * 1.5), k.drowsy ? round(full * 1.4) : Infinity));
 }
 
 /** At the foot of a story: all creatures back in the bag, new hands, a table to begin with. */
@@ -83,7 +83,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 14, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 15, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,

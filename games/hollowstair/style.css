@@ -13,7 +13,7 @@ header { position: fixed; left: 0; right: 0; top: 0; height: 58px; display: flex
 #view { position: fixed; left: 0; top: 0; }
 header, #habits, #side, footer, #bag, #out { text-shadow: 0 1px 4px #000, 0 0 12px #0009; }
 #habits { position: fixed; top: 48px; left: 50%; transform: translateX(-50%); padding: 3px 14px; border-radius: 12px; background: #12151cc0; white-space: nowrap; color: #dfe5ea; pointer-events: none; }
-#beats div { pointer-events: none; }
+#beats div { pointer-events: none; } #beats span { pointer-events: auto; }
 .far { position: fixed; transform: translate(-50%, -100%); display: flex; justify-content: center; gap: 3px; font-size: 19px; font-weight: 750; white-space: nowrap; }
 .far span { padding: 1px 6px; border-radius: 9px; background: #12151cd9; }
 .far .strike { color: #ff9a86; } .far .held { color: var(--good); } .far .shell { color: #c5d0e2; } .far .open { color: #ffe27a; }
