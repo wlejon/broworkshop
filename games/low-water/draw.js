@@ -65,7 +65,7 @@ export function createDraw(canvas) {
             const by = (l, d) => l.map((i) => [(i.x - p.x) ** 2 + (i.y - p.y) ** 2, i]).filter(([a]) => a < d * d).sort((a, b) => a[0] - b[0])[0]?.[1], o = by(s.posts, 60), i = by(s.items, 130);
             if (o && !p.posts.includes(o.row)) text(litAt(s) ? 'closer' : 'burns once the sea turns: then just walk by', Math.max(200, Math.min(W - 200, o.x)), o.y - 58, 20, '#fff'); else if (i) text('closer', i.x, i.y - 50, 22, '#fff');
         }
-        if (tip) drawTip(x, tip, { x: 12, y: H - 28, w: 676, up: 1 });
+        if (tip) drawTip(x, tip, { x: p?.here && p.x < 760 && p.y > 560 ? W - 688 : 12, y: H - 28, w: 676, up: 1 });
         if (p) { const ready = !p.cool && (p.role !== 3 || p.planks); x.fillStyle = 'rgba(12,24,32,0.72)'; x.fillRect(W / 2 - 170, 12, 340, 34); text(`${ROLES[p.role].power}: ${ready ? 'ready (Shift)' : p.cool ? (p.cool / FPS).toFixed(0) + ' s' : 'none left this tide'}`, W / 2, 30, 18, ready ? '#8bd17c' : '#9aa7b0'); }
     };
 }

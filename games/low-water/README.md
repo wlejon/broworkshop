@@ -6,7 +6,7 @@ low water. Seven tides make a night; alone, or with up to three others, people o
 strikes both, everybody runs on the same sand, and the wall with more lamps burning at the end has it. Nothing is ever taken from the other side.
 
 - `rules.js` the night: `tick(state, inputs)`, one whole number per player and frame. The same keys give the same night on every computer.
-  What falls costs a lamp, and two when not even half of what it needed stood; what held names whose pieces of this tide it hung on.
+  What falls costs a lamp, and two when not even half of what it needed stood; what held names whose pieces of this tide, or whose building, it hung on. Little brought home, and the surf washes pieces to the wall (`LEAST`). Who joins a running night is one more, and the wave is no heavier for them.
   Between two tides something special is offered for the next one (`EVENTS`): a wreck, a roost, seals, a gleam, a hush. The people go for it or let it lie. Not with two walls.
 - `shore.js` the ground and the tide. `hand.js` how good a load is.
 - `wall.js` the wall, the wave and its habits, the grey one's three blows at the end of the night (two where least stands, the last at one place, for about what the best three sets could hold), what the sea remembers of the last wall, clamps, and the bet of calling it higher. It uses the shared table, `lib/together/table.js`.
