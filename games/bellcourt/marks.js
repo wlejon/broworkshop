@@ -140,13 +140,13 @@ export function put(el, s, px = 0) {
 }
 /** A small box of words beside whatever one points at that has `data-says`, or that `other(x, y)` knows of. */
 export function explains(box, other = () => '') {
-    let over = '', at = [-99, -99];
+    let over = '', at = [-99, -99], card = null;
     const show = () => {
         const s = over || other(...at) || ''; if (box.dataset.said !== s) put(box, s);
         box.hidden = !s; if (!s) return;
-        const w = box.offsetWidth, h = box.offsetHeight; box.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, at[0] - w / 2))}px`; box.style.top = `${at[1] - h - 18 < 8 ? at[1] + 26 : at[1] - h - 18}px`;
+        const w = box.offsetWidth, h = box.offsetHeight; box.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, at[0] - w / 2))}px`; box.style.top = `${card ? card.getBoundingClientRect().bottom + 8 : at[1] - h - 18 < 8 ? at[1] + 26 : at[1] - h - 18}px`;
     };
-    addEventListener('pointermove', (e) => { at = [e.clientX, e.clientY]; over = e.target?.closest?.('[data-says]')?.dataset.says || ''; }, true);
+    addEventListener('pointermove', (e) => { at = [e.clientX, e.clientY]; /* (Under a card, not on its picture.) */ card = e.target?.closest?.('.door') || null; over = e.target?.closest?.('[data-says]')?.dataset.says || ''; }, true);
     addEventListener('pointerdown', () => { over = ''; at = [-99, -99]; show(); }, true);
     return show;
 }
