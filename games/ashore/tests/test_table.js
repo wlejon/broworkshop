@@ -1,0 +1,6 @@
+// Two at a table of another computer's: both see the same night; one gets up, and it goes on.
+const PORT = 28799, worker = () => new Worker('/app/tests/worker.js', { type: 'module' }), table = worker(), ann = worker(), ben = worker();
+const ask = (w, m = {}) => { let got = null; w.onmessage = (e) => { got = e.data; }; w.postMessage(m); assert(waitUntil(() => got, 8000), 'an answer'); return got; }, until = (why, f) => { for (let i = 0; i < 200; i++) { if (f()) return; sleep(50); } assert(false, why); };
+ask(table, { table: PORT }); ask(ann, { join: PORT, name: 'Ann' }); until('Ann sits', () => ask(ann).seat >= 0); ask(ann, { say: [1, 1, 0] }); ask(ann, { say: [2] }); until('it begins', () => ask(ann).f > 30);
+ask(ben, { join: PORT, name: 'Ben' }); until('Ben sits', () => ask(ben).seat >= 0); until('three out', () => ask(ann).here.filter(Boolean).length === 3 && ask(ben).here.filter(Boolean).length === 3); const f = ask(ben).f; until('it goes on', () => ask(ben).f > f + 120); assert(ask(ann).who.filter(Boolean).join() === ask(ben).who.filter(Boolean).join(), 'the same people');
+const seat = ask(ben).seat; ask(ben, { close: 1 }); until('Ben has gone', () => !ask(ann).who[seat]); const g = ask(ann).f; until('and the night goes on', () => ask(ann).f > g + 60); ask(ann, { close: 1 }); until('it rests', () => !ask(table).on); console.log('table: ok');

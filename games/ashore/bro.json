@@ -1,0 +1,29 @@
+{
+    "id": "ashore",
+    "name": "Call It Ashore",
+    "title": "Call It Ashore",
+    "description": "Call the big one onto a dry bank, and take the harbour's lamps back off it",
+    "version": "0.2.0",
+    "width": 1280,
+    "height": 800,
+    "minWidth": 720,
+    "minHeight": 480,
+    "lib": "../../lib",
+    "permissions": [
+        "net",
+        "mic"
+    ],
+    "shelf": {
+        "facts": [
+            "1 to 4, together",
+            "A first version: three to five minutes",
+            "Come and go any time"
+        ],
+        "how": [
+            "It charges whoever calls. Stand so that a dry bank lies between you, and it runs aground.",
+            "Pull the loose lamps off its back, and be gone before it shakes itself free.",
+            "Every lamp brought to the quay burns there. More in one trip counts more.",
+            "It remembers the last bank. All lamps home before morning."
+        ]
+    }
+}

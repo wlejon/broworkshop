@@ -1,0 +1,15 @@
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; background: #0a1c2a; color: #eef3f5; font: 17px system-ui, sans-serif; }
+#view { position: absolute; inset: 0; width: 100vw; height: 100vh; outline: none; }
+[hidden] { display: none !important; }
+#start, #end { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); padding: 28px 34px; border-radius: 14px; background: rgba(9, 24, 36, 0.94); border: 1px solid #2f4a5a; }
+#end { text-align: center; } #end.all { border-color: #ffd678; }
+h1, h2 { margin: 0 0 16px; font-size: 38px; } #end h2 { color: #ffd678; } #score { font-size: 26px; margin: 0 0 12px; }
+.row { display: flex; gap: 10px; align-items: center; margin: 12px 0; } .row > span { display: flex; gap: 10px; }
+button, input { font: inherit; color: inherit; padding: 9px 16px; border-radius: 8px; border: 1px solid #3d5b6c; background: #1a3444; } button { cursor: pointer; font-weight: 600; } button:hover { background: #274a5e; }
+button:focus-visible, input:focus-visible { outline: 3px solid #fff; } button.on { background: #ffd678; color: #12202b; border-color: #ffd678; }
+#go, #again { background: #8fdc8a; border-color: #8fdc8a; color: #10240f; font-size: 21px; } input:not([type=range]) { width: 190px; }
+#best { font-size: 20px; color: #ffd678; } #note { min-height: 1.3em; margin: 4px 0; color: #ffd0b0; }
+.keys { margin: 8px 0 0; font-size: 15px; color: #b9cbd5; } kbd { padding: 2px 7px; border: 1px solid #55707f; border-radius: 5px; background: #132936; color: #fff; }
+#who { margin: 0 auto 18px; border-spacing: 16px 4px; font-size: 20px; font-weight: 600; text-align: left; } .loudness { margin-left: 14px; } .loudness input { width: 100px; padding: 0; vertical-align: middle; }
+#side { position: absolute; right: 12px; top: 70px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; } .talk { display: flex; gap: 5px; align-items: center; opacity: 0.5; } .talk:hover { opacity: 1; } .talk button { padding: 5px 10px; font-size: 14px; } .talk .how { margin: 0; font-size: 14px; } .comings { font-weight: 600; text-align: right; }
