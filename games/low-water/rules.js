@@ -46,15 +46,17 @@ function place(s, g, lo, hi, room, others, side = -1) {
     for (let k = 0; k < 40; k++) { const o = { x: side < 0 ? 60 + roll(s) * (W - 120) : W * (0.08 + side * 0.46 + roll(s) * 0.38), y: 90 + roll(s) * (WALL - 160) }, h = heightAt(g, o.x, o.y); if (h < lo || h > hi) continue; best = o; if (others.every((q) => far(q, o) > room)) return o; }
     return best;
 }
-/** Three of the sea's highest that make a set; taken out of `sea`. */
-function chestOf(s, sea) { for (let k = 0; k < 60; k++) { const c = Math.floor(roll(s) * 4), n = 4 + Math.floor(roll(s) * 4) + (k < 30 ? 2 : 0), same = roll(s) < 0.5, want = [0, 1, 2].map((i) => sea.find((id) => (same ? numberOf(id) === n && colourOf(id) === (c + i) % 4 : numberOf(id) === n - i && colourOf(id) === c))); if (want.every((id) => id !== undefined) && kindOf(want)) { for (const id of want) sea.splice(sea.indexOf(id), 1); return want; } } return null; }
+/** What a chest holds, taken out of `sea`: of three high ones that make a set two, and one that does not go with them; and the third, that lies somewhere else. */
+function chestOf(s, sea) { for (let k = 0; k < 60; k++) { const c = Math.floor(roll(s) * 4), n = 4 + Math.floor(roll(s) * 4) + (k < 30 ? 2 : 0), same = roll(s) < 0.5, want = [0, 1, 2].map((i) => sea.find((id) => (same ? numberOf(id) === n && colourOf(id) === (c + i) % 4 : numberOf(id) === n - i && colourOf(id) === c))); if (want.every((id) => id !== undefined) && kindOf(want)) { for (const id of want) sea.splice(sea.indexOf(id), 1); const third = want.splice(Math.floor(roll(s) * 3), 1)[0], odd = [...sea].sort((a, b) => numberOf(b) - numberOf(a) || a - b).find((id) => !kindOf([...want, id])); if (odd === undefined) { sea.push(third); return null; } sea.splice(sea.indexOf(odd), 1); return { holds: [...want, odd], third }; } } return null; }
 /** A new tide: what lies out there, and who stands about. */
 function turn(s) {
     s.tide++; s.f = 0; s.phase = 'run'; const g = groundOf(s.seed), t = tideOf(s.tide), here = Math.max(1, hereOf(s)), low = t.low + 0.03, all = [];
     sight(s.wall, makeWave(() => roll(s), s.tide, weightOf(s), s.sea, s.wall.spots)); s.planks = []; s.items = []; const away = new Set([...s.wall.foot, ...s.wall.spots.flatMap((o) => o.ids)]), sea = [];
     for (let id = 0; id < PIECES; id++) if (!away.has(id)) sea.push(id);
     // A chest holds three that make a set, from deeper than the sea goes back.
-    for (let k = 0; k < 1 + (here + s.tide) / 3; k++) { const o = place(s, g, low, low + 0.25, 70, all); if (!o) continue; const three = chestOf(s, sea); if (!three) break; all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: 0, num: 0, fake: 0, chest: 1, ask: 0, holds: three }); }
+    for (let k = 0; k < 1 + (here + s.tide) / 3; k++) { const o = place(s, g, low, low + 0.25, 70, all); if (!o) continue; const c = chestOf(s, sea); if (!c) break; all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: 0, num: 0, fake: 0, chest: 1, ask: 0, holds: c.holds });
+        // The third lies as deep, but a good way off.
+        let q = null; for (let n = 0; n < 12 && !(q && Math.abs(q.x - o.x) > 380); n++) q = place(s, g, low, low + 0.25, 60, all); q ??= o; all.push(q); s.items.push(piece(c.third, q.x, q.y)); }
     for (const id of sea) { const h = bedOf(numberOf(id)); if (h < low) continue; const o = place(s, g, h - 0.05, h + 0.05, 44, all); if (o) { all.push(o); s.items.push(piece(id, o.x, o.y)); } }
     for (let k = 0; k < Math.min(7, s.tide - 1); k++) { const o = place(s, g, low, 0.75, 70, all); if (o) { all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: Math.floor(roll(s) * 4), num: 9, fake: 1, chest: 0, ask: 0 }); } }
     // Herons stand where most went the tide before, seals where they like.

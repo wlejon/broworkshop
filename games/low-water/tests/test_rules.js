@@ -1,6 +1,7 @@
 // The rules by themselves: same keys same night, going back and playing on, who leaves keeps what they carried, and each creature's use.
 import { createNight, tick, KEYS, headUp } from '../rules.js';
 import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
+import { kindOf, numberOf } from '/lib/together/table.js';
 import { planFor } from '../mason.js';
 import { blow, makeWave, storm, weakest } from '../wall.js';
 import { createMate } from '../mates.js';
@@ -45,7 +46,7 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
     const w = createWall(), plain = (weight) => ({ weight, no: -1, half: '', soft: 0 }); w.foot = [0, 1, 2, 3, 13, 14, 15, 70, 71]; sight(w, [plain(10), plain(12), plain(5), plain(5), { ...plain(5), no: 0 }]); assert(dareTo(w, 3) && w.strikes[0].weight === 30 && dareTo(w, 2) && w.strikes[0].weight === 20 && dareTo(w, 1) && w.strikes[0].weight === 10, 'called higher and lower');
     assert(build(w, 0, [], [{ place: 0, ids: [0, 1, 2, 3] }]).ok && build(w, 0, [], [{ place: 3, ids: [13, 14, 15] }]).ok, 'before the wave one lands as often as one likes'); assert(build(w, 0, [], [{ place: 6, ids: [70, 71] }]).why === 'sets', 'two are no set');
     let r = strike(w); assert(!dareTo(w, 2) && w.held === 10, 'no more calling once it strikes'); assert(r.held && r.taken.join() === '3' && w.spots[0].ids.join() === '0,1,2', 'held, and the four went'); w.clamps = 1; assert(clampOn(w, 3) && !w.clamps, 'clamped'); assert(build(w, 0, [], [{ place: 12, ids: [0, 1, 2] }]).ok, 'what stands behind the wave comes in again'); assert(build(w, 0, [], [{ place: 9, ids: [0, 1, 2] }]).why === 'once' && build(w, 1, [], [{ place: 6, ids: [0, 1, 2] }]).ok, 'one landing each');
-    r = strike(w); assert(r.held && !r.taken.length, 'clamped, it lost nothing'); r = strike(w); assert(r.held && r.fell.length === 2 && w.foot.includes(0), 'three that lose one fall down'); assert(!strike(w).held, 'nothing stood there'); w.foot = [0, 1, 2]; build(w, 0, [], [{ place: 12, ids: [0, 1, 2] }]); assert(strengthOf(w, 4) === 0 && !strike(w).held, 'it goes through its colour'); w.foot = [8, 7, 6, 5, 4, 3, 2, 1]; ebb(w); assert(w.foot.join() === '1,2,3,4,5,6', 'the six lowest stay dry');
+    r = strike(w); assert(r.held && !r.taken.length, 'clamped, it lost nothing'); r = strike(w); assert(r.held && r.fell.length === 2 && w.foot.includes(0), 'three that lose one fall down'); assert(!strike(w).held, 'nothing stood there'); w.foot = [0, 1, 2]; build(w, 0, [], [{ place: 12, ids: [0, 1, 2] }]); assert(strengthOf(w, 4) === 0 && !strike(w).held, 'it goes through its colour'); ebb(w); assert(w.at === -1 && !w.strikes.length, 'and is over');
 }
 {   // Mates that leave the deep to people take nothing over five, and open no chest.
     const s = createNight({ seed: 21, seats: 1, sea: 0, here: [1] }), mate = createMate(0, { skill: 0.6, upTo: 5 }); let most = 0, any = 0; while (s.phase === 'run') { tick(s, [mate(s)]); for (const i of s.players[0].load) { any++; most = Math.max(most, i.num); } } assert(any && most <= 5, `it took a ${most}`);
@@ -55,6 +56,12 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 }
 {   // The last hour: three blows, each where least stands; a level wall holds them.
     const w = createWall(); w.spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }, { place: 6, ids: [24, 25, 26] }, { place: 9, ids: [33, 34, 35] }, { place: 12, ids: [0, 1, 2] }]; storm(w, 7, 1, 0); assert(weakest(w) === 4 && !dareTo(w, 2) && w.at === -1, 'it goes for the weakest'); const r = blow(w); assert(r.stretch === 4 && w.storm === 2 && w.at === -1 && w.hits.length === 1, 'and comes again'); blow(w); blow(w); assert(w.storm === 4 && w.hits.length === 3, 'three times');
+}
+{   // No chest holds a set; two of it belong together, and what makes them three lies on the same sand.
+    for (let seed = 1; seed < 30; seed++) { const s = createNight({ seed, seats: 2, here: [1, 1] }), loose = s.items.filter((i) => !i.chest && !i.fake).map((i) => i.id); for (const c of s.items.filter((i) => i.chest)) assert(!kindOf(c.holds) && loose.some((id) => [0, 1, 2].some((k) => kindOf([...c.holds.filter((_, i) => i !== k), id]))), `a chest of night ${seed}`); }
+}
+{   // What waits for its third stays: eighteen pieces lie dry, the lowest.
+    const w = createWall(); w.foot = Array.from({ length: 24 }, (_, i) => i); const low = [...w.foot].sort((x, y) => numberOf(x) - numberOf(y)).slice(0, 18).map(numberOf); ebb(w); assert(w.foot.length === 18 && Math.max(...w.foot.map(numberOf)) === Math.max(...low), 'eighteen stay');
 }
 {   // The sea remembers what stood: it comes against it, and two sets that change places hold again.
     const spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }], quiet = () => 0.5; assert(makeWave(quiet, 1, 1, 0, spots).every((s) => !s.kept), 'nothing to remember at first'); const s = makeWave(quiet, 3, 1, 0, spots); assert(s[0].kept && s[0].no === 0 && s[1].kept && s[1].no === 1, 'against each its colour');

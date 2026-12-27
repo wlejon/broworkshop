@@ -2,7 +2,7 @@
 // whole lands by itself before the wave. Between two strikes everybody has one landing, so there it waits for "Lay it".
 import { colourOf, kindOf, landAt, numberOf, sorted } from '/lib/together/table.js';
 import { FPS, H, W } from './shore.js';
-import { BLOWS, SLOTS, STRETCHES, holdsOf, mayLand, stretchOf, weakest } from './wall.js';
+import { BLOWS, DRY, SLOTS, STRETCHES, holdsOf, mayLand, stretchOf, weakest } from './wall.js';
 import { KINDS, SIGNS } from './draw.js';
 import { LAMPS, TIDES } from './rules.js';
 import { createWallTips, drawTip } from './tips.js';
@@ -76,7 +76,7 @@ export function createWallView(say, seen) {
             }
         }
         const used = new Set([...mine.values()].flat()), foot = v.foot.filter((id) => !used.has(id)).sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b) || a - b), step = Math.min(PW + 4, (W - 120) / Math.max(1, foot.length));
-        text(foot.length ? 'At the foot of the wall, for everybody' : 'Nothing lies at the foot of the wall', 60, 612, 19, INK, 'left'); if (foot.length > 6 && !v.storm && s.tide < TIDES) text(`the sea takes all but the six lowest after the wave`, W - 60, 612, 19, '#7a3b22', 'right');
+        text(foot.length ? 'At the foot of the wall, for everybody' : 'Nothing lies at the foot of the wall', 60, 612, 19, INK, 'left'); if (foot.length > DRY && !v.storm && s.tide < TIDES) text(`the sea takes all but the ${DRY} lowest after the wave`, W - 60, 612, 19, '#7a3b22', 'right');
         foot.forEach((id, n) => { const X = 60 + n * step; piece(id, X, FOOT); rects.pieces.push({ id, x: X, y: FOOT, w: step, h: PH }); }); for (const f of tops) f(); if (hold?.moved) for (const id of hold.ids) piece(id, 0, 0);
         // What was carried off goes up and away with the strike.
         if (s.rest && v.last) { const u = 1 - s.rest / (1.5 * FPS), a = X0 + v.last.stretch * COL; v.last.taken.forEach((id, n) => { x.globalAlpha = 1 - u; at.set(id, { x: a + 60 + n * 60, y: 300 - 260 * u }); piece(id, a + 60 + n * 60, 300 - 260 * u); x.globalAlpha = 1; }); }

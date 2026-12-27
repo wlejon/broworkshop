@@ -1,7 +1,7 @@
 // tips.js — each thing explained once, when it first turns up, in the place where it is. What has been understood is not said again.
 import { FPS, SURGES, W, WALL, partOf, tideOf } from './shore.js';
 import { TIDES, headUp, holds, litAt } from './rules.js';
-import { weakest } from './wall.js';
+import { DRY, weakest } from './wall.js';
 import { layOut } from './hand.js';
 
 const near = (p, o, d) => (p.x - o.x) ** 2 + (p.y - o.y) ** 2 < d * d;
@@ -15,6 +15,7 @@ const TIPS = [
     ['heron', (s, p) => s.herons.find((h) => near(p, h, 260)), 'A heron. Head up, it strikes at what moves: stand still. Head down, walk by', (s, p) => false],
     ['chest', (s, p) => s.items.find((i) => i.chest && near(p, i, 110)), 'A chest. Hold Space for three seconds, or let a heron strike it', (s) => false],
     ['deep', (s, p, part) => part !== 'back' && p.y < WALL && s.players.some((q) => q.mate && q.here) && s.items.filter((i) => i.chest || !i.fake && i.num > 5).sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - (b.x - p.x) ** 2 - (b.y - p.y) ** 2)[0], 'Your mates bring in the small ones. The chests, and what lies far out, are for you', (s, p) => p.load.some((i) => i.num > 5)],
+    ['third', (s, p) => p.load.length > 0 && s.moments.some((m) => m.kind === 'open' && s.frame - m.f < 300 && near(p, m, 160)) && p, 'Two of a chest go together, and one does not. What would make them three lies somewhere out here, on this same sand', () => false],
     ['bell', (s, p) => litAt(s) && s.f < tideOf(s.tide).ebb + tideOf(s.tide).slack + 2 * FPS && p.load.length && (s.posts.filter((o) => !p.posts.includes(o.row)).sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - (b.x - p.x) ** 2 - (b.y - p.y) ** 2)[0]), 'The bell: the sea is about to turn. Touch this post on the way home with three pieces, and there is a clamp for the wall', (s, p) => p.posts.length > 0],
     ['posts', (s, p) => p.posts.length === 1 && p, 'One clamp. Every row of posts on the way is one more. A clamped set loses nothing to the wave', (s, p) => p.y > WALL || p.posts.length > 1],
     ['surge', (s, p, part) => part === 'back' && p.y < WALL && p, `The sea comes in ${SURGES} surges. The yellow line is where the next one ends, the clock says when`, (s, p) => p.y > WALL],
@@ -44,7 +45,7 @@ const AT_WALL = [
     ['storm', (w) => { if (!w.storm) return false; const i = weakest(w); return { x: 188 + i * 304, y: 138, w: 190 }; }, 'The last hour. The grey one waits before the stretch where least stands, and moves when that is another. Make them level: each has to hold'],
     ['build', (w) => w.at < 0 && w.foot.length > 2 && { x: 84, y: 665 }, 'Drag three that make a set onto a stretch: one number in different colours, or a row in one colour. It lands by itself'],
     ['short', (w, s, short) => w.at < 0 && !w.storm && w.spots.length > 0 && short >= 0 && { x: 188 + short * 304, y: 138, w: 190 }, 'So much stands here, of what it takes. If it stays short, the wave breaks through and a lamp goes out'],
-    ['dry', (w, s) => w.at < 0 && s.tide < TIDES && w.spots.length > 1 && w.foot.length > 6 && { x: 1300, y: 640 }, 'What is still here after the wave the sea takes back, all but the six lowest'],
+    ['dry', (w, s) => w.at < 0 && s.tide < TIDES && w.spots.length > 1 && w.foot.length > DRY && { x: 1300, y: 640 }, `What is still here after the wave the sea takes back, all but the ${DRY} lowest`],
     ['remember', (w) => { const i = w.at < 0 ? w.strikes.findIndex((q) => q.kept) : -1; return i >= 0 && { x: 188 + i * 304, y: 93, w: 302 }; }, 'The sea remembers what stood here, and comes against it. Drag a set by its handle onto another one, and the two change places'],
     ['remake', (w) => w.at < 0 && w.spots.length > 3 && { x: 433, y: 338, w: 168 }, 'What stands can be taken apart, by anybody, as long as every rest is a set again'],
     ['clamp', (w) => w.at < 0 && w.clamps > 0 && w.spots.length > 1 && { x: 500, y: 40 }, 'A clamp holds a set fast: the strike carries nothing off it'],

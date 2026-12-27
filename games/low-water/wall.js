@@ -28,7 +28,7 @@ export function holdsOf(ids, strike) { let v = 0; for (const id of ids) if (colo
 export const strengthOf = (w, i) => w.spots.reduce((v, s) => v + (stretchOf(s.place) === i ? holdsOf(s.ids, w.strikes[i]) : 0), 0);
 
 /** How heavy a tide is, before the chances of each strike. */
-function baseOf(tide, people, sea) { const k = Math.max(1, people), i = Math.min(3, Math.floor(k)), table = [0, 0.5, 1.45, 1.75, 1.95]; return (GROW[0] + GROW[1] * tide + GROW[2] * tide * tide) * (table[i] + (table[i + 1] - table[i]) * (k - i)) * SEA[sea]; }
+function baseOf(tide, people, sea) { const k = Math.max(1, people), i = Math.min(3, Math.floor(k)), table = [0, 0.4, 1.45, 1.75, 1.95]; return (GROW[0] + GROW[1] * tide + GROW[2] * tide * tide) * (table[i] + (table[i + 1] - table[i]) * (k - i)) * SEA[sea]; }
 
 export const createWall = () => ({ spots: [], foot: [], strikes: [], at: -1, landed: [0, 0, 0, 0], clamps: 0, clamped: [], held: 0, dare: 1, hits: [], last: null, storm: 0, blows: [] });
 /** The wave is seen: from now on it is known what comes. */
@@ -45,8 +45,8 @@ export function build(w, seat, hand, plan) {
     const gone = new Set(r.laid); w.spots = r.spots; w.foot = w.foot.filter((id) => !gone.has(id)); if (w.at >= 0) w.landed[seat] = 1; { const was = w.clamped.length; w.clamped = w.clamped.filter((p) => w.spots.some((s) => s.place === p)); w.clamps += was - w.clamped.length; }
     return { ...r, hand: hand.filter((id) => !gone.has(id)) };
 }
-/** The wave is over: of what still lies at the wall's foot the sea leaves six, the lowest, and takes the rest. */
-export const DRY = 6;
+/** The wave is over: of what still lies at the wall's foot the sea leaves eighteen, the lowest, and takes the rest. */
+export const DRY = 18;
 export function ebb(w) { w.foot = sorted(w.foot).slice(0, DRY); w.at = -1; w.strikes = []; w.clamped = []; }
 /** Holds a set fast, so that the next strike on it carries nothing off; or lets go again before the wave. */
 export function clampOn(w, place) { if (w.clamped.includes(place)) { w.clamped = w.clamped.filter((p) => p !== place); w.clamps++; return true; } if (!w.clamps || !w.spots.some((s) => s.place === place) || stretchOf(place) < w.at) return false; w.clamps--; w.clamped.push(place); return true; }
