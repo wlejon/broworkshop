@@ -75,11 +75,12 @@ function turn(s) {
     // On its back the grey one carries the two highest, from where nobody gets to this time.
     const back = s.tide < 3 ? [] : sea.filter((id) => bedOf(numberOf(id)) < low).sort((a, b) => numberOf(b) - numberOf(a) || a - b).slice(0, 2); for (const id of back) sea.splice(sea.indexOf(id), 1);
     for (const id of sea) { const h = bedOf(numberOf(id)); if (h < low) continue; const o = place(s, g, h - 0.05, h + 0.05, 44, all); if (o) { all.push(o); s.items.push(piece(id, o.x, o.y)); } }
-    for (let k = 0; k < Math.min(7, s.tide - 1); k++) { const o = place(s, g, low, 0.75, 70, all); if (o) { all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: Math.floor(roll(s) * 4), num: 9, fake: 1, chest: 0, ask: 0 }); } }
+    // By a calm sea fewer lures, herons and seals: one has longer there, and would only meet them more often.
+    const more = s.sea && here > 2 ? 1 : 0; for (let k = 0; k < (s.sea ? Math.min(7, s.tide - 1) : Math.floor(s.tide / 2)); k++) { const o = place(s, g, low, 0.75, 70, all); if (o) { all.push(o); s.items.push({ id: 100 + s.next++, x: Math.round(o.x), y: Math.round(o.y), kind: Math.floor(roll(s) * 4), num: 9, fake: 1, chest: 0, ask: 0 }); } }
     // Herons stand where most went the tide before, seals where they like.
     const warm = s.tracks.map((v, i) => [v, i]).filter(([v]) => v > 40).sort((a, b) => b[0] - a[0] || a[1] - b[1]); s.herons = []; s.seals = [];
-    for (let k = 0; k < Math.min(5, Math.floor((s.tide + 1) / 2) + (here > 2 ? 1 : 0)); k++) { const c = warm[k]?.[1], o = c === undefined ? place(s, g, low, 0.68, 260, s.herons) : { x: (c % 8 + 0.3 + roll(s) * 0.4) * W / 8, y: (Math.floor(c / 8) + 0.3 + roll(s) * 0.4) * WALL / 4 }; if (o) s.herons.push({ x: Math.round(o.x), y: Math.round(clamp(o.y, 40, WALL - 150)), t: Math.floor(roll(s) * 200), up: 0, aim: null }); }
-    for (let k = 0; k < Math.min(4, Math.floor(s.tide / 2) + (here > 2 ? 1 : 0)); k++) { const o = place(s, g, low + 0.05, 0.7, 260, s.seals); if (o) s.seals.push({ x: Math.round(o.x), y: Math.round(o.y), wake: 0, run: 0, dir: -1, drift: 0 }); }
+    for (let k = 0; k < Math.min(s.sea ? 5 : 2, Math.floor((s.tide + 1) / 2) + more); k++) { const c = warm[k]?.[1], o = c === undefined ? place(s, g, low, 0.68, 260, s.herons) : { x: (c % 8 + 0.3 + roll(s) * 0.4) * W / 8, y: (Math.floor(c / 8) + 0.3 + roll(s) * 0.4) * WALL / 4 }; if (o) s.herons.push({ x: Math.round(o.x), y: Math.round(clamp(o.y, 40, WALL - 150)), t: Math.floor(roll(s) * 200), up: 0, aim: null }); }
+    for (let k = 0; k < Math.min(s.sea ? 4 : 2, Math.floor(s.tide / 2) + more); k++) { const o = place(s, g, low + 0.05, 0.7, 260, s.seals); if (o) s.seals.push({ x: Math.round(o.x), y: Math.round(o.y), wake: 0, run: 0, dir: -1, drift: 0 }); }
     s.tracks = s.tracks.map(() => 0);
     // Two posts to a row, left and right; a row the sea does not lay bare is not there.
     s.posts = []; POSTS.forEach((h, row) => { if (h < low) return; for (const side of [0, 1]) { const o = place(s, g, h - 0.03, h + 0.03, 0, s.posts, side); if (o) s.posts.push({ x: Math.round(o.x), y: Math.round(o.y), row }); } });
