@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Common Table</title>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <header>
+    <div id="time"><div id="left"></div></div>
+    <div id="seats"></div>
+  </header>
+  <main id="table"><div id="say" role="status"></div></main>
+  <footer id="hand"><div id="drip"></div></footer>
+  <section id="start">
+    <h1>Common Table</h1>
+    <p>Three or more in a row of one colour, or three or four of one number in different colours. Take anything on the table apart, as long as every piece is in a set again.</p>
+    <div class="pick" id="mode"><button data-v="race">Race: first empty hand</button><button data-v="together">Together: all hands empty</button></div>
+    <div class="pick" id="with"><button data-v="1">With one</button><button data-v="2">Two</button><button data-v="3">Three</button></div>
+    <div class="pick" id="level"><button data-v="easy">Easy-going</button><button data-v="even">Even</button><button data-v="sharp">Sharp</button></div>
+    <div id="how"><div id="result"></div><button id="go">Play</button></div>
+    <p class="keys">Drag a piece onto a set, or onto the empty table. Click one in your hand to put it where it fits. Shift-click to take several. <b>Z</b> undoes, <b>Esc</b> puts everything back, <b>H</b> shows something that works.</p>
+  </section>
+<script type="module" src="/app/main.js"></script>
+</body>
+</html>
