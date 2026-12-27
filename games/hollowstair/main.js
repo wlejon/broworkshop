@@ -4,7 +4,7 @@ import { planToBytes } from '/lib/together/commands.js';
 import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { CHARMS, HABITS, KINDS, value, sunk, muster } from '/app/beats.js';
-import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, BEAT } from '/app/rules.js';
+import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, OUT, lone, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT } from '/app/tips.js';
@@ -65,17 +65,18 @@ function why(ids) {
 
 function draw(wish = null) {
     const sets = withPlan(s.table, plans()), was = places.rows;
-    const spots = places.settle(sets.map((o) => o.ids), wish);
+    const spots = places.settle([...sets.map((o) => o.ids), ...lone(s).map((id) => [id])], wish), alones = lone(s);
     if (places.rows !== was || !box) measure();
     const out = new Map(), mine = s.seats[me], acting = s.phase === 'act' && s.beat >= 1 && s.beat <= 9 ? s.beat : 0, lights = [];
     whys.textContent = '';
     for (const o of spots) {
-        const open = !kindOf(o.ids), at = o.cells.map((c) => stand(c)), xs = at.map((p) => p.x), zs = at.map((p) => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+        const single = alones.includes(o.ids[0]), open = !kindOf(o.ids) && !single, at = o.cells.map((c) => stand(c)), xs = at.map((p) => p.x), zs = at.map((p) => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
         lights.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, half: [(x1 - x0) / 2 + 0.66, (z1 - z0) / 2 + 0.58], open });
         const going = s.phase === 'spoils' && !s.keeper.great ? s.carry.includes(s.table.findIndex((t) => t.includes(o.ids[0]))) : null;
         lights.at(-1).warm = going;
-        if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? 'climbs on' : 'home +' + value(o.ids) + (mine.album.includes(placeOf(o.ids)) ? '' : '  ★ new')), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
-        o.cells.forEach((c, i) => { out.set(c.id, at[i]); mark(c.id, { open, fresh: mine.fresh.includes(c.id), acts: acting === numberOf(c.id) }); });
+        if (single) { const l = el('div', 'why on', 'this turn only'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
+        else if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? 'climbs on' : 'home +' + value(o.ids) + (mine.album.includes(placeOf(o.ids)) ? '' : '  ★ new')), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
+        o.cells.forEach((c, i) => { out.set(c.id, at[i]); mark(c.id, { open, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id) }); });
     }
     const hand = mine.hand.filter((id) => !out.has(id)).sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b)), step = Math.min(1.3, 10.6 / Math.max(1, hand.length));
     hand.forEach((id, k) => { out.set(id, { x: (k - (hand.length - 1) / 2) * step, y: -0.32, z: HAND_Z }); mark(id, {}); });
@@ -128,6 +129,7 @@ function tell() {
     $('#ready').textContent = mine.ready ? 'Waiting' : t.won ? 'Strike and win' : 'Strike';
     $('#ready').classList.toggle('waits', mine.ready);
     $('#bag').classList.toggle('used', mine.swapped >= SWAPS || !s.bag.length);
+    $('#out').classList.toggle('used', mine.out >= 0);
     $('#bag span').textContent = '●'.repeat(Math.max(0, SWAPS - mine.swapped)) + '○'.repeat(Math.min(SWAPS, mine.swapped));
     $('#ready').disabled = s.phase !== 'plan';
     tip();
@@ -140,7 +142,7 @@ function tip() {
     e.hidden = !t || s.phase !== 'plan' || !$('#party').hidden;
     if (e.hidden) return;
     e.textContent = t.says;
-    const [x, y] = { hand: () => onScreen(0, 1.5, HAND_Z), sets: () => onScreen(0, 0, LANES.front - 2.2), beats: () => onScreen(0, 0, LANES.front - 0.7), keeper: () => onScreen(0, 3.4, LANES.back), bag: () => [250, innerHeight - 150] }[t.at]();
+    const [x, y] = { hand: () => onScreen(0, 1.5, HAND_Z), sets: () => onScreen(0, 0, LANES.front - 2.2), beats: () => onScreen(0, 0, LANES.front - 0.7), keeper: () => onScreen(0, 3.4, LANES.back), bag: () => [250, innerHeight - 220], out: () => [250, innerHeight - 220] }[t.at]();
     Object.assign(e.style, { left: x + 'px', top: y + 'px' });
 }
 
@@ -205,7 +207,7 @@ function about(ev) {
     const e = !hold && ev.target.closest && ev.target.closest('.piece'), t = $('#about');
     t.hidden = !e;
     if (!e || !s) return;
-    const id = +e.dataset.id, c = muster(withPlan(s.table, plans()).map((o) => o.ids).filter(kindOf), s.charms).flat().find((o) => o.id === id), k = colourOf(id), r = e.getBoundingClientRect();
+    const id = +e.dataset.id, c = muster(withPlan(s.table, plans()).map((o) => o.ids).filter(kindOf), s.charms, lone(s)).flat().find((o) => o.id === id), k = colourOf(id), r = e.getBoundingClientRect();
     const q = c && [c.q, Math.ceil(c.q / 2), c.q * 2, c.q][k];
     t.textContent = ABOUT[k][0] + ' ' + ABOUT[k][1] + (c ? ' ' + q : k ? '' : ' 3 or more') + ', on beat ' + numberOf(id);
     Object.assign(t.style, { left: r.left + r.width / 2 + 'px', top: r.top - 6 + 'px' });
@@ -233,19 +235,26 @@ addEventListener('pointerup', (ev) => {
         draw();
         return;
     }
+    const slot = $('#out').getBoundingClientRect();
+    if (inHand && !inPlan && cx < slot.right + 12 && cy > slot.top - 12) {
+        if (mine.out >= 0) note('One a turn stands alone'); else room.say([OUT, h.id]);
+        draw();
+        return;
+    }
     if (cy > onScreen(0, 0, LANES.front + 0.35)[1]) {
         if (inPlan) draft.back([h.id], s.table);
-        else if (mine.fresh.includes(h.id)) room.say([BACK, h.id]);
+        else if (mine.fresh.includes(h.id) || mine.out === h.id) room.say([BACK, h.id]);
         else if (!inHand) note('Only what you laid this turn goes back to your hand');
         draw();
         return;
     }
+    if (lone(s).includes(h.id)) { note(mine.out === h.id ? 'It stands alone this turn: drag it back to your hand first' : 'It stands alone this turn'); draw(); return; }
     // The set it was dropped on or beside, as things lie on the floor: only one it could belong to.
     const [fx, , fz] = onFloor(cx, cy, 0.6);
     let near = null, least = 1;
     for (const o of places.at) {
         const others = o.cells.filter((c) => c.id !== h.id);
-        if (!others.length || !goes(others.map((c) => c.id), h.id)) continue;
+        if (!others.length || lone(s).includes(others[0].id) || !goes(others.map((c) => c.id), h.id)) continue;
         const at = others.map(stand), x0 = Math.min(...at.map((p) => p.x)), x1 = Math.max(...at.map((p) => p.x)), z0 = Math.min(...at.map((p) => p.z)), z1 = Math.max(...at.map((p) => p.z));
         const d = Math.max(Math.max(x0 - fx, fx - x1, 0) / (LANES.width * 1.35), Math.max(z0 - fz, fz - z1, 0) / (LANES.row * 0.62));
         if (d < least) { least = d; near = others[0].id; }
@@ -272,7 +281,7 @@ function help() {
     if (s.phase !== 'plan') return;
     const got = find(s.table, s.seats[me].hand, { deep: 3, tries: 4000 });
     hint.clear();
-    if (got) for (const id of got.plan.flat()) hint.add(id); else note('Nothing of your hand goes down now: swap one, or strike');
+    if (got) for (const id of got.plan.flat()) hint.add(id); else note('Nothing of your hand goes down now: swap one, or send one out alone');
     draw();
 }
 $('#hint').onclick = help;
@@ -388,7 +397,7 @@ function frame(now) {
 function look() {
     const mine = s.seats[me];
     sent = sent.filter((o) => s.frame < o.until && o.plan.some((p) => !s.table.some((t) => t.length === p.length && p.every((id) => t.includes(id)))));
-    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life]);
+    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.out, p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life]);
     if (look === drawn) return;
     drawn = look;
     if (s.phase !== 'plan') draft.clear();

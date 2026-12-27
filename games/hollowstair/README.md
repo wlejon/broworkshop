@@ -16,5 +16,5 @@ People come and go while a climb is on. Keepers are fitted to how many are there
   `keeper_worker.js`. `stage.js` the tower, the light, the water and everything that moves; `shaders/` the surfaces.
 - `server.js` holds a table: `bro-server --grant net games/hollowstair`, on the port in `port.js`. It keeps what people brought home, and the climbs.
 
-`tests/test_climb.js` climbs by dragging. `tests/test_table.js` has two people at a table, one of whom leaves.
+`tests/test_climb.js` climbs by dragging. `tests/test_table.js` has two people at a table, one of whom leaves. `tests/test_out.js` sends one out alone and counts that nobody is lost; `tests/test_album.js` checks the places at home.
 `tools/portraits.js`, `tools/look.js` and `tools/film.js` make pictures of the creatures, of a floor and of a turn.

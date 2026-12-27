@@ -26,15 +26,15 @@ export const CHARMS = {
 };
 
 /** How strongly each creature of a set acts, before charms. */
-export const strength = (kind, size) => (kind === 'run' ? [3, 3, 3, 3, 4, 5, 6, 6, 7, 7][size] : size === 4 ? 5 : 3);
+export const strength = (kind, size) => (kind === 'run' ? [3, 3, 3, 3, 4, 5, 6, 6, 7, 7][size] : kind === 'group' && size === 4 ? 5 : 3);
 /** What a set is worth at home. */
 export const value = (ids) => ids.length * ids.length;
 
-/** The creatures of a table by beat, with the strength each has. */
-export function muster(table, charms) {
+/** The creatures of a table by beat, with the strength each has; `lone` are those who stand alone this turn. */
+export function muster(table, charms, lone = []) {
     const beats = Array.from({ length: 10 }, () => []);
-    for (const ids of table) {
-        const kind = kindOf(ids), size = ids.length;
+    for (const ids of [...table, ...lone.map((id) => [id])]) {
+        const kind = kindOf(ids) || 'lone', size = ids.length;
         for (const id of ids) {
             const c = { id, beat: numberOf(id), colour: colourOf(id), kind, size };
             let q = strength(kind, size);
@@ -91,10 +91,11 @@ export function intent(keeper, beats) {
  * @param {{ light: number, full: number }} us
  * @param {string[]} charms
  * @param {number} [changed] how many creatures changed their set this turn
+ * @param {number[]} [lone] who stands alone
  * @returns {{ beats: Object[], life: number, light: number, dealt: number, taken: number, sore: number, won: boolean, snatched: boolean }}
  */
-export function turn(table, keeper, us, charms, changed = 0) {
-    const beats = muster(table, charms), plan = intent(keeper, beats), has = (c) => charms.includes(c);
+export function turn(table, keeper, us, charms, changed = 0, lone = []) {
+    const beats = muster(table, charms, lone), plan = intent(keeper, beats), has = (c) => charms.includes(c);
     let life = keeper.life, light = us.light, mark = 0, over = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false;
     const out = [];
     for (let b = 1; b <= 9 && life > 0 && light > 0; b++) {
