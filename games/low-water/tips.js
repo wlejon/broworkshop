@@ -18,6 +18,8 @@ const TIPS = [
     ['chest', (s, p) => s.items.find((i) => i.chest && near(p, i, 130)), 'A chest. Hold Space for three seconds, or let a heron strike it', (s) => false, 1],
     ['deep', (s, p, part) => part !== 'back' && p.y < WALL && s.players.some((q) => q.mate && q.here) && s.items.filter((i) => i.chest || !i.fake && i.num > 5).sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - (b.x - p.x) ** 2 - (b.y - p.y) ** 2)[0], 'Your mates bring in the small ones. The chests, and what lies far out, are for you. Or right click one: a mate goes for it, if it can', (s, p) => p.load.some((i) => i.num > 5)],
     ['idle', (s, p, part) => part === 'slack' && s.f > tideOf(s.tide).ebb + 5 * FPS && s.players.find((q) => q.mate && q.here && q.side === p.side && q.y > WALL && !q.load.length), 'A mate has brought its share, and leaves the rest to you. Right click a thing out here, and a mate fetches it', () => false],
+    // The first time a load is in danger is the moment to know what saves it.
+    ...['Shift, now: you dash, and keep what you carry', 'Shift, now: you throw all you carry ten steps towards the wall'].map((said, role) => ['save' + role, (s, p, part) => p.role === role && !p.cool && p.load.length > 1 && p.y < WALL - (role ? 270 : 110) && (part === 'back' || s.grey?.up) && p, said, (s, p) => p.cool > 0, 1]),
     ['third', (s, p) => p.load.length > 0 && s.moments.some((m) => m.kind === 'open' && s.frame - m.f < 300 && near(p, m, 160)) && p, 'Two of a chest go together, and one does not. What would make them three lies somewhere out here, on this same sand', () => false],
     ['bell', (s, p) => s.tide > 1 && litAt(s) && s.f < tideOf(s.tide).ebb + tideOf(s.tide).slack + 2 * FPS && p.load.length && (s.posts.filter((o) => !p.posts.includes(o.row)).sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - (b.x - p.x) ** 2 - (b.y - p.y) ** 2)[0]), 'The posts are lit from the bell on. Touch this one on the way home with three pieces, and there is a clamp for the wall', (s, p) => p.posts.length > 0],
     ['posts', (s, p) => p.posts.length === 1 && p.y < WALL && p, 'You lit a post: one clamp, if you get home. At the wall a clamp holds a set fast, so that the next strike takes nothing off it', (s, p) => p.posts.length > 1, 1],
@@ -64,7 +66,7 @@ const AT_WALL = [
     ['taken', (w) => w.at === 1 && w.last && { x: 188, y: 138, w: 190 }, 'The strike carried off the highest piece of every set it met. It lies on the sand at the next low water'],
     ['landing', (w) => w.at >= 1 && w.at < 4 && { x: 188 + w.at * 304, y: 138, w: 190 }, 'Now each of you may lay once before the next strike, but change as much as you like for it. What stands behind the wave can be used again further on'],
     ['mark', (w, s) => w.at >= 2 && w.at < 5 && { x: 1520, y: 28, w: 150, h: 38 }, 'So much of the sea has been held back tonight: that is the mark to beat. The lamps are how long the wall lasts'],
-    ['ebb', (w, s) => w.at >= 5 && s.tide < TIDES && { x: 985, y: 849, w: 310, h: 80 }, 'The wave is over. The wall stays as it is. Lay what is left, then go out again'],
+    ['ebb', (w, s) => w.at >= 5 && s.tide < TIDES && { x: 985, y: 813, w: 306, h: 60 }, 'The wave is over. The wall stays as it is. Lay what is left, then go out again'],
 ];
 /** @param {string[]} seen shared with createTips */
 export function createWallTips(seen) {
