@@ -13,6 +13,11 @@
     <button id="bank">Bank</button>
     <button id="hint">Hint</button>
   </div>
+  <section id="doors" hidden>
+    <h2 id="unlocked"></h2>
+    <p>Choose a gift for everybody, for the rest of the night</p>
+    <div id="door-list"></div>
+  </section>
   <section id="start">
     <h1>The Vault</h1>
     <p>Remake the circuits as long as you like. When everybody is done the bell rings, and each piece goes off on the beat of its own number.</p>
@@ -22,7 +27,7 @@
       <li><b class="k2">&#9679; Lure</b> draws a strike on its number to its own bench</li>
       <li><b class="k3">&#10010; Coil</b> doubles every drill of its number</li>
     </ul>
-    <p>Then run: grab the gold, and stay out of the red.</p>
+    <p>Then run: grab the gold, and stay out of the red. Enough gold in two bells opens the room's lock; behind the fourth lies the vault.</p>
     <div class="pick">Partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
     <div class="pick">They are <button data-set="wit=15">easygoing</button><button data-set="wit=50">steady</button><button data-set="wit=95">sharp</button></div>
     <button id="go">Start</button>
@@ -31,6 +36,7 @@
     <p class="keys"><b>Click</b> or <b>drag</b> a piece &nbsp; <b>Shift</b> several &nbsp; <b>D</b> done &nbsp; <b>B</b> bank &nbsp; <b>H</b> hint &nbsp; <b>S</b> sort &nbsp; <b>Esc</b> take back what is laid out</p>
   </section>
   <section id="over" hidden>
+    <h2 id="locks"></h2>
     <h1 id="sum"></h1>
     <p id="than"></p>
     <table id="table"></table>

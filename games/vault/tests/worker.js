@@ -2,7 +2,7 @@
 import { join, serve } from "/lib/together/room.js";
 import { game } from "/app/game.js";
 import { choose, think } from "/app/partner.js";
-import { OPS, QUIET, SWEEP } from "/app/rules.js";
+import { OPS, QUIET, SWEEP, DOORS } from "/app/rules.js";
 
 let table = null, room = null, next = 0;
 /** What a person does: lays something every little while, says done, and runs. */
@@ -11,6 +11,7 @@ function play() {
     let held = 0;
     if (room.seated && p.on) {
         if (s.phase === SWEEP) held = think(s, { ...p, mind: null }, 0.9);
+        else if (s.phase === DOORS && p.door < 0 && performance.now() > next) { next = performance.now() + 250; room.say([OPS.DOOR, 0]); }
         else if (s.phase === QUIET && !p.done && performance.now() > next) {
             next = performance.now() + 250;
             const best = p.did.laid < 4 * s.round ? choose(s, p, 0.7, Math.random) : null;

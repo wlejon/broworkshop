@@ -2,8 +2,9 @@
 // is drawn from the state; what is only for the eye (where a piece is on its way
 // to, sparks, numbers that rise) is kept here.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit } from "./sets.js";
-import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, LEAD, BEAT, BLAST, ROUNDS, HABITS, onBench, handOf, foresee, forecast } from "./rules.js";
+import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, LEAD, BEAT, HABITS, blastOf, onBench, handOf, foresee, forecast } from "./rules.js";
 import { laidOut, lacks } from "./plans.js";
+import { BELLS, ROOMS, GIFTS, roomOf } from "./locks.js";
 
 export const KIND = [
     { ink: '#c8452a', glow: '#ff8a5c' }, { ink: '#2567b8', glow: '#6fb2ff' }, { ink: '#9a3fa8', glow: '#e79af2' }, { ink: '#23804a', glow: '#74dc98' },
@@ -37,7 +38,7 @@ export function createView(canvas) {
         g.setTransform(k, 0, 0, k, 0, 0);
         u = Math.min((W - 330) / WIDE, (H - 262) / DEEP);
         ox = (W - u * WIDE) / 2; oy = 112;
-        tw = Math.min(46, u * 0.5); th = tw * 1.32;
+        tw = Math.min(58, u * 0.62); th = tw * 1.32;
         // (Right of these stand the page's own buttons.)
         handBox = { x: 28, y: H - 128, w: W - 476, h: 112 };
         chute = { x: W - 420, y: H - 128, w: 180, h: 112 };
@@ -47,7 +48,7 @@ export function createView(canvas) {
     const write = (s, x, y, px, colour = TEXT, align = 'center', weight = 500) => { g.font = `${weight} ${px}px ${FONT}`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = colour; g.fillText(s, x, y); };
 
     /** Where the k-th of n pieces of bench b lies: its middle, on the screen. */
-    const slot = (b, k, n) => { const w = Math.min(tw + 2, (u * 3.3 - tw) / Math.max(1, n - 1)); return [sx(BENCHES[b][0]) + (k - (n - 1) / 2) * w, sy(BENCHES[b][1])]; };
+    const fits = (n) => Math.min(1, u * 3.3 / (n * (tw + 2))), slot = (b, k, n) => { const w = (tw + 2) * fits(n); return [sx(BENCHES[b][0]) + (k - (n - 1) / 2) * w, sy(BENCHES[b][1])]; };
 
     function piece(id, x, y, { scale = 1, ghost = '', bad = false, dim = false, held = false } = {}) {
         const w = tw * scale, h = th * scale, k = kindOf(id), glow = Math.max(0, 1 - (clock - at[id].flash) / 34);
@@ -74,8 +75,9 @@ export function createView(canvas) {
             const rise = (x, y, s, colour, px = 22) => pops.push({ x: sx(x), y: sy(y), s, colour, px, t: clock });
             if (e.what === 'fire') for (const id of e.ids) at[id].flash = clock;
             if (e.what === 'grab') rise(e.x, e.y, '+' + e.v, '#ffd98a', 15 + Math.min(16, e.v));
-            if (e.what === 'held') { rings.push({ x: sx(e.x), y: sy(e.y), r: BLAST * u, colour: KIND[BRACE].glow, t: clock }); rise(...BENCHES[e.by], 'held', KIND[BRACE].glow, 24); }
-            if (e.what === 'struck') { rings.push({ x: sx(e.x), y: sy(e.y), r: BLAST * u, colour: '#ff5a48', t: clock, full: true }); for (const id of e.ids) at[id].fell = clock; }
+            if (e.what === 'held') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: KIND[BRACE].glow, t: clock }); rise(...BENCHES[e.by], 'held', KIND[BRACE].glow, 24); }
+            if (e.what === 'struck') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: '#ff5a48', t: clock, full: true }); for (const id of e.ids) at[id].fell = clock; }
+            if (e.what === 'unlocked') { rise(EXIT[0], 3.2, e.last ? 'The vault is open' : 'The lock is open', '#ffe9b0', 44); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
             if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'hit', '#ff7a66', 24); }
             if (e.what === 'banked') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'banked ' + e.v, '#ffe9b0', 28); }
             if (e.what === 'landed' && e.moved) { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.moved + ' remade', PEOPLE[e.p], 18); }
@@ -111,8 +113,8 @@ export function createView(canvas) {
             const near = state.phase === SWEEP && s.locked, left = LEAD + (s.beat - 1) * BEAT - state.t;
             g.lineWidth = near ? 4 : 1.5; g.strokeStyle = near ? '#ff5a48' : '#ff5a4855';
             if (near) {
-                g.beginPath(); g.arc(sx(f.x), sy(f.y), BLAST * u, 0, TAU); g.fillStyle = '#ff5a4822'; g.fill(); g.stroke();
-                g.beginPath(); g.arc(sx(f.x), sy(f.y), BLAST * u * Math.max(0, Math.min(1, left / BEAT)), 0, TAU); g.stroke();
+                g.beginPath(); g.arc(sx(f.x), sy(f.y), blastOf(state) * u, 0, TAU); g.fillStyle = '#ff5a4822'; g.fill(); g.stroke();
+                g.beginPath(); g.arc(sx(f.x), sy(f.y), blastOf(state) * u * Math.max(0, Math.min(1, left / BEAT)), 0, TAU); g.stroke();
             }
         }
 
@@ -133,7 +135,7 @@ export function createView(canvas) {
                 const [px, py] = slot(b, k, ids.length);
                 go(id, px, py);
                 if (ui.drag && ui.drag.ids.includes(id)) return;
-                piece(id, at[id].x, at[id].y, { ghost: ui.hint && ui.hint.ids.has(id) ? '#7fe0c0' : ui.picked.has(id) ? '#fff' : by.get(id) || '', bad: odd.includes(id) });
+                piece(id, at[id].x, at[id].y, { scale: fits(ids.length), ghost: ui.hint && ui.hint.ids.has(id) ? '#7fe0c0' : ui.picked.has(id) ? '#fff' : by.get(id) || '', bad: odd.includes(id) });
             });
             if (bad) write(lacks(ids), sx(x) - w / 2 + 10, sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15), 15, '#f5b56a', 'left', 650);
             // The strikes that would fall here, as things lie: on which beat.
@@ -201,7 +203,7 @@ export function createView(canvas) {
         });
         round(chute.x, chute.y, chute.w, chute.h, 12); g.fillStyle = ui.overChute ? '#35474e' : '#182024'; g.fill(); g.setLineDash([6, 6]); g.lineWidth = 2; g.strokeStyle = '#4a5b60'; g.stroke(); g.setLineDash([]);
         write('Swap up to 3 for new ones', chute.x + chute.w / 2, chute.y + 16, 13, SOFT);
-        me.trade.forEach((id, k) => { seen_.add(id); go(id, chute.x + chute.w / 2 + (k - 1) * (tw + 12), chute.y + 60); if (!ui.drag || !ui.drag.ids.includes(id)) piece(id, at[id].x, at[id].y); });
+        me.trade.forEach((id, k) => { seen_.add(id); go(id, chute.x + chute.w / 2 + (k - 1) * (tw * 0.9 + 5), chute.y + 66); if (!ui.drag || !ui.drag.ids.includes(id)) piece(id, at[id].x, at[id].y, { scale: 0.9 }); });
     }
 
     /** The nine beats along the top: what goes off on each, what it brings, and where the warden comes. */
@@ -225,10 +227,26 @@ export function createView(canvas) {
             if (f && f.by[n]) write('+' + f.by[n], x + 9, y0 + 64, 14, '#ffd98a', 'left', 700);
             g.globalAlpha = 1;
         }
-        write('Round ' + state.round, x0 - 62, y0 + 28, 20, TEXT, 'center', 700);
-        write('of ' + ROUNDS, x0 - 62, y0 + 50, 14, SOFT);
+        write(`Room ${roomOf(state.round)} of ${ROOMS}`, x0 - 70, y0 + 28, 20, TEXT, 'center', 700);
+        write(state.round % BELLS ? 'first bell' : 'last bell', x0 - 70, y0 + 53, 15, state.round % BELLS ? SOFT : '#ffd98a');
+        lock(state, f);
         if (f) { write(String(f.coins), x0 + 9 * w + 62, y0 + 30, 34, '#ffd98a', 'center', 750); write('gold at this bell', x0 + 9 * w + 62, y0 + 60, 13, SOFT); }
         else write('Run!', x0 + 9 * w + 62, y0 + 40, 26, '#ff9a8a', 'center', 750);
+    }
+
+    /** The room's lock: a bar that fills with the gold picked up; lighter, what the next bell can bring. */
+    function lock(state, f) {
+        const { need, got, open, pays } = state.lock, x = ox + u * WIDE + 18, w = W - x - 18, mid = x + w / 2, y0 = 150, h = Math.min(300, H - 420), at_ = (v) => Math.min(1, v / need) * h;
+        write(roomOf(state.round) === ROOMS ? 'The vault' : 'The lock', mid, y0 - 28, 17, TEXT, 'center', 700);
+        round(mid - 21, y0, 42, h, 9); g.fillStyle = '#1f2a2e'; g.fill();
+        g.save(); g.clip();
+        if (f && !open) { g.fillStyle = '#6b5a35'; g.fillRect(mid - 21, y0 + h - at_(got + f.coins), 42, h); }
+        g.fillStyle = open ? '#9ad8a6' : '#ffcf5c'; g.fillRect(mid - 21, y0 + h - at_(got), 42, h);
+        g.restore();
+        round(mid - 21, y0, 42, h, 9); g.lineWidth = 2; g.strokeStyle = open ? '#9ad8a6' : '#4a5b60'; g.stroke();
+        write(open ? 'open' : `${got} of ${need}`, mid, y0 + h + 20, 17, open ? '#9ad8a6' : TEXT, 'center', 700);
+        write(open ? `paid ${pays} each` : `pays ${pays} each`, mid, y0 + h + 43, 14, SOFT);
+        state.gifts.forEach((id, k) => write(GIFTS.find((o) => o.id === id).name, mid, y0 + h + 82 + k * 23, 15, '#e7c9f2', 'center', 600));
     }
 
     function people(state, ui) {

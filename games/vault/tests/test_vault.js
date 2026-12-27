@@ -1,6 +1,6 @@
 // test_vault.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --no-gpu --grant declared games/vault games/vault/tests/test_vault.js [-- <folder for pictures>]
-import { createState, tick, order, forecast, foresee, join, leave, faults, onBench, handOf, OPS, HOME, SWEEP, QUIET, OVER, BENCHES } from '/app/rules.js';
+import { createState, tick, order, forecast, foresee, join, leave, faults, onBench, handOf, OPS, HOME, SWEEP, QUIET, OVER, DOORS, BENCHES } from '/app/rules.js';
 import { pieceOf, isCircuit, DRILL, BRACE, LURE, COIL } from '/app/sets.js';
 import { lacks } from '/app/plans.js';
 import { think } from '/app/partner.js';
@@ -118,8 +118,19 @@ vault.running = false;
 }
 {
     // A whole night: the person's seat played by the computer too, seen through the page.
+    // First the lock and the doors, by hand.
+    const go = (k) => { for (let i = 0; i < k; i++) { vault.step(); if (i % 9 === 0) { advanceTime(17); flush(); } } };
+    vault.begin({ partners: 0, seed: 12 }); go(5);
+    let s = vault.state; const p = s.players[0], through = () => { order(s, p, [OPS.DONE]); for (let i = 0; i < 1200 && (s.phase === SWEEP || p.done); i++) go(1); };
+    through(); same([s.phase, s.round], [QUIET, 2], 'the first bell of a room'); s.lock.got = s.lock.need - 1; s.where.fill(-1); run(DRILL, 1, 4).forEach((id) => { s.where[id] = 0; }); s.strikes = [];
+    const was = p.bank, { pays } = s.lock; order(s, p, [OPS.DONE]);
+    for (let i = 0; i < 1200 && s.phase !== DOORS; i++) { if (s.coins[0]) mouseMove(...vault.view.toScreen(s.coins[0].x, s.coins[0].y)); go(1); if (s.lock.open && p.haul && !p.seenLock) { p.seenLock = true; go(12); shot('unlocked'); } }
+    ok(s.phase === DOORS && p.bank === was + pays && s.opened === 1, 'enough gold opens the lock, and it pays'); go(30); shot('doors');
+    const { gift } = s.doors[2], r = document.querySelectorAll('.door')[2].getBoundingClientRect(); click(r.left + 50, r.top + 50); go(60);
+    ok(s.phase === QUIET && s.round === 3 && s.gifts[0] === gift && s.lock.bold && !s.lock.open, 'the bold door: its gift, and a harder lock');
+    through(); s.lock.got = 0; s.where.fill(-1); s.strikes = []; const { alarm } = s; through(); ok(s.round === 5 && s.alarm >= alarm + 3, 'a lock that holds makes the warden bolder, and one goes on');
     vault.begin({ partners: 3, wit: 80, seed: 31 }); vault.step(); vault.step(); vault.step(); vault.step();
-    const s = vault.state, play = () => { game.step(s, [think(s, s.players[0], 0.8), 0, 0, 0], [null, null, null, null]); };
+    s = vault.state; const play = () => { if (s.phase === DOORS && s.players[0].door < 0) order(s, s.players[0], [OPS.DOOR, 0]); game.step(s, [think(s, s.players[0], 0.8), 0, 0, 0], [null, null, null, null]); };
     ok(s.players.every((p) => p.on), 'three partners');
     for (let i = 0; i < 60000 && s.phase !== OVER; i++) { play(); if (folder && (s.round === 4 || s.round === 5)) { advanceTime(17); if (s.round === 4 && s.phase === QUIET && s.t === 90) shot('late'); if (s.round === 5 && s.phase === SWEEP && s.t === 400) shot('late-sweep'); } }
     vault.running = true;
