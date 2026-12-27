@@ -4,7 +4,8 @@ import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } fr
 import { kindOf, numberOf } from '/lib/together/table.js';
 import { planFor, setsOf } from '../mason.js';
 import { blow, blowsOf, makeWave, storm, weakest } from '../wall.js';
-import { STILL, game } from '../game.js';
+import { game } from '../game.js';
+import { STILL } from '/lib/together/still.js';
 import { spotsToBytes } from '/lib/together/commands.js';
 import { createMate } from '../mates.js';
 import { FPS, WALL, floodsAt, groundOf, heightAt, levelAt, lengthOf, tideOf } from '../shore.js';
@@ -97,11 +98,11 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 {   // The others may go on without somebody who has not stirred for long, and not before; whoever stirs is asked again.
     const none = [0, 0, 0, 0], here = [KEYS.here, KEYS.here, 0, 0], awake = [KEYS.here, KEYS.here | KEYS.power, 0, 0], s = game.begin(5); game.sit(s, 0); game.sit(s, 1); game.step(s, none, [[2, 2, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]);
     const v = s.night, ask = (k) => game.step(s, k, [[8, 1], 0, 0, 0]), let_ = () => game.step(s, here, [[4, 1], 0, 0, 0]); v.phase = 'wall'; v.rest = 0; v.wall.at = -1; v.wall.strikes = Array.from({ length: 5 }, () => ({ weight: 1, no: -1, half: '', soft: 0 }));
-    let_(); ask(here); assert(!s.off[1] && v.wall.at === -1, 'gone on without somebody who was only just there');
-    for (let i = 0; i < STILL; i++) game.step(s, i % 600 ? here : awake, [0, 0, 0, 0]); ask(here); assert(!s.off[1], 'gone on without somebody who stirs now and then');
-    for (let i = 0; i < STILL; i++) game.step(s, here, [0, 0, 0, 0]); assert(v.wall.at === -1, 'went on by itself, without anybody asking'); ask(here); assert(s.off[1] && v.rest > 0, 'the wave did not come');
+    let_(); ask(here); assert(!s.calls[1].away && v.wall.at === -1, 'gone on without somebody who was only just there');
+    for (let i = 0; i < STILL; i++) game.step(s, i % 600 ? here : awake, [0, 0, 0, 0]); ask(here); assert(!s.calls[1].away, 'gone on without somebody who stirs now and then');
+    for (let i = 0; i < STILL; i++) game.step(s, here, [0, 0, 0, 0]); assert(v.wall.at === -1, 'went on by itself, without anybody asking'); ask(here); assert(s.calls[1].away && v.rest > 0, 'the wave did not come');
     while (v.rest) game.step(s, here, [0, 0, 0, 0]); const at = v.wall.at; let_(); assert(v.rest > 0 || v.wall.at > at, 'the next strike waited for them'); while (v.rest) game.step(s, here, [0, 0, 0, 0]);
-    game.step(s, awake, [0, 0, 0, 0]); assert(!s.off[1] && !v.ready[1], 'back, but not asked'); const then = v.wall.at; let_(); game.step(s, here, [0, 0, 0, 0]); assert(v.wall.at === then && !v.rest, 'not waited for, though back');
+    game.step(s, awake, [0, 0, 0, 0]); assert(!s.calls[1].away && !v.ready[1], 'back, but not asked'); const then = v.wall.at; let_(); game.step(s, here, [0, 0, 0, 0]); assert(v.wall.at === then && !v.rest, 'not waited for, though back');
 }
 {   // Asked, a mate goes for that very piece, small or large; at the wall it lays where it was asked to, or says that it cannot.
     const none = [0, 0, 0, 0]; let got = 0; for (let seed = 1; seed <= 6; seed++) {
