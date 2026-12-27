@@ -52,7 +52,7 @@ const AT_WALL = [
     ['alone', (w) => w.aim >= 0 && { x: 188 + w.aim * 304, y: 220, w: 290 }, 'Now it stays here. The other places no longer matter: take them apart, drag whole sets over by their handle, and make the three best you can'],
     ['build', (w) => w.at < 0 && w.foot.length > 2 && { x: 84, y: 665 }, 'Three make a set: one number in different colours, or a row in one colour. Click them and then a stretch, or drag them there'],
     ['others', (w, s) => s.players.filter((q) => q.here && !q.mate && (!s.other || q.side === s.side)).length > 1 && { x: 811, y: 862, w: 510, h: 38 }, 'With the right button you point at something, for all to see. What somebody else has marked or is building carries their name'],
-    ['offer', (w, s) => w.at >= STRETCHES && !w.storm && s.offer >= 0 && { x: 625, y: 762, w: 344, h: 54 }, 'Each low water something special is offered, for one tide. Go for it or let it lie: whoever changes it, everybody is asked again'],
+    ['offer', (w, s) => w.at >= STRETCHES && !w.storm && s.offer >= 0 && { x: 545, y: 762, w: 348, h: 62 }, 'Each low water something special is offered, for one tide. Go for it or let it lie: whoever changes it, everybody is asked again'],
     ['clamp', (w) => w.at < 0 && w.clamps > 0 && w.spots.length > 1 && { x: 510, y: 28, w: 130, h: 38 }, 'A clamp holds a set fast: the next strike carries nothing off it. Then it is used up. Press “clamp it” on a set'],
     ['ask', (w, s, short) => w.at < 0 && w.spots.length > 1 && short >= 0 && s.players.some((q) => q.here && q.mate) && { x: 188 + short * 304, y: 138, w: 190 }, 'Right click a place, and a mate lays there what makes it hold, if it can'],
     ['twice', (w) => w.at < 0 && w.spots.length > 1 && w.foot.length > 2 && { x: 440, y: 665, w: 780, h: 74 }, 'Quicker: click a piece down here twice, and it goes to a set it fits, or gathers its own'],
@@ -64,7 +64,7 @@ const AT_WALL = [
     ['taken', (w) => w.at === 1 && w.last && { x: 188, y: 138, w: 190 }, 'The strike carried off the highest piece of every set it met. It lies on the sand at the next low water'],
     ['landing', (w) => w.at >= 1 && w.at < 4 && { x: 188 + w.at * 304, y: 138, w: 190 }, 'Now each of you may lay once before the next strike, but change as much as you like for it. What stands behind the wave can be used again further on'],
     ['mark', (w, s) => w.at >= 2 && w.at < 5 && { x: 1520, y: 28, w: 150, h: 38 }, 'So much of the sea has been held back tonight: that is the mark to beat. The lamps are how long the wall lasts'],
-    ['ebb', (w, s) => w.at >= 5 && s.tide < TIDES && { x: 985, y: 777, w: 310, h: 80 }, 'The wave is over. The wall stays as it is. Lay what is left, then go out again'],
+    ['ebb', (w, s) => w.at >= 5 && s.tide < TIDES && { x: 985, y: 849, w: 310, h: 80 }, 'The wave is over. The wall stays as it is. Lay what is left, then go out again'],
 ];
 /** @param {string[]} seen shared with createTips */
 export function createWallTips(seen) {

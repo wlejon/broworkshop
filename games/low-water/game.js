@@ -55,7 +55,9 @@ function stirring(s, held, commands) {
     s.calls.forEach((p, i) => { if (p.away && !of(i).rest && !of(i).done) n.ready[i] = 1; });
 }
 function mates(s, side, busy) {
-    const n = seenBy(s.night, side), w = n.wall, turns = s.turns[side], ours = (i) => sideOf(s, i) === side; if (n.done) return; if (n.rest || turns.wait-- > 0) { if (n.rest) { turns.people = turns.mates = turns.quiet = 0; turns.own = []; turns.wait = 60; } else turns.quiet++; return; } const people = s.people.every((p, i) => !p || !ours(i) || n.ready[i]) && s.people.some(Boolean), seats = [0, 1, 2, 3].filter((i) => isMate(s, i) && ours(i));
+    const n = seenBy(s.night, side), w = n.wall, turns = s.turns[side], ours = (i) => sideOf(s, i) === side; if (n.done) return;
+    const people = s.people.every((p, i) => !p || !ours(i) || n.ready[i]) && s.people.some(Boolean); if (people) turns.wait = Math.min(turns.wait, 30);      // all have said that it may come: no more waiting for them
+    if (n.rest || turns.wait-- > 0) { if (n.rest) { turns.people = turns.mates = turns.quiet = 0; turns.own = []; turns.wait = 60; } else turns.quiet++; return; } const seats = [0, 1, 2, 3].filter((i) => isMate(s, i) && ours(i));
     turns.quiet++; if (busy) { turns.wait = 40; return; } turns.wait = people ? 40 : 100; const skill = skillOf(s, n.other && alone(s, side)), keep = turns.own.filter((o) => w.spots.some((q) => q.place === o));
     const rival = n.other && alone(s, side), lent = !people && !rival; if (!s.hush[side] && (people || turns.mates < turns.people || turns.mates === turns.people && turns.quiet > QUIET)) for (const i of seats) { const plan = planFor(w, [], { skill, seat: i, keep, rest: rival || w.foot.length > DRY, lent, upTo: lent ? UPTO[s.wish.skill] : 9 }); if (!plan) continue; const r = build(w, i, [], plan); if (r.ok) { n.players[i].laid += r.laid.length; turns.mates++; turns.quiet = 0; return; } }
     if (!people) return; const at = w.storm ? weakest(w) : Math.max(0, w.at); if (at < STRETCHES && w.clamps > 2 && !s.hush[side]) { const o = w.spots.find((q) => stretchOf(q.place) === at && !w.clamped.includes(q.place)); if (o && clampOn(w, o.place)) return; } for (const i of seats) n.ready[i] = 1;
@@ -69,7 +71,7 @@ function swap(s, a, b) {
 }
 
 export const game = {
-    id: 'low-water', version: 33, seats: SEATS, fps: 60,
+    id: 'low-water', version: 34, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), sat: Array(SEATS).fill(0), late: Array(SEATS).fill(0), errands: Array(SEATS).fill(null), calls: Array.from({ length: SEATS }, newCall), mated: 0, wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
     /** Who comes into a running night is one more: the mate whose place it is goes on in a free one, and the sea asks no more of the wall for them. Only with no
      *  place free do they go on for the mate. Who sits down in a mate's place begins with nothing brought in: that was the mates'. Where people have sat before, it stays with the place. */
