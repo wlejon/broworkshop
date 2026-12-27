@@ -10,13 +10,14 @@ import { createView } from "./view.js";
 import { PORT } from "./port.js";
 import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
+import { Comings } from "/lib/together/comings.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('court'), view = await createView(canvas, $('night'));
 const kept = { partners: 1, wit: 60, role: 0, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('bellcourt') || '{}') };
 const keep = () => localStorage.setItem('bellcourt', JSON.stringify(kept));
 const boonOf = (id) => BOONS.find((b) => b.id === id);
 const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
-let talk = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, struck = false;
+let talk = null, comings = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, struck = false;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 const me = () => room.state.players[ui.me], tell = (...bytes) => room.say(bytes), live = () => room && (room.where === 'here' || room.seated);
@@ -29,9 +30,9 @@ export function begin({ partners = kept.partners, wit = kept.wit, seed = 1 + Mat
 }
 /** Somebody points at a stone: all see it for a while. */
 function pointed(by, square) { if (square >= 0 && square < WIDE * 7) { ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, square, at: performance.now() }); } }
-function hush() { if (talk) talk.close(); talk = null; ui.points = []; }
+function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; }
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.square), note: say }); $('talk').append(talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.square), note: say }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
     ui.me = room.seat; ui.chosen = -1; run = -1; say('');
     $('start').hidden = $('over').hidden = true; $('acts').hidden = false;
 }
@@ -46,7 +47,8 @@ async function sit() {
         arrived = true; menu(''); enter();
     } catch (e) { menu(e.message + '.'); }
 }
-function menu(text) { $('table-says').textContent = text; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
+const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
+function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
 function step() { room.once(0); news(); }
 
 /** What has happened that this person is to be told in words, and what the page's own parts show. */
@@ -65,6 +67,7 @@ function news() {
         if (e.what === 'turn' && s.bell === 1 && s.court === 1) say('Click a mask for what you can do to it. You walk there by yourself', 900);
         if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
     }
+    if (room.where !== 'here') comings.look(s.players, ui.me, s.phase === PLAY);
     if (quiet && !--quiet) $('say').textContent = '';
     // (How the court ended is seen first; then the doors stand before it.)
     const p = me(), now = JSON.stringify([s.phase, s.phase === DOORS && s.t > 80, p.done, s.back.length, s.back.at(-1)?.by, s.court, s.players.map((o) => o.door)]);
@@ -98,7 +101,8 @@ function finish(s) {
     kept.book = me().book; keep();
     $('won').textContent = s.won ? 'All nine courts' : `The last lantern went out in court ${s.court}`;
     $('sum').textContent = s.points;
-    $('than').textContent = !before ? `Your first run with ${on.length} playing` : s.points > before ? `The best yet with ${on.length} playing: before it was ${before}` : `The best with ${on.length} playing is ${before}`;
+    const many = on.length > 1 ? `with ${on.length} playing` : 'alone';
+    $('than').textContent = !before ? `Your first run ${many}` : s.points > before ? `The best yet ${many}: before it was ${before}` : `The best ${many} is ${before}`;
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Role', (p) => ROLES[p.role].name) + row('Deeds', (p) => p.did.deeds) + row('Felled by hand', (p) => p.did.felled) + row('Times struck', (p) => p.did.reeled);
     document.querySelectorAll('.who').forEach((td, k) => { td.textContent = on[k].i === ui.me ? 'You' : on[k].name; });
@@ -170,7 +174,7 @@ for (const b of document.querySelectorAll('[data-set]')) {
     b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
     show();
 }
-$('name').value = kept.name; $('where').value = kept.where;
+$('name').value = kept.name; $('where').value = kept.where; menu('');
 
 if (!view) { $('go').disabled = $('join').disabled = true; menu('The court is drawn in 3D, and this computer has nothing to draw it with (Vulkan 1.3).'); }
 /** What stands behind the first page. */

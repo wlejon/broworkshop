@@ -76,7 +76,8 @@ others give that computer's name or address on the first page. Whoever comes tak
 over from a partner, or gets a hand of their own; for whoever goes the computer
 goes on, and what they carried is banked. A right click points at a bench for the
 others; Wait, Go on and a microphone of one's own stand at the lower left
-(`lib/together/talk.js`), and nothing needs them.
+(`lib/together/talk.js`), and nothing needs them. Above them one reads who has come,
+who has gone, and whom one is waiting for (`lib/together/comings.js`).
 
 The room is drawn in 3D and needs a GPU; without one the first page says so. The
 table and `test_table.js` and `nights.js` run without.

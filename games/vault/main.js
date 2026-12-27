@@ -10,6 +10,7 @@ import { choose } from "./partner.js";
 import { createView } from "./view.js";
 import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
+import { Comings } from "/lib/together/comings.js";
 import { PORT } from "./port.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('room'), view = await createView(canvas, $('hall'));
@@ -18,7 +19,7 @@ const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
 
 /** What only this person's screen knows. */
 const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
-let talk = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, told = false, brings = null;
+let talk = null, comings = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, told = false, brings = null;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
@@ -33,10 +34,10 @@ export function begin({ partners = kept.partners, wit = kept.wit, house = kept.h
 }
 /** Somebody points at a bench: all see it for a while. */
 function pointed(by, b) { if (b >= 0 && b < 10) { ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, b, at: performance.now() }); } }
-function hush() { if (talk) talk.close(); talk = null; ui.points = []; }
+function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; }
 /** The room is there to be played in. */
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.bench), note: say }); $('talk').append(talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.bench), note: say }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
     ui.me = room.seat; ui.drag = ui.down = ui.hint = null; ui.picked.clear(); night = -1; say('');
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
@@ -53,7 +54,8 @@ async function sit() {
         alone = true; menu(''); enter();
     } catch (e) { menu(e.message + '.'); }
 }
-function menu(text) { $('table-says').textContent = text; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
+const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
+function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
 
 /** The keys that steer, held now; and whether they do, or the pointer: whichever was used last. */
 const WAY = { arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0], arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1] }, down = new Set();
@@ -116,6 +118,7 @@ function news() {
     }
     if (state.phase === QUIET) brings = forecast(state);
     for (const e of late) say(e);
+    if (room.where !== 'here') comings.look(state.players, ui.me, state.phase === QUIET);
     if (quiet && !--quiet) $('say').textContent = '';
     const p = me(), open = state.phase === QUIET, now = [open, p.done, p.banking, p.haul, p.times, state.phase, state.players.map((o) => o.door)].join();
     if (now === shown) return;
@@ -313,7 +316,7 @@ for (const b of document.querySelectorAll('[data-set]')) {
     b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
     show();
 }
-$('name').value = kept.name; $('where').value = kept.where;
+$('name').value = kept.name; $('where').value = kept.where; menu('');
 $('join').addEventListener('click', sit);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 // Out to the first page and in again: the night waits, as long as nobody presses Start.

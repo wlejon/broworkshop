@@ -46,7 +46,8 @@ others give that computer's name or address on the first page. Whoever comes tak
 over from a partner or stands beside the rest; for whoever goes the computer goes on.
 A right click points at a stone for the others to see; "Wait", "Go on" and a
 microphone, which is off until somebody switches on their own, stand at the lower
-left (`lib/together/talk.js`).
+left (`lib/together/talk.js`). Above them one reads who has come, who has gone, and
+whom one is waiting for (`lib/together/comings.js`).
 
 ## Files
 
