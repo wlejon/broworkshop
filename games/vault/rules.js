@@ -27,7 +27,7 @@ export const BEAT = 66, LEAD = 90, TAIL = 100;
 /** So many frames before it falls the Hunter's blow is settled; others a beat before. */
 export const SNAP = 44;
 export const SWEEP_LONG =LEAD + 9 * BEAT + TAIL;
-export const SPEED = 5.4 / FPS, BLAST = 2.3, GRAB = 0.85, STUN = 80, HAND = 14, TRADES = 3;
+export const SPEED = 5.4 / FPS, BLAST = 2.3, GRAB = 0.85, STUN = 80, HAND = 14, TRADES = 3, /* What part of a lock each half a multiplier is worth that is given up by banking. */ FORCE = 0.06;
 /** For so many frames gold pours out of the vault once it is open. */
 export const FLOOD = 8 * FPS;
 /** Pieces dealt at the start and at every bell, by how many play: the fewer, the more each has to build with. */
@@ -384,12 +384,18 @@ function ring(state) {
     state.tally = { thrown: 0, got: 0, crushed: 0 }; state.held = state.broken = 0;
     for (const p of state.players) {
         if (!p.on) continue;
-        if (p.banking) bank(state, p);
+        if (p.banking && p.haul) {
+            const v = forces(state, p), { lock } = state;
+            bank(state, p); lock.got += v; say(state, 'forced', { p: p.i, v });
+            if (!lock.open && lock.got >= lock.need) unlock(state);
+        }
         p.done = p.banking = false; p.clean = true; p.plan = []; p.fresh = []; p.turns = 0; p.tx = -1;
     }
     say(state, 'bell');
 }
 
+/** Whoever banks strikes the lock with the multiplier they give up: how much of it that is worth. All together strike as hard as somebody alone. */
+export const forces = (state, p) => (p.haul ? Math.ceil(state.lock.need * (p.times - 2) * FORCE / playing(state)) : 0);
 /** `times` counts halves: 2 is once, 3 is one and a half times. */
 export function bank(state, p) {
     if (!p.haul) return;

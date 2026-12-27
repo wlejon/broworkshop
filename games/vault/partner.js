@@ -8,7 +8,7 @@
 // acts and when it dodges.
 import { PIECES, DRILL, COIL, numberOf, kindOf, isCircuit } from "./sets.js";
 import { arrange } from "/lib/together/table.js";
-import { BENCHES, QUIET, SWEEP, LEAD, BEAT, BLAST, OPS, FPS, TRADES, WIDE, DEEP, aimAt, onBench, handOf, shut, heldBy, forecast, order, mayLay, ROUNDS } from "./rules.js";
+import { BENCHES, QUIET, SWEEP, LEAD, BEAT, BLAST, OPS, FPS, TRADES, WIDE, DEEP, aimAt, onBench, handOf, shut, heldBy, forecast, forces, order, mayLay, ROUNDS } from "./rules.js";
 import { ROOMS } from "./locks.js";
 
 /** Remakings worth a look: lists of [piece, to], each leaving nothing but circuits. */
@@ -107,7 +107,19 @@ const danger = (state, p, x, y, wit) => state.strikes.some((s) => s.locked && !s
     && LEAD + (s.beat - 1) * BEAT - state.t < (far(p.x - x, p.y - y) + BLAST + 0.3 - far(s.x - x, s.y - y)) / 5.4 * FPS + 8 + 40 * (1 - wit));
 /** At the last bell whoever does not trust the vault to open puts away what they have: it would stay behind. */
 const lost = (state) => state.round === ROUNDS && (state.room < ROOMS || state.lock.got + 0.85 * forecast(state).coins < state.lock.need);
-const wantsOut = (state, p) => p.haul > 0 && (lost(state) ||p.times >= 5 + (p.i % 2) || p.haul * p.times > 260 + 90 * (p.i % 3));
+/** Each seat banks when the blow that gives the lock opens it at this bell, and it would not open without; tests/nights.js has them bank from some multiplier on instead, in halves. */
+export const dares = [0, 0, 0, 0];
+const wantsOut = (state, p) => {
+    if (!p.haul) return false;
+    if (dares[p.i]) return p.times >= dares[p.i] || lost(state);
+    // (What others have said they bank strikes too; of the rest those with the most to strike with come first.)
+    const { lock } = state, on = state.players.filter((o) => o.on && !o.away && o.haul), sum = (list) => list.reduce((a, o) => a + forces(state, o), 0);
+    const lacks = lock.need - lock.got - 0.85 * forecast(state).coins - sum(on.filter((o) => o.banking)), free = on.filter((o) => o.computer && !o.banking).sort((a, b) => b.times - a.times || a.i - b.i);
+    if (lacks <= 0) return false;
+    if (sum(free) < lacks) return state.round === ROUNDS;
+    let left = lacks; for (const o of free) { if (left <= 0) return false; if (o === p) return true; left -= forces(state, o); }
+    return false;
+};
 
 /** The remaking after which things look best to somebody of this much wit, or null. `draw()` gives chance, 0 to 1. */
 export function choose(state, p, wit, draw) {

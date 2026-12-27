@@ -11,7 +11,7 @@ export const BELLS = 9, ROOMS = 4;
 /** How far on the night is, 0 to 7: by the locks that are open, never by the bells it took. */
 export const level = (state) => 2 * (state.room - 1) + Math.min(1, state.tries);
 /** The gold each room's lock asks for, by how many play. */
-const NEED = [[], [50, 110, 170, 240], [80, 180, 350, 590], [110, 270, 440, 670], [140, 350, 540, 740]];
+const NEED = [[], [50, 110, 170, 240], [80, 180, 370, 640], [110, 270, 480, 760], [140, 350, 600, 860]];
 
 export const GIFTS = [
     { id: 'sharp', name: 'Sharp drills', says: 'every drill throws two gold more' },

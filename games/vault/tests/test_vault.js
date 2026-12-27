@@ -1,6 +1,6 @@
 // test_vault.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --grant declared games/vault games/vault/tests/test_vault.js [-- <folder for pictures>]
-import { createState, tick, order, forecast, foresee, join, leave, faults, onBench, handOf, aimAt, OPS, HOME, SWEEP, QUIET, OVER, DOORS, BENCHES } from '/app/rules.js';
+import { createState, tick, order, forces, forecast, foresee, join, leave, faults, onBench, handOf, aimAt, OPS, HOME, SWEEP, QUIET, OVER, DOORS, BENCHES } from '/app/rules.js';
 import { pieceOf, isCircuit, DRILL, BRACE, LURE, COIL } from '/app/sets.js';
 import { lacks } from '/app/plans.js';
 import { think } from '/app/partner.js';
@@ -138,6 +138,9 @@ function set(circuits, strike, many = 1) {
 {
     // Dawn with the vault shut: only what is banked is theirs. The Hunter goes along with its runner until shortly before the blow.
     const dawn = (banks) => { const s = createState(8, seats(1)), [p] = s.players; s.round = 9; p.haul = 40; p.times = 6; if (banks) order(s, p, [OPS.BANK]); order(s, p, [OPS.DONE]); for (let i = 0; i < 4000 && s.phase !== OVER; i++) tick(s, [0, 0, 0, 0]); return [s.phase, p.bank >= 120, p.did.left >= 120]; };
+    // Banking strikes the lock with the multiplier that is given up: once, and as hard by two as by one.
+    const blow = (many, half) => { const s = createState(8, seats(many)), { got, need } = s.lock; for (const p of s.players) if (p.on) { p.haul = 10; p.times = half; order(s, p, [OPS.BANK]); order(s, p, [OPS.DONE]); } const said = s.players.reduce((a, p) => a + (p.on ? forces(s, p) : 0), 0); for (let i = 0; i < 40; i++) tick(s, [0, 0, 0, 0]); return [s.phase === SWEEP, s.lock.got - got === said, Math.abs(said - need * 0.06 * (half - 2)) <= many, s.players[0].times, s.players[0].bank]; };
+    same([blow(1, 2), blow(1, 6), blow(2, 8)], [[true, true, true, 2, 10], [true, true, true, 2, 30], [true, true, true, 2, 40]], 'who banks strikes the lock');
     same([dawn(false), dawn(true)], [[OVER, false, true], [OVER, true, false]], 'what is not banked at dawn stays behind');
     const s = set([], { beat: 5, n: 5, habit: 3 }), [p] = s.players; p.haul = 40; s.phase = SWEEP; s.t = 0; const at = 90 + 4 * 66;
     while (s.t < at - 50) tick(s, [aimAt(13, 7), 0, 0, 0]); ok(!s.strikes[0].locked, 'the Hunter still follows'); while (s.t < at - 40) tick(s, [aimAt(13, 7), 0, 0, 0]); ok(s.strikes[0].locked, 'and then its blow is settled');
@@ -272,7 +275,7 @@ vault.running = false;
     mouseMove(700, 420); go(2); same(said(), '', 'and no longer when the pointer goes'); state.strikes = old;
     me().haul = 9; go(2);
     const over = document.getElementById('bank').getBoundingClientRect(); mouseMove(over.left + 20, over.top + 10); go(2); ok(said().includes('Bank at the bell: 9'), 'so is Bank: ' + said());
-    press('bank'); ok(me().banking, 'Bank'); shot('done'); press('done'); go(60);
+    me().times = 6; press('bank'); go(2); ok(me().banking && document.getElementById('bank').textContent.includes('lock +'), 'Bank says what it does to the lock'); shot('done'); me().times = 2; press('done'); go(60);
     ok(state.phase === SWEEP && me().bank === 9, 'at the bell it is banked');
     let got = 0;
     for (let i = 0; i < 900 && state.phase === SWEEP; i++) { const c = state.coins[0]; if (c) { const [cx, cy] = view.toScreen(c.x, c.y); mouseMove(cx, cy); } if (i === 330) { settle(); shot('sweep'); } if (i % 6) vault.step(); else go(1); got = Math.max(got, me().haul); }

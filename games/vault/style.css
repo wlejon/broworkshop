@@ -47,7 +47,7 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 .talk button { padding: 6px 12px; font-size: 15px; }
 .how { flex: 1 0 100%; text-align: left; font-size: 14px; line-height: 1.3; }
 .talk button.on { background: #3a5a45; color: #dff5e4; }
-#acts { position: absolute; right: 24px; bottom: 16px; width: 196px; height: 112px; display: grid; grid-template-columns: 1.5fr 1fr 1fr; grid-template-rows: 1fr 40px; gap: 8px; }
+#acts { position: absolute; right: 24px; bottom: 16px; width: 196px; height: 112px; display: grid; grid-template-columns: 1.9fr 1fr 1fr; grid-template-rows: 1fr 40px; gap: 6px; }
 /* (The way out stays open while a gift is chosen.) */
 #acts { z-index: 1; }
 #acts button { padding: 0 6px; }
@@ -55,6 +55,7 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 #done { grid-column: 1 / 4; font-size: 22px; font-weight: 700; background: #ffd166; color: #2b2107; }
 #done.on { background: #3a5a45; color: #dff5e4; }
 #bank, #hint, #out { font-size: 14px; }
+#bank { font-size: 13px; line-height: 1.15; }
 #bank.on { background: #d9c48a; color: #2b2107; }
 #doors { background: #12181be0; gap: 20px; }
 #door-list { display: flex; gap: 20px; }
