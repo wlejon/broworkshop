@@ -25,15 +25,17 @@ are done the bell rings and the masks strike, each other if it was done well.
 - **Partners** played by the computer act after people are done. What they are going
   to do stands on the court beforehand, in their colour and in words, and changes
   with what people do; what the bell is said to bring has it in it.
-- **Points.** Those felled at one bell count their number times itself times ten; a
-  great mask is worth a hundred more.
+- **Points.** Those felled at one bell count their number times itself times ten, and
+  ten more for each that fell by another mask's strike; a great mask is worth a hundred
+  more. A lantern that burns brings 25 when its court is clear. All of that counts as many
+  times as the door said. At the end of the last court each lantern brings another 100.
 - A person who is struck has a deed less at the next bell. No person can hurt or
   move another against their will.
 
 ## A run
 
 Three, six or nine courts, as one chooses; the first three are the same kind of court
-in each. The last ordinary mask runs away when no other is left or to come;
+in each. For somebody alone the first bell of all is one at which every lantern can be kept. The last ordinary mask runs away when no other is left or to come;
 from the sixth bell on masks tire, a heart at every bell (a great one two, but never its
 last), and the last two run. Every third court has a great mask, which
 calls others for as long as it stands; when it falls, the others run and the court
@@ -52,10 +54,12 @@ Two courts, 1 against 1 or 2 against 2, with the same masks at the same places a
 as the same is done, and the side with more points at the end wins, whether its
 lanterns held or not. Each goes at its own pace. Where the last ordinary masks run, one of
 them gets to the other court: it is seen there a bell before it comes, and whoever fells it
-has 50 points more. From there it gets no further, and no court sends a second one before
-one has come back. Nothing else done in one court reaches the other. One sees in which court and at which bell the others are, but their points and
-lanterns only as they were when they had come as far as one is oneself; once they are at the end,
-what they ended with. The last page says what each court brought both. With two on each
+has 20 points more (as many times as the door said), but each lantern it puts out brings 50
+to the side it ran from. From there it gets no further, and no court sends a second one before
+one has come back. Whoever it ran from hears when it puts out a lantern there or falls. Nothing
+else done in one court reaches the other. One sees in which court and at which bell the others
+are, and the points and lanterns of both as they stood at the last bell that both have come to;
+once the others are at the end, what they ended with. The last page says what each court brought both. With two on each
 side, people are spread over both, or all are on one against the computer. Whoever is
 done first may watch the other court to its end.
 

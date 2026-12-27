@@ -6,12 +6,14 @@
 // act after them), BELL (the masks strike one after another), MOVE (those left
 // take new places and new ones come), DOORS (which court next), OVER.
 import { WIDE, DEEP, MASKS, BOONS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, WHEEL, TIDE, PULL, free, strike, advance, act, walk, copy, ring, stands } from "./court.js";
-import { choose } from "./partner.js";
+import { choose, search } from "./partner.js";
 import { played } from "/lib/together/still.js";
 import { tally, CHANCE } from "/lib/together/votes.js";
 
 export const PLAY = 0, MATES = 1, BELL = 2, MOVE = 3, DOORS = 4, OVER = 5;
-export const COURTS = 9, SEATS = 4, STEPS = 3, DEEDS = 2, STRIKE_LONG = 42, MATE_LONG = 34, GREAT_PAYS = 100, STRAY_PAYS = 50, PURSE = 100;
+export const COURTS = 9, SEATS = 4, STEPS = 3, DEEDS = 2, STRIKE_LONG = 42, MATE_LONG = 34, GREAT_PAYS = 100, /* Whoever fells a mask that ran from the other court, and the others for each lantern it puts out. */ STRAY_PAYS = 20, LOOT = 50, PURSE = 100, /* A lantern that burns when a court is clear, and one at the end of the last. */ LIT_PAYS = 25, LAST_PAYS = 100;
+/** What n felled at one bell bring, `struck` of them by other masks and not by hand. */
+export const pays = (n, struck) => n * n * 10 + struck * 10;
 /** Gifts that are for once: they are not carried through the run. */
 const ONCE = ['oil', 'purse'];
 export const OPS = { WALK: 1, DEED: 2, UNDO: 3, DONE: 4, DOOR: 5, ROLE: 6, RUN: 7, TAKE: 8, ASK: 9 };
@@ -49,7 +51,7 @@ export const awaited = (s) => people(s).filter((p) => !p.away);
 export function createState(seed, seats = [], { partners = 0, wit = 60, runs = 0, courts = COURTS } = {}) {
     const s = {
         seed: seed >>> 0 || 1, base: seed >>> 0 || 1, courts, /* After each bell: { court, bell, points, lit }. */ sums: [], frame: 0, t: 0, phase: PLAY, runs, partners, wit,
-        court: 0, bell: 0, masks: [], lamps: LAMPS.map(([x, y]) => ({ x, y, lit: true })), boons: [], fell: 0,
+        court: 0, bell: 0, masks: [], lamps: LAMPS.map(([x, y]) => ({ x, y, lit: true })), boons: [], /* Felled at this bell, and how many of them by other masks. */ fell: 0, struck: 0, /* What the lanterns at the end of a won run have brought. */ last: 0,
         /** Whether the first lantern struck in this court stays lit. */
         shut: false,
         /** By seat: the mask somebody has said they will see to, or 0; and what they ask others to do: [deed, mask, turn, how it stood, way of a push] or null. */
@@ -57,7 +59,7 @@ export function createState(seed, seats = [], { partners = 0, wit = 60, runs = 0
         /** Masks still to come, and where the next ones will stand: [{ kind, x, y }]. */
         reserve: [], coming: [], worth: 1, thorn: null,
         /** Of two courts: whether a mask that runs from here gets to the other; those that have, until game.js takes them there; those that came from there and wait; and how many of these stand here at this bell. */
-        beside: false, ran: [], guests: [], strays: 0,
+        beside: false, ran: [], guests: [], strays: 0, strayKind: 0, /* What masks from the other court have done here, for those they ran from; and how much of it has been paid. */ told: [], paid: 0,
         points: 0, best: 0, doors: [], back: [], queue: [], nextMask: 1, nextId: 1, events: [], log: [],
         players: Array.from({ length: SEATS }, (_, i) => player(i, seats[i])),
     };
@@ -88,9 +90,20 @@ function openCourt(s) {
     /** The kind of the great mask that stands here still, or 0. */
     s.great = GREAT[s.court] || 0;
     if (s.great) start[0] = s.great;
-    for (const kind of start) { const at = edge(s); if (at) arrive(s, { kind, ...at }); }
-    settle(s);
+    for (let tries = 0; tries < 8; tries++) {
+        s.masks = [];
+        for (const kind of start) { const at = edge(s); if (at) arrive(s, { kind, ...at }); }
+        settle(s);
+        if (s.court > 1 || n > 1 || gentle(s)) break;
+    }
     begin(s, true);
+}
+/** Whether somebody alone can keep every lantern at their very first bell, if they see how. (Whatever their role: two against each other are to meet the same masks.) */
+function gentle(s) {
+    const p = present(s)[0], c = copy(s);
+    if (!p) return true;
+    Object.assign(c.players[p.i], { role: 0, steps: STEPS + EXTRA[1], deeds: DEEDS + EXTRA[1] });
+    return ring(search(c, c.players[p.i], 5).c).court.lamps.every((l) => l.lit);
 }
 /** A free square at the edge of the court. */
 function edge(s) {
@@ -119,7 +132,7 @@ function settle(s) {
     for (const m of s.masks) advance(s, m, aimed);
 }
 function begin(s, first = false) {
-    s.phase = PLAY; s.t = 0; s.bell++; deal(s); s.back = []; s.theirs = []; s.fell = 0; s.takes = [0, 0, 0, 0]; s.asks = [null, null, null, null];
+    s.phase = PLAY; s.t = 0; s.bell++; deal(s); s.back = []; s.theirs = []; s.fell = s.struck = 0; s.takes = [0, 0, 0, 0]; s.asks = [null, null, null, null];
     s.luck = chance(s, 1 << 30);
     for (const p of present(s)) {
         // (Fewer people have more to do each: alone one has twice as much.)
@@ -270,10 +283,11 @@ function bell(s) {
     if (s.t % STRIKE_LONG !== 20) return;
     let m = null;
     while (s.queue.length && !m) { const id = s.queue.shift(); m = s.masks.find((o) => o.id === id && o.kind !== DRUM); }
-    if (m) { for (const e of strike(s, m)) say(s, e.what, { ...e, id: undefined, mask: e.id }); return; }
+    if (m) { for (const e of strike(s, m)) { say(s, e.what, { ...e, id: undefined, mask: e.id }); if (m.stray && e.what === 'out') s.told.push({ what: 'out', kind: m.kind }); } return; }
     // The bell has rung out. Many felled at once are worth far more than one by one, and a great one a hundred more.
     // So does one that had run here from the other court.
-    const n = s.fell, great = s.great && !s.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS * s.worth : 0, stray = s.strays - strays(s.masks), got = (n * n * 10 + stray * STRAY_PAYS) * s.worth;
+    const n = s.fell, great = s.great && !s.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS * s.worth : 0, stray = s.strays - strays(s.masks), got = (pays(n, s.struck) + stray * STRAY_PAYS) * s.worth;
+    if (stray > 0) s.told.push({ what: 'fell', kind: s.strayKind, got: stray * STRAY_PAYS * s.worth });
     s.points += got + great; s.best = Math.max(s.best, n);
     if (n) say(s, 'sum', { n, got: got + great, great: great ? s.great : 0, stray });
     // With the great one down the others run, and the court is won.
@@ -290,7 +304,7 @@ function bell(s) {
     const own = s.coming.filter((c) => !c.stray), alone = !s.masks.length && !own.length && !s.reserve.length, come = alone ? own : s.coming;
     if (alone) s.guests.unshift(...s.coming.map((c) => c.kind));
     s.reserve.splice(0, own.length); s.coming = [];
-    for (const c of come) { const at = free(s, c.x, c.y) ? c : edge(s); if (at) arrive(s, { kind: c.kind, x: at.x, y: at.y, stray: c.stray }); }
+    for (const c of come) { const at = free(s, c.x, c.y) ? c : edge(s); if (at) arrive(s, { kind: c.kind, x: at.x, y: at.y, stray: c.stray }); if (at && c.stray) s.strayKind = c.kind; }
     settle(s);
     s.phase = MOVE; s.t = 0;
 }
@@ -303,7 +317,7 @@ function mark(s) {
 function after(s) {
     if (s.masks.length || s.reserve.length) { mark(s); begin(s); return; }
     // The court is clear: what is lit counts, and one lantern is lit again.
-    const lit = s.lamps.filter((l) => l.lit).length, got = lit * 25 * s.worth;
+    const lit = s.lamps.filter((l) => l.lit).length, got = lit * LIT_PAYS * s.worth;
     s.points += got;
     say(s, 'clear', { lit, got });
     mark(s);
@@ -331,7 +345,9 @@ function doors(s) {
 }
 function end(s, won) {
     s.phase = OVER; s.won = won;
-    if (won) s.points += 100 * s.lamps.filter((l) => l.lit).length;
+    // (Told apart on the last page from what the last court brought.)
+    s.last = won ? LAST_PAYS * s.lamps.filter((l) => l.lit).length : 0;
+    s.points += s.last;
     mark(s);
     // (Short runs have a best of their own.)
     const n = present(s).length + (s.courts < COURTS ? `/${s.courts}` : '');

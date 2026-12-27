@@ -1,13 +1,13 @@
 // view.js — what is written over the court (stage.js): who a mask is, its hearts and
 // its turn, what one can do to it, what the bell will bring. It also says how the
 // stones are lit: red where a strike falls, pale where one can walk.
-import { WIDE, DEEP, DX, DY, MASKS, ROLES, PUSH, TURN, SWAP, PULL, DRUM, TIDE, copy, ring, strikes, reach, act, walk, approach, whyNot, free, playerAt, hurtOf } from "./court.js";
-import { PLAY, MATES, OVER, TIRED, runners, strays, greatOf, GREAT_PAYS, STRAY_PAYS } from "./rules.js";
+import { WIDE, DEEP, DX, DY, MASKS, ROLES, PUSH, TURN, SWAP, PULL, DRUM, TIDE, copy, ring, strikes, reach, act, walk, approach, whyNot, free, playerAt, maskAt, hurtOf } from "./court.js";
+import { PLAY, MATES, OVER, TIRED, runners, strays, greatOf, pays, GREAT_PAYS, STRAY_PAYS } from "./rules.js";
 import { lookahead, sentence } from "./intent.js";
 import { createStage, onScreen, onGround } from "./stage.js";
 
 export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
-const TEXT = '#f3ede0', SOFT = '#b3adb8', RED = '#ff6a55', MINT = '#7fe0c0', FONT = 'system-ui, "Helvetica Neue", sans-serif', TAU = 2 * Math.PI;
+const TEXT = '#f3ede0', SOFT = '#cdc6d3', RED = '#ff6a55', MINT = '#7fe0c0', FONT = 'system-ui, "Helvetica Neue", sans-serif', TAU = 2 * Math.PI;
 const NTH = ['1st', '2nd', '3rd'], nth = (k) => NTH[k] || `${k + 1}th`;
 const WAYS = ['up', 'to the right', 'down', 'to the left'], OFF = [0, 0, 0, 0];
 /** The deeds as buttons about a mask: where (in squares from it), what is on them, and what they are called. */
@@ -114,7 +114,7 @@ export async function createView(canvas, under) {
             if (d.deed === PULL && me.role !== 3) continue;
             const to = me.done ? null : approach(s, me, d.deed, m, d.f), [x, low, u] = onScreen(m.x + d.dx, m.y + d.dy, 0.35), r = Math.max(21, u * 0.235), y = Math.min(low, H - 114 - r);
             // (Right after a deed the pointer still lies on its button: what a second one would do is shown once it moves.)
-            buttons.push({ ...d, id: m.id, x, y, r: r + 3, ok: !!to, to, why: to ? '' : me.done ? 'you have rung already' : whyNot(s, me, d.deed, m, d.f), bumps: d.deed === PUSH && !free(s, m.x + DX[d.f], m.y + DY[d.f]) && !playerAt(s, m.x + DX[d.f], m.y + DY[d.f]), over: !ui.still && Math.hypot(ui.x - x, ui.y - y) < r + 3 });
+            buttons.push({ ...d, id: m.id, x, y, r: r + 3, ok: !!to, to, both: d.deed === PUSH && !!maskAt(s, m.x + DX[d.f], m.y + DY[d.f]), why: to ? '' : me.done ? 'you have rung already' : whyNot(s, me, d.deed, m, d.f), bumps: d.deed === PUSH && !free(s, m.x + DX[d.f], m.y + DY[d.f]) && !playerAt(s, m.x + DX[d.f], m.y + DY[d.f]), over: !ui.still && Math.hypot(ui.x - x, ui.y - y) < r + 3 });
         }
         return old;
     }
@@ -127,7 +127,7 @@ export async function createView(canvas, under) {
         }
         const b = buttons.find((o) => o.over);
         // (What it does is written under them, or over them where there is no room below.)
-        if (b) { const under = Math.max(...buttons.map((o) => o.y)) + b.r + 18, low = under < H - 150 ? under : Math.min(...buttons.map((o) => o.y)) - b.r - 18; plate(b.name + (!b.ok ? ': ' + b.why : (b.to.steps ? `, after ${b.to.steps} ${b.to.steps === 1 ? 'step' : 'steps'}` : '') + (b.bumps ? `, against something: it loses ${heavy ? 'two hearts' : 'a heart'}` : '')), Math.max(320, Math.min(W - 320, b.x)), low, 17, b.ok ? TEXT : '#ffb3a6'); }
+        if (b) { const under = Math.max(...buttons.map((o) => o.y)) + b.r + 18, low = under < H - 150 ? under : Math.min(...buttons.map((o) => o.y)) - b.r - 18; plate(b.name + (!b.ok ? ': ' + b.why : (b.to.steps ? `, after ${b.to.steps} ${b.to.steps === 1 ? 'step' : 'steps'}` : '') + (b.bumps ? `, against something: ${b.both ? 'both lose' : 'it loses'} ${heavy ? 'two hearts' : 'a heart'}` : '')), Math.max(320, Math.min(W - 320, b.x)), low, 17, b.ok ? TEXT : '#ffb3a6'); }
     }
 
     /** One picture. `ui`: { me, x, y, square, chosen, hint, boon }. */
@@ -171,7 +171,7 @@ export async function createView(canvas, under) {
             // (While the buttons stand about a mask one's own tags stay out from under them.)
             if (!mine || !chosen) plate(mine ? 'You' : o.name, x, y, Math.max(12, u * 0.14), PEOPLE[p.i]);
             else if (trying && (me.x !== p.x || me.y !== p.y)) { const [hx, hy] = onScreen(at[0], at[1], 1.5); plate('You, if you click', hx, hy, 15, PEOPLE[p.i]); }
-            if (after && after.court.players[p.i].reels) { const [hx, hy] = onScreen(at[0], at[1], 1.5); plate(s.boons.includes('feet') ? 'struck' : 'struck: one deed less', hx, hy, 15, '#ff9a8a'); }
+            if (after && after.court.players[p.i].reels) { const [hx, hy] = onScreen(at[0], at[1], 1.5); plate(s.boons.includes('feet') ? 'will be struck' : 'will be struck: a deed less', hx, hy, 15, '#ff9a8a'); }
             if (mine && play && !me.done && !chosen) plate(`${p.steps} ${p.steps === 1 ? 'step' : 'steps'}, ${p.deeds} ${p.deeds === 1 ? 'deed' : 'deeds'}`, x, y + u * 0.24, Math.max(12, u * 0.13), p.deeds ? TEXT : SOFT, 600);
         }
         if (plan) for (const mate of plan.mates) intent(c, mate, chosen ? chosen.id : -1);
@@ -235,7 +235,7 @@ export async function createView(canvas, under) {
         if (after) {
             const n = after.court.fell, out = s.lamps.filter((l, i) => l.lit && !after.court.lamps[i].lit).length;
             const great = s.great && !after.court.masks.some((o) => MASKS[o.kind].great) ? GREAT_PAYS : 0, stray = (s.strays - strays(after.court.masks)) * STRAY_PAYS, mates = s.players.filter((p) => p.on && p.computer).map((p) => p.name);
-            const a = n ? `${n} ${n === 1 ? 'falls' : 'fall'}: +${(n * n * 10 + great + stray) * s.worth}` : 'Nobody falls', b = out ? `${out} ${out === 1 ? 'lantern goes' : 'lanterns go'} out` : 'All lanterns hold', y = H - 92;
+            const a = n ? `${n} ${n === 1 ? 'falls' : 'fall'}: +${(pays(n, after.court.struck) + great + stray) * s.worth}` : 'Nobody falls', b = out ? `${out} ${out === 1 ? 'lantern goes' : 'lanterns go'} out` : 'All lanterns hold', y = H - 92;
             if (mates.length && s.phase === PLAY) { const w = plan ? `With ${mates.slice(0, -1).join(', ')}${mates.length > 1 ? ' and ' : ''}${mates.at(-1)}` : 'You alone'; font(16, 600); const wide = g.measureText(w).width; box(W / 2 - 245 - wide, y - 19, wide + 24, 38, 11); g.fillStyle = '#120e16cc'; g.fill(); write(w, W / 2 - 233, y + 1, 16, plan ? '#e9d9a6' : SOFT, 'right'); }
             box(W / 2 - 215, y - 19, 430, 38, 11); g.fillStyle = '#120e16cc'; g.fill();
             write(a, W / 2 - 14, y + 1, 19, n ? '#ffe08a' : SOFT, 'right', 750); write(b, W / 2 + 14, y + 1, 19, out ? '#ff9a8a' : '#9ad8a6', 'left', 750);
@@ -245,7 +245,7 @@ export async function createView(canvas, under) {
             if (!p.on) continue;
             g.beginPath(); g.arc(36, y, 12, 0, TAU); g.fillStyle = PEOPLE[p.i]; g.fill();
             write(p.i === ui.me ? 'You' : p.name, 58, y + 1, 18, TEXT, 'left', 700);
-            write(ROLES[p.role].name, 58, y + 24, 15, '#e9d9a6', 'left');
+            write(ROLES[p.role].name + (p.computer ? ', the computer' : ''), 58, y + 24, 15, '#e9d9a6', 'left');
             const mate = plan && plan.mates.find((o) => o.i === p.i);
             if (ui.speaks(p.i)) { g.beginPath(); g.arc(36, y, 16, 0, TAU); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
             if (mate) { y = lines('Will ' + sentence(mate.steps), 58, y + 45, 15, 178, PEOPLE[p.i]) + 28; continue; }
@@ -258,7 +258,7 @@ export async function createView(canvas, under) {
         if (ui.they && !(look && m && m.stray)) {
             const { names, court, bell, over, then, mine } = ui.they, X = W - 24, THEIRS = '#9fd0ff', row = (label, a, b, v) => { write(label, X - 130, v, 15, SOFT, 'right'); write(String(a), X - 64, v, 19, THEIRS, 'right', 700); write(String(b), X, v, 19, b >= a ? '#9ad8a6' : '#ff9a8a', 'right', 700); };
             box(X - 248, 270, 262, then ? 164 : 76, 12); g.fillStyle = '#120e16cc'; g.fill();
-            write(names.join(' and '), X, 294, 18, THEIRS, 'right', 700); write(over ? `at the end, with ${ui.they.points}` : `now in court ${court}, bell ${bell}`, X, 320, 15, SOFT, 'right');
+            write(names.join(' and ') + (ui.they.computer ? ', the computer' : ''), X, 294, 18, THEIRS, 'right', 700); write(over ? `at the end, with ${ui.they.points}` : `now in court ${court}, bell ${bell}`, X, 320, 15, SOFT, 'right');
             if (then) { write(`court ${mine.court}, bell ${mine.bell}`, X - 130, 356, 14, SOFT, 'right'); write('they', X - 64, 356, 14, SOFT, 'right'); write('you', X, 356, 14, SOFT, 'right'); row('points', then.points, mine.points, 382); row('lanterns', then.lit, mine.lit, 410); }
         }
         const x = W - 262;
@@ -272,8 +272,8 @@ export async function createView(canvas, under) {
             y = lines(MASKS[m.kind].says[0].toUpperCase() + MASKS[m.kind].says.slice(1), x, y + 31, 17, 236, TEXT);
             if (k >= 0) { write(`Takes ${hurtOf(s, look)} ${hurtOf(s, look) === 1 ? 'heart' : 'hearts'}`, x, y + 6, 17, '#ff9d8b', 'left', 650); write(`Strikes ${nth(k)} of ${s.masks.filter((o) => o.kind !== DRUM).length}`, x, y + 31, 17, '#efe6d2', 'left', 650); }
         } else if (!s.reserve.length && !s.masks.length) return;
-        else if (s.great && s.masks.some((m) => MASKS[m.kind].great)) { write(`${MASKS[s.great].name} calls more as long as it stands`, W - 24, 100, 16, '#e9d9a6', 'right'); write('Fell it: 100 points, and the others run', W - 24, 124, 16, SOFT, 'right'); }
-        else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s) + 1 && !s.great) write(s.masks.length === 1 ? 'The last one runs at the bell' : s.masks.length <= runners(s) ? 'The last two run at the bell' : `Fell one, and the last ${runners(s) > 1 ? 'two run' : 'one runs'}`, W - 24, 100, 16, '#e9d9a6', 'right');
+        else if (s.great && s.masks.some((m) => MASKS[m.kind].great)) { write(`${MASKS[s.great].name} calls more as long as it stands`, W - 24, 100, 16, '#e9d9a6', 'right'); write('Fell it: 100 points, and after the bell the others run', W - 24, 124, 16, SOFT, 'right'); }
+        else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s) + 1 && !s.great) write(s.masks.length === 1 ? 'The last one runs at the bell' : s.masks.length <= runners(s) ? 'The last two run at the bell' : runners(s) > 1 ? 'Fell one, and the other two run at the bell' : 'Two are left: fell one, and the other runs at the bell', W - 24, 100, 16, '#e9d9a6', 'right');
         else write(`${s.reserve.length || 'No more'} still to come${s.reserve.length ? `, ${s.coming.filter((n) => !n.stray).length} next` : ''}`, W - 24, 100, 16, SOFT, 'right');
     }
 

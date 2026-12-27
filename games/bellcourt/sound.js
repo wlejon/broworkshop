@@ -14,7 +14,7 @@ const bar = (out, hz, loud, from = 0) => { modes(out, hz, [[1, loud, 0.42], [1.0
 
 export const SOUNDS = {
     /** The bell: a beam against bronze, and it goes on for a long time, beating against itself. */
-    bell: () => make(5.2, (out) => { modes(out, 98, [[1, 0.55, 2.2], [1.006, 0.4, 2.1], [2.03, 0.42, 1.5], [2.96, 0.3, 0.9], [2.972, 0.2, 0.9], [4.1, 0.16, 0.5], [5.38, 0.12, 0.3], [6.8, 0.07, 0.18]], { rise: 0.006 }); ring(out, 61, 0.5, 0.08, { bend: 0.5 }); breath(out, 3, 420, 0.9, (t) => 0.5 * Math.exp(-t * 45)); }),
+    bell: () => make(5.2, (out) => { modes(out, 147, [[1, 0.1, 0.7], [2.03, 0.4, 0.95], [2.042, 0.2, 0.9], [2.96, 0.3, 0.7], [2.972, 0.2, 0.7], [4.1, 0.14, 0.4], [5.38, 0.08, 0.25]], { rise: 0.01 }); wood(out, 260, 0.2); }),
     /** Feet on stone. */
     walk: () => make(0.42, (out) => { for (const from of [0, 0.16]) { ring(out, 150, 0.3, 0.025, { from, bend: 0.5 }); ring(out, 610, 0.08, 0.012, { from }); } breath(out, 5, 1500, 0.8, (t) => 0.2 * (Math.exp(-t * 60) + (t > 0.16 ? Math.exp(-(t - 0.16) * 60) : 0))); }),
     /** A mask pushed: wood that slides over stone, and stops. */
@@ -35,7 +35,7 @@ export const SOUNDS = {
     /** A mask falls: it strikes the stone, rocks, and lies still. */
     fell: () => make(1.1, (out) => { wood(out, 330, 0.9); breath(out, 29, 380, 0.9, (t) => 0.6 * Math.exp(-t * 32)); let from = 0.14, gap = 0.13; for (let k = 0; k < 7; k++) { wood(out, 390 + 24 * k, 0.5 * 0.7 ** k, from); from += gap; gap *= 0.74; } }),
     /** A lantern goes out: a breath, and the wick. */
-    out: () => make(1.2, (out) => { breath(out, 31, 620, 0.9, (t) => 0.9 * Math.min(1, t / 0.04) * Math.exp(-t * 9)); breath(out, 33, 5200, 0.5, (t) => (t < 0.18 ? 0 : 0.14 * Math.exp(-(t - 0.18) * 5))); ring(out, 196, 0.25, 0.4, { from: 0.03, bend: 0.2, rise: 0.02 }); ring(out, 185, 0.25, 0.5, { from: 0.16, rise: 0.02 }); }),
+    out: () => make(1.2, (out) => { breath(out, 31, 340, 0.9, (t) => 0.3 * Math.sin(Math.PI * Math.min(1, t / 0.34)) ** 2); bar(out, note(2), 0.3, 0.05); bar(out, note(1), 0.34, 0.27); }),
     /** A shutter that holds. */
     shut: () => make(0.4, (out) => { wood(out, 250, 0.8); wood(out, 260, 0.5, 0.06); }),
     reel: () => make(0.6, (out) => { ring(out, 92, 0.9, 0.07, { bend: 0.8 }); breath(out, 35, 420, 0.9, (t) => 0.8 * Math.exp(-t * 30)); }),
@@ -63,7 +63,7 @@ export function createSound(loud) {
             if (!ears.on) return;
             const own = e.p === undefined || e.p === me ? 1 : s.players[e.p]?.computer ? 0.4 : 0.6;
             if (e.what === 'deed') play(DEEDS[e.deed] || 'push', { g: (DEEDS[e.deed] === 'push' ? 0.18 : 0.34) * own, pan: side(s.masks.find((m) => m.id === e.mask)?.x) });
-            if (e.what === 'bell') { felled = 0; play('bell', { g: 0.62, wet: 0.5 }); }
+            if (e.what === 'bell') { felled = 0; play('bell', { g: 0.36, wet: 0.5, rate: [1, 1.122, 0.891, 1][s.bell % 4] }); }
             if (e.what === 'strike') play(STRIKES[e.kind] || 'pike', { g: MASKS[e.kind]?.great ? 0.6 : 0.34, pan: side(e.x), wet: 0.25 });
             if (e.what === 'hurt') play('hurt', { g: 0.4, pan: side(e.x), wait: 0.1 });
             if (e.what === 'bump') play('bump', { g: 0.4, pan: side(e.x), wait: 0.12 });

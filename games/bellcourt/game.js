@@ -2,14 +2,14 @@
 // with the same masks and doors, each at its own pace, of which the one with more
 // points wins. Each is a run by itself (rules.js); all that goes from one to the other
 // is a mask that runs away.
-import { createState, tick, order, sit, leave, moveSeat, people, present, NAMES, OPS, PLAY, DOORS, OVER, SEATS, COURTS } from "./rules.js";
+import { createState, tick, order, sit, leave, moveSeat, people, present, NAMES, OPS, PLAY, DOORS, OVER, SEATS, COURTS, LOOT } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
 import { fade, ask, answer, agreed, firstOf } from "/lib/together/again.js";
 import { spread, TOGETHER, ALLIES } from "/lib/together/sides.js";
 
 export const MODES = [
     { name: 'All together', says: 'One court, and all of you in it' },
-    { name: '1 against 1', says: 'Two courts with the same masks, and one of you in each. A last mask that runs gets to the other court. More points at the end win' },
+    { name: '1 against 1', says: 'Two courts with the same masks, and one of you in each. A last mask that runs gets to the other court, and each lantern it puts out there brings you points. More points at the end win' },
     { name: '2 against 2', says: 'Two courts with the same masks, and two in each. People are spread over both' },
     { name: '2 against 2, people in one', says: 'Two courts with the same masks. All people are in one, computers in the other' },
 ];
@@ -26,7 +26,8 @@ export const ready = (g, i) => { const s = runOf(g, i), p = seatOf(g, i); return
 function newRun(g, partners, wit, mode, courts) {
     const who = everybody(g).map(({ i, name, role, book }) => ({ i, name, role, book })), seed = (g.seed ^ (g.frame + 1) * 2654435761) >>> 0 || 1;
     const sides = spread(who, mode, partners, SEATS);
-    g.runs++;
+    // (An empty seat must not stay in a court that is no longer there.)
+    g.runs++; g.at.fill(0);
     g.runsOf = sides.map((side, h) => {
         // (A role nobody on this side has yet.)
         const taken = new Set(side.filter((p) => p && !p.computer).map((p) => p.role));
@@ -41,7 +42,7 @@ function newRun(g, partners, wit, mode, courts) {
 const far = (s) => (s.phase === OVER ? 1e6 : s.court * 1000 + s.bell);
 
 export const game = {
-    id: 'bellcourt', version: 13, seats: SEATS, fps: 60,
+    id: 'bellcourt', version: 14, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many masks have run from each court to the other. */ sent: [0, 0], at: Array(SEATS).fill(0), runsOf: [createState(seed)] }),
     sit(g, i, name, kept) {
         g.at[i] = 0;
@@ -84,6 +85,11 @@ export const game = {
             if (o) { o.guests.push(...s.ran); g.sent[h] += s.ran.length; }
             s.ran = []; s.beside = !!o && o.phase !== OVER && g.sent[h] <= g.sent[1 - h];
         });
+        // (A lantern it puts out there brings points to those it ran from, also when they are at the end already.)
+        g.runsOf.forEach((s, h) => {
+            const o = g.runsOf[1 - h];
+            while (o && s.paid < s.told.length) if (s.told[s.paid++].what === 'out') { o.points += LOOT; if (o.phase === OVER) o.sums.at(-1).points += LOOT; }
+        });
         const most = Math.max(...g.runsOf.filter((s) => people(s).length).map(far));
         for (const s of g.runsOf) {
             if (people(s).length) tick(s);
@@ -98,13 +104,19 @@ export const game = {
     keep: (g, i) => seatOf(g, i).book,
     result: (g) => (g.runsOf.every((s) => s.phase === OVER) ? { at: g.runs, courts: g.runsOf[0].courts, points: g.runsOf.map((s) => s.points), won: g.runsOf.map((s) => s.won) } : null),
 };
-/** What is to be told of the other side to somebody on side h: their points and lanterns when they were as far as one is oneself, never more. */
-const ended_ = (a, b) => a.phase === OVER && b.phase === OVER;
+/** What each court of a run that is over has brought, for the last page; at the end, apart, the lanterns that burn after a won run. */
+export function byCourt(s) {
+    const at = Array.from({ length: s.courts }, (_, k) => s.sums.findLast((n) => n.court === k + 1)?.points);
+    return [...at.map((v, k) => (v === undefined ? '-' : v - (at[k - 1] || 0) - (k + 1 === s.court ? s.last : 0))), s.last];
+}
+/**
+ * What is to be told of the other side to somebody on side h: `then` and `mine` are both
+ * as they stood at the last moment that both have come to, so that nobody seems ahead who
+ * is only quicker. `told`: what masks that ran from here have done there.
+ */
 export function others(g, h) {
     const mine = g.runsOf[h], s = g.runsOf[1 - h];
     if (!s) return null;
-    const last = mine.sums.at(-1), then = last && s.sums.findLast((o) => o.court * 1000 + o.bell <= last.court * 1000 + last.bell), over = s.phase === OVER;
-    // What each court has brought, for the last page; the lanterns that burn at the end of a won run count apart.
-    const byCourt = (o) => { const at = Array.from({ length: s.courts }, (_, k) => o.sums.findLast((n) => n.court === k + 1)?.points); return [...at.map((v, k) => (v === undefined ? '-' : v - (at[k - 1] || 0))), o.phase === OVER ? o.points - (o.sums.at(-1)?.points || 0) : '-']; };
-    return { by: ended_(mine, s) ? [byCourt(s), byCourt(mine)] : null, names: present(s).map((p) => p.name), court: s.court, bell: s.bell, over, then: then || null, mine: last || null, ended: over && mine.phase === OVER, points: s.points };
+    const when = (o) => o.court * 1000 + o.bell, upTo = (list, o) => o && list.findLast((n) => when(n) <= when(o)), then = upTo(s.sums, mine.sums.at(-1)), at = upTo(mine.sums, then), over = s.phase === OVER, ended = over && mine.phase === OVER;
+    return { by: ended ? [byCourt(s), byCourt(mine)] : null, names: present(s).map((p) => p.name), computer: !people(s).length, court: s.court, bell: s.bell, over, then: at ? then : null, mine: at || null, told: s.told, ended, points: s.points };
 }

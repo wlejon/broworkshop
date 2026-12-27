@@ -52,7 +52,7 @@ export const free = (c, x, y) => inside(x, y) && !maskAt(c, x, y) && !lampAt(c, 
 const has = (c, boon) => c.boons.includes(boon);
 
 /** A copy to try things on. */
-export const copy = (c) => ({ boons: c.boons, fell: c.fell, shut: c.shut, takes: c.takes, asks: c.asks, theirs: c.theirs, masks: c.masks.map((m) => ({ ...m })), lamps: c.lamps.map((l) => ({ ...l })), players: c.players.map((p) => ({ i: p.i, on: p.on, role: p.role, x: p.x, y: p.y, steps: p.steps, deeds: p.deeds, reels: p.reels })) });
+export const copy = (c) => ({ boons: c.boons, fell: c.fell, struck: c.struck || 0, shut: c.shut, takes: c.takes, asks: c.asks, theirs: c.theirs, masks: c.masks.map((m) => ({ ...m })), lamps: c.lamps.map((l) => ({ ...l })), players: c.players.map((p) => ({ i: p.i, on: p.on, role: p.role, x: p.x, y: p.y, steps: p.steps, deeds: p.deeds, reels: p.reels })) });
 
 /** What a mask would strike as things stand: the squares, in order. For a sling and a ram the last is what they meet. */
 export function strikes(c, m) {
@@ -95,8 +95,14 @@ function shove(c, m, f, log) {
     return false;
 }
 
-/** The one strike of mask m, as the court stands when its turn comes. */
+/** The one strike of mask m, as the court stands when its turn comes. What falls by it is counted by itself too (`struck`). */
 export function strike(c, m, log = []) {
+    const { fell } = c;
+    blow(c, m, log);
+    c.struck = (c.struck || 0) + c.fell - fell;
+    return log;
+}
+function blow(c, m, log) {
     const n = hurtOf(c, m), squares = strikes(c, m), more = has(c, 'spite') ? 1 : 0;
     log.push({ what: 'strike', id: m.id, kind: m.kind, x: m.x, y: m.y, face: m.face, squares });
     if (m.kind === DRUM) return log;
@@ -193,7 +199,8 @@ export function whyNot(c, p, deed, m, f = -1) {
         if (!inside(x, y)) return 'the wall is where you would stand';
         return `${lampAt(c, x, y) ? 'a lantern' : maskAt(c, x, y) ? 'a mask' : playerAt(c, x, y) ? 'somebody' : 'something'} stands where you would`;
     }
-    return 'there is no way to where you would stand';
+    if (deed === PULL || (deed === SWAP && p.role === 2) || (deed === TURN && (p.role === 1 || has(c, 'arms')))) return 'there is no stone you can get to that is in a straight line with it, near enough and with nothing between';
+    return 'there is no free stone beside it that you can get to';
 }
 
 /** p does it. `turn` 1 to 3 quarter turns to the right. False when it cannot be done. */
