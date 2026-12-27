@@ -4,7 +4,7 @@ import { planToBytes } from '/lib/together/commands.js';
 import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
-import { CHARMS, HABITS, KINDS, value, sunk, muster } from '/app/beats.js';
+import { CHARMS, HABITS, KINDS, PUSH_COST, value, sunk, muster } from '/app/beats.js';
 import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
@@ -52,7 +52,7 @@ function measure() {
     });
 }
 /** Where on the floor a creature of a set stands; those of a group stand close. */
-const stand = (cell) => { const [x, , z] = cellAt({ col: cell.col, row: cell.row - (cell.down || 0) * 0.06 }); return { x, y: 0, z }; };
+const stand = (cell) => { const [x, , z] = cellAt({ col: cell.col, row: cell.row - (cell.down || 0) * 0.06 }); return { x, y: 0, z, close: !Number.isInteger(cell.col) }; };
 /** The same on the screen: the left and top of what one can take hold of. */
 const spot = (cell) => { const p = stand(cell), [x, y] = onScreen(p.x, 0.6, p.z); return [x - box.p / 2, y - box.p / 2]; };
 
@@ -129,7 +129,9 @@ function tell() {
     const charms = $('#charms');
     if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), CHARMS[c].says); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s);
-    $('#room').textContent = n + ' of ' + most + ' sets';
+    const push = t.pushed && s.phase === 'plan';
+    $('#room').textContent = push ? `The last ${t.pushed}: pushed over for ${t.pushed * PUSH_COST} light` : n + ' of ' + most + ' sets';
+    $('#room').classList.toggle('push', !!push);
     $('#room').classList.toggle('full', n >= most);
     const mine = s.seats[me];
     const falls = !t.won && t.light <= 0;
@@ -449,6 +451,7 @@ function happens() {
             if (r.hit || r.back) setTimeout(() => rise('−' + (r.hit + r.back), 'hit', fx, fy), 330);
             else if (r.does.shell && r.who.length) setTimeout(() => rise('⛨', 'guard', fx, fy), 330);
             if (r.strike) setTimeout(() => rise('−' + r.strike, 'hurt', 250, 30), 280);
+            if (r.pushed) setTimeout(() => { rise('−' + r.pushed, 'hit', fx, fy + 40); rise('−' + r.pushed * PUSH_COST, 'hurt', 250, 60); }, 560);
         }
     }
     if (s.phase !== 'act') { beat = 0; stage.rest(); }

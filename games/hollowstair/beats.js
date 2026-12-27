@@ -76,6 +76,9 @@ export const HABITS = {
     } },
 };
 
+/** So little left of a keeper is pushed over at the end of a turn, for so much light each, if that much light is there. */
+export const PUSH = 3, PUSH_COST = 3;
+
 /** How far the stair has sunk on this floor. */
 export const sunk = (keeper) => Math.max(0, keeper.turn - 2);
 
@@ -97,7 +100,7 @@ export function intent(keeper, beats) {
  * @param {number} [changed] how many creatures changed their set this turn
  * @param {number[]} [lone] who stands alone
  * @param {number[]} [asleep] who has struck already and whose set is as it was: they guard, heal and mark, and strike nothing
- * @returns {{ beats: Object[], life: number, light: number, dealt: number, taken: number, sore: number, won: boolean, snatched: boolean }}
+ * @returns {{ beats: Object[], life: number, light: number, dealt: number, taken: number, sore: number, won: boolean, snatched: boolean, pushed: number }}
  */
 export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep = []) {
     const beats = muster(table, charms, lone), plan = intent(keeper, beats), has = (c) => charms.includes(c);
@@ -139,5 +142,10 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
         now.light = Math.max(0, light);
         out.push(now);
     }
-    return { beats: out, plan, life: Math.max(0, life), light: Math.max(0, light), dealt, taken, sore, won: life <= 0, snatched };
+    let pushed = 0;
+    if (life > 0 && life <= PUSH && light > life * PUSH_COST) {
+        pushed = life; light -= life * PUSH_COST; life = 0;
+        Object.assign(out[out.length - 1], { life, light, pushed });
+    }
+    return { beats: out, plan, life: Math.max(0, life), light: Math.max(0, light), dealt, taken, sore, won: life <= 0, snatched, pushed };
 }
