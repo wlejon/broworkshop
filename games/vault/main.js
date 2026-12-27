@@ -83,7 +83,7 @@ function enter() {
 /** To a table that another computer holds; or up from it. */
 const GOES_ON = 'The table is gone. The night goes on here, with the computer for the others';
 async function sit() {
-    if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = true; menu('You have got up. The computer goes on for you'); return; }
+    if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = true; menu('You have left the table. The computer goes on for you'); return; }
     kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); keep();
     if (!kept.where) { menu('Where? Give the name or address of the computer that holds the table.'); $('where').focus(); return; }
     const [host, port] = kept.where.split(':');
@@ -95,7 +95,7 @@ async function sit() {
     } catch (e) { menu(e.message + '.'); }
 }
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
-function menu(text) { $('table-says').textContent = text || WHERE; const there = room && room.where !== 'here'; $('join').textContent = there ? 'Get up' : 'Sit down'; $('go').textContent = !there ? 'Start' : room.seated && me().next && here().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; $('resume').textContent = room && here() && here().phase === OVER ? 'Back to the last night' : 'Go on with the night'; }
+function menu(text) { $('table-says').textContent = text || WHERE; const there = room && room.where !== 'here'; $('join').textContent = there ? 'Leave the table' : 'Sit down'; $('go').textContent = !there ? 'Start' : room.seated && me().next && here().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; $('resume').textContent = room && here() && here().phase === OVER ? 'Back to the last night' : 'Go on with the night'; }
 
 /** Somebody asks for something at a beat, or shows a piece they hold: it stands beside them for a while. */
 function asked(by, { beat, have, kind, fall }) {
@@ -143,6 +143,7 @@ function news() {
     const state = here();
     if (room.where !== 'here' && !room.seated) return;
     if (alone && room.where !== 'here') { alone = false; if (room.who.filter(Boolean).length === 1) tell(NIGHT, kept.partners, kept.wit, kept.house, kept.mode); }
+    document.body.classList.toggle('ended', state.phase === OVER);
     if (state.nights !== night) { const late = night < 0 && room.where !== 'here' && (state.round > 1 || state.phase !== QUIET) && state.phase !== OVER; seen = night < 0 && room.where !== 'here' ? state.events.at(-1)?.id || 0 : 0; night = state.nights; tips.length = 0; brings = null; shown = ''; view.fresh(seen); if (!$('over').hidden) { $('over').hidden = true; $('acts').hidden = false; }
         // (One of them has begun it for all: they read who.)
         const g = room.state, by = g.led >= 0 ? seatOf(g, g.led) : null, begun = room.where !== 'here' && by && by.i !== ui.me && by.on && !by.computer ? `${by.name} has begun a night. ` : '', against = other(g, g.at[ui.me]), led = begun + (against ? `Against ${list(against.names)}, who ${against.names.length > 1 ? 'have' : 'has'} the same house and the same warden: more gold banked at the end wins. ` : '');
@@ -457,7 +458,7 @@ $('name').value = kept.name; $('where').value = kept.where; menu('');
 $('join').addEventListener('click', sit);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 // Out to the first page and in again: the night waits, as long as nobody presses Start.
-const seated = () => menu(room && room.where !== 'here' ? (here().phase === OVER ? 'You are still at the table, and the night is over. A new one begins when all of you have asked for one' : 'You are still at the table, and the others wait for you. A new night begins only when all of you ask for one. Get up, and the computer goes on for you') : '');
+const seated = () => menu(room && room.where !== 'here' ? (here().phase === OVER ? 'You are still at the table, and the night is over. A new one begins when all of you have asked for one' : 'You are still at the table, and the others wait for you. A new night begins only when all of you ask for one. If you leave it, the computer goes on for you') : '');
 $('up').addEventListener('click', () => { $('over').hidden = true; $('start').hidden = false; town(); sit(); });
 $('out').addEventListener('click', () => { town(); seated(); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { const over = here().phase === OVER; $('start').hidden = true; $('acts').hidden = over; $('over').hidden = !over; });

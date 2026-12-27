@@ -81,7 +81,7 @@ function enter() {
 }
 const GOES_ON = 'The table is gone. The run goes on here, with the computer for the others';
 async function sit() {
-    if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = true; labels(); menu('You have got up. The computer goes on for you.'); return; }
+    if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = true; labels(); menu('You have left the table. The computer goes on for you.'); return; }
     kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); keep();
     if (!kept.where) { menu('Where? Give the name or address of the computer that holds the table.'); $('where').focus(); return; }
     const [host, port] = kept.where.split(':');
@@ -92,7 +92,7 @@ async function sit() {
     } catch (e) { menu(e.message + '.'); }
 }
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
-function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
+function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Leave the table' : 'Sit down'; }
 /** Whether this person has moved: whoever does not for long can be gone on without. */
 const stirs = watchMoves(), held = () => (stirs() ? 1 : 0);
 function step() { room.once(held()); news(); }
@@ -263,6 +263,9 @@ canvas.addEventListener('contextmenu', (e) => {
     // On a button about a mask: this is what one asks for, of whoever can; a partner played by the computer does it.
     if (b && company) { tell(OPS.ASK, b.deed, b.id, b.turn, stands(s.masks.find((o) => o.id === b.id)), b.f + 1); ui.chosen = -1; return; }
     if (ui.chosen >= 0) { ui.chosen = -1; return; }
+    // On the sign of what one has asked for: this takes it back.
+    const ask = company && view.askAt(e.clientX, e.clientY);
+    if (ask) { if (ask.by === ui.me) { tell(OPS.ASK, ask.deed, ask.id, ask.turn, stands(s.masks.find((o) => o.id === ask.id)), ask.f + 1); say('You ask for it no longer'); } else say(`${s.players[ask.by].name} asks for this. Click it to see what`); return; }
     // On a mask: "I'll take this one".
     if (m && company) { tell(OPS.TAKE, m.id); return; }
     if (square >= 0 && talk && talk.voice.with) { talk.point({ square }); pointed(ui.me, { square }); }
@@ -313,9 +316,9 @@ function labels() {
     const there = room && room.where !== 'here', over = room && room.state && court().phase === OVER;
     $('resume').textContent = over ? 'Back to the table' : 'Go on with the run'; $('go').textContent = !there ? 'Start' : !over && me().next ? 'Take back the wish for a new run' : 'Ask for a new run';
 }
-$('back').addEventListener('click', () => { labels(); const there = room && room.where !== 'here'; menu(there ? 'You are still at the table, and the others wait for you. Get up, and the computer goes on for you' : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
+$('back').addEventListener('click', () => { labels(); const there = room && room.where !== 'here'; menu(there ? 'You are still at the table, and the others wait for you. If you leave it, the computer goes on for you' : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
 // Out to the first page, where one gets up from a table, and in again: the run waits.
-$('out').addEventListener('click', () => { labels(); menu(room.where !== 'here' ? 'You are still at the table. Get up, and the computer goes on for you' : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
+$('out').addEventListener('click', () => { labels(); menu(room.where !== 'here' ? 'You are still at the table. If you leave it, the computer goes on for you' : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { $('start').hidden = true; $('acts').hidden = false; });
 addEventListener('resize', () => view?.size());
 for (const b of document.querySelectorAll('[data-set]')) {

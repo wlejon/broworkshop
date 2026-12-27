@@ -3,7 +3,7 @@
     "name": "Bellcourt",
     "title": "Bellcourt",
     "description": "The masks show where they will strike. Push, turn and swap them until they strike each other",
-    "version": "0.11.1",
+    "version": "0.11.2",
     "shelf": {
         "facts": ["1 to 4, all on one side", "No clock", "Come and go any time"],
         "how": [

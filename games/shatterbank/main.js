@@ -100,7 +100,7 @@ function enter() {
 }
 const GOES_ON = 'The table is gone. The night goes on here, with the computer for the others';
 async function sit() {
-    if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = $('gifts').hidden = true; menu('You have got up. The computer goes on for you.'); return; }
+    if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = $('gifts').hidden = true; menu('You have left the table. The computer goes on for you.'); return; }
     kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); keep();
     if (!kept.where) { menu('Where? Give the name or address of the computer that holds the table.'); $('where').focus(); return; }
     const [host, port] = kept.where.split(':');
@@ -111,7 +111,7 @@ async function sit() {
     } catch (e) { menu(e.message + '.'); }
 }
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
-function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; $('go').textContent = !room || room.where === 'here' ? 'Start' : room.seated && me().next && house().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; }
+function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Leave the table' : 'Sit down'; $('go').textContent = !room || room.where === 'here' ? 'Start' : room.seated && me().next && house().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; }
 /** Whether this person has moved: whoever does not for long can be gone on without. */
 const stirs = watchMoves(), held = () => (stirs() ? 1 : 0);
 function step() { room.once(held()); news(); }
@@ -332,7 +332,7 @@ addEventListener('keydown', (e) => {
 });
 for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['hold', () => { if (ui.from >= 0) hold(); }], ['join', sit], ['again', () => begin()]]) $(id).addEventListener('click', f);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
-const STILL = 'You are still at the table, and the others wait for you. Get up, and the computer goes on for you';
+const STILL = 'You are still at the table, and the others wait for you. If you leave it, the computer goes on for you';
 $('back').addEventListener('click', () => { const there = room && room.where !== 'here'; menu(there ? STILL : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
 $('out').addEventListener('click', () => { menu(room.where !== 'here' ? STILL : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { $('start').hidden = true; if (house().phase === OVER) $('over').hidden = false; else $('acts').hidden = false; });

@@ -115,5 +115,7 @@ figure .k0 { color: #c8452a; } figure .k1 { color: #2f6fc4; } figure .k3 { color
 #sum { font-size: 72px; color: #ffd98a; }
 table { border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: #94a3a8; padding: 5px 26px 5px 0; }
-td { text-align: right; min-width: 90px; padding: 5px 0; font-weight: 600; }
+td { text-align: right; min-width: 90px; padding: 5px 0 5px 24px; font-weight: 600; }
+/* (After a night what one says to the others stands under all of the page.) */
+body.ended #talk { bottom: 12px; width: 520px; }
 td.who { color: #ffd98a; }
