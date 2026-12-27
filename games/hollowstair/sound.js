@@ -99,6 +99,8 @@ export function createSound(loud = 0.7) {
         won() { if (a) { other('sink', 0.8, 0, 0.2, 0.5); [[3, 1], [3, 4], [1, 6], [0, 6], [1, 9]].forEach(([k, n], i) => note(k, n, 0.75, 0.25 + i * 0.13)); } },
         /** The last of a story: all four kinds, one after another, up to the ninth. */
         feast() { if (a) { other('sink', 1, 0, 0.2, 0.5); for (let n = 1; n <= 9; n++) note((n - 1) % 4, n, 0.6, 0.3 + n * 0.17); [[0, 5], [1, 7], [3, 9]].forEach(([k, n]) => note(k, n, 0.7, 2.15)); } },
+        /** A great one rears up: it roars, and all on the stair wake. */
+        rears() { if (a) { other('slam', 1, 0, 0, 0.6); other('sink', 0.9, 0, 0.05, 0.5); [[3, 1], [3, 3], [0, 2], [2, 4], [1, 6]].forEach(([k, n], i) => note(k, n, 0.55, 0.45 + i * 0.07)); } },
         fell() { if (a) [[3, 6], [3, 5], [3, 3], [3, 1], [2, 1]].forEach(([k, n], i) => note(k, n, 0.8, i * 0.32)); },
         /** Water falls somewhere, now and then. */
         frame(now) { if (a && now > next) { if (next) other('drip', 0.05 + Math.random() * 0.1, Math.random() * 1.6 - 0.8, 0, 0.9, 0.7 + Math.random() * 0.7); next = now + 1400 + Math.random() * 5200; } },

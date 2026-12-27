@@ -19,7 +19,7 @@ header, #habits, #side, footer, #bag, #out { text-shadow: 0 1px 4px #000, 0 0 12
 .far .strike { color: #ff9a86; } .far .held { color: var(--good); } .far .shell { color: #c5d0e2; } .far .open { color: #ffe27a; }
 .near { position: fixed; transform: translate(-50%, 0); text-align: center; border-radius: 10px; }
 .near .n { font-size: 17px; font-weight: 700; color: #d7dde2; text-shadow: 0 1px 3px #000; }
-.near .ours { display: flex; justify-content: center; flex-wrap: nowrap; white-space: nowrap; gap: 1px; min-height: 20px; font-size: min(18px, 0.94vw); font-weight: 600; letter-spacing: -0.02em; }
+.near .ours { display: flex; justify-content: center; flex-wrap: nowrap; white-space: nowrap; gap: 1px; min-height: 20px; font-size: min(21px, 1.09vw); font-weight: 700; letter-spacing: -0.02em; }
 .near .ours b { padding: 0 3px; border-radius: 7px; background: #12151cd9; }
 .near.now .n { color: #ffe9a0; }
 b.c0 { color: var(--c0); } b.c1 { color: var(--c1); } b.c2 { color: var(--c2); } b.c3 { color: var(--c3); }
@@ -133,3 +133,5 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #charms.many { gap: 4px; } #charms.many div { padding: 4px 10px; font-size: 13px; line-height: 1.25; }
 #over .feast { font-size: 34px; color: #ffd479; text-shadow: 0 0 26px #ffb84d90; }
 #room.dark { color: #ffb3a1; }
+.bar.rears::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #1a1016; }
+.arrive b { display: block; font-size: 92px; line-height: 1.1; color: #ffe2a6; }

@@ -3,7 +3,7 @@
 import { PIECES, numberOf, colourOf, kindOf, sorted, land, find, arrange, moved } from '/lib/together/table.js';
 import { planFromBytes } from '/lib/together/commands.js';
 import { placeOf, glow } from './album.js';
-import { CHARMS, HABITS, EMBER, STONE, turn, value } from './beats.js';
+import { CHARMS, HABITS, EMBER, STONE, REARED_MIGHT, muster, turn, value } from './beats.js';
 
 export const SEATS = 4, LIGHT = 50, BEAT = 34, HAND_MOST = 10, CHARMS_MOST = 6, SWAPS = 2;
 /** The first byte of a command. */
@@ -50,7 +50,7 @@ export const placesFor = (s) => CHARMS_MOST + (s.extra || 0);
 /** Whoever climbs once more finds the keepers of two neighbouring floors changed about: which of the ten waits on a floor. */
 export const waits = (s, f) => (f > 1 && f < 10 && (s.mixed >> (f >> 1)) & 1 ? f ^ 1 : f);
 /** Where a climb may begin after a fall: at the foot, on the fourth floor, or at the last story reached: anywhere but at the foot with three charms, chosen first. */
-export const STRAIGHT = 4, STRAIGHT_FROM = 7, FIRST_CHARMS = 3;
+export const STRAIGHT = 4, STRAIGHT_FROM = 5, MIXED_FROM = 4, FIRST_CHARMS = 3;
 export const begins = (s) => [1, ...(s.seats.some((p) => p.in && !p.mate && p.best >= STRAIGHT_FROM) ? [STRAIGHT] : []), ...(s.from > 1 ? [s.from] : [])];
 
 const dice = (s) => [chance(s, 99), chance(s, 99), chance(s, 99)];
@@ -109,7 +109,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 26, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 27, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], whose: [], extra: 0, skip: 0, twice: 0, mixed: 0, dared: false, past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -173,7 +173,7 @@ function climb(s, floor) {
     s.twice = 0;
     s.skip = straight ? FIRST_CHARMS : 0;
     // The first climbs meet the keepers one after another, as they are learnt.
-    s.mixed = s.seats.some((p) => p.in && p.best >= STRAIGHT_FROM) ? chance(s, 16) * 2 : 0;
+    s.mixed = s.seats.some((p) => p.in && p.best >= MIXED_FROM) ? chance(s, 16) * 2 : 0;
     s.charms = [];
     s.extra = 0;
     s.dared = false;
@@ -346,7 +346,7 @@ export function send(s, i, id, want = 0) {
     return true;
 }
 /** Those with most Embers in the longest sets, unless somebody says otherwise. */
-const likely = (s) => s.table.map((t, k) => [t.length * 2 + t.filter((id) => colourOf(id) === 0).length, k]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, carries(s)).map((o) => o[1]);
+const likely = (s) => s.table.map((t, k) => [muster([t], s.charms).flat().reduce((n, c) => n + c.q * (c.colour === 0 ? 1.5 : 1), 0), k]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, carries(s)).map((o) => o[1]);
 function home(s, sets) {
     s.home.push(...sets);
     const worth = sets.reduce((n, t) => n + value(t), 0);
@@ -412,6 +412,7 @@ function changed(before, after) {
 export function asleep(s, table = s.table) {
     // (What climbs on with two or more arrives asleep; with somebody alone it is awake.)
     if (!s.keeper.turn && !s.keeper.drowsy) return [];
+    if (s.keeper.reared && s.keeper.reared === s.keeper.turn) return [];
     const struck = s.started.map(same), whole = new Set(s.started.map((t) => [...t].sort().join()));
     // (One of twin sets that struck, one that is new: the one that stood there sleeps.)
     const naps = [...table].sort((a, b) => whole.has([...b].sort().join()) - whole.has([...a].sort().join())).filter((t) => { const i = struck.indexOf(same(t)); if (i >= 0) struck.splice(i, 1); return i >= 0; });
@@ -433,6 +434,7 @@ function after(s) {
     for (const p of s.seats) if (p.out >= 0) { s.bag.unshift(p.out); p.out = -1; }
     s.us.light = t.light;
     k.sore = t.sore;
+    if (t.reared) { k.reared = k.turn + 1; k.might = round(k.might * REARED_MIGHT); }
     if (t.snatched) snatch(s);
     if (t.won) {
         for (const p of s.seats) if (p.in) { p.best = Math.max(p.best, s.floor); p.took = ''; p.dares = false; p.late = false; p.drop = 0; p.wait = 40 + chance(s, 40); }
@@ -450,7 +452,7 @@ function after(s) {
         s.runs++;
         s.tired++;
         const b = t.beats.at(-1);
-        s.ended = { at: s.runs + ':' + s.frame, who: k.who, left: Math.max(0, k.life), beat: b.beat, came: b.does.strike, held: Math.min(b.guard, b.does.strike), floor: s.floor, from: s.from, home: s.home.length, lost: s.table.reduce((n, t) => n + value(t), 0), charms: s.charms, seats: s.seats.map((p) => p.in && { name: p.name, mate: p.mate, laid: p.laid, remade: p.remade, finest: p.finest }) };
+        s.ended = { at: s.runs + ':' + s.frame, who: k.who, left: Math.max(0, k.life), beat: b.beat, came: b.does.strike, held: Math.min(b.guard, b.does.strike), floor: s.floor, from: s.from, home: s.home.length, lost: s.table.reduce((n, t) => n + t.length, 0), charms: s.charms, seats: s.seats.map((p) => p.in && { name: p.name, mate: p.mate, laid: p.laid, remade: p.remade, finest: p.finest }) };
         s.phase = 'fallen';
     } else {
         k.turn++;
