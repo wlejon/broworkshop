@@ -33,6 +33,7 @@ const chance = (seed) => { let s = seed; return () => { s = s * 48271 % 21474836
 
 export async function createStage(canvas) {
     const scene = canvas.getContext('scene'), [glow, water, haze] = await Promise.all(['glow', 'water', 'haze'].map(text));
+    scene.keepAlive = true;
     scene.setTemporalAA({ sharpness: 0.45 });
     scene.setSSAO({ radius: 0.5, intensity: 1.35, bias: 0.004 });
     scene.setSSR({ enabled: true, maxDistance: 30, steps: 56, thickness: 0.5 });

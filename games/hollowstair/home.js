@@ -82,13 +82,17 @@ export async function createHome(canvas, kinds) {
     const built = huts(), light = shape((x, y, z) => egg(x, y, z, [0, 0.17, 0.1], [0.17, 0.2, 0.12]), { from: [-0.2, -0.06, -0.06], to: [0.2, 0.42, 0.26], cell: 0.035, paint: () => [1, 1, 1] });
     const spots = Array.from({ length: PLACES }, (_, i) => { const { kinds: k, numbers } = setOf(i); return { at: placed(i), kinds: k, numbers, style: k.length > 1 ? 4 : k[0], yaw: ((i * 37) % 11 - 5) * 0.05, size: k.length > 1 ? (k.length > 3 ? 0.98 : 0.86) : 0.84 + 0.035 * (numbers.length - 3) }; });
     const lamps = [0, 1, 2, 3, 4].map((k) => scene.createLight({ type: 'point', position: k < 4 ? [hillAt(k), 4.4, -3.2] : [0, 3.6, 5], color: k < 4 ? LOOKS[k].light : [1, 0.7, 0.36], intensity: 0, range: 14 }));
+    // Seen from afar and by the hundred, they need far fewer triangles.
+    const small = (mesh, most) => { const m = mesh.clone(), n = m.indices.length / 3; return n > most ? m.simplifyWithAttributes(most / n, 0.05, 0, 0.5) : m; };
     const MANY = 128, herds = kinds.map((k, i) => {
         const many = { instances: rows(Array.from({ length: MANY }, (_, n) => [NONE, [1, 1, 1, n / MANY]])), followInstances: true };
-        return [shining(scene.createInstancedMesh({ mesh: k.body, ...many, ...LOOKS[i].body }), 1.1, false), shining(scene.createInstancedMesh({ mesh: k.glow, ...many, castsShadow: false, roughness: 0.5 }), LOOKS[i].shine * 0.7, true, i === 0 ? 1 : 0), scene.createInstancedMesh({ mesh: k.eyes, ...many, castsShadow: false, roughness: 0.04 })];
+        return [shining(scene.createInstancedMesh({ mesh: small(k.body, 1800), ...many, ...LOOKS[i].body }), 1.1, false), shining(scene.createInstancedMesh({ mesh: small(k.glow, 500), ...many, castsShadow: false, roughness: 0.5 }), LOOKS[i].shine * 0.7, true, i === 0 ? 1 : 0), scene.createInstancedMesh({ mesh: small(k.eyes, 160), ...many, castsShadow: false, roughness: 0.04 })];
     });
     let standing = [], folk = [], lit = new Set(), fresh = new Set();
 
+    scene.keepAlive = true;
     return {
+        scene,
         resize(a, b) { wide = a; high = b; fov = 2 * Math.atan(Math.tan(21 * Math.PI / 180) * Math.max(1, 1.72 * b / a)) * 180 / Math.PI; scene.setCamera({ eye: EYE, target: AIM, fov, near: 0.5, far: 160 }); const s = Math.min(devicePixelRatio || 1, 2); canvas.width = Math.round(a * s); canvas.height = Math.round(b * s); },
         /** @param {number[]} album the places that are lit @param {number[]} news those lit since the last climb began */
         show(album, news) {

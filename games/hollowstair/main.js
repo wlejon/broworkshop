@@ -411,19 +411,30 @@ function party(open, says = '') {
 }
 /** The wall at home: a place for every set there can be. */
 const isle = { canvas: null, home: null, coming: null };
+const view_ = { canvas: $('#view'), scene: stage.scene };
+/** Only what is seen is drawn: a scene whose canvas is out of the page rests until it comes back. */
+function swap(gone, back) {
+    if (gone) gone.remove();
+    if (back.canvas.isConnected) return;
+    document.body.prepend(back.canvas);
+    back.scene.attachTo(back.canvas);
+}
 /** The island is made when somebody first goes there. */
 async function home(open) {
     const h = $('#home');
     h.hidden = !open;
-    if (!open) return;
+    if (!open) { swap(isle.canvas, view_); return; }
     const { album, news } = s.seats[me], n = album.length, next = (Math.floor(n / 8) + 1) * 8, b = el('button', 'go', 'Back to the stair'), says = el('div', 'says'), title = el('div', 'title');
     b.onclick = () => home(false);
     title.append(el('h2', '', 'Home'), el('p', '', n + ' of ' + PLACES + ' huts lit  ·  every climb begins with ' + glow(album) + ' more light' + (next <= PLACES ? '  ·  2 more at ' + next : '')), el('p', 'how', 'A set that goes home for the first time lights a hut'));
     if (!isle.canvas) { isle.canvas = el('canvas'); isle.coming = createHome(isle.canvas, stage.kinds).then((o) => { isle.home = o; }); }
+    view_.canvas.remove();
     h.replaceChildren(isle.canvas, title, says, b);
     says.hidden = true;
     await isle.coming;
     const o = isle.home;
+    if (h.hidden) return;
+    o.scene.attachTo(isle.canvas);
     o.resize(innerWidth, innerHeight); o.show(album, news);
     for (let k = 0; k < 5; k++) { const have = album.filter((p) => o.of(p).style === k).length, l = el('div', 'hill c' + k, k < 4 ? SHAPES[k] + ' ' + ABOUT[k][0] + '  ' + have + ' of 28' : 'One number, different kinds  ' + have + ' of 45'), [x, y] = o.over(k); l.style.left = x + 'px'; l.style.top = y + 'px'; h.append(l); }
     isle.canvas.onpointermove = (ev) => {
