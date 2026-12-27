@@ -23,13 +23,13 @@ export const VOICES = [
     /** Ember: a warm plucked string, a spark at its start. */
     (n) => make(1.1, (out) => {
         const hz = pitch(n, 293.66), len = RATE / hz, line = new Float32Array(Math.ceil(len) + 2), r = dice(n * 77), whole = Math.floor(len - 0.5), part = len - 0.5 - whole, damp = 0.5 ** (1 / (hz * 0.34)); let low = 0, last = 0, w = 0;
-        for (let i = 0; i < whole + 1; i++) { low += (r() - low) * 0.42; line[i] = low; }
+        for (let i = 0; i < whole + 1; i++) { low += (r() - low) * 0.22; line[i] = low; }
         const size = whole + 1; let mean = 0; for (let i = 0; i < size; i++) mean += line[i] / size; for (let i = 0; i < size; i++) line[i] -= mean;
         for (let i = 0; i < out.length; i++) { const a = line[w % size], b = line[(w + 1) % size], x = a * part + b * (1 - part), y = (x + last) * 0.5 * damp; last = x; line[w % size] = y; w = (w + 1) % size; out[i] += y * 1.5 * Math.min(1, i / 60); }
-        breath(out, n * 5, 3100, 0.5, (t) => 0.22 * Math.exp(-t * 90));
+        breath(out, n * 5, 2100, 0.5, (t) => 0.1 * Math.exp(-t * 90));
     }),
     /** Tide: a glass touched under water, its pitch settling. */
-    (n) => make(1.7, (out) => { const hz = pitch(n, 587.33); ring(out, hz, 0.34, 0.5, { bend: 0.05, rise: 0.004 }); ring(out, hz * 2.76, 0.07, 0.2, { bend: 0.05, rise: 0.002 }); ring(out, hz * 5.4, 0.022, 0.08); ring(out, hz * 1.004, 0.2, 0.62, { bend: 0.05, rise: 0.004 }); }),
+    (n) => make(1.7, (out) => { const hz = pitch(n, 293.66); ring(out, hz, 0.34, 0.5, { bend: 0.05, rise: 0.004 }); ring(out, hz * 2.76, 0.07, 0.2, { bend: 0.05, rise: 0.002 }); ring(out, hz * 5.4, 0.022, 0.08); ring(out, hz * 1.004, 0.2, 0.62, { bend: 0.05, rise: 0.004 }); }),
     /** Stone: struck slate, short and low. */
     (n) => make(0.8, (out) => { const hz = pitch(n, 146.83); ring(out, hz, 0.55, 0.17, { rise: 0.002 }); ring(out, hz * 2.71, 0.2, 0.07); ring(out, hz * 5.15, 0.09, 0.03); breath(out, n * 11, 900, 0.8, (t) => 0.5 * Math.exp(-t * 130)); }),
     /** Dusk: somebody breathing across a reed, a long way off. */
@@ -45,11 +45,12 @@ export const OTHERS = {
     /** The same on a shield of stones. */
     held: () => make(0.9, (out) => { ring(out, 98, 0.5, 0.12, { bend: 0.3 }); ring(out, 262, 0.25, 0.09); ring(out, 711, 0.12, 0.05); breath(out, 31, 500, 0.8, (t) => 0.6 * Math.exp(-t * 40)); }),
     /** The keeper struck: a crack running through it. */
-    crack: () => make(0.7, (out) => { breath(out, 41, 330, 0.7, (t) => 0.8 * Math.exp(-t * 22)); const r = dice(8); for (let k = 0; k < 9; k++) ring(out, 260 + 500 * Math.abs(r()), 0.12, 0.025, { from: Math.round(0.018 * k * RATE * (1 + r() * 0.4)) }); }),
+    crack: () => make(0.7, (out) => { breath(out, 41, 330, 0.7, (t) => 0.3 * Math.exp(-t * 30)); ring(out, 131, 0.3, 0.09, { rise: 0.002 }); const r = dice(8); for (let k = 0; k < 9; k++) ring(out, 260 + 420 * Math.abs(r()), 0.15, 0.04, { from: Math.round(0.018 * k * RATE * (1 + r() * 0.4)) }); }),
     /** It goes down into the water. */
     sink: () => make(3.4, (out) => { ring(out, 58, 0.4, 1.2, { rise: 0.3, bend: 0.2 }); breath(out, 51, 160, 0.8, (t) => 1.0 * Math.min(1, t / 0.4) * Math.exp(-t * 1.3)); breath(out, 53, 620, 0.9, (t) => 0.3 * Math.min(1, t / 0.7) * Math.exp(-t * 1.8)); }),
     drip: () => make(0.5, (out) => { let p = 0; for (let i = 0; i < out.length; i++) { const t = i / RATE; p += TAU * (620 + 900 * (1 - Math.exp(-t * 28))) / RATE; out[i] = Math.sin(p) * 0.3 * Math.exp(-t * 24) * Math.min(1, t / 0.003); } }),
-    swap: () => make(0.5, (out) => { breath(out, 61, 1500, 0.6, (t) => 0.5 * Math.min(1, t / 0.08) * Math.exp(-t * 13)); }),
+    /** Two slates laid one on the other. */
+    swap: () => make(0.5, (out) => { [[0, 220], [0.09, 293.66]].forEach(([t, hz]) => { const from = Math.round(t * RATE); ring(out, hz, 0.4, 0.09, { from, rise: 0.003 }); ring(out, hz * 2.71, 0.1, 0.04, { from, rise: 0.002 }); }); breath(out, 61, 700, 0.8, (t) => 0.06 * Math.exp(-t * 20)); }),
 };
 /** How the tower answers: a dense tail, darker as it goes. */
 export function tower(seconds = 2.8, seed = 3) {
