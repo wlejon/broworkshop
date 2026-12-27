@@ -30,9 +30,9 @@ export const strengthOf = (w, i) => w.spots.reduce((v, s) => v + (stretchOf(s.pl
 /** How heavy a tide is, before the chances of each strike. */
 function baseOf(tide, people, sea) { const k = Math.max(1, people), i = Math.min(3, Math.floor(k)), table = [0, 0.4, 1.45, 1.75, 1.95]; return (GROW[0] + GROW[1] * tide + GROW[2] * tide * tide) * (table[i] + (table[i + 1] - table[i]) * (k - i)) * SEA[sea]; }
 
-export const createWall = () => ({ spots: [], foot: [], strikes: [], at: -1, landed: [0, 0, 0, 0], clamps: 0, clamped: [], held: 0, dare: 1, hits: [], last: null, storm: 0, blows: [], hand: -1 });
+export const createWall = () => ({ spots: [], foot: [], strikes: [], at: -1, landed: [0, 0, 0, 0], clamps: 0, clamped: [], held: 0, dare: 1, hits: [], last: null, storm: 0, blows: [], hand: -1, caller: -1 });
 /** The wave is seen: from now on it is known what comes. */
-export function sight(w, strikes) { w.strikes = strikes; w.dare = 1; w.at = -1; w.landed = [0, 0, 0, 0]; w.clamped = []; w.hits = []; w.last = null; }
+export function sight(w, strikes) { w.strikes = strikes; w.dare = 1; w.caller = -1; w.at = -1; w.landed = [0, 0, 0, 0]; w.clamped = []; w.hits = []; w.last = null; }
 /** The open bet, before the wave: called two or three times as high, it is that much more held back, or that much more to break. */
 export function dareTo(w, times) { if (w.at >= 0 || w.storm || times < 1 || times > 3) return false; for (const s of w.strikes) s.weight = Math.round(s.weight / w.dare) * times; w.dare = times; return true; }
 /** Whether a seat may land now: as often as it likes before the wave and after it, once between two strikes. */

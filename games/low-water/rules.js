@@ -176,7 +176,7 @@ function seal(s, k, part, level, g) {
 
 /** What the hand takes: of all within reach the nearest that makes a set with what is carried, or else the nearest. A lure is looked at like any other. */
 export function under(s, p) {
-    const all = s.items.filter((i) => far(i, p) < REACH + (i.chest ? 14 : 0)).sort((a, b) => far(a, p) - far(b, p) || a.id - b.id);
+    const all = s.items.filter((i) => far(i, p) < REACH + (i.chest ? 28 : 0)).sort((a, b) => far(a, p) - far(b, p) || a.id - b.id);
     return p.load.length > 1 && all.length > 1 && all.find((i) => !i.chest && joins(p.load, i)) || all[0];
 }
 

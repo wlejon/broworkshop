@@ -19,8 +19,8 @@ function roleOf(s, seat) { const taken = s.night.players.filter((p, i) => i !== 
  * everybody again. */
 function atWall(s, seat, c) {
     const side = sideOf(s, seat), n = seenBy(s.night, side), w = n.wall, turns = s.turns[side], calm = () => n.players.forEach((p, i) => { if (!n.other || p.side === side) n.ready[i] = 0; }); if (n.phase !== 'wall' || n.rest || n.done) return; if (c[0] === READY) n.ready[seat] = c[1] ? 1 : 0; if (c[0] === HUSH) s.hush = s.hush.with(side, c[1] ? 1 : 0); if (c[0] === CLAMP && clampOn(w, c[1])) n.ready[seat] = 0;
-    if (c[0] === DARE && dareTo(w, c[1])) calm();
-    if (c[0] === LAND) { const was = beforeLanding(w), r = build(w, seat, [], spotsFromBytes(c.slice(1))); if (r.ok) { landed(w, s.marks, was, r, seat); n.players[seat].laid += r.laid.length; turns.people++; turns.wait = 180; turns.quiet = 0; n.ready[seat] = 0; turns.own = [...new Set([...turns.own, ...spotsFromBytes(c.slice(1)).map((o) => o.place)])]; } }
+    if (c[0] === DARE && dareTo(w, c[1])) { w.caller = seat; calm(); }
+    if (c[0] === LAND) { const was = beforeLanding(w), r = build(w, seat, [], spotsFromBytes(c.slice(1))); if (r.ok) { landed(w, s.marks, was, r, seat); n.players[seat].laid += r.laid.length; turns.people++; turns.wait = 360; turns.quiet = 0; n.ready[seat] = 0; turns.own = [...new Set([...turns.own, ...spotsFromBytes(c.slice(1)).map((o) => o.place)])]; } }
 }
 /** Mates at the wall answer: one landing for each of the people's, and one to begin with when nobody has built for a while. While somebody has a piece in hand
  * they wait. They only add then, and only small pieces: the high ones, and moving what stands, are the people's. Once all people are ready, they see to it that
@@ -34,15 +34,16 @@ function mates(s, side, busy) {
 }
 
 export const game = {
-    id: 'low-water', version: 14, seats: SEATS, fps: 60,
-    begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
-    sit(s, seat) { away(s.night, seat); s.people[seat] = 1; Object.assign(s.marks, { done: s.marks.done.with(seat, []), hurt: s.marks.hurt.with(seat, 1), lured: s.marks.lured.with(seat, 0), swept: s.marks.swept.with(seat, 0), since: s.marks.since.with(seat, s.on ? s.night.tide + (s.night.phase === 'wall' ? 1 : 0) : 0) }); },
+    id: 'low-water', version: 15, seats: SEATS, fps: 60,
+    begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), sat: Array(SEATS).fill(0), mated: 0, wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
+    /** Who sits down in a mate's place begins with nothing brought in: that was the mates'. Where people have sat before, it stays with the place. */
+    sit(s, seat) { away(s.night, seat); s.people[seat] = 1; if (s.on && !s.night.over && !s.sat[seat]) { const p = s.night.players[seat]; s.mated += p.bank; p.bank = p.best = p.laid = p.wet = 0; } s.sat[seat] = 1; Object.assign(s.marks, { done: s.marks.done.with(seat, []), hurt: s.marks.hurt.with(seat, 1), lured: s.marks.lured.with(seat, 0), swept: s.marks.swept.with(seat, 0), since: s.marks.since.with(seat, s.on ? s.night.tide + (s.night.phase === 'wall' ? 1 : 0) : 0) }); },
     leave(s, seat) { away(s.night, seat); s.people[seat] = 0; s.minds[seat] = newMind(); },
     step(s, held, commands) {
         commands.forEach((c, seat) => {
             if (!c || !s.people[seat]) return; if (s.on && !s.night.over) { atWall(s, seat, c); return; }
             if (c[0] === WISH) s.wish = { all: Math.min(SEATS, Math.max(1, c[1])), skill: Math.min(2, c[2]), sea: Math.min(2, c[3]), walls: Math.min(2, c[4] ?? 0) };
-            if (c[0] === GO) { s.nights++; s.on = 1; s.hush = [0, 0]; s.marks = newMarks(); s.minds = s.minds.map(newMind); s.night = createNight({ seed: (s.seed + s.nights * 7919) % 100000 + 1, seats: SEATS, sea: s.wish.sea, walls: s.wish.all > 1 ? s.wish.walls : 0, mates: s.people.map((p) => (p ? 0 : 1)), here: held.map((_, i) => (s.people[i] || isMate(s, i) ? 1 : 0)) }); }
+            if (c[0] === GO) { s.nights++; s.on = 1; s.sat = [...s.people]; s.mated = 0; s.hush = [0, 0]; s.marks = newMarks(); s.minds = s.minds.map(newMind); s.night = createNight({ seed: (s.seed + s.nights * 7919) % 100000 + 1, seats: SEATS, sea: s.wish.sea, walls: s.wish.all > 1 ? s.wish.walls : 0, mates: s.people.map((p) => (p ? 0 : 1)), here: held.map((_, i) => (s.people[i] || isMate(s, i) ? 1 : 0)) }); }
         });
         if (!s.on) return; if (s.night.phase === 'wall' && !s.night.over) for (const side of s.night.other ? [0, 1] : [0]) mates(s, side, held.some((h, i) => s.people[i] && sideOf(s, i) === side && !seenBy(s.night, side).ready[i] && h & KEYS.act)); else s.turns = newTurns(90);
         s.night.players.forEach((p, i) => { p.mate = s.people[i] ? 0 : 1; });
@@ -53,7 +54,7 @@ export const game = {
             return mateKeys(seenBy(s.night, sideOf(s, i)), i, s.minds[i], { skill: SKILLS[s.wish.skill], role: s.roles[i], waits: !rival && p.got > most + AHEAD, upTo: rival ? 9 : UPTO[s.wish.skill] });
         })); for (const side of sides) watch(seenBy(s.night, side), s.marks, was[side], s.people.map((p, i) => (p && sideOf(s, i) === side ? 1 : 0)), side);
     },
-    result: (s) => (s.on && s.night.over ? { at: s.nights, bank: s.night.players.reduce((a, p) => a + p.bank, 0), lamps: s.night.lamps, held: s.night.wall.held, ...(s.night.other ? { theirs: s.night.other.lamps, won: winner(s.night) } : {}), tides: s.night.sums.length, sea: s.wish.sea, by: s.night.players.map((p) => p.bank) } : null),
+    result: (s) => (s.on && s.night.over ? { at: s.nights, bank: s.night.players.reduce((a, p) => a + p.bank, s.mated), lamps: s.night.lamps, held: s.night.wall.held, ...(s.night.other ? { theirs: s.night.other.lamps, won: winner(s.night) } : {}), tides: s.night.sums.length, sea: s.wish.sea, by: s.night.players.map((p) => p.bank) } : null),
 };
 const newTurns = (wait) => [0, 1].map(() => ({ people: 0, mates: 0, wait, quiet: 0, own: [] }));
 export const roleBits = (role) => role << ROLE;

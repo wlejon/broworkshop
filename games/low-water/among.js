@@ -25,9 +25,9 @@ export function createAmong(host, { note, heard }) {
             // On the sand words stand over who said them, and voices come from there; at the wall all are near, but for those behind the other one.
             // Who sits down or gets up is said; a mate goes on for who has left.
             if (sat) room.who.forEach((name, i) => { if (i !== me && !!name !== !!sat[i]) news.set(i, { t: now, say: name ? `${name} is here` : `${sat[i]} has left` }); }); sat = [...room.who];
-            let row = 0; for (const [i, o] of news) if (now - o.t > 6000) news.delete(i); else tag(o.say, W / 2 + 60, 66 + 40 * row++, COLOURS[i]);
+            let row = 0; for (const [i, o] of news) if (now - o.t > 6000) news.delete(i); else n.phase === 'run' ? tag(o.say, W / 2 + 60, 66 + 40 * row++, COLOURS[i]) : tag(o.say, 660 + 200 * i, n.other ? 58 : 28, COLOURS[i]);
             n.players.forEach((p, i) => {
-                const word = talk.word(i), speaks = talk.voice.speaks(i); if (word || speaks) { const t = `${i === me ? 'You' : names[i] || 'Somebody'}: ${word ? WORDS[word] : '…'}`; if (n.phase === 'run') tag(t, p.x, p.y - (i === me ? 92 : 130), COLOURS[i]); else tag(t, W / 2 + 60, 66 + 40 * row++, COLOURS[i]); }
+                const word = talk.word(i), speaks = talk.voice.speaks(i); if (word || speaks) { const t = `${i === me ? 'You' : names[i] || 'Somebody'}: ${word ? WORDS[word] : '…'}`; if (n.phase === 'run') tag(t, p.x, p.y - (i === me ? 92 : 130), COLOURS[i]); else tag(t, 660 + 200 * i, n.other ? 58 : 28, COLOURS[i]); }
                 if (i !== me && own) { const dx = p.x - own.x, dy = p.y - own.y; talk.voice.place(i, n.phase === 'run' ? { far: Math.min(1, Math.sqrt(dx * dx + dy * dy) / 1300), side: Math.max(-1, Math.min(1, dx / 800)) } : { far: p.side === own.side ? 0 : 0.8, side: 0 }); }
             });
         },
