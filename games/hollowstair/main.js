@@ -173,7 +173,7 @@ function tell() {
     });
     who();
     const charms = $('#charms');
-    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), says(c, s.charms.filter((o) => o === c).length)); charms.appendChild(d); } }
+    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); charms.classList.toggle('many', shelf(s).length > 7); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), says(c, s.charms.filter((o) => o === c).length)); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s);
     const push = t.pushed && s.phase === 'plan';
     $('#room').textContent = push ? `Only ${t.pushed} would be left: you push it over, for ${t.pushed * PUSH_COST} light` : n >= most ? 'Full: ' + n + ' sets' : n + ' of ' + most + ' sets';
@@ -215,7 +215,7 @@ function who() {
     s.seats.forEach((p, i) => {
         if (!p.in) return;
         const d = el('div', (p.ready || (s.phase === 'spoils' && p.took) ? 'ready' : '') + (talk.voice.speaks(i) ? ' speaks' : '')), word = talk.word(i);
-        d.append(el('b', '', i === me ? 'You' : p.name + (p.mate && gone.has(i) ? ', for ' + gone.get(i) : '')), word ? el('i', '', WORDS[word]) : el('span', '', away(s, p) ? 'away' : s.phase === 'plan' ? (p.ready ? 'ready' : p.hand.length - (i === me ? draft.sets.flat().filter((id) => p.hand.includes(id)).length : 0) + ' in hand') : s.phase === 'spoils' && p.took ? '✓' : ''));
+        d.append(el('b', '', i === me ? 'You' : p.name + (p.mate && gone.has(i) ? ', for ' + gone.get(i) : '')), word ? el('i', '', WORDS[word]) : el('span', '', away(s, p) ? 'away' : s.phase === 'plan' ? (p.ready ? 'ready' : p.hand.length - (i === me ? draft.sets.flat().filter((id) => p.hand.includes(id)).length : 0) + (p.mate && p.moves >= s.seats.reduce((n, o) => n + (o.in && !o.mate ? o.moves : 0), 0) ? ', after you' : ' in hand')) : s.phase === 'spoils' && p.took ? '✓' : ''));
         d.dataset.seat = i;
         seats.appendChild(d);
     });
@@ -603,11 +603,12 @@ function party(open, says = '') {
     back.onclick = () => party(false);
     const table = el('div', 'offer');
     if (away) { const l = el('button', '', 'Leave the table'); l.onclick = leave; table.append(l); } else table.append(where, sit);
+    const ends = s && s.keeper && (s.floor > 1 || s.charms.length) && !away ? el('p', '', 'Sitting down there ends your climb here. Your huts come along') : '';
     const loud = el('input');
     loud.type = 'range'; loud.min = 0; loud.max = 1; loud.step = 0.05; loud.value = kept.loud; loud.setAttribute('aria-label', 'How loud');
     loud.oninput = () => { kept.loud = +loud.value; sound.loud(kept.loud); keep(); }; loud.onchange = () => sound.touch(1, 5);
     const heard = el('label', 'loud', 'Sound'); heard.append(loud);
-    p.append(el('h2', '', 'Hollowstair'), name, heard, el('p', '', 'Partners the computer plays'), mates(), ...foot(), el('p', '', away ? 'At the table on ' + room.where : 'Or together, at a table on another computer'), table, el('p', 'bad', says), back);
+    p.append(el('h2', '', 'Hollowstair'), name, heard, el('p', '', 'Partners the computer plays'), mates(), ...foot(), el('p', '', away ? 'At the table on ' + room.where : 'Or together, at a table on another computer'), table, ends, el('p', 'bad', says), back);
     tip();
 }
 /** The wall at home: a place for every set there can be. */
@@ -630,7 +631,7 @@ function takeHome() {
     keep();
 }
 /** One gets up from a table: the others play on, and what one has lit stays one's own. */
-function leave() { takeHome(); const floor = s.floor, lit = Math.max(kept.album.length, s.seats[me].album.length); hint.clear(); room.close(); alone(); party(true, 'You left on floor ' + floor + '. The others play on, and your ' + lit + ' huts came with you' + (kept.from > 1 ? '. Your own stair begins at floor ' + kept.from + ', where you have been' : '')); }
+function leave() { takeHome(); const others = s.seats.some((p, i) => p.in && !p.mate && i !== me); const floor = s.floor, lit = Math.max(kept.album.length, s.seats[me].album.length); hint.clear(); room.close(); alone(); party(true, 'You left on floor ' + floor + (others ? '. The others play on, and your ' : '. Your ') + lit + ' huts came with you' + (kept.from > 1 ? '. Your own stair begins at floor ' + kept.from + ', where you have been' : '')); }
 async function home(open) {
     const h = $('#home');
     h.hidden = !open;
