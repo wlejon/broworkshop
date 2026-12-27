@@ -104,7 +104,8 @@ function draw(wish = null) {
     if (loose) spaced = now_;
     const spots = places.settle([...sets.map((o) => o.ids), ...lone(s).map((id) => [id])], wish, loose), alones = lone(s);
     if (places.rows !== was || !box) measure();
-    const out = new Map(), mine = s.seats[me], acting = s.phase === 'act' && s.beat >= 1 && s.beat <= 9 ? s.beat : 0, lights = [], naps = new Set(s.phase === 'plan' || s.phase === 'act' ? asleep(s, sets.map((o) => o.ids)) : []);
+    const out = new Map(), mine = s.seats[me], acting = s.phase === 'act' && s.beat >= 1 && s.beat <= 9 ? s.beat : 0, lights = [], ids_ = sets.map((o) => o.ids), naps = new Set(s.phase === 'plan' || s.phase === 'act' ? asleep(s, ids_) : []);
+    const wakes = new Set(s.phase === 'plan' && s.charms.includes('wakeful') ? asleep({ ...s, charms: [] }, ids_).filter((id) => !naps.has(id)) : []);
     const signs = [], taken = [];
     whys.textContent = '';
     for (const o of spots) {
@@ -115,7 +116,7 @@ function draw(wish = null) {
         const naps_ = naps.has(o.ids[0]);
         Object.assign(lights.at(-1), { warm: going, asleep: naps_ });
         const over = !single && !open && s.phase === 'plan' && sets.length > roomFor(s) && draft.sets.some((d) => d.length === o.ids.length && d.every((id) => o.ids.includes(id)));
-        const [text, kind] = single ? ['this turn only', 'on'] : open ? [why(o.ids), ''] : going ? ['climbs', 'on'] : going === false ? [mine.album.includes(placeOf(o.ids)) ? 'home' : 'home ★', 'home'] : over ? ['no room for this one', ''] : naps_ ? [s.phase !== 'plan' || s.started.some((t) => t.length === o.ids.length && t.every((id) => o.ids.includes(id))) ? 'asleep' : 'asleep: just like before', 'naps'] : ['', ''];
+        const [text, kind] = single ? ['this turn only', 'on'] : open ? [why(o.ids), ''] : going ? ['climbs', 'on'] : going === false ? [mine.album.includes(placeOf(o.ids)) ? 'home' : 'home ★', 'home'] : over ? ['no room for this one', ''] : wakes.has(o.ids[0]) ? ['Wakeful', 'on'] : naps_ ? [s.phase !== 'plan' || s.started.some((t) => t.length === o.ids.length && t.every((id) => o.ids.includes(id))) ? 'asleep' : 'asleep: just like before', 'naps'] : ['', ''];
         if (text) { const l = el('div', 'why ' + kind, text); whys.appendChild(l); signs.push([l, ...onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62), last]); }
         o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); const side = o.high > 1 && !c.down ? Math.sign(c.col - Math.round(c.col)) : 0; mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id), side }); taken.push(numberAt(c.id, at[i], side)); });
     }
@@ -301,7 +302,7 @@ function over() {
         const up = el('button', 'go', s.seats[me].took ? waiting('took') : picked < 0 ? 'Choose one' : full && drop < 0 ? 'Choose which one goes' : 'Climb on');
         up.disabled = picked < 0 || (full && drop < 0) || !!s.seats[me].took;
         up.onclick = () => room.say([PICK, picked, Math.max(0, drop)]);
-        if (!s.keeper.great && !s.skip && s.table.length > carries(s)) o.append(el('p', 'ask', 'Up to ' + carries(s) + ' sets climb on with you, ' + s.carry.length + ' chosen: click them on the stair' + (s.seats.filter((p) => p.in && !p.mate).length > 1 ? '. You all choose the same ones together' : '') + '. The others go home'));
+        if (!s.keeper.great && !s.skip && s.table.length > carries(s)) o.append(el('p', 'ask', 'Up to ' + carries(s) + ' sets climb on with you, ' + s.carry.length + ' chosen: click them on the stair' + (s.seats.filter((p) => p.in && !p.mate).length > 1 ? '. You all choose the same ones together' : '') + (s.seats.filter((p) => p.in).length > 1 ? '. They arrive asleep: add to them, or remake them' : '') + '. The others go home'));
         const back = Math.round((s.us.full - s.us.light) * 0.5), lights = s.table.some((t) => !s.seats[me].album.includes(placeOf(t)));
         if (s.seats[me].late) o.append(el('p', '', '▲ strikes the keeper, ■ guards, ● gives light, ◆ makes every ▲ after it stronger. What lies on the stair belongs to all of you'));
         else if (!s.skip && lights && s.seats[me].album.length < 12) o.append(el('p', 'small', '★ The first of its sort to go home lights a hut there. Huts give you more light on every climb to come'));
@@ -745,7 +746,7 @@ function happens() {
 let stirred = 0;
 /** Whoever is the first at a table brings the partners chosen at home. */
 let bring = false;
-function bringMates() { bring = false; if (kept.mates && s.seats.filter((p) => p.in).length === 1 && s.phase === 'plan' && !s.keeper.turn) room.say([MATES, kept.mates]); }
+function bringMates() { bring = false; if (kept.mates && s.seats.filter((p) => p.in).length === 1 && (s.skip || s.phase === 'plan') && !s.keeper.turn) room.say([MATES, kept.mates]); }
 for (const kind of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(kind, () => { stirred = performance.now(); }, { capture: true, passive: true });
 function frame(now) {
     requestAnimationFrame(frame);

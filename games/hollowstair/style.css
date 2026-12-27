@@ -135,3 +135,4 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #room.dark { color: #ffb3a1; }
 .bar.rears::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #1a1016; }
 .arrive b { display: block; font-size: 92px; line-height: 1.1; color: #ffe2a6; }
+header { z-index: 71; }
