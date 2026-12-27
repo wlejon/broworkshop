@@ -3,6 +3,7 @@
     "name": "Water Ahead",
     "title": "Water Ahead",
     "description": "Bring a small boat home at night.",
+    "version": "1.0.0",
     "width": 1180,
     "height": 760,
     "lib": "../../lib",

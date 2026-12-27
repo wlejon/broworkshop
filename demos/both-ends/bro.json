@@ -3,6 +3,7 @@
     "name": "Both Ends",
     "title": "Both Ends",
     "description": "A deck of cards to hold, turn round and play patience with.",
+    "version": "1.0.0",
     "width": 1280,
     "height": 860,
     "lib": "../../lib"
