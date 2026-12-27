@@ -79,7 +79,7 @@ async function run() {
         await close();
 
         await its.remove('jotter');
-        must(!(await one()) && !fs.existsSync(path.join(dir, 'jotter')), 'gone');
+        must(/not reached/.test(await fails(its.list())) && !fs.existsSync(path.join(dir, 'jotter')), 'gone');
         must(keptBy() === '100 200 200 200 ', 'and what it kept is not');
         must(/not reached/.test(await fails(its.play('jotter'))), 'nothing to start');
     } finally {

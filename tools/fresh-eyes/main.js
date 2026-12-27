@@ -10,6 +10,8 @@ import { imageView, clipView, modelView, appView } from "/app/views.js";
 import { setOf } from "/app/set.js";
 import { version } from "/app/apps.js";
 import { createShelf } from "/app/shelf.js";
+import { installer } from "/app/installed.js";
+import { shelf as offered } from "/app/place.js";
 
 boot();
 const LOOK_AGAIN = 15000, MOVE_ON = 350, SHELF_AGAIN = 3000;
@@ -287,6 +289,7 @@ export async function openShelf(source) {
         try { await shelf.look(); } finally { looking = false; }
     }, SHELF_AGAIN);
 }
+if (offered) openShelf(installer(offered));
 
 // --- wiring ---------------------------------------------------------------------------------
 

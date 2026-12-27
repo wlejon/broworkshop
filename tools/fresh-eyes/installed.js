@@ -58,13 +58,13 @@ export function installer({ url, key, engine, dir = path.join(bro.app.dataDir, '
     return {
         /**
          * Every app offered or installed: { id, name, about, picture, size, version, installed, newer, needsNewer, offline, runs }.
-         * `picture` goes into an img's src; `version` is '' for one no longer offered; `newer`, a newer one is
+         * `picture` goes into an img's src; `version` is the day it was packed when the app names none, and '' for one no longer offered; `newer`, a newer one is
          * offered; `needsNewer`, it was packed for a newer Fresh Eyes than this; `offline`, the server was not reached.
          */
         async list() {
             const there = await offered(), offline = there === away, all = new Map();
             for (const o of offline ? [] : there)
-                all.set(o.id, { id: o.id, name: o.name, about: o.about, picture: url + o.id + '/picture.jpg', size: o.size, version: String(o.version || o.number),
+                all.set(o.id, { id: o.id, name: o.name, about: o.about, picture: url + o.id + '/picture.jpg', size: o.size, version: o.version || new Date(o.number * 1000).toISOString().slice(0, 10),
                     installed: false, newer: false, needsNewer: o.engine > engine, offline, runs: false, number: o.number });
             let ids = [];
             try { ids = fs.readdirSync(dir); } catch { /* none yet */ }
@@ -75,6 +75,7 @@ export function installer({ url, key, engine, dir = path.join(bro.app.dataDir, '
                 all.set(id, { ...(o || { id, size: 0, version: '', needsNewer: false, offline }), name: k.name, about: k.about,
                     picture: 'file:///' + path.join(k.app, 'shelf.jpg').replace(/\\/g, '/'), installed: true, newer: !!o && o.number > k.number, runs: runs(id) });
             }
+            if (offline && !all.size) throw new Error('the apps are not reached');
             return [...all.values()].map(({ number, ...a }) => a).sort((a, b) => a.name.localeCompare(b.name));
         },
 
