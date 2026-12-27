@@ -156,14 +156,16 @@ export function think(state, p, wit) {
     // The sweep: out of the way first, then whatever lies nearest and is not under a blow.
     const away = dodge(state, p, wit);
     if (away) return aimAt(...away);
-    let near = null, d = 1e9;
-    for (const c of state.coins) {
-        const e = far(c.x - p.x, c.y - p.y), who = state.players.filter((o) => {
-            // (What is nearer to somebody else is left to them; of two as near, to the one who sits first.)
-            const theirs = o !== p && o.on && !o.stun ? far(c.x - o.x, c.y - o.y) : 1e9;
-            return theirs < e || (theirs === e && o.i < p.i);
-        }).length;
-        if (e / 5.4 * FPS < c.left && !danger(state, p, c.x, c.y, wit) && e + 5 * who < d) { d = e + 5 * who; near = c; }
+    // (The gold is shared out: whoever is nearest to a coin of all has it, then the next, until p has one.)
+    const free = state.players.filter((o) => o.on && !o.stun), left = state.coins.filter((c) => !danger(state, p, c.x, c.y, wit));
+    while (free.length && left.length) {
+        let who = null, coin = null, d = 1e9;
+        for (const o of free) for (const c of left) { const e = far(c.x - o.x, c.y - o.y) - 0.04 * c.v; if (e < d && e / 5.4 * FPS < c.left) { d = e; who = o; coin = c; } }
+        if (!who) break;
+        if (who === p) return aimAt(coin.x, coin.y);
+        free.splice(free.indexOf(who), 1); left.splice(left.indexOf(coin), 1);
     }
-    return near ? aimAt(near.x, near.y) : 0;
+    // Nothing for p: it waits in a quarter of the room of its own, where the next gold may fall.
+    const [x, y] = [[4.5, 3.1], [11.5, 3.1], [4.5, 5.9], [11.5, 5.9]][p.i];
+    return far(x - p.x, y - p.y) > 0.5 && !danger(state, p, x, y, wit) ? aimAt(x, y) : 0;
 }

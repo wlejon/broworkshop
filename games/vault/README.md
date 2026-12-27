@@ -49,6 +49,9 @@ others give that computer's name or address on the first page. Whoever comes tak
 over from a partner, or gets a hand of their own; for whoever goes the computer
 goes on, and what they carried is banked.
 
+The room is drawn in 3D and needs a GPU; without one the first page says so. The
+table and `test_table.js` and `nights.js` run without.
+
 ## Files
 
 | File | What it is |
@@ -56,7 +59,10 @@ goes on, and what they carried is banked.
 | `rules.js`, `locks.js`, `plans.js`, `sets.js` | the whole game, the same on every computer for the same inputs |
 | `partner.js` | a player played by the computer, who says what a person can say |
 | `game.js`, `server.js`, `port.js` | the game as `lib/together/room.js` wants it, and a table for it |
-| `view.js`, `main.js` | the room as it is seen, and one person's hands on it |
+| `stage.js`, `shaders/` | the room in 3D, from a slant and without perspective, so that a place of the room is always the same place on the screen |
+| `figures.js` | pieces, warden, people, benches, the lock's door, carved from distance functions (`lib/together/forms.js`) |
+| `view.js`, `main.js` | where each piece lies on the screen and what is written over the room, and one person's hands on it |
+| `tools/portraits.js` | a picture of everything that stands in the room |
 | `tests/test_vault.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |
 | `tests/nights.js` | whole nights played by the computer, with their numbers |

@@ -1,6 +1,6 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { aimAt, onBench, handOf, QUIET, SWEEP, OVER, DOORS, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
+import { createState, aimAt, onBench, handOf, QUIET, SWEEP, OVER, DOORS, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
 import { GIFTS, ROOMS } from "./locks.js";
 import { kindOf, numberOf, isCircuit, sorted } from "./sets.js";
 import { laidOut } from "./plans.js";
@@ -10,7 +10,7 @@ import { createView } from "./view.js";
 import { Room, join } from "/lib/together/room.js";
 import { PORT } from "./port.js";
 
-const $ = (id) => document.getElementById(id), canvas = $('room'), view = createView(canvas);
+const $ = (id) => document.getElementById(id), canvas = $('room'), view = await createView(canvas, $('hall'));
 const kept = { partners: 1, wit: 50, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('vault') || '{}') };
 const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
 
@@ -191,7 +191,7 @@ addEventListener('keydown', (e) => {
 $('done').addEventListener('click', done);
 $('bank').addEventListener('click', bank);
 $('hint').addEventListener('click', hint);
-addEventListener('resize', () => view.size());
+addEventListener('resize', () => view?.size());
 
 // --- before and after ------------------------------------------------------------------------
 
@@ -218,12 +218,14 @@ $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); ke
 $('again').addEventListener('click', () => begin());
 $('back').addEventListener('click', () => { $('over').hidden = true; $('start').hidden = false; });
 
+/** What stands behind the first page. */
+const waiting = createState(12, [{ name: '' }, { name: '' }, { name: '' }]);
 function frame() {
     requestAnimationFrame(frame);
-    if (!room) return;
+    if (!room) { view.still(waiting); return; }
     if (page.running) { room.frame(held()); news(); }
     if (room && (room.where === 'here' || room.seated)) view.draw(room.state, ui);
 }
 if (globalThis.bro && bro.menu) bro.menu.hide();
-globalThis.vault = page;
-requestAnimationFrame(frame);
+if (view) { $('go').disabled = false; $('go').textContent = 'Start'; globalThis.vault = page; requestAnimationFrame(frame); }
+else { $('join').disabled = true; menu('The room is drawn in 3D, and this computer has nothing to draw it with (Vulkan 1.3).'); }

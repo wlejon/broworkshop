@@ -1,9 +1,12 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; height: 100vh; overflow: hidden; background: #12181b; color: #ece7da; font: 17px/1.45 system-ui, "Helvetica Neue", sans-serif; user-select: none; }
-#room { position: absolute; inset: 0; touch-action: none; }
-section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #12181bf2; }
-#say { position: absolute; left: 0; right: 0; bottom: 136px; text-align: center; font-size: 18px; color: #f5d9a0; pointer-events: none; }
+#hall, #room { position: absolute; left: 0; top: 0; }
+#room { touch-action: none; }
+#start { background: radial-gradient(ellipse at center, #12181bee 34%, #12181b59 78%); }
+#go:disabled { background: #2a383e; color: #94a3a8; cursor: default; }
+section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background-color: #12181be6; }
+#say { position: absolute; left: 0; right: 0; bottom: 136px; text-align: center; font-size: 19px; font-weight: 600; color: #ffe2a6; text-shadow: 0 1px 4px #000, 0 0 10px #000, 0 0 16px #000; pointer-events: none; }
 #acts { position: absolute; right: 24px; bottom: 16px; width: 196px; height: 112px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 40px; gap: 8px; }
 #acts button { padding: 0 6px; }
 #acts button:disabled { opacity: 0.4; cursor: default; }
