@@ -38,10 +38,10 @@ const LEAST = [0, 6, 5, 4, 4];
 /** What a strike goes for. It is worked out anew whenever a circuit changes, until a beat before it falls. */
 export const LONGEST = 0, RICHEST = 1, NEWEST = 2, HUNTER = 3;
 export const HABITS = [
-    { name: 'Longest', says: 'the circuit with the most pieces' },
-    { name: 'Richest', says: 'the circuit that drills the most' },
-    { name: 'Newest', says: 'the circuit that was changed last' },
-    { name: 'Hunter', says: 'whoever carries the most, wherever they run' },
+    { name: 'Longest', sign: '{long}', says: 'the longest row' },
+    { name: 'Richest', sign: '{rich}', says: 'the row that drills most' },
+    { name: 'Newest', sign: '{new}', says: 'the row changed last' },
+    { name: 'Hunter', sign: '{hunter}', says: 'whoever carries most' },
 ];
 /** Strikes at each level of the night (locks.js), by how many play; and how many of the habits it draws them from. */
 const STRIKES = [[], [1, 1, 2, 2, 2, 3, 3, 4], [1, 2, 2, 2, 3, 3, 4, 5], [1, 2, 3, 3, 4, 4, 5, 6], [1, 2, 3, 4, 4, 5, 6, 7]], KNOWS = [1, 2, 2, 3, 3, 4, 4, 4];
@@ -297,10 +297,10 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
 /** Why p cannot take the row on bench b up into the hand, in words; '' when they can. */
 export function whyNotUp(state, p, b) {
     const ids = onBench(state, b);
-    if (!ids.length || !worn(state, ids)) return 'Only a row that lay together like this at the last bell can be taken up';
-    if (p.up === state.round) return 'One row at each bell can be taken up, and you have taken yours';
-    if (heldBy(state, p, b) >= 0 || state.players.some((o) => o.on && o.plan.some((m) => m[1] === b || m[2] === b))) return 'Somebody is at work on that bench';
-    return handOf(state, p.i).length + ids.length > HAND ? `Your hand holds ${HAND} pieces, and this row does not fit in any more` : '';
+    if (!ids.length || !worn(state, ids)) return '{up} only {half}';
+    if (p.up === state.round) return '{up}{no}  1 at each {bell}';
+    if (heldBy(state, p, b) >= 0 || state.players.some((o) => o.on && o.plan.some((m) => m[1] === b || m[2] === b))) return '{up}{no} {busy}';
+    return handOf(state, p.i).length + ids.length > HAND ? `{up}{no} {hand} ${handOf(state, p.i).length} + ${ids.length}, holds ${HAND}` : '';
 }
 /** A row that has gone off as it lies comes into p's hand, to be built with anew. */
 function takeUp(state, p, b) {

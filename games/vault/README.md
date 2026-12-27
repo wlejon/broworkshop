@@ -98,8 +98,9 @@ Click a piece of the hand to put it where it fits (of several benches where it b
 most at the bell; after a hint, where the hint would have it), or drag it. Shift marks several
 pieces; dragging with Shift brings the rest of a circuit along. A click on what one
 has laid takes it back. D done, B bank, H hint, S sort, Esc takes back what is laid
-out. Whatever of the beats, and which button, the pointer rests on is explained in
-words. In the sweep the runner goes to the pointer, or by the arrow keys or WASD.
+out. The page speaks in signs (`signs.js`): a word or two stand behind them for whoever rests
+the pointer on one. As long as one has never laid anything, a pointer shows a first move, again
+and again. What a row still lacks stands beside it as empty places; a halved coin, that it pays half. In the sweep the runner goes to the pointer, or by the arrow keys or WASD.
 
 ## Together
 
@@ -123,7 +124,7 @@ one reads who has come, who has gone, and whom one is waiting for
 (`lib/together/comings.js`).
 
 A piece somebody drags is seen by the others on its way, framed in that person's colour
-and with their name. The bench somebody has a hand on is framed for the others with their name, and is theirs
+and with their name. The bench somebody has a hand on is striped for the others in that person's colour, with their name, and is theirs
 for as long as they are at work there, and a few seconds after they have laid something:
 nobody else moves its pieces. What goes with a circuit somebody has begun may still be
 laid to it. While the pointer is over a bench or the hand, the pieces there stay where
@@ -142,6 +143,7 @@ table and `test_table.js` and `nights.js` run without.
 | `partner.js` | a player played by the computer, who says what a person can say |
 | `game.js`, `server.js`, `port.js` | the game as `lib/together/room.js` wants it, and a table for it |
 | `stage.js`, `shaders/` | the room in 3D, from a slant and without perspective, so that a place of the room is always the same place on the screen |
+| `signs.js` | the small drawings that stand in a line of text, on the page and in the room |
 | `finale.js` | how a night is seen once it is over: everybody about the bank, and what each did best |
 | `figures.js` | pieces, warden, people, benches, the lock's door, carved from distance functions (`lib/together/forms.js`) |
 | `view.js`, `main.js` | where each piece lies on the screen and what is written over the room, and one person's hands on it |

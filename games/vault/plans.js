@@ -1,8 +1,8 @@
 // plans.js — laying out and remaking. Whatever somebody lays out is seen by all,
 // and every part of it that leaves nothing but circuits counts at once, by
-// itself; the rest stays laid out, with a word on what it lacks, until it is
+// itself; the rest stays laid out, with a sign of what it lacks, until it is
 // finished or taken back.
-import { PIECES, KIND_NAMES, kindOf, numberOf, sorted, isCircuit, misfits } from "./sets.js";
+import { PIECES, kindOf, numberOf, sorted, isCircuit, misfits } from "./sets.js";
 import { houseOf } from "./houses.js";
 
 const BENCHES = 10, HOME = 15;
@@ -65,26 +65,6 @@ export function asLaidOut(state) {
         for (const ids of benches.values()) { const odd = misfits(ids), whole = isCircuit(ids.filter((id) => !odd.includes(id))); for (const id of whole ? odd : ids) where[id] = -1; }
     }
     return where;
-}
-
-/** What pieces lack to be a circuit, in a few words; '' when they are one. */
-export function lacks(ids) {
-    if (!ids.length || isCircuit(ids)) return '';
-    const s = sorted(ids), kinds = new Set(s.map(kindOf)), numbers = new Set(s.map(numberOf));
-    if (s.length === 1) return 'needs two more';
-    if (kinds.size === 1) {
-        for (let k = 1; k < s.length; k++) {
-            const a = numberOf(s[k - 1]), b = numberOf(s[k]);
-            if (a === b) return `the ${a} is there twice`;
-            if (b > a + 1) return b === a + 2 ? `the ${a + 1} is missing` : `${a + 1} to ${b - 1} are missing`;
-        }
-        return 'needs one more';
-    }
-    if (numbers.size === 1) {
-        if (kinds.size < s.length) { const twice = s.find((id, k) => s.some((o, j) => j !== k && kindOf(o) === kindOf(id))); return `${KIND_NAMES[kindOf(twice)]} is there twice`; }
-        return 'needs one more';
-    }
-    return 'one kind in a row, or one number';
 }
 
 /**

@@ -3,7 +3,8 @@
 import { apart } from '/app/houses.js';
 import { createState, tick, order, forces, forecast, foresee, whyNotUp, join, leave, faults, onBench, handOf, aimAt, OPS, HOME, SWEEP, QUIET, OVER, DOORS, BENCHES } from '/app/rules.js';
 import { pieceOf, isCircuit, DRILL, BRACE, LURE, COIL } from '/app/sets.js';
-import { lacks, asLaidOut } from '/app/plans.js';
+import { asLaidOut } from '/app/plans.js';
+import { lackSigns } from '/app/signs.js';
 import { think } from '/app/partner.js';
 import { feats } from '/app/finale.js';
 import { game as whole, NIGHT, WITHOUT, ANSWER, others } from '/app/game.js';
@@ -91,7 +92,7 @@ function set(circuits, strike, many = 1) {
     ok(foresee(set([run(DRILL, 1, 4), run(BRACE, 3, 5)]), { habit: 0, beat: 3, n: 3, need: 1 }).braced, 'a brace holds');
     ok(!foresee(set([run(BRACE, 3, 5)]), { habit: 0, beat: 3, n: 3, need: 2 }).braced, 'one brace does not hold a heavy one');
     same(foresee(set([run(DRILL, 1, 5), run(LURE, 3, 5)]), { habit: 0, beat: 4, n: 4, need: 1 }).target, 1, 'a lure draws it');
-    same([[pieceOf(0, 2), pieceOf(0, 4)], [pieceOf(0, 2), pieceOf(0, 3)], [pieceOf(0, 5), pieceOf(0, 5, 1), pieceOf(1, 5)], [pieceOf(0, 5)]].map(lacks), ['the 3 is missing', 'needs one more', 'Drill is there twice', 'needs two more'], 'what is wrong is said in words');
+    same([[pieceOf(0, 2), pieceOf(0, 4)], [pieceOf(0, 2), pieceOf(0, 3)], [pieceOf(0, 5), pieceOf(0, 5, 1), pieceOf(1, 5)], [pieceOf(0, 5)]].map(lackSigns), ['{3d?}', '{1d?} / {4d?}', '{5d}{5d}{no}', '{_}{_}'], 'what is wrong is shown');
 }
 {
     // Each circuit counts by itself, and what is none waits.
@@ -246,8 +247,8 @@ function set(circuits, strike, many = 1) {
 {
     // After a night each is told another thing they did best, and nobody nothing.
     const one = (i, did) => ({ i, on: true, did: { landed: 0, laid: 0, moved: 0, best: 0, grabbed: 0, hit: 1, banked: 0, ...did } }), said = (...p) => [...feats(p).entries()].sort((a, b) => a[0] - b[0]).map((o) => o[1]);
-    same(said(one(0, { best: 7, moved: 30 }), one(1, { best: 5, moved: 22 }), one(2, {})), ['remade 7 pieces at one go', 'remade 22 pieces in all', 'came along'], 'what each did best');
-    same(said({ ...one(0, {}), on: false }, one(1, { hit: 0 })), ['was never hit'], 'and only of who is there');
+    same(said(one(0, { best: 7, moved: 30 }), one(1, { best: 5, moved: 22 }), one(2, {})), ['{swap}7 {star}', '{swap}22', '{p}'], 'what each did best');
+    same(said({ ...one(0, {}), on: false }, one(1, { hit: 0 })), ['{hammer}{no}'], 'and only of who is there');
 }
 
 // --- the page --------------------------------------------------------------------------------
@@ -268,10 +269,10 @@ vault.running = false;
     state.strikes = [{ beat: 4, n: 4, need: 1, habit: 0, target: -1, x: 0, y: 0, locked: false, braced: false, lured: false, done: false }];
     settle();
     const drag = (id, x, y) => { const a = view.pieceAt(id); mouseMove(a.x, a.y); mouseDown(a.x, a.y); mouseMove((a.x + x) / 2, (a.y + y) / 2); mouseMove(x, y); mouseUp(x, y); go(12); };
-    const bench = (b) => view.toScreen(...BENCHES[b]), hand = () => [300, innerHeight - 70], said = () => document.getElementById('say').textContent, press = (id) => { const r = document.getElementById(id).getBoundingClientRect(); click(r.left + r.width / 2, r.top + r.height / 2); go(12); };
+    const bench = (b) => view.toScreen(...BENCHES[b]), hand = () => [300, innerHeight - 70], said = () => document.getElementById('say').dataset.signs || '', press = (id) => { const r = document.getElementById(id).getBoundingClientRect(); click(r.left + r.width / 2, r.top + r.height / 2); go(12); };
     drag(pieceOf(LURE, 2), ...bench(3));
     same(me().plan, [[pieceOf(LURE, 2), 100, 3]], 'dragged to an empty bench it is laid out'); settle(); shot('open');
-    press('done'); ok(!me().done && said().includes('needs two more') && vault.ui.wrong.has(3), 'Done says why not, and where'); settle(); shot('wrong');
+    press('done'); ok(!me().done && said().startsWith('{_}{_} ') && vault.ui.wrong.has(3), 'Done says why not, and where'); settle(); shot('wrong');
     drag(pieceOf(LURE, 2), ...hand());
     same(me().plan, [], 'dragged back it is in the hand');
     const five = view.pieceAt(pieceOf(DRILL, 5)); settle(); click(five.x, five.y); go(12);
@@ -280,7 +281,7 @@ vault.running = false;
     settle(); drag(pieceOf(DRILL, 5), ...hand());
     same([onBench(state, 0), state.where[pieceOf(DRILL, 5)]], [run(DRILL, 1, 4), 100], 'what one laid can be taken back into the hand');
     settle(); drag(pieceOf(DRILL, 1), ...hand());
-    ok(state.where[pieceOf(DRILL, 1)] === 0 && said().includes('on the table before'), 'what lay there stays');
+    ok(state.where[pieceOf(DRILL, 1)] === 0 && said().startsWith('{hand}{no}'), 'what lay there stays');
     settle(); drag(pieceOf(DRILL, 5), ...bench(0)); settle();
     // Under the pointer nothing slides away; once it is gone the pieces close up.
     const two = view.pieceAt(pieceOf(DRILL, 2)); mouseMove(two.x, two.y); go(2); const at_ = () => [1, 2, 3, 4].map((n) => Math.round(view.pieceAt(pieceOf(DRILL, n)).x)), lay = at_();
@@ -294,17 +295,17 @@ vault.running = false;
     // What the pointer rests on is explained.
     const s0 = state.strikes[0], old = state.strikes; if (!s0) state.strikes = [{ beat: 4, n: 4, need: 1, habit: 0, target: -1, x: 0, y: 0, done: false }];
     const { beat } = state.strikes[0]; let row = 0; for (let yy = 0; yy < innerHeight && !row; yy += 6) if (view.rowAt(innerWidth - 60, yy) === beat) row = yy + 9;
-    mouseMove(innerWidth - 60, row); go(2); ok(said().startsWith(`The warden strikes on ${beat}`) && said().includes('Lure'), 'a strike is explained: ' + said());
+    mouseMove(innerWidth - 60, row); go(2); ok(said().startsWith(`{hammer}${beat} {to} {long}`) && said().includes(`{${beat}b} holds`) && said().includes(`{${beat}l} draws`), 'a strike is explained: ' + said());
     mouseMove(700, 420); go(2); same(said(), '', 'and no longer when the pointer goes'); state.strikes = old;
     me().haul = 9; go(2);
-    const over = document.getElementById('bank').getBoundingClientRect(); mouseMove(over.left + 20, over.top + 10); go(2); ok(said().includes('Bank at the bell: 9'), 'so is Bank: ' + said());
-    me().times = 6; press('bank'); go(2); ok(me().banking && document.getElementById('bank').textContent.includes('lock +'), 'Bank says what it does to the lock'); shot('done'); me().times = 2; press('done'); go(60);
+    const over = document.getElementById('bank').getBoundingClientRect(); mouseMove(over.left + 20, over.top + 10); go(2); ok(said().startsWith('{bank} 9 safe'), 'so is Bank: ' + said());
+    me().times = 6; press('bank'); go(2); ok(me().banking && /\{lock\}\+\d/.test(document.getElementById('bank').dataset.signs), 'Bank says what it does to the lock'); shot('done'); me().times = 2; press('done'); go(60);
     ok(state.phase === SWEEP && me().bank === 9, 'at the bell it is banked');
     let got = 0;
     for (let i = 0; i < 900 && state.phase === SWEEP; i++) { const c = state.coins[0]; if (c) { const [cx, cy] = view.toScreen(c.x, c.y); mouseMove(cx, cy); } if (i === 330) { settle(); shot('sweep'); } if (i % 6) vault.step(); else go(1); got = Math.max(got, me().haul); }
     ok(got > 10, 'the runner follows the pointer to the gold');
     ok(state.phase === QUIET && state.round === 2, 'and the next round begins');
-    keyDown('h'); keyUp('h'); go(4); ok(vault.ui.hint || said().includes('finds no single move'), 'a hint'); settle(); shot('hint');
+    keyDown('h'); keyUp('h'); go(4); ok(vault.ui.hint || said().startsWith('{robot} {no}'), 'a hint'); settle(); shot('hint');
 }
 {
     // A whole night: the person's seat played by the computer too, seen through the page.
@@ -330,7 +331,7 @@ vault.running = false;
     let poured = 0;
     for (let i = 0; i < 1800 && s.phase !== OVER; i++) { if (s.flood) poured++; if (poured === 200) { for (let k = 0; k < 60; k++) { vault.step(); advanceTime(17); flush(); } shot('flood'); poured++; } if (s.coins[0]) mouseMove(...vault.view.toScreen(s.coins[0].x, s.coins[0].y)); go(1); }
     ok(poured > 300 && p.did.banked > 20, 'the open vault pours out gold, and it can be gathered: ' + p.did.banked);
-    go(30); const words = document.getElementById('locks').textContent;
+    go(30); const words = document.getElementById('locks').dataset.says;
     ok(s.phase === OVER && p.bank >= had + last + 4 * Math.floor(last / 2) && words.includes('4 bells to spare'), 'the last lock ends the night, and bells that are left pay: ' + words); shot('won');
     vault.begin({ partners: 3, wit: 80, seed: 31 }); vault.step(); vault.step(); vault.step(); vault.step();
     s = vault.state; const play = () => { if (s.phase === DOORS && s.players[0].door < 0) order(s, s.players[0], [OPS.DOOR, 0]); game.step(s, [think(s, s.players[0], 0.8), 0, 0, 0], [null, null, null, null]); };
