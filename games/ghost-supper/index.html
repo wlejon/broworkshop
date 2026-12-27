@@ -9,7 +9,7 @@
   <canvas id="street"></canvas>
   <div id="head"><strong id="night"></strong><span id="need"></span><button id="out">Menu</button></div>
   <div id="say" aria-live="polite"></div>
-  <div id="left"><div id="tonight" hidden><b></b><span></span></div><div id="outlook" hidden><b></b><span></span></div><div id="talk"></div></div>
+  <div id="left"><div id="tonight" hidden><b></b><i></i></div><div id="outlook" hidden><b></b><i></i></div><div id="talk"></div></div>
   <div id="tip" hidden></div>
   <div id="acts" hidden>
     <div id="coins"></div>
@@ -22,21 +22,19 @@
   <div id="chosen" hidden><button id="sell"></button><button id="order"></button><span id="give"></span></div>
   <section id="charms" hidden>
     <h2 id="gone"></h2>
-    <p>Everybody takes one charm. It is yours until the end.</p>
+
     <div id="charm-list"></div>
     <p id="charm-waits"></p>
   </section>
   <section id="start" class="opening">
     <h1>Ghost Supper</h1>
-    <p>For fifteen nights hungry ghosts walk along the street, from both ends. Send them home full: whoever gets to the other gate hungry blows out lanterns, and the last one must not go out.</p>
-    <p>By day buy stalls, place them and move them about, for as long as you like. Three alike become a better one. By night your stalls serve by themselves, and you throw a few buns to those who need them.</p>
-    <div class="pick"><button data-set="mode=0">All together</button><button data-set="mode=1">1 against 1</button><button data-set="mode=2">2 against 2</button><button data-set="mode=3">2 against 2, people on one street</button></div>
-    <p id="mode-says"></p>
-    <div class="pick" id="hungry">The guests are <button data-set="level=0"></button><button data-set="level=1"></button><button data-set="level=2"></button><button data-set="level=3"></button></div>
-    <div class="pick" id="mates">Computer partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
-    <div class="pick">Computer players are<button data-set="wit=30">easygoing</button><button data-set="wit=60">steady</button><button data-set="wit=95">sharp</button></div>
-    <div class="pick"><button id="resume" hidden>Go on with the festival</button><button id="go">Start</button></div>
-    <div class="pick"><label>Your name <input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <p id="how"></p>
+    <div class="pick"><button data-set="mode=0">Together</button><button data-set="mode=1">1 v 1</button><button data-set="mode=2">2 v 2</button><button data-set="mode=3">People v computers</button></div>
+    <div class="pick" id="hungry"><span data-sign="{hungry}" data-says="How hungry the guests are"></span><button data-set="level=0"></button><button data-set="level=1"></button><button data-set="level=2"></button><button data-set="level=3"></button></div>
+    <div class="pick" id="mates"><span data-sign="{bot}" data-says="Computer partners"></span><button data-set="partners=0">0</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
+    <div class="pick"><span data-sign="{bot}{star}" data-says="How well computers play"></span><button data-set="wit=30">Easygoing</button><button data-set="wit=60">Steady</button><button data-set="wit=95">Sharp</button></div>
+    <div class="pick"><button id="resume" hidden>Go on</button><button id="go">Start</button></div>
+    <div class="pick"><input id="name" maxlength="16" placeholder="Your name" aria-label="Your name"><input id="where" placeholder="Friend's computer" aria-label="Friend's computer" data-says="Its name or address, such as 10.1.0.8"><button id="join">Join</button></div>
     <p id="table-says"></p>
   </section>
   <section id="over" hidden>
@@ -46,9 +44,8 @@
     <p id="marks"></p>
     <p id="than"></p>
     <p id="why" hidden></p>
-    <p id="story"></p>
+    <canvas id="chart"></canvas>
     <table id="table"></table>
-    <p id="next"></p>
     <div class="pick"><button id="again">Again</button><button id="harder" hidden></button><button id="back">Menu</button></div>
     <p id="waits"></p>
   </section>

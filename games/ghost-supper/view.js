@@ -1,10 +1,11 @@
 // view.js — draws the festival: the street with its stalls and guests, who is expected
 // tonight, the market and one's bench. It only looks; what is done is in main.js.
-import { COLS, PLOTS, STALLS, GUESTS, TASTES, worth } from "./stalls.js";
+import { COLS, PLOTS, STALLS, GUESTS, TASTES, TABLE, worth } from "./stalls.js";
 import { wants, CALLED } from "./street.js";
 import { DAY, NIGHT, CHARM, OVER, BENCH, ON_STREET, OFFERS, LANTERNS, lineUp, lies, placed, whyNot, streetOf, mates, owned, copies } from "./rules.js";
 import { TAU, TASTE_COLOURS, OWNERS, glow, taste, ghost, tall, stall, wares, stars, lantern, coin, bun, dish, keeper } from "./shapes.js";
 import * as scene from "./scene.js";
+import { sign } from "./signs.js";
 
 const FLIES = 13, /* So long, in thousandths of a second, one sees where somebody has pointed. */ SHOWN = 9000;
 export function createView(canvas) {
@@ -56,7 +57,7 @@ export function createView(canvas) {
         g.fillStyle = '#7c2f2c'; g.fillRect(x - wide * 0.52, top, s * 0.3, L.y + small * 0.6 - top); g.fillRect(x + wide * 0.52 - s * 0.3, top, s * 0.3, L.y + small * 0.6 - top);
         g.fillStyle = '#a03c35'; g.beginPath(); g.moveTo(x - wide * 0.72, top - s * 0.34); g.quadraticCurveTo(x, top, x + wide * 0.72, top - s * 0.34); g.lineTo(x + wide * 0.66, top + s * 0.05); g.quadraticCurveTo(x, top + s * 0.3, x - wide * 0.66, top + s * 0.05); g.fill();
         mine.forEach((i, k) => { lantern(g, x + (k % 2 - 0.5) * s * 1.1, top + s * (0.95 + (k >> 1) * 1.15), s * 0.88, lit(i), { at, fresh: i >= st.lanterns && i < st.lanterns + (out.get(st.k)?.n || 0) ? Math.max(0, 1 - (at - out.get(st.k).at) / 60) : 0 }); });
-        const foot = L.y + small * 0.6; font(L.own ? 17 : 13, 700); if (side) text(`${st.lanterns} of ${LANTERNS} burn`, Math.min(x, L.right - (L.own ? 56 : 44)), foot + (L.own ? 22 : 15), st.lanterns > 4 ? '#ffd9a0' : '#ff9a80');
+        const foot = L.y + small * 0.6; font(L.own ? 17 : 13, 700); if (side) text(`${st.lanterns}`, Math.min(x, L.right - (L.own ? 56 : 44)), foot + (L.own ? 22 : 15), st.lanterns > 4 ? '#ffd9a0' : '#ff9a80');
         for (const c of [0, 1]) { const n = mine.filter((i, k) => k % 2 === c && lit(i)).length; if (n) scene.mirrored(g, x + (c - 0.5) * s * 1.1, foot + (L.own ? 30 : 20), s * 0.8, small * 0.5, '#ff9d3c', 0.05 + 0.06 * n * (0.5 + 0.5 * dark), at); }
         return { x, y: top + s * 2.5 };
     }
@@ -100,8 +101,8 @@ export function createView(canvas) {
         for (const p of mates(s, st.k)) {
             if (p.late) continue;
             const x = L.x0 + p.part * COLS * u + u * 0.1, joy = night && st.closed ? 0.6 : 0;
-            if (L.own) { const ky = L.y + u * 1.86; if (p.i !== ui.me) { const on = ui.from >= 0 && s.phase === DAY && p.i === ui.gift; if (on) { g.strokeStyle = '#ffe08a'; g.lineWidth = 3; g.beginPath(); g.roundRect(x - u * 0.06, ky - 40, 190, 50, 9); g.stroke(); } hits.push({ x: x - u * 0.06, y: ky - 40, w: 190, h: 50, keeper: p.i }); } keeper(g, x + 10, ky, Math.min(70, u * 0.7), OWNERS[p.i], joy); font(15, 650); const label = `${p.i === ui.me ? 'You' : p.name}${p.computer ? ', computer' : ''}`; text(label, x + 30, ky - 4, '#efe9dc', 'left'); const w = g.measureText(label).width; if (s.phase === DAY) { font(14, 500); const out = placed(s, p).length; text(ui.word(p.i) || (p.done ? 'ready' : p.i === ui.me ? `${out} of ${p.places} stalls set up` : ''), x + 38 + w, ky - 4, ui.word(p.i) ? '#ffd166' : p.done ? '#9ad8a6' : out < p.places ? '#ffe08a' : '#c9c0d6', 'left'); if (p.i !== ui.me) spare(p, x + 38 + w + g.measureText(ui.word(p.i) || (p.done ? 'ready' : '')).width + 12, ky + 4, x + COLS * u - 24); } }
-            else { font(14, 600); text(p.name + (s.phase === DAY && p.done ? ', ready' : ''), L.x0 + (p.part + 0.5) * COLS * u, L.y + u * 1.45 + 18, '#d8d1dc'); }
+            if (L.own) { const ky = L.y + u * 1.86; if (p.i !== ui.me) { const on = ui.from >= 0 && s.phase === DAY && p.i === ui.gift; if (on) { g.strokeStyle = '#ffe08a'; g.lineWidth = 3; g.beginPath(); g.roundRect(x - u * 0.06, ky - 40, 190, 50, 9); g.stroke(); } hits.push({ x: x - u * 0.06, y: ky - 40, w: 190, h: 50, keeper: p.i }); } keeper(g, x + 10, ky, Math.min(70, u * 0.7), OWNERS[p.i], joy); font(15, 650); const label = p.i === ui.me ? 'You' : p.name; text(label, x + 30, ky - 4, '#efe9dc', 'left'); const w = g.measureText(label).width + (p.computer ? 26 : 0); if (p.computer) sign(g, 'bot', x + 30 + w - 22, ky - 20, 20); if (s.phase === DAY) { font(14, 500); const out = placed(s, p).length; const say = ui.word(p.i); if (say) text(say, x + 38 + w, ky - 4, '#ffd166', 'left'); else if (p.done) sign(g, 'yes', x + 38 + w, ky - 20, 20); else if (p.i === ui.me) for (let k = 0; k < p.places; k++) sign(g, k < out ? 'place' : 'plot', x + 38 + w + k * 21, ky - 20, 20); if (p.i !== ui.me) spare(p, x + 50 + w + (say ? g.measureText(say).width : p.done ? 20 : 0), ky + 4, x + COLS * u - 24); } }
+            else { font(14, 600); if (s.phase === DAY && p.done) sign(g, 'yes', L.x0 + (p.part + 0.5) * COLS * u + g.measureText(p.name).width / 2 + 5, L.y + u * 1.45 + 3, 18); text(p.name, L.x0 + (p.part + 0.5) * COLS * u, L.y + u * 1.45 + 18, '#d8d1dc'); }
         }
         fly(st, L);
     }
@@ -117,7 +118,7 @@ export function createView(canvas) {
             g.strokeStyle = '#1a1626'; g.lineWidth = 7; g.lineCap = 'round'; const seg = () => { g.beginPath(); if (a.col === b.col) { g.moveTo(x, L.y - u * 0.36); g.lineTo(x, L.y + u * 0.34); } else { g.moveTo(x - u * 0.13, y); g.lineTo(x + u * 0.13, y); } g.stroke(); }; if (a.col === b.col) g.globalAlpha = 0.55; seg(); g.strokeStyle = same ? TASTE_COLOURS[STALLS[a.kind].taste] : '#cfeed4'; g.lineWidth = 3.5; if (!same) g.setLineDash([2, 6]); seg(); g.setLineDash([]); g.globalAlpha = 1;
         }
         // A full table: four tastes on two columns.
-        for (let c = 0; c < L.cols - 1; c++) { const four = st.stalls.filter((o) => o.col === c || o.col === c + 1); if (four.length === 4 && new Set(four.map((o) => STALLS[o.kind].taste)).size === 4) { g.strokeStyle = '#ffe9a6'; g.lineWidth = 2.5; g.setLineDash([10, 5]); g.beginPath(); g.roundRect(L.x(c) - u * 0.49, L.y - u * 1.4, u * 1.98, u * 2.84, 12); g.stroke(); g.setLineDash([]); font(Math.max(12, u * 0.13), 700); const w = g.measureText('Full table').width + 16; panel(L.x(c + 0.5) - w / 2, L.y - 11, w, 22, '#1a1626e8', 8); text('Full table', L.x(c + 0.5), L.y + 5, '#ffe9a6'); } }
+        for (let c = 0; c < L.cols - 1; c++) { const four = st.stalls.filter((o) => o.col === c || o.col === c + 1); if (four.length === 4 && new Set(four.map((o) => STALLS[o.kind].taste)).size === 4) { g.strokeStyle = '#ffe9a6'; g.lineWidth = 2.5; g.setLineDash([10, 5]); g.beginPath(); g.roundRect(L.x(c) - u * 0.49, L.y - u * 1.4, u * 1.98, u * 2.84, 12); g.stroke(); g.setLineDash([]); font(Math.max(12, u * 0.13), 700); const full = `\u00D7${TABLE}`, w = g.measureText(full).width + 16; panel(L.x(c + 0.5) - w / 2, L.y - 11, w, 22, '#1a1626e8', 8); text(full, L.x(c + 0.5), L.y + 5, '#ffe9a6'); } }
     };
     function guests(s, st, L, at, goal, ui) {
         const { u } = L;
@@ -135,7 +136,7 @@ export function createView(canvas) {
             const r = Math.max(7, u * 0.1), ax = x + q.dir * r * 1.5; g.fillStyle = '#efe9dccc'; g.beginPath(); g.moveTo(ax, top - r * 0.6); g.lineTo(ax + q.dir * r * 0.8, top); g.lineTo(ax, top + r * 0.6); g.fill();
             taste(g, q.craves, x, top, r);
             if (q.party || q.stranger) coin(g, x - q.dir * r * 2, top, r * 0.8);
-            if (k.great) greats.push(() => { const y0 = Math.max(150, top - u * 0.3); panel(x - u * 0.62, y0, u * 1.24, 12, '#0c0a18e0', 6); panel(x - u * 0.62 + 2, y0 + 2, (u * 1.24 - 4) * Math.max(0.04, left), 8, TASTE_COLOURS[q.craves], 4); font(14, 700); text(`${k.name}, ${Math.round(100 * left)} % full${q.turns ? ', and comes back' : ''}`, Math.max(L.left + 130, Math.min(L.right - 130, x)), y0 - 6, '#ffe9a6'); });
+            if (k.great) greats.push(() => { const y0 = Math.max(150, top - u * 0.3); panel(x - u * 0.62, y0, u * 1.24, 12, '#0c0a18e0', 6); panel(x - u * 0.62 + 2, y0 + 2, (u * 1.24 - 4) * Math.max(0.04, left), 8, TASTE_COLOURS[q.craves], 4); font(14, 700); text(`${Math.round(100 * left)} %${q.turns ? ' \u2190' : ''}`, Math.max(L.left + 130, Math.min(L.right - 130, x)), y0 - 6, '#ffe9a6'); });
             if (L.own) hits.push({ x: x - u * 0.26, y: y - tall(q.kind, u) - u * 0.2, w: u * 0.52, h: tall(q.kind, u) + u * 0.25, ghost: q.id });
         }
     }
@@ -166,9 +167,11 @@ export function createView(canvas) {
     function expected(s, ui) {
         const me = s.players[ui.me], st = me ? streetOf(s, me) : s.streets[0], line = lineUp(s, st);
         const n = line.length, w = Math.min(42, (W * 0.74 - 222) / Math.max(1, n + 1)), x0 = 222, done = s.phase === NIGHT ? st.next : 0;
-        font(17, 700); text(s.phase === NIGHT ? 'Coming' : 'Tonight', 26, 72, '#efe9dc', 'left'); font(14, 500); text(`${n} guests`, 26, 92, '#c9c0d6', 'left');
+        font(20, 700); sign(g, 'crowd', 24, 54, 34); text(`${n}`, 64, 80, '#efe9dc', 'left');
+        // What most of them crave.
+        const crave = [0, 1, 2, 3].map((t) => [t, line.filter((q) => q.craves === t).length]).sort((a, b) => b[1] - a[1]); font(17, 650); for (let k = 0; k < 2; k++) if (crave[k][1]) { taste(g, crave[k][0], 38 + k * 62, 118, 12); text(`${crave[k][1]}`, 56 + k * 62, 124, '#efe9dc', 'left'); }
         // Two rows, by the end of the street they come from; the first to come stands at the left in both.
-        font(13, 600); for (const from of [0, 1]) text(from ? 'from the right \u25C2' : 'from the left \u25B8', x0 - 10, from ? 126 : 78, '#c9c0d6', 'right');
+        for (const from of [0, 1]) { const y = from ? 122 : 74, d = from ? -1 : 1, x = x0 - 26; g.fillStyle = '#c9c0d6'; g.beginPath(); g.moveTo(x - 9 * d, y - 10); g.lineTo(x + 9 * d, y); g.lineTo(x - 9 * d, y + 10); g.fill(); }
         let x = x0;
         line.forEach((q, k) => {
             const great = GUESTS[q.kind].great, wide = great ? w * 1.7 : w, u = Math.min(great ? 30 : 44, w * 1.5), foot = q.from ? 140 : 92, r = Math.min(9, w * 0.26); x += wide / 2;
@@ -181,8 +184,8 @@ export function createView(canvas) {
         const p = s.players[ui.me]; if (!p || p.late) return;
         const { left, cw, offers, offerH, bench, bw, right } = slots, day = s.phase === DAY;
         panel(left - 14, offers - 32, right - left + 28, H - offers + 26, '#1b1729f0', 14);
-        font(14, 650); text(day ? 'Market: click to buy' : s.phase === NIGHT ? 'The market is closed' : 'Market', left, offers - 11, '#c9c0d6', 'left');
-        if (p.hold && day) text('stays as it is for tomorrow', right, offers - 11, '#ffd166', 'right');
+        font(14, 650); text('Market', left, offers - 11, '#c9c0d6', 'left');
+        if (p.hold && day) { sign(g, 'yes', right - 20, offers - 26, 18); sign(g, 'moon', right - 42, offers - 26, 18); }
         if (!day) g.globalAlpha = 0.35;
         p.offers.forEach((kind, k) => {
             const x = left + k * cw + 4, w = cw - 8, y = offers;
@@ -194,9 +197,12 @@ export function createView(canvas) {
             wares(g, x + w * 0.44, y + 76, 58, kind); taste(g, o.taste, x + 17, y + 24, 11);
             for (let c = 0; c < o.cost; c++) coin(g, x + w - 15 - c * 15, y + 23, 8);
             // (How filling it is, at its first level: guests need about as much as is written on them.)
-            font(12, 600); text(`${Math.round(o.food * 60 / o.every)}/s`, x + w - 8, y + 50, '#d8d0e4', 'right'); if (o.all) text('to all', x + w - 8, y + 65, '#d8d0e4', 'right');
+            font(12, 600); text(`${Math.round(o.food * 60 / o.every)}/s`, x + w - 8, y + 50, '#d8d0e4', 'right'); if (o.all) sign(g, 'crowd', x + w - 30, y + 53, 24);
             font(15, 650); text(o.name, x + w / 2, y + 98);
-            font(12.5, 500); text(no ? (p.coins < o.cost ? 'too dear today' : 'bench is full') : third ? 'makes three' : friend ? `third for ${friend.name}` : best > 1 ? `yours: level ${best}` : have ? `you have ${have}` : 'new', x + w / 2, y + 114, third ? '#ffe08a' : friend ? OWNERS[friend.i] : '#b9b0c8');
+            // Below: how many of the three that make a better one there are (a friend's in their colour), and the best one has.
+            const got = friend ? 2 : have % 3, c = friend ? OWNERS[friend.i] : '#ffe08a'; if (best > 1) stars(g, x + 24, y + 112, 6, best);
+            if (friend) sign(g, 'gift', x + 10, y + 102, 18);
+            for (let d = 0; d < 3; d++) { g.beginPath(); g.arc(x + w / 2 + (d - 1) * 16, y + 112, 5, 0, TAU); g.lineWidth = 1.5; g.strokeStyle = d === got && (third || friend) ? '#fff' : '#8a80a0'; if (d < got) { g.fillStyle = c; g.fill(); } else g.stroke(); }
             if (day) g.globalAlpha = 1;
             hits.push({ x, y, w, h: offerH, offer: k });
         });
@@ -209,6 +215,21 @@ export function createView(canvas) {
             if (ui.from === k && !ui.drags) { g.strokeStyle = '#ffe08a'; g.lineWidth = 3; g.beginPath(); g.roundRect(x + 3, bench, bw - 6, bw + 6, 8); g.stroke(); }
             hits.push({ x: x + 3, y: bench, w: bw - 6, h: bw + 6, bench: k });
         }
+    }
+    /** The first move, shown again and again as long as nothing stands: a stall glides from the market to a plot, and by night a bun to a ghost. */
+    function shown(s, ui) {
+        const p = s.players[ui.me]; if (!p || s.night !== 1 || ui.drags || p.late) return;
+        const f = performance.now() / 2200 % 1, t = Math.min(1, f / 0.7), k = t * t * (3 - 2 * t); let a, b, draw;
+        if (s.phase === DAY && !placed(s, p).length) {
+            const from = ui.from >= 0 ? ui.from : p.bench.findIndex(Boolean), n = p.offers.findIndex((o) => o >= 0 && !whyNot(s, p, o)), o = from >= 0 ? lies(s, p, from) : n >= 0 ? { kind: p.offers[n] } : null; if (!o) return;
+            const q = place(s, p, ON_STREET + 1); a = from >= 0 ? { x: slots.left + (from + 0.5) * slots.bw, y: slots.bench + slots.bw * 0.7 } : { x: slots.left + (n + 0.5) * slots.cw, y: slots.offers + 76 }; b = { x: q.x, y: q.y - 8 }; draw = (x, y) => wares(g, x, y, 62, o.kind);
+        } else if (s.phase === NIGHT && p.buns && !p.did.buns) {
+            const h = hits.find((q) => q.ghost !== undefined && q.x > W * 0.25 && q.x < W * 0.75); if (!h) return; a = { x: h.x + h.w / 2, y: h.y + 190 }; b = { x: h.x + h.w / 2, y: h.y + h.h * 0.6 }; draw = (x, y) => bun(g, x, y, 15);
+        } else return;
+        const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k - Math.sin(k * Math.PI) * 30;
+        g.globalAlpha = Math.min(1, f * 8, (1 - f) * 5) * 0.9; draw(x, y);
+        // (The pointer that carries it.)
+        g.fillStyle = '#fff'; g.strokeStyle = '#1a1626'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); for (const [i, j] of [[0, 0], [0, 27], [7, 21], [12, 32], [17, 30], [12, 19], [21, 19]]) g.lineTo(x + 8 + i, y - 12 + j); g.closePath(); g.fill(); g.stroke(); g.globalAlpha = 1;
     }
     /** What is in hand goes with the pointer. */
     function carried(s, ui) { const p = s.players[ui.me], o = p && ui.drags && ui.from >= 0 && lies(s, p, ui.from); if (o) stall(g, ui.x, ui.y + U * 0.4, Math.min(U, 100), o, { colour: OWNERS[p.i] }); }
@@ -244,7 +265,7 @@ export function createView(canvas) {
             expected(s, ui);
             market(s, ui);
             for (const o of ui.points) { const at = mark(s, o), age = performance.now() - o.when; if (!at || age > SHOWN) continue; g.globalAlpha = Math.min(1, (SHOWN - age) / 900); const f = (performance.now() - o.when) / 900 % 1; g.strokeStyle = OWNERS[o.by]; g.lineWidth = 4; g.beginPath(); g.ellipse(at.x, at.y, at.u * (0.42 + 0.14 * f), at.u * (0.42 + 0.14 * f), 0, 0, TAU); g.stroke(); font(15, 700); const w = g.measureText(s.players[o.by].name).width + 14; panel(at.x - w / 2, at.y - at.u * 0.82, w, 23, '#1a1626f0', 7); text(s.players[o.by].name, at.x, at.y - at.u * 0.82 + 17, OWNERS[o.by]); g.globalAlpha = 1; }
-            carried(s, ui);
+            shown(s, ui); carried(s, ui);
         },
         /** What lies at (x, y), the uppermost first: { offer } or { bench } or { stall, by } or { ghost } or { guest } or { keeper }, or null. */
         what: (x, y) => { for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h; } return null; },

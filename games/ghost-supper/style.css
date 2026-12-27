@@ -4,13 +4,22 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #14111f; color: #
 #street { position: absolute; left: 0; top: 0; touch-action: none; }
 #head { position: absolute; left: 26px; right: 24px; top: 8px; height: 36px; display: flex; align-items: center; gap: 18px; pointer-events: none; }
 #head strong { font-size: 22px; }
-#head span { flex: 1; font-size: 16px; color: #d8cfe6; }
+#need { display: flex; gap: 5px; margin-right: auto; pointer-events: auto; }
+#need .sign { opacity: 0.85; border-bottom: 3px solid #0000; box-sizing: content-box; }
+#need .past { opacity: 0.25; }
+#need .now { opacity: 1; border-color: #ffd166; }
+.sign { display: inline-block; vertical-align: -0.28em; }
+#chart { flex: none; }
+section > * { flex-shrink: 0; }
 #head button { pointer-events: auto; padding: 5px 16px; }
 #say { white-space: pre-line; position: absolute; left: 50%; top: 150px; transform: translateX(-50%); width: max-content; max-width: min(860px, calc(100vw - 320px)); padding: 7px 20px; border-radius: 10px; background: #1b1729ee; z-index: 1; text-align: center; font-size: 18px; line-height: 1.3; font-weight: 600; color: #ffe0a3; pointer-events: none; }
 #say:empty { display: none; }
 #left { position: absolute; left: 24px; bottom: 16px; width: 236px; z-index: 1; display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
 #outlook, #tonight { padding: 10px 14px; border-radius: 10px; background: #1b1729d8; font-size: 15px; line-height: 1.35; color: #d8cfe6; }
-#outlook b, #tonight b { display: block; font-size: 16px; color: #ffe9a6; }
+#outlook, #tonight { pointer-events: auto; }
+#outlook b, #tonight b { display: block; font-size: 20px; white-space: pre; color: #ffe9a6; }
+#outlook i, #tonight i { display: block; height: 9px; margin-top: 7px; border-radius: 5px; background: linear-gradient(90deg, #ff9d5c var(--full, 0%), #ffffff1c var(--full, 0%)); }
+#tonight.well i { background: #7fce86; }
 #outlook.short b, #tonight.short b { color: #ffb27a; }
 #tonight.well b { color: #a7e0b0; }
 #talk { width: 226px; pointer-events: auto; }
@@ -25,14 +34,16 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #14111f; color: #
 .talk { display: flex; flex-wrap: wrap; gap: 7px; }
 .talk button { padding: 6px 12px; font-size: 15px; }
 .talk button.on { background: #3a5a45; color: #dff5e4; }
-.how { flex: 1 0 100%; text-align: left; font-size: 14px; line-height: 1.3; color: #d8d1dc; }
+.how { display: none; }
 #acts { position: absolute; right: 24px; bottom: 16px; width: 250px; display: flex; flex-direction: column; gap: 7px; }
 #acts button { width: 100%; padding: 7px 10px; font-size: 16px; }
 #acts button:disabled { opacity: 0.45; cursor: default; }
 .pair { display: flex; gap: 7px; }
-#acts #ungong { width: auto; white-space: nowrap; }
+#acts #ungong { width: auto; }
 #coins { font-size: 26px; font-weight: 700; color: #ffd98a; line-height: 1.1; }
-#income { font-size: 14px; line-height: 1.3; color: #d3cadf; min-height: 36px; }
+#coins { white-space: pre; }
+#income { min-height: 36px; }
+button { white-space: pre; }
 #hold.on, #gong.on { background: #e9dfc9; color: #201b24; }
 #acts #done { padding: 10px; font-size: 20px; font-weight: 700; background: #ffd166; color: #2b2107; }
 #acts #done.asked { background: #ff9d5c; box-shadow: 0 0 0 4px #ff9d5c66; }
@@ -44,7 +55,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #14111f; color: #
 #chosen.bench button { padding: 5px 10px; font-size: 14px; }
 #chosen button:disabled { opacity: 0.6; cursor: default; }
 #chosen button.on { background: #ffd166; color: #2b2107; }
-#tip { position: absolute; width: 290px; padding: 11px 14px; border-radius: 10px; background: #221c33f5; box-shadow: 0 4px 18px #000b; pointer-events: none; font-size: 15px; line-height: 1.35; z-index: 3; }
+#tip { position: absolute; width: max-content; max-width: 290px; white-space: pre-wrap; padding: 11px 14px; border-radius: 10px; background: #221c33f5; box-shadow: 0 4px 18px #000b; pointer-events: none; font-size: 15px; line-height: 1.35; z-index: 6; }
 #tip b { font-size: 17px; }
 #tip div { margin-top: 3px; color: #d8d0e4; }
 #tip .good { color: #a7e0b0; }
@@ -54,11 +65,11 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 #start p { color: #e6dfee; }
 #charms { background: #14111fe0; gap: 20px; }
 #charm-list { display: flex; gap: 22px; }
-.charm { width: 230px; height: 330px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 26px 18px 18px; text-align: center; border: 4px solid #0000; border-radius: 6px; background: #ecd9a8; color: #33241c; }
+.charm { width: 230px; height: 260px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 26px 18px 18px; text-align: center; border: 4px solid #0000; border-radius: 6px; background: #ecd9a8; color: #33241c; }
+.charm { white-space: normal; }
 .charm:hover { background: #f8e8bf; }
-.charm i { width: 74px; height: 74px; border-radius: 50%; border: 4px solid #a8372e; color: #a8372e; font: 700 40px/64px system-ui, sans-serif; }
+.charm i { display: block; margin: auto; padding: 18px 8px; width: 100%; border-radius: 12px; background: #2a243d; color: #ffe9a6; font: 700 26px/1.4 system-ui, sans-serif; }
 .charm strong { font-size: 22px; line-height: 1.2; }
-.charm span { font-size: 16px; line-height: 1.35; }
 .charm.on { border-color: #a8372e; background: #fff2cf; }
 #over { background: #14111fe8; }
 h1, h2 { margin: 0; font-weight: 700; }
@@ -82,13 +93,12 @@ button.on { background: #e9dfc9; color: #201b24; }
 #waits { min-height: 25px; color: #e9d9a6; }
 #start.opening > * { visibility: hidden; }
 #start.opening > h1 { visibility: visible; }
-#story { white-space: pre-line; color: #e6dfee; }
-#why { white-space: pre-line; max-width: 860px; font-size: 18px; color: #ffd9b0; }
-#next { color: #ffd98a; }
-#next:empty, #story:empty { display: none; }
+#than { white-space: pre; max-width: none; font-size: 19px; font-weight: 600; }
+#why { max-width: none; font-size: 20px; color: #ffd9b0; }
 #hungry button { white-space: pre; }
 #sum { font-size: 72px; color: #ffe08a; }
-#mode-says { color: #e9d9a6; min-height: 2.8em; } /* (As tall as the longest of what may stand there: "Start" stays where it is.) */
+#how { max-width: none; white-space: pre; margin: 14px 0; }
+#won, #marks, #why { white-space: pre; }
 #against { color: #9fd0ff; }
 #marks { white-space: pre; font-size: 20px; color: #ffd166; }
 table { border-collapse: collapse; }
@@ -100,7 +110,7 @@ td.who { color: #ffe08a; }
 /* A low window: the first page has to fit. */
 @media (max-height: 860px) {
     #start { gap: 7px; font-size: 15px; line-height: 1.3; }
-    #mode-says { min-height: 2.6em; }
+    #how { margin: 4px 0; }
     #start h1 { font-size: 30px; }
     #start p { max-width: 980px; }
     #start button, #start input { padding: 5px 12px; }
@@ -108,8 +118,7 @@ td.who { color: #ffe08a; }
 }
 @media (max-height: 860px) {
     #outlook, #tonight { padding: 7px 11px; font-size: 13px; line-height: 1.25; }
-    #outlook b, #tonight b { font-size: 14px; }
-    #talk .how { display: none; }
+    #outlook b, #tonight b { font-size: 17px; }
     #talk .talk { gap: 5px; }
     #talk .talk button { padding: 4px 9px; font-size: 13px; }
 }
