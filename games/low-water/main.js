@@ -4,6 +4,7 @@ import { H, HIGH, SURGES, W, levelAt, partOf, surgeAt, tideOf } from './shore.js
 import { KEYS, ROLE, ROLES, TIDES, seenBy, winner } from './rules.js';
 import { ASK, TAKE, UNLAY, CLAMP, DARE, GO, HUSH, WITHOUT, LAND, READY, WISH, game, isMate, isStill } from './game.js';
 import { createWallView } from './wallview.js';
+import { spotsToBytes } from '/lib/together/commands.js';
 import { createDraw } from './draw.js';
 import { createStage } from './stage.js';
 import { createSound } from './sound.js';
