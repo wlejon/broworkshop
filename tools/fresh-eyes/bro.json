@@ -4,5 +4,6 @@
   "width": 1500,
   "height": 940,
   "lib": "../../lib",
+  "icon": "icon.png",
   "permissions": ["net", "remote.view", "spawn"]
 }
