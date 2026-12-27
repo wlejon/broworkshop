@@ -5,7 +5,7 @@ import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
 import { CHARMS, HABITS, KINDS, PUSH_COST, value, sunk, muster } from '/app/beats.js';
-import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, BEAT } from '/app/rules.js';
+import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -180,11 +180,20 @@ function tell() {
     if (free && freed !== s.floor + ':' + s.keeper.turn) { freed = s.floor + ':' + s.keeper.turn; note('It falls this turn already: build what you want to take along'); }
     $('#undo').disabled = s.phase !== 'plan' || (draft.empty && !undoable(s, me));
     $('#ready').disabled = s.phase !== 'plan';
+    without($('#without'), s.phase === 'plan' ? mine.ready : s.phase === 'spoils' && !!mine.took);
     tip();
     over();
 }
 /** Whom one waits for. */
-function waiting(what) { const slow = s.seats.filter((p, i) => p.in && i !== me && (what === 'took' ? awaited(s, p) : !p[what])).map((p) => p.name); return slow.length ? 'Waiting for ' + slow.join(' and ') : 'Waiting'; }
+/** Who has not stirred for long, for whoever is done to go on without: a button for each, in `box`. */
+function without(box, done) {
+    const idle = done ? s.seats.map((p, i) => i).filter((i) => i !== me && isStill(s, s.seats[i])) : [];
+    if (box.dataset.now === idle.join()) return;
+    box.dataset.now = idle.join();
+    box.textContent = '';
+    for (const i of idle) { const b = el('button', '', 'Go on without ' + s.seats[i].name + ' until they are back'); b.onclick = () => room.say([WITHOUT, i]); box.appendChild(b); }
+}
+function waiting(what) { const slow = s.seats.filter((p, i) => p.in && i !== me && (what === 'took' ? awaited(s, p) : !p[what] && !away(s, p))).map((p) => p.name); return slow.length ? 'Waiting for ' + slow.join(' and ') : 'Waiting'; }
 /** Who sits here, what they have, and what they say. */
 function who() {
     const seats = $('#seats');
@@ -192,7 +201,7 @@ function who() {
     s.seats.forEach((p, i) => {
         if (!p.in) return;
         const d = el('div', (p.ready || (s.phase === 'spoils' && p.took) ? 'ready' : '') + (talk.voice.speaks(i) ? ' speaks' : '')), word = talk.word(i);
-        d.append(el('b', '', i === me ? 'You' : p.name + (p.mate && gone.has(i) ? ', for ' + gone.get(i) : '')), word ? el('i', '', WORDS[word]) : el('span', '', s.phase === 'plan' ? (p.ready ? 'ready' : p.hand.length + ' in hand') : s.phase === 'spoils' && p.took ? '✓' : ''));
+        d.append(el('b', '', i === me ? 'You' : p.name + (p.mate && gone.has(i) ? ', for ' + gone.get(i) : '')), word ? el('i', '', WORDS[word]) : el('span', '', away(s, p) ? 'away' : s.phase === 'plan' ? (p.ready ? 'ready' : p.hand.length + ' in hand') : s.phase === 'spoils' && p.took ? '✓' : ''));
         d.dataset.seat = i;
         seats.appendChild(d);
     });
@@ -210,7 +219,12 @@ function tip() {
     e.textContent = t.says;
 }
 
+// Between press and click the page stays as it is, whatever the others choose meanwhile.
+let pressing = false;
+$('#over').addEventListener('pointerdown', () => { pressing = true; }, { capture: true });
+for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, () => { setTimeout(() => { pressing = false; if (s) over(); }); }, { capture: true });
 function over() {
+    if (pressing && !$('#over').hidden) return;
     const o = $('#over'), key = s.phase + s.floor + s.seats.map((p) => p.took) + s.runs + picked + ':' + drop + s.seats[me].late + s.carry.length + carries(s);
     if (key === told) return;
     told = key;
@@ -225,9 +239,9 @@ function over() {
         else o.append(el('h2', '', nameOf(s.floor) + ' gives way'));
         if (s.keeper.great) { const news = s.seats[me].news.length; o.append(el('p', 'ask', 'Its story is done. Every creature on the stair has gone home' + (news ? ', and ' + news + ' hut' + (news > 1 ? 's are' : ' is') + ' lit there' : '')), el('p', '', 'Next comes ' + STORIES[storyOf(s.floor + 1)].name + ': a fresh stair, new hands, full light')); }
         const row = el('div', 'offer');
-        s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Nothing changes' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => { picked = i; over(); }; row.appendChild(b); });
+        s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Nothing changes' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => { picked = i; pressing = false; over(); }; row.appendChild(b); });
         const full = shelf(s).length >= CHARMS_MOST && picked >= 0 && s.offer[picked] !== 'keep' && !s.charms.includes(s.offer[picked]), gives = el('div', 'offer gives');
-        if (full) { gives.append(el('span', '', 'Which one goes for it?')); shelf(s).forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.title = CHARMS[c].says; b.onclick = () => { drop = i; over(); }; gives.appendChild(b); }); }
+        if (full) { gives.append(el('span', '', 'Which one goes for it?')); shelf(s).forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.title = CHARMS[c].says; b.onclick = () => { drop = i; pressing = false; over(); }; gives.appendChild(b); }); }
         const up = el('button', 'go', s.seats[me].took ? waiting('took') : picked < 0 ? 'Choose one' : full && drop < 0 ? 'Choose which one goes' : 'Climb on');
         up.disabled = picked < 0 || (full && drop < 0) || !!s.seats[me].took;
         up.onclick = () => room.say([PICK, picked, Math.max(0, drop)]);
@@ -488,6 +502,7 @@ function laid() {
         if (o.t === 'charm' && s.frame - o.f < 60 && s.seats.filter((p) => p.in && !p.mate).length > 1) { note(CHARMS[o.c].name + ' comes along, chosen by ' + o.by.map((i) => (i === me ? 'you' : s.seats[i].name)).join(' and ')); continue; }
         if (o.t === 'worse' && s.frame - o.f < 60) note((by ? by + ' has changed something: ' : 'With that ') + (o.light ? 'light ' + o.light[1] + ' would be left, not ' + o.light[0] + '. Strike again if that is right' : o.won ? nameOf(s.floor) + ' would stand, with ' + o.life + ' left' : 'the light would go out'));
         else if (o.t === 'carry' && by && at.has(o.id)) label(o.id, by + (o.on ? ': climbs' : ': goes home'));
+        else if (o.t === 'without' && s.frame - o.f < 60 && o.whom !== me) note((by || 'You') + (by ? ' goes' : ' go') + ' on without ' + s.seats[o.whom].name + ' until they are back');
         else if (o.t === 'lay' && by && at.has(o.laid[0])) label(o.laid[0], by);
     }
 }
@@ -627,12 +642,14 @@ function happens() {
     else if (s.phase !== 'spoils' && s.phase !== 'rest') stage.meet(s.floor, s.keeper.habits, s.keeper.great);
     if (s.phase === 'plan') stage.ask(s.floor + 1, habitsOf(s.floor + 1), (s.floor + 1) % 10 === 0);
 }
+let stirred = 0;
+for (const kind of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(kind, () => { stirred = performance.now(); }, { capture: true, passive: true });
 function frame(now) {
     requestAnimationFrame(frame);
     if (!room) return;
     const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
     before = now;
-    room.frame(hold || !draft.empty ? BUSY : 0, now);
+    room.frame((hold || !draft.empty ? BUSY : 0) | (now - stirred < 1000 ? AWAKE : 0), now);
     s = room.state;
     // Just seated, the stair is not here yet.
     if (!s.keeper) return;

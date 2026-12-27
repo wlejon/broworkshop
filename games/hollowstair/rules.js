@@ -7,9 +7,11 @@ import { CHARMS, HABITS, turn, value } from './beats.js';
 
 export const SEATS = 4, LIGHT = 50, BEAT = 34, HAND_MOST = 10, CHARMS_MOST = 6, SWAPS = 2;
 /** The first byte of a command. */
-export const LAY = 1, READY = 2, PICK = 3, BACK = 5, SHOW = 6, MATES = 7, AGAIN = 8, POINT = 9, SEND = 10, SWAP = 11, OUT = 12, GIVE = 13, UNDO = 14;
+export const LAY = 1, READY = 2, PICK = 3, BACK = 5, SHOW = 6, MATES = 7, AGAIN = 8, POINT = 9, SEND = 10, SWAP = 11, OUT = 12, GIVE = 13, UNDO = 14, WITHOUT = 15;
 /** Held while somebody moves a creature or has a set half made. */
 export const BUSY = 1;
+/** Held while somebody has just moved the mouse or pressed a key. */
+export const AWAKE = 2;
 
 export function chance(s, n) {
     s.rng = (s.rng + 0x6d2b79f5) >>> 0;
@@ -75,7 +77,13 @@ function deal(s, p) {
 const firstHand = (s) => [9, 9, 7, 6, 5][people(s)] + (s.charms.includes('pockets') ? 1 : 0);
 function draw(s, p, n) { while (n-- > 0 && s.bag.length && p.hand.length < HAND_MOST) p.hand.push(s.bag.pop()); }
 
-const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, album: [], news: [], took: '', swapped: 0, moves: 0, out: -1, drop: 0, late: false, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
+const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, album: [], news: [], took: '', swapped: 0, moves: 0, out: -1, drop: 0, late: false, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0, still: 0, off: false });
+
+/** Whether somebody the others wait for has not stirred for so long that they may go on without them. It is only offered, and no clock is shown. */
+export const STILL = 75 * 60;
+export const isStill = (s, p) => p.in && !p.mate && !p.off && p.still >= STILL && (s.phase === 'plan' ? !p.ready : s.phase === 'spoils' && awaited(s, p));
+/** Gone on without, until they stir. When nobody else is left, they are waited for again. */
+export const away = (s, p) => p.in && p.off && s.seats.some((o) => o.in && !o.mate && !o.off);
 
 /** All that is somebody's own, with the one they sent out. */
 const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
@@ -83,7 +91,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 18, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 19, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -120,9 +128,10 @@ export const game = {
         if (s.phase === 'rest') return;
         commands.forEach((c, i) => { if (c && s.seats[i].in && !s.seats[i].mate) obey(s, i, c); });
         const person = (i) => s.seats[i].in && !s.seats[i].mate;
+        s.seats.forEach((p, i) => { if (!person(i)) return; if (held[i] || commands[i]) { p.still = 0; p.off = false; } else p.still++; });
         s.quiet = commands.some((c, i) => c && c[0] !== SHOW && person(i)) || held.some((h, i) => h & BUSY && person(i)) ? 0 : s.quiet + 1;
         for (let i = 0; i < SEATS; i++) if (s.seats[i].in && s.seats[i].mate) mate(s, i);
-        if (s.phase === 'plan') { if (s.seats.every((p) => !p.in || p.ready)) act(s); }
+        if (s.phase === 'plan') { if (s.seats.every((p) => !p.in || p.ready || away(s, p))) act(s); }
         else if (s.phase === 'act') { if (--s.at <= 0) { s.beat++; s.at = BEAT; if (s.beat > s.turn.beats.length + 1) after(s); } }
         else if (s.phase === 'spoils') { if (!s.seats.some((p) => awaited(s, p))) onward(s); }
     },
@@ -167,6 +176,7 @@ function obey(s, i, c) {
         if (c[0] === GIVE) give(s, i, c[1], c[2]);
         if (c[0] === READY) p.ready = !!c[1];
     }
+    if (c[0] === WITHOUT && (p.ready || p.took) && c[1] !== i && s.seats[c[1]] && isStill(s, s.seats[c[1]])) { s.seats[c[1]].off = true; s.log.push({ t: 'without', who: i, whom: c[1], f: s.frame }); }
     if (s.phase === 'spoils' && c[0] === SEND) send(s, i, c[1], c[2]);
     if (s.phase === 'spoils' && c[0] === PICK && s.offer[c[1]]) { p.took = s.offer[c[1]]; p.drop = c[2] || 0; }
     if (s.phase === 'fallen' && c[0] === AGAIN) climb(s, s.from);
@@ -436,7 +446,7 @@ function choose(s) {
 }
 
 /** Whether the others wait for somebody's choice of a charm. */
-export const awaited = (s, p) => p.in && !p.took && !(p.late && s.seats.some((o) => o.in && !o.mate && !o.late));
+export const awaited = (s, p) => p.in && !p.took && !away(s, p) && !(p.late && s.seats.some((o) => o.in && !o.mate && !o.late && !away(s, o)));
 function onward(s) {
     choose(s);
     s.us.light = Math.min(s.us.full, s.us.light + round((s.us.full - s.us.light) * 0.5));
@@ -494,7 +504,7 @@ function along(s, i, who) {
     p.wait = 24 + chance(s, 16);
     for (const id of p.hand) { const to = neededBy(s, i, id); if (to >= 0 && !s.seats[to].mate) { give(s, i, id, to); return; } }
     if (p.ready) return;
-    if (who.every((o) => o.ready)) {
+    if (who.every((o) => o.ready || away(s, o))) {
         if (ending(forecast(s)) === 0 && p.tries++ < 6 && (add(s, i) || improve(s, i, 8))) return;
         if (ending(forecast(s)) > 0 || p.tries >= 6) { p.ready = true; p.tries = 0; }
         return;
