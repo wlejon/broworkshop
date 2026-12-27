@@ -41,7 +41,7 @@ b.c0 { color: var(--c0); } b.c1 { color: var(--c1); } b.c2 { color: var(--c2); }
 #charms { margin-top: 14px; display: grid; gap: 6px; }
 #charms div { background: #12151cc0; border-radius: 9px; padding: 6px 10px; font-size: 14px; color: var(--soft); } #charms b { display: block; color: var(--text); }
 #out { bottom: 112px; } #bag { bottom: 22px; }
-#bag, #out { position: fixed; left: 24px; width: 116px; height: 78px; border-radius: 16px; border: 2px dashed #ffffff70; background: #12151c90; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--soft); }
+#bag, #out { position: fixed; left: 24px; width: 116px; height: 78px; border-radius: 16px; border: 2px dashed #ffffff70; background: #12151cdd; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--soft); }
 #bag b, #out b { color: var(--text); font-weight: 600; } #bag.used, #out.used { opacity: 0.35; }
 #hint { position: fixed; left: 152px; bottom: 22px; }
 footer { position: fixed; right: 18px; bottom: 26px; width: 190px; text-align: center; }
@@ -82,3 +82,4 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 .near .theirs { min-height: 24px; font-size: 15px; font-weight: 750; } .near .theirs span { padding: 0 5px; margin: 0 1px; border-radius: 7px; background: #12151cd9; }
 .theirs .strike { color: #ff9a86; } .theirs .held { color: var(--good); } .theirs .shell { color: #c5d0e2; } .theirs .open { color: #ffe27a; }
 #over .ask { font-size: 20px; color: var(--text); } #over .go:disabled { opacity: 0.55; }
+.arrive { position: fixed; left: 0; right: 0; top: 17%; z-index: 30; text-align: center; font-size: 58px; font-weight: 700; letter-spacing: 0.02em; text-shadow: 0 2px 14px #000, 0 0 60px #000; pointer-events: none; animation: arrive 5s both; } @keyframes arrive { 0%, 14% { opacity: 0; } 34%, 70% { opacity: 1; } 100% { opacity: 0; } }
