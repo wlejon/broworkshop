@@ -96,7 +96,7 @@ export const game = {
         }
     },
     keep: (g, i) => seatOf(g, i).book,
-    result: (g) => (g.runsOf.every((s) => s.phase === OVER) ? { at: g.runs, points: g.runsOf.map((s) => s.points), won: g.runsOf.map((s) => s.won) } : null),
+    result: (g) => (g.runsOf.every((s) => s.phase === OVER) ? { at: g.runs, courts: g.runsOf[0].courts, points: g.runsOf.map((s) => s.points), won: g.runsOf.map((s) => s.won) } : null),
 };
 /** What is to be told of the other side to somebody on side h: their points and lanterns when they were as far as one is oneself, never more. */
 const ended_ = (a, b) => a.phase === OVER && b.phase === OVER;
