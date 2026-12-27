@@ -185,6 +185,11 @@ console.log('low water: rules hold');
 {   // The first calm tide waits at its lowest until everybody has taken a first piece, but not for ever.
     const run = (got) => { const s = createNight({ seed: 5, seats: 2, here: [1, 1], sea: 0 }); let n = 0; while (s.phase === 'run' && n < 60 * 400) { if (got) for (const p of s.players) p.got = 1; tick(s, [H, H]); n++; } return n; }; const quick = run(1), slow = run(0); assert(slow - quick === 90 * 60, `${quick} ${slow}`);
 }
-{   // Where two people share a wall the mates keep their hands off it; beside one person they help.
-    for (const people of [1, 2]) { const s = game.begin(5), none = [0, 0, 0, 0]; for (let i = 0; i < people; i++) game.sit(s, i); game.step(s, none, [[2, 3, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]); assert(s.on && s.hush[0] === (people > 1 ? 1 : 0), `${people} people: hush ${s.hush}`); }
+{   // Where two people share a wall the mates lay nothing until both have said that the wave may come, then what would fall; beside one person they begin when it is quiet.
+    for (const people of [1, 2]) {
+        const s = game.begin(5), none = [0, 0, 0, 0]; for (let i = 0; i < people; i++) game.sit(s, i); game.step(s, none, [[2, 3, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]);
+        const n = s.night, w = n.wall; n.phase = 'wall'; n.rest = 0; w.at = -1; w.spots = []; w.foot = [0, 1, 2, 6, 7, 8]; w.strikes = Array.from({ length: 5 }, () => ({ weight: 5, no: -1, half: '', soft: 0 }));
+        for (let i = 0; i < 60 * 60; i++) game.step(s, none, none); assert(!!w.spots.length === (people === 1), `${people} people, a quiet minute: ${w.spots.length} sets`);
+        if (people > 1) { game.step(s, none, [[4, 1], [4, 1], 0, 0]); for (let i = 0; i < 60 && !w.spots.length; i++) game.step(s, none, none); assert(w.spots.length, 'both ready: the mates see to it'); }
+    }
 }
