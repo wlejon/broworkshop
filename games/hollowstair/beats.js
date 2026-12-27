@@ -25,7 +25,7 @@ export const CHARMS = {
     lantern: { name: 'Second Lantern', says: 'Twelve more light' },
     wakeful: { name: 'Wakeful', says: 'Your longest set strikes on in its sleep, each turn half as hard', rare: true },
     echo: { name: 'Echo', says: 'The strongest of beats 1 to 5 strikes again on beat 9', rare: true },
-    avalanche: { name: 'Avalanche', says: 'Half the ■ guard left over strikes on the next beat', rare: true },
+    avalanche: { name: 'Avalanche', says: 'Half the ■ guard left over strikes on the next beat, if a ■ there is awake', rare: true },
     undertow: { name: 'Undertow', says: '● Tide strike for what they heal', rare: true },
 };
 

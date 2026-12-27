@@ -117,7 +117,7 @@ function draw(wish = null) {
         const naps_ = naps.has(o.ids[0]);
         Object.assign(lights.at(-1), { warm: going, asleep: naps_ });
         const over = !single && !open && s.phase === 'plan' && sets.length > roomFor(s) && draft.sets.some((d) => d.length === o.ids.length && d.every((id) => o.ids.includes(id)));
-        const [text, kind] = single ? ['this turn only', 'on'] : open ? [why(o.ids), ''] : going ? ['climbs', 'on'] : going === false ? [mine.album.includes(placeOf(o.ids)) ? 'home' : 'home ★', 'home'] : over ? ['no room for this one', ''] : wakes.has(o.ids[0]) ? ['Wakeful', 'on'] : naps_ ? [s.phase !== 'plan' || s.started.some((t) => t.length === o.ids.length && t.every((id) => o.ids.includes(id))) ? (s.phase === 'plan' && !told++ ? 'asleep: add to it or remake it' : 'asleep') : 'asleep: just like before', 'naps'] : ['', ''];
+        const [text, kind] = single ? ['this turn only', 'on'] : open ? [why(o.ids), ''] : going ? ['climbs', 'on'] : going === false ? [mine.album.includes(placeOf(o.ids)) ? 'home' : 'home ★', 'home'] : over ? ['no room for this one', ''] : wakes.has(o.ids[0]) ? ['Wakeful', 'on'] : naps_ ? [s.phase !== 'plan' || s.started.some((t) => t.length === o.ids.length && t.every((id) => o.ids.includes(id))) ? (s.phase === 'plan' && !told++ ? 'asleep: add to it or remake it' : '') : 'asleep: just like before', 'naps'] : ['', ''];
         if (text) { const l = el('div', 'why ' + kind, text); if (going !== null) { const id = o.ids[0]; l.classList.add('picks'); l.onclick = () => sends(id); } whys.appendChild(l); signs.push([l, ...onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62), last]); }
         o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); const side = o.high > 1 && !c.down ? Math.sign(c.col - Math.round(c.col)) : 0; mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id), side }); taken.push(numberAt(c.id, at[i], side)); });
     }
@@ -554,7 +554,7 @@ function give(id) {
 function show(id) {
     if (give(id)) return;
     if (s.table.some((t) => t.includes(id))) room.say([ASK, 0, id]);
-    talk.point({ id }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
+    talk.point({ id }); showed.set(me, { id, f: s.frame }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
 /** The beat of the column at a place on the screen, on the stair or among the figures before it; 0 for none. */
 function beatAt(x, y) {
     if (y < onScreen(0, 0, LANES.back)[1] || y > below.line() + 90) return 0;
@@ -582,6 +582,7 @@ function askedOn(beat, guard, name) {
 function shown(seat, { id, beat, guard }) {
     if (Number.isInteger(beat) && beat >= 1 && beat <= 9 && s.seats[seat]) { askedOn(beat, !!guard, s.seats[seat].name); return; }
     if (!Number.isInteger(id) || !pieces[id] || !s.seats[seat]) return;
+    showed.set(seat, { id, f: s.frame });
     if (at.has(id) && !s.seats[me].hand.includes(id)) label(id, s.seats[seat].name);
     else if (s.seats[seat].hand.includes(id)) note(s.seats[seat].name + ' has ' + SHAPES[colourOf(id)] + ' ' + numberOf(id));
 }
@@ -591,6 +592,7 @@ function goings() {
     const now = s.seats.map((p) => (p.in && !p.mate ? p.name : ''));
     now.forEach((name, i) => { if (name) gone.delete(i); else if (seated[i] && s.seats[i].mate) gone.set(i, seated[i]); });
     seated = now;
+    s.seats.forEach((p, i) => { if (p.in && !p.mate && i !== me) tale.with.add(p.name); });
     if (room.where !== 'here') comings.look(s.seats.map((p) => ({ on: p.in, computer: p.mate, name: p.name, done: p.ready })), me, false);
 }
 /** What the others lay has their name for a moment, and whoever makes the turn worse is named. */
@@ -613,9 +615,13 @@ function laid() {
         else if (o.t === 'lay' && by && at.has(o.laid[0])) label(o.laid[0], by, 4500);
     }
 }
-/** “Take that back” means the last thing that anybody but the one who says it has laid: it is named and marked. */
+/** What each has pointed at last, and when. */
+const showed = new Map(), JUST = 12 * 60;
+/** “Take that back” means what the one who says it has just pointed at, else the last thing that anybody but them has laid: it is named and marked. */
 function backWhat(seat) {
-    const o = s.phase === 'plan' && s.log.findLast((l) => l.t === 'lay' && l.who !== seat && s.seats[l.who] && s.seats[l.who].in && l.laid.some((id) => at.has(id)));
+    if (s.phase !== 'plan') return;
+    const theirs = s.log.filter((l) => l.t === 'lay' && l.who !== seat && s.seats[l.who] && s.seats[l.who].in && l.laid.some((id) => at.has(id))), to = showed.get(seat), set = to && s.frame - to.f < JUST ? s.table.find((t) => t.includes(to.id)) : null;
+    const o = set && theirs.findLast((l) => l.laid.some((id) => set.includes(id))) || theirs.at(-1);
     if (!o) return;
     const what = [...o.laid].sort((a, b) => numberOf(a) - numberOf(b)).map((id) => SHAPES[colourOf(id)] + numberOf(id)).join(' ');
     note((seat === me ? 'You ask ' : s.seats[seat].name + ' asks ') + (o.who === me ? 'you' : s.seats[o.who].name) + ' to take back ' + what);
@@ -705,7 +711,25 @@ function takeHome() {
     keep();
 }
 /** One gets up from a table: the others play on, and what one has lit stays one's own. */
-function leave() { takeHome(); const others = s.seats.some((p, i) => p.in && !p.mate && i !== me); const floor = s.floor, lit = Math.max(kept.album.length, s.seats[me].album.length); hint.clear(); room.close(); alone(); party(true, 'You left on floor ' + floor + (others ? '. The computer plays on for the others with your hand, and your ' : '. Your ') + lit + ' huts came with you' + (kept.from > 1 ? '. Your own stair begins at floor ' + kept.from + ', where you have been' : '')); }
+function leave() {
+    takeHome();
+    const mine = s.seats[me], left = { ...tale, floor: s.floor, laid: mine.laid, lit: Math.max(kept.album.length, mine.album.length), others: s.seats.some((p, i) => p.in && !p.mate && i !== me) };
+    hint.clear(); room.close(); alone(); farewell(left);
+}
+/** What one did at a table since one sat down there: whom one saw fall, and with whom. */
+let tale = { beaten: [], with: new Set() };
+/** The page for whoever gets up: what was done together, and what comes home. */
+function farewell({ beaten, with: who, floor, laid, lit, others }) {
+    const p = $('#party'), names = [...who], fallen = el('div', 'fallen'), on = el('button', 'go', 'Good');
+    p.hidden = false; p.textContent = '';
+    for (const o of beaten.slice(-20)) fallen.append(el('span', o.woken ? 'woken' : '', nameOf(o.who)));
+    on.onclick = () => party(true);
+    p.append(el('h2', '', 'You left on floor ' + floor), ...(names.length ? [el('p', 'ask', 'With ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' : '') + names.at(-1))] : []),
+        ...(beaten.length ? [el('p', '', beaten.length + (beaten.length > 1 ? ' keepers' : ' keeper') + ' brought down'), fallen] : []),
+        el('p', '', (laid ? laid + ' creatures laid  ·  ' : '') + lit + ' huts are lit at home'),
+        ...(others ? [el('p', '', 'The computer plays on with your hand: the others lose nothing')] : []), ...(kept.from > 1 ? [el('p', '', 'Your own stair begins at floor ' + kept.from)] : []), on);
+    tip();
+}
 async function home(open) {
     const h = $('#home');
     h.hidden = !open;
@@ -742,6 +766,7 @@ export function enter(r) { rowOfTurn = '';
     $('#talk').append(talk.bar);
     heard = 0;
     seated = [];
+    tale = { beaten: [], with: new Set() };
     gone.clear();
     comings = new Comings({ goesOn: true });
     $('#comings').replaceChildren(comings.box);
@@ -773,7 +798,7 @@ function happens() {
         }
     }
     if (s.phase !== 'act') { beat = 0; stage.rest(); }
-    if (s.phase !== phase) { if (s.phase === 'spoils' && phase === 'act') { if (s.keeper.great) sound.feast(); else sound.won(); } if (s.phase === 'fallen' && phase === 'act') sound.fell(); phase = s.phase; }
+    if (s.phase !== phase) { if (s.phase === 'spoils' && phase === 'act') { tale.beaten.push({ who: s.keeper.who, woken: s.keeper.woken }); if (s.keeper.great) sound.feast(); else sound.won(); } if (s.phase === 'fallen' && phase === 'act') sound.fell(); phase = s.phase; }
     if (s.phase === 'spoils' && !s.skip && stage.floor === s.keeper.who) stage.fall(s.keeper.great);
     else if (s.skip) { const w = waits(s, s.floor); stage.meet(w, habitsOf(w), false, fearsOf(w)); }
     else if (s.phase !== 'spoils' && s.phase !== 'rest') stage.meet(s.keeper.who, s.keeper.habits, s.keeper.great, s.keeper.fears);
@@ -838,4 +863,4 @@ function look() {
 }
 requestAnimationFrame(frame);
 alone();
-export const view = { get held() { return hold ? hold.id : -1; }, home, stage, party, kept, get room() { return room; }, get s() { return s; }, places, pieces, draft, spot, enter, alone, KINDS, BEAT };
+export const view = { leave, backWhat, showed, get held() { return hold ? hold.id : -1; }, home, stage, party, kept, get room() { return room; }, get s() { return s; }, places, pieces, draft, spot, enter, alone, KINDS, BEAT };
