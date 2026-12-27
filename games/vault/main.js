@@ -31,7 +31,7 @@ function show() {
     const { drag } = ui, [x, y] = drag ? view.toRoom(ui.x, ui.y).map((v) => Math.round(v * 20) / 20) : [];
     if (talk) talk.hold(drag && here().phase === QUIET && y < DEEP ? { ids: drag.ids, x, y } : null);
 }
-let talk = null, comings = null, wants = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null, wished = '', missed = false;
+let talk = null, comings = null, wants = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null, wished = '', missed = false, /* The last night in which that mark was told. */ stroke = -1;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state && here(); }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
@@ -187,7 +187,9 @@ function news() {
             }
         }
         if (e.what === 'swept' && e.thrown > e.got) { const lay = e.thrown - e.got - e.crushed; tip(`Of ${e.thrown} gold you picked up ${e.got} together. ${[e.crushed && `${e.crushed} lay under the hammer`, lay > 0 && `${lay} was left lying`].filter(Boolean).join(', ')}`); }
-        if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
+        // (A mark of the house, said when it is earned: it counts for all people in the night, however that ends.)
+        if (e.what === 'landed' && e.moved >= 5 && !state.players[e.p].computer && stroke !== state.nights) { stroke = state.nights; if (!((me().book?.marks?.[state.house] || 0) >> 2 & 1)) say(`One stroke: ${mine ? 'you have' : state.players[e.p].name + ' has'} remade ${e.moved} pieces at once. That is a mark of this house, for each of you`, 480); }
+        else if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
         if (e.what === 'shut') tip(`The lock keeps what it has: ${e.lacks} more ${e.lacks === 1 ? 'opens' : 'open'} it`);
         if (e.what === 'hit' && mine) say((e.drops ? `Hit: ${e.drops} of your gold falls down about you` : 'Hit: you stand still for a moment') + (e.times > 2 && e.haul ? `, and the rest counts ${times(e.now)}, not ${times(e.times)}` : ''), 200);
         if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); tips.length = 0; tip(`${e.tie ? 'You pointed at different ones, and chance took ' : ''}${gift.name}: ${gift.says}`); if (state.room === ROOMS) tip('The last lock is the vault itself. It begins empty. When it opens the night is won, and what you carry is banked for you, as many times as it counts'); }

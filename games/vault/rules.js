@@ -273,6 +273,8 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
         // (A bench on which somebody is at work is theirs for as long as they are.)
         const from = state.where[piece], b = [from, bench].find((o) => heldBy(state, p, o) >= 0 && !(from >= 100 && helps(state, state.players[heldBy(state, p, o)], o, piece)));
         if (b !== undefined) { say(state, 'hands', { p: p.i, by: heldBy(state, p, b), b }); return; }
+        // (Nor does the computer lay anything where a person has something open, however long they take.)
+        if (p.computer && state.players.some((o) => o.on && !o.computer && !o.away && o.plan.some((m) => [m[1], m[2]].some((w) => w < 10 && (w === from || w === bench))))) return;
         if (!p.computer) for (const o of [from, bench]) hold(state, p, o, OPENED);
     }
     // (What somebody else has laid out and not finished is still theirs.)
