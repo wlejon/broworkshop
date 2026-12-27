@@ -52,7 +52,8 @@ export const SOUNDS = {
     /** Three bolts, one after another, and a door that swings. */
     unlocked: () => make(2.2, (out) => {
         const r = dice(47); for (const from of [0, 0.17, 0.34]) { modes(out, 142 * (1 + 0.04 * r()), [[1, 0.6, 0.06], [2.9, 0.3, 0.05], [5.3, 0.16, 0.03]], { from }); ring(out, 70, 0.4, 0.05, { from, bend: 0.8 }); }
-        [[4, 0.52], [6, 0.62], [8, 0.72]].forEach(([n, from]) => modes(out, pitch(n, 440), [[1, 0.26, 0.5], [2, 0.08, 0.3], [2.76, 0.05, 0.12]], { from }));
+        // (Wooden bars, not glass: it is heard several times a night.)
+        [[4, 0.52], [6, 0.64], [8, 0.76]].forEach(([n, from]) => modes(out, pitch(n, 220), [[1, 0.2, 0.32], [1.004, 0.08, 0.36], [3.93, 0.03, 0.06]], { from, rise: 0.006 }));
         breath(out, 53, 240, 0.9, (t) => (t < 0.45 ? 0 : 0.3 * Math.min(1, (t - 0.45) / 0.2) * Math.exp(-(t - 0.45) * 3)));
     }),
     /** A lock that has not opened: one bolt, and it stays. */

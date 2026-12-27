@@ -33,7 +33,8 @@ export const reach = (g) => Math.max(0, ...everybody(g).map((p) => lastOpen(p.bo
 /** A new night, or two, with the same people. */
 function newNight(g, { partners, wit, house, mode }) {
     const who = everybody(g).map(({ i, name, book }) => ({ i, name, book })), seed = (g.seed ^ (g.frame + 1) * 2654435761) >>> 0 || 1;
-    g.nights++;
+    // (An empty seat must not stay in a vault that is no longer there.)
+    g.nights++; g.at.fill(0);
     g.vaults = spread(who, mode, partners, SEATS).map((side, h) => {
         side.forEach((p, i) => { if (p && p.computer) p.name = (h ? OTHERS : NAMES)[i]; else if (p) g.at[i] = h; });
         const was = g.vaults[h] || {}, state = Object.assign(was, createState(seed, side, house), { nights: g.nights, partners, wit, /* What the night before brought. */ last: was.sum || 0 });
@@ -71,7 +72,7 @@ function go(state, held, g, h) {
 }
 
 export const game = {
-    id: 'vault', version: 15, seats: SEATS, fps: 60,
+    id: 'vault', version: 16, seats: SEATS, fps: 60,
     begin(seed) { return { seed, frame: 0, nights: 1, mode: TOGETHER, led: -1, counted: false, at: Array(SEATS).fill(0), vaults: [Object.assign(createState(seed, []), { partners: 0, wit: 0.5, nights: 1 })] }; },
     sit(g, i, name, kept) {
         g.at[i] = 0;

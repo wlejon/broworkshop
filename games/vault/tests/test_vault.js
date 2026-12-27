@@ -31,6 +31,10 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.vaul
     whole.sit(g, 2, 'Cid', null); same([g.vaults.map((s) => s.players.filter((p) => p.on).length), g.at[2], hand(g.vaults[0], 0)], [[2, 2], 0, had], 'whoever comes makes both sides one more');
     whole.sit(g, 3, 'Dot', null); same([g.vaults.map((s) => s.players.filter((p) => p.on && !p.computer).length), g.at[3]], [[2, 2], 1], 'or takes the computer\'s place, where fewer people are'); ok(hand(g.vaults[1], 3) > 0 && !g.vaults.some(faults), 'with what it held, and all is in order');
     whole.leave(g, 3); same(g.vaults[1].players.filter((p) => p.on).map((p) => p.computer), [false, true], 'and it goes on for whoever goes');
+    // After a duel one gets up, and the other begins a night with everybody in one vault: no seat stays in a vault that is gone.
+    { const d = whole.begin(5), go = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(d, still, say); }; whole.sit(d, 0, 'Ann', null); whole.sit(d, 1, 'Ben', null); go(1, [ask, ask, null, null]); go(20); d.counted = true; for (const s of d.vaults) s.phase = OVER; go(5);
+        whole.leave(d, 1); go(5); go(1, [[NIGHT, 1, 60, 0, 0], null, null, null]); go(30); same([d.vaults.length, d.at, d.vaults[0].phase, d.vaults[0].players.filter((p) => p.on).length], [1, [0, 0, 0, 0], QUIET, 2], 'whoever is left begins another night alone');
+        whole.sit(d, 1, 'Cid', null); go(5); same(d.vaults[0].players[1].name, 'Cid', 'and whoever comes then sits in it'); }
     // Against the computer, to the end: it waits for people, and the one with more gold wins.
     const h = whole.begin(31), on = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(h, still, say); }; whole.sit(h, 0, 'Ann', null); on(1, [[NIGHT, 0, 60, 0, 1], null, null, null]);
     const [mine, theirs] = h.vaults; on(4000); same([mine.round, theirs.round <= 2], [1, true], 'a side of computers does not hurry ahead');
