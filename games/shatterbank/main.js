@@ -208,7 +208,7 @@ function gifts(s, many) {
 $('toss').addEventListener('click', () => tell(OPS.GIFT, CHANCE));
 function finish(s) {
     const on = s.players.filter((p) => p.on), { before } = me(), many = on.length > 1 ? `with ${on.length} playing` : 'alone';
-    kept.book = me().book; keep();
+    kept.book = me().book; keep(); say('');
     $('won').textContent = s.won ? `Dawn, after ${BELLS} bells. The gold that is left:` : `All the gold was gone at bell ${s.bell}`;
     $('sum').textContent = s.sum;
     const marks = MARKS[on.length], got = reached(on.length, s.sum);
@@ -218,10 +218,10 @@ function finish(s) {
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Things done', (p) => p.did.deeds) + row('Gold smashed into guards', (p) => p.did.smashed) + row('Most at one blow', (p) => p.did.most);
     document.querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(on[k].past || []), on[k].i === ui.me ? 'you' : on[k].name].join(', then ').replace(/^you$/, 'You'); });
     // (Of the other house only once both have ended.)
-    course($('course'), s.sums, { marks, they: ui.they?.ended ? room.state.houses[1 - room.state.at[ui.me]].sums : null, names: ui.they ? list(ui.they.names) : '', bells: BELLS, floor: ON_FLOOR });
+    course($('course'), s.sums, { marks, they: ui.they?.ended ? room.state.houses[1 - room.state.at[ui.me]].sums : null, names: ui.they ? list(ui.they.names) : '', bells: BELLS, floor: ON_FLOOR, wide: Math.min(640, view.aside() - 48) });
     // Against another house: who has more, once both have come to the end.
     const { they } = ui, duels = me().book?.duels;
-    if (s.late) $('won').textContent += ` ${s.sum - s.late}, and ${s.late} that fell through the other floor and rolled in here`;
+    if (s.late) $('won').textContent += s.won ? ` ${s.sum - s.late}, and ${s.late} that fell through the other floor and rolled in here` : `. But ${s.late} that fell through the other floor rolled in here`;
     $('against').hidden = !they; if (they) $('than').textContent = '';
     if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${they.names.length > 1 ? 'are' : 'is'} still at bell ${they.bell}` : `${s.sum > they.sum ? 'You win' : s.sum < they.sum ? `${list(they.names)} ${they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}: ${Math.max(s.sum, they.sum)} against ${Math.min(s.sum, they.sum)}${they.late ? `. ${they.late} of theirs fell through your floor at the end` : ''}${duels ? `. You have won ${duels.won} of ${duels.nights}` : ''}`;
     $('look').hidden = !they; if (they) $('look').textContent = they.over ? 'See how their house ended' : 'Look at the other house';

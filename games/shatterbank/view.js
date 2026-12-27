@@ -1,9 +1,10 @@
 // view.js — the floor of Shatterbank as it is seen: what lies and stands on it, what
 // the bell will bring as things lie, and, while it rings, what it does bring.
 import { WIDE, DEEP, TILES, HOLES, HEAVY, MOST, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, gain, force, interest, sum } from "./floor.js";
-import { PLAY, MATES, RINGS, BELLS, ON_FLOOR, STEP, MARKS } from "./rules.js";
+import { PLAY, MATES, RINGS, OVER, BELLS, ON_FLOOR, STEP, MARKS } from "./rules.js";
 import { TAU, DEEPNESS, rise, spread, GUARD_COLOURS, slab, hole, stack, guard, thief } from "./shapes.js";
 import { createHall, moonlight, veins } from "./hall.js";
+import { ending } from "./finale.js";
 
 export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
 const TEXT = '#f3ede0', SOFT = '#b9b1c0', RED = '#ff7a66', GREEN = '#8fe0a8', FONT = 'system-ui, "Helvetica Neue", sans-serif';
@@ -15,14 +16,14 @@ const some = (n, one) => `${n} ${n === 1 ? one : one + 's'}`;
 
 export function createView(canvas) {
     const g = canvas.getContext('2d');
-    let W = 0, H = 0, u = 100, ox = 0, oy = 0, clock = 0, seen = 0, hall = null;
+    let W = 0, H = 0, u = 100, ox = 0, oy = 0, clock = 0, seen = 0, hall = null, /* Since when one sees the end of the night, or -1: then the floor stands at the right, beside the last page. */ since = -1;
     const buttons = [], pops = [];
     function size() {
         const k = globalThis.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
         canvas.width = W * k; canvas.height = H * k; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; g.setTransform(k, 0, 0, k, 0, 0);
         // (A tile's width all round for those who wait outside.)
         u = Math.min((W - 500) / (WIDE + 1.9), (H - 120) / ((DEEP + 2.1) * DEEPNESS));
-        ox = W / 2 - WIDE * u / 2; oy = Math.max(1.25 * u * DEEPNESS + 8, (H - 84 - DEEP * u * DEEPNESS) / 2);
+        ox = since < 0 ? W / 2 - WIDE * u / 2 : W - WIDE * u - 28; oy = Math.max(1.25 * u * DEEPNESS + 8, (H - 84 - DEEP * u * DEEPNESS) / 2);
         hall = createHall({ W, H, k, u, ox, oy });
     }
     size();
@@ -84,7 +85,10 @@ export function createView(canvas) {
     /** Draws it all. `ui`: { me, tile, from, half, x, y, look, trial, hint, points, hands, word }. */
     function draw(s, ui) {
         clock++; buttons.length = 0;
+        const end = s.phase === OVER && ui.me >= 0;
+        if (end !== since >= 0) { since = end ? clock : -1; size(); }
         g.drawImage(hall.canvas, 0, 0, W, H);
+        if (end) { ground(s.floor); ending(g, s, { me: ui.me, age: clock - since, u, ox, oy, foot, plate, colours: PEOPLE }); return; }
         events(s);
         const rings = s.phase === RINGS, ring = rings ? during(s, s.t / STEP) : null, play = s.phase === PLAY, trial = play && ui.trial;
         const floor = ring ? ring.f : trial || s.floor, look = (play || s.phase === MATES) && ui.look, after = play && look && look.after;
@@ -94,16 +98,7 @@ export function createView(canvas) {
         const rolls = pops.filter((o) => o.what === 'roll' && clock - o.at < 200), rest = [...pops.filter((o) => o.what === 'carry' && clock - o.at < 16), ...rolls.filter((o) => clock - o.at < 112).map((o) => ({ to: o.to, n: o.n - come(o, clock - o.at) }))], moved = pops.filter((o) => o.what === 'shift' && clock - o.at < 16);
         const hover = ui.tile, shown = sent || (play && floor.guards.find((o) => o.at === hover)) || null;
 
-        // The floor.
-        for (let t = 0; t < TILES; t++) {
-            const [x, y] = centre(t), gone = floor.cracks[t] >= HOLES;
-            if (gone) { hole(g, x, y, u, t); continue; }
-            const tint = lit.includes(t) ? (t === hover ? '#4fd0a0aa' : '#7fe0c04d') : shown && GUARDS[shown.kind].reach >= near(t, shown.at) ? '#5b8fd433' : null;
-            slab(g, x, y, u, { light: (xOf(t) + yOf(t)) % 2 === 0, open: yOf(t) === DEEP - 1 || floor.cracks[t + WIDE] >= HOLES, tint, cracks: floor.cracks[t], seed: t, veined: veins });
-        }
-        // Moonlight and lamplight lie over it.
-        g.save(); g.beginPath(); g.rect(ox, oy, WIDE * u, DEEP * u * DEEPNESS); g.clip(); moonlight(g, { W, u, wall: hall.wall }, 0.4);
-        const lamp = g.createRadialGradient(W / 2, oy + DEEP * u * DEEPNESS * 0.45, u, W / 2, oy + DEEP * u * DEEPNESS * 0.45, u * 5.2); lamp.addColorStop(0, '#ffcf8a2b'); lamp.addColorStop(0.55, '#ffbe7010'); lamp.addColorStop(1, '#1a12304d'); g.fillStyle = lamp; g.fillRect(ox, oy, WIDE * u, DEEP * u * DEEPNESS); g.restore();
+        ground(floor, (t) => (lit.includes(t) ? (t === hover ? '#4fd0a0aa' : '#7fe0c04d') : shown && GUARDS[shown.kind].reach >= near(t, shown.at) ? '#5b8fd433' : null));
         // What will crack at the bell, and what will break.
         if (after) for (let t = 0; t < TILES; t++) if (look.before.cracks[t] < HOLES && after.cracks[t] > look.before.cracks[t]) frameOf(t, after.cracks[t] >= HOLES ? '#ff5a48' : '#f0a24a', after.cracks[t] >= HOLES ? 5 : 3, after.cracks[t] >= HOLES ? [] : [8, 6]);
         if (chosen >= 0) frameOf(chosen, PEOPLE[ui.me], 4);
@@ -158,6 +153,16 @@ export function createView(canvas) {
         pointing(); flying();
         left(s, ui); right(s, ui, floor, look, trial);
         if (play && !trial) about(s, floor, ui, after);
+    }
+    /** The bare floor, with moonlight and lamplight over it. `tintOf(tile)`: a colour laid over it, or null. */
+    function ground(floor, tintOf = () => null) {
+        for (let t = 0; t < TILES; t++) {
+            const [x, y] = centre(t);
+            if (floor.cracks[t] >= HOLES) { hole(g, x, y, u, t); continue; }
+            slab(g, x, y, u, { light: (xOf(t) + yOf(t)) % 2 === 0, open: yOf(t) === DEEP - 1 || floor.cracks[t + WIDE] >= HOLES, tint: tintOf(t), cracks: floor.cracks[t], seed: t, veined: veins });
+        }
+        g.save(); g.beginPath(); g.rect(ox, oy, WIDE * u, DEEP * u * DEEPNESS); g.clip(); moonlight(g, { W, u, wall: hall.wall }, 0.4);
+        const mx = ox + WIDE * u / 2, my = oy + DEEP * u * DEEPNESS * 0.45, lamp = g.createRadialGradient(mx, my, u, mx, my, u * 5.2); lamp.addColorStop(0, '#ffcf8a2b'); lamp.addColorStop(0.55, '#ffbe7010'); lamp.addColorStop(1, '#1a12304d'); g.fillStyle = lamp; g.fillRect(ox, oy, WIDE * u, DEEP * u * DEEPNESS); g.restore();
     }
     const round = (x, y, s, colour, on) => { const p = plate(s, x, y, { colour: on ? '#221c2a' : colour, back: on ? colour : '#221c2af2', rim: colour, size: Math.max(12, u * 0.115) }); return p; };
     /** Partners leave this alone. */
@@ -304,6 +309,8 @@ export function createView(canvas) {
         });
     }
     return {
+        /** How much room the last page has at the left. */
+        aside: () => W - WIDE * u - 28 - 0.2 * u,
         size, draw, centre, foot, tileOf, buttons: () => buttons,
         buttonAt: (x, y) => buttons.find((b) => Math.abs(x - b.x) < b.w / 2 + 3 && Math.abs(y - b.y) < b.h / 2 + 3) || null,
         /** A new night, or somebody else's: what was done before does not move any more. */

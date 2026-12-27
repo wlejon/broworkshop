@@ -31,6 +31,12 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 #done { min-width: 230px !important; font-size: 21px; font-weight: 700; background: #ffd166; color: #2b2107; }
 #done.on { background: #3a5a45; color: #dff5e4; }
 section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #17131bf7; }
+/* (Beside the floor, on which the night's gold comes together.) */
+#over { right: auto; width: 800px; padding: 44px 0 0 28px; align-items: flex-start; justify-content: flex-start; gap: 10px; background: linear-gradient(90deg, #120f17e0 60%, #120f1700); pointer-events: none; }
+#over > * { pointer-events: auto; }
+#over p { text-align: left; }
+#over h2 { max-width: 640px; }
+#over td { min-width: 84px; padding-left: 14px; }
 #gifts { background: #17131bf2; gap: 22px; }
 #gift-list { display: flex; gap: 20px; }
 #have { color: #ffe9a6; }

@@ -27,8 +27,8 @@ export function portrait(canvas, gift) {
  * The gold after each bell. `marks`: the sums a night is measured by; `they`: the
  * other house's, if there is one, and `names` who lives there. What was lost at a bell is red.
  */
-export function course(canvas, sums, { marks = [], they = null, names = '', bells = 12, floor = 4 } = {}) {
-    const w = 700, h = 190, left = 14, right = 64, top = 24, low = h - 26, g = sheet(canvas, w, h);
+export function course(canvas, sums, { marks = [], they = null, names = '', bells = 12, floor = 4, wide: w = 700 } = {}) {
+    const h = 190, left = 14, right = 64, top = 24, low = h - 26, g = sheet(canvas, w, h);
     const most = Math.max(10, ...sums, ...(they || [])), high = Math.max(most, marks.find((n) => n > most && n < most * 1.5) || 0) * 1.05;
     const x = (bell) => left + (w - left - right) * (bell - 1) / (bells - 1), y = (n) => low - (low - top) * n / high;
     g.font = '14px sans-serif'; g.textBaseline = 'middle'; g.lineCap = g.lineJoin = 'round';

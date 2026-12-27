@@ -24,13 +24,15 @@ export const ready = (g, i) => { const s = houseOf(g, i), p = seatOf(g, i); retu
 
 function newNight(g, partners, wit, mode) {
     const who = everybody(g).map(({ i, name, book }) => ({ i, name, book })), seed = (g.seed ^ (g.frame + 1) * 2654435761) >>> 0 || 1, houses = spread(who, mode, partners, SEATS);
+    // (An empty seat must not stay in a house that is no longer there.)
+    g.at.fill(0);
     houses.forEach((h, k) => h.forEach((p, i) => { if (p && p.computer) p.name = (k ? OTHERS : NAMES)[i]; else if (p) g.at[i] = k; }));
     Object.assign(g, { seed, mode, runs: g.runs + 1, led: -1, counted: false, rung: [0, 0], houses: houses.map((h, k) => Object.assign(createState(seed, h, wit / 100, mode ? houses[1 - k].filter((p) => p && p.computer).length : 0), { runs: g.runs + 1 })) });
 }
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 12, seats: SEATS, fps: 60,
+    id: 'shatterbank', version: 13, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many bells of each house have been told to the other. */ rung: [0, 0], at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {

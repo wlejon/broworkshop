@@ -94,7 +94,8 @@ are all away stands still.
 - `sound.js` what one hears, all of it made in code (`lib/together/sound.js`)
 - `main.js` the page, `view.js` the picture, `shapes.js` its shapes, `hall.js` the bank
   at night about it; a flat canvas, which needs no graphics card. `cards.js` draws the gifts, and after the night how
-  the gold went up and down
+  the gold went up and down; `finale.js` is what stands beside that: the gold that is left in one heap, the guards,
+  and everybody with what they did most of
 - `tests/test_shatterbank.js` rules and page, `tests/test_table.js` people at a table,
   `tests/nights.js` whole nights by the computer, for balance, `tests/ways.js` simple
   ways of playing against each other, `tests/duels.js` nights of two houses

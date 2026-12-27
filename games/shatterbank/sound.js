@@ -16,7 +16,7 @@ export const SOUNDS = {
     /** A guard goes to another tile: iron feet. */
     shift: () => make(0.4, (out) => { for (const from of [0, 0.13]) modes(out, 260, [[1, 0.4, 0.03], [2.76, 0.2, 0.025], [5.4, 0.1, 0.015]], { from }); }),
     /** A pile smashed into a guard: it bursts, and the guard rings with it. */
-    smash: () => make(1.7, (out) => { ring(out, 74, 0.8, 0.1, { bend: 1 }); breath(out, 11, 800, 0.9, (t) => 0.6 * Math.exp(-t * 24)); stone(out, 53, 0.3, 0.01, 0.4); coins(out, 13, 60, 0.9, 2.2, 0.26); modes(out, 196, [[1, 0.24, 0.5], [2.02, 0.12, 0.4], [3.4, 0.05, 0.2]], { from: 0.05, rise: 0.02 }); }),
+    smash: () => make(1.7, (out) => { ring(out, 82, 0.7, 0.08, { bend: 0.8, rise: 0.005 }); breath(out, 11, 420, 0.9, (t) => 0.5 * Math.min(1, t / 0.01) * Math.exp(-t * 24)); stone(out, 53, 0.12, 0.02, 0.4); coins(out, 13, 30, 0.9, 2.2, 0.15); modes(out, 196, [[1, 0.24, 0.5], [2.02, 0.12, 0.4], [3.4, 0.05, 0.2]], { from: 0.05, rise: 0.02 }); }),
     /** The hand bell on the counter. */
     bell: () => make(2.2, (out) => { modes(out, 523, [[0.5, 0.16, 0.8], [1, 0.5, 0.6], [1.003, 0.3, 0.6], [2.41, 0.14, 0.25], [3.9, 0.05, 0.1]], { rise: 0.003 }); }),
     /** One step of whoever comes: soft soles. */
@@ -24,15 +24,15 @@ export const SOUNDS = {
     /** And of the Toll: a crown's weight. */
     toll: () => make(0.8, (out) => { ring(out, 46, 0.9, 0.13, { bend: 0.9 }); breath(out, 19, 200, 0.9, (t) => 0.8 * Math.exp(-t * 20)); modes(out, 520, [[1, 0.07, 0.12], [2.7, 0.05, 0.08]], { from: 0.05 }); }),
     take: () => make(0.5, (out) => { breath(out, 21, 700, 0.8, (t) => 0.8* Math.sin(Math.PI * Math.min(1, t / 0.14)) ** 2); coins(out, 23, 9, 0.2, 1, 0.5); }),
-    thrown: () => make(0.3, (out) => { breath(out, 25, 1300, 0.7, (t) => 0.4 * Math.min(1, t / 0.02) * Math.exp(-t * 40)); modes(out, 620, [[1, 0.5, 0.035], [2.5, 0.16, 0.018]], { from: 0.04 }); ring(out, 180, 0.3, 0.03, { from: 0.04 }); }),
-    hammer: () => make(0.6, (out) => { ring(out, 88, 0.9, 0.07, { bend: 0.9 }); modes(out, 330, [[1, 0.3, 0.06], [2.6, 0.2, 0.05]]); breath(out, 27, 700, 0.9, (t) => 0.6 * Math.exp(-t * 50)); }),
+    thrown: () => make(0.3, (out) => { breath(out, 25, 700, 0.8, (t) => 0.4 * Math.min(1, t / 0.02) * Math.exp(-t * 40)); modes(out, 390, [[1, 0.45, 0.025], [1.52, 0.25, 0.018], [2.3, 0.1, 0.01]], { from: 0.04, rise: 0.002 }); ring(out, 180, 0.3, 0.03, { from: 0.04 }); }),
+    hammer: () => make(0.6, (out) => { ring(out, 88, 0.9, 0.07, { bend: 0.9 }); modes(out, 240, [[1, 0.3, 0.04], [1.6, 0.15, 0.025]], { rise: 0.003 }); breath(out, 27, 420, 0.9, (t) => 0.5 * Math.min(1, t / 0.006) * Math.exp(-t * 50)); }),
     /** A thief goes down, and what they carried rolls about. */
     down: () => make(0.9, (out) => { ring(out, 118, 0.7, 0.05, { bend: 0.6 }); breath(out, 29, 480, 0.9, (t) => 0.6 * Math.exp(-t * 34)); coins(out, 31, 12, 0.5, 1.5, 0.35); }),
     /** Gone, with a sack: a door, and coins getting fainter. */
     gone: () => make(0.9, (out) => { modes(out, 175, [[1, 0.5, 0.05], [2.6, 0.2, 0.03]]); for (const [k, from] of [[5, 0.08], [2, 0.26]]) ring(out, note(k) / 2, 0.26, 0.18, { from, rise: 0.006 }); }),
-    crack: () => make(0.6, (out) => { breath(out, 33, 1100, 0.9, (t) => 0.9 * Math.exp(-t * 60)); stone(out, 35, 0.4, 0.01, 0.35); }),
+    crack: () => make(0.6, (out) => { ring(out, 110, 0.5, 0.045, { bend: 0.6, rise: 0.004 }); breath(out, 33, 340, 0.9, (t) => 0.5 * Math.min(1, t / 0.008) * Math.exp(-t * 34)); stone(out, 35, 0.16, 0.03, 0.35); }),
     /** The floor gives way: stone, a long way down, and all the gold after it. */
-    fell: () => make(2.4, (out) => { ring(out, 39, 0.9, 0.35, { bend: 0.9, rise: 0.004 }); breath(out, 37, 170, 0.9, (t) => 1.1 * Math.min(1, t / 0.02) * Math.exp(-t * 4.5)); breath(out, 39, 1000, 0.9, (t) => 0.45 * Math.exp(-t * 11)); stone(out, 41, 0.35, 0.03, 0.9); many(43, 60, 1.7, (from, one) => clink(out, 0.1 + from, 0.24 * (1 - from / 2) * one(), one), 1.2); }),
+    fell: () => make(2.4, (out) => { ring(out, 52, 0.6, 0.2, { bend: 0.7, rise: 0.012 }); breath(out, 37, 210, 0.9, (t) => 0.8 * Math.min(1, t / 0.05) * Math.exp(-t * 5)); stone(out, 41, 0.14, 0.05, 1.1); many(43, 34, 1.7, (from, one) => clink(out, 0.15 + from, 0.13 * (1 - from / 2) * one(), one), 1.2); }),
     /** Gold from the other house comes rolling in. */
     rolled: () => make(1.6, (out) => { coins(out, 45, 60, 1.2, 0.9, 0.3); breath(out, 47, 420, 0.8, (t) => 0.4 * Math.sin(Math.PI * Math.min(1, t / 1.2)) ** 2); }),
 };
@@ -41,16 +41,18 @@ for (let k = 0; k < 9; k++) SOUNDS['note' + k] = () => make(1.3, (out) => modes(
 /** `hear(e, state, me)`: something has happened between the bells. `bell(s, at)`: how far the bell has come, in steps; what is new since is heard. */
 export function createSound(loud) {
     const ears = createEars({ loud, tail: 1.3, dark: 0.5 }), side = (t) => (t === undefined || t < 0 ? 0 : (xOf(t) / (WIDE - 1) - 0.5) * 1.2), play = (name, o) => ears.play(name, SOUNDS[name], { tuned: name.startsWith('note'), ...o }), size = (n) => (n > 20 ? 'heap' : n > 6 ? 'pile' : 'few');
-    let of = null, last = -1;
+    let of = null, last = -1, heard = {};
+    /** The same thing again at the same bell is softer each time, and several at one moment are heard as one. */
+    const again = (name, now, o) => { const h = heard[name] ||= { n: 0, now: -1 }; if (h.now === now) return; h.now = now; play(name, { ...o, g: o.g * Math.max(0.2, 0.66 ** h.n++) }); };
     return {
         ...ears,
         hear(e, s, me) {
             if (!ears.on) return;
             // (What others do is softer, and what a computer does, one thing after another, softer still.)
             const own = e.p === undefined || e.p === me ? 1 : s.players[e.p]?.computer ? 0.28 : 0.5;
-            if (e.what === 'deed' && e.deed === CARRY) play(size(e.n), { g: 0.36 * own, pan: side(e.to) });
+            if (e.what === 'deed' && e.deed === CARRY) play(size(e.n), { g: 0.36 * own, pan: side(e.to), rate: own === 1 ? 0.84 : 0.66 });
             if (e.what === 'deed' && e.deed === SHIFT) play('shift', { g: 0.36 * own, pan: side(e.to) });
-            if (e.what === 'deed' && e.deed === SMASH) play('smash', { g: 0.7 * own, pan: side(e.to), wait: 0.25, wet: 0.4 });
+            if (e.what === 'deed' && e.deed === SMASH) play('smash', { g: 0.5 * own, pan: side(e.to), wait: 0.25, wet: 0.4 });
             if (e.what === 'undo') play('few', { g: 0.2 * own, rate: 0.8 });
             if (e.what === 'bell') play('bell', { g: 0.45, wet: 0.45 });
             if (e.what === 'gift') [2, 4, 5].forEach((k, i) => play('note' + k, { g: 0.32, wait: i * 0.1, wet: 0.4 }));
@@ -59,7 +61,7 @@ export function createSound(loud) {
             if (e.what === 'over') [0, 2, 4, 5, 7, 8].forEach((k, i) => play('note' + k, { g: 0.36, wait: 0.2 + i * 0.13, wet: 0.45 }));
         },
         bell(s, at) {
-            if (of !== s.show) { of = s.show; last = -1; }
+            if (of !== s.show) { of = s.show; last = -1; heard = {}; }
             if (!ears.on) { last = at; return; }
             // (What the piles bring is two notes, from another place at each bell: always the same tune is a till.)
             let paid = 0; const walked = new Set(), from = (s.bell * 3) % 5;
@@ -68,13 +70,13 @@ export function createSound(loud) {
                 if (step > at || step <= last) continue;
                 const pan = side(e.at), kind = s.before.thieves[e.i]?.kind, by = e.what === 'hit' ? s.before.guards.find((g) => g.at === e.by)?.kind : -1;
                 // (However many walk, they are heard as one, and the Toll besides.)
-                if ((e.what === 'step' || e.what === 'in') && !walked.has(kind) && (kind === TOLL || !walked.size)) { walked.add(kind); play(kind === TOLL ? 'toll' : 'step', { g: kind === TOLL ? 0.4 : 0.07, pan, rate: 0.85 + ((e.i * 5) % 7) * 0.06 }); }
-                if (e.what === 'take') play('take', { g: 0.22, pan, wait: 0.06 });
-                if (e.what === 'hit') play(by === HAMMER ? 'hammer' : 'thrown', { g: by === THROWER ? 0.13 : 0.26, pan, wait: 0.1 });
-                if (e.what === 'down') play('down', { g: 0.32, pan, wait: 0.16 });
-                if (e.what === 'out' && e.n) play('gone', { g: 0.42 });
-                if (e.what === 'crack') play('crack', { g: 0.4, pan });
-                if (e.what === 'fell') play('fell', { g: 0.75, pan, wait: 0.05, wet: 0.45 });
+                if ((e.what === 'step' || e.what === 'in') && !walked.has(kind) && (kind === TOLL || !walked.size)) { walked.add(kind); again(kind === TOLL ? 'toll' : 'step', step, { g: kind === TOLL ? 0.4 : 0.07, pan, rate: 0.85 + ((e.i * 5) % 7) * 0.06 }); }
+                if (e.what === 'take') again('take', step, { g: 0.2, pan, wait: 0.06 });
+                if (e.what === 'hit') again(by === HAMMER ? 'hammer' : 'thrown', step, { g: by === THROWER ? 0.12 : 0.22, pan, wait: 0.1 });
+                if (e.what === 'down') again('down', step, { g: 0.28, pan, wait: 0.16, rate: 0.85 });
+                if (e.what === 'out' && e.n) again('gone', step, { g: 0.4 });
+                if (e.what === 'crack') again('crack', step, { g: 0.34, pan });
+                if (e.what === 'fell') again('fell', step, { g: 0.5, pan, wait: 0.05, wet: 0.45 });
                 if (e.what === 'bears' && paid < 2) play('note' + (from + 2 * paid), { g: 0.2, pan, wait: 0.35 + 0.13 * paid++, wet: 0.4 });
             }
             last = at;

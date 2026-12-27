@@ -79,6 +79,10 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     same(kinds(at(ONE, ['Ann'])), ['p---', 'c---'], 'one against a computer'); same(kinds(at(ONE, ['Ann', 'Ben'])), ['p---', '-p--'], 'one against one');
     same(kinds(at(TWO, ['Ann', 'Ben'])), ['pc--', 'cp--'], 'two against two, people in both'); same(kinds(at(ALLIES, ['Ann', 'Ben'])), ['pp--', 'cc--'], 'and people in one');
     same(kinds(at(TWO, ['Ann', 'Ben', 'Cid', 'Dee'])), ['p-p-', '-p-p'], 'four people');
+    // After a duel one gets up, and the other begins a night with everybody in one house: no seat stays in a house that is gone.
+    { const d = at(ONE, ['Ann', 'Ben']), go = (k, say = none) => { for (let i = 0; i < k; i++) game.step(d, none, say); }; go(20); for (const s of d.houses) s.phase = OVER; go(5);
+        game.leave(d, 1); go(5); go(1, [[OPS.RUN, 1, 60, 0], null, null, null]); go(30); same([d.houses.length, d.at, d.houses[0].phase, playing(d.houses[0])], [1, [0, 0, 0, 0], PLAY, 2], 'whoever is left begins another night alone');
+        game.sit(d, 1, 'Cid', null); go(5); same(d.houses[0].players[1].name, 'Cid', 'and whoever comes then sits in it'); }
     const g = at(ONE, ['Ann', 'Ben']), [a, b] = g.houses, kindsOf = (s) => s.floor.thieves.map((t) => t.kind).join();
     game.sit(g, 2, 'Cid', null); same(g.houses.map(playing), [2, 2], 'a third does not make it uneven');
     game.leave(g, 2);

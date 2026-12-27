@@ -109,6 +109,24 @@ export function thief(g, x, y, u, kind, { sack = 0, hop = 0 } = {}) {
     if (kind === TOLL) { g.fillStyle = '#d9a93a'; for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(x + (i - 0.45) * k * 0.09, y - k * (high + 0.2)); g.lineTo(x + i * k * 0.1, y - k * (high + 0.38)); g.lineTo(x + (i + 0.45) * k * 0.09, y - k * (high + 0.2)); g.fill(); } }
     if (sack) ball(g, x + k * wide * 1.05, y - k * 0.24, k * (0.1 + Math.min(20, sack) * 0.006), '#e8b23c', '#6b4a12');
 }
+/** One coin that lies; its ring is only drawn on the one that is `seen` from above. */
+export function coin(g, x, y, r, i, seen) {
+    g.fillStyle = '#a8761c'; g.beginPath(); g.ellipse(x, y, r, r * 0.48, 0, 0, TAU); g.fill();
+    g.fillStyle = i % 2 ? '#f6c548' : '#efba38'; g.beginPath(); g.ellipse(x, y - r * 0.2, r, r * 0.48, 0, 0, TAU); g.fill();
+    if (seen) { g.strokeStyle = '#ffe9a6'; g.lineWidth = Math.max(1, r * 0.09); g.beginPath(); g.ellipse(x, y - r * 0.2, r * 0.66, r * 0.32, 0, 0, TAU); g.stroke(); }
+}
+/** One of the keepers of the bank, in a coat of their colour and a cap; `joy` 0 to 1 is how high they hold their hands. */
+export function person(g, x, y, u, colour, joy = 0) {
+    shadow(g, x, y, u * 0.2); y -= joy * u * 0.07;
+    body(g, x, y, u * 0.17, u * 0.42, 0.62, colour, '#2b2430');
+    g.fillStyle = '#ffffff40'; g.beginPath(); g.moveTo(x - u * 0.05, y - u * 0.42); g.lineTo(x, y - u * 0.3); g.lineTo(x + u * 0.05, y - u * 0.42); g.fill();
+    g.fillStyle = '#2b2430'; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x, y - u * (0.08 + k * 0.08), u * 0.012, 0, TAU); g.fill(); }
+    for (const d of [-1, 1]) { const hx = x + d * u * (0.2 + 0.04 * joy), hy = y - u * (0.2 + 0.42 * joy); g.strokeStyle = colour; g.lineWidth = u * 0.075; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + d * u * 0.11, y - u * 0.36); g.lineTo(hx, hy); g.stroke(); ball(g, hx, hy - (joy > 0.3 ? u * 0.03 : -u * 0.03), u * 0.045, '#f0d9bb'); }
+    ball(g, x, y - u * 0.5, u * 0.125, '#f0d9bb'); eyes(g, x, y - u * 0.49, u * 0.022, '#2b2430');
+    // The cap, with its badge.
+    g.fillStyle = '#2f3550'; g.beginPath(); g.ellipse(x, y - u * 0.56, u * 0.13, u * 0.1, 0, Math.PI, 0); g.fill(); g.beginPath(); g.ellipse(x, y - u * 0.555, u * 0.15, u * 0.032, 0, 0, TAU); g.fill();
+    ball(g, x, y - u * 0.605, u * 0.024, '#ffd166');
+}
 /** Where a slab was: the dark under the floor, with its broken edge. */
 export function hole(g, x, y, u, seed) {
     const w = u * 0.97, h = u * DEEPNESS * 0.96, r = dice(seed + 500);
