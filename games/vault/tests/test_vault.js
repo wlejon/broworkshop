@@ -52,6 +52,7 @@ function set(circuits, strike, many = 1) {
     same(forecast(set([run(DRILL, 1, 4), run(COIL, 2, 4)])).coins, 28, 'a coil doubles its beat');
     const again = set([run(DRILL, 1, 4)]); again.old = [...again.where];
     same(forecast(again).coins, 8, 'the same circuit gives half the second time');
+    { const less = { ...again, where: [...again.where] }, more = { ...again, where: [...again.where] }; less.where[pieceOf(DRILL, 4)] = -1; more.where[pieceOf(DRILL, 5)] = 0; same([forecast(less).coins, forecast(more).coins], [6, 25], 'also with a piece fewer, but all with one more'); }
     again.where = again.where.map((w) => (w === 0 ? 5 : w));
     same(forecast(again).coins, 8, 'and on another bench too');
     again.where[pieceOf(DRILL, 2)] = -1; again.where[pieceOf(DRILL, 2, 1)] = 5;

@@ -97,6 +97,12 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
         const had = two.floor.gold.filter((v) => v).length; game.step(q, none, [null, [OPS.DONE], null, null]); for (let i = 0; i < 6000 && two.bell === 1; i++) game.step(q, none, none);
         ok(two.coming === 0 && two.floor.gold.includes(n) && had, 'and then it is there'); two.phase = OVER; two.sum = 5; roll(two, 7); same([two.sum, two.late], [12, 7], 'or it is counted with the rest');
     }
+    {
+        // Whoever has seen enough of the bell lets it go by quickly, once all in the house want that.
+        const long = (say) => { const q = game.begin(9); game.sit(q, 0, 'Ann', null); game.sit(q, 1, 'Ben', null); const [s] = q.houses; game.step(q, none, [[OPS.DONE], [OPS.DONE], null, null]); let k = 0, said = false; for (let i = 0; i < 6000 && s.bell === 1; i++) { const now = s.phase === RINGS && !said; if (s.phase === RINGS) k++; if (now) said = true; game.step(q, none, now ? say : none); } return k; };
+        const all = long(none), one = long([[OPS.DONE], null, null, null]), both = long([[OPS.DONE], [OPS.DONE], null, null]);
+        ok(one === all && both * 4 < all, `the bell goes by quickly when both want it: ${[all, one, both]}`);
+    }
     // A game that is copied after every step stays the same as one that never is: nothing in it is there twice.
     for (const mode of [0, ONE, TWO, ALLIES]) {
         let x = game.begin(4), y = game.begin(4), apart = -1; const both = (f) => { f(x); f(y); };

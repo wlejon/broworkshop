@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { TILES, HOLES, CARRY, SHIFT, SMASH, MIRROR, GUARDS, act, copy, reach, near, growth, force } from "./floor.js";
-import { PLAY, MATES, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState, follow, lies, without } from "./rules.js";
+import { PLAY, MATES, RINGS, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState, follow, lies, without } from "./rules.js";
 import { game, MODES, TOGETHER, WITHOUT, houseOf, seatOf, everybody, others, ready } from "./game.js";
 import { createView } from "./view.js";
 import { portrait, course } from "./cards.js";
@@ -135,8 +135,9 @@ function news() {
     if (now === shown) return;
     shown = now;
     const play = s.phase === PLAY;
-    $('done').disabled = $('hint').disabled = !play; $('undo').disabled = !mine;
-    $('done').textContent = s.phase === MATES ? 'Partners act\u2026' : !play ? 'The bell' : p.done ? 'I\u2019m not done' : 'Ring the bell'; $('done').classList.toggle('on', p.done);
+    const rings = s.phase === RINGS, waits = rings && p.done && s.players.some((o) => o.on && !o.computer && !o.away && !o.done);
+    $('done').disabled = !play && !rings; $('hint').disabled = !play; $('undo').disabled = !mine;
+    $('done').textContent = s.phase === MATES ? 'Partners act\u2026' : rings ? (waits ? 'If all want' : 'Quicker') : !play ? 'The bell' : p.done ? 'I\u2019m not done' : 'Ring the bell'; $('done').classList.toggle('on', p.done);
     $('gifts').hidden = s.phase !== GIFTS;
     if (s.phase === GIFTS) gifts(s, all.filter((o) => g.at[o.i] === at).length);
     if (s.phase === OVER) finish(s);

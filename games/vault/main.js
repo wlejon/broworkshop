@@ -176,7 +176,7 @@ function news() {
             const bare = state.strikes.filter((s) => s.bare).length;
             if (bare) { if (!kept.told?.bare) tips.length = 0; tip(`You held ${state.held} blows, and the warden has learned: ${bare === 1 ? 'one comes' : bare + ' come'} now that no brace holds, marked in yellow. A Lure of its number still draws it where you like. Keep out of its way`, 'bare'); }
             if (state.round > 1) {
-                tip('A circuit made of the same pieces as at the last bell pays half, wherever it lies. One piece more or less, and it pays all', 'worn');
+                tip('A circuit that nothing new has come to since the last bell pays half, also with a piece fewer. Lay one to it that was not in it, and it pays all', 'worn');
                 if (me().haul) tip(`You carry ${me().haul}, and it counts ${times(me().times)}. Bank puts that away at the bell. Carried on it counts for more after each run without a hit, and only once after a hit`, 'bank');
                 tip('Rest the pointer on a red row at the right: it says what the warden is after, and what stops it', 'rows');
             }

@@ -150,19 +150,16 @@ function layFresh(state, drill = false) {
 
 // --- the warden ------------------------------------------------------------------------
 
-/** What a circuit is made of, whichever of the two copies of each piece it has. */
-const madeOf = (ids) => ids.map((id) => id % (PIECES / 2)).sort((a, b) => a - b).join();
 /** Of the benches after a sweep: what each circuit was made of. (Kept beside the state, as it follows from it.) */
 const before = new WeakMap();
-/** Whether a circuit like this one has gone off at the last bell: on whatever bench, of whichever copies. */
+/** Whether nothing has come to a circuit since the last bell: all its pieces were together in one, on whatever bench, of whichever copies. */
 export function worn(state, ids) {
     let kept = before.get(state.old);
     if (!kept) {
-        kept = new Set(BENCHES.map((_, b) => madeOf(state.old.flatMap((w, id) => (w === b ? [id] : [])))));
-        kept.delete('');
+        kept = BENCHES.map((_, b) => new Set(state.old.flatMap((w, id) => (w === b ? [id % (PIECES / 2)] : []))));
         before.set(state.old, kept);
     }
-    return kept.size > 0 && kept.has(madeOf(ids));
+    return ids.length > 0 && kept.some((was) => was.size >= ids.length && ids.every((id) => was.has(id % (PIECES / 2))));
 }
 /** What a drill in a circuit of these pieces gives on its beat, before coils. A worn circuit gives half. */
 const worth = (state, ids) => { const v = (ids.length + (has(state, 'sharp') ? 2 : 0)) * times(state, ids); return worn(state, ids) ? Math.ceil(v / 2) : v; };
