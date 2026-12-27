@@ -2,17 +2,19 @@
 import { PIECES, numberOf, colourOf, kindOf, withPlan, sorted, find } from '/lib/together/table.js';
 import { planToBytes } from '/lib/together/commands.js';
 import { Draft } from '/lib/together/draft.js';
-import { Room } from '/lib/together/room.js';
-import { CHARMS, HABITS, KINDS, value, sunk } from '/app/beats.js';
+import { Room, join } from '/lib/together/room.js';
+import { CHARMS, HABITS, KINDS, value, sunk, muster } from '/app/beats.js';
 import { game as rules, forecast, habitsOf, room as roomFor, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
+import { PORT } from '/app/port.js';
+import { TIPS, ABOUT } from '/app/tips.js';
 import { nameOf } from '/app/names.js';
 import { createStage, onScreen, onFloor, cellAt, rowOf, setRows, HAND_Z, LANES } from '/app/stage.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const SHAPES = ['▲', '●', '■', '◆'];
-const kept = { mates: 1, bank: 0, best: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
+const kept = { name: '', where: '', mates: 1, bank: 0, best: 0, tip: 0, laid: 0, turns: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
 const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
 let at = new Map(), beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', seenLog = 0;
@@ -121,7 +123,18 @@ function tell() {
     $('#bag').classList.toggle('used', mine.swapped || !s.bag.length);
     $('#bag span').textContent = s.bag.length;
     $('#ready').disabled = s.phase !== 'plan';
+    tip();
     over();
+}
+/** The next thing somebody new does not know yet. */
+function tip() {
+    while (kept.tip < TIPS.length && TIPS[kept.tip].done(s, s.seats[me], kept)) { kept.tip++; keep(); }
+    const t = TIPS[kept.tip], e = $('#tip');
+    e.hidden = !t || s.phase !== 'plan' || !$('#party').hidden;
+    if (e.hidden) return;
+    e.textContent = t.says;
+    const [x, y] = { hand: () => onScreen(0, 1.5, HAND_Z), sets: () => onScreen(0, 0, LANES.front - 2.2), beats: () => onScreen(0, 0, LANES.front - 0.7), keeper: () => onScreen(0, 3.4, LANES.back), bag: () => [250, innerHeight - 150] }[t.at]();
+    Object.assign(e.style, { left: x + 'px', top: y + 'px' });
 }
 
 function over() {
@@ -140,17 +153,16 @@ function over() {
     }
     if (s.phase === 'fallen') {
         const e = s.ended;
-        kept.runs.push({ at: Date.now(), ...e });
-        keep();
+        if (kept.last !== e.at + s.home.length) { kept.last = e.at + s.home.length; kept.runs.push({ when: Date.now(), floor: e.floor, home: e.home }); keep(); }
         const b = el('button', 'go', 'Climb again');
         b.onclick = () => room.say([AGAIN]);
-        o.append(el('h2', '', 'The light went out on floor ' + e.floor), el('p', '', s.home.reduce((n, t) => n + value(t), 0) + ' came home, ' + e.lost + ' stayed on the stair'), b, mates());
+        o.append(el('h2', '', 'The light went out on floor ' + e.floor), el('p', '', s.home.reduce((n, t) => n + value(t), 0) + ' came home, ' + e.lost + ' stayed on the stair  ·  your highest: floor ' + s.seats[me].best), b, mates());
         b.focus();
     }
 }
 function mates() {
-    const d = el('div', 'offer');
-    for (const n of [0, 1, 2, 3]) { const b = el('button', kept.mates === n ? 'on' : '', n ? 'With ' + n : 'Alone'); b.style.width = 'auto'; b.onclick = () => { kept.mates = n; keep(); room.say([MATES, n]); for (const o of d.children) o.classList.toggle('on', o === b); }; d.appendChild(b); }
+    const d = el('div', 'offer mates'), most = 4 - s.seats.filter((p) => p.in && !p.mate).length;
+    for (const n of [0, 1, 2, 3].slice(0, most + 1)) { const b = el('button', kept.mates === n ? 'on' : '', n ? 'With ' + n : 'Alone'); b.onclick = () => { kept.mates = n; keep(); room.say([MATES, n]); for (const o of d.children) o.classList.toggle('on', o === b); }; d.appendChild(b); }
     return d;
 }
 
@@ -162,6 +174,7 @@ function changed(wish) {
         const after = withPlan(s.table, [...part, ...sent.flatMap((o) => o.plan)]).length;
         if (after > roomFor(s) && after > s.table.length) { note('The stair holds ' + roomFor(s) + ' sets: make two into one'); break; }
         room.say([LAY, ...planToBytes(part)]);
+        kept.laid++;
         sent.push({ plan: part, until: s.frame + 90 });
         draft.sets = draft.sets.filter((o) => !part.includes(o));
         draft.past = [];
@@ -177,7 +190,18 @@ addEventListener('pointerdown', (ev) => {
     hold = { id, x: ev.clientX, y: ev.clientY, dx: ev.clientX - r.left, dy: ev.clientY - r.top, moved: false };
     ev.preventDefault();
 });
+/** What a creature does, beside it, while the pointer rests on it. */
+function about(ev) {
+    const e = !hold && ev.target.closest && ev.target.closest('.piece'), t = $('#about');
+    t.hidden = !e;
+    if (!e || !s) return;
+    const id = +e.dataset.id, c = muster(withPlan(s.table, plans()).map((o) => o.ids).filter(kindOf), s.charms).flat().find((o) => o.id === id), k = colourOf(id), r = e.getBoundingClientRect();
+    const q = c && [c.q, Math.ceil(c.q / 2), c.q * 2, c.q][k];
+    t.textContent = ABOUT[k][0] + ' ' + ABOUT[k][1] + (c ? ' ' + q : k ? '' : ' 3 or more') + ', on beat ' + numberOf(id);
+    Object.assign(t.style, { left: r.left + r.width / 2 + 'px', top: r.top - 6 + 'px' });
+}
 addEventListener('pointermove', (ev) => {
+    about(ev);
     if (!hold) return;
     if (!hold.moved && Math.hypot(ev.clientX - hold.x, ev.clientY - hold.y) < 5) return;
     hold.moved = true;
@@ -232,11 +256,41 @@ function fits(id) {
 }
 $('#ready').onclick = () => { if (draft.sets.length) { note('Some sets are not whole yet'); return; } room.say([READY, s.seats[me].ready ? 0 : 1]); };
 addEventListener('keydown', (ev) => {
+    if (ev.target.tagName === 'INPUT') return;
+    if (ev.key === 'Escape' && !$('#party').hidden) { party(false); return; }
     if (ev.key === 'z') { draft.undo(); draft.follow(s.table, s.seats[me].hand); draw(); }
     if (ev.key === 'Escape') { draft.clear(); draw(); }
     if (ev.key === 'h' && s.phase === 'plan') { const got = find(s.table, s.seats[me].hand, { deep: 3, tries: 3000 }); hint.clear(); if (got) for (const id of got.plan.flat()) hint.add(id); else note('Nothing of your hand goes down just now'); draw(); }
 });
 addEventListener('resize', () => { measure(); draw(); });
+
+// --- who one plays with ------------------------------------------------------------------------
+function party(open, says = '') {
+    const p = $('#party');
+    p.hidden = !open;
+    if (!open) { tip(); return; }
+    p.textContent = '';
+    const name = el('input'), where = el('input'), sit = el('button', '', 'Sit down'), away = room.where !== 'here', back = el('button', 'go', 'Play');
+    name.value = kept.name; name.placeholder = 'Your name'; name.maxLength = 16;
+    where.value = kept.where; where.placeholder = 'Which computer';
+    for (const [e, label] of [[name, 'Your name'], [where, 'Which computer holds the table']]) e.setAttribute('aria-label', label);
+    name.onchange = () => { kept.name = name.value.trim(); keep(); };
+    where.onchange = () => { kept.where = where.value.trim(); keep(); };
+    const go = async () => {
+        kept.name = name.value.trim(); kept.where = where.value.trim(); keep();
+        if (!kept.name || !kept.where) { party(true, kept.name ? 'Which computer?' : 'A name first'); return; }
+        const [host, port] = kept.where.split(':');
+        sit.disabled = true; sit.textContent = 'Going there';
+        try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, onclose: (why) => { alone(); party(true, why); } })); party(false); } catch (e) { party(true, e.message); }
+    };
+    sit.onclick = go; where.onkeydown = (ev) => { if (ev.key === 'Enter') go(); };
+    back.onclick = () => party(false);
+    const table = el('div', 'offer');
+    if (away) { const l = el('button', '', 'Leave the table'); l.onclick = () => { room.close(); alone(); party(true); }; table.append(l); } else table.append(where, sit);
+    p.append(el('h2', '', 'Hollowstair'), name, el('p', '', 'Partners the computer plays'), mates(), el('p', '', away ? 'At the table on ' + room.where : 'Or together, at a table on another computer'), table, el('p', 'bad', says), back);
+    tip();
+}
+$('#who').onclick = () => party($('#party').hidden);
 
 /** Begins at the table of `r`, a Room or what join() gives. */
 export function enter(r) {
@@ -245,7 +299,7 @@ export function enter(r) {
     draw();
 }
 export function alone(seed = Date.now() % 1e9, mates_ = kept.mates) {
-    const r = new Room(rules, { seed, name: 'You', kept: { bank: kept.bank, best: kept.best } });
+    const r = new Room(rules, { seed, name: kept.name || 'You', kept: { bank: kept.bank, best: kept.best } });
     r.say([MATES, mates_]);
     enter(r);
 }
@@ -253,6 +307,7 @@ export function alone(seed = Date.now() % 1e9, mates_ = kept.mates) {
 function rise(text, cls, x, y) { const e = el('div', 'rise ' + cls, text); Object.assign(e.style, { left: x + 'px', top: y + 'px' }); document.body.appendChild(e); setTimeout(() => e.remove(), 1100); }
 function happens() {
     if (s.phase === 'act' && s.beat !== beat) {
+        if (beat === 0) { kept.turns++; keep(); }
         beat = s.beat;
         const r = s.turn.beats[beat - 1];
         if (!r) stage.rest(); else {
@@ -295,4 +350,4 @@ function look() {
 }
 requestAnimationFrame(frame);
 alone();
-export const view = { stage, get room() { return room; }, get s() { return s; }, places, pieces, draft, spot, enter, alone, KINDS, BEAT };
+export const view = { stage, party, kept, get room() { return room; }, get s() { return s; }, places, pieces, draft, spot, enter, alone, KINDS, BEAT };

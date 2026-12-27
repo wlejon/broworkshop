@@ -1,0 +1,19 @@
+# Hollowstair
+
+A tower that stands in dark water, with a keeper on each of its hundred floors. One to four people, all on the same side.
+
+The pieces are creatures: four kinds, numbered 1 to 9. Three or more make a set, a run of one kind or one number in different kinds. Sets belong to
+everybody and may be split and remade as long as anyone likes. When all are ready, the nine beats go by once: every creature acts on the beat of its
+number, and the keeper does what it showed it would do. Falling loses what stands on the stair; a set sent home after a floor is safe for good, but
+fights no more. Every tenth floor has a great keeper, and beating it brings everything home.
+
+People come and go while a climb is on. Keepers are fitted to how many are there when a floor begins.
+
+- `beats.js` what a set does, the charms, the habits of keepers, and one whole turn worked out in advance. `rules.js` the climb, commands, partners.
+- `places.js` where sets stand. `main.js` the page and the pointer. `tips.js` what somebody new is told, one thing at a time.
+- `forms.js` shapes from distances. `creatures.js` the four kinds. `keeper.js` a keeper from the number of its floor and its habits, shaped in
+  `keeper_worker.js`. `stage.js` the tower, the light, the water and everything that moves; `shaders/` the surfaces.
+- `server.js` holds a table: `bro-server --grant net games/hollowstair`, on the port in `port.js`. It keeps what people brought home, and the climbs.
+
+`tests/test_climb.js` climbs by dragging. `tests/test_table.js` has two people at a table, one of whom leaves.
+`tools/portraits.js`, `tools/look.js` and `tools/film.js` make pictures of the creatures, of a floor and of a turn.

@@ -3,10 +3,12 @@
   "id": "hollowstair",
   "name": "Hollowstair",
   "description": "A tower of a hundred keepers. Your creatures fight in sets, each on its own beat; remake the sets as you like, nobody hurries you.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "width": 1600,
   "height": 960,
   "minWidth": 1100,
   "minHeight": 700,
+  "permissions": ["net"],
+  "splash": false,
   "lib": "../../lib"
 }

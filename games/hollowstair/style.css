@@ -9,7 +9,7 @@ header { position: fixed; left: 0; right: 0; top: 0; height: 58px; display: flex
 #us u { background: #7d5a24; } #us i { background: #ffd479; }
 #keeper { flex: 1; max-width: 620px; display: flex; align-items: center; gap: 12px; } #keeper .bar { flex: 1; }
 #keeper b { font-size: 20px; white-space: nowrap; } #keeper u { background: #ffe9e2; } #keeper i { background: #e0553c; }
-#where { width: 240px; text-align: right; color: var(--soft); }
+#where { width: 150px; text-align: right; color: var(--soft); }
 #view { position: fixed; left: 0; top: 0; }
 header, #habits, #side, footer, #bag { text-shadow: 0 1px 4px #000, 0 0 12px #0009; }
 #habits { position: fixed; top: 48px; left: 50%; transform: translateX(-50%); padding: 3px 14px; border-radius: 12px; background: #12151cc0; white-space: nowrap; color: #dfe5ea; pointer-events: none; }
@@ -19,7 +19,7 @@ header, #habits, #side, footer, #bag { text-shadow: 0 1px 4px #000, 0 0 12px #00
 .far .strike { color: #ff9a86; } .far .held { color: var(--good); } .far .shell { color: #c5d0e2; } .far .open { color: #ffe27a; }
 .near { position: fixed; transform: translate(-50%, 0); text-align: center; border-radius: 10px; }
 .near .n { font-size: 17px; font-weight: 700; color: #d7dde2; text-shadow: 0 1px 3px #000; }
-.near .ours { display: flex; justify-content: center; gap: 1px; min-height: 24px; font-size: 15px; letter-spacing: -0.02em; }
+.near .ours { display: flex; justify-content: center; flex-wrap: wrap; gap: 1px; min-height: 24px; font-size: 15px; letter-spacing: -0.02em; }
 .near .ours b { padding: 0 3px; border-radius: 7px; background: #12151cd9; }
 .near.now .n { color: #ffe9a0; }
 b.c0 { color: var(--c0); } b.c1 { color: var(--c1); } b.c2 { color: var(--c2); } b.c3 { color: var(--c3); }
@@ -54,3 +54,11 @@ button:hover { background: #3f495c; } button.on { background: var(--text); color
 .offer { display: flex; gap: 14px; } .offer button { width: 210px; padding: 16px; } .offer b { display: block; font-size: 19px; margin-bottom: 4px; } .offer .on { outline: 0; }
 #over .go { background: #ffd479; color: #2a1f05; font-weight: 700; font-size: 20px; padding: 14px 44px; }
 .offer i { display: block; font-style: normal; color: var(--good); font-size: 14px; }
+.mates button { width: auto; }
+#who { padding: 7px 16px; pointer-events: auto; }
+#tip { position: fixed; z-index: 40; transform: translate(-50%, -100%); max-width: 430px; padding: 12px 18px; border-radius: 14px; background: #f3ecdd; color: #22242b; font-size: 18px; text-align: center; box-shadow: 0 8px 24px #000a; pointer-events: none; }
+#about { position: fixed; z-index: 66; transform: translate(-50%, -100%); padding: 5px 12px; border-radius: 10px; background: #12151cf0; white-space: nowrap; pointer-events: none; }
+#party { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 80; width: 560px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 30px; border-radius: 22px; background: #14171fee; box-shadow: 0 20px 60px #000c; }
+#party h2 { margin: 0; font-size: 34px; } #party p { margin: 0; color: var(--soft); } #party .bad { color: var(--bad); min-height: 1.35em; }
+input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11; border: 1px solid #ffffff30; border-radius: 11px; padding: 11px 14px; width: 250px; user-select: text; }
+.go { background: #ffd479; color: #2a1f05; font-weight: 700; font-size: 20px; padding: 14px 44px; } .go:hover { background: #ffe3a4; }
