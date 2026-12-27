@@ -30,7 +30,7 @@ export function createState(seed, seats = [], wit = 0.6, fewer = 0) {
         seed: (seed >>> 0) || 1, luck: 1, wit, fewer, runs: 0, frame: 0, phase: PLAY, t: 0, bell: 1, floor: { gold: new Array(TILES).fill(0), cracks: new Array(TILES).fill(0), guards: [], thieves: [], lost: 0, stolen: 0, felled: 0, bears: 0 },
         players: Array.from({ length: SEATS }, (_, i) => ({ i, on: !!seats[i], name: seats[i]?.name || '', computer: !!seats[i]?.computer, hands: 0, done: false, saw: 0, gift: -1, next: null, book: seats[i]?.book || null, before: 0, did: { deeds: 0, smashed: 0, most: 0 } })),
         /** What was done since the bell: the floor before each deed, and by whom. */
-        back: [], /* Tiles whose pile or guard computer partners leave alone. */ held: [], gifts: [], show: [], last: null, /* The gold there was after each bell, and how much all guards had grown. */ sums: [], grown: [], /* Gold on its way here from the other house, and what came after the night was over. */ coming: 0, late: 0, best: 0, events: [], nextId: 1, wait: 0,
+        back: [], /* Tiles whose pile or guard computer partners leave alone. */ held: [], gifts: [], show: [], last: null, /* The gold there was after each bell, and how much all guards had grown. */ sums: [], grown: [], /* Gold on its way here from the other house, and what came after the night was over. */ coming: 0, late: 0, /* All that came from there: [the bell it fell at, how much]. */ got: [], best: 0, events: [], nextId: 1, wait: 0,
     };
     const { floor } = s, many = playing(s);
     // Every night begins another way: the same gold in piles of other sizes, and everything elsewhere in the middle of the floor.
@@ -48,7 +48,8 @@ const something = (f, t) => f.gold[t] > 0 || f.guards.some((g) => g.at === t);
 /** The free tile nearest to the middle that is not broken. */
 function free(f) { const mid = tileAt(4, 3); return Array.from({ length: TILES }, (_, t) => t).filter((t) => f.cracks[t] < HOLES && !something(f, t)).sort((a, b) => near(a, mid) - near(b, mid) || a - b)[0]; }
 /** Gold from the other house: it is there at the next bell, or, when the night is over here, counted with the rest. */
-export function roll(s, n) {
+export function roll(s, n, bell = s.bell) {
+    s.got.push([bell, n]);
     if (s.phase === OVER) { s.sum += n; s.late += n; } else s.coming += n;
     say(s, { what: 'rolls', n, late: s.phase === OVER });
 }

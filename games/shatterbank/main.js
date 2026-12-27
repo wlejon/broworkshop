@@ -216,16 +216,18 @@ function finish(s) {
     const marks = MARKS[on.length], got = reached(on.length, s.sum);
     $('marks').textContent = marks.map((n, k) => `${k < got ? '\u25CF' : '\u25CB'} ${n}`).join('     ') + (got === 3 ? '     All three marks' : `     ${marks[got] - s.sum} more for the ${['first', 'second', 'third'][got]} mark`);
     $('than').textContent = !before ? `Your first night ${many}` : s.sum > before ? `The best yet ${many}: before it was ${before}` : `The best ${many} is ${before}`;
-    const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
-    $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Things done', (p) => p.did.deeds) + row('Gold smashed into guards', (p) => p.did.smashed) + row('Most at one blow', (p) => p.did.most);
-    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(on[k].past || []), on[k].i === ui.me ? 'you' : on[k].name].join(', then ').replace(/^you$/, 'You'); });
     // (Of the other house only once both have ended.)
-    course($('course'), s.sums, { marks, they: ui.they?.ended ? room.state.houses[1 - room.state.at[ui.me]].sums : null, names: ui.they ? list(ui.they.names) : '', bells: BELLS, floor: ON_FLOOR, wide: Math.min(640, view.aside() - 48) });
+    const { they } = ui, duels = me().book?.duels, other = they?.ended ? room.state.houses[1 - room.state.at[ui.me]] : null, all = other ? [...on, ...other.players.filter((p) => p.on)] : on;
+    const row = (label, f) => `<tr><th>${label}</th>${all.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
+    $('table').innerHTML = `<tr><th></th>${all.map((_, k) => `<td class="who${k < on.length ? '' : ' them'}"></td>`).join('')}</tr>` + row('Things done', (p) => p.did.deeds) + row('Gold smashed into guards', (p) => p.did.smashed) + row('Most at one blow', (p) => p.did.most);
+    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(all[k].past || []), all[k] === me() ? 'you' : all[k].name].join(', then ').replace(/^you$/, 'You'); });
+    course($('course'), s.sums, { marks, they: other && other.sums, names: ui.they ? list(ui.they.names) : '', bells: BELLS, floor: ON_FLOOR, wide: Math.min(640, view.aside() - 48) });
     // Against another house: who has more, once both have come to the end.
-    const { they } = ui, duels = me().book?.duels;
     if (s.late) $('won').textContent += s.won ? ` ${s.sum - s.late}, and ${s.late} that fell through the other floor and rolled in here` : `. But ${s.late} that fell through the other floor rolled in here`;
-    $('against').hidden = !they; if (they) $('than').textContent = '';
-    if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${they.names.length > 1 ? 'are' : 'is'} still at bell ${they.bell}` : `${s.sum > they.sum ? 'You win' : s.sum < they.sum ? `${list(they.names)} ${they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}: ${Math.max(s.sum, they.sum)} against ${Math.min(s.sum, they.sum)}${they.late ? `. ${they.late} of theirs fell through your floor at the end` : ''}${duels ? `. You have won ${duels.won} of ${duels.nights}` : ''}`;
+    // What went from one house to the other is the story of such a night.
+    const went = (got) => got.length < 2 ? `${got[0][1]} at bell ${got[0][0]}` : `${got.reduce((a, [, n]) => a + n, 0)} (${got.map(([bell, n]) => `${n} at bell ${bell}`).join(', ')})`;
+    $('against').hidden = !they; if (they) $('than').textContent = !other ? '' : [other.got.length && `Fallen through your floor and rolled to ${list(they.names)}: ${went(other.got)}`, s.got.length && `Rolled from their floor to ${on.length > 1 ? 'yours' : 'you'}: ${went(s.got)}`].filter(Boolean).join('. ') || 'No gold rolled from one house to the other';
+    if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${they.names.length > 1 ? 'are' : 'is'} still at bell ${they.bell}` : `${s.sum > they.sum ? 'You win' : s.sum < they.sum ? `${list(they.names)} ${they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}: ${Math.max(s.sum, they.sum)} against ${Math.min(s.sum, they.sum)}${duels ? `. You have won ${duels.won} of ${duels.nights}` : ''}`;
     $('look').hidden = !they; if (they) $('look').textContent = they.over ? 'See how their house ended' : 'Look at the other house';
     $('over').hidden = watching; $('acts').hidden = true;
 }
@@ -333,7 +335,7 @@ addEventListener('keydown', (e) => {
 for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['hold', () => { if (ui.from >= 0) hold(); }], ['join', sit], ['again', () => begin()]]) $(id).addEventListener('click', f);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 const STILL = 'You are still at the table, and the others wait for you. If you leave it, the computer goes on for you';
-$('back').addEventListener('click', () => { const there = room && room.where !== 'here'; menu(there ? STILL : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
+$('back').addEventListener('click', () => { const there = room && room.where !== 'here'; menu(there ? 'You are still at the table. The night is over, and nobody waits for you' : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
 $('out').addEventListener('click', () => { menu(room.where !== 'here' ? STILL : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { $('start').hidden = true; if (house().phase === OVER) $('over').hidden = false; else $('acts').hidden = false; });
 addEventListener('resize', () => view.size());
