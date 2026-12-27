@@ -94,7 +94,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 20, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 21, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -178,6 +178,8 @@ function obey(s, i, c) {
         if (c[0] === UNDO) undo(s, i);
         if (c[0] === GIVE) give(s, i, c[1], c[2]);
         if (c[0] === READY) p.ready = !!c[1];
+        // Asked for a beat, or (beat 0) to add to the set that a creature stands in.
+        if (c[0] === ASK && !c[1]) for (const o of s.seats) if (o.in && o.mate) o.asked = { beat: 0, id: c[2] };
         if (c[0] === ASK && c[1] >= 1 && c[1] <= 9) for (const o of s.seats) if (o.in && o.mate) o.asked = { beat: c[1], guard: !!c[2] };
     }
     if (c[0] === WITHOUT && (p.ready || p.took) && c[1] !== i && s.seats[c[1]] && isStill(s, s.seats[c[1]])) { s.seats[c[1]].off = true; s.log.push({ t: 'without', who: i, whom: c[1], f: s.frame }); }
@@ -509,9 +511,11 @@ function along(s, i, who) {
     p.wait = 24 + chance(s, 16);
     for (const id of p.hand) { const to = neededBy(s, i, id); if (to >= 0 && !s.seats[to].mate) { give(s, i, id, to); return; } }
     if (p.asked && s.quiet >= 30) {
-        const { beat, guard } = p.asked, kind = guard ? STONE : s.keeper.fears || EMBER;
+        const { beat, guard, id: by } = p.asked, kind = guard ? STONE : s.keeper.fears || EMBER, set = beat ? null : s.table.find((t) => t.includes(by));
         p.asked = null;
-        if (!oblige(s, i, p.hand.filter((id) => numberOf(id) === beat && colourOf(id) === kind))) s.log.push({ t: 'cannot', who: i, f: s.frame });
+        if (!beat && !set) return;
+        // (Pointing at a set may be meant for the people there: then it does not say that it cannot.)
+        if (!oblige(s, i, set ? p.hand : p.hand.filter((id) => numberOf(id) === beat && colourOf(id) === kind), set) && (beat || who.length === 1)) s.log.push({ t: 'cannot', who: i, f: s.frame });
         return;
     }
     if (p.ready) return;
@@ -524,13 +528,13 @@ function along(s, i, who) {
     if (s.quiet < 30 || !dark && s.quiet < QUIET && p.moves >= who.reduce((n, o) => n + o.moves, 0)) return;
     if (!add(s, i) && p.hand.length > 5) swap(s, i, p.hand[chance(s, p.hand.length)]);
 }
-/** Brings one of these from its hand, to a set or alone, if the turn is no worse for it. */
-function oblige(s, i, ids) {
+/** Brings one of these from its hand, to a set (to that one `only`) or alone, if the turn is no worse for it. */
+function oblige(s, i, ids, only = null) {
     const p = s.seats[i], now = worth(forecast(s));
     let best = null, most = now - 1;
     for (const id of ids) {
-        for (const t of s.table) if (kindOf([...t, id])) { const v = worth(forecast(s, s.table.map((o) => (o === t ? [...t, id] : o)))) + 1; if (v > most) { most = v; best = { id, t }; } }
-        if (p.out < 0) { p.out = id; const v = worth(forecast(s)); p.out = -1; if (v > most) { most = v; best = { id }; } }
+        for (const t of only ? [only] : s.table) if (kindOf([...t, id])) { const v = worth(forecast(s, s.table.map((o) => (o === t ? [...t, id] : o)))) + 1; if (v > most) { most = v; best = { id, t }; } }
+        if (!only && p.out < 0) { p.out = id; const v = worth(forecast(s)); p.out = -1; if (v > most) { most = v; best = { id }; } }
     }
     return !!best && (best.t ? lay(s, i, [[...best.t, best.id]]).ok : sendOut(s, i, best.id));
 }

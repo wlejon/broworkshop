@@ -459,6 +459,7 @@ function give(id) {
 /** Points at one, for the others to see. */
 function show(id) {
     if (give(id)) return;
+    if (s.table.some((t) => t.includes(id))) room.say([ASK, 0, id]);
     talk.point({ id }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
 /** The beat of the column at a place on the screen, on the stair or among the figures before it; 0 for none. */
 function beatAt(x, y) {

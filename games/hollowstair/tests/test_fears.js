@@ -29,6 +29,12 @@ assert(s.table[0].includes(id(STONE, 7)), 'asked to guard 7 it brings its stone 
 s = begun([id(1, 9)], [id(EMBER, 5), id(TIDE, 2)], [run(STONE, 4)]);
 go(s, 1, [ASK, 5, 0]); go(s, 120);
 assert(s.seats[1].out === id(EMBER, 5), 'asked for a strike it sends one alone');
+s = begun([id(1, 9)], [id(EMBER, 4), id(TIDE, 8)], [run(EMBER, 1), run(TIDE, 5)]);
+go(s, 1, [ASK, 0, id(TIDE, 6)]); go(s, 120);
+assert(s.table.some((t) => t.includes(id(TIDE, 8))) && s.seats[1].hand.includes(id(EMBER, 4)), 'pointed at a set it adds to that one');
+s = begun([id(1, 9)], [id(TIDE, 2)], [run(STONE, 4)]);
+go(s, 1, [ASK, 0, id(STONE, 5)]); go(s, 120);
+assert(s.log.some((o) => o.t === 'cannot'), 'or says that it has nothing for it');
 s = begun([id(1, 9)], [id(TIDE, 2)], [run(STONE, 4)]);
 go(s, 1, [ASK, 7, 1]); go(s, 120);
 assert(s.log.some((o) => o.t === 'cannot' && o.who === 1) && s.seats[1].hand.length, 'or says that it cannot');
