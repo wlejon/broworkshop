@@ -594,7 +594,7 @@ function party(open, says = '') {
         if (!kept.name || !kept.where) { party(true, kept.name ? 'Which computer?' : 'A name first'); return; }
         const [host, port] = kept.where.split(':');
         sit.disabled = true; sit.textContent = 'Going there';
-        try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, kept: mineToo(), onclose: (why) => { alone(); party(true, why); } })); party(false); } catch (e) { party(true, e.message); }
+        try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, kept: mineToo(), onclose: (why, left) => { if (left) { enter(left); note('The table is gone. The climb goes on here, and the computer plays for the others'); return; } alone(); party(true, why); } })); party(false); } catch (e) { party(true, e.message); }
     };
     // With a computer named, sitting down there is what one is about to do.
     const lit = () => { const there = !away && !!where.value.trim(); sit.classList.toggle('go', there); back.classList.toggle('go', !there); };
