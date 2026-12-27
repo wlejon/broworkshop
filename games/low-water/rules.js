@@ -60,11 +60,11 @@ export const tell = (s, kind, player, x, y, n = 0, side = -1) => { s.moments.pus
 /** The open bet between two tides: something special out there, which the people go for or let lie. Each comes up at most once a night. `heavy`: how much
  * heavier the wave after it is. */
 export const EVENTS = [
-    { name: 'The wreck', says: 'Dangerous: a wreck, three more chests close together, and herons round it', heavy: 1 },
-    { name: 'The roost', says: 'Dangerous: four more herons, and a chest beside each. What a heron strikes, it opens', heavy: 1 },
-    { name: 'The seals', says: 'Safer: no herons, only seals, which push home what lies in their way. The wave after it is a little heavier', heavy: 1.15 },
-    { name: 'The gleam', says: 'Tricky: six of the highest lie within reach, and eight lures among them', heavy: 1 },
-    { name: 'The hush', says: 'Safe: no heron, no seal, no lure, no grey one. The wave after it is a quarter heavier', heavy: 1.25 },
+    { name: 'The wreck', says: '+3 chests    +herons', heavy: 1 },
+    { name: 'The roost', says: '+4 herons    +4 chests', heavy: 1 },
+    { name: 'The seals', says: 'seals, no herons    sea +15%', heavy: 1.15 },
+    { name: 'The gleam', says: '+6 high    +8 lures', heavy: 1 },
+    { name: 'The hush', says: 'no danger    sea +25%', heavy: 1.25 },
 ];
 const offerOf = (s) => (s.other || s.tide < 1 || s.tide > TIDES - 2 ? -1 : (s.seed + s.tide * (1 + Math.floor(s.seed / 5) % 4)) % EVENTS.length);
 /** Going for it, or letting it lie after all, once the wave is over. */

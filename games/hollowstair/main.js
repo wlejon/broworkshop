@@ -9,6 +9,7 @@ import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roo
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
+import { sign as drawn_, CHARM_SIGNS, HABIT_SIGNS } from '/app/signs.js';
 import { Comings } from '/lib/together/comings.js';
 import { STORIES, storyOf } from '/app/stories.js';
 import { createSound } from '/app/sound.js';
@@ -117,7 +118,7 @@ function draw(wish = null) {
         const naps_ = naps.has(o.ids[0]);
         Object.assign(lights.at(-1), { warm: going, asleep: naps_ });
         const over = !single && !open && s.phase === 'plan' && sets.length > roomFor(s) && draft.sets.some((d) => d.length === o.ids.length && d.every((id) => o.ids.includes(id)));
-        const [text, kind] = single ? ['this turn only', 'on'] : open ? [why(o.ids), ''] : going ? ['climbs', 'on'] : going === false ? [mine.album.includes(placeOf(o.ids)) ? 'home' : 'home ★', 'home'] : over ? ['no room for this one', ''] : wakes.has(o.ids[0]) ? ['Wakeful', 'on'] : naps_ ? [s.phase !== 'plan' || s.started.some((t) => t.length === o.ids.length && t.every((id) => o.ids.includes(id))) ? (s.phase === 'plan' && !told++ ? 'asleep: add to it or remake it' : '') : 'asleep: just like before', 'naps'] : ['', ''];
+        const [text, kind] = single ? ['once', 'on'] : open ? [why(o.ids), ''] : going ? ['climbs', 'on'] : going === false ? [mine.album.includes(placeOf(o.ids)) ? 'home' : 'home ★', 'home'] : over ? ['no room for this one', ''] : wakes.has(o.ids[0]) ? ['Wakeful', 'on'] : naps_ ? [s.phase !== 'plan' || s.started.some((t) => t.length === o.ids.length && t.every((id) => o.ids.includes(id))) ? (s.phase === 'plan' && !told++ ? 'add or remake' : '') : 'same as before', 'naps'] : ['', ''];
         if (text) { const l = el('div', 'why ' + kind, text); if (going !== null) { const id = o.ids[0]; l.classList.add('picks'); l.onclick = () => sends(id); } whys.appendChild(l); signs.push([l, ...onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62), last]); }
         o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); const side = o.high > 1 && !c.down ? Math.sign(c.col - Math.round(c.col)) : 0; mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id), side }); taken.push(numberAt(c.id, at[i], side)); });
     }
@@ -160,7 +161,7 @@ const bar = (q, now, then, full) => { $(q + ' i').style.transform = `scaleX(${Ma
 function soon(k, t) {
     const plan = intent({ ...k, might: k.might * (t.reared ? REARED_MIGHT : 1), reared: t.reared ? k.turn + 1 : k.reared, roll: k.then, turn: k.turn + 1, sore: t.sore }, t.beats[0] ? muster(withPlan(s.table, plans()).map((o) => o.ids).filter(kindOf), s.charms, lone(s), handsOf(s)) : []), by = new Map();
     plan.forEach((o, b) => { if (o.strike) by.set(o.strike, [...(by.get(o.strike) || []), b]); });
-    return by.size ? 'If it still stands then, next turn: ' + [...by].map(([n, l]) => '⚔' + n + ' on ' + (l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' : '') + l.at(-1)).join(', ') : '';
+    return by.size && ['next ' + [...by].map(([n, l]) => '⚔' + n + ' b' + l.join('')).join(' '), 'Where it strikes next turn, as things lie now'];
 }
 /** What is known of the turn: shown while one thinks, and as it happens. */
 function tell() {
@@ -172,18 +173,24 @@ function tell() {
     $('#light').textContent = acting || done || t.light === light ? light : light + ' → ' + t.light;
     $('#keeper b').textContent = nameOf(k.who); $('#keeper .bar').classList.toggle('rears', !!rearsAt(k));
     $('#keeper span').textContent = acting || done || t.life === life ? life : life + ' → ' + t.life;
-    const chosen = s.log.findLast((o) => o.t === 'charm'), first_ = !k.turn && s.phase === 'plan', people_ = s.seats.filter((p) => p.in && !p.mate).length > 1;
-    const rules_ = [first_ && people_ && s.spared && s.spared.length ? 'It was not woken: ' + s.spared.join(' and ') + ' did not want to' : '', first_ && people_ && chosen && s.floor > 1 && chosen.floor === s.floor ? CHARMS[chosen.c].name + ' came along: chosen by ' + chosen.by.map((i) => (i === me ? 'you' : s.seats[i].name)).join(' and ') : '', k.fears ? 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard' : '', k.woken ? 'Woken by you: life +' + Math.round(wokenLife(s.floor) * 100) + '%, strikes +' + Math.round(wokenMight(s.floor) * 100) + '%. Win: two charms' : '', rearsAt(k) ? 'At half its life it rears up and shrugs off the rest. Your sets wake; it strikes harder, and armours the beats that hurt it most' : k.reared && k.reared === k.turn ? 'Reared up: all of yours are awake, and ' + ((l) => (l.length > 1 ? 'beats ' + l.slice(0, -1).join(', ') + ' and ' + l.at(-1) + ' are' : 'beat ' + l[0] + ' is'))(k.hides || [k.sore]) + ' armoured' : '', ...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : '', !acting && !done && !t.won && t.light > 0 ? soon(k, t) : ''].filter(Boolean), habits = $('#habits');
-    if (habits.dataset.now !== rules_.join()) { habits.dataset.now = rules_.join(); habits.textContent = ''; for (const o of rules_) habits.appendChild(el('span', '', o)); }
-    $('#who').textContent = room.where === 'here' ? 'Play together' : 'Table · Leave';
-    $('#where').textContent = 'Floor ' + s.floor + '  ·  Home ' + s.seats[me].album.length;
+    const chosen = s.log.findLast((o) => o.t === 'charm'), first_ = !k.turn && s.phase === 'plan' && s.seats.filter((p) => p.in && !p.mate).length > 1, names = (l) => l.map((i) => (i === me ? 'You' : s.seats[i].name)).join(' + ');
+    const rules_ = [first_ && s.spared && s.spared.length && [s.spared.join(' + ') + ' z', 'It was not woken: ' + s.spared.join(' and ') + ' did not want to'],
+        first_ && chosen && s.floor > 1 && chosen.floor === s.floor && [names(chosen.by) + ' > ' + CHARM_SIGNS[chosen.c], CHARMS[chosen.c].name + ': ' + CHARMS[chosen.c].says],
+        k.fears && [SHAPES[k.fears] + ' > ♥− ▲ ½', 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard'],
+        k.woken && ['♥+' + Math.round(wokenLife(s.floor) * 100) + '% ⚔+' + Math.round(wokenMight(s.floor) * 100) + '%', 'Woken by you. Win: two charms'],
+        rearsAt(k) ? ['♥½ > ⛨ ⚔+', 'At half its life it rears up and shrugs off the rest. Your sets wake; it strikes harder, and armours the beats that hurt it most'] : k.reared && k.reared === k.turn && ['⛨ b' + (k.hides || [k.sore]).join(''), 'Reared up: all of yours are awake, these beats are armoured'],
+        ...k.habits.map((h) => [HABIT_SIGNS[h], HABITS[h].says]), sunk(k) && ['⚔+' + sunk(k) * 20 + '%', 'The stair sinks: it strikes harder every turn'],
+        k.roused && ['♥+ ⚔+' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%', 'Roused by your quick wins: tougher, but one more charm to choose from'], !acting && !done && !t.won && t.light > 0 && soon(k, t)].filter(Boolean), habits = $('#habits');
+    if (habits.dataset.now !== rules_.join()) { habits.dataset.now = rules_.join(); habits.replaceChildren(...rules_.map((o) => drawn_(...o))); }
+    $('#who').textContent = room.where === 'here' ? 'Together' : 'Table';
+    $('#where').textContent = 'Floor ' + s.floor + '  ·  ⌂ ' + s.seats[me].album.length;
     // The beat on which the light goes out, if it does: nobody acts on those after it.
     const out_ = !done && !t.won && t.light <= 0 ? t.beats.findLastIndex((r) => r) : -1;
     cols.forEach(({ far: d, near }, i) => {
         for (const e of [d, near]) e.classList.toggle('after', out_ >= 0 && i > out_);
         const does = t.plan[i + 1], r = t.beats[i];
         near.classList.toggle('now', acting && s.beat === i + 1);
-        const sign = (cls, text, says) => { const e = el('span', cls, text); e.dataset.says = says; d.appendChild(e); const low = near.children[1].appendChild(e.cloneNode(true)); low.dataset.says = says; if (text === '⛨' && !does.strike) low.textContent += ' armour'; };
+        const sign = (cls, text, says) => { const e = el('span', cls, text); e.dataset.says = says; d.appendChild(e); const low = near.children[1].appendChild(e.cloneNode(true)); low.dataset.says = says; if (text === '⛨' && !does.strike) low.textContent = '⛨'; };
         d.textContent = near.children[1].textContent = '';
         if (done) { near.children[1].textContent = near.children[2].textContent = ''; return; }
         if (does.strike && r) sign(r.strike ? 'strike' : 'held', '⚔' + does.strike + (r.strike && r.strike !== does.strike ? '→' + r.strike : ''), r.strike ? 'It strikes: ' + r.strike + ' light lost. Stones on this beat guard' : 'It strikes, and your stones hold');
@@ -196,7 +203,7 @@ function tell() {
         if (i === out_) {
             const dark = 'Here the light goes out. Guard on this beat, or have more light before it';
             for (const e of [d.firstChild, near.children[1].firstChild]) if (e) { e.classList.add('out'); e.dataset.says = dark; }
-            near.children[1].appendChild(el('span', 'strike out', 'light out')).dataset.says = dark;
+            near.children[1].appendChild(el('span', 'strike out', '☀ 0')).dataset.says = dark;
         }
         near.children[2].innerHTML = r ? [r.hit ? '<b class="c0" data-says="All that strikes on this beat: ' + r.hit + ' off the keeper">' + (k.fears ? '−' : '▲') + r.hit + '</b>' : '', r.guard ? '<b class="c2" data-says="Stones keep off up to ' + r.guard + ' of a strike on this beat">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1" data-says="Tide gives back ' + r.heal + ' light">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3" data-says="Every 4 ◆ up to a beat make each Ember of it strike 1 harder, up to twice as hard">◆' + r.mark + '</b>' : ''].join('') : '';
         // All of it on one line, as large as the beat is wide.
@@ -205,11 +212,11 @@ function tell() {
     });
     who();
     const charms = $('#charms'), seatsNow = ':' + s.seats.filter((p) => p.in).length + ':' + innerHeight;
-    if (charms.dataset.now !== s.charms.join() + seatsNow) { charms.dataset.now = s.charms.join() + seatsNow; charms.classList.remove('names'); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); charms.classList.toggle('many', shelf(s).length > 7); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), el('span', '', says(c, s.charms.filter((o) => o === c).length))); charms.appendChild(d); } if (charms.getBoundingClientRect().bottom > $('#room').getBoundingClientRect().top - 44) charms.classList.add('names'); }
+    if (charms.dataset.now !== s.charms.join() + seatsNow) { charms.dataset.now = s.charms.join() + seatsNow; charms.classList.remove('names'); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); charms.classList.toggle('many', shelf(s).length > 7); const times = s.charms.filter((o) => o === c).length; d.append(drawn_(picture(c, times), CHARMS[c].name + ': ' + says(c, times))); charms.appendChild(d); } if (charms.getBoundingClientRect().bottom > $('#room').getBoundingClientRect().top - 44) charms.classList.add('names'); }
     const n = s.table.length, most = roomFor(s), mine = s.seats[me], falls = !t.won && t.light <= 0;
     const push = t.pushed && s.phase === 'plan', turn_ = s.phase === 'plan' ? s.floor + ':' + s.keeper.turn : '';
     if (mine.ready) wasReady = turn_;
-    $('#room').textContent = wasReady && wasReady === turn_ && !mine.ready ? 'Somebody has changed it since you were ready' : push ? `Only ${t.pushed} would be left: you push it over, for ${t.pushed * PUSH_COST} light` : falls && out_ >= 0 && draft.empty && !mine.ready && s.phase === 'plan' ? darkness(t, k, out_) : n >= most ? 'Full: ' + n + ' sets' : n + ' of ' + most + ' sets';
+    $('#room').textContent = wasReady && wasReady === turn_ && !mine.ready ? '↻ changed' : push ? `♥ ${t.pushed} ▸ 0   ☀ −${t.pushed * PUSH_COST}` : falls && out_ >= 0 && draft.empty && !mine.ready && s.phase === 'plan' ? darkness(t, k, out_) : n + ' / ' + most + ' sets';
     $('#room').classList.toggle('push', !!push);
     $('#room').classList.toggle('full', n >= most);
     $('#room').classList.toggle('dark', falls && s.phase === 'plan');
@@ -223,7 +230,7 @@ function tell() {
     $('#out').classList.toggle('used', mine.out >= 0);
     $('#bag span').textContent = '●'.repeat(Math.max(0, SWAPS - mine.swapped)) + '○'.repeat(Math.min(SWAPS, mine.swapped));
     const free = s.phase === 'plan' && s.keeper.turn > 0 && !mine.moves && t.won && !mine.ready;
-    if (free && freed !== s.floor + ':' + s.keeper.turn) { freed = s.floor + ':' + s.keeper.turn; note(s.keeper.great ? 'It falls this turn already. All that stand here go home: build what lights new huts' : 'It falls this turn already: build what you want to take along'); }
+    if (free && freed !== s.floor + ':' + s.keeper.turn) { freed = s.floor + ':' + s.keeper.turn; note(s.keeper.great ? 'It falls: build for home' : 'It falls: build for the next floor'); }
     $('#undo').disabled = s.phase !== 'plan' || (draft.empty && !undoable(s, me));
     $('#ready').disabled = s.phase !== 'plan';
     without($('#without'), s.phase === 'plan' ? mine.ready : s.phase === 'spoils' ? !!mine.took : s.phase === 'fallen' && !!mine.again);
@@ -247,28 +254,47 @@ function who() {
     s.seats.forEach((p, i) => {
         if (!p.in) return;
         const d = el('div', (p.ready || (s.phase === 'spoils' && p.took) ? 'ready' : '') + (talk.voice.speaks(i) ? ' speaks' : '')), word = talk.word(i);
-        d.append(el('b', p.mate ? 'mate' : '', i === me ? 'You' : p.name + (p.mate && gone.has(i) ? ', for ' + gone.get(i) : '')), word ? el('i', '', WORDS[word]) : el('span', '', away(s, p) ? 'away' : s.phase === 'plan' ? (p.ready ? 'ready' : p.hand.length - (i === me ? draft.sets.flat().filter((id) => p.hand.includes(id)).length : 0) + (p.mate && p.moves >= s.seats.reduce((n, o) => n + (o.in && !o.mate ? o.moves : 0), 0) ? ', after you' : ' in hand')) : s.phase === 'spoils' && p.took ? '✓' : ''));
+        d.append(el('b', p.mate ? 'mate' : '', i === me ? 'You' : p.name + (p.mate && gone.has(i) ? ', for ' + gone.get(i) : '')), word ? el('i', '', WORDS[word]) : el('span', '', away(s, p) ? 'away' : s.phase === 'plan' ? (p.ready ? '✓' : p.hand.length - (i === me ? draft.sets.flat().filter((id) => p.hand.includes(id)).length : 0) + (p.mate && p.moves >= s.seats.reduce((n, o) => n + (o.in && !o.mate ? o.moves : 0), 0) ? ' …' : '')) : s.phase === 'spoils' && p.took ? '✓' : ''));
         d.dataset.seat = i;
         seats.appendChild(d);
     });
 }
-/** What a charm does, with the figures it has when it is there twice. */
+/** The drawing of a charm, with the figures it has when it is there twice. */
+const picture = (c, times = 1) => CHARM_SIGNS[c].replace(/\+(\d+)/g, (_, n) => '+' + n * (CHARMS[c].at ? Math.max(1, times) : 1));
+/** The same in words. */
 const says = (c, times = 1) => CHARMS[c].says.replace(/\+(\d+)/g, (_, n) => '+' + n * (CHARMS[c].at ? Math.max(1, times) : 1));
 /** The next thing somebody new does not know yet. */
 function tip() {
     if (!s.keeper) return;
     while (kept.tip < TIPS.length && TIPS[kept.tip].done(s, s.seats[me], kept)) { kept.tip++; keep(); }
     // What is new on the stair just now goes before what is next in the row.
-    const t = asleep(s).length && (kept.slept || 0) < 3 && kept.tip > 1 ? { says: SLEEP } : TIPS[kept.tip], e = $('#tip');
+    const t = asleep(s).length && (kept.slept || 0) < 3 && kept.tip > 1 ? SLEEP : TIPS[kept.tip], e = $('#tip');
     e.hidden = !t || s.phase !== 'plan' || !$('#party').hidden;
-    if (e.hidden) return;
-    e.textContent = t.says;
+    for (const q of ['#bag', '#out']) $(q).classList.toggle('look', !e.hidden && t.at === q);
+    ghost(!e.hidden && t.drags);
+    if (e.hidden || e.dataset.now === t.shows.join()) return;
+    e.dataset.now = t.shows.join();
+    e.replaceChildren(...(t.word ? [el('b', '', t.word)] : []), ...t.shows.map((line) => drawn_(line)));
+}
+
+/** The very first move is shown on the stair itself: three of one's own hand that make a set go up, again and again, until one has laid something. */
+let ghosts = [];
+function ghost(on) {
+    const mine = s.seats[me].hand, key = on && !hold && draft.empty ? mine.join() : '';
+    if (ghosts.key === key) return;
+    for (const e of ghosts) e.remove();
+    ghosts = []; ghosts.key = key;
+    if (!key) return;
+    let three = null;
+    for (const a of mine) for (const b of mine) for (const c of mine) if (!three && a < b && b < c && kindOf(sorted([a, b, c]))) three = sorted([a, b, c]);
+    if (!three) return;
+    three.forEach((id, i) => { const p = at.get(id); if (!p) return; const from = onScreen(p.x, 0.3, HAND_Z), to = onScreen(kindOf(three) === 'run' ? (numberOf(id) - 5) * LANES.width : (numberOf(id) - 5 + (i - 1) * 0.6) * LANES.width, 0, LANES.front - 0.9), e = el('div', 'ghost c' + colourOf(id), numberOf(id) + SHAPES[colourOf(id)]); e.style.cssText = `left: ${from[0]}px; top: ${from[1]}px; --x: ${to[0] - from[0]}px; --y: ${to[1] - from[1]}px; animation-delay: ${i * 0.18}s`; document.body.append(e); ghosts.push(e); });
 }
 
 /** Why the light goes out, in a line: the beat, what strikes there and what stands against it. */
 function darkness(t, k, i) {
     const r = t.beats[i], b = i + 1, came = t.plan[b].strike, empty = !r.who.length;
-    return 'Out on beat ' + b + ': it strikes ' + came + (r.guard ? ', only ' + r.guard + ' guarded' : empty && k.habits.includes('gaps') ? ', because nobody acts there' : ', and no ■ stands there');
+    return b + ':  ⚔' + came + '  ' + (r.guard ? '■' + r.guard : empty && k.habits.includes('gaps') ? 'empty' : 'no ■') + '  ▸  ☀ 0';
 }
 // Between press and click the page stays as it is, whatever the others choose meanwhile.
 let pressing = false;
@@ -313,38 +339,39 @@ function over() {
     // The keeper goes down first, then one is asked.
     o.classList.toggle('late', s.phase === 'spoils' && stage.sinking && (fresh || o.classList.contains('late')));
     if (s.phase === 'spoils') {
-        if (s.seats[me].late) o.append(el('h2', '', 'You are in, with ' + s.seats.filter((p, j) => p.in && j !== me).map((p) => p.name).join(' and ')), el('p', 'ask', 'The others have just beaten floor ' + s.floor + '. They choose what helps all of you from here on. Choose too if you like: nobody waits for you, and the next floor brings you a hand of your own'));
-        else o.append(el('h2', s.keeper.great ? 'feast' : '', s.skip ? 'Straight to floor ' + s.floor : nameOf(s.keeper.who) + ' gives way'));
-        if (s.keeper.great) { const news = s.seats[me].news.length; o.append(el('p', 'ask', 'Its story is done. Every creature on the stair has gone home' + (news ? ', and ' + news + ' hut' + (news > 1 ? 's are' : ' is') + ' lit there' : '')), el('p', '', 'Next comes ' + STORIES[storyOf(s.floor + 1)].name + ': a fresh stair, new hands, full light')); }
-        if (s.keeper.woken && !s.skip) o.append(el('p', 'ask', s.twice ? 'You woke it: two charms come along. This is the first' : 'And the second charm for waking it'));
+        if (s.seats[me].late) o.append(el('h2', '', s.seats.filter((p, j) => p.in && j !== me).map((p) => p.name).join(' + ') + ' + You'), el('p', 'ask', 'Floor ' + (s.floor + 1) + ' is next'));
+        else o.append(el('h2', s.keeper.great ? 'feast' : '', s.skip ? 'Floor ' + s.floor : nameOf(s.keeper.who) + ' ✓'));
+        if (s.keeper.great) { const news = s.seats[me].news.length; o.append(el('p', 'ask', '⌂ +' + news), el('p', '', '▸ ' + STORIES[storyOf(s.floor + 1)].name)); }
+        if (s.keeper.woken && !s.skip) o.append(el('p', 'ask', s.twice ? 'Charm 1 / 2' : 'Charm 2 / 2'));
         const above = waits(s, s.skip ? s.floor : Math.min(100, s.floor + 1)), fear = fearsOf(above);
-        if (s.skip) o.append(el('p', 'ask', 'Three charms come along. This is number ' + (FIRST_CHARMS + 1 - s.skip)));
+        if (s.skip) o.append(el('p', 'ask', 'Charm ' + (FIRST_CHARMS + 1 - s.skip) + ' / ' + FIRST_CHARMS));
         // Who waits above is told whole: what one takes along, chooses and dares hangs on it.
         const next_ = el('div', 'above');
-        next_.append(el('b', '', 'Above waits ' + nameOf(above)), ...(fear ? [el('p', 'fear c' + fear, 'Fears ' + SHAPES[fear] + ' ' + KINDS[fear].toLowerCase() + 's: take some along')] : []), ...habitsOf(above).map((h) => el('p', '', HABITS[h].says)));
+        next_.append(el('b', '', '↑ ' + nameOf(above)), ...(fear ? [drawn_(SHAPES[fear] + ' > ♥− ▲ ½', 'Fears ' + SHAPES[fear] + ' ' + KINDS[fear].toLowerCase() + 's: take some along')] : []), ...habitsOf(above).map((h) => drawn_(HABIT_SIGNS[h], HABITS[h].says)));
         // What it will have, as things are chosen now: with it one can tell what waking it costs.
         const chosen_ = picked >= 0 ? s.offer[picked] : '', calm = s.skip > 1 ? null : above_(s, false, chosen_), wild = s.skip > 1 ? null : above_(s, true, chosen_);
-        if (calm) next_.append(el('p', '', 'Life ' + calm.life + (calm.least ? ' or more' : '') + ', strikes of about ' + calm.might + (calm.sets ? '. ' + calm.sets + ' of its life ' + (calm.sets > 1 ? 'are' : 'is') + ' there because your sets and charms hit so hard' : s.roused && !s.skip ? '. Roused by your quick wins' : '')));
+        if (calm) next_.append(drawn_('♥' + calm.life + (calm.least ? '+' : '') + ' ⚔' + calm.might, 'Its life, and how hard it strikes' + (calm.sets ? '. ' + calm.sets + ' of its life come from how hard your sets and charms hit' : s.roused && !s.skip ? '. Roused by your quick wins' : '')));
         o.append(next_);
         const row = el('div', 'offer'), lifeWith = (c) => above_(s, !!s.seats[me].dares, c).life, bare = s.skip > 1 ? 0 : lifeWith('');
-        s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'None of them' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Your charms stay, and ' + REST + ' more light comes back' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const dear = bare && c !== 'keep' ? lifeWith(c) - bare : 0; if (dear > 0) b.append(el('u', '', 'The next keeper: +' + dear + ' life')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who || s.seats.filter((p) => p.in && !p.mate).length > 1) b.append(el('i', '', who || '\u00a0')); b.onclick = () => { picked = i; pressing = false; over(); }; row.appendChild(b); });
+        s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'None' : CHARMS[c].name + (again ? ' ×2' : '')), c === 'keep' ? drawn_('☀ +' + REST) : drawn_(CHARM_SIGNS[c])); b.dataset.says = c === 'keep' ? 'Your charms stay, and ' + REST + ' more light comes back' : CHARMS[c].says + (again ? ' more, and takes no place' : ''); const dear = bare && c !== 'keep' ? lifeWith(c) - bare : 0; if (dear > 0) b.append(el('u', '', '♥ +' + dear)); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who || s.seats.filter((p) => p.in && !p.mate).length > 1) b.append(el('i', '', who || '\u00a0')); b.onclick = () => { picked = i; pressing = false; over(); }; row.appendChild(b); });
         const full = shelf(s).length >= placesFor(s) && picked >= 0 && s.offer[picked] !== 'keep' && !s.charms.includes(s.offer[picked]), gives = el('div', 'offer gives');
         // (The list comes below all the rest, so that nothing moves away under the pointer.)
-        if (full) { gives.append(el('span', '', 'Which one goes for it?')); shelf(s).forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.title = CHARMS[c].says; b.onclick = () => { drop = i; pressing = false; over(); }; gives.appendChild(b); }); }
-        const up = el('button', 'go', s.seats[me].took ? waiting('took') : picked < 0 ? 'Choose one' : full && drop < 0 ? 'Choose which one goes' : 'Climb on');
+        if (full) { gives.append(el('span', '', 'Instead of')); shelf(s).forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.dataset.says = CHARMS[c].says; b.onclick = () => { drop = i; pressing = false; over(); }; gives.appendChild(b); }); }
+        const up = el('button', 'go', s.seats[me].took ? waiting('took') : picked < 0 ? 'Choose one' : full && drop < 0 ? 'Instead of?' : 'Climb on');
         up.disabled = picked < 0 || (full && drop < 0) || !!s.seats[me].took;
         up.onclick = () => room.say([PICK, picked, Math.max(0, drop)]);
-        if (!s.keeper.great && !s.skip && s.table.length > carries(s)) o.append(el('p', 'ask', 'Up to ' + carries(s) + ' sets climb on with you, ' + s.carry.length + ' chosen: click them on the stair' + (s.seats.filter((p) => p.in && !p.mate).length > 1 ? '. You all choose the same ones together' : '') + (s.seats.filter((p) => p.in).length > 1 ? '. They arrive asleep: add to them, or remake them' : '') + '. The others go home'));
+        if (!s.keeper.great && !s.skip && s.table.length > carries(s)) o.append(el('p', 'ask', 'Climbs: ' + s.carry.length + ' / ' + carries(s) + ' sets'));
         const back = Math.round((s.us.full - s.us.light) * 0.5), lights = s.table.some((t) => !s.seats[me].album.includes(placeOf(t)));
-        if (s.seats[me].late) o.append(el('p', '', '▲ strikes the keeper, ■ guards, ● gives light, ◆ makes every ▲ after it stronger. What lies on the stair belongs to all of you'));
-        else if (!s.skip && lights && s.seats[me].album.length < 12) o.append(el('p', 'small', '★ The first of its sort to go home lights a hut there. Huts give you more light on every climb to come'));
-        if (back && !s.keeper.great && !s.skip) o.append(el('p', '', '+' + back + ' light: half of what is missing comes back'));
-        const home_ = el('button', '', s.seats[me].news.length ? 'See the ' + (s.seats[me].news.length > 1 ? s.seats[me].news.length + ' new huts' : 'new hut') : 'See home'), rest = el('div', 'rest');
+        if (s.seats[me].late) o.append(...TIPS[1].shows.map((line) => drawn_(line)));
+        else if (!s.skip && lights && s.seats[me].album.length < 12) o.append(drawn_('_ _ _ > ⌂★', 'The first of its sort to go home lights a hut. Huts give you more light on every climb to come'));
+        if (back && !s.keeper.great && !s.skip) o.append(drawn_('☀ +' + back, 'Half of the light that is missing comes back'));
+        const home_ = el('button', '', s.seats[me].news.length ? '⌂ +' + s.seats[me].news.length : '⌂'), rest = el('div', 'rest');
         home_.onclick = () => home(true);
         rest.append(home_);
-        if (room.where !== 'here') { const l = el('button', '', 'Leave the table'); l.onclick = leave; rest.append(l); }
+        if (room.where !== 'here') { const l = el('button', '', 'Leave'); l.onclick = leave; rest.append(l); }
         const dare = el('button', 'dare' + (s.seats[me].dares ? ' on' : '')), others = s.seats.filter((p, j) => p.in && !p.mate && !p.late && j !== me);
-        dare.append(el('b', '', 'Wake the next one'), (wild ? 'Life ' + wild.life + (wild.least ? ' or more' : '') + ' instead of ' + calm.life + ', strikes of about ' + wild.might + ' instead of ' + calm.might : '') + '. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : ''), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
+        dare.append(el('b', '', 'Wake the next one'), drawn_(wild ? '♥' + calm.life + ' > ♥' + wild.life + ' ⚔' + calm.might + ' > ⚔' + wild.might : ''), drawn_('✓ > 2 charms'), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' ✓' : ' ✓') : 'all of you') : ''));
+        dare.dataset.says = 'Harder. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : '') + (others.length ? '. Only if all of you want to' : '');
         dare.onclick = () => { pressing = false; room.say([DARE, s.seats[me].dares ? 0 : 1]); };
         o.append(row, ...(s.seats[me].late || s.skip > 1 ? [] : [dare]), ...(full ? [gives] : []));
         // The way on stays where it is, however much there is to tell; with too much for the window
@@ -359,21 +386,21 @@ function over() {
     if (s.phase === 'fallen') {
         const e = s.ended;
         if (kept.last !== e.at + s.home.length) { kept.last = e.at + s.home.length; kept.runs.push({ when: Date.now(), floor: e.floor, home: e.home }); keep(); }
-        const mine = s.seats[me], many = s.seats.filter((p) => p.in && !p.mate).length > 1, where = el('div', 'offer begins'), see = el('button', '', 'See home');
+        const mine = s.seats[me], many = s.seats.filter((p) => p.in && !p.mate).length > 1, where = el('div', 'offer begins'), see = el('button', '', '⌂ Home');
         see.onclick = () => home(true);
         for (const f of begins(s)) {
             const b = el('button', mine.again === f ? 'on' : ''), who_ = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.again === f).map((p) => p.name).join(', ');
-            b.append(el('b', '', f === 1 ? 'Climb again' : 'Climb from floor ' + f), f === 1 ? 'From the foot of the stair' : (f === STRAIGHT ? '' : STORIES[storyOf(f)].name + ': ') + 'choose three charms first');
+            b.append(el('b', '', 'Floor ' + f), f === 1 ? '' : (f === STRAIGHT ? '' : STORIES[storyOf(f)].name + '  ') + '+3 ★');
             if (many) b.append(el('i', '', who_ || '\u00a0'));
             b.onclick = () => { pressing = false; room.say([AGAIN, f]); };
             where.append(b);
         }
-        o.append(el('h2', '', 'The light went out on floor ' + e.floor), el('p', 'ask', nameOf(e.who) + ' had ' + e.left + ' left. ' + (e.came ? 'On beat ' + e.beat + ' it struck ' + e.came + ', and ' + (e.held ? 'only ' + e.held + ' was' : 'nothing was') + ' held off' : '')), el('p', '', s.home.reduce((n, t) => n + t.length, 0) + ' creatures came home, ' + e.lost + ' stayed on the stair  ·  most floors beaten: ' + s.seats[me].best + (s.seats[me].news.length ? '  ·  ' + s.seats[me].news.length + ' new places lit' : '')), el('p', '', 'The keepers here are tired: ' + Math.round(100 - strengthLeft(s) * 100) + '% weaker next time'), where, ...(many && mine.again ? [el('p', '', waiting('again'))] : []), see, mates());
+        o.append(el('h2', '', 'Floor ' + e.floor), el('p', 'ask', nameOf(e.who) + '  ♥ ' + e.left), ...(e.came ? [drawn_('b' + e.beat + ' ⚔' + e.came + ' > ⛨' + (e.held || 0) + ' > ☀0', 'The strike that put the light out, and what was held off')] : []), el('p', '', '⌂ +' + s.home.reduce((n, t) => n + t.length, 0) + (s.seats[me].news.length ? '  ·  ★ ' + s.seats[me].news.length : '') + '  ·  best ' + s.seats[me].best), drawn_('♥ −' + Math.round(100 - strengthLeft(s) * 100) + '%', 'The keepers here are tired: weaker next time'), where, ...(many && mine.again ? [el('p', '', waiting('again'))] : []), see, mates());
     }
 }
 function mates() {
     const d = el('div', 'offer mates'), most = 4 - s.seats.filter((p) => p.in && !p.mate).length;
-    for (const n of [0, 1, 2, 3].slice(0, most + 1)) { const b = el('button', (s.keeper ? s.seats.filter((p) => p.in && p.mate).length : kept.mates) === n ? 'on' : '', n ? 'With ' + n : 'Alone'); b.onclick = () => { kept.mates = n; keep(); room.say([MATES, n]); for (const o of d.children) o.classList.toggle('on', o === b); }; d.appendChild(b); }
+    for (const n of [0, 1, 2, 3].slice(0, most + 1)) { const b = el('button', (s.keeper ? s.seats.filter((p) => p.in && p.mate).length : kept.mates) === n ? 'on' : '', n ? '+' + n + ' ⚙' : 'Alone'); b.onclick = () => { kept.mates = n; keep(); room.say([MATES, n]); for (const o of d.children) o.classList.toggle('on', o === b); }; d.appendChild(b); }
     return d;
 }
 
@@ -395,7 +422,7 @@ let stepBack = null;
 function changed(wish) {
     wasReady = '';
     for (let part; (part = next());) {
-        if (!holds(part)) { note('The stair holds ' + roomFor(s) + ' sets: make two into one'); break; }
+        if (!holds(part)) { note('Full: ' + roomFor(s) + ' sets'); break; }
         room.say([LAY, ...planToBytes(part)]);
         kept.laid++;
         sound.whole(part.reduce((a, b) => (b.length > a.length ? b : a)).map((id) => [colourOf(id), numberOf(id)]).sort((a, b) => a[1] - b[1]));
@@ -429,7 +456,7 @@ addEventListener('pointerdown', (ev) => {
     if (!e || !s || ev.button) return;
     const id = +e.dataset.id, r = e.getBoundingClientRect();
     if (s.phase === 'spoils') { sends(id); return; }
-    if (s.phase !== 'plan') { if (s.phase === 'act') note('The strike is running: move them when it is over'); return; }
+    if (s.phase !== 'plan') { if (s.phase === 'act') note('Wait for the strike'); return; }
     if (hint.size) { hint.clear(); draw(); }
     hold = { id, x: ev.clientX, y: ev.clientY, dx: ev.clientX - r.left, dy: ev.clientY - r.top, moved: false };
     sound.touch(colourOf(id), numberOf(id));
@@ -438,10 +465,10 @@ addEventListener('pointerdown', (ev) => {
 /** After a win: the set of this creature climbs on, or goes home after all. */
 function sends(id) { const k = s.table.findIndex((t) => t.includes(id)); if (k >= 0) room.say([SEND, id, s.carry.includes(k) ? 2 : 1]); }
 /** What a creature does, beside it, while the pointer rests on it. */
-function beside(t, r) { const half = t.offsetWidth / 2 + 8; Object.assign(t.style, { left: Math.max(half, Math.min(innerWidth - half, r.left + r.width / 2)) + 'px', top: r.top - 6 + 'px' }); }
+function beside(t, r) { const half = t.offsetWidth / 2 + 8; Object.assign(t.style, { left: Math.max(half, Math.min(innerWidth - half, r.left + r.width / 2)) + 'px', top: (r.top < 130 && r.bottom ? r.bottom + t.offsetHeight + 8 : r.top - 6) + 'px' }); }
 let aimed = null;
 function about(ev) {
-    const at = !hold && ev.target.closest, e = at && ev.target.closest('.piece'), sign = at && ev.target.closest('.far span, .theirs span, .ours b, #out, #bag'), t = $('#about');
+    const at = !hold && ev.target.closest, e = at && ev.target.closest('.piece'), sign = at && ev.target.closest('[data-says]'), t = $('#about');
     t.hidden = !e && !sign;
     if (sign) { const r = sign.getBoundingClientRect(); t.textContent = sign.dataset.says; beside(t, r); return; }
     if (!e || !s) return;
@@ -497,14 +524,14 @@ addEventListener('pointerup', (ev) => {
     if (below(cy)) {
         if (inPlan && !mine.fresh.includes(h.id)) { draft.back([h.id], s.table); if (!inHand && !withPlan(s.table, plans()).some((o) => o.ids.includes(h.id) && kindOf(o.ids))) rejoin(h.id); }
         else if (mine.fresh.includes(h.id) || mine.out === h.id) backToHand(h.id);
-        else if (!inHand) note('Only what you laid this turn goes back to your hand');
+        else if (!inHand) note('Only what you laid this turn');
         draw();
         return;
     }
     const [fx, , fz] = onFloor(cx, cy, 0.6);
-    if ((inHand || inPlan) && !target(cx, cy, h.id) && lone(s).some((o) => o !== h.id && at.has(o) && Math.hypot(at.get(o).x - fx, at.get(o).z - fz) < 0.7)) { note('That one stands alone this turn: nothing goes with it'); draw(); return; }
+    if ((inHand || inPlan) && !target(cx, cy, h.id) && lone(s).some((o) => o !== h.id && at.has(o) && Math.hypot(at.get(o).x - fx, at.get(o).z - fz) < 0.7)) { note('That one stands alone'); draw(); return; }
     if (lone(s).includes(h.id)) { note(mine.out === h.id ? 'It stands alone this turn: drag it back to your hand first' : (s.seats.find((p) => p.out === h.id) || { name: 'Another' }).name + ' sent it out alone: only they can take it back'); draw(); return; }
-    if (!inHand && !inPlan && (on(bag) || on(slot) || (cx < Math.max(bag.right, slot.right) + 12 && cy > slot.top - 12)) && !mine.fresh.includes(h.id) && mine.out !== h.id) { note('Only creatures of your hand can go there'); draw(); return; }
+    if (!inHand && !inPlan && (on(bag) || on(slot) || (cx < Math.max(bag.right, slot.right) + 12 && cy > slot.top - 12)) && !mine.fresh.includes(h.id) && mine.out !== h.id) { note('Only from your hand'); draw(); return; }
     const to = target(cx, cy, h.id), own_ = !inHand && !inPlan && withPlan(s.table, plans()).find((o) => o.ids.includes(h.id));
     if (own_ && to && to.ids.every((id) => own_.ids.includes(id))) note('It is back in its set');
     draft.put([h.id], to && to.ids[0], s.table);
@@ -524,7 +551,7 @@ function backToHand(id) {
     if (takeBack(structuredClone(s), me, id)) room.say([BACK, id]);
     // Laid with others from the stair: they go back to where they were, and it to the hand.
     else if (undone(then, me) && then.seats[me].hand.includes(id)) room.say([UNDO]);
-    else note('Its set falls apart without it: take the others out of it first');
+    else note('Its set would fall apart');
 }
 const below = (y) => y > below.line();
 below.line = () => onScreen(0, 0, LANES.front + 0.35)[1];
@@ -576,7 +603,7 @@ function fits(id) {
         const f = forecast(s, s.table.map((o) => (o.includes(t.ids[0]) ? sorted([...t.ids, id]) : o))), v = f.dealt * 2 - f.taken * 3 + (f.won ? 999 : 0);
         if (v > most) { most = v; best = t.ids[0]; }
     }
-    if (best === null) { note('It fits no set as they stand'); return; }
+    if (best === null) { note('It fits no set'); return; }
     draft.put([id], best, s.table);
     changed();
 }
@@ -585,7 +612,7 @@ function help() {
     if (s.phase !== 'plan') return;
     const got = find(s.table, s.seats[me].hand, { deep: 3, tries: 4000 });
     hint.clear();
-    if (got && !holds(got.plan)) note('The stair is full: add to its sets, or make two into one');
+    if (got && !holds(got.plan)) note('Full: ' + roomFor(s) + ' sets');
     else if (got) { for (const id of got.plan.flat()) hint.add(id); note('Those that shine make sets together'); } else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note((p.hand.length ? 'Nothing of your hand goes down as it is' : 'All of your hand is down') + (more ? ': ' + more : ': move those on the stair, or strike')); }
     draw();
 }
@@ -653,7 +680,7 @@ function laid() {
         if (o.t === 'give') { if (o.to === me && s.seats[o.who] && s.frame - o.f < 60) { note(s.seats[o.who].name + ' gives you ' + SHAPES[colourOf(o.id)] + ' ' + numberOf(o.id)); setTimeout(() => label(o.id, 'from ' + s.seats[o.who].name, 15000), 50); sound.swap(); } continue; }
         if (o.t === 'charm') for (const e of pieces) delete e.dataset.by;
         if (o.t === 'charm' && s.frame - o.f < 60 && s.seats.filter((p) => p.in && !p.mate).length > 1) { note(CHARMS[o.c].name + ' comes along, chosen by ' + o.by.map((i) => (i === me ? 'you' : s.seats[i].name)).join(' and ') + (o.turn >= 0 && s.seats[o.turn] ? '. You chose differently, and between two floors one of you decides in turn' : '')); continue; }
-        if (o.t === 'ends' && s.frame - o.f < 60) note('It cannot stand any longer: your sets finish it');
+        if (o.t === 'ends' && s.frame - o.f < 60) note('Your sets finish it');
         if (o.t === 'theirs' && o.who === me && s.frame - o.f < 60) note(s.seats[o.whom].name + ' wants that to climb: it stays');
         if (o.t === 'worse' && s.frame - o.f < 60) { worse = o; note((by ? by + ' has changed something: ' : 'With that ') + (o.light ? 'light ' + o.light[1] + ' would be left, not ' + o.light[0] + '. Strike again if that is right' : o.won ? nameOf(s.keeper.who) + ' would stand, with ' + o.life + ' left' : 'the light would go out')); }
         else if (o.t === 'carry' && by && at.has(o.id)) label(o.id, by + (o.on ? ': climbs' : ': goes home'));
@@ -693,7 +720,7 @@ function undo() {
 }
 $('#undo').onclick = undo;
 $('#hint').onclick = help;
-$('#ready').onclick = () => { if (draft.sets.length) { note('Finish the set with the broken edge first, or drag it back to your hand'); return; } room.say([READY, s.seats[me].ready ? 0 : 1]); };
+$('#ready').onclick = () => { if (draft.sets.length) { note('One set is not whole'); return; } room.say([READY, s.seats[me].ready ? 0 : 1]); };
 addEventListener('keydown', (ev) => {
     if (ev.target.tagName === 'INPUT') return;
     if (ev.key === 'Escape' && !$('#party').hidden) { party(false); return; }
@@ -728,7 +755,7 @@ function party(open, says = '') {
         if (!kept.name || !kept.where) { party(true, kept.name ? 'Which computer?' : 'A name first'); return; }
         const [host, port] = kept.where.split(':');
         sit.disabled = true; sit.textContent = 'Going there';
-        try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, kept: mineToo(), onclose: (why, left) => { if (left) { enter(left); note('The table is gone. The climb goes on here, and the computer plays for the others'); return; } alone(); party(true, why); } })); bring = true; party(false); } catch (e) { party(true, e.message); }
+        try { enter(await join(rules, { host, port: +port || PORT, name: kept.name, kept: mineToo(), onclose: (why, left) => { if (left) { enter(left); note('The table is gone: you climb on here'); return; } alone(); party(true, why); } })); bring = true; party(false); } catch (e) { party(true, e.message); }
     };
     // With a computer named, sitting down there is what one is about to do.
     const lit = () => { const there = !away && !!where.value.trim(); sit.classList.toggle('go', there); back.classList.toggle('go', !there); };
@@ -736,13 +763,13 @@ function party(open, says = '') {
     sit.onclick = go; where.onkeydown = (ev) => { if (ev.key === 'Enter') go(); };
     back.onclick = () => party(false);
     const table = el('div', 'offer');
-    if (away) { const l = el('button', '', 'Leave the table'); l.onclick = leave; table.append(l); if (s.seats.some((p, i) => p.in && !p.mate && i !== me)) table.append(el('p', '', 'The computer plays on with your hand, and what you laid stays: the others lose nothing')); } else table.append(where, sit);
-    const ends = s && s.keeper && (s.floor > 1 || s.charms.length) && !away ? el('p', '', 'Sitting down there ends your climb here. Your huts come along') : '';
+    if (away) { const l = el('button', '', 'Leave the table'); l.onclick = leave; table.append(l); if (s.seats.some((p, i) => p.in && !p.mate && i !== me)) table.append(el('p', '', 'The computer plays on for you')); } else table.append(where, sit);
+    const ends = s && s.keeper && (s.floor > 1 || s.charms.length) && !away ? el('p', '', 'Ends this climb  ·  ⌂ stays') : '';
     const loud = el('input');
     loud.type = 'range'; loud.min = 0; loud.max = 1; loud.step = 0.05; loud.value = kept.loud; loud.setAttribute('aria-label', 'How loud');
     loud.oninput = () => { kept.loud = +loud.value; sound.loud(kept.loud); keep(); }; loud.onchange = () => sound.touch(1, 5);
     const heard = el('label', 'loud', 'Sound'); heard.append(loud);
-    p.append(el('h2', '', 'Hollowstair'), name, heard, el('p', '', 'Partners the computer plays'), mates(), ...foot(), el('p', '', away ? 'At the table on ' + room.where : 'Or together, at a table on another computer'), table, ends, el('p', 'bad', says), back);
+    p.append(el('h2', '', 'Hollowstair'), name, heard, mates(), ...foot(), el('p', '', away ? room.where : 'Together'), table, ends, el('p', 'bad', says), back);
     tip();
 }
 /** The wall at home: a place for every set there can be. */
@@ -779,9 +806,9 @@ function farewell({ beaten, with: who, floor, laid, lit, others }) {
     for (const o of beaten.slice(-20)) fallen.append(el('span', o.woken ? 'woken' : '', nameOf(o.who)));
     on.onclick = () => party(true);
     p.append(el('h2', '', 'You left on floor ' + floor), ...(names.length ? [el('p', 'ask', 'With ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' : '') + names.at(-1))] : []),
-        ...(beaten.length ? [el('p', '', beaten.length + (beaten.length > 1 ? ' keepers' : ' keeper') + ' brought down'), fallen] : []),
-        el('p', '', (laid ? 'You laid ' + laid + ' creatures  ·  ' : '') + lit + ' huts are lit at home'),
-        ...(others ? [el('p', '', 'The computer plays on with your hand: the others lose nothing')] : []), ...(kept.from > 1 ? [el('p', '', 'Your own stair begins at floor ' + kept.from)] : []), on);
+        ...(beaten.length ? [fallen] : []),
+        el('p', '', (laid ? laid + ' laid  ·  ' : '') + '⌂ ' + lit),
+        ...(others ? [el('p', '', 'The computer plays on for you')] : []), ...(kept.from > 1 ? [el('p', '', 'Yours begins at floor ' + kept.from)] : []), on);
     tip();
 }
 async function home(open) {
@@ -790,7 +817,7 @@ async function home(open) {
     if (!open) { swap(isle.canvas, view_); return; }
     const { album, news } = s.seats[me], since = album.filter((p) => !tale.had.includes(p)), n = album.length, next = (Math.floor(n / 8) + 1) * 8, b = el('button', 'go', 'Back to the stair'), says = el('div', 'says'), title = el('div', 'title');
     b.onclick = () => home(false);
-    title.append(el('h2', '', 'Home'), el('p', '', n + ' of ' + PLACES + ' huts lit' + (since.length ? ', ' + since.length + ' of them since you sat down' : '') + '  ·  every climb begins with ' + glow(album) + ' more light' + (next <= PLACES ? '  ·  2 more at ' + next : '')), el('p', 'how', 'A set that goes home for the first time lights a hut'));
+    title.append(el('h2', '', 'Home'), el('p', '', '⌂ ' + n + ' / ' + PLACES + (since.length ? '  ★ ' + since.length : '') + '  ·  ☀ +' + glow(album) + (next <= PLACES ? '  ·  ☀ +2 at ' + next : '')));
     if (!isle.canvas) { isle.canvas = el('canvas'); isle.coming = createHome(isle.canvas, stage.kinds).then((o) => { isle.home = o; }); }
     view_.canvas.remove();
     h.replaceChildren(isle.canvas, title, says, b);
@@ -800,14 +827,14 @@ async function home(open) {
     if (h.hidden) return;
     o.scene.attachTo(isle.canvas);
     o.resize(innerWidth, innerHeight); o.show(album, news);
-    for (let k = 0; k < 5; k++) { const have = album.filter((p) => o.of(p).style === k).length, l = el('div', 'hill c' + k, k < 4 ? SHAPES[k] + ' ' + ABOUT[k][0] + '  ' + have + ' of 28' : 'One number, different kinds  ' + have + ' of 45'), [x, y] = o.over(k); l.style.left = x + 'px'; l.style.top = y + 'px'; h.append(l); }
+    for (let k = 0; k < 5; k++) { const have = album.filter((p) => o.of(p).style === k).length, l = el('div', 'hill c' + k, k < 4 ? SHAPES[k] + ' ' + ABOUT[k][0] + '  ' + have + ' / 28' : '▲●■◆  ' + have + ' / 45'), [x, y] = o.over(k); l.style.left = x + 'px'; l.style.top = y + 'px'; h.append(l); }
     since.forEach((p, i) => { const { at } = o.of(p), [x, y] = o.onScreen(at[0], at[1] + 0.95, at[2]), e = el('div', 'new', '★'); e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.animationDelay = Math.min(2.4, i * 0.09) + 's'; h.append(e); });
     isle.canvas.onpointermove = (ev) => {
         const p = o.at(ev.clientX, ev.clientY);
         says.hidden = p < 0;
         if (p < 0) return;
         const { kinds, numbers, at } = o.of(p), [x, y] = o.onScreen(at[0], at[1] + 1.05, at[2]);
-        says.textContent = (kinds.length > 1 ? kinds.map((k) => SHAPES[k] + numbers[0]).join(' ') : SHAPES[kinds[0]] + ' ' + numbers[0] + ' to ' + numbers.at(-1)) + (album.includes(p) ? (since.includes(p) ? '  ★ came today' : '') : '  still dark');
+        says.textContent = (kinds.length > 1 ? kinds.map((k) => SHAPES[k] + numbers[0]).join(' ') : SHAPES[kinds[0]] + ' ' + numbers[0] + '–' + numbers.at(-1)) + (album.includes(p) ? (since.includes(p) ? '  ★' : '') : '  ·  dark');
         says.style.left = x + 'px'; says.style.top = y + 'px';
     };
 }
