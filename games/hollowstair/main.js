@@ -142,6 +142,8 @@ function tell() {
     $('#ready').textContent = mine.ready ? 'Waiting' : !draft.empty && s.phase === 'plan' ? 'A set is not whole' : t.won ? 'Strike and win' : falls ? 'Strike and fall' : 'Strike';
     $('#ready').classList.toggle('falls', falls && s.phase === 'plan');
     $('#ready').classList.toggle('waits', mine.ready);
+    // (The numbers at the top are those of the whole sets; they are faint while one is not.)
+    document.body.classList.toggle('half', !draft.empty && s.phase === 'plan');
     $('#ready').classList.toggle('unwhole', !mine.ready && !draft.empty && s.phase === 'plan');
     $('#bag').classList.toggle('used', mine.swapped >= SWAPS || !s.bag.length);
     $('#out').classList.toggle('used', mine.out >= 0);
@@ -271,15 +273,17 @@ addEventListener('pointerup', (ev) => {
     const mine = s.seats[me], inPlan = draft.sets.some((o) => o.includes(h.id)), inHand = mine.hand.includes(h.id);
     if (!h.moved) { if (inHand && !inPlan) fits(h.id); return; }
     const cx = ev.clientX - h.dx + box.p / 2, cy = ev.clientY - h.dy + box.p / 2;
+    // One of your own that lies on the stair since this turn goes there too, by way of the hand.
+    const own = inHand || mine.fresh.includes(h.id), lift = () => { if (inPlan) draft.back([h.id], s.table); if (!inHand) room.say([BACK, h.id]); };
     const bag = $('#bag').getBoundingClientRect();
-    if (inHand && !inPlan && cx < bag.right + 12 && cy > bag.top - 12) {
-        if (mine.swapped >= SWAPS) note('Two swaps a turn'); else { room.say([SWAP, h.id]); sound.swap(); }
+    if (own && cx < bag.right + 12 && cy > bag.top - 12) {
+        if (mine.swapped >= SWAPS) note('Two swaps a turn'); else { lift(); room.say([SWAP, h.id]); sound.swap(); }
         draw();
         return;
     }
     const slot = $('#out').getBoundingClientRect();
-    if (inHand && !inPlan && cx < slot.right + 12 && cy > slot.top - 12) {
-        if (mine.out >= 0) note('One a turn stands alone'); else room.say([OUT, h.id]);
+    if (own && cx < slot.right + 12 && cy > slot.top - 12) {
+        if (mine.out >= 0) note('One a turn stands alone'); else { lift(); room.say([OUT, h.id]); }
         draw();
         return;
     }
