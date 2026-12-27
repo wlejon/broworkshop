@@ -137,7 +137,7 @@ export function createView(canvas) {
             const r = Math.max(7, u * 0.1), ax = x + q.dir * r * 1.5; g.fillStyle = '#efe9dccc'; g.beginPath(); g.moveTo(ax, top - r * 0.6); g.lineTo(ax + q.dir * r * 0.8, top); g.lineTo(ax, top + r * 0.6); g.fill();
             taste(g, q.craves, x, top, r);
             if (q.party || q.stranger) coin(g, x - q.dir * r * 2, top, r * 0.8);
-            if (k.great) greats.push(() => { const y0 = Math.max(150, top - u * 0.3); panel(x - u * 0.62, y0, u * 1.24, 12, '#0c0a18e0', 6); panel(x - u * 0.62 + 2, y0 + 2, (u * 1.24 - 4) * Math.max(0.04, left), 8, TASTE_COLOURS[q.craves], 4); font(14, 700); text(`${Math.round(100 * left)} %${q.turns ? ' \u2190' : ''}`, Math.max(L.left + 130, Math.min(L.right - 130, x)), y0 - 6, '#ffe9a6'); });
+            if (k.great) greats.push(() => { const y0 = Math.max(150, top - u * 0.3); panel(x - u * 0.62, y0, u * 1.24, 12, '#0c0a18e0', 6); panel(x - u * 0.62 + 2, y0 + 2, (u * 1.24 - 4) * Math.max(0.04, left), 8, TASTE_COLOURS[q.craves], 4); font(14, 700); text(`${Math.round(100 * left)} %`, Math.max(L.left + 130, Math.min(L.right - 130, x)), y0 - 6, '#ffe9a6'); });
             if (L.own) hits.push({ x: x - u * 0.26, y: y - tall(q.kind, u) - u * 0.2, w: u * 0.52, h: tall(q.kind, u) + u * 0.25, ghost: q.id });
         }
     }
