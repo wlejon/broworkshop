@@ -45,7 +45,7 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   multiplier begins anew; what is given up of it strikes the lock, 6 % of it for each half, shared
 out among those who play. All are told who banks, and a right click on Bank asks the others to. So one banks to open a lock a bell sooner, or saves the blow for the
 last one. What is carried when the vault opens is banked; if dawn
-  comes and the vault is shut, it stays behind. And from the third lock on one blow
+  comes and the vault is shut, everybody keeps as much of it as the lock before them is full. And from the third lock on one blow
   is always after whoever carries the most, and stops following them only just
   before it falls.
 
@@ -53,7 +53,8 @@ last one. What is carried when the vault opens is banked; if dawn
 
 Four locks, one behind the other, and nine bells until dawn. A lock fills with the
 gold everybody picks up, whoever does, for as many bells as it takes: it keeps what
-it has, and what is over goes to the next, only the vault itself begins empty. When it opens it pays each of them, and
+it has, and what is over goes to the next, only the vault itself begins empty. What the locks behind it will ask, and by which bell this one is open
+in good time, stands on the page from the first bell on. When it opens it pays each of them, and
 they choose one of three gifts for the rest of the night. The one most point at is taken;
 of equals none is until somebody changes over or lets chance decide. The third comes with a
 harder lock that pays three times as much. The warden grows stronger with every

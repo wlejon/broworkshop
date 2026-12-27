@@ -12,7 +12,7 @@
 // (DOORS); behind the last lock the night is won.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, pieceOf, isCircuit, isGroup } from "./sets.js";
 import { onBench, handOf, shut, stage, settle, heldBy, helps } from "./plans.js";
-import { BELLS, ROOMS, level, has, openRoom, early, offer, chosen } from "./locks.js";
+import { BELLS, ROOMS, level, has, openRoom, early, kept, offer, chosen } from "./locks.js";
 import { houseOf, askOf, turned } from "./houses.js";
 import { tally, CHANCE } from "/lib/together/votes.js";
 export { onBench, handOf, shut, heldBy };
@@ -537,8 +537,8 @@ function endRound(state) {
     for (const p of state.players) if (p.on && p.clean && p.haul) p.times = Math.min(8, p.times + 1);
     const { lock } = state, won = lock.open && state.room === ROOMS;
     if (won || state.round >= ROUNDS) {
-        // At dawn, with the vault shut, what is not banked stays behind.
-        for (const p of state.players) if (p.on) { if (!won) { p.did.left = Math.floor(p.haul * p.times / 2); p.haul = 0; } bank(state, p); if (won) p.bank += (ROUNDS - state.round) * early(state); }
+        // At dawn, with the vault shut, one keeps of what is not banked as much as the lock is full: also the last bell brings something.
+        for (const p of state.players) if (p.on) { if (!won) { const all = Math.floor(p.haul * p.times / 2), own = Math.floor(all * kept(state)); p.did.left = all - own; p.did.kept = own; p.bank += own; p.haul = 0; } bank(state, p); if (won) p.bank += (ROUNDS - state.round) * early(state); }
         count(state); state.phase = OVER; say(state, 'over');
         return;
     }
