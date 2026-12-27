@@ -198,7 +198,8 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     const page = shatterbank, { view, ui } = page, $ = (id) => document.getElementById(id), said = (id) => $(id).dataset.said || '', canvas = $('floor'); page.running = false;
     const go = (k = 1) => { for (let i = 0; i < k; i++) page.step(); advanceTime(17); flush(); };
     const at = (kind, x, y, button = 0) => canvas.dispatchEvent(new PointerEvent(kind, { clientX: x, clientY: y, button, bubbles: true }));
-    const click = (x, y) => { at('pointermove', x, y); at('pointerdown', x, y); at('pointerup', x, y); go(); };
+    // (A real press of the button: it goes to whatever lies on top there.)
+    const click = (x, y) => { mouseMove(x, y); mouseDown(x, y); mouseUp(x, y); go(); };
     const looked = () => { const end = Date.now() + 20000; while (!ui.look && Date.now() < end) { go(); wallSleep(5); } go(2); return !!ui.look; };
     shot('start');
     page.begin({ mode: 0, partners: 1, wit: 60, seed: 21 }); go(4);

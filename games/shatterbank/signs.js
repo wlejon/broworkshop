@@ -9,7 +9,8 @@ const disc = (g, x, y, r, c, ry = r) => { g.fillStyle = c; g.beginPath(); g.elli
 const tile = (g, x, y, r, [top, side]) => { g.fillStyle = side; g.fillRect(x - r, y - r * 0.55, r * 2, r * 1.35); g.fillStyle = top; g.fillRect(x - r, y - r * 0.75, r * 2, r * 1.15); };
 const crackIn = (g, x, y, r) => path(g, '#2a1c14', Math.max(1.5, r * 0.18), [x - r * 0.75, y - r * 0.6], [x - r * 0.2, y - r * 0.25], [x - r * 0.35, y + r * 0.05], [x + r * 0.35, y - r * 0.05], [x + r * 0.7, y + r * 0.35]);
 const pile = (g, x, y, r, n) => stack(g, x, y + r * 0.72, r * 2.7, n);
-const head = (g, x, y, r, kind, more) => thief(g, x, y + r * 0.95, r * (kind === 4 ? 1.75 : kind === 2 ? 2.5 : 3.1), kind, more);
+// (A thief is as dark as what it stands on: a pale rim lifts it off.)
+const head = (g, x, y, r, kind, more) => { g.save(); g.shadowColor = '#d9cdf0'; g.shadowBlur = Math.max(3, r * 0.3); for (let k = 0; k < 2; k++) thief(g, x, y + r * 0.95, r * (kind === 4 ? 1.75 : kind === 2 ? 2.5 : 3.1), kind, more); g.restore(); };
 
 /** Each draws itself in ink `c` into the square of half width r about (x, y). `wide`: how wide it is, of its height. */
 const SIGNS = {
