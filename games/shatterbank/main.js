@@ -10,6 +10,7 @@ import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
 import { Comings, list } from "/lib/together/comings.js";
 import { played, watchMoves } from "/lib/together/still.js";
+import { wishes } from "/lib/together/again.js";
 import { tally, asking, CHANCE } from "/lib/together/votes.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('floor'), view = createView(canvas);
@@ -86,12 +87,12 @@ async function sit() {
     const [host, port] = kept.where.split(':');
     menu(`Going to ${host}\u2026`);
     try {
-        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { hush(); room = null; $('over').hidden = $('acts').hidden = $('gifts').hidden = true; $('start').hidden = false; menu(why); } });
+        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', kept: kept.book, onclose: (why) => { hush(); room = null; $('over').hidden = $('acts').hidden = $('gifts').hidden = true; $('start').hidden = false; menu(why); } });
         arrived = true; menu(''); enter();
     } catch (e) { menu(e.message + '.'); }
 }
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
-function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
+function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; $('go').textContent = !room || room.where === 'here' ? 'Start' : room.seated && me().next && house().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; }
 /** Whether this person has moved: whoever does not for long can be gone on without. */
 const stirs = watchMoves(), held = () => (stirs() ? 1 : 0);
 function step() { room.once(held()); news(); }
@@ -105,7 +106,7 @@ function news() {
     if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.from = -1; ui.hint = null; view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
     ui.they = others(g, at);
     const all = everybody(g), want = all.filter((o) => o.next), first = want.find((o) => o.i === g.led) || want[0];
-    const wish = first ? `${first.i === ui.me ? 'You want' : first.name + ' wants'} a new night. ` + (p.next ? `Waiting for ${list(all.filter((o) => !o.next && !o.away).map((o) => o.name))}` : 'It begins when all of you have pressed for one') : '';
+    const wish = wishes(first, p, list(all.filter((o) => !o.next && !(o.away && s.phase === OVER)).map((o) => o.name)), s.phase === OVER, 'a new night', 'Ask for a new night');
     if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && s.phase !== OVER) say(wish, 600); }
     for (const e of s.events) {
         if (e.id <= seen) continue;

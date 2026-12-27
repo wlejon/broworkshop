@@ -1,32 +1,101 @@
-// game.js — Bellcourt as lib/together's room.js wants it.
-import { createState, tick, order, sit, leave, newRun, people, awaited, NAME_OF, OPS, PLAY, DOORS, OVER, SEATS } from "./rules.js";
+// game.js — Bellcourt as lib/together's room.js wants it: one run together, or two
+// with the same masks and doors, each at its own pace, of which the one with more
+// points wins. Each is a run by itself (rules.js), and nothing done in one reaches
+// the other.
+import { createState, tick, order, sit, leave, moveSeat, people, present, NAMES, OPS, PLAY, DOORS, OVER, SEATS, COURTS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
+import { fade, wish, agreed } from "/lib/together/again.js";
+import { spread, TOGETHER, ALLIES } from "/lib/together/sides.js";
 
+export const MODES = [
+    { name: 'All together', says: 'One court, and all of you in it' },
+    { name: '1 against 1', says: 'Two courts with the same masks, and one of you in each. More points at the end win' },
+    { name: '2 against 2', says: 'Two courts with the same masks, and two in each. People are spread over both' },
+    { name: '2 against 2, people in one', says: 'Two courts with the same masks. All people are in one, computers in the other' },
+];
+const OTHERS = ['Edda', 'Joris', 'Wil', 'Nanna'];
 /** A command besides those of rules.js: going on without somebody who has not stirred for long, [WITHOUT, seat]. */
 export const WITHOUT = 21;
-/** Whether p has done what everybody waits for: rung, pointed at a door, asked for another run. */
-export const ready = (s, p) => (s.phase === PLAY ? p.done : s.phase === DOORS ? p.door >= 0 : s.phase !== OVER || !!p.next);
+/** The run seat i belongs to, and who sits there. */
+export const runOf = (g, i) => g.runsOf[g.at[i]], seatOf = (g, i) => runOf(g, i).players[i];
+export const everybody = (g) => g.runsOf.flatMap((s, h) => people(s).filter((p) => g.at[p.i] === h));
+/** Whether the person in seat i has done what everybody waits for: rung, pointed at a door, asked for another run. */
+export const ready = (g, i) => { const s = runOf(g, i), p = seatOf(g, i); return s.phase === PLAY ? p.done : s.phase === DOORS ? p.door >= 0 : s.phase !== OVER || !!p.next; };
+
+/** A new run, or two, with the same people. */
+function newRun(g, partners, wit, mode, courts) {
+    const who = everybody(g).map(({ i, name, role, book }) => ({ i, name, role, book })), seed = (g.seed ^ (g.frame + 1) * 2654435761) >>> 0 || 1;
+    const sides = spread(who, mode, partners, SEATS);
+    g.runs++;
+    g.runsOf = sides.map((side, h) => {
+        // (A role nobody on this side has yet.)
+        const taken = new Set(side.filter((p) => p && !p.computer).map((p) => p.role));
+        side.forEach((p, i) => {
+            if (p && p.computer) { p.role = [0, 1, 2, 3].find((r) => !taken.has(r)) ?? i; p.name = (h ? OTHERS : NAMES)[i]; taken.add(p.role); } else if (p) g.at[i] = h;
+        });
+        return Object.assign(g.runsOf[h] || {}, createState(seed, side, { partners, wit, runs: g.runs, courts }));
+    });
+    Object.assign(g, { seed, mode, led: -1, counted: false });
+}
+/** How far a run has come, as a number that grows with every bell. */
+const far = (s) => (s.phase === OVER ? 1e6 : s.court * 1000 + s.bell);
 
 export const game = {
-    id: 'bellcourt', version: 9, seats: SEATS, fps: 60,
-    begin: (seed) => createState(seed),
-    sit(s, seat, name, kept) { sit(s, seat, { name, book: kept || null }); },
+    id: 'bellcourt', version: 10, seats: SEATS, fps: 60,
+    begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, at: Array(SEATS).fill(0), runsOf: [createState(seed)] }),
+    sit(g, i, name, kept) {
+        g.at[i] = 0;
+        if (g.runsOf.length > 1) {
+            // Where fewer people are, in the computer's place, so that both sides stay as many.
+            const h = g.mode === ALLIES || people(g.runsOf[0]).length <= people(g.runsOf[1]).length ? 0 : 1, s = g.runsOf[h], mate = s.players[i].on ? s.players[i] : s.players.find((p) => p.on && p.computer);
+            g.at[i] = h;
+            if (mate) moveSeat(s, mate.i, i);
+            // With no computer to give way they are one more, and so is a computer on the other side.
+            else { const o = g.runsOf[1 - h], free = o.players.find((p) => !p.on); if (free && present(o).length <= present(s).length) sit(o, free.i, { name: (h ? NAMES : OTHERS)[free.i], computer: true }); }
+        }
+        sit(runOf(g, i), i, { name, book: kept || null });
+    },
     // The computer goes on for whoever goes, as long as somebody is left.
-    leave(s, seat) { if (people(s).length > 1) sit(s, seat, { name: NAME_OF(seat), computer: true }); else leave(s, seat); },
-    step(s, held, commands) {
-        stir(s.players, held, commands, (p) => !ready(s, p));
+    leave(g, i) { if (everybody(g).length > 1) sit(runOf(g, i), i, { name: (g.at[i] ? OTHERS : NAMES)[i], computer: true }); else leave(runOf(g, i), i); },
+    step(g, held, commands) {
+        g.frame++;
+        // (A run is over when it is for all people. With two courts a wish does not end with a bell: each has its own.)
+        const over = g.runsOf.every((s) => s.phase === OVER || !people(s).length);
+        fade(g, everybody(g), over || g.runsOf.length > 1 ? '' : [runOf(g, 0).court, runOf(g, 0).bell]);
+        const seats = g.at.map((_, i) => seatOf(g, i));
+        stir(seats, held, commands, (p) => !ready(g, p.i));
         commands.forEach((c, i) => {
-            if (!c || !s.players[i].on) return;
-            if (c[0] === WITHOUT) { goWithout(s.players, i, c[1], ready(s, s.players[i])); return; }
-            if (c[0] !== OPS.RUN) { order(s, s.players[i], c); return; }
-            if (!people(s).some((p) => p.next)) s.led = i;
-            s.players[i].next = [Math.min(3, c[1]), Math.min(100, c[2])];
+            const p = seats[i];
+            if (!c || !p.on || p.computer) return;
+            if (c[0] === WITHOUT) { goWithout(seats, i, c[1], ready(g, i)); return; }
+            if (c[0] !== OPS.RUN) { order(runOf(g, i), p, c); return; }
+            if (!everybody(g).some((o) => o.next)) g.led = i;
+            p.next = wish(p, runOf(g, i).phase === OVER, [Math.min(3, c[1]), Math.min(100, c[2]), Math.min(3, c[3] || 0), c[4] >= 3 && c[4] < COURTS ? c[4] : COURTS]);
         });
         // A new run begins when everybody wants one: as whoever said so first would have it.
-        const all = awaited(s), led = s.players[s.led ?? -1];
-        if (all.length && all.every((p) => p.next)) newRun(s, ...(led && !led.computer && led.next || all[0].next));
-        tick(s);
+        const all = everybody(g).filter((p) => !p.away), led = all.find((p) => p.i === g.led);
+        if (agreed(everybody(g), over)) newRun(g, ...(led || all[0]).next);
+        // (At an empty table nothing goes on.)
+        if (!everybody(g).length) return;
+        // A side of computers alone does not hurry ahead of the people; once those are done, nobody waits long for it.
+        const most = Math.max(...g.runsOf.filter((s) => people(s).length).map(far));
+        for (const s of g.runsOf) {
+            if (people(s).length) tick(s);
+            else for (let k = most === 1e6 ? 4 : 1; k > 0; k--) if (s.phase !== PLAY || far(s) <= most) tick(s);
+        }
+        if (g.runsOf.length > 1 && !g.counted && g.runsOf.every((s) => s.phase === OVER)) {
+            g.counted = true;
+            const [a, b] = g.runsOf.map((s) => s.points);
+            for (const p of everybody(g)) { const d = p.book.duels ??= { runs: 0, won: 0 }; d.runs++; if (a !== b && (a > b ? 0 : 1) === g.at[p.i]) d.won++; }
+        }
     },
-    keep: (s, seat) => s.players[seat].book,
-    result: (s) => (s.phase === OVER ? { at: s.runs, points: s.points, won: s.won } : null),
+    keep: (g, i) => seatOf(g, i).book,
+    result: (g) => (g.runsOf.every((s) => s.phase === OVER) ? { at: g.runs, points: g.runsOf.map((s) => s.points), won: g.runsOf.map((s) => s.won) } : null),
 };
+/** What is to be told of the other side to somebody on side h: their points and lanterns when they were as far as one is oneself, never more. */
+export function others(g, h) {
+    const mine = g.runsOf[h], s = g.runsOf[1 - h];
+    if (!s) return null;
+    const last = mine.sums.at(-1), then = last && s.sums.findLast((o) => o.court * 1000 + o.bell <= last.court * 1000 + last.bell), over = s.phase === OVER;
+    return { names: present(s).map((p) => p.name), court: s.court, bell: s.bell, over, then: then || null, mine: last || null, ended: over && mine.phase === OVER, points: s.points };
+}

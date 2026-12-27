@@ -2,8 +2,8 @@
 //   bro-headless --grant declared games/bellcourt games/bellcourt/tests/test_bellcourt.js [-- <folder for pictures>]
 import { PIKE, FAN, SLING, RAM, RINGER, DRUM, PUSH, TURN, SWAP, PULL, WIDE, ring, reach, strike, act, can, walk, copy, stands } from '/app/court.js';
 import { lookahead } from '/app/intent.js';
-import { createState, order, plan, tick, OPS, PLAY, BELL, MOVE, DOORS, OVER, faults } from '/app/rules.js';
-import { game, WITHOUT } from '/app/game.js';
+import { createState, order, plan, tick, OPS, PLAY, BELL, MOVE, DOORS, OVER, faults, touched } from '/app/rules.js';
+import { game as whole, others, runOf, WITHOUT } from '/app/game.js';
 import { STILL, isStill } from '/lib/together/still.js';
 import { search } from '/app/partner.js';
 
@@ -16,6 +16,26 @@ const shot = (name) => { if (folder) { advanceTime(17); flush(); screenshot(`${f
 const mask = (id, kind, x, y, face, hp = 3) => ({ id, kind, x, y, face, hp, most: hp });
 const court = (masks, players = [[0, 0, 0]], lamps = [[4, 3]], boons = []) => ({ masks, boons, fell: 0, lamps: lamps.map(([x, y]) => ({ x, y, lit: true })), players: players.map(([x, y, role], i) => ({ i, on: true, role, x, y, steps: 3, deeds: 2, reels: false })) });
 const left = (c) => c.masks.map((m) => [m.id, m.hp]);
+/** The game with everybody in one court, spoken to by the run in it. */
+const tables = new WeakMap(), of = (s) => { if (!tables.has(s)) tables.set(s, { seed: 1, frame: 0, runs: 0, mode: 0, led: -1, counted: false, at: [0, 0, 0, 0], runsOf: [s] }); return tables.get(s); };
+const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runsOf[0], g); return g.runsOf[0]; }, sit: (s, ...a) => whole.sit(of(s), ...a), leave: (s, i) => whole.leave(of(s), i), step: (s, ...a) => whole.step(of(s), ...a) };
+{
+    // One against another: the same masks for both, each at their own pace, and nothing said of the other that one has not come to.
+    const none = [null, null, null, null], g = whole.begin(12), run = [OPS.RUN, 0, 60, 1, 3], step = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(g, none, say); }, seen = (s) => JSON.stringify([s.masks.map((m) => [m.kind, m.x, m.y, m.face, m.hp]), s.coming]);
+    whole.sit(g, 0, 'Ann', null); whole.sit(g, 1, 'Ben', null); step(1, [run, run, null, null]);
+    same([g.runsOf.length, g.at.slice(0, 2), g.runsOf.map((s) => s.players.filter((p) => p.on).length)], [2, [0, 1], [1, 1]], 'one in each court'); same(seen(g.runsOf[0]), seen(g.runsOf[1]), 'with the same masks');
+    step(30); step(1, [[OPS.DONE], null, null, null]); step(900); same(g.runsOf.map((s) => s.bell), [2, 1], 'each goes at their own pace');
+    same([others(g, 1).then, others(g, 0).then], [null, null], 'neither sees more of the other than they have come to');
+    step(1, [null, [OPS.DONE], null, null]); step(900); same(seen(g.runsOf[0]), seen(g.runsOf[1]), 'who does the same meets the same'); ok(others(g, 1).then.points === g.runsOf[0].points && others(g, 1).mine.bell === 1, 'and then one sees how the other did');
+    whole.sit(g, 2, 'Cid', null); same([g.runsOf.map((s) => s.players.filter((p) => p.on).length), g.at[2]], [[2, 2], 0], 'whoever comes makes both sides one more');
+    whole.sit(g, 3, 'Dot', null); same([g.runsOf.map((s) => s.players.filter((p) => p.on && !p.computer).length), g.at[3]], [[2, 2], 1], 'or takes the computer\'s place, where fewer people are'); ok(!g.runsOf.some(faults), 'and all is in order');
+    whole.leave(g, 3); same(g.runsOf[1].players.filter((p) => p.on).map((p) => p.computer), [false, true], 'and it goes on for whoever goes');
+    // Against the computer, to the end: it waits for people, and the one with more points wins.
+    const h = whole.begin(31), on = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(h, none, say); }; whole.sit(h, 0, 'Ann', null); on(1, [[OPS.RUN, 0, 95, 1, 3], null, null, null]); on(3000);
+    same(h.runsOf.map((s) => [s.court, s.bell]), [[1, 1], [1, 2]], 'the computer does not hurry ahead');
+    const [mine, theirs] = h.runsOf; for (let i = 0; i < 60000 && !(mine.phase === OVER && theirs.phase === OVER); i++) on(1, [mine.phase === PLAY && !mine.players[0].done && mine.t > 5 ? [OPS.DONE] : mine.phase === DOORS && mine.t === 40 ? [OPS.DOOR, 0] : null, null, null, null]);
+    on(2); ok(others(h, 0).ended && theirs.court <= 3 && whole.result(h).points.length === 2, 'both runs end'); same([mine.players[0].book.duels.runs, mine.players[0].book.duels.won], [1, mine.points > theirs.points ? 1 : 0], 'and it goes into the book'); ok(mine.players[0].book.best['1/3'] !== undefined, 'a short run has a best of its own');
+}
 {
     same(left(ring(court([mask(1, PIKE, 1, 5, 1), mask(2, FAN, 3, 5, 0)])).court), [[1, 3], [2, 1]], 'a pike reaches two squares and takes two hearts');
     same(left(ring(court([mask(1, PIKE, 1, 5, 1), mask(2, PIKE, 2, 5, 3, 2)])).court), [[1, 3]], 'whoever strikes first stops the other');
@@ -65,6 +85,7 @@ const left = (c) => c.masks.map((m) => [m.id, m.hp]);
     order(s, p, [OPS.TAKE, 70]); same([s.takes[0], does()], [70, []], 'but not when somebody has said they take it'); order(s, p, [OPS.TAKE, 70]); same(s.takes[0], 0, 'which can be taken back');
     order(s, p, [OPS.ASK, TURN, 70, 3, stands(s.masks[0]), 0]); same(does()[0], [OPS.DEED, TURN, 70, 3], 'what somebody asks for comes first');
     order(s, q, [OPS.DEED, TURN, 70, 1]); ok(s.asks[0] && !does().some((w) => w[3] === 3 && w[1] === TURN && s.masks[0].face !== 2), 'and is over once the mask stands another way');
+    set(); s.asks = [null, null, null, null]; Object.assign(p, { x: 3, y: 3, deeds: 2, steps: 4 }); q.x = 1; order(s, p, [OPS.DEED, TURN, 70, 1]); same(touched(s), [70], 'what a person has done something to is known'); s.theirs = touched(s); same(does(), [], 'and a partner leaves it as it is'); s.theirs = [];
     set(); q.steps = 4; order(s, p, [OPS.ASK, PUSH, 70, 1, stands(s.masks[0]), 1 + 1]); { const c = copy(s); for (const [op, a, b, t] of plan(s, q, 100, 1).slice(0, 2)) if (op === OPS.WALK) walk(c, c.players[1], a, b); else act(c, c.players[1], a, b, t); same([c.masks[0].x, c.masks[0].y], [3, 3], 'also when it has to walk round for it'); }
 }
 {
@@ -74,6 +95,8 @@ const left = (c) => c.masks.map((m) => [m.id, m.hp]);
         while (s.phase !== OVER && n < 9) { s.masks = []; s.reserve = []; s.coming = []; s.great = 0; s.phase = MOVE; s.t = 39; if (n === 3) s.lamps[0].lit = s.lamps[1].lit = false; tick(s); if (s.phase !== DOORS) break; n++; const b = s.doors.map((d) => d.boon); if (new Set(b).size < 3 || (b[0] === 'oil') === s.lamps.every((l) => l.lit) || b.slice(1).some((o) => s.boons.includes(o))) ok(false, `court ${s.court} offers ${b}`); order(s, s.players[0], [OPS.DOOR, 1 + n % 2]); for (let i = 0; i < 60 && s.phase === DOORS; i++) tick(s); }
         same([n, s.boons.length], [8, 8], 'eight choices of different gifts');
     }
+    // Two who point at different doors: none opens until one changes over, or asks chance.
+    { const s = createState(4, [{ name: 'Ann' }, { name: 'Ben' }]), [p, q] = s.players, on = (k) => { for (let i = 0; i < k; i++) tick(s); }; Object.assign(s, { masks: [], reserve: [], coming: [], phase: MOVE, t: 39 }); on(1); order(s, p, [OPS.DOOR, 0]); order(s, q, [OPS.DOOR, 1]); on(200); same(s.phase, DOORS, 'two doors pointed at, and none opens'); order(s, q, [OPS.DOOR, 9]); on(1); ok(s.court === 2, 'until chance is asked'); }
     const c = court([mask(1, PIKE, 4, 1, 2)], [[0, 0, 0]], [[4, 2], [4, 3]], ['shutters']); c.shut = true; const once = ring(c).court; same(once.lamps.map((l) => l.lit), [true, false], 'shutters hold for the first lantern struck'); ok(c.shut && !once.shut, 'once');
     const far = court([mask(1, PIKE, 4, 4, 2)], [[2, 4, 0]]); ok(!can(far, far.players[0], TURN, far.masks[0]), 'two squares are too far to turn'); far.boons = ['arms']; ok(can(far, far.players[0], TURN, far.masks[0]), 'but not with long arms');
 }
@@ -164,7 +187,7 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     const none = [null, null, null, null], s = game.begin(9), step = (k, held = [0, 0, 0, 0], say = none) => { for (let i = 0; i < k; i++) game.step(s, held, say); }, say = (...w) => [w, null, null, null];
     game.sit(s, 0, 'Ada'); game.sit(s, 1, 'Bo'); step(1, [0, 0, 0, 0], [[OPS.RUN, 0, 90], [OPS.RUN, 0, 90], null, null]); step(30); const b = s.players[1];
     step(1, [0, 0, 0, 0], say(OPS.DONE)); step(1, [0, 0, 0, 0], say(WITHOUT, 1)); ok(!b.away, 'not before they have long been still'); step(STILL + 2); ok(isStill(b) && s.phase === PLAY, 'one waits for them');
-    const at = s.bell, did = b.did.deeds; step(1, [0, 0, 0, 0], say(WITHOUT, 1)); for (let i = 0; i < 4000 && s.bell === at && s.phase !== OVER; i++) step(1, [1, 0, 0, 0]); ok(s.bell === at + 1 && b.away && b.did.deeds > did, 'the bell rings, and the computer has played for them');
+    const { runs } = s, at = s.bell, did = b.did.deeds; step(1, [0, 0, 0, 0], say(OPS.RUN, 0, 60)); step(1, [0, 0, 0, 0], say(WITHOUT, 1)); step(3); same([s.runs, b.away], [runs, true], 'a wish for a new run does not end this one when one goes on without the other'); for (let i = 0; i < 4000 && s.bell === at && s.phase !== OVER; i++) step(1, [1, 0, 0, 0]); ok(s.bell === at + 1 && b.away && b.did.deeds > did, 'the bell rings, and the computer has played for them');
     step(1, [0, 1, 0, 0]); ok(!b.away && !b.done, 'their first movement brings them back'); step(30); step(1, [0, 0, 0, 0], say(OPS.DONE)); step(600); ok(s.phase === PLAY && s.bell === at + 1, 'and they are waited for again');
 }
 {

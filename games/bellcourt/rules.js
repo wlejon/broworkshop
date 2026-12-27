@@ -8,6 +8,7 @@
 import { WIDE, DEEP, MASKS, BOONS, PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, WHEEL, TIDE, PULL, free, strike, advance, act, walk, copy, ring, stands } from "./court.js";
 import { choose } from "./partner.js";
 import { played } from "/lib/together/still.js";
+import { tally, CHANCE } from "/lib/together/votes.js";
 
 export const PLAY = 0, MATES = 1, BELL = 2, MOVE = 3, DOORS = 4, OVER = 5;
 export const COURTS = 9, SEATS = 4, STEPS = 3, DEEDS = 2, STRIKE_LONG = 42, MATE_LONG = 34, GREAT_PAYS = 100, PURSE = 100;
@@ -25,7 +26,10 @@ export const greatOf = (court) => GREAT[court] || 0;
 export const TIRED = 6;
 /** By how many play: what each has more to do with, and what hearts a great mask has more. */
 const EXTRA = [0, 2, 1, 0, 0], GRAND = [0, -2, 2, 4, 6];
-const NAMES = ['Ilse', 'Corin', 'Maud', 'Piet'];
+export const NAMES = ['Ilse', 'Corin', 'Maud', 'Piet'];
+
+/** From here on chance is what it is at this bell of this court, whatever came before: so two runs side by side meet the same masks. */
+function deal(s) { let x = s.base; for (const n of [s.court, s.bell]) x = Math.imul(x ^ (x >>> 15) ^ (n + 1) * 2654435761, 2246822519) >>> 0; s.seed = (x ^ (x >>> 13)) >>> 0 || 1; }
 
 /** An even chance from the state's own seed: 0 to n - 1. */
 function chance(s, n) {
@@ -40,9 +44,9 @@ export const people = (s) => s.players.filter((p) => p.on && !p.computer);
 /** Those of them who are waited for: for whoever is away the computer plays (lib/together/still.js). */
 export const awaited = (s) => people(s).filter((p) => !p.away);
 
-export function createState(seed, seats = [], { partners = 0, wit = 60, runs = 0 } = {}) {
+export function createState(seed, seats = [], { partners = 0, wit = 60, runs = 0, courts = COURTS } = {}) {
     const s = {
-        seed: seed >>> 0 || 1, frame: 0, t: 0, phase: PLAY, runs, partners, wit,
+        seed: seed >>> 0 || 1, base: seed >>> 0 || 1, courts, /* After each bell: { court, bell, points, lit }. */ sums: [], frame: 0, t: 0, phase: PLAY, runs, partners, wit,
         court: 0, bell: 0, masks: [], lamps: LAMPS.map(([x, y]) => ({ x, y, lit: true })), boons: [], fell: 0,
         /** Whether the first lantern struck in this court stays lit. */
         shut: false,
@@ -60,7 +64,8 @@ function player(i, seat) {
     return { i, on: !!seat, name: seat?.name || '', computer: !!seat?.computer, role: seat?.role ?? i, x: -1, y: -1, steps: 0, deeds: 0, reels: false, done: false, saw: 0, door: -1, fresh: false, wants: -1, book: seat?.book || null, did: { deeds: 0, felled: 0, reeled: 0 } };
 }
 function place(s, p) {
-    const far = ([x, y]) => (x - PLACES[p.i][0]) ** 2 + (y - PLACES[p.i][1]) ** 2, all = [];
+    // (By how many are before them, not by their seat: so that of two alone in two courts each begins at the same place.)
+    const [px, py] = PLACES[present(s).indexOf(p)] || PLACES[0], far = ([x, y]) => (x - px) ** 2 + (y - py) ** 2, all = [];
     for (let y = 0; y < DEEP; y++) for (let x = 0; x < WIDE; x++) all.push([x, y]);
     p.x = p.y = -1;
     [p.x, p.y] = all.filter(([x, y]) => free(s, x, y)).sort((a, b) => far(a) - far(b))[0];
@@ -70,7 +75,7 @@ function place(s, p) {
 
 function openCourt(s) {
     const n = Math.max(1, present(s).length), door = s.thorn || {}, known = KNOWN[Math.min(s.court, COURTS - 1)];
-    s.court++; s.bell = 0; s.masks = []; s.coming = []; s.fell = 0; s.shut = s.boons.includes('shutters');
+    s.court++; s.bell = 0; deal(s); s.masks = []; s.coming = []; s.fell = 0; s.shut = s.boons.includes('shutters');
     const first = 2 + Math.floor((n * 3 - 2 + s.court) / 4) + (door.more ? 1 : 0), later = Math.floor((n * 2 - 1 + s.court) / 2) + (door.more ? 1 : 0);
     s.reserve = Array.from({ length: later }, () => known[chance(s, known.length)]);
     for (const p of s.players) if (p.on) { p.x = p.y = -1; }
@@ -102,7 +107,7 @@ function settle(s) {
     for (const m of s.masks) advance(s, m, aimed);
 }
 function begin(s, first = false) {
-    s.phase = PLAY; s.t = 0; s.bell++; s.back = []; s.fell = 0; s.takes = [0, 0, 0, 0]; s.asks = [null, null, null, null];
+    s.phase = PLAY; s.t = 0; s.bell++; deal(s); s.back = []; s.theirs = []; s.fell = 0; s.takes = [0, 0, 0, 0]; s.asks = [null, null, null, null];
     s.luck = chance(s, 1 << 30);
     for (const p of present(s)) {
         // (Fewer people have more to do each: alone one has twice as much.)
@@ -129,6 +134,7 @@ export function order(s, p, [op, a = 0, b = 0, c = 1, d = 0, e = 0], again = fal
         if (s.phase === PLAY && (s.bell === 1 || p.fresh) && !s.back.some((o) => o.by === p.i)) take(s, p, a); else if (p.fresh) p.wants = a;
         return;
     }
+    if (op === OPS.DOOR && a === CHANCE) { if (s.phase === DOORS) s.toss = !!tally(awaited(s).map((o) => o.door))?.tied; return; }
     if (op === OPS.DOOR) { if (s.phase === DOORS && a < s.doors.length) p.door = p.door === a ? -1 : a; return; }
     if (s.phase !== PLAY) return;
     // "I'll see to this one", and "would somebody do that to it?"; the same once more takes it back.
@@ -142,9 +148,9 @@ export function order(s, p, [op, a = 0, b = 0, c = 1, d = 0, e = 0], again = fal
         p.done = !p.done;
         const all = awaited(s);
         if (!p.done || all.length < 2) return;
-        // Whoever rang when more lanterns would have held is asked again: they have agreed to something else.
+        // Whoever rang when more lanterns would have held, or as many and more masks have fallen, is asked again: they have agreed to something else.
         p.saw = outlook(s);
-        if (all.every((o) => o.done)) for (const o of all) if (o !== p && o.saw > p.saw) { o.done = false; say(s, 'again', { p: o.i, fewer: o.saw - p.saw }); }
+        if (all.every((o) => o.done)) for (const o of all) if (o !== p && o.saw > p.saw) { o.done = false; say(s, 'again', { p: o.i, fewer: Math.max(0, Math.floor(o.saw / 100) - Math.floor(p.saw / 100)), fell: o.saw % 100, falls: p.saw % 100 }); }
         return;
     }
     if (op === OPS.UNDO) {
@@ -210,7 +216,7 @@ function doIt(s, p, [op, a, b, c]) {
 
 export function tick(s) {
     s.frame++; s.t++;
-    if (s.phase === PLAY && s.t > 10 && awaited(s).length && awaited(s).every((p) => p.done)) { s.phase = MATES; s.t = 0; s.back = []; }
+    if (s.phase === PLAY && s.t > 10 && awaited(s).length && awaited(s).every((p) => p.done)) { s.phase = MATES; s.t = 0; s.theirs = touched(s); s.back = []; }
     // Before an empty court nobody has to say so: there is nothing to be done.
     if (s.phase === PLAY && !s.masks.length && s.t > 90) { s.phase = MATES; s.t = 0; s.back = []; }
     // (With nobody but the computer at the table, for tests, it plays on.)
@@ -225,11 +231,14 @@ export function tick(s) {
  * what a page shows of it beforehand is what will happen.
  */
 export const plan = (c, p, wit, luck) => { const own = { seed: (luck ^ (p.i + 1) * 2654435761) >>> 0 || 1 }; return choose(c, p, wit / 100, (n) => chance(own, n)); };
-/** How many lanterns will be lit after the bell as things stand, once the partners have done what they will do. */
+/** The masks people have done something to since the bell: partners leave those as they are. */
+export const touched = (s) => [...new Set(s.back.filter((o) => o.words[0] === OPS.DEED).map((o) => o.words[2]))];
+/** What the bell brings as things stand, once the partners have done what they will do: a hundred for each lantern still lit, and one for each mask that falls. */
 function outlook(s) {
-    const c = copy(s);
+    const c = copy(s); c.theirs = touched(s);
     for (const { i } of s.players.filter((o) => o.on && played(o))) for (const [op, a, b, turn] of plan(c, c.players[i], s.wit, s.luck)) { if (op === OPS.WALK) walk(c, c.players[i], a, b); else act(c, c.players[i], a, b, turn); }
-    return ring(c).court.lamps.filter((l) => l.lit).length;
+    const { court } = ring(c);
+    return 100 * court.lamps.filter((l) => l.lit).length + court.fell;
 }
 /** One after another the partners do what they have thought of. */
 function mates(s) {
@@ -266,43 +275,51 @@ function bell(s) {
     settle(s);
     s.phase = MOVE; s.t = 0;
 }
+/** How things stand after this bell. */
+function mark(s) {
+    const now = { court: s.court, bell: s.bell, points: s.points, lit: s.lamps.filter((l) => l.lit).length }, last = s.sums.at(-1);
+    if (last && last.court === now.court && last.bell === now.bell) s.sums.pop();
+    s.sums.push(now);
+}
 function after(s) {
-    if (s.masks.length || s.reserve.length) { begin(s); return; }
+    if (s.masks.length || s.reserve.length) { mark(s); begin(s); return; }
     // The court is clear: what is lit counts, and one lantern is lit again.
     const lit = s.lamps.filter((l) => l.lit).length, got = lit * 25 * s.worth;
     s.points += got;
     say(s, 'clear', { lit, got });
-    if (s.court >= COURTS) { end(s, true); return; }
+    mark(s);
+    if (s.court >= s.courts) { end(s, true); return; }
     /** How the court ended, for the page before the doors. */
     s.ended = { lit, got, again: lit < s.lamps.length };
     light(s, 1);
-    s.phase = DOORS; s.t = 0;
+    s.phase = DOORS; s.t = 0; s.toss = false;
     const left = BOONS.filter((b) => !ONCE.includes(b.id) && !s.boons.includes(b.id)).map((b) => b.id), draw = () => left.splice(chance(s, left.length), 1)[0];
     // A quiet door, one that pays double, and one that pays treble. (Oil only where a lantern is out.)
     s.doors = [{ boon: s.lamps.every((l) => l.lit) ? 'purse' : 'oil', worth: 1 }, { boon: draw(), worth: 2, more: true }, { boon: draw(), worth: 3, more: true, tough: true }];
     for (const p of s.players) p.door = -1;
 }
 function light(s, n) { for (const l of s.lamps) if (!l.lit && n > 0) { l.lit = true; n--; } }
-/** Everybody points at a door; when all people do, the one most point at opens. */
+/** Everybody points at a door; when all people do, the one most point at opens. Of doors with as many, chance takes one if somebody asks for that. */
 function doors(s) {
-    const who = awaited(s);
-    if (s.t < 30 || (who.length && who.some((p) => p.door < 0))) return;
-    const votes = s.doors.map((_, k) => who.filter((p) => p.door === k).length), most = Math.max(...votes), tied = votes.map((v, k) => (v === most ? k : -1)).filter((k) => k >= 0);
-    // (Of doors with as many, chance takes one. The computer alone: the quiet one when lanterns are out.)
-    const lit = s.lamps.filter((l) => l.lit).length, k = who.length ? tied[chance(s, tied.length)] : lit < 3 ? 0 : 1, door = s.doors[k];
+    const who = awaited(s), vote = tally(who.map((p) => p.door));
+    if (s.t < 30 || (who.length && (!vote || (vote.tied && !s.toss)))) return;
+    // (The computer alone: the quiet one when lanterns are out.)
+    const lit = s.lamps.filter((l) => l.lit).length, k = !who.length ? (lit < 3 ? 0 : 1) : vote.tied ? vote.tied[chance(s, vote.tied.length)] : vote.k, door = s.doors[k];
     if (door.boon === 'oil') light(s, 2); else if (door.boon === 'purse') s.points += PURSE; else s.boons.push(door.boon);
     s.thorn = door; s.worth = door.worth;
-    say(s, 'door', { k, boon: door.boon, tie: who.length > 1 && tied.length > 1 });
+    say(s, 'door', { k, boon: door.boon, tie: !!vote?.tied });
     openCourt(s);
 }
 function end(s, won) {
     s.phase = OVER; s.won = won;
     if (won) s.points += 100 * s.lamps.filter((l) => l.lit).length;
-    const n = present(s).length;
+    mark(s);
+    // (Short runs have a best of their own.)
+    const n = present(s).length + (s.courts < COURTS ? `/${s.courts}` : '');
     for (const p of people(s)) {
         const b = p.book ??= { runs: 0, won: 0, best: {}, chain: 0, courts: 0, felled: 0 };
         p.before = b.best[n] || 0;
-        b.runs++; b.won += won ? 1 : 0; b.best[n] = Math.max(p.before, s.points); b.chain = Math.max(b.chain, s.best); b.courts = Math.max(b.courts, won ? COURTS : s.court - 1);
+        b.runs++; b.won += won ? 1 : 0; b.best[n] = Math.max(p.before, s.points); b.chain = Math.max(b.chain, s.best); b.courts = Math.max(b.courts, won ? s.courts : s.court - 1);
     }
     say(s, 'over', { won });
 }
@@ -312,6 +329,8 @@ function end(s, won) {
 export function sit(s, i, { name = '', computer = false, book = null, role } = {}) {
     const was = s.players[i];
     s.takes[i] = 0; s.asks[i] = null;
+    // (Whoever did something at this seat before is on the last page too.)
+    if (was.on && was.name !== name && was.did.deeds > (was.since || 0)) { was.past = [...(was.past || []), was.name]; was.since = was.did.deeds; }
     if (was.on) { Object.assign(was, { name, computer, book, done: false, fresh: !computer, next: null }); return; }
     // (A role nobody has yet, if there is one.)
     const held = present(s).map((o) => o.role), open = role ?? [i, 0, 1, 2, 3].find((r) => !held.includes(r)) ?? i;
@@ -323,14 +342,13 @@ export function sit(s, i, { name = '', computer = false, book = null, role } = {
     if (s.phase === PLAY) { p.steps = STEPS + EXTRA[present(s).length]; p.deeds = DEEDS + EXTRA[present(s).length]; }
 }
 export function leave(s, i) { s.back = []; s.takes[i] = 0; s.asks[i] = null; s.players[i].on = false; s.players[i].x = s.players[i].y = -1; }
-/** A new run with the same people and as many partners as they want. */
-export function newRun(s, partners, wit) {
-    const seats = s.players.map((p) => (p.on && !p.computer ? { name: p.name, role: p.role, book: p.book } : null)), taken = new Set(seats.filter(Boolean).map((p) => p.role));
-    let left = Math.min(partners, SEATS - seats.filter(Boolean).length);
-    for (let i = 0; i < SEATS && left > 0; i++) if (!seats[i]) { const role = [0, 1, 2, 3].find((r) => !taken.has(r)) ?? i; taken.add(role); seats[i] = { name: NAMES[i], computer: true, role }; left--; }
-    Object.assign(s, createState(s.seed ^ (s.frame + 1) * 2654435761, seats, { partners, wit, runs: s.runs + 1 }));
+/** Whoever stands at seat `from` goes on at seat `to`, which nobody has. */
+export function moveSeat(s, from, to) {
+    if (from === to) return;
+    s.players[to] = { ...s.players[from], i: to }; s.players[from] = player(from, null);
+    s.queue = s.queue.map((o) => (o && o.i === from ? { ...o, i: to } : o)); s.back = [];
+    for (const list of [s.takes, s.asks]) { list[to] = list[from]; list[from] = list === s.takes ? 0 : null; }
 }
-export const NAME_OF = (i) => NAMES[i];
 
 /** What is wrong with a state, in words; '' when nothing is. */
 export function faults(s) {

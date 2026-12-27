@@ -3,7 +3,8 @@
 // house is a night by itself (rules.js), and nothing done in one reaches the other.
 import { createState, tick, order, sit, leave, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, SEATS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
-import { spread, TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
+import { fade, wish, agreed } from "/lib/together/again.js";
+import { spread,TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
 
 export { TOGETHER, ONE, TWO, ALLIES };
 export const MODES = [
@@ -45,6 +46,9 @@ export const game = {
     leave(g, i) { if (everybody(g).length > 1) sit(houseOf(g, i), i, { name: g.at[i] ? OTHERS[i] : NAMES[i], computer: true }); else leave(houseOf(g, i), i); },
     step(g, held, commands) {
         g.frame++;
+        // (A night is over when it is for all people. With two houses a wish does not end with a bell: each has its own.)
+        const over = g.houses.every((s) => s.phase === OVER || !people(s).length);
+        fade(g, everybody(g), over || g.houses.length > 1 ? '' : g.houses[0].bell);
         const seats = g.at.map((_, i) => seatOf(g, i));
         stir(seats, held, commands, (p) => !ready(g, p.i));
         commands.forEach((c, i) => {
@@ -53,11 +57,11 @@ export const game = {
             if (c[0] === WITHOUT) { goWithout(seats, i, c[1], ready(g, i)); return; }
             if (c[0] !== OPS.RUN) { order(houseOf(g, i), p, c); return; }
             if (!everybody(g).some((o) => o.next)) g.led = i;
-            p.next = [Math.min(3, c[1]), Math.min(100, c[2]), Math.min(3, c[3] || 0)];
+            p.next = wish(p, houseOf(g, i).phase === OVER, [Math.min(3, c[1]), Math.min(100, c[2]), Math.min(3, c[3] || 0)]);
         });
         // A new night begins when everybody wants one: as whoever said so first would have it.
         const all = everybody(g).filter((p) => !p.away), led = all.find((p) => p.i === g.led);
-        if (all.length && all.every((p) => p.next)) newNight(g, ...(led || all[0]).next);
+        if (agreed(everybody(g), over)) newNight(g, ...(led || all[0]).next);
         // (At an empty table nothing goes on.)
         if (!everybody(g).length) return;
         // A house of computers alone does not hurry ahead of the people.

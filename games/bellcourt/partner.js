@@ -3,11 +3,12 @@
 // after which things stand best. choose(s, p, wit, chance) -> commands.
 import { WIDE, MASKS, PUSH, TURN, SWAP, PULL, copy, ring, reach, act, walk, can, approach, stands } from "./court.js";
 
+/** What so many lit lanterns are worth: the fewer are left, the more each. No points make up for one. */
+const LANTERNS = [0, 500, 760, 920, 1040];
 /** What a court is worth once the bell has rung. */
 export function value(c) {
     const { court, log } = ring(c), hearts = (o) => o.masks.reduce((n, m) => n + m.hp, 0);
-    let v = 0;
-    for (const l of court.lamps) if (l.lit) v += 60;
+    let v = LANTERNS[court.lamps.filter((l) => l.lit).length];
     v += 7 * (hearts(c) - hearts(court)) - 7 * hearts(c);
     v += 14 * court.fell * court.fell;
     v -= 16 * log.filter((e) => e.what === 'reel').length;
@@ -20,6 +21,8 @@ export function deeds(c, p) {
     for (const m of c.masks) {
         // (What somebody else has said they will see to is theirs.)
         if (c.takes?.some((id, i) => id === m.id && i !== p.i)) continue;
+        // (Nor does a partner undo what a person has just done to a mask, or make something else of one they asked something for.)
+        if (c.theirs?.includes(m.id) || c.asks?.some((ask, i) => ask && ask[1] === m.id && i !== p.i)) continue;
         if (can(c, p, PUSH, m)) out.push([PUSH, m.id, 1]);
         if (can(c, p, SWAP, m)) out.push([SWAP, m.id, 1]);
         const pull = can(c, p, PULL, m);

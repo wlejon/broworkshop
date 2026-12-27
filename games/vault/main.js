@@ -12,6 +12,7 @@ import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
 import { Comings, list } from "/lib/together/comings.js";
 import { watchMoves } from "/lib/together/still.js";
+import { wishes } from "/lib/together/again.js";
 import { tally, asking, CHANCE } from "/lib/together/votes.js";
 import { PORT } from "./port.js";
 
@@ -52,7 +53,7 @@ function pointed(by, b, say = 0) { if (b >= 0 && b < 10) { ui.points = ui.points
 /** A few things to say to the others, beside the pointer: a click on one says it. */
 function offer(x, y, wishes) {
     const box = $('wish');
-    box.replaceChildren(...wishes.map(([text, what]) => { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', () => { box.hidden = true; if (talk) talk.point(what); heard(ui.me, what); }); return b; }));
+    box.replaceChildren(...wishes.map(([text, what]) => { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', () => { box.hidden = true; if (talk) talk.point(what); heard(ui.me, what); if (what.kind !== undefined) tell(OPS.WANT, turned(room.state, what.beat), what.kind); }); return b; }));
     box.hidden = false;
     const { width, height } = box.getBoundingClientRect();
     box.style.left = `${Math.min(x + 6, innerWidth - width - 8)}px`; box.style.top = `${Math.max(8, Math.min(y - 12, innerHeight - height - 8))}px`;
@@ -81,13 +82,13 @@ async function sit() {
     const [host, port] = kept.where.split(':');
     menu(`Going to ${host}\u2026`);
     try {
-        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { hush(); room = null; $('over').hidden = $('acts').hidden = $('doors').hidden = true; $('start').hidden = false; menu(why); } });
+        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', kept: kept.book, onclose: (why) => { hush(); room = null; $('over').hidden = $('acts').hidden = $('doors').hidden = true; $('start').hidden = false; menu(why); } });
         // Whoever comes to an empty table begins a night there; to others one goes along.
         alone = true; menu(''); enter();
     } catch (e) { menu(e.message + '.'); }
 }
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
-function menu(text) { $('table-says').textContent = text || WHERE; const there = room && room.where !== 'here'; $('join').textContent = there ? 'Get up' : 'Sit down'; $('go').textContent = there ? 'Ask for a new night' : 'Start'; $('resume').textContent = room && room.state && room.state.phase === OVER ? 'Back to the last night' : 'Go on with the night'; }
+function menu(text) { $('table-says').textContent = text || WHERE; const there = room && room.where !== 'here'; $('join').textContent = there ? 'Get up' : 'Sit down'; $('go').textContent = !there ? 'Start' : room.seated && me().next && room.state.phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; $('resume').textContent = room && room.state && room.state.phase === OVER ? 'Back to the last night' : 'Go on with the night'; }
 
 /** Somebody asks for something at a beat, or shows a piece they hold: it stands beside them for a while. */
 function asked(by, { beat, have, kind, fall }) {
@@ -163,6 +164,8 @@ function news() {
         if (e.what === 'hands' && mine) say(`${state.players[e.by].name} is at work on that bench: it is free again in a moment`);
         if (e.what === 'theirs' && mine) say(`${state.players[e.by].name} is still at work with that one: only they can move it`);
         if (e.what === 'taken' && mine) say(`${state.players[e.by].name} was quicker: a piece you had laid out is in another circuit now`);
+        // (What a partner played by the computer answers when asked for a piece it cannot give.)
+        if (e.what === 'cannot') say(`${state.players[e.p].name}: ${e.has ? `I have ${KIND_NAMES[e.kind]} ${e.n}, but it fits nowhere yet` : `none of us has ${KIND_NAMES[e.kind]} ${e.n}`}`);
         if (e.what === 'quiet') {
             ui.hint = null; brings = null; say('');
             if (state.room === ROOMS && me().haul) tip(`If the vault opens at this bell, the ${me().haul} you carry and all you gather then is banked for you, ${times(me().times)} as it counts: Bank only makes sure of it before`, 'last');
@@ -188,7 +191,7 @@ function news() {
     if (state.phase === QUIET) brings = forecast(state);
     // Who wants another night, and whom that waits for.
     const people = state.players.filter((p) => p.on && !p.computer), want = people.filter((p) => p.next), first = want.find((p) => p.i === state.led) || want[0];
-    const wish = first ? `${first.i === ui.me ? 'You want' : first.name + ' wants'} a night in ${HOUSES[first.next.house].name}. ` + (me().next ? `Waiting for ${list(people.filter((p) => !p.next).map((p) => p.name))}` : state.phase === OVER ? 'It begins when all of you have pressed for one' : 'If you want it too: Menu, then \u201cAsk for a new night\u201d') : '';
+    const wish = wishes(first, me(), list(people.filter((p) => !p.next && !(p.away && state.phase === OVER)).map((p) => p.name)), state.phase === OVER, first && `a night in ${HOUSES[first.next.house].name}`, 'Ask for a new night');
     if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && state.phase !== OVER) say(wish, 600); }
     if (room.where !== 'here') comings.look(state.players, ui.me, state.phase !== SWEEP, (p) => ready(state, p));
     if (quiet && !--quiet) $('say').textContent = '';
@@ -313,7 +316,7 @@ addEventListener('pointerup', (e) => {
 });
 canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    const others = room && talk && talk.voice.with, to = others ? view.under(room.state, me(), e.clientX, e.clientY) : {}, beat = others && room.state.phase === QUIET ? view.rowAt(e.clientX, e.clientY) : 0;
+    const others = room && talk && talk.voice.with, to = others ? view.under(room.state, me(), e.clientX, e.clientY) : {}, beat = room && room.state.phase === QUIET && (others || room.state.players.some((p) => p.on && p.computer)) ? view.rowAt(e.clientX, e.clientY) : 0;
     $('wish').hidden = true;
     if (beat) {
         const n = turned(room.state, beat), s = room.state.strikes.find((q) => q.beat === beat);
@@ -356,7 +359,7 @@ function aboutBeat(row) {
     if (!s) return '';
     if (s.bare) return `The warden strikes on ${s.n}, at ${HABITS[s.habit].says}. No brace holds this one, for you held many at the last bell. A Lure ${s.n} draws it to its own bench: choose what it may have`;
     const what = s.need === 2 ? `Both Braces ${s.n}, on any bench, hold it and throw` : `A Brace ${s.n} on any bench holds it and throws`;
-    return `The warden strikes on ${s.n}, at ${HABITS[s.habit].says}. ${what} out ${thanks(state, s)}. A Lure ${s.n} draws it to its own bench, and of two the one on the bench changed last`;
+    return `The warden strikes on ${s.n}, at ${HABITS[s.habit].says}${HABITS[s.habit].name === 'Newest' ? ' (a piece laid there or taken away; out and back again is no change)' : ''}. ${what} out ${thanks(state, s)}. A Lure ${s.n} draws it to its own bench, and of two the one on the bench changed last`;
 }
 addEventListener('resize', () => view?.size());
 
@@ -364,7 +367,7 @@ addEventListener('resize', () => view?.size());
 
 function finish() {
     const { state } = room, on = state.players.filter((p) => p.on), before = me().before;
-    kept.book = me().book; kept.house = state.house; keep();
+    kept.book = me().book; keep();
     const won = marksOf(state), had = me().had || 0, next = state.house + 1;
     $('marks').replaceChildren(...MARKS.map((m, k) => {
         const li = document.createElement('li'), got = won >> k & 1;
@@ -424,10 +427,10 @@ $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); ke
 // Out to the first page and in again: the night waits, as long as nobody presses Start.
 const seated = () => menu(room && room.where !== 'here' ? (room.state.phase === OVER ? 'You are still at the table, and the night is over. A new one begins when all of you have asked for one' : 'You are still at the table, and the others wait for you. A new night begins only when all of you ask for one. Get up, and the computer goes on for you') : '');
 $('up').addEventListener('click', () => { $('over').hidden = true; $('start').hidden = false; town(); sit(); });
-$('out').addEventListener('click', () => { kept.house = room.state.house; town(); seated(); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
+$('out').addEventListener('click', () => { town(); seated(); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { const over = room.state.phase === OVER; $('start').hidden = true; $('acts').hidden = over; $('over').hidden = !over; });
-$('again').addEventListener('click', () => begin());
-$('on').addEventListener('click', () => { kept.house++; keep(); town(); begin(); });
+$('again').addEventListener('click', () => begin({ house: room.state.house }));
+$('on').addEventListener('click', () => { kept.house = room.state.house + 1; keep(); town(); begin(); });
 $('back').addEventListener('click', () => { seated(); $('resume').hidden = false; $('acts').hidden = true; $('over').hidden = true; $('start').hidden = false; });
 
 /** What stands behind the first page. */

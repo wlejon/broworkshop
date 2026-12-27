@@ -52,7 +52,7 @@ export const free = (c, x, y) => inside(x, y) && !maskAt(c, x, y) && !lampAt(c, 
 const has = (c, boon) => c.boons.includes(boon);
 
 /** A copy to try things on. */
-export const copy = (c) => ({ boons: c.boons, fell: c.fell, shut: c.shut, takes: c.takes, asks: c.asks, masks: c.masks.map((m) => ({ ...m })), lamps: c.lamps.map((l) => ({ ...l })), players: c.players.map((p) => ({ i: p.i, on: p.on, role: p.role, x: p.x, y: p.y, steps: p.steps, deeds: p.deeds, reels: p.reels })) });
+export const copy = (c) => ({ boons: c.boons, fell: c.fell, shut: c.shut, takes: c.takes, asks: c.asks, theirs: c.theirs, masks: c.masks.map((m) => ({ ...m })), lamps: c.lamps.map((l) => ({ ...l })), players: c.players.map((p) => ({ i: p.i, on: p.on, role: p.role, x: p.x, y: p.y, steps: p.steps, deeds: p.deeds, reels: p.reels })) });
 
 /** What a mask would strike as things stand: the squares, in order. For a sling and a ram the last is what they meet. */
 export function strikes(c, m) {
@@ -187,7 +187,7 @@ export function whyNot(c, p, deed, m, f = -1) {
     p.steps = 99;
     const to = approach(c, p, deed, m, f);
     p.steps = steps;
-    if (to) return `the nearest square to do it from is ${to.steps} ${to.steps === 1 ? 'step' : 'steps'} away, and you have ${steps || 'none'}${deed === SWAP || deed === PULL ? '. One stands in line with the mask for it' : ''}`;
+    if (to) return `the nearest square to do it from is ${to.steps} ${to.steps === 1 ? 'step' : 'steps'} away, and you have ${steps || 'none'}${deed === SWAP || deed === PULL || (deed === TURN && (p.role === 1 || c.boons.includes('arms'))) ? '. One stands in line with the mask for it' : ''}`;
     if (deed === PUSH && f >= 0) {
         const x = m.x - DX[f], y = m.y - DY[f];
         if (!inside(x, y)) return 'the wall is where you would stand';

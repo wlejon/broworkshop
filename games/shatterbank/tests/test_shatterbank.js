@@ -117,6 +117,7 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     const say = (...w) => [w, null, null, null];
     step(1, [0, 0, 0, 0], say(OPS.DONE)); step(STILL - 100); step(1, [0, 0, 0, 0], say(WITHOUT, 1)); ok(!b.away, 'not before they have long been still');
     step(120); ok(isStill(b), 'then they are'); step(1, [0, 0, 0, 0], say(WITHOUT, 1)); ok(b.away, 'and are gone on without');
+    { const { runs: nights } = g; step(1, [0, 0, 0, 0], say(OPS.RUN, 0, 60, 0)); step(3); same([g.runs,!!s.players[0].next], [nights, true], 'a wish for a new night does not end this one while the other is away'); step(1, [0, 0, 0, 0], say(OPS.RUN, 0, 60, 0)); ok(!s.players[0].next, 'said once more it is taken back'); }
     const at = s.bell; for (let i = 0; i < 4000 && s.bell === at; i++) step(1, [1, 0, 0, 0]); ok(s.bell === at + 1 && b.away && b.did.deeds > 0, 'the bell rings, and the computer has played for them: ' + b.did.deeds);
     step(1, [0, 1, 0, 0]); ok(!b.away && !b.done, 'their first movement brings them back');
     step(1, [0, 0, 0, 0], say(OPS.DONE)); const now = s.bell; step(600); ok(s.bell === now && s.phase === PLAY, 'and they are waited for again');

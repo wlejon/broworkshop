@@ -86,11 +86,14 @@ words. In the sweep the runner goes to the pointer, or by the arrow keys or WASD
 others give that computer's name or address on the first page. Whoever comes takes
 over from a partner, or gets a hand of their own; for whoever goes the computer
 goes on, and what they carried is banked. A new night begins when everybody has
-pressed for one, as whoever did first would have it.
+pressed for one, as whoever did first would have it. While a night is on that takes all
+of them, away or not, and a wish ends with the bell, when somebody comes or goes, or when
+it is taken back in the menu (`lib/together/again.js`).
 
 A right click on a bench gives a few things to say about it ("Look here", "I take this
 one", "Let this one be struck"), on a beat's row at the right the four pieces one can ask
-for, and on a piece one holds it shows that piece. A few words and a microphone of one's
+for, and on a piece one holds it shows that piece. Asked for a piece, a partner played by
+the computer lays it where it fits, or says that it does not or that none of them has it. A few words and a microphone of one's
 own stand at the lower left (`lib/together/talk.js`), and nothing needs them. Above them
 one reads who has come, who has gone, and whom one is waiting for
 (`lib/together/comings.js`).

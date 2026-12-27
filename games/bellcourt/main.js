@@ -1,9 +1,10 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { WIDE, BOONS, ROLES, MASKS, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands } from "./court.js";
-import { PLAY, DOORS, OVER, OPS, COURTS, TIRED, greatOf, createState, without } from "./rules.js";
+import { PLAY, DOORS, OVER, OPS, TIRED, greatOf, createState, without } from "./rules.js";
 import { carryOut, sentence } from "./intent.js";
-import { game, ready, WITHOUT } from "./game.js";
+import { game, ready, runOf, seatOf, everybody, others, MODES, WITHOUT } from "./game.js";
+import { TOGETHER } from "/lib/together/sides.js";
 import { search } from "./partner.js";
 import { SIGNS } from "./signs.js";
 import { createView } from "./view.js";
@@ -12,33 +13,37 @@ import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
 import { Comings, list } from "/lib/together/comings.js";
 import { watchMoves } from "/lib/together/still.js";
+import { wishes } from "/lib/together/again.js";
+import { tally, asking, CHANCE } from "/lib/together/votes.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('court'), view = await createView(canvas, $('night'));
-const kept = { partners: 1, wit: 60, role: 0, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('bellcourt') || '{}') };
+const kept = { partners: 1, wit: 60, role: 0, mode: TOGETHER, courts: 3, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('bellcourt') || '{}') };
 const keep = () => localStorage.setItem('bellcourt', JSON.stringify(kept));
 const boonOf = (id) => BOONS.find((b) => b.id === id);
-const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name, points: [], asks: [], /* Mask -> what somebody else has done to it since the bell. */ lately: new Map(), says: false, word, speaks: (i) => !!talk && talk.voice.speaks(i) };
+const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id, long) => boonOf(id)[long ? 'says' : 'name'], points: [], asks: [], /* Mask -> what somebody else has done to it since the bell. */ lately: new Map(), says: false, /* What is to be told of the other court. */ they: null, word, speaks: (i) => !!talk && housemate(i) && talk.voice.speaks(i) };
+/** The run this person plays in; and whether the person in seat i plays in it too. */
+const court = () => runOf(room.state, ui.me), housemate = (i) => room.state.at[i] === room.state.at[ui.me];
 /** The word somebody has just said; to "I can't" the reason, when one can be seen. */
 function word(i) {
-    const w = talk && talk.word(i), s = room && room.state, p = s && s.players[i];
+    const w = talk && housemate(i) && talk.word(i), s = room && court(), p = s && s.players[i];
     if (w !== 'cannot' || !p || s.phase !== PLAY) return WORDS[w] || '';
     const far = ui.asks.some((o) => o.by !== i && !approach(s, p, o.deed, s.masks.find((m) => m.id === o.id), o.f));
     return WORDS[w] + (!p.deeds ? ': no deeds left' : far ? ': too far' : '');
 }
 let talk = null, comings = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, struck = false, many = 0, wished = '';
-export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
+export const page = { ui, view, running: true, begin, step, get state() { return room && room.state && court(); }, get room() { return room; } };
 
-const me = () => room.state.players[ui.me], tell = (...bytes) => room.say(bytes), live = () => room && (room.where === 'here' || room.seated);
+const me = () => court().players[ui.me], tell = (...bytes) => room.say(bytes), live = () => room && (room.where === 'here' || room.seated);
 function say(text, frames = 300) { $('say').textContent = text; quiet = frames; }
 
-export function begin({ partners = kept.partners, wit = kept.wit, seed = 1 + Math.floor(Math.random() * 1e9) } = {}) {
+export function begin({ partners = kept.partners, wit = kept.wit, mode = kept.mode, courts = kept.courts, seed = 1 + Math.floor(Math.random() * 1e9) } = {}) {
     if (!room || room.where === 'here') room = new Room(game, { seed, name: kept.name || 'You', kept: kept.book });
-    tell(OPS.RUN, partners, wit); tell(OPS.ROLE, kept.role);
+    tell(OPS.RUN, partners, wit, mode, courts); tell(OPS.ROLE, kept.role);
     enter();
 }
 /** Somebody points at a stone: all see it for a while. */
 function pointed(by, { square = -1 } = {}) {
-    if (!(square >= 0 && square < WIDE * 7)) return;
+    if (!(square >= 0 && square < WIDE * 7) || !housemate(by)) return;
     ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, square, at: performance.now() });
 }
 /**
@@ -66,7 +71,7 @@ function hush() { if (talk) talk.close(); talk = comings = null; $('talk').repla
 function enter() {
     if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, how: 'Right click a stone to point at it, a mask to say you take it, a button about it to ask for that' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); $('talk').replaceChildren(comings.box, talk.bar); }
     ui.me = room.seat; ui.chosen = -1; run = -1; say('');
-    many = 0;
+    many = 0; watch_(false);
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
 async function sit() {
@@ -76,7 +81,7 @@ async function sit() {
     const [host, port] = kept.where.split(':');
     menu(`Going to ${host}\u2026`);
     try {
-        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { hush(); room = null; $('over').hidden = $('acts').hidden = $('doors').hidden = true; $('start').hidden = false; menu(why); } });
+        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', kept: kept.book, onclose: (why) => { hush(); room = null; $('over').hidden = $('acts').hidden = $('doors').hidden = true; $('start').hidden = false; menu(why); } });
         arrived = true; menu(''); enter();
     } catch (e) { menu(e.message + '.'); }
 }
@@ -89,18 +94,19 @@ function step() { room.once(held()); news(); }
 /** What has happened that this person is to be told in words, and what the page's own parts show. */
 function news() {
     if (!live()) return;
-    const { state: s } = room;
+    const g = room.state, s = court();
     // Whoever comes to an empty table begins a run there; to others one goes along.
-    if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit); else if (s.phase !== PLAY) say('You have sat down. You play from the next bell on', 600); tell(OPS.ROLE, kept.role); }
-    if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.chosen = -1; view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
+    if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit, kept.mode, kept.courts); else if (s.phase !== PLAY) say('You have sat down. You play from the next bell on', 600); tell(OPS.ROLE, kept.role); }
+    if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.chosen = -1; watch_(false); view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
+    ui.they = others(g, g.at[ui.me]);
     // Who wants another run, and whom that waits for.
-    const people = s.players.filter((p) => p.on && !p.computer), want = people.filter((p) => p.next), first = want.find((p) => p.i === s.led) || want[0];
-    const wish = first ? `${first.i === ui.me ? 'You want' : first.name + ' wants'} a new run. ` + (me().next ? `Waiting for ${list(people.filter((p) => !p.next && !p.away).map((p) => p.name))}` : 'It begins when all of you have pressed for one') : '';
+    const people = everybody(g), want = people.filter((p) => p.next), first = want.find((p) => p.i === g.led) || want[0];
+    const wish = wishes(first, me(), list(people.filter((p) => !p.next && !(p.away && s.phase === OVER)).map((p) => p.name)), s.phase === OVER, 'a new run', 'Ask for a new run');
     if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && s.phase !== OVER) say(wish, 600); }
     for (const e of s.events) {
         if (e.id <= seen) continue;
         seen = e.id;
-        if (e.what === 'again' && e.p === ui.me) say(`${e.fewer === 1 ? 'A lantern goes' : e.fewer + ' lanterns go'} out now that held when you rang. Look again, then ring`, 900);
+        if (e.what === 'again' && e.p === ui.me) say(`${e.fewer ? `${e.fewer === 1 ? 'A lantern goes' : e.fewer + ' lanterns go'} out now that held when you rang` : `When you rang ${e.fell} would have fallen, and now ${e.falls || 'none'}`}. Look again, then ring`, 900);
         if (e.what === 'moved' && e.p === ui.me) say('Somebody has just moved it: nothing is done');
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has built on it since: it cannot be taken back`);
         if (e.what === 'reel' && e.p === ui.me && !struck) { struck = true; say('You were struck: one deed fewer at the next bell', 600); }
@@ -124,10 +130,12 @@ function news() {
         if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
     }
     watch(s);
-    if (room.where !== 'here') comings.look(s.players, ui.me, s.phase === PLAY || s.phase === DOORS || s.phase === OVER, (o) => ready(s, o));
+    // (Of the people in the other court only those are waited for who are wanted for a new run.)
+    if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : !housemate(i) || ready(g, i) })), ui.me, s.phase === PLAY || s.phase === DOORS || s.phase === OVER);
+    if (watching) $('watched').textContent = `${list(ui.they.names)}, court ${ui.they.court}, bell ${ui.they.bell}`;
     if (quiet && !--quiet) $('say').textContent = '';
     // (How the court ended is seen first; then the doors stand before it.)
-    const p = me(), mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, s.phase === DOORS && s.t > 80, p.done, mine, s.court, s.players.map((o) => o.door)]);
+    const p = me(), mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, s.phase === DOORS && s.t > 80, p.done, mine, s.court, s.players.map((o) => o.door), s.phase === OVER && ui.they && [ui.they.court, ui.they.over, g.counted]]);
     if (now === shown) return;
     shown = now;
     const play = s.phase === PLAY;
@@ -139,9 +147,11 @@ function news() {
 }
 function doors(s) {
     const { lit, got, again } = s.ended;
-    $('vote').hidden = s.players.filter((p) => p.on && !p.computer).length < 2;
+    const all = s.players.filter((p) => p.on && !p.computer), there = all.filter((p) => !p.away), vote = tally(there.map((p) => p.door));
+    $('vote').hidden = all.length < 2; $('toss').hidden = !vote?.tied;
+    $('vote').textContent = asking(all.length, vote, me().door, list(there.filter((p) => p.door < 0 && p.i !== ui.me).map((p) => p.name)));
     $('ended').textContent = `Court ${s.court} is clear`;
-    $('lit').textContent = `${lit} ${lit === 1 ? 'lantern' : 'lanterns'} lit: +${got}.${again ? ' One more is lit again.' : ''} ${COURTS - s.court === 1 ? 'One court' : COURTS - s.court + ' courts'} to go`;
+    $('lit').textContent = `${lit} ${lit === 1 ? 'lantern' : 'lanterns'} lit: +${got}.${again ? ' One more is lit again.' : ''} ${s.courts - s.court === 1 ? 'One court' : s.courts - s.court + ' courts'} to go`;
     // (The cards stay the same ones while people point: a new one would lose the click that is on its way.)
     const cards = $('door-list'), key = JSON.stringify([s.runs, s.court, s.doors]);
     if (cards.dataset.key !== key) {
@@ -156,29 +166,46 @@ function doors(s) {
         b.classList.toggle('on', s.players[ui.me].door === k);
     });
 }
+$('toss').addEventListener('click', () => tell(OPS.DOOR, CHANCE));
 function finish(s) {
     const on = s.players.filter((p) => p.on), { before } = me();
     kept.book = me().book; keep();
-    $('won').textContent = s.won ? 'All nine courts' : `The last lantern went out in court ${s.court}`;
+    $('won').textContent = s.won ? `All ${{ 3: 'three', 6: 'six', 9: 'nine' }[s.courts] || s.courts} courts` : `The last lantern went out in court ${s.court}`;
     $('sum').textContent = s.points;
     const many = on.length > 1 ? `with ${on.length} playing` : 'alone';
     $('than').textContent = !before ? `Your first run ${many}` : s.points > before ? `The best yet ${many}: before it was ${before}` : `The best ${many} is ${before}`;
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Role', (p) => ROLES[p.role].name) + row('Deeds', (p) => p.did.deeds) + row('Felled by hand', (p) => p.did.felled) + row('Times struck', (p) => p.did.reeled);
-    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = on[k].i === ui.me ? 'You' : on[k].name; });
+    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(on[k].past || []), on[k].i === ui.me ? 'you' : on[k].name].join(', then ').replace(/^you$/, 'You'); });
     $('most').textContent = `Most felled at one bell: ${s.best}`;
-    $('over').hidden = false; $('acts').hidden = true;
+    // Against another court: who has more, once both have come to the end.
+    const { they } = ui, duels = me().book?.duels, verb = they && they.names.length > 1;
+    $('against').hidden = !they; $('look').hidden = !they || they.over;
+    if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${verb ? 'are' : 'is'} still in court ${they.court}` : `${s.points > they.points ? `You win, ${s.points} against ${they.points}` : s.points < they.points ? `${list(they.names)} ${verb ? 'win' : 'wins'}, ${they.points} against ${s.points}` : 'Even'}${duels ? `. You have won ${duels.won} of ${duels.runs}` : ''}`;
+    if (they && they.over) watch_(false);
+    $('over').hidden = watching; $('acts').hidden = true;
 }
+/** Whoever is done with their run may watch the other court until that is done too. */
+let watching = false;
+function watch_(on) {
+    if (on === watching) return;
+    watching = on; say('');
+    const s = room && room.state && (on ? room.state.runsOf[1 - room.state.at[ui.me]] : court());
+    view.fresh(s ? s.events.at(-1)?.id || 0 : 0);
+    $('watching').hidden = !on; if (s && court().phase === OVER) $('over').hidden = on;
+}
+const onlooker = { ...ui, me: -1, asks: [], points: [], lately: new Map(), chosen: -1, hint: null, they: null, still: true, word: () => '', speaks: () => false };
+$('look').addEventListener('click', () => watch_(true)); $('enough').addEventListener('click', () => watch_(false));
 
 // --- the hands -----------------------------------------------------------------------------------
 
 canvas.addEventListener('pointermove', (e) => { ui.still = false; ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e); });
-const squareAt = (e) => view.squareAt(e.clientX, e.clientY, live() && room.state);
+const squareAt = (e) => view.squareAt(e.clientX, e.clientY, live() && court());
 let opened = -1e9;
 canvas.addEventListener('pointerdown', (e) => {
     ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e);
-    if (!live() || room.state.phase !== PLAY || e.button) return;
-    const { state: s } = room, b = view.buttonAt(e.clientX, e.clientY), p = me();
+    if (!live() || court().phase !== PLAY || e.button) return;
+    const s = court(), b = view.buttonAt(e.clientX, e.clientY), p = me();
     // (A second click right after the one that brought the buttons up was not meant for them.)
     if (b && performance.now() - opened < 250) return;
     if (b) { deal(b.deed, b.id, b.turn, b.f); ui.still = true; return; }
@@ -209,7 +236,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     if (!live()) return;
-    const { state: s } = room, b = ui.chosen >= 0 && view.buttonAt(e.clientX, e.clientY), company = s.phase === PLAY && s.players.some((p) => p.on && p.i !== ui.me), square = squareAt(e), m = s.masks.find((o) => o.y * WIDE + o.x === square);
+    const s = court(), b = ui.chosen >= 0 && view.buttonAt(e.clientX, e.clientY), company = s.phase === PLAY && s.players.some((p) => p.on && p.i !== ui.me), square = squareAt(e), m = s.masks.find((o) => o.y * WIDE + o.x === square);
     // On a button about a mask: this is what one asks for, of whoever can; a partner played by the computer does it.
     if (b && company) { tell(OPS.ASK, b.deed, b.id, b.turn, stands(s.masks.find((o) => o.id === b.id)), b.f + 1); ui.chosen = -1; return; }
     if (ui.chosen >= 0) { ui.chosen = -1; return; }
@@ -220,7 +247,7 @@ canvas.addEventListener('contextmenu', (e) => {
 const done = () => { ui.chosen = -1; tell(OPS.DONE); }, undo = () => tell(OPS.UNDO);
 /** The first thing the computer would do in one's place, shown on the court: where to stand, and which button. */
 function hint() {
-    const s = room.state, best = search(s, me(), 5), first = best.words.find((w) => w[0] === OPS.DEED), step = best.words[0]?.[0] === OPS.WALK ? best.words[0].slice(1) : null;
+    const s = court(), best = search(s, me(), 5), first = best.words.find((w) => w[0] === OPS.DEED), step = best.words[0]?.[0] === OPS.WALK ? best.words[0].slice(1) : null;
     ui.hint = null;
     if (!first) { ui.chosen = -1; if (step) ui.hint = { walk: step }; const out = ring(s).court.lamps.filter((l, i) => s.lamps[i].lit && !l.lit).length; say((step ? 'It would only go there, and ring' : 'It sees nothing better to do') + (out && !s.players.some((o) => o.on && o !== me() && o.deeds) ? `, although ${out === 1 ? 'a lantern goes' : out + ' lanterns go'} out` : ''), 500); return; }
     const [, deed, id, turn] = first, there = copy(s), p = there.players[ui.me];
@@ -234,9 +261,9 @@ function hint() {
 const DONE = ['pushed', 'turned', 'changed places with', 'called'];
 /** Does something to a mask; whoever stands too far for it walks there first. */
 function deal(deed, id, turn, f = -1) {
-    const s = room.state, p = me(), m = s.masks.find((o) => o.id === id), to = m && approach(s, p, deed, m, f);
+    const s = court(), p = me(), m =s.masks.find((o) => o.id === id), to = m && approach(s, p, deed, m, f);
     ui.hint = null;
-    if (!to) { if (m) { const why = p.done ? 'you have rung already' : whyNot(s, p, deed, m, f); say(why[0].toUpperCase() + why.slice(1)); } return; }
+    if (!to) { if (m) { const why = p.done ? 'you have rung already' : whyNot(s, p, deed, m, f); say(why[0].toUpperCase() + why.slice(1), 600); } return; }
     // (Two people with the same thought, one a moment behind: one is asked before it is done twice.)
     const o = ui.lately.get(id);
     if (o && !o.sure && performance.now() - o.at < 4000) { o.sure = true; say(`${s.players[o.by].name} has just ${DONE[o.deed]} it. Once more, if you still want to`); return; }
@@ -246,8 +273,8 @@ function deal(deed, id, turn, f = -1) {
     ui.chosen = -1;
 }
 addEventListener('keydown', (e) => {
-    if (!live() || room.state.phase !== PLAY || !$('start').hidden || e.repeat) return;
-    const s = room.state, p = me(), key = e.key.toLowerCase(), way = ['arrowup', 'arrowright', 'arrowdown', 'arrowleft'].indexOf(key);
+    if (!live() || court().phase !== PLAY || !$('start').hidden || e.repeat) return;
+    const s = court(), p = me(), key = e.key.toLowerCase(), way = ['arrowup', 'arrowright', 'arrowdown', 'arrowleft'].indexOf(key);
     if (way >= 0) { const x = p.x + [0, 1, 0, -1][way], y = p.y + [-1, 0, 1, 0][way]; tell(OPS.WALK, Math.max(0, x), Math.max(0, y)); }
     if (key === 'enter' || key === ' ') { e.preventDefault(); done(); }
     if (key === 'z' || key === 'backspace') undo();
@@ -260,8 +287,8 @@ for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['join', 
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 /** What the first page's buttons do while one has a run or sits at a table. */
 function labels() {
-    const there = room && room.where !== 'here', over = room && room.state && room.state.phase === OVER;
-    $('resume').textContent = over ? 'Back to the table' : 'Go on with the run'; $('go').textContent = there ? 'Ask for a new run' : 'Start';
+    const there = room && room.where !== 'here', over = room && room.state && court().phase === OVER;
+    $('resume').textContent = over ? 'Back to the table' : 'Go on with the run'; $('go').textContent = !there ? 'Start' : !over && me().next ? 'Take back the wish for a new run' : 'Ask for a new run';
 }
 $('back').addEventListener('click', () => { labels(); const there = room && room.where !== 'here'; menu(there ? 'You are still at the table, and the others wait for you. Get up, and the computer goes on for you' : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
 // Out to the first page, where one gets up from a table, and in again: the run waits.
@@ -270,7 +297,7 @@ $('resume').addEventListener('click', () => { $('start').hidden = true; $('acts'
 addEventListener('resize', () => view?.size());
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');
-    const show = () => { for (const o of document.querySelectorAll(`[data-set^="${name}="]`)) o.classList.toggle('on', Number(o.dataset.set.split('=')[1]) === kept[name]); if (name === 'role') $('does').textContent = `${ROLES[kept.role].name} ${ROLES[kept.role].says}.`; };
+    const show = () => { for (const o of document.querySelectorAll(`[data-set^="${name}="]`)) o.classList.toggle('on', Number(o.dataset.set.split('=')[1]) === kept[name]); if (name === 'mode') { $('mode-says').textContent = MODES[kept.mode].says; $('mates').hidden = kept.mode !== TOGETHER; } if (name === 'role') $('does').textContent = `${ROLES[kept.role].name} ${ROLES[kept.role].says}.`; };
     b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
     show();
 }
@@ -283,7 +310,7 @@ function frame() {
     requestAnimationFrame(frame);
     if (!room) { view.still(waiting); return; }
     if (page.running) { room.frame(held()); news(); }
-    if (live()) view.draw(room.state, ui);
+    if (live()) { if (watching) view.draw(room.state.runsOf[1 - room.state.at[ui.me]], onlooker); else view.draw(court(), ui); }
 }
 // (Until all is there the first page shows nothing that could be clicked or typed into in vain.)
 $('start').classList.remove('opening');

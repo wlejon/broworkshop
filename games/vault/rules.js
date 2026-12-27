@@ -44,8 +44,8 @@ export const HABITS = [
 /** Strikes at each level of the night (locks.js), by how many play; and how many of the habits it draws them from. */
 const STRIKES = [[], [1, 1, 2, 2, 2, 3, 3, 4], [1, 2, 2, 2, 3, 3, 4, 5], [1, 2, 3, 3, 4, 4, 5, 6], [1, 2, 3, 4, 4, 5, 6, 7]], KNOWS = [1, 2, 2, 3, 3, 4, 4, 4];
 
-/** STAGE [piece, bench or HOME], CLEAR, DONE, TRADE [piece], BANK, DOOR [which], HANDS [bench]: one has a hand on it. */
-export const OPS = { STAGE: 1, CLEAR: 3, DONE: 4, TRADE: 5, BANK: 6, DOOR: 7, HANDS: 8 };
+/** STAGE [piece, bench or HOME], CLEAR, DONE, TRADE [piece], BANK, DOOR [which], HANDS [bench]: one has a hand on it, WANT [number, kind]: asks the partners played by the computer for a piece. */
+export const OPS = { STAGE: 1, CLEAR: 3, DONE: 4, TRADE: 5, BANK: 6, DOOR: 7, HANDS: 8, WANT: 9 };
 /** So long a bench stays with a person: after their hand was seen on it, after they laid something that is not whole yet, and after something that is. */
 const HANDS = 4 * FPS, OPENED = 12 * FPS, LANDED = 2.5 * FPS;
 /** As a bench: back to one's own hand. */
@@ -260,6 +260,7 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
         if (p.plan.length) say(state, 'open', { p: p.i }); else p.done = !p.done;
         return;
     }
+    if (op === OPS.WANT) { if (piece >= 1 && piece <= 9 && bench <= COIL) wanted(state, piece, bench); return; }
     if (op === OPS.BANK) { p.banking = !p.banking; return; }
     if (op === OPS.HANDS) { if (piece < 10 && heldBy(state, p, piece) < 0) hold(state, p, piece, HANDS); return; }
     if (op === OPS.STAGE) {
@@ -280,6 +281,19 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
     if (!land(state, p)) return;
     // What others have laid out may have become whole by it, and stands then too.
     while (state.players.some((o) => o !== p && o.on && o.plan.length && land(state, o)));
+}
+/** A person has asked for a piece: a partner played by the computer who holds it lays it where it fits, or one of them says why not. */
+function wanted(state, n, kind) {
+    const mates = state.players.filter((q) => q.on && q.computer), of = (q) => handOf(state, q.i), is = (id) => numberOf(id) === n && kindOf(id) === kind, has = mates.find((q) => of(q).some(is));
+    for (const q of mates) {
+        const id = of(q).find(is), free = BENCHES.map((_, b) => b).filter((b) => !shut(state, b) && heldBy(state, q, b) < 0 && !state.players.some((o) => o.plan.some((m) => m[1] === b || m[2] === b)));
+        if (id === undefined) continue;
+        const rest = of(q).filter((x) => x !== id), at = free.find((b) => onBench(state, b).length && isCircuit([...onBench(state, b), id])), empty = free.find((b) => !onBench(state, b).length);
+        let laid = at !== undefined ? [id] : null;
+        if (!laid && empty !== undefined) for (const a of rest) for (const c of rest) if (!laid && a < c && isCircuit([id, a, c])) laid = [id, a, c];
+        if (laid) { const { done } = q; for (const x of laid) order(state, q, [OPS.STAGE, x, at ?? empty]); q.done = done; return; }
+    }
+    if (mates.length) say(state, 'cannot', { p: (has || mates[0]).i, n, kind, has: !!has });
 }
 /** p is at work on bench b, for so many frames from now at least. */
 function hold(state, p, b, long) { if (b >= 0 && b < 10 && !p.computer && heldBy(state, p, b) < 0) state.holds[b] = [p.i, state.frame + long, false]; }

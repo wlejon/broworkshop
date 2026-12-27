@@ -268,4 +268,23 @@ vault.running = false;
     ok(waitUntil(() => !document.getElementById('over').hidden), 'the night ends with its sums'); shot('over');
     ok(s.players[0].book.nights >= 1 && JSON.parse(localStorage.getItem('vault')).book.nights === s.players[0].book.nights, 'and goes into the book');
 }
+{
+    // A night that is on is never thrown away by an old wish: not when somebody is gone on without, gets up, or a bell has rung.
+    const none = [null, null, null, null], still = [0, 0, 0, 0], at = () => { const s = game.begin(77); game.sit(s, 0, 'Ann', null); game.sit(s, 1, 'Ben', null); game.step(s, still, [[NIGHT, 0, 50], [NIGHT, 0, 50], null, null]); s.strikes = []; return s; };
+    const step = (s, k, say = none, held = still) => { for (let i = 0; i < k; i++) game.step(s, held, say); }, wants = (i) => none.map((_, k) => (k === i ? [NIGHT, 0, 50] : null));
+    { const s = at(), { nights } = s; step(s, 1, wants(0)); step(s, 1, [[OPS.DONE], null, null, null]); step(s, STILL + 10); step(s, 1, [[WITHOUT, 1], null, null, null]); const { away } = s.players[1]; step(s, 5, none, [1, 0, 0, 0]); same([away, s.nights], [true, nights], 'gone on without somebody, it is the same night'); }
+    { const s = at(), { nights } = s; step(s, 1, wants(0)); game.leave(s, 1); step(s, 5); same([s.nights, s.players[0].next], [nights, null], 'and when the other one gets up'); }
+    { const s = at(), { nights } = s; step(s, 1, wants(0)); s.round++; step(s, 1, wants(1)); same([s.nights, !!s.players[0].next, !!s.players[1].next], [nights, false, true], 'a wish is over with the bell'); }
+    { const s = at(); step(s, 1, wants(0)); step(s, 1, wants(0)); same(s.players[0].next, null, 'said once more it is taken back'); }
+    { const s = at(), { nights } = s; s.phase = OVER; step(s, 1); s.players[1].away = true; step(s, 1, wants(0)); same(s.nights, nights + 1, 'after the end whoever is away is not waited for'); }
+}
+{
+    // A partner played by the computer who is asked for a piece lays it where it fits, or says why not.
+    const ask = (hand, lies) => { const s = set(lies, null, 2); s.players[1].computer = true; for (const id of hand) s.where[id] = 101; order(s, s.players[0], [OPS.WANT, 5, BRACE]); return s; };
+    const brace = pieceOf(BRACE, 5), words = (s) => s.events.filter((e) => e.what === 'cannot').map((e) => e.has);
+    { const s = ask([brace], [run(BRACE, 2, 4)]); same([s.where[brace], words(s), s.players[1].done], [0, [], false], 'to a run it goes on with'); }
+    { const s = ask([brace, pieceOf(DRILL, 5), pieceOf(COIL, 5)], []); ok(s.where[brace] >= 0 && s.where[brace] < 10 && s.where[pieceOf(COIL, 5)] === s.where[brace] && faults(s) === '', 'or with two more of its hand'); }
+    { const s = ask([brace], []); same([s.where[brace], words(s)], [101, [true]], 'it has it, and it fits nowhere'); }
+    same(words(ask([], [])), [false], 'nobody has it');
+}
 console.log(`RESULT ${n} things hold`);
