@@ -4,13 +4,15 @@ import { ball, block, blend, carve, clamp, ease, egg, limb, melt, mix, noise, ro
 
 function dice(seed) { let s = seed * 2654435761 >>> 0; return () => { s = s + 0x6d2b79f5 >>> 0; let t = Math.imul(s ^ s >>> 15, s | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const STONES = [[[0.17, 0.19, 0.2], [0.4, 0.42, 0.4]], [[0.2, 0.14, 0.11], [0.48, 0.34, 0.25]], [[0.08, 0.16, 0.16], [0.2, 0.42, 0.38]], [[0.3, 0.28, 0.23], [0.66, 0.61, 0.5]], [[0.07, 0.07, 0.1], [0.22, 0.22, 0.3]], [[0.2, 0.1, 0.13], [0.45, 0.24, 0.27]]];
+// Its fire has the colour of the kind it fears; one that fears embers burns warm.
+const FEARED = [0, 1, 2, 4];
 const FIRES = [[1, 0.45, 0.12], [0.35, 0.9, 1], [0.7, 1, 0.3], [1, 0.25, 0.3], [0.8, 0.45, 1], [1, 0.8, 0.35]];
 
 /** What makes one keeper look unlike another. */
-export function traits(floor, habits, great) {
+export function traits(floor, habits, great, fears = 0) {
     const r = dice(floor * 31 + 7), pick = (n) => Math.floor(r() * n), has = (h) => habits.includes(h);
     return {
-        great, stone: STONES[pick(6)], fire: FIRES[pick(6)], wide: mix(1.95, 2.75, r()), tall: mix(1.45, 2.05, r()), jaw: mix(0.75, 1.25, r()), square: r(),
+        great, stone: STONES[pick(6)], fire: FIRES[fears ? FEARED[fears] : [0, 3, 5][pick(6) % 3]], wide: mix(1.95, 2.75, r()), tall: mix(1.45, 2.05, r()), jaw: mix(0.75, 1.25, r()), square: r(),
         eyes: has('twin') || has('swarm') ? 4 : has('learn') && !great ? 1 : r() < 0.2 ? 6 : 2, eyeAt: mix(0.2, 0.5, r()), eyeApart: mix(0.4, 0.56, r()), eyeSize: mix(0.25, 0.36, r()),
         horns: has('pound') || has('rage') ? 1 + pick(2) : pick(3), hornOut: mix(0.4, 1.5, r()), hornUp: mix(0.7, 1.9, r()), hornCurl: mix(-0.9, 0.9, r()),
         plates: has('shell') || r() < 0.25, beak: has('snatch') || r() < 0.2, mouth: pick(3), teeth: has('gaps') || has('crowd') || r() < 0.3, crown: great, moss: mix(0.1, 0.8, r()), seam: mix(1.1, 2, r()), odd: r() * 50, pupil: pick(3),

@@ -42,7 +42,7 @@ view.alone(11, 0); run(2500);
 }
 // Where the light goes out is said, and what the keeper would do after is not "beaten".
 view.alone(12, 1); for (let t = 0; t < 1500; t += 50) advanceTime(50);
-Object.assign(view.s.keeper, { life: 200, full: 200 }); view.s.us.light = 3; view.s.seats[0].hand.pop();
+Object.assign(view.s.keeper, { life: 200, full: 200 }); view.s.us.light = 3; view.s.seats[0].hand.pop(); view.s.seats[1].hand = [];
 for (let t = 0; t < 1500; t += 50) advanceTime(50);
 flush();
 assert(document.querySelector('#ready').textContent === 'Strike and fall', 'the turn would end it: ' + document.querySelector('#ready').textContent);

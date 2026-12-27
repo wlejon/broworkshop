@@ -5,7 +5,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #171a21; color: v
 header { position: fixed; left: 0; right: 0; top: 0; height: 58px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; gap: 30px; }
 .bar { position: relative; height: 14px; border-radius: 7px; background: #000a; overflow: hidden; }
 .bar i, .bar u { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: left; transition: transform 0.25s; }
-#us { width: 240px; display: flex; align-items: center; gap: 10px; } #us .bar { flex: 1; }
+#us { width: 330px; display: flex; align-items: center; gap: 10px; font-size: 20px; } #us::before { content: 'Light'; font-weight: 700; color: #ffd479; } #us .bar { flex: 1; }
 #us u { background: #7d5a24; } #us i { background: #ffd479; }
 #keeper { flex: 1; max-width: 620px; display: flex; align-items: center; gap: 12px; } #keeper .bar { flex: 1; }
 #keeper b { font-size: 20px; white-space: nowrap; } #keeper u { background: #ffe9e2; } #keeper i { background: #e0553c; }
@@ -108,3 +108,4 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 .near .ask { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); padding: 3px 12px; border-radius: 10px; background: #ffd479; color: #2b2008; font-size: 17px; font-weight: 700; white-space: nowrap; }
 .after { opacity: 0.4; } .far .strike.out, .theirs .strike.out { background: #c8402c; color: #fff; }
 #without { position: fixed; right: 24px; bottom: 132px; width: 190px; z-index: 72; } #without button { width: 100%; margin-top: 6px; font-size: 15px; } .spoils #without { bottom: 176px; right: calc(min(340px, 22vw) / 2 - 95px); }
+.far span, .theirs span { white-space: nowrap; } #over .fear { padding: 8px 12px; border-radius: 12px; background: #ffffff14; color: #f3ecdd; font-weight: 650; } #over .fear.c1 { color: var(--c1); } #over .fear.c2 { color: var(--c2); } #over .fear.c3 { color: var(--c3); }

@@ -94,7 +94,7 @@ export function intent(keeper, beats) {
 /**
  * One whole turn.
  * @param {number[][]} table
- * @param {Object} keeper { life, full, might, habits, roll, turn, sore }
+ * @param {Object} keeper { life, full, might, habits, roll, turn, sore, fears }: `fears` is the kind that strikes it, embers if there is none
  * @param {{ light: number, full: number }} us
  * @param {string[]} charms
  * @param {number} [changed] how many creatures changed their set this turn
@@ -105,7 +105,8 @@ export function intent(keeper, beats) {
 export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep = []) {
     const beats = muster(table, charms, lone), plan = intent(keeper, beats), has = (c) => charms.includes(c);
     let life = keeper.life, light = us.light, mark = 0, over = 0, spare = 0, first = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false;
-    const out = [], naps = new Set(asleep);
+    const out = [], naps = new Set(asleep), fears = keeper.fears || EMBER;
+    const blow = (c) => (c.colour === fears ? c.q + Math.min(c.q, Math.floor(mark / 4)) : c.colour === EMBER ? Math.ceil(c.q / 2) : 1);
     for (let b = 1; b <= 9 && life > 0 && light > 0; b++) {
         const does = plan[b], now = { beat: b, who: beats[b], does, mark: 0, guard: 0, hit: 0, heal: 0, strike: 0, back: 0, mend: 0, snatch: false };
         const of = (kind) => beats[b].filter((c) => c.colour === kind);
@@ -113,8 +114,8 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
         mark += now.mark;
         const own = of(STONE).reduce((n, c) => n + c.q * 2, 0);
         now.guard = own + (has('moss') ? over : 0);
-        // Embers are who strikes; everybody else gets one in too, unless they sleep.
-        let hit = beats[b].reduce((n, c) => n + (naps.has(c.id) ? 0 : c.colour === EMBER ? c.q + Math.min(c.q, Math.floor(mark / 4)) : 1), 0);
+        // The kind it fears is who strikes, embers mostly; everybody else gets one in too, unless they sleep.
+        let hit = beats[b].reduce((n, c) => n + (naps.has(c.id) ? 0 : blow(c)), 0);
         if (has('needle')) hit += Math.floor(of(DUSK).reduce((n, c) => n + (naps.has(c.id) ? 0 : c.q), 0) / 2);
         if (has('restless') && b === 5) hit += changed;
         for (const c of of(TIDE)) { now.heal += Math.ceil(c.q / 2); if (has('undertow') && !naps.has(c.id)) hit += Math.ceil(c.q / 2); }

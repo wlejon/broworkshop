@@ -41,6 +41,28 @@ for (const part of [0.5, 0.7, 1]) {
     assert(joined(s), `let go ${part} of the way: ` + JSON.stringify(s.table) + document.querySelector('#note').textContent);
 }
 
+// A run is cut by pulling its middle out: what is left on both sides stays where it lay, so that
+// others can be put where those had stood. (Several drags, one right after another.)
+{
+    view.alone(3, 0); go(800);
+    const t = view.s, fire = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => id(0, n)), four = id(0, 4) + 36, six = id(0, 6) + 36, nine = id(0, 9);
+    t.table = [fire, [six, id(1, 6), id(2, 6), id(3, 6)]]; t.started = t.table.map((o) => [...o]); t.keeper.life = t.keeper.full = 500; t.seats[0].hand = [four, nine];
+    go(900);
+    const quick = (x, to) => { const [a, b] = middle(x); ev('pointerdown', a, b); ev('pointermove', a + 8, b + 8); ev('pointermove', ...to); ev('pointerup', ...to); go(100); };
+    const row = (x) => view.places.at.flatMap((o) => o.cells).find((c) => c.id === x).row, was = row(fire[7]), where = fire.map(middle);
+    const used = new Set(view.places.at.flatMap((o) => o.cells.map((c) => c.row))); let r = 0; while (used.has(r)) r++;
+    const up = (n) => { const [a, b] = view.spot({ col: n, row: r }); return [a + 30, b + 40]; }, note = document.querySelector('#note');
+    note.textContent = '';
+    quick(fire[5], up(6)); go(500);
+    const high = middle(fire[5])[1], beside = (n) => [where[n - 1][0], high];
+    quick(fire[4], beside(5));
+    assert(!note.textContent.includes('back in its set'), 'it went out of its set, so nobody says it is back: ' + note.textContent);
+    assert(row(fire[7]) === was && row(fire[0]) === was, 'both ends stay in their row: ' + row(fire[0]) + ' and ' + row(fire[7]) + ', not ' + was);
+    quick(four, beside(4)); quick(six, where[5]); quick(nine, [where[7][0] + (where[7][0] - where[6][0]), where[7][1]]); go(600);
+    const has = (...ids) => t.table.some((o) => o.length === ids.length && ids.every((x) => o.includes(x)));
+    assert(has(four, fire[4], fire[5]) && has(six, fire[6], fire[7], nine) && has(...fire.slice(0, 4)), 'all five drags come out as they were meant: ' + JSON.stringify(t.table));
+}
+
 // Dropped on a name, one of the hand goes to whoever it is.
 view.alone(3, 1); go(1200);
 {

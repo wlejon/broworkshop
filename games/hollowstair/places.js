@@ -22,6 +22,8 @@ export class Places {
         sets.forEach((ids, j) => this.at.forEach((o, i) => { const n = ids.filter((id) => o.ids.includes(id)).length; if (n) pairs.push([n, i, j]); }));
         pairs.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
         for (const [, i, j] of pairs) if (from[j] === null && !used.has(i)) { used.add(i); from[j] = this.at[i]; }
+        // What is cut off a set stays where it lay as well.
+        for (const [, i, j] of pairs) if (from[j] === null && sets[j].every((id) => this.at[i].ids.includes(id))) from[j] = this.at[i];
         const taken = new Set(), out = sets.map(() => null);
         const shape = (ids) => {
             const s = sorted(ids), byCol = new Map();
