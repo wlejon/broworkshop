@@ -75,7 +75,7 @@ function deal(s, p) {
 const firstHand = (s) => [9, 9, 7, 6, 5][people(s)] + (s.charms.includes('pockets') ? 1 : 0);
 function draw(s, p, n) { while (n-- > 0 && s.bag.length && p.hand.length < HAND_MOST) p.hand.push(s.bag.pop()); }
 
-const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, album: [], news: [], took: '', swapped: 0, moves: 0, out: -1, drop: 0, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
+const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, album: [], news: [], took: '', swapped: 0, moves: 0, out: -1, drop: 0, late: false, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
 
 /** All that is somebody's own, with the one they sent out. */
 const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
@@ -83,7 +83,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 16, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 17, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -101,6 +101,8 @@ export const game = {
             climb(s, s.from);
         }
         else if (!was) deal(s, p);
+        // Who sits down between two floors may choose a charm too, but nobody waits for them.
+        p.late = s.phase === 'spoils';
     },
 
     leave(s, i) {
@@ -122,7 +124,7 @@ export const game = {
         for (let i = 0; i < SEATS; i++) if (s.seats[i].in && s.seats[i].mate) mate(s, i);
         if (s.phase === 'plan') { if (s.seats.every((p) => !p.in || p.ready)) act(s); }
         else if (s.phase === 'act') { if (--s.at <= 0) { s.beat++; s.at = BEAT; if (s.beat > s.turn.beats.length + 1) after(s); } }
-        else if (s.phase === 'spoils') { if (s.seats.every((p) => !p.in || p.took)) onward(s); }
+        else if (s.phase === 'spoils') { if (!s.seats.some((p) => awaited(s, p))) onward(s); }
     },
 };
 
@@ -365,7 +367,7 @@ function after(s) {
     k.sore = t.sore;
     if (t.snatched) snatch(s);
     if (t.won) {
-        for (const p of s.seats) if (p.in) { p.best = Math.max(p.best, s.floor); p.took = ''; p.drop = 0; p.wait = 40 + chance(s, 40); }
+        for (const p of s.seats) if (p.in) { p.best = Math.max(p.best, s.floor); p.took = ''; p.late = false; p.drop = 0; p.wait = 40 + chance(s, 40); }
         offer(s);
         s.roused = rouses(s) ? Math.min(ROUSED_MOST, s.roused + 1) : Math.max(0, s.roused - 1);
         s.carry = k.great ? [] : likely(s);
@@ -417,7 +419,7 @@ function offer(s) {
 }
 /** What most wanted comes; between equals, whoever's floor it is. A full shelf gives up what one of those said. */
 function choose(s) {
-    const in_ = s.seats.filter((p) => p.in), first = in_[s.floor % in_.length].took, votes = (c) => in_.filter((p) => p.took === c).length + (c === first ? 0.5 : 0);
+    const in_ = s.seats.filter((p) => p.in), chose = in_.filter((p) => p.took), first = chose.length ? chose[s.floor % chose.length].took : '', votes = (c) => in_.filter((p) => p.took === c).length + (c === first ? 0.5 : 0);
     const c = [...s.offer].sort((a, b) => votes(b) - votes(a))[0];
     s.offer = [];
     if (!c || c === 'keep') return;
@@ -429,6 +431,8 @@ function choose(s) {
     if (c === 'lantern') { s.us.full += 12; s.us.light += 12; }
 }
 
+/** Whether the others wait for somebody's choice of a charm. */
+export const awaited = (s, p) => p.in && !p.took && !(p.late && s.seats.some((o) => o.in && !o.mate && !o.late));
 function onward(s) {
     choose(s);
     s.us.light = Math.min(s.us.full, s.us.light + round((s.us.full - s.us.light) * 0.5));
@@ -456,7 +460,7 @@ const worth = (t) => (t.won ? 4000 - t.beats.length * 5 : t.light <= 0 ? -4000 :
 function mate(s, i) {
     const p = s.seats[i];
     if (p.wait-- > 0) return;
-    if (s.phase === 'spoils') { const who = s.seats.filter((o) => o.in && !o.mate); if (!p.took && who.every((o) => o.took)) p.took = who.length ? who[0].took : s.offer[chance(s, 3)]; return; }
+    if (s.phase === 'spoils') { const who = s.seats.filter((o) => o.in && !o.mate && (o.took || awaited(s, o))); if (!p.took && who.every((o) => o.took)) p.took = who.length ? who[0].took : s.offer[chance(s, 3)]; return; }
     if (s.phase !== 'plan') return;
     const who = s.seats.filter((o) => o.in && !o.mate);
     if (who.length) { along(s, i, who); return; }

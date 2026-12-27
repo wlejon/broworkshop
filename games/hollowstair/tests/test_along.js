@@ -1,6 +1,6 @@
 // A partner beside people: gives what a begun set needs, waits while somebody is busy,
 // leaves their sets as they made them, and changes nothing once the strike is called.
-import { game, forecast, neededBy, BUSY, GIVE, READY, SHOW, SEATS } from '/app/rules.js';
+import { game, forecast, neededBy, BUSY, GIVE, PICK, READY, SHOW, SEATS } from '/app/rules.js';
 import { planToBytes } from '/lib/together/commands.js';
 
 const id = (colour, number, copy = 0) => copy * 36 + colour * 9 + number - 1, none = Array(SEATS).fill(null);
@@ -13,6 +13,22 @@ function begun(hand, theirs, table = []) {
 }
 const run = (s, frames, held = 0, first = null) => { for (let f = 0; f < frames; f++) game.step(s, [held, 0, 0, 0], [f ? null : first, ...none.slice(1)]); };
 const show = (...sets) => [SHOW, ...planToBytes(sets)];
+
+// Whoever sits down between two floors holds nobody up; alone with computers they choose.
+{
+    const w = game.begin(9);
+    game.sit(w, 0, 'Ada', null); game.sit(w, 1, 'Bo', null);
+    w.floor = 2; w.keeper.life = 1; w.table = [[1, 2, 3]]; w.started = [[1, 2, 3]];
+    game.step(w, [0, 0, 0, 0], [[READY, 1], [READY, 1], null, null]);
+    for (let i = 0; i < 3000 && w.phase !== 'spoils'; i++) game.step(w, [0, 0, 0, 0], none);
+    assert(w.phase === 'spoils', 'a floor is won');
+    game.sit(w, 2, 'Cy', null);
+    game.step(w, [0, 0, 0, 0], [[PICK, 0, 0], null, null, null]);
+    assert(w.phase === 'spoils', 'Bo is waited for');
+    game.step(w, [0, 0, 0, 0], [null, [PICK, 0, 0], null, null]);
+    for (let i = 0; i < 5; i++) game.step(w, [0, 0, 0, 0], none);
+    assert(w.phase === 'plan' && w.floor === 3 && w.seats[2].hand.length > 0, 'Cy is not, and has a hand: ' + w.phase);
+}
 
 let s = begun([id(0, 4), id(1, 4), id(2, 8)], [id(3, 4), id(2, 1)]);
 run(s, 90, BUSY, show([id(0, 4), id(1, 4)]));
