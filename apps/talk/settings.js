@@ -10,7 +10,7 @@ const KEYS = {
     key: 'Ctrl+Shift+Space',   // from any window; '' for none
     quiet: true,               // let only the voice through
     echo: true,                // take out of the microphone what the speakers play
-    volumes: '{}',             // id -> 0..2
+    volumes: {},               // id -> 0..2
 };
 
 const settings = {};
@@ -32,16 +32,12 @@ export function ownId() {
 }
 
 export function volumeOf(id) {
-    let v;
-    try { v = JSON.parse(settings.volumes)[id]; } catch (_) { /* as if none was set */ }
+    const v = settings.volumes[id];
     return Number.isFinite(v) ? v : 1;
 }
 
 export function keepVolume(id, volume) {
-    let all = {};
-    try { all = JSON.parse(settings.volumes) || {}; } catch (_) { /* begun anew */ }
-    all[id] = volume;
-    settings.volumes = JSON.stringify(all);
+    settings.volumes = { ...settings.volumes, [id]: volume };
 }
 
 export default settings;
