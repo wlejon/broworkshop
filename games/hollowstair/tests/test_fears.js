@@ -50,4 +50,12 @@ view.s.keeper.fears = TIDE; view.s.us.light -= 1; view.s.seats[0].hand.pop(); pa
 assert(document.querySelector('#habits').textContent.includes('Fears ● tides'), 'it is said at the keeper');
 Object.assign(view.s, { floor: 3, phase: 'spoils', offer: ['dawn'] }); page(3500);
 assert(document.querySelector('#over .fear')?.textContent.includes('fears ● tides'), 'and a floor ahead');
+// Where somebody has begun a set their name stands, and goes when they let it be.
+view.alone(12, 1); page(800);
+const other = view.s.seats[1], on = view.s.table[0].slice(0, 2);
+other.hand = []; other.show = [on]; page(300);
+const named = () => document.querySelectorAll('[data-busy]').length;
+assert(named() === 1, 'it says who builds there: ' + named());
+other.show = [on]; view.s.frame += 31 * 60; page(300);
+assert(named() === 0, 'but not for ever');
 console.log('PASS fears');

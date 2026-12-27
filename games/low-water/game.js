@@ -5,9 +5,10 @@ import { planFor } from './mason.js';
 import { DRY, STRETCHES, ahead, build, clampOn, dareTo, strengthOf, stretchOf, weakest } from './wall.js';
 import { before, beforeLanding, landed, newMarks, watch } from './feats.js';
 import { H, W } from './shore.js';
+import { goWithout, isStill as still, stir } from '/lib/together/still.js';
 import { spotsFromBytes } from '/lib/together/commands.js';
 
-export const SEATS = 4, GO = 1, WISH = 2, LAND = 3, READY = 4, CLAMP = 5, DARE = 6, HUSH = 7, WITHOUT = 8, ASK = 9, STILL = 75 * 60, SKILLS = [0.3, 0.6, 0.9], AHEAD = 20, UPTO = [5, 5, 7];
+export const SEATS = 4, GO = 1, WISH = 2, LAND = 3, READY = 4, CLAMP = 5, DARE = 6, HUSH = 7, WITHOUT = 8, ASK = 9, SKILLS = [0.3, 0.6, 0.9], AHEAD = 20, UPTO = [5, 5, 7];
 /** On the sand mates bring in the small pieces, the sharp ones up to 7, and never get far ahead of the people: the chests and the deep are theirs. Mates behind
  * a wall of their own, against the people, take what they can get. */
 const sideOf = (s, seat) => (s.night.other ? s.night.players[seat].side : 0), alone = (s, side) => !s.people.some((p, i) => p && sideOf(s, i) === side);
@@ -42,15 +43,14 @@ function atWall(s, seat, c) {
  * they wait. They only add then, and only small pieces: the high ones, and moving what stands, are the people's. Once all people are ready, they see to it that
  * every stretch holds that can, but for what a person has laid since the last strike. Told to leave it to the people, they lay nothing. */
 const QUIET = 25 * 60;
-/** Whether somebody at the wall has not stirred for so long that the others may go on without them. Nobody is made to: it is offered, no clock is shown. */
-export const isStill = (s, seat) => !!s.people[seat] && s.night.phase === 'wall' && !s.night.over && s.still[seat] >= STILL && !s.night.ready[seat];
+/** Whether the others at the wall may go on without somebody (lib/together/still.js). */
+export const isStill = (s, seat) => s.night.phase === 'wall' && !s.night.over && !s.night.ready[seat] && still(s.calls[seat]);
 /** Whoever the others go on without counts as ready, strike after strike, until they stir: then they are asked again like everybody. */
 function stirring(s, held, commands) {
-    const n = s.night, wall = n.phase === 'wall'; s.people.forEach((p, i) => {
-        if (!p) return; const c = commands[i]; if (held[i] & (wall ? KEYS.power : KEYS.here - 1) || c) { s.still[i] = 0; if (s.off[i]) { s.off[i] = 0; if (wall) n.ready[i] = 0; } } else if (!wall || seenBy(n, sideOf(s, i)).rest) s.still[i] = 0; else s.still[i]++;
-    });
-    commands.forEach((c, i) => { if (c?.[0] === WITHOUT && wall && s.people[i] && c[1] !== i && isStill(s, c[1]) && (n.ready[i] || seenBy(n, sideOf(s, i)).done)) s.off[c[1]] = 1; });
-    if (wall) s.off.forEach((o, i) => { const v = seenBy(n, sideOf(s, i)); if (o && !v.rest && !v.done) n.ready[i] = 1; });
+    const n = s.night, wall = n.phase === 'wall', was = s.calls.map((p) => p.away), of = (i) => seenBy(n, sideOf(s, i)); s.calls.forEach((p, i) => { p.on = !!s.people[i]; });
+    stir(s.calls, held.map((h) => h & (wall ? KEYS.power : KEYS.here - 1)), commands, (p) => { const i = s.calls.indexOf(p); return wall && !of(i).rest && !n.ready[i]; });
+    if (!wall) return; s.calls.forEach((p, i) => { if (was[i] && !p.away) n.ready[i] = 0; }); commands.forEach((c, i) => { if (c?.[0] === WITHOUT && s.people[i]) goWithout(s.calls, i, c[1], n.ready[i] || of(i).done); });
+    s.calls.forEach((p, i) => { if (p.away && !of(i).rest && !of(i).done) n.ready[i] = 1; });
 }
 function mates(s, side, busy) {
     const n = seenBy(s.night, side), w = n.wall, turns = s.turns[side], ours = (i) => sideOf(s, i) === side; if (n.done) return; if (n.rest || turns.wait-- > 0) { if (n.rest) { turns.people = turns.mates = turns.quiet = 0; turns.own = []; turns.wait = 60; } else turns.quiet++; return; } const people = s.people.every((p, i) => !p || !ours(i) || n.ready[i]) && s.people.some(Boolean), seats = [0, 1, 2, 3].filter((i) => isMate(s, i) && ours(i));
@@ -60,16 +60,16 @@ function mates(s, side, busy) {
 }
 
 export const game = {
-    id: 'low-water', version: 20, seats: SEATS, fps: 60,
-    begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), sat: Array(SEATS).fill(0), errands: Array(SEATS).fill(null), still: Array(SEATS).fill(0), off: Array(SEATS).fill(0), mated: 0, wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
+    id: 'low-water', version: 21, seats: SEATS, fps: 60,
+    begin: (seed) => ({ seed, nights: 0, on: 0, people: Array(SEATS).fill(0), sat: Array(SEATS).fill(0), errands: Array(SEATS).fill(null), calls: Array.from({ length: SEATS }, newCall), mated: 0, wish: { all: 3, skill: 1, sea: 0, walls: 0 }, minds: Array.from({ length: SEATS }, newMind), roles: Array(SEATS).fill(0), turns: newTurns(0), hush: [0, 0], marks: newMarks(), night: createNight({ seed: seed % 100000 + 1, seats: SEATS }) }),
     /** Who sits down in a mate's place begins with nothing brought in: that was the mates'. Where people have sat before, it stays with the place. */
-    sit(s, seat) { away(s.night, seat); s.people[seat] = 1; s.still[seat] = s.off[seat] = 0; if (s.on && !s.night.over && !s.sat[seat]) { const p = s.night.players[seat]; s.mated += p.bank; p.bank = p.best = p.laid = p.wet = 0; } s.sat[seat] = 1; Object.assign(s.marks, { done: s.marks.done.with(seat, []), hurt: s.marks.hurt.with(seat, 1), lured: s.marks.lured.with(seat, 0), swept: s.marks.swept.with(seat, 0), since: s.marks.since.with(seat, s.on ? s.night.tide + (s.night.phase === 'wall' ? 1 : 0) : 0) }); },
-    leave(s, seat) { away(s.night, seat); s.people[seat] = 0; s.still[seat] = s.off[seat] = 0; s.minds[seat] = newMind(); },
+    sit(s, seat) { away(s.night, seat); s.people[seat] = 1; s.calls[seat] = newCall(); if (s.on && !s.night.over && !s.sat[seat]) { const p = s.night.players[seat]; s.mated += p.bank; p.bank = p.best = p.laid = p.wet = 0; } s.sat[seat] = 1; Object.assign(s.marks, { done: s.marks.done.with(seat, []), hurt: s.marks.hurt.with(seat, 1), lured: s.marks.lured.with(seat, 0), swept: s.marks.swept.with(seat, 0), since: s.marks.since.with(seat, s.on ? s.night.tide + (s.night.phase === 'wall' ? 1 : 0) : 0) }); },
+    leave(s, seat) { away(s.night, seat); s.people[seat] = 0; s.calls[seat] = newCall(); s.minds[seat] = newMind(); },
     step(s, held, commands) {
         commands.forEach((c, seat) => {
             if (!c || !s.people[seat]) return; if (s.on && !s.night.over) { if (c[0] === ASK) ask(s, seat, c); else atWall(s, seat, c); return; }
             if (c[0] === WISH) s.wish = { all: Math.min(SEATS, Math.max(1, c[1])), skill: Math.min(2, c[2]), sea: Math.min(2, c[3]), walls: Math.min(2, c[4] ?? 0) };
-            if (c[0] === GO) { s.nights++; s.on = 1; s.still.fill(0); s.off.fill(0); s.errands.fill(null); s.sat = [...s.people]; s.mated = 0; s.hush = [0, 0]; s.marks = newMarks(); s.minds = s.minds.map(newMind); s.night = createNight({ seed: (s.seed + s.nights * 7919) % 100000 + 1, seats: SEATS, sea: s.wish.sea, walls: s.wish.all > 1 ? s.wish.walls : 0, mates: s.people.map((p) => (p ? 0 : 1)), here: held.map((_, i) => (s.people[i] || isMate(s, i) ? 1 : 0)) }); }
+            if (c[0] === GO) { s.nights++; s.on = 1; s.calls = s.calls.map(newCall); s.errands.fill(null); s.sat = [...s.people]; s.mated = 0; s.hush = [0, 0]; s.marks = newMarks(); s.minds = s.minds.map(newMind); s.night = createNight({ seed: (s.seed + s.nights * 7919) % 100000 + 1, seats: SEATS, sea: s.wish.sea, walls: s.wish.all > 1 ? s.wish.walls : 0, mates: s.people.map((p) => (p ? 0 : 1)), here: held.map((_, i) => (s.people[i] || isMate(s, i) ? 1 : 0)) }); }
         });
         if (!s.on) return; stirring(s, held, commands); if (s.night.phase === 'wall' && !s.night.over) for (const side of s.night.other ? [0, 1] : [0]) mates(s, side, held.some((h, i) => s.people[i] && sideOf(s, i) === side && !seenBy(s.night, side).ready[i] && h & KEYS.act)); else s.turns = newTurns(90);
         s.night.players.forEach((p, i) => { p.mate = s.people[i] ? 0 : 1; });
@@ -84,5 +84,6 @@ export const game = {
     },
     result: (s) => (s.on && s.night.over ? { at: s.nights, bank: s.night.players.reduce((a, p) => a + p.bank, s.mated), lamps: s.night.lamps, held: s.night.wall.held, ...(s.night.other ? { theirs: s.night.other.lamps, won: winner(s.night) } : {}), tides: s.night.sums.length, sea: s.wish.sea, by: s.night.players.map((p) => p.bank) } : null),
 };
+const newCall = () => ({ on: false, still: 0, away: false });
 const newTurns = (wait) => [0, 1].map(() => ({ people: 0, mates: 0, wait, quiet: 0, own: [] }));
 export const roleBits = (role) => role << ROLE;

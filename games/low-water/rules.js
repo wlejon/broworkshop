@@ -143,7 +143,9 @@ function move(s, p, n, input, g, level, part) {
 }
 function power(s, p, n) {
     if (p.role === 0) p.dash = 26;
-    else if (p.role === 1) { if (!p.load.length) return; p.load.forEach((i, k) => { const o = { x: p.x + (k % 3 - 1) * 26, y: p.y + 250 + Math.floor(k / 3) * 26 }; if (o.y >= WALL - 12) { mine(s, p).wall.foot.push(i.id); p.got += i.num; p.bank += i.num; } else drop(s, p, i, o); }); p.load = []; }
+    else if (p.role === 1) { if (!p.load.length) return; const at = (k) => ({ x: p.x + (k % 3 - 1) * 26, y: p.y + 250 + Math.floor(k / 3) * 26 }), load = p.load; p.load = load.filter((_, k) => at(k).y >= WALL - 12); load.forEach((i, k) => { if (!p.load.includes(i)) drop(s, p, i, at(k)); });
+        // What flies over the wall is brought home, with the clamps that go with it.
+        if (p.load.length) { const lit = p.load.length < 3 ? p.posts : []; if (lit.length) p.posts = []; store(s, p, n); p.posts = lit; } }
     else if (p.role === 2) p.loud = 80;
     else { if (!p.planks) return; p.planks--; s.planks.push({ x: Math.round(p.x + p.dx * 30), y: Math.round(p.y + p.dy * 50) }); }
     p.cool = COOL[p.role]; tell(s, ROLES[p.role].power.toLowerCase(), n, p.x, p.y);

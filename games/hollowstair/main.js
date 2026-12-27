@@ -109,13 +109,20 @@ function draw(wish = null) {
     pieces.forEach((e, id) => { e.hidden = !out.has(id); });
     tell();
 }
+/** Somebody whose begun sets have not changed for half a minute is not building there any more. */
+const works = [];
+function rests(p, i) {
+    const now = JSON.stringify(p.show), was = works[i];
+    if (!was || was.now !== now) { works[i] = { now, f: s.frame }; return false; }
+    return s.frame - was.f > 30 * 60 || s.frame < was.f;
+}
 function mark(id, how) {
     const e = pieces[id];
     e.classList.toggle('open', !!how.open); e.classList.toggle('fresh', !!how.fresh); e.classList.toggle('naps', !!how.naps); e.classList.toggle('acts', !!how.acts); e.classList.toggle('shown', hint.has(id));
     const to = s.phase === 'plan' && s.seats[me].hand.includes(id) ? neededBy(s, me, id) : -1;
     if (to >= 0) e.dataset.wants = s.seats[to].name + ' needs it: click to give'; else delete e.dataset.wants;
     // Who is building with it just now: the first of a set somebody has begun bears their name.
-    const busy = s.phase === 'plan' ? s.seats.findIndex((p, i) => i !== me && p.in && p.show.some((o) => o.includes(id))) : -1;
+    const busy = s.phase === 'plan' ? s.seats.findIndex((p, i) => i !== me && p.in && !rests(p, i) && p.show.some((o) => o.includes(id))) : -1;
     e.classList.toggle('busy', busy >= 0);
     if (busy >= 0 && s.seats[busy].show.some((o) => o.find((x) => at.has(x) && !s.seats[me].hand.includes(x)) === id)) e.dataset.busy = s.seats[busy].name + ' builds here'; else delete e.dataset.busy;
     e.classList.toggle('can', s.phase === 'spoils' && !!s.table.find((t) => t.includes(id)));
@@ -134,6 +141,7 @@ function tell() {
     $('#keeper span').textContent = acting || done || t.life === life ? life : life + ' → ' + t.life;
     const rules_ = [k.fears ? 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard' : '', ...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : ''].filter(Boolean), habits = $('#habits');
     if (habits.dataset.now !== rules_.join()) { habits.dataset.now = rules_.join(); habits.textContent = ''; for (const o of rules_) habits.appendChild(el('span', '', o)); }
+    $('#who').textContent = room.where === 'here' ? 'Play together' : 'Table · Leave';
     $('#where').textContent = 'Floor ' + s.floor + '  ·  Home ' + s.seats[me].album.length;
     // The beat on which the light goes out, if it does: nobody acts on those after it.
     const out_ = !done && !t.won && t.light <= 0 ? t.beats.findLastIndex((r) => r) : -1;
@@ -680,7 +688,7 @@ function ask() {
 function look() {
     const mine = s.seats[me];
     sent = sent.filter((o) => s.frame < o.until && o.plan.some((p) => !s.table.some((t) => t.length === p.length && p.every((id) => t.includes(id)))));
-    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.out, p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life, s.seats.map((p) => p.show)]);
+    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.out, p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life, s.seats.map((p, i) => [p.show, rests(p, i)])]);
     if (look === drawn) return;
     // Nothing shifts while one is dragging: what the others did meanwhile is shown when one lets go.
     if (hold && hold.moved && s.phase === 'plan' && phase === 'plan') return;
