@@ -23,7 +23,7 @@ export const CHARMS = {
     restless: { name: 'Restless', says: 'Each creature that changed its set this turn: +1 on beat 5' },
     pockets: { name: 'Deep Pockets', says: 'One more creature in every hand' },
     lantern: { name: 'Second Lantern', says: 'Twelve more light' },
-    wakeful: { name: 'Wakeful', says: 'One set never sleeps: your longest', rare: true },
+    wakeful: { name: 'Wakeful', says: 'Your longest set strikes on in its sleep, each turn half as hard', rare: true },
     echo: { name: 'Echo', says: 'The strongest of beats 1 to 5 strikes again on beat 9', rare: true },
     avalanche: { name: 'Avalanche', says: 'Half the ■ guard left over strikes on the next beat', rare: true },
     undertow: { name: 'Undertow', says: '● Tide strike for what they heal', rare: true },
@@ -83,7 +83,7 @@ export const HABITS = {
 /** So little left of a keeper is pushed over at the end of a turn, for so much light each, if that much light is there. */
 export const PUSH = 3, PUSH_COST = 3;
 
-/** A great keeper rears up at half its life: nothing hurts it any more on that turn. On the next all sets are awake and the beat that hurt it most is armoured, and it strikes so much harder from then on. */
+/** A great keeper rears up at half its life: nothing hurts it any more on that turn. On the next all sets are awake and the beats that hurt it most are armoured (`hides`), as many as it takes that the same sets do not bring it down once more; and it strikes so much harder from then on. */
 export const REARED_MIGHT = 1.25;
 export const rearsAt = (keeper) => (keeper.great && !keeper.reared && keeper.life * 2 > keeper.full ? Math.ceil(keeper.full / 2) : 0);
 
@@ -95,7 +95,7 @@ export function intent(keeper, beats) {
     const plan = Array.from({ length: 11 }, () => ({ strike: 0, shell: false, open: false, mend: 0, snatch: false }));
     // (Weighing comes last and gives way: two heavy strikes on one beat are more than a hand can hold off.)
     for (const h of [...keeper.habits].sort((a, b) => (a === 'weigh') - (b === 'weigh'))) HABITS[h].mark(plan, keeper, beats);
-    if (keeper.reared && keeper.reared === keeper.turn && keeper.sore) { plan[keeper.sore].shell = true; plan[keeper.sore].open = false; }
+    if (keeper.reared && keeper.reared === keeper.turn) for (const b of keeper.hides || [keeper.sore]) if (b) { plan[b].shell = true; plan[b].open = false; }
     // The stair sinks: from the fourth turn on a floor whatever keeps it grows bolder.
     for (const p of plan) { p.strike = Math.round(p.strike * (1 + 0.2 * sunk(keeper))); if (p.shell) p.open = false; }
     return plan;
@@ -110,13 +110,14 @@ export function intent(keeper, beats) {
  * @param {number} [changed] how many creatures changed their set this turn
  * @param {number[]} [lone] who stands alone
  * @param {number[]} [asleep] who has struck already and whose set is as it was: they guard, heal and mark, and strike nothing
+ * @param {number[]} [half] who of them strikes on in their sleep, half as hard with every turn: sleep alone never adds up to more than twice its first blow
  * @returns {{ beats: Object[], life: number, light: number, dealt: number, taken: number, sore: number, won: boolean, snatched: boolean, pushed: number }}
  */
-export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep = []) {
+export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep = [], half_ = []) {
     const beats = muster(table, charms, lone), plan = intent(keeper, beats), has = (c) => charms.includes(c);
     let life = keeper.life, light = us.light, mark = 0, over = 0, spare = 0, first = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false, reared = false;
     const half = rearsAt(keeper);
-    const out = [], naps = new Set(asleep), fears = keeper.fears || EMBER;
+    const out = [], naps = new Set(asleep), dream = new Set(half_), fade = 2 ** Math.max(1, (keeper.turn || 0) + (keeper.drowsy ? 1 : 0)), soft = (c, n) => (dream.has(c.id) ? (fade > 2 ? Math.floor(n / fade) : Math.ceil(n / 2)) : n), fears = keeper.fears || EMBER;
     const blow = (c) => (c.colour === fears ? c.q + Math.min(c.q, Math.floor(mark / 4)) : c.colour === EMBER ? Math.ceil(c.q / 2) : 1);
     for (let b = 1; b <= 9 && life > 0 && light > 0; b++) {
         const does = plan[b], now = { beat: b, who: beats[b], does, mark: 0, guard: 0, hit: 0, heal: 0, strike: 0, back: 0, mend: 0, snatch: false };
@@ -126,10 +127,10 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
         const own = of(STONE).reduce((n, c) => n + c.q * 2, 0);
         now.guard = own + (has('moss') ? over : 0);
         // The kind it fears is who strikes, embers mostly; everybody else gets one in too, unless they sleep.
-        let hit = beats[b].reduce((n, c) => n + (naps.has(c.id) ? 0 : blow(c)), 0);
-        if (has('needle')) hit += Math.floor(of(DUSK).reduce((n, c) => n + (naps.has(c.id) ? 0 : c.q), 0) / 2);
+        let hit = beats[b].reduce((n, c) => n + (naps.has(c.id) ? 0 : soft(c, blow(c))), 0);
+        if (has('needle')) hit += Math.floor(of(DUSK).reduce((n, c) => n + (naps.has(c.id) ? 0 : soft(c, c.q)), 0) / 2);
         if (has('restless') && b === 5) hit += changed;
-        for (const c of of(TIDE)) { now.heal += Math.ceil(c.q / 2); if (has('undertow') && !naps.has(c.id)) hit += Math.ceil(c.q / 2); }
+        for (const c of of(TIDE)) { now.heal += Math.ceil(c.q / 2); if (has('undertow') && !naps.has(c.id)) hit += soft(c, Math.ceil(c.q / 2)); }
         if (has('avalanche')) hit += Math.floor(spare / 2);
         if (has('echo') && b === 9) hit += first;
         if (b <= 5) first = Math.max(first, hit);

@@ -5,7 +5,7 @@ import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
 import { CHARMS, HABITS, KINDS, PUSH_COST, sunk, muster, intent, rearsAt, REARED_MIGHT } from '/app/beats.js';
-import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, placesFor, DARE, wokenMight, wokenLife, PLACES_MOST, FIRST_CHARMS, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, ASK, fearsOf, BEAT } from '/app/rules.js';
+import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, REST, above as above_, wakeful, placesFor, DARE, wokenMight, wokenLife, PLACES_MOST, FIRST_CHARMS, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, ASK, fearsOf, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -105,8 +105,9 @@ function draw(wish = null) {
     const spots = places.settle([...sets.map((o) => o.ids), ...lone(s).map((id) => [id])], wish, loose), alones = lone(s);
     if (places.rows !== was || !box) measure();
     const out = new Map(), mine = s.seats[me], acting = s.phase === 'act' && s.beat >= 1 && s.beat <= 9 ? s.beat : 0, lights = [], ids_ = sets.map((o) => o.ids), naps = new Set(s.phase === 'plan' || s.phase === 'act' ? asleep(s, ids_) : []);
-    const wakes = new Set(s.phase === 'plan' && s.charms.includes('wakeful') ? asleep({ ...s, charms: [] }, ids_).filter((id) => !naps.has(id)) : []);
+    const wakes = new Set(s.phase === 'plan' ? wakeful(s, ids_) : []);
     const signs = [], taken = [];
+    let told = 0;
     whys.textContent = '';
     for (const o of spots) {
         const single = alones.includes(o.ids[0]), open = !kindOf(o.ids) && !single, at = o.cells.map((c) => stand(c)), xs = at.map((p) => p.x), zs = at.map((p) => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
@@ -116,7 +117,7 @@ function draw(wish = null) {
         const naps_ = naps.has(o.ids[0]);
         Object.assign(lights.at(-1), { warm: going, asleep: naps_ });
         const over = !single && !open && s.phase === 'plan' && sets.length > roomFor(s) && draft.sets.some((d) => d.length === o.ids.length && d.every((id) => o.ids.includes(id)));
-        const [text, kind] = single ? ['this turn only', 'on'] : open ? [why(o.ids), ''] : going ? ['climbs', 'on'] : going === false ? [mine.album.includes(placeOf(o.ids)) ? 'home' : 'home ★', 'home'] : over ? ['no room for this one', ''] : wakes.has(o.ids[0]) ? ['Wakeful', 'on'] : naps_ ? [s.phase !== 'plan' || s.started.some((t) => t.length === o.ids.length && t.every((id) => o.ids.includes(id))) ? 'asleep' : 'asleep: just like before', 'naps'] : ['', ''];
+        const [text, kind] = single ? ['this turn only', 'on'] : open ? [why(o.ids), ''] : going ? ['climbs', 'on'] : going === false ? [mine.album.includes(placeOf(o.ids)) ? 'home' : 'home ★', 'home'] : over ? ['no room for this one', ''] : wakes.has(o.ids[0]) ? ['Wakeful', 'on'] : naps_ ? [s.phase !== 'plan' || s.started.some((t) => t.length === o.ids.length && t.every((id) => o.ids.includes(id))) ? (s.phase === 'plan' && !told++ ? 'asleep: add to it or remake it' : 'asleep') : 'asleep: just like before', 'naps'] : ['', ''];
         if (text) { const l = el('div', 'why ' + kind, text); if (going !== null) { const id = o.ids[0]; l.classList.add('picks'); l.onclick = () => sends(id); } whys.appendChild(l); signs.push([l, ...onScreen(last ? x0 : (x0 + x1) / 2, last ? 0.9 : 0, last ? z0 - 0.3 : z1 + 0.62), last]); }
         o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); const side = o.high > 1 && !c.down ? Math.sign(c.col - Math.round(c.col)) : 0; mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id), side }); taken.push(numberAt(c.id, at[i], side)); });
     }
@@ -171,7 +172,7 @@ function tell() {
     $('#light').textContent = acting || done || t.light === light ? light : light + ' → ' + t.light;
     $('#keeper b').textContent = nameOf(k.who); $('#keeper .bar').classList.toggle('rears', !!rearsAt(k));
     $('#keeper span').textContent = acting || done || t.life === life ? life : life + ' → ' + t.life;
-    const rules_ = [k.fears ? 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard' : '', k.woken ? 'Woken by you: life +' + Math.round(wokenLife(s.floor) * 100) + '%, strikes +' + Math.round(wokenMight(s.floor) * 100) + '%. Win: two charms' : '', rearsAt(k) ? 'At half its life it rears up and shrugs off the rest. Your sets wake; it strikes harder, and armours the beat that hurt it most' : k.reared && k.reared === k.turn ? 'Reared up: all of yours are awake, and beat ' + k.sore + ' is armoured' : '', ...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : '', !acting && !done && !t.won && t.light > 0 ? soon(k, t) : ''].filter(Boolean), habits = $('#habits');
+    const rules_ = [k.fears ? 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard' : '', k.woken ? 'Woken by you: life +' + Math.round(wokenLife(s.floor) * 100) + '%, strikes +' + Math.round(wokenMight(s.floor) * 100) + '%. Win: two charms' : '', rearsAt(k) ? 'At half its life it rears up and shrugs off the rest. Your sets wake; it strikes harder, and armours the beats that hurt it most' : k.reared && k.reared === k.turn ? 'Reared up: all of yours are awake, and ' + ((l) => (l.length > 1 ? 'beats ' + l.slice(0, -1).join(', ') + ' and ' + l.at(-1) + ' are' : 'beat ' + l[0] + ' is'))(k.hides || [k.sore]) + ' armoured' : '', ...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : '', !acting && !done && !t.won && t.light > 0 ? soon(k, t) : ''].filter(Boolean), habits = $('#habits');
     if (habits.dataset.now !== rules_.join()) { habits.dataset.now = rules_.join(); habits.textContent = ''; for (const o of rules_) habits.appendChild(el('span', '', o)); }
     $('#who').textContent = room.where === 'here' ? 'Play together' : 'Table · Leave';
     $('#where').textContent = 'Floor ' + s.floor + '  ·  Home ' + s.seats[me].album.length;
@@ -279,6 +280,8 @@ function over() {
     const o = $('#over'), key = s.phase + s.floor + s.seats.map((p) => p.took) + s.runs + picked + ':' + drop + s.seats[me].late + s.carry + s.skip + ':' + s.twice + s.seats.map((p) => [p.again, away(s, p)]) + carries(s) + s.seats.map((p) => p.dares);
     if (key === told) return;
     told = key;
+    const rolled = o.querySelector('.scrolls') && offered === o.dataset.asks ? o.querySelector('.scrolls').scrollTop : 0;
+    o.dataset.asks = offered;
     o.textContent = '';
     const fresh = o.hidden;
     o.hidden = s.phase !== 'spoils' && s.phase !== 'fallen';
@@ -297,10 +300,14 @@ function over() {
         // Who waits above is told whole: what one takes along, chooses and dares hangs on it.
         const next_ = el('div', 'above');
         next_.append(el('b', '', 'Above waits ' + nameOf(above)), ...(fear ? [el('p', 'fear c' + fear, 'Fears ' + SHAPES[fear] + ' ' + KINDS[fear].toLowerCase() + 's: take some along')] : []), ...habitsOf(above).map((h) => el('p', '', HABITS[h].says)));
+        // What it will have, as things are chosen now: with it one can tell what waking it costs.
+        const chosen_ = picked >= 0 ? s.offer[picked] : '', calm = s.skip > 1 ? null : above_(s, false, chosen_), wild = s.skip > 1 ? null : above_(s, true, chosen_);
+        if (calm) next_.append(el('p', '', 'Life ' + calm.life + (calm.least ? ' or more' : '') + ', strikes of about ' + calm.might + (s.roused && !s.skip ? '. Your quick wins have roused it: that is in it' : '')));
         o.append(next_);
         const row = el('div', 'offer');
-        s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'None of them' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Your charms stay as they are' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who || s.seats.filter((p) => p.in && !p.mate).length > 1) b.append(el('i', '', who || '\u00a0')); b.onclick = () => { picked = i; pressing = false; over(); }; row.appendChild(b); });
+        s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'None of them' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Your charms stay, and ' + REST + ' more light comes back' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who || s.seats.filter((p) => p.in && !p.mate).length > 1) b.append(el('i', '', who || '\u00a0')); b.onclick = () => { picked = i; pressing = false; over(); }; row.appendChild(b); });
         const full = shelf(s).length >= placesFor(s) && picked >= 0 && s.offer[picked] !== 'keep' && !s.charms.includes(s.offer[picked]), gives = el('div', 'offer gives');
+        // (The list comes below all the rest, so that nothing moves away under the pointer.)
         if (full) { gives.append(el('span', '', 'Which one goes for it?')); shelf(s).forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.title = CHARMS[c].says; b.onclick = () => { drop = i; pressing = false; over(); }; gives.appendChild(b); }); }
         const up = el('button', 'go', s.seats[me].took ? waiting('took') : picked < 0 ? 'Choose one' : full && drop < 0 ? 'Choose which one goes' : 'Climb on');
         up.disabled = picked < 0 || (full && drop < 0) || !!s.seats[me].took;
@@ -315,13 +322,17 @@ function over() {
         rest.append(home_);
         if (room.where !== 'here') { const l = el('button', '', 'Leave the table'); l.onclick = leave; rest.append(l); }
         const dare = el('button', 'dare' + (s.seats[me].dares ? ' on' : '')), others = s.seats.filter((p, j) => p.in && !p.mate && !p.late && j !== me);
-        dare.append(el('b', '', 'Wake the next one'), Math.round(wokenLife(s.floor + 1) * 100) + '% more life, and strikes ' + Math.round(wokenMight(s.floor + 1) * 100) + '% harder. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : ''), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
+        dare.append(el('b', '', 'Wake the next one'), (wild ? 'Life ' + wild.life + (wild.least ? ' or more' : '') + ' instead of ' + calm.life + ', strikes of about ' + wild.might + ' instead of ' + calm.might : '') + '. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : ''), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
         dare.onclick = () => { pressing = false; room.say([DARE, s.seats[me].dares ? 0 : 1]); };
-        o.classList.toggle('many', s.offer.length > 3 || full);
-        o.classList.toggle('full', full);
-        o.append(row, ...(full ? [gives] : []), ...(s.seats[me].late || s.skip > 1 ? [] : [dare]), up, rest);
-        // With more to tell than there is room, who waits above is told in fewer words.
-        requestAnimationFrame(() => { if (rest.isConnected && rest.getBoundingClientRect().bottom > innerHeight - 4) o.classList.add('full', 'many'); });
+        o.append(row, ...(s.seats[me].late || s.skip > 1 ? [] : [dare]), ...(full ? [gives] : []));
+        // The way on stays where it is, however much there is to tell; with too much for the window
+        // things move closer, and then it can be rolled.
+        const rolls = el('div', 'scrolls');
+        rolls.append(...o.children);
+        o.append(rolls, up, rest);
+        o.classList.remove('many', 'more');
+        for (const c of ['many', 'more']) if (rolls.scrollHeight > rolls.clientHeight + 1) o.classList.add(c);
+        rolls.scrollTop = full && drop < 0 ? rolls.scrollHeight : rolled;
     }
     if (s.phase === 'fallen') {
         const e = s.ended;
@@ -355,6 +366,8 @@ function next() {
     const whole = draft.sets.filter(kindOf);
     return [whole, ...whole.map((o) => [o])].find((p) => draft.look(s.table, hand, p).ready && holds(p)) || part;
 }
+const steps = [];
+let stepBack = null;
 function changed(wish) {
     for (let part; (part = next());) {
         if (!holds(part)) { note('The stair holds ' + roomFor(s) + ' sets: make two into one'); break; }
@@ -362,6 +375,9 @@ function changed(wish) {
         kept.laid++;
         sound.whole(part.reduce((a, b) => (b.length > a.length ? b : a)).map((id) => [colourOf(id), numberOf(id)]).sort((a, b) => a[1] - b[1]));
         sent.push({ plan: part, until: s.frame + 90 });
+        // What stood there before the last move: one step back leads there, not to the hand at once.
+        const own = part.flat().filter((id) => s.seats[me].hand.includes(id));
+        if (own.length > 1 && draft.past.length) steps.push({ key: [...own].sort((a, b) => a - b).join(), turn: s.floor + ':' + s.keeper.turn, sets: draft.past.at(-1).map((o) => [...o]), past: draft.past.slice(0, -1) });
         draft.sets = draft.sets.filter((o) => !part.includes(o));
         draft.past = [];
     }
@@ -578,7 +594,10 @@ function goings() {
     if (room.where !== 'here') comings.look(s.seats.map((p) => ({ on: p.in, computer: p.mate, name: p.name, done: p.ready })), me, false);
 }
 /** What the others lay has their name for a moment, and whoever makes the turn worse is named. */
+let worse = null;
 function laid() {
+    // Mended since: then it is no longer said.
+    if (worse) { const now = s.phase === 'plan' && forecast(s); if (!now || (worse.light ? now.light >= worse.light[0] : now.won)) { if (/ would (be left|stand|go out)/.test($('#note').textContent)) $('#note').textContent = ''; worse = null; } }
     const news = s.log.filter((o) => o.f > heard);
     for (const o of news) {
         heard = Math.max(heard, o.f);
@@ -587,7 +606,7 @@ function laid() {
         if (o.t === 'charm') for (const e of pieces) delete e.dataset.by;
         if (o.t === 'charm' && s.frame - o.f < 60 && s.seats.filter((p) => p.in && !p.mate).length > 1) { note(CHARMS[o.c].name + ' comes along, chosen by ' + o.by.map((i) => (i === me ? 'you' : s.seats[i].name)).join(' and ') + (o.turn >= 0 && s.seats[o.turn] ? '. You chose differently, and between two floors one of you decides in turn' : '')); continue; }
         if (o.t === 'theirs' && o.who === me && s.frame - o.f < 60) note(s.seats[o.whom].name + ' wants that to climb: it stays');
-        if (o.t === 'worse' && s.frame - o.f < 60) note((by ? by + ' has changed something: ' : 'With that ') + (o.light ? 'light ' + o.light[1] + ' would be left, not ' + o.light[0] + '. Strike again if that is right' : o.won ? nameOf(s.keeper.who) + ' would stand, with ' + o.life + ' left' : 'the light would go out'));
+        if (o.t === 'worse' && s.frame - o.f < 60) { worse = o; note((by ? by + ' has changed something: ' : 'With that ') + (o.light ? 'light ' + o.light[1] + ' would be left, not ' + o.light[0] + '. Strike again if that is right' : o.won ? nameOf(s.keeper.who) + ' would stand, with ' + o.life + ' left' : 'the light would go out')); }
         else if (o.t === 'carry' && by && at.has(o.id)) label(o.id, by + (o.on ? ': climbs' : ': goes home'));
         else if (o.t === 'cannot' && s.frame - o.f < 60) { if (talk) talk.say(o.who, 'cannot'); note(s.seats[o.who].name + ' has nothing that would help there'); }
         else if (o.t === 'without' && s.frame - o.f < 60 && o.whom !== me) note((by || 'You') + (by ? ' goes' : ' go') + ' on without ' + s.seats[o.whom].name + ' until they are back');
@@ -599,14 +618,18 @@ function backWhat(seat) {
     const o = s.phase === 'plan' && s.log.findLast((l) => l.t === 'lay' && l.who !== seat && s.seats[l.who] && s.seats[l.who].in && l.laid.some((id) => at.has(id)));
     if (!o) return;
     const what = [...o.laid].sort((a, b) => numberOf(a) - numberOf(b)).map((id) => SHAPES[colourOf(id)] + numberOf(id)).join(' ');
-    note(s.seats[seat].name + ' asks ' + (o.who === me ? 'you' : s.seats[o.who].name) + ' to take back ' + what);
-    label(o.laid.find((id) => at.has(id)), s.seats[seat].name + ': take back');
+    note((seat === me ? 'You ask ' : s.seats[seat].name + ' asks ') + (o.who === me ? 'you' : s.seats[o.who].name) + ' to take back ' + what);
+    label(o.laid.find((id) => at.has(id)), seat === me ? 'take back?' : s.seats[seat].name + ': take back');
 }
 /** The last thing laid on the stair is taken back: first what is not whole yet, then one's own last change. */
 function undo() {
     // Part of a plan may have been laid since: what is left of it then goes back as a whole.
     if (!draft.empty) { if (draft.past.length) draft.undo(); else draft.clear(); draft.follow(s.table, s.seats[me].hand); draw(); }
-    else if (s.phase === 'plan' && undoable(s, me)) room.say([UNDO]);
+    else if (s.phase === 'plan' && undoable(s, me)) {
+        const key = [...undoable(s, me).laid].sort((a, b) => a - b).join(), i = steps.findLastIndex((o) => o.key === key && o.turn === s.floor + ':' + s.keeper.turn);
+        if (i >= 0) stepBack = { ids: key.split(',').map(Number), ...(({ sets, past }) => ({ sets, past }))(steps.splice(i, 1)[0]), until: s.frame + 90 };
+        room.say([UNDO]);
+    }
 }
 $('#undo').onclick = undo;
 $('#hint').onclick = help;
@@ -715,7 +738,7 @@ $('#who').onclick = () => party($('#party').hidden);
 /** Begins at the table of `r`, a Room or what join() gives. */
 export function enter(r) { rowOfTurn = '';
     if (talk) talk.close();
-    talk = new Talk(r, { onpoint: shown, note, onword: (seat, word) => { if (word === 'back') backWhat(seat); }, change: () => { if (s && s.keeper) who(); } });
+    talk = new Talk(r, { onpoint: shown, note, onsaid: (seat, word) => { if (word === 'back') backWhat(seat); }, change: () => { if (s && s.keeper) who(); } });
     $('#talk').append(talk.bar);
     heard = 0;
     seated = [];
@@ -801,6 +824,8 @@ function look() {
     drawn = look;
     if (s.phase !== 'plan') hint.clear();
     if (s.phase !== 'plan') draft.clear();
+    if (stepBack && (s.phase !== 'plan' || s.frame > stepBack.until)) stepBack = null;
+    if (stepBack && stepBack.ids.every((id) => mine.hand.includes(id))) { if (draft.empty) Object.assign(draft, { sets: stepBack.sets, past: stepBack.past }); stepBack = null; }
     const had = draft.sets.flat();
     draft.follow(s.table, mine.hand);
     const lost = had.filter((id) => !draft.sets.some((o) => o.includes(id)) && !s.table.some((t) => t.includes(id)) && !mine.hand.includes(id));

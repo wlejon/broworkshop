@@ -38,14 +38,14 @@ const waits = (s, style) => { if (style === 'graze') return false; const t = tid
 
 export const newMind = () => ({ rest: 0, at: -999, tide: 0, turned: 0, luck: 0, no: 0, to: null, way: [] });
 
-function think(s, n, m, { skill, style, upTo, errand }) {
+function think(s, n, m, { skill, style, upTo, errand, home: called }) {
     const p = s.players[n], g = groundOf(s.seed), level = levelAt(s.tide, s.f), t = tideOf(s.tide), shun = new Float64Array(COLS * ROWS), here = cellOf(p.x, p.y); m.at = s.frame;
     for (const h of s.herons) if (chance(h.x * 31 + h.y) < skill + 0.2) for (let c = 0; c < shun.length; c++) if (far(middle(c), h) < HERON * 0.8) shun[c] = 1.2;
     const home = ways(g, level, WALLS, shun), slow = SPEED * (1 - p.load.length * 0.1), back = (c) => home.dist[c] * CELL / slow;
     // How much longer than needed it takes the way home to be, and how far off that guess is.
     const dare = 0.12 + (1 - skill) * 0.1 + m.luck * (1 - skill) * 0.9 - (style === 'greedy' ? 0.3 : 0), late = (c, more = 0) => s.f + back(c) * (1 + dare) + more > Math.min(floodsAt(s.tide, home.low[c] + DEEP * 0.5), t.ebb + t.slack + t.back * 0.9);
     const soon = waits(s, style), full = p.load.length >= holds(p), early = s.f < t.ebb + t.slack - 7 * FPS; m.to = null; m.way = [];
-    m.turned = p.load.length > 0 && (full && skill < 0.45 && !litAt(s) && !soon || late(here)) || p.y < WALL && late(here, 20) ? 1 : 0;
+    m.turned = p.load.length > 0 && (full && skill < 0.45 && !litAt(s) && !soon || late(here)) || p.y < WALL && (called || late(here, 20)) ? 1 : 0;
     // Asked for something, it goes for that and nothing else; or says that it cannot.
     const asked = errand && s.items.find((i) => i.id === errand); if (asked) {
         const from = ways(g, level, [here], shun), c = cellOf(asked.x, asked.y), go = from.dist[c] * CELL / slow; if (Number.isFinite(go) && home.dist[c] < Infinity && !late(c, go + (asked.chest ? 3 * FPS : 14))) { m.turned = 0; m.to = { id: asked.id, x: asked.x, y: asked.y, post: 0 }; m.way = wayFrom(ways(g, level, [c], shun).dist, here); return; } m.no = 1;
@@ -72,14 +72,14 @@ function think(s, n, m, { skill, style, upTo, errand }) {
     if (!m.to) m.way = wayFrom(home.dist, here);
 }
 
-export function mateKeys(s, n, m, { skill = 0.6, role = n, style = 'bell', waits = false, upTo = 9, errand = 0 } = {}) {
+export function mateKeys(s, n, m, { skill = 0.6, role = n, style = 'bell', waits = false, home = false, upTo = 9, errand = 0 } = {}) {
     const p = s.players[n], base = KEYS.here | role << ROLE; if (s.over || !p.here) return base;
     if (m.tide !== s.tide) { m.tide = s.tide; m.at = -999; m.luck = chance(s.seed * 31 + s.tide * 7 + n) - 0.6; }
     if (p.held) { m.at = -999; return base; }
-    if (s.frame - m.at >= Math.round(24 - skill * 12) || m.to?.id && !s.items.some((i) => i.id === m.to.id)) think(s, n, m, { skill, style, upTo, errand });
+    if (s.frame - m.at >= Math.round(24 - skill * 12) || m.to?.id && !s.items.some((i) => i.id === m.to.id)) think(s, n, m, { skill, style, upTo, errand, home });
     const part = partOf(s.tide, s.f), { to } = m;
     // A mate beside people gets its breath back after each trip: what stands in the wall is to be theirs too.
-    if (p.y > WALL && waits && !p.load.length) return base; if (p.y > WALL && !to) return base;
+    if (p.y > WALL && (waits || home) && !p.load.length) return base; if (p.y > WALL && !to) return base;
     // The grey one rises: off its line, sideways.
     if (s.grey?.up && skill > 0.25 && far(p, { x: s.grey.tx, y: s.grey.ty }) < 75) return base | (p.x < s.grey.tx ? KEYS.left : KEYS.right);
     // A heron with its head up, and near: stand, if there is time.
