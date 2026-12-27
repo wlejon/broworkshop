@@ -4,11 +4,13 @@ import { check, eq, text, q, clickOn, setValue, waitFor, shot, done } from '/lib
 import { app } from '/app/main.js';
 import { Said } from '/app/said.js';
 
-const { settings, all, player, link, away } = app;
+const { settings, all, player, link, away, fresh } = app;
+const dots = () => document.querySelectorAll('.fresh').length;
 const before = Object.fromEntries(Object.keys(settings).map((k) => [k, settings[k]]));
 settings.muted = settings.quiet = false;
 settings.volumes = {};
-settings.seen = away.last = 1;
+settings.seen = settings.looked = away.last = 1;
+settings.boop = true;
 away.after = 0;
 
 const door = new WebSocketServer({ port: 0 });
@@ -31,19 +33,23 @@ setValue('#server', '127.0.0.1:' + (door.address().port - 1));
 q('#server').dispatchEvent(new Event('change'));
 const card = (id) => document.querySelector('.one[data-id="' + id + '"]'), how = (id) => (all.get(id) || {}).how;
 waitFor(() => card(1), 'what was missed is written');
-eq([how(1), __host.appBadge(), q('#missed').hidden], ['missed', 1, true], 'and marked');
+eq([how(1), __host.appBadge(), text('#missed span')], ['missed', 1, '1 since you last looked'], 'and marked');
 dispatchEvent(new Event('pointermove'));
-eq([__host.appBadge(), text('#missed span'), card(1).classList.contains('unheard')], [null, '1 while you were away', true], 'until somebody looks');
+eq([__host.appBadge(), dots()], [null, 1], 'until somebody looks; it keeps its dot');
+card(1).dispatchEvent(new PointerEvent('pointerenter'));
+eq([dots(), q('#missed').hidden], [0, true], 'until it is pointed at');
 eq(player.now, null, 'and not spoken');
 
 said.add({ from: 'brass', text: 'The tests have passed.', kind: 'done' });
 said.add({ from: 'bronze', text: 'Shall I push it now, or wait for the other build to finish first?', kind: 'question' });
 waitFor(() => how(2) === 'speaking', 'it speaks at once');
 check(!how(3), 'and the next one waits');
+eq([player.announced, dots()], [1, 2], 'a soft sound came first, and both are new');
 eq(text('#state'), '1 waiting');
 flush();
 shot('speaking');
 waitFor(() => how(2) === 'said' && how(3) === 'speaking', 'one after the other');
+eq(player.announced, 1, 'the second needs no announcing');
 clickOn('#skip');
 eq(how(3), 'skipped');
 clickOn(card(2).querySelector('button'));
@@ -93,15 +99,18 @@ if (document.hidden) {
     eq(__host.appBadge(), 2, 'and it stays marked');
 }
 bro.window.show();
-if (away.tucked === false && !q('#missed').hidden) {
-    eq([__host.appBadge(), document.querySelectorAll('.unheard').length], [null, 2], 'opened, it shows which');
+if (away.tucked === false && fresh.size) {
+    eq([__host.appBadge(), dots()], [null, 3], 'opened, it shows what came since');
     q('#setup').hidden = true;
     flush();
     shot('missed');
     clickOn('#missed button');
-    waitFor(() => player.now && player.now.message.text === 'One.', 'and says them');
+    waitFor(() => player.now && player.now.message.text === 'You hear this.', 'and says them');
+    eq(dots(), 0, 'which are not new any more');
+    said.add({ from: 'bronze', text: 'Just now.' });
+    waitFor(() => player.now && player.now.message.text === 'Just now.', 'what comes meanwhile goes first');
+    waitFor(() => player.now && player.now.message.text === 'One.', 'and then the rest');
     waitFor(() => player.now && player.now.message.text === 'Two.', 'in order');
-    eq([...document.querySelectorAll('.unheard')].length, 0);
 } else check(!bro.window.hasTray(), 'the window came back');
 
 for (const ws of door.clients) ws.close();

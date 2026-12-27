@@ -66,3 +66,22 @@ export class Pace {
         return joined;
     }
 }
+
+/** A big soft button going down and, quieter, up again: what comes before a voice out of the quiet. */
+export function boop(rate) {
+    const out = new Float32Array(Math.round(rate * 0.42));
+    const press = (at, level, pitch) => {
+        let turn = 0, low = 0, noise = 1;
+        for (let i = Math.round(at * rate), k = 0; i < out.length; i++, k++) {
+            const t = k / rate, rise = Math.min(1, t / 0.006);
+            turn += 2 * Math.PI * pitch * (1 + 0.55 * Math.exp(-t / 0.022)) / rate;
+            noise = (noise * 16807) % 2147483647;
+            low += 0.05 * (noise / 1073741823.5 - 1 - low);
+            out[i] += level * rise * rise * (3 - 2 * rise) * (Math.sin(turn) * Math.exp(-t / 0.06) + 0.22 * Math.sin(2 * turn) * Math.exp(-t / 0.03) + 0.5 * low * Math.exp(-t / 0.012));
+        }
+    };
+    press(0, 0.34, 92);
+    press(0.13, 0.11, 124);
+    for (let i = 0, n = Math.round(rate * 0.05); i < n; i++) out[out.length - 1 - i] *= i / n;
+    return out;
+}

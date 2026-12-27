@@ -1,8 +1,9 @@
 // Plays what is said, one message at a time, in the order it came.
 
-import { Level, Pace } from './sound.js';
+import { Level, Pace, boop } from './sound.js';
 
 const AHEAD = 0.12;          // seconds of sound that must be there before one starts
+const QUIET = 20;             // seconds of silence after which a voice is announced
 
 export class Player {
     /**
@@ -20,15 +21,27 @@ export class Player {
         this.queue = [];
         this.now = null;
         this.paused = false;
+        this.quietSince = -QUIET;     // when the last one ended, in the context's time
+        this.announced = 0;
         this.volume();
     }
 
     volume() { this.main.gain.value = this.o.settings.volume; if (this.now) this.now.out.gain.value = this.o.volumeOf(this.now.message.from); }
 
-    /** @param {Object} message { from, sound: Float32Array[], whole } */
-    add(message) { this.queue.push(message); this.look(); }
+    /** One that has just come: before what is only being caught up on.
+     * @param {Object} message { from, sound: Float32Array[], whole } */
+    add(message) {
+        const old = this.queue.findIndex((m) => m.late);
+        message.late = false;
+        message.live = true;
+        this.queue.splice(old < 0 ? this.queue.length : old, 0, message);
+        this.look();
+    }
 
-    first(message) { this.queue.unshift(message); if (this.now) this.skip(); else this.look(); }
+    /** One to catch up on, after all that waits. */
+    later(message) { message.late = true; message.live = false; this.queue.push(message); this.look(); }
+
+    first(message) { message.live = false; this.queue.unshift(message); if (this.now) this.skip(); else this.look(); }
 
     pause(paused) {
         this.paused = paused;
@@ -51,9 +64,21 @@ export class Player {
             out.gain.value = this.o.volumeOf(next.from);
             out.connect(this.main);
             this.now = { message: next, out, taken: 0, at: 0, sources: new Set(), level: new Level(), pace: new Pace(this.o.settings.speed), closed: false };
+            if (next.live && this.o.settings.boop && this.context.currentTime - this.quietSince >= QUIET) this.now.at = this.announce();
             this.o.change(next, 'speaking');
         }
         if (this.now) this.feed();
+    }
+
+    /** @returns {number} when a voice may begin after it */
+    announce() {
+        const x = boop(this.rate), buffer = this.context.createBuffer(1, x.length, this.rate), source = this.context.createBufferSource(), at = this.context.currentTime + 0.03;
+        buffer.copyToChannel(x, 0);
+        source.buffer = buffer;
+        source.connect(this.main);
+        source.start(at);
+        this.announced++;
+        return at + 0.75;
     }
 
     feed() {
@@ -81,6 +106,7 @@ export class Player {
     end(how) {
         const n = this.now;
         this.now = null;
+        this.quietSince = this.context.currentTime;
         for (const s of n.sources) { s.onended = null; try { s.stop(); } catch { /* it had not begun */ } }
         n.out.disconnect();
         this.o.change(n.message, how);

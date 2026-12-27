@@ -9,6 +9,8 @@ const KEYS = {
     outId: '', outName: '',    // '': whatever the system uses
     tray: true,                // closed, it goes on in the tray
     mark: true,                // a taskbar button for what was missed
+    boop: true,                // a soft sound before a voice after a quiet while
+    looked: 0,                 // up to when the list was looked at
     seen: 0,                   // up to when everything was heard or looked at
     quiet: false,              // hours in which nothing is said aloud
     quietFrom: '22:00', quietTo: '08:00',

@@ -10,7 +10,7 @@
     <div id="line"><button id="mute" aria-label="Mute"></button><input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Volume"><output id="loud"></output></div>
     <div id="acts"><button id="pause">Pause</button><button id="skip">Skip</button><span id="state"></span><button id="more" class="plain">Settings</button></div>
   </header>
-  <div id="missed" hidden><span></span><button>Say them</button></div>
+  <div id="missed" hidden><span></span><button>Play all</button></div>
   <main id="log" aria-live="polite"></main>
   <section id="setup" hidden>
     <h2>Who speaks</h2>
@@ -20,6 +20,7 @@
     <label>Plays on <select id="out"></select></label>
     <label>Speed <input id="speed" type="range" min="0.8" max="1.6" step="0.05"><output id="speed-says"></output></label>
     <label>Never louder than <input id="ceiling" type="range" min="0.1" max="1" step="0.05"><output id="ceiling-says"></output></label>
+    <label><input id="boop" type="checkbox"> A soft button sound first, when it has been quiet</label>
     <h2>Quiet hours</h2>
     <label><input id="quiet" type="checkbox"> Only write, from <input id="from" type="time"> to <input id="to" type="time"></label>
     <h2>This computer</h2>

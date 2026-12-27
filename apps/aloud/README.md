@@ -28,7 +28,9 @@ and CC0).
 
 Closed, the app stays in the tray, and it can start with the computer. What was said while nobody
 was there (no key or mouse in the minute after it) puts a red dot on the tray icon and a counted
-taskbar button beside it until the window is opened, which shows which they were and says them. It has a volume for all
+taskbar button beside it until the window is opened. There, what came since it was last looked at
+has a dot, until it is pointed at or "Play all" says it. When it has been quiet, a soft low button
+sound comes before a voice. It has a volume for all
 and one for each, whose voice can be changed there; mute; pause, skip and again; speed at
 the same pitch; the device it plays on; quiet hours, in which it is only written; and a
 ceiling no voice gets above, after all are brought to the same loudness.
