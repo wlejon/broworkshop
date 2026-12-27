@@ -1,6 +1,6 @@
 // main.js — the page: pieces that can be dragged, and a round going on.
 import { PIECES, numberOf, colourOf, kindOf, sorted, strays, withPlan, find } from '/lib/together/table.js';
-import { begin, step, lay, held, pace, TICKS, ROUND } from '/app/rules.js';
+import { begin, step, lay, held, pace, TICKS } from '/app/rules.js';
 import { Draft } from '/app/draft.js';
 import { Places } from '/app/places.js';
 import { play } from '/app/sounds.js';
@@ -8,7 +8,7 @@ import { play } from '/app/sounds.js';
 const $ = (q) => document.querySelector(q);
 const COLOURS = ['#ffd479', '#8fc9ff', '#f3a6d8', '#a8e08c'], SHAPES = ['▲', '●', '■', '◆'], NAMES = ['You', 'Brann', 'Isolde', 'Tam'];
 const ROWS = 6, YOU = 0;
-const kept = { mode: 'race', with: '1', level: 'even', runs: [], ...JSON.parse(localStorage.getItem('common-table') || '{}') };
+const kept = { mode: 'race', with: '1', level: 'easy', long: '180', runs: [], ...JSON.parse(localStorage.getItem('common-table') || '{}') };
 const keep = () => localStorage.setItem('common-table', JSON.stringify(kept));
 
 let s = null, places = null, unit = 44, hold = null, shownUntil = 0, handOrder = [];
@@ -171,7 +171,7 @@ function seats() {
 
 function start(seed = Date.now() % 1e9) {
     const n = +kept.with;
-    s = begin(seed, NAMES.slice(0, n + 1).map((name, i) => (i ? { name, level: kept.level } : { name })), kept.mode);
+    s = begin(seed, NAMES.slice(0, n + 1).map((name, i) => (i ? { name, level: kept.level } : { name })), kept.mode, +kept.long);
     measure();
     places = new Places(29, ROWS);
     draft.clear(); picked.clear(); fresh.clear(); hint.clear();
@@ -185,9 +185,9 @@ function over() {
     play('bell');
     letGo(); draft.clear(); picked.clear(); draw(); seats();
     const best = Math.min(...s.seats.map((p) => p.points)), all = s.seats.reduce((n, p) => n + p.points, 0);
-    kept.runs.push({ at: Date.now(), mode: s.mode, level: kept.level, seconds: Math.round(s.tick / TICKS), why: s.over, hints: s.seats[YOU].hints || 0, seats: s.seats.map((p) => ({ name: p.name, points: p.points, laid: p.laid, best: p.best })) });
+    kept.runs.push({ at: Date.now(), mode: s.mode, level: kept.level, long: +kept.long, seconds: Math.round(s.tick / TICKS), why: s.over, hints: s.seats[YOU].hints || 0, seats: s.seats.map((p) => ({ name: p.name, points: p.points, laid: p.laid, best: p.best })) });
     keep();
-    $('#start h1').textContent = s.mode === 'together' ? (all ? all + ' left at the bell' : 'All empty, ' + Math.round((ROUND - s.tick) / TICKS) + ' seconds to spare')
+    $('#start h1').textContent = s.mode === 'together' ? (all ? all + ' left at the bell' : 'All empty, ' + Math.round((s.round - s.tick) / TICKS) + ' seconds to spare')
         : s.over === 'out' ? (s.seats[YOU].points ? s.seats.find((p) => !p.hand.length).name + ' is out first' : 'You are out first!') : s.seats[YOU].points === best ? 'The bell: you hold the least' : 'The bell: ' + s.seats.find((p) => p.points === best).name + ' holds the least';
     const box = $('#result');
     box.textContent = '';
@@ -205,7 +205,7 @@ function over() {
 }
 
 function choose() {
-    for (const key of ['mode', 'with', 'level']) for (const b of $('#' + key).children) {
+    for (const key of ['mode', 'with', 'level', 'long']) for (const b of $('#' + key).children) {
         b.classList.toggle('on', b.dataset.v === kept[key]);
         b.onclick = () => { kept[key] = b.dataset.v; keep(); choose(); };
     }
@@ -235,8 +235,8 @@ function frame(now) {
     }
     for (const [id, f] of fresh) if (f.until < now) { fresh.delete(id); draw(); }
     if (shownUntil && now > shownUntil) { shownUntil = 0; $('#say').textContent = ''; }
-    $('#left').style.transform = 'scaleX(' + (1 - s.tick / ROUND) + ')';
-    $('#left').classList.toggle('late', ROUND - s.tick < 15 * TICKS);
+    $('#left').style.transform = 'scaleX(' + (1 - s.tick / s.round) + ')';
+    $('#left').classList.toggle('late', s.round - s.tick < 15 * TICKS);
     $('#drip').style.transform = 'scaleX(' + Math.max(0, s.next / pace(s)) + ')';
 }
 requestAnimationFrame(frame);

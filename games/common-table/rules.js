@@ -8,14 +8,14 @@
 import { PIECES, numberOf, kindOf, sorted, land, find } from '/lib/together/table.js';
 
 export const TICKS = 60;                         // a second
-export const ROUND = 90 * TICKS, HAND = 8, BEGUN = 4;
-const FIRST = 11 * TICKS, LAST = 6 * TICKS;      // between two pieces, at the start and at the bell
+export const HAND = 8, BEGUN = 4;
+const FIRST = 0.115, LAST = 0.07;                // between two pieces, at the start and at the bell, as a share of the round
 
 /** How computer players play: seconds between two looks, how many sets they take apart, how long they show a plan. */
 export const LEVELS = {
-    easy: { look: 5.5, deep: 1, show: 2.6 },
-    even: { look: 3.6, deep: 2, show: 2 },
-    sharp: { look: 2.2, deep: 3, show: 1.4 },
+    easy: { look: 16, deep: 1, show: 4 },
+    even: { look: 9, deep: 2, show: 3 },
+    sharp: { look: 4, deep: 3, show: 2 },
 };
 
 /** @param {Object} s with `rng`; gives 0..n-1 */
@@ -30,9 +30,10 @@ function chance(s, n) {
  * @param {number} seed
  * @param {{ name: string, level?: 'easy'|'even'|'sharp' }[]} seats those with a level are played by the computer
  * @param {'race'|'together'} mode
+ * @param {number} seconds how long it goes at the most
  */
-export function begin(seed, seats, mode = 'race') {
-    const s = { rng: (seed * 2654435761 + 1) >>> 0, tick: 0, mode, over: '', table: [], bag: Array.from({ length: PIECES }, (_, i) => i), next: FIRST,
+export function begin(seed, seats, mode = 'race', seconds = 180) {
+    const s = { rng: (seed * 2654435761 + 1) >>> 0, tick: 0, round: seconds * TICKS, mode, over: '', table: [], bag: Array.from({ length: PIECES }, (_, i) => i), next: Math.round(FIRST * seconds * TICKS),
         seats: seats.map((o, i) => ({ name: o.name, level: o.level || '', hand: [], plan: null, landAt: 0, lookAt: Math.round((2 + i * 0.8) * TICKS),
             laid: 0, landings: 0, best: 0, bestAt: 0, points: 0 })), news: [] };
     for (let i = s.bag.length - 1; i > 0; i--) { const j = chance(s, i + 1); [s.bag[i], s.bag[j]] = [s.bag[j], s.bag[i]]; }
@@ -45,7 +46,7 @@ export function begin(seed, seats, mode = 'race') {
 }
 
 /** Between two pieces now, in ticks. */
-export const pace = (s) => Math.round(FIRST + (LAST - FIRST) * Math.min(1, s.tick / ROUND));
+export const pace = (s) => Math.round(s.round * (FIRST + (LAST - FIRST) * Math.min(1, s.tick / s.round)));
 export const held = (p) => p.hand.reduce((n, id) => n + numberOf(id), 0);
 
 /** Lays a player's plan. The answer is land()'s. */
@@ -79,7 +80,7 @@ export function step(s) {
         for (const p of s.seats) if (s.bag.length && (s.mode === 'race' || p.hand.length)) p.hand.push(s.bag.pop());
     }
     for (let i = 0; i < s.seats.length && !s.over; i++) if (s.seats[i].level) think(s, i);
-    if (!s.over && s.tick >= ROUND) finish(s, 'bell');
+    if (!s.over && s.tick >= s.round) finish(s, 'bell');
 }
 
 function think(s, i) {
