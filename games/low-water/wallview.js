@@ -51,6 +51,8 @@ export function createWallView(say, seen) {
         // Who else laid something is written on it for a while.
         const old = wall().at === wasAt && wall().hand !== seat && mine.size ? was : null, w = wall(), now = new Map(w.spots.map((s) => [s.place, s.ids.join()])); if (w.at === wasAt && w.hand >= 0 && w.hand !== seat) for (const [p, ids] of now) if (was.get(p) !== ids) tags.set(p, { who: w.hand, f: frame }); if (w.at === wasAt && w.hand >= 0) { const at = [...now].filter(([p, ids]) => was.get(p) !== ids).map(([p]) => p); if (at.length) newest = { who: w.hand, at }; } if (w.at !== wasAt) newest = null; was = now; wasAt = w.at; const there = new Set([...wall().foot, ...wall().spots.flatMap((s) => s.ids)]);
         if (old) yield_(old);
+        // What one was building where the wave has now been goes on to the next stretch with a place free.
+        if (w.at > 0 && w.at < STRETCHES) for (const [p, ids] of [...mine]) if (stretchOf(p) < w.at && ids.length && !now.has(p)) { let to = w.at * SLOTS; while (to < STRETCHES * SLOTS && (now.has(to) || mine.has(to))) to++; if (to < STRETCHES * SLOTS) { mine.delete(p); mine.set(to, ids); } }
         for (const [p, ids] of mine) { const now = ids.filter((id) => there.has(id)), as = wall().spots.find((s) => s.place === p)?.ids ?? []; if (now.length === as.length && now.every((id) => as.includes(id))) mine.delete(p); else mine.set(p, now); }
     }
     /** Somebody said Take that back: it is said and shown whose landing they mean. */
