@@ -2,7 +2,7 @@
 // its turn, what one can do to it, what the bell will bring. It also says how the
 // stones are lit: red where a strike falls, pale where one can walk.
 import { WIDE, DEEP, DX, DY, MASKS, ROLES, PUSH, TURN, SWAP, PULL, DRUM, TIDE, copy, ring, strikes, reach, act, walk, approach, whyNot, free, playerAt, hurtOf } from "./court.js";
-import { PLAY, MATES, OVER, TIRED, runners, strays, GREAT_PAYS, STRAY_PAYS } from "./rules.js";
+import { PLAY, MATES, OVER, TIRED, runners, strays, greatOf, GREAT_PAYS, STRAY_PAYS } from "./rules.js";
 import { lookahead, sentence } from "./intent.js";
 import { createStage, onScreen, onGround } from "./stage.js";
 
@@ -18,10 +18,23 @@ const DEEDS = [
     { deed: PULL, turn: 1, f: -1, dx: 0, dy: 1.75, sign: 'Call', name: 'Call it a square closer' },
 ];
 
+/** Where people stand after a run: right of the page with the sums. */
+const STAND = [[4, 3], [6, 3], [8, 3], [5, 5]];
+/** By seat, what each did best in a run; as long as there is something else, nobody is told the same as another. */
+export function feats(players) {
+    const left = players.filter((p) => p.on), out = new Map();
+    for (const [of, least, say] of [[(d) => d.felled, 2, (n) => `felled ${n} by hand`], [(d) => (d.reeled ? 0 : 1), 1, () => 'was never struck'], [(d) => d.deeds, 1, (n) => `did ${n} deeds`]]) {
+        const p = left.reduce((a, o) => (!a || of(o.did) > of(a.did) ? o : a), null);
+        if (p && of(p.did) >= least) { out.set(p.i, say(of(p.did))); left.splice(left.indexOf(p), 1); }
+    }
+    for (const p of left) out.set(p.i, p.did.felled ? `felled ${p.did.felled} by hand` : `did ${p.did.deeds} ${p.did.deeds === 1 ? 'deed' : 'deeds'}`);
+    return out;
+}
+
 export async function createView(canvas, under) {
     const g = canvas.getContext('2d'), stage = await createStage(under);
     if (!stage) return null;
-    let W = 0, H = 0, clock = 0, seen = 0, then = 0;
+    let W = 0, H = 0, clock = 0, seen = 0, then = 0, /* What stands in the court once a run is over. */ left = null;
     const pops = [], buttons = [], asked = [], tags = [], ahead = lookahead();
 
     function size() {
@@ -123,6 +136,8 @@ export async function createView(canvas, under) {
         then = now; clock += dt;
         take(s);
         g.clearRect(0, 0, W, H); taken.length = tags.length = 0;
+        if (s.phase === OVER) { ended(s, ui.me, dt); return; }
+        left = null;
         // (What the bell brings stands there: no tag slides under it.)
         taken.push({ x: W / 2, y: H - 92, w: 700, h: 40 }, { x: W / 2, y: H - 47, w: 600, h: 62 });
         if (ui.says) taken.push({ x: W / 2, y: H - 131, w: 560, h: 26 });
@@ -262,6 +277,15 @@ export async function createView(canvas, under) {
         else write(`${s.reserve.length || 'No more'} still to come${s.reserve.length ? `, ${s.coming.filter((n) => !n.stray).length} next` : ''}`, W - 24, 100, 16, SOFT, 'right');
     }
 
+    /** After a run: everybody among the lanterns, under each what they did best, and if it was won the bell rings and the great masks stand there as trophies. */
+    function ended(s, me, dt) {
+        const n = s.players.filter((p) => p.on), best = feats(s.players);
+        if (!left) { left = { rung: -9, masks: s.won ? [3, 6, 9].filter((k) => k <= s.courts).map((k, i) => ({ id: -k, kind: greatOf(k), x: [5, 7, 8][i], y: [1, 1, 2][i], face: 2, hp: 1, most: 1 })) : s.masks.filter((m) => !STAND.some(([x, y]) => x === m.x && y === m.y)) }; buttons.length = pops.length = 0; }
+        if (s.won && clock - left.rung > 4) { left.rung = clock; stage.happen({ what: 'bell' }); }
+        const c = { ...s, masks: left.masks, players: s.players.map((p) => { if (!p.on) return p; const [x, y] = STAND[n.indexOf(p)]; return { ...p, x, y }; }) };
+        stage.show(c, dt, { light: () => OFF, falls: new Set(), chosen: -1, reeling: [] });
+        for (const p of n) { const [x, y] = stage.personAt(p.i), [X, Y] = onScreen(x, y + 0.5); plate(p.i === me ? 'You' : p.name, X, Y, 19, PEOPLE[p.i]); plate(best.get(p.i), X, Y + 31, 16, TEXT); }
+    }
     /** The court without a word on it, behind the first page. */
     function still(s) { g.clearRect(0, 0, W, H); stage.show(s, 1 / 60, { light: () => OFF, falls: new Set(), chosen: -1, reeling: [] }); }
 
