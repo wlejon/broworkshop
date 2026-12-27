@@ -38,7 +38,7 @@ b.c0 { color: var(--c0); } b.c1 { color: var(--c1); } b.c2 { color: var(--c2); }
 .comings { margin: 8px 0; text-shadow: 0 1px 4px #000; } .comings p { margin: 3px 0; font-size: 15px; line-height: 1.25; color: var(--text); }
 #side { position: fixed; right: 18px; top: 96px; width: 190px; }
 #seats, .talk:not(:empty) { background: #12151cb0; border-radius: 10px; padding: 4px 10px; } #seats div { display: flex; justify-content: space-between; padding: 4px 0; color: var(--soft); }
-#seats b { color: var(--text); font-weight: 600; } #seats .ready { color: var(--good); }
+#seats b { color: var(--text); font-weight: 600; } #seats .ready { color: var(--good); } #seats .mate { color: var(--soft); font-weight: 400; } #seats .mate::after { content: " \2699"; opacity: 0.7; }
 #charms { margin-top: 14px; display: grid; gap: 6px; }
 #charms div { background: #12151cc0; border-radius: 9px; padding: 6px 10px; font-size: 14px; color: var(--soft); } #charms b { display: block; color: var(--text); }
 #out { bottom: 112px; } #bag { bottom: 22px; }
