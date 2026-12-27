@@ -3,8 +3,13 @@
 // group two: it stands two by two in its column.
 import { numberOf, kindOf, sorted } from '/lib/together/table.js';
 
+// How far beside the middle of their column those of a group stand: whoever is in front looks out
+// between the two behind, whose numbers hang down there.
+const SPREAD = { 1: [0], 2: [-0.29, 0.29], 3: [-0.29, 0.29, 0.001], 4: [-0.42, 0.16, -0.16, 0.42] };
 /** As many rows as the stair has before it has to grow. */
 const ROWS = 8;
+/** Where the first ones go: near enough to be seen well, with room on both sides. */
+const MIDDLE = 3;
 
 export class Places {
     constructor() { this.at = []; }
@@ -23,7 +28,7 @@ export class Places {
             for (const id of s) byCol.set(numberOf(id), [...(byCol.get(numberOf(id)) || []), id]);
             const cells = [];
             // Two side by side in a column where there are several, else in the middle.
-            for (const [n, list] of byCol) list.forEach((id, k) => cells.push({ id, col: n + (list.length > 1 ? (k % 2 ? 0.29 : -0.29) : 0), down: list.length > 1 ? k >> 1 : 0, n }));
+            for (const [n, list] of byCol) list.forEach((id, k) => cells.push({ id, col: n + (SPREAD[list.length] || SPREAD[4])[k % 4], down: list.length > 1 ? k >> 1 : 0, n }));
             const high = Math.max(...cells.map((c) => c.down)) + 1, cols = [...byCol.keys()];
             return { ids, cells, high, from: Math.min(...cols), to: Math.max(...cols), run: kindOf(ids) === 'run' };
         };
@@ -33,7 +38,7 @@ export class Places {
         const beside = (o, row) => { for (let r = row; r < row + o.high; r++) if (taken.has(r + ':' + (o.from - 1)) || taken.has(r + ':' + (o.to + 1))) return 1; return 0; };
         const order = sets.map((_, j) => j).sort((a, b) => (from[b] ? 1 : 0) - (from[a] ? 1 : 0) || (from[a] ? (from[a].ids.length === sets[a].length ? 0 : 1) - (from[b].ids.length === sets[b].length ? 0 : 1) : 0));
         for (const j of order) {
-            const o = shape(sets[j]), want = from[j] ? from[j].row : wish === null ? 0 : wish;
+            const o = shape(sets[j]), want = from[j] ? from[j].row : wish === null ? MIDDLE : wish;
             let row = 0, least = Infinity;
             // Those who stand keep their row; one that comes keeps clear of the rows beside it, and one that grows stays where people look for it.
             const stays = from[j] && from[j].ids.length === o.ids.length;
