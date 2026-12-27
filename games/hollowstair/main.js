@@ -4,7 +4,7 @@ import { planToBytes } from '/lib/together/commands.js';
 import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { CHARMS, HABITS, KINDS, value, sunk, muster } from '/app/beats.js';
-import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, BEAT } from '/app/rules.js';
+import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT } from '/app/tips.js';
@@ -122,8 +122,8 @@ function tell() {
     const mine = s.seats[me];
     $('#ready').textContent = mine.ready ? 'Waiting' : t.won ? 'Strike and win' : 'Strike';
     $('#ready').classList.toggle('waits', mine.ready);
-    $('#bag').classList.toggle('used', mine.swapped || !s.bag.length);
-    $('#bag span').textContent = s.bag.length;
+    $('#bag').classList.toggle('used', mine.swapped >= SWAPS || !s.bag.length);
+    $('#bag span').textContent = '●'.repeat(Math.max(0, SWAPS - mine.swapped)) + '○'.repeat(Math.min(SWAPS, mine.swapped));
     $('#ready').disabled = s.phase !== 'plan';
     tip();
     over();
@@ -221,7 +221,7 @@ addEventListener('pointerup', (ev) => {
     const cx = ev.clientX - h.dx + box.p / 2, cy = ev.clientY - h.dy + box.p / 2;
     const bag = $('#bag').getBoundingClientRect();
     if (inHand && !inPlan && cx < bag.right + 12 && cy > bag.top - 12) {
-        if (mine.swapped) note('One swap a turn'); else room.say([SWAP, h.id]);
+        if (mine.swapped >= SWAPS) note('Two swaps a turn'); else room.say([SWAP, h.id]);
         draw();
         return;
     }
@@ -259,13 +259,22 @@ function fits(id) {
     draft.put([id], best, s.table);
     changed();
 }
+/** Shows creatures of the hand and the stair that make sets together. */
+function help() {
+    if (s.phase !== 'plan') return;
+    const got = find(s.table, s.seats[me].hand, { deep: 3, tries: 4000 });
+    hint.clear();
+    if (got) for (const id of got.plan.flat()) hint.add(id); else note('Nothing of your hand goes down now: swap one, or strike');
+    draw();
+}
+$('#hint').onclick = help;
 $('#ready').onclick = () => { if (draft.sets.length) { note('Some sets are not whole yet'); return; } room.say([READY, s.seats[me].ready ? 0 : 1]); };
 addEventListener('keydown', (ev) => {
     if (ev.target.tagName === 'INPUT') return;
     if (ev.key === 'Escape' && !$('#party').hidden) { party(false); return; }
     if (ev.key === 'z') { draft.undo(); draft.follow(s.table, s.seats[me].hand); draw(); }
     if (ev.key === 'Escape') { draft.clear(); draw(); }
-    if (ev.key === 'h' && s.phase === 'plan') { const got = find(s.table, s.seats[me].hand, { deep: 3, tries: 3000 }); hint.clear(); if (got) for (const id of got.plan.flat()) hint.add(id); else note('Nothing of your hand goes down just now'); draw(); }
+    if (ev.key === 'h') help();
 });
 addEventListener('resize', () => { measure(); draw(); });
 

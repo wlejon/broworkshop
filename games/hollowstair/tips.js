@@ -5,6 +5,6 @@ export const TIPS = [
     { at: 'sets', says: 'Sets belong to everybody. Add to them, split them, build others out of them.', done: (s, me, n) => n.laid > 1 || n.turns > 0 },
     { at: 'beats', says: 'Each creature acts on the beat of its number. ▲ strikes, ■ guards, ● gives light, ◆ marks for those after it.', done: (s, me, n) => n.turns > 0 },
     { at: 'keeper', says: 'This is what the keeper will do, and on which beat. It changes as you move your sets.', done: (s, me, n) => n.turns > 1 },
-    { at: 'bag', says: 'One that fits nowhere: drop it here for another, once a turn.', done: (s, me, n) => me.swapped || n.turns > 3 },
+    { at: 'bag', says: 'One that fits nowhere: drop it here for another, twice a turn.', done: (s, me, n) => me.swapped || n.turns > 3 },
 ];
 export const ABOUT = [['Ember', 'strikes for'], ['Tide', 'gives light'], ['Stone', 'guards'], ['Dusk', 'marks']];

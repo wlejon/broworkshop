@@ -42,6 +42,7 @@ b.c0 { color: var(--c0); } b.c1 { color: var(--c1); } b.c2 { color: var(--c2); }
 #charms div { background: #12151cc0; border-radius: 9px; padding: 6px 10px; font-size: 14px; color: var(--soft); } #charms b { display: block; color: var(--text); }
 #bag { position: fixed; left: 24px; bottom: 22px; width: 116px; height: 78px; border-radius: 16px; border: 2px dashed #ffffff70; background: #12151c90; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--soft); }
 #bag b { color: var(--text); font-weight: 600; } #bag.used { opacity: 0.35; }
+#hint { position: fixed; left: 152px; bottom: 22px; }
 footer { position: fixed; right: 18px; bottom: 26px; width: 190px; text-align: center; }
 #room { margin-bottom: 10px; color: var(--soft); } #room.full { color: var(--bad); }
 button { font: inherit; color: var(--text); background: #323a49; border: 0; border-radius: 11px; padding: 11px 20px; cursor: pointer; }
