@@ -139,6 +139,8 @@ header { z-index: 71; }
 /* A keeper's life is read against whatever stands behind it. */
 #keeper span { padding: 1px 9px; border-radius: 9px; background: #12151ccc; }
 /* With all places taken the page also asks which charm goes: who waits above is told in fewer words. */
-#over.beside.full .above p:not(.fear) { display: none; } #over.beside.full .rest { margin-bottom: 0; }
+#over.beside.many .rest { margin-bottom: 0; }
 /* In a low window many charms are names only; what one does stands there while one points at it. */
 @media (max-height: 800px) { #charms.many div { padding: 3px 10px; } #charms.many span { display: none; } #charms.many div:hover span { display: inline; } }
+#over .scrolls { flex: 1 1 0; min-height: 0; width: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; } #over .scrolls > * { flex: none; }
+#over.many .above p { font-size: 14px; } #over.many .scrolls { gap: 7px; } #over.more .scrolls { border-bottom: 2px solid #ffd479; padding-bottom: 6px; } #over.beside .go, #over.beside .rest { flex: none; }

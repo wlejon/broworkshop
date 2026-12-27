@@ -280,6 +280,8 @@ function over() {
     const o = $('#over'), key = s.phase + s.floor + s.seats.map((p) => p.took) + s.runs + picked + ':' + drop + s.seats[me].late + s.carry + s.skip + ':' + s.twice + s.seats.map((p) => [p.again, away(s, p)]) + carries(s) + s.seats.map((p) => p.dares);
     if (key === told) return;
     told = key;
+    const rolled = o.querySelector('.scrolls') && offered === o.dataset.asks ? o.querySelector('.scrolls').scrollTop : 0;
+    o.dataset.asks = offered;
     o.textContent = '';
     const fresh = o.hidden;
     o.hidden = s.phase !== 'spoils' && s.phase !== 'fallen';
@@ -305,9 +307,8 @@ function over() {
         const row = el('div', 'offer');
         s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'None of them' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Your charms stay, and ' + REST + ' more light comes back' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who || s.seats.filter((p) => p.in && !p.mate).length > 1) b.append(el('i', '', who || '\u00a0')); b.onclick = () => { picked = i; pressing = false; over(); }; row.appendChild(b); });
         const full = shelf(s).length >= placesFor(s) && picked >= 0 && s.offer[picked] !== 'keep' && !s.charms.includes(s.offer[picked]), gives = el('div', 'offer gives');
-        // (The list is there from the start, so that nothing moves away under the pointer.)
-        const tight = shelf(s).length >= placesFor(s) && s.offer.some((c) => c !== 'keep' && !s.charms.includes(c));
-        if (tight) { gives.append(el('span', '', full ? 'Which one goes for it?' : 'A new one takes the place of one of these')); shelf(s).forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.title = CHARMS[c].says; b.disabled = !full; b.onclick = () => { drop = i; pressing = false; over(); }; gives.appendChild(b); }); }
+        // (The list comes below all the rest, so that nothing moves away under the pointer.)
+        if (full) { gives.append(el('span', '', 'Which one goes for it?')); shelf(s).forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.title = CHARMS[c].says; b.onclick = () => { drop = i; pressing = false; over(); }; gives.appendChild(b); }); }
         const up = el('button', 'go', s.seats[me].took ? waiting('took') : picked < 0 ? 'Choose one' : full && drop < 0 ? 'Choose which one goes' : 'Climb on');
         up.disabled = picked < 0 || (full && drop < 0) || !!s.seats[me].took;
         up.onclick = () => room.say([PICK, picked, Math.max(0, drop)]);
@@ -323,11 +324,15 @@ function over() {
         const dare = el('button', 'dare' + (s.seats[me].dares ? ' on' : '')), others = s.seats.filter((p, j) => p.in && !p.mate && !p.late && j !== me);
         dare.append(el('b', '', 'Wake the next one'), (wild ? 'Life ' + wild.life + (wild.least ? ' or more' : '') + ' instead of ' + calm.life + ', strikes of about ' + wild.might + ' instead of ' + calm.might : '') + '. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : ''), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
         dare.onclick = () => { pressing = false; room.say([DARE, s.seats[me].dares ? 0 : 1]); };
-        o.classList.toggle('many', s.offer.length > 3 || tight);
-        o.classList.toggle('full', tight);
-        o.append(row, ...(tight ? [gives] : []), ...(s.seats[me].late || s.skip > 1 ? [] : [dare]), up, rest);
-        // With more to tell than there is room, who waits above is told in fewer words.
-        requestAnimationFrame(() => { if (rest.isConnected && rest.getBoundingClientRect().bottom > innerHeight - 4) o.classList.add('full', 'many'); });
+        o.append(row, ...(s.seats[me].late || s.skip > 1 ? [] : [dare]), ...(full ? [gives] : []));
+        // The way on stays where it is, however much there is to tell; with too much for the window
+        // things move closer, and then it can be rolled.
+        const rolls = el('div', 'scrolls');
+        rolls.append(...o.children);
+        o.append(rolls, up, rest);
+        o.classList.remove('many', 'more');
+        for (const c of ['many', 'more']) if (rolls.scrollHeight > rolls.clientHeight + 1) o.classList.add(c);
+        rolls.scrollTop = full && drop < 0 ? rolls.scrollHeight : rolled;
     }
     if (s.phase === 'fallen') {
         const e = s.ended;
@@ -613,8 +618,8 @@ function backWhat(seat) {
     const o = s.phase === 'plan' && s.log.findLast((l) => l.t === 'lay' && l.who !== seat && s.seats[l.who] && s.seats[l.who].in && l.laid.some((id) => at.has(id)));
     if (!o) return;
     const what = [...o.laid].sort((a, b) => numberOf(a) - numberOf(b)).map((id) => SHAPES[colourOf(id)] + numberOf(id)).join(' ');
-    note(s.seats[seat].name + ' asks ' + (o.who === me ? 'you' : s.seats[o.who].name) + ' to take back ' + what);
-    label(o.laid.find((id) => at.has(id)), s.seats[seat].name + ': take back');
+    note((seat === me ? 'You ask ' : s.seats[seat].name + ' asks ') + (o.who === me ? 'you' : s.seats[o.who].name) + ' to take back ' + what);
+    label(o.laid.find((id) => at.has(id)), seat === me ? 'take back?' : s.seats[seat].name + ': take back');
 }
 /** The last thing laid on the stair is taken back: first what is not whole yet, then one's own last change. */
 function undo() {
@@ -733,7 +738,7 @@ $('#who').onclick = () => party($('#party').hidden);
 /** Begins at the table of `r`, a Room or what join() gives. */
 export function enter(r) { rowOfTurn = '';
     if (talk) talk.close();
-    talk = new Talk(r, { onpoint: shown, note, onword: (seat, word) => { if (word === 'back') backWhat(seat); }, change: () => { if (s && s.keeper) who(); } });
+    talk = new Talk(r, { onpoint: shown, note, onsaid: (seat, word) => { if (word === 'back') backWhat(seat); }, change: () => { if (s && s.keeper) who(); } });
     $('#talk').append(talk.bar);
     heard = 0;
     seated = [];
