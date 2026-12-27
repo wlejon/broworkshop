@@ -11,8 +11,9 @@ import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
 import { STORIES, storyOf } from '/app/stories.js';
 import { createSound } from '/app/sound.js';
-import { placeOf, setOf, glow, PLACES } from '/app/album.js';
+import { placeOf, glow, PLACES } from '/app/album.js';
 import { nameOf } from '/app/names.js';
+import { createHome } from '/app/home.js';
 import { createStage, onScreen, onFloor, cellAt, rowOf, setRows, HAND_Z, LANES } from '/app/stage.js';
 
 const $ = (q) => document.querySelector(q);
@@ -81,7 +82,7 @@ function draw(wish = null) {
         const naps_ = naps.has(o.ids[0]);
         Object.assign(lights.at(-1), { warm: going, asleep: naps_ });
         if (single) { const l = el('div', 'why on', 'this turn only'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
-        else if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? (x1 - x0 < 1 ? 'climbs' : 'climbs on') : (x1 - x0 < 1 ? 'home' : 'goes home') + (mine.album.includes(placeOf(o.ids)) ? '' : x1 - x0 < 1 ? ' ★' : '  ★ new place')), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
+        else if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? (x1 - x0 < 1 ? 'climbs' : 'climbs on') : (x1 - x0 < 1 ? 'home' : 'goes home') + (mine.album.includes(placeOf(o.ids)) ? '' : x1 - x0 < 1 ? ' ★' : '  ★ lights a hut')), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         else if (naps_) { const l = el('div', 'why naps', 'asleep'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id) }); });
     }
@@ -185,7 +186,7 @@ function over() {
     if (s.phase === 'spoils' && stage.sinking) o.classList.add('late'); else o.classList.remove('late');
     if (s.phase === 'spoils') {
         o.append(el('h2', '', nameOf(s.floor) + ' gives way'));
-        if (s.keeper.great) { const news = s.seats[me].news.length; o.append(el('p', 'ask', 'Its story is done. Every creature on the stair has gone home' + (news ? ', and ' + news + ' new place' + (news > 1 ? 's are' : ' is') + ' lit there' : '')), el('p', '', 'Next comes ' + STORIES[storyOf(s.floor + 1)].name + ': a fresh stair, new hands, full light')); }
+        if (s.keeper.great) { const news = s.seats[me].news.length; o.append(el('p', 'ask', 'Its story is done. Every creature on the stair has gone home' + (news ? ', and ' + news + ' hut' + (news > 1 ? 's are' : ' is') + ' lit there' : '')), el('p', '', 'Next comes ' + STORIES[storyOf(s.floor + 1)].name + ': a fresh stair, new hands, full light')); }
         const row = el('div', 'offer');
         s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Nothing changes' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => { picked = i; over(); }; row.appendChild(b); });
         const full = shelf(s).length >= CHARMS_MOST && picked >= 0 && s.offer[picked] !== 'keep' && !s.charms.includes(s.offer[picked]), gives = el('div', 'offer gives');
@@ -376,7 +377,7 @@ addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') { draft.clear(); draw(); }
     if (ev.key === 'h') help();
 });
-addEventListener('resize', () => { measure(); draw(); });
+addEventListener('resize', () => { if (!$('#home').hidden) home(true); }); addEventListener('resize', () => { measure(); draw(); });
 
 // --- who one plays with ------------------------------------------------------------------------
 function party(open, says = '') {
@@ -409,21 +410,30 @@ function party(open, says = '') {
     tip();
 }
 /** The wall at home: a place for every set there can be. */
-function wall() {
-    const w = el('div', 'wall'), have = new Set(s.seats[me].album), news = new Set(s.seats[me].news);
-    const place = (i) => { const { kinds, numbers } = setOf(i), e = el('i', (have.has(i) ? 'in' : '') + (news.has(i) ? ' news' : '')); e.title = kinds.map((k) => ABOUT[k][0]).join(', ') + ' ' + (numbers.length > 1 ? numbers[0] + ' to ' + numbers.at(-1) : numbers[0]); if (kinds.length === 1) { e.style.setProperty('--k', 'var(--c' + kinds[0] + ')'); e.textContent = have.has(i) ? numbers[0] + '–' + numbers.at(-1) : ''; } else { e.className += ' many'; e.innerHTML = have.has(i) ? '<b>' + numbers[0] + '</b>' + kinds.map((k) => '<u class="c' + k + '">' + SHAPES[k] + '</u>').join('') : ''; } return e; };
-    for (let k = 0; k < 4; k++) { const t = el('div', 'kind c' + k); t.append(el('b', '', SHAPES[k] + ' ' + ABOUT[k][0])); let at = k * 28; for (let len = 3; len <= 9; len++) { const r = el('div', 'row'); for (let i = 0; i < 10 - len; i++) r.append(place(at++)); t.append(r); } w.append(t); }
-    const g = el('div', 'groups'); for (let i = 0; i < 45; i++) g.append(place(112 + i)); w.append(g);
-    return w;
-}
-function home(open) {
+const isle = { canvas: null, home: null, coming: null };
+/** The island is made when somebody first goes there. */
+async function home(open) {
     const h = $('#home');
     h.hidden = !open;
-    h.textContent = '';
     if (!open) return;
-    const n = s.seats[me].album.length, next = (Math.floor(n / 8) + 1) * 8, b = el('button', 'go', 'Back to the stair');
+    const { album, news } = s.seats[me], n = album.length, next = (Math.floor(n / 8) + 1) * 8, b = el('button', 'go', 'Back to the stair'), says = el('div', 'says'), title = el('div', 'title');
     b.onclick = () => home(false);
-    h.append(el('h2', '', 'Home'), el('p', '', n + ' of ' + PLACES + ' places lit  ·  every climb begins with ' + glow(s.seats[me].album) + ' more light' + (next <= PLACES ? '  ·  2 more at ' + next : '')), wall(), b);
+    title.append(el('h2', '', 'Home'), el('p', '', n + ' of ' + PLACES + ' huts lit  ·  every climb begins with ' + glow(album) + ' more light' + (next <= PLACES ? '  ·  2 more at ' + next : '')), el('p', 'how', 'A set that goes home for the first time lights a hut'));
+    if (!isle.canvas) { isle.canvas = el('canvas'); isle.coming = createHome(isle.canvas, stage.kinds).then((o) => { isle.home = o; }); }
+    h.replaceChildren(isle.canvas, title, says, b);
+    says.hidden = true;
+    await isle.coming;
+    const o = isle.home;
+    o.resize(innerWidth, innerHeight); o.show(album, news);
+    for (let k = 0; k < 5; k++) { const have = album.filter((p) => o.of(p).style === k).length, l = el('div', 'hill c' + k, k < 4 ? SHAPES[k] + ' ' + ABOUT[k][0] + '  ' + have + ' of 28' : 'One number, different kinds  ' + have + ' of 45'), [x, y] = o.over(k); l.style.left = x + 'px'; l.style.top = y + 'px'; h.append(l); }
+    isle.canvas.onpointermove = (ev) => {
+        const p = o.at(ev.clientX, ev.clientY);
+        says.hidden = p < 0;
+        if (p < 0) return;
+        const { kinds, numbers, at } = o.of(p), [x, y] = o.onScreen(at[0], at[1] + 1.05, at[2]);
+        says.textContent = (kinds.length > 1 ? kinds.map((k) => SHAPES[k] + numbers[0]).join(' ') : SHAPES[kinds[0]] + ' ' + numbers[0] + ' to ' + numbers.at(-1)) + (album.includes(p) ? (news.includes(p) ? '  ★ just came' : '') : '  still dark');
+        says.style.left = x + 'px'; says.style.top = y + 'px';
+    };
 }
 $('#where').onclick = () => home($('#home').hidden);
 $('#who').onclick = () => party($('#party').hidden);
@@ -483,6 +493,7 @@ function frame(now) {
     laid();
     // Whoever is held is under the pointer; the rest go where their set stands.
     if (hold && hold.moved) { const [x, , z] = onFloor(...hold.at, 1); at.set(hold.id, { x, y: 0.4, z, held: true }); }
+    if (!$('#home').hidden) { if (isle.home) isle.home.draw(dt); return; }
     stage.draw(dt, s.us.light / s.us.full);
     for (const id of at.keys()) { const b = stage.beings[id], [x, y, k] = onScreen(b.x, b.y + 0.6, b.z); pieces[id].style.transform = `translate(${(x - box.p / 2).toFixed(1)}px, ${(y - box.p / 2).toFixed(1)}px) scale(${(k / box.scale).toFixed(3)})`; }
 }

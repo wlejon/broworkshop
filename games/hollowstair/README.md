@@ -15,7 +15,7 @@ People come and go while a climb is on. Keepers are fitted to how many are there
 - `album.js` the 157 places at home, one for every set there can be, and the light they give a climb.
 - `places.js` where sets stand. `main.js` the page and the pointer. `tips.js` what somebody new is told, one thing at a time.
 - `lib/together/forms.js` shapes from distances. `creatures.js` the four kinds. `keeper.js` a keeper from the number of its floor and its habits, shaped in
-  `keeper_worker.js`. `stories.js` the ten places, another every three floors and one for each great keeper: stone, growth, light, water, what drifts in the air. `stage.js` the tower, whose walls are others on every floor, the light, the water and everything that moves; `shaders/` the surfaces.
+  `keeper_worker.js`. `home.js` the island where those live who came home: a hut for each set there can be. `stories.js` the ten places, another every three floors and one for each great keeper: stone, growth, light, water, what drifts in the air. `stage.js` the tower, whose walls are others on every floor, the light, the water and everything that moves; `shaders/` the surfaces.
 - `server.js` holds a table: `bro-server --grant net games/hollowstair`, on the port in `port.js`. It keeps what people brought home, and the climbs.
 
 `tests/test_climb.js` climbs by dragging. `tests/test_table.js` has two people at a table, one of whom leaves. `tests/test_out.js` sends one out alone and counts that nobody is lost; `tests/test_album.js` checks the places at home; `tests/test_sleep.js` who sleeps, and who stays ready; `tests/test_charms.js` the charms; `tests/test_along.js` a partner beside people; `tests/test_push.js` the last points of a keeper, pushed over for light.

@@ -94,7 +94,7 @@ export async function createStage(canvas) {
 
     // --- the creatures ---------------------------------------------------------------------------
     const none = matrix(0, -50, 0, 0, 0.0001, 0.0001, 0.0001), empty = () => rows(Array.from({ length: 18 }, (_, i) => [none, [1, 1, 1, i / 18]]));
-    const herds = makeKinds().map((k, i) => {
+    const kinds = makeKinds(), herds = kinds.map((k, i) => {
         const look = LOOKS[i], many = { instances: empty(), followInstances: true };
         return { nodes: [
             shining(scene.createInstancedMesh({ mesh: k.body, ...many, ...look.body }), 1.1, false),
@@ -172,7 +172,7 @@ export async function createStage(canvas) {
 
     let clock = 0, brightness = 1, ring = [0, 0, 9, 0], actedLane = 0;
     const stage = {
-        scene, beings, air, sea,
+        scene, beings, air, sea, kinds,
         resize(w, h) { wide = w; high = h; fov = 2 * Math.atan(Math.tan(22.5 * Math.PI / 180) * Math.max(1, 1.72 * h / w)) * 180 / Math.PI; aim(); const s = Math.min(devicePixelRatio || 1, 2); canvas.width = Math.round(w * s); canvas.height = Math.round(h * s); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; },
         meet, ask,
         get story() { return change >= 1 ? story : -1; },
