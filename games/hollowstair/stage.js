@@ -193,6 +193,11 @@ export async function createStage(canvas) {
             for (const c of r.who) { const b = beings[c.id], from = [b.x, 1.5, b.z]; b.leap = 1; if (b.kind === 1) throwMote(from, [0, 5.4, 3.4], LOOKS[1].light, 0.12, 0.6); else if (b.kind !== 2 && !r.does.shell) throwMote(from, [(b.x) * 0.12, 3.2, -6], LOOKS[b.kind].light, 0.12 + (c.id % 5) * 0.025, 2.2, 1 + Math.min(1.2, c.q / 10)); }
             if (!keeper) return;
             if (r.hit || r.back) keeper.hurt = Math.min(1, 0.35 + (r.hit + r.back) / 60);
+            if (r.rears) {
+                keeper.hurt = 1; keeper.reared = 1;
+                sparks.emit({ count: 260, position: [keeper.x || 0, (keeper.y || 0) + 2.4 * keeper.size, -6], direction: [0, 0.8, 1], spread: 240, speed: 8, speedSpread: 5, sizeScale: 2, lifeScale: 2, tint: bright(keeper.k.fire, 3) });
+                for (const x of [-2, 0, 2]) dust.emit({ count: 26, position: [x, WATER + 0.3, -5.6], direction: [0, 1, 0.3], spread: 80, speed: 4.5, speedSpread: 2.5, sizeScale: 1.8, lifeScale: 1.5, tint: [1.2, 1.5, 1.7, 1] });
+            }
             if (r.does.strike) { const side = r.beat <= 5 ? 1 : 0; keeper.slam[side] = { t: 0, x: (r.beat - 5) * LANE, held: !r.strike, rung: false }; }
         },
         rest() { actedLane = 0; },
@@ -261,9 +266,9 @@ export async function createStage(canvas) {
             if (lane.visible) lane.position = [(actedLane - 5) * LANE, 0.045, BACK + 2.5 * ROW];
             if (keeper) {
                 const q = keeper;
-                q.up = Math.min(1, q.up + dt * 0.7); q.hurt = Math.max(0, q.hurt - dt * 1.7);
+                q.up = Math.min(1, q.up + dt * 0.7); q.hurt = Math.max(0, q.hurt - dt * 1.7); q.reared = Math.max(0, (q.reared || 0) - dt * 0.6);
                 if (q.gone) q.gone = Math.min(1, q.gone + dt * 0.55);
-                const rise = ease(0, 1, q.up), sink = ease(0, 1, q.gone), y = WATER + (q.k.great ? -0.35 : 0.55) - 6.5 * (1 - rise) - 7.5 * sink + 0.14 * Math.sin(clock * 0.8), z = -8.4 - q.hurt * 0.9, x = 0.35 * Math.sin(clock * 0.37) + q.hurt * 0.22 * Math.sin(clock * 47), tip = -0.3 - q.hurt * 0.16 + 0.03 * Math.sin(clock * 0.6), yaw = 0.09 * Math.sin(clock * 0.31);
+                const rise = ease(0, 1, q.up), sink = ease(0, 1, q.gone), y = WATER + (q.k.great ? -0.35 : 0.55) - 6.5 * (1 - rise) - 7.5 * sink + 0.14 * Math.sin(clock * 0.8) + 1.7 * Math.sin(Math.PI * Math.min(1, 1.6 * (1 - (q.reared || 0)))) * (q.reared ? 1 : 0), z = -8.4 - q.hurt * 0.9, x = 0.35 * Math.sin(clock * 0.37) + q.hurt * 0.22 * Math.sin(clock * 47), tip = -0.3 - q.hurt * 0.16 + 0.03 * Math.sin(clock * 0.6), yaw = 0.09 * Math.sin(clock * 0.31);
                 q.x = x; q.y = y;
                 const turnTo = (n) => { n.position = [x, y, z]; n.rotation = quat(tip, yaw, 0.03 * Math.sin(clock * 0.43)); n.scale = [q.size, q.size, q.size]; };
                 turnTo(q.body); turnTo(q.eyes);

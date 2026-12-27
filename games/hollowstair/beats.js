@@ -10,10 +10,10 @@ export const KINDS = ['Ember', 'Tide', 'Stone', 'Dusk'];
 /** What people pick after a floor; it helps everybody at the table. `at` changes a creature's strength, and those with it can be had twice. `rare` ones come from great keepers only. */
 export const CHARMS = {
     longsong: { name: 'Long Song', says: 'Five or more in a row: each +2', at: (q, c) => (c.kind === 'run' && c.size >= 5 ? q + 2 : q) },
-    choir: { name: 'Choir', says: 'Sets of one number: each +2', at: (q, c) => (c.kind === 'group' ? q + 2 : q) },
+    choir: { name: 'Choir', says: 'Three of one number: each +2', at: (q, c) => (c.kind === 'group' && c.size === 3 ? q + 2 : q) },
     dawn: { name: 'Dawn', says: 'Beats 1 to 3: each +2', at: (q, c) => (c.beat <= 3 ? q + 2 : q) },
     midnight: { name: 'Midnight', says: 'Beats 7 to 9: each +2', at: (q, c) => (c.beat >= 7 ? q + 2 : q) },
-    quartet: { name: 'Quartet', says: 'All four of one number: each +4', at: (q, c) => (c.kind === 'group' && c.size === 4 ? q + 4 : q) },
+    quartet: { name: 'Quartet', says: 'All four of one number: each +3', at: (q, c) => (c.kind === 'group' && c.size === 4 ? q + 3 : q) },
     trio: { name: 'Small Company', says: 'Sets of three: each +1', at: (q, c) => (c.size === 3 ? q + 1 : q) },
     flint: { name: 'Flint', says: '▲ Embers: each +1', at: (q, c) => (c.colour === EMBER ? q + 1 : q) },
     moss: { name: 'Moss', says: '■ Guard left over lasts one beat more' },
@@ -83,6 +83,10 @@ export const HABITS = {
 /** So little left of a keeper is pushed over at the end of a turn, for so much light each, if that much light is there. */
 export const PUSH = 3, PUSH_COST = 3;
 
+/** A great keeper rears up at half its life: nothing hurts it any more on that turn. On the next all sets are awake and the beat that hurt it most is armoured, and it strikes so much harder from then on. */
+export const REARED_MIGHT = 1.25;
+export const rearsAt = (keeper) => (keeper.great && !keeper.reared && keeper.life * 2 > keeper.full ? Math.ceil(keeper.full / 2) : 0);
+
 /** How far the stair has sunk on this floor. */
 export const sunk = (keeper) => Math.max(0, keeper.turn - 2);
 
@@ -90,6 +94,7 @@ export const sunk = (keeper) => Math.max(0, keeper.turn - 2);
 export function intent(keeper, beats) {
     const plan = Array.from({ length: 11 }, () => ({ strike: 0, shell: false, open: false, mend: 0, snatch: false }));
     for (const h of keeper.habits) HABITS[h].mark(plan, keeper, beats);
+    if (keeper.reared && keeper.reared === keeper.turn && keeper.sore) { plan[keeper.sore].shell = true; plan[keeper.sore].open = false; }
     // The stair sinks: from the fourth turn on a floor whatever keeps it grows bolder.
     for (const p of plan) { p.strike = Math.round(p.strike * (1 + 0.2 * sunk(keeper))); if (p.shell) p.open = false; }
     return plan;
@@ -108,7 +113,8 @@ export function intent(keeper, beats) {
  */
 export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep = []) {
     const beats = muster(table, charms, lone), plan = intent(keeper, beats), has = (c) => charms.includes(c);
-    let life = keeper.life, light = us.light, mark = 0, over = 0, spare = 0, first = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false;
+    let life = keeper.life, light = us.light, mark = 0, over = 0, spare = 0, first = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false, reared = false;
+    const half = rearsAt(keeper);
     const out = [], naps = new Set(asleep), fears = keeper.fears || EMBER;
     const blow = (c) => (c.colour === fears ? c.q + Math.min(c.q, Math.floor(mark / 4)) : c.colour === EMBER ? Math.ceil(c.q / 2) : 1);
     for (let b = 1; b <= 9 && life > 0 && light > 0; b++) {
@@ -129,13 +135,15 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
         const spill = Math.max(0, light + now.heal - us.full);
         light = Math.min(us.full, light + now.heal);
         if (has('spring')) hit += spill;
-        now.hit = does.shell ? 0 : does.open ? hit * 2 : hit;
+        now.hit = does.shell || reared ? 0 : does.open ? hit * 2 : hit;
         life -= now.hit;
+        const rears = () => { if (half && !reared && life <= half) { life = half; now.rears = reared = true; } };
+        rears();
         if (life > 0) {
             now.strike = Math.max(0, does.strike - now.guard);
             light -= now.strike;
             taken += now.strike;
-            if (has('thorns') && does.strike) { now.back = Math.floor(Math.min(now.guard, does.strike) / 2); life -= now.back; }
+            if (has('thorns') && does.strike && !reared) { now.back = Math.floor(Math.min(now.guard, does.strike) / 2); life -= now.back; rears(); }
             if (does.mend && !now.hit) { now.mend = Math.min(keeper.full - life, does.mend); life += now.mend; }
             if (does.snatch && !now.guard) now.snatch = snatched = true;
         }
@@ -152,5 +160,5 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
         pushed = life; light -= life * PUSH_COST; life = 0;
         Object.assign(out[out.length - 1], { life, light, pushed });
     }
-    return { beats: out, plan, life: Math.max(0, life), light: Math.max(0, light), dealt, taken, sore, won: life <= 0, snatched, pushed };
+    return { beats: out, plan, life: Math.max(0, life), light: Math.max(0, light), dealt, taken, sore, won: life <= 0, snatched, pushed, reared };
 }

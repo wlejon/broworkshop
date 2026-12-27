@@ -4,8 +4,8 @@ import { planToBytes } from '/lib/together/commands.js';
 import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
-import { CHARMS, HABITS, KINDS, PUSH_COST, value, sunk, muster, intent } from '/app/beats.js';
-import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, placesFor, DARE, wokenMight, FIRST_CHARMS, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, ASK, fearsOf, BEAT } from '/app/rules.js';
+import { CHARMS, HABITS, KINDS, PUSH_COST, sunk, muster, intent, rearsAt, REARED_MIGHT } from '/app/beats.js';
+import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, placesFor, DARE, wokenMight, PLACES_MOST, FIRST_CHARMS, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, ASK, fearsOf, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -99,7 +99,7 @@ function settleSigns(signs, taken) {
 }
 function draw(wish = null) {
     // On every floor those who climbed on spread out again.
-    if (s.floor !== spread) { if (!spread || storyOf(spread) !== storyOf(s.floor)) { document.querySelector('.arrive')?.remove(); const e = el('div', 'arrive', STORIES[storyOf(s.floor)].name); document.body.appendChild(e); setTimeout(() => e.remove(), 5200); } spread = s.floor; places.at = []; picked = -1; drop = -1; }
+    if (s.floor !== spread) { if (!spread || storyOf(spread) !== storyOf(s.floor)) { document.querySelector('.arrive')?.remove(); const e = el('div', 'arrive', STORIES[storyOf(s.floor)].name); if (!spread) e.prepend(el('b', '', 'Hollowstair')); document.body.appendChild(e); setTimeout(() => e.remove(), 5200); } spread = s.floor; places.at = []; picked = -1; drop = -1; }
     const sets = withPlan(s.table, plans()), was = places.rows, now_ = s.floor * 100 + s.keeper.turn, loose = s.phase === 'plan' && now_ !== spaced && !hold;
     if (loose) spaced = now_;
     const spots = places.settle([...sets.map((o) => o.ids), ...lone(s).map((id) => [id])], wish, loose), alones = lone(s);
@@ -156,7 +156,7 @@ function mark(id, how) {
 const bar = (q, now, then, full) => { $(q + ' i').style.transform = `scaleX(${Math.max(0, Math.min(now, then)) / full})`; $(q + ' u').style.transform = `scaleX(${Math.max(0, now) / full})`; };
 /** Where it will strike on the next turn, as things lie now: what one builds today can stand there tomorrow. */
 function soon(k, t) {
-    const plan = intent({ ...k, roll: k.then, turn: k.turn + 1, sore: t.sore }, t.beats[0] ? muster(withPlan(s.table, plans()).map((o) => o.ids).filter(kindOf), s.charms, lone(s)) : []), by = new Map();
+    const plan = intent({ ...k, might: k.might * (t.reared ? REARED_MIGHT : 1), reared: t.reared ? k.turn + 1 : k.reared, roll: k.then, turn: k.turn + 1, sore: t.sore }, t.beats[0] ? muster(withPlan(s.table, plans()).map((o) => o.ids).filter(kindOf), s.charms, lone(s)) : []), by = new Map();
     plan.forEach((o, b) => { if (o.strike) by.set(o.strike, [...(by.get(o.strike) || []), b]); });
     return by.size ? 'If it still stands then, next turn: ' + [...by].map(([n, l]) => '⚔' + n + ' on ' + (l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' : '') + l.at(-1)).join(', ') : '';
 }
@@ -168,9 +168,9 @@ function tell() {
     bar('#keeper', done ? k.life : life, acting || done ? life : t.life, k.full);
     bar('#us', light, acting || done ? light : t.light, s.us.full);
     $('#light').textContent = acting || done || t.light === light ? light : light + ' → ' + t.light;
-    $('#keeper b').textContent = nameOf(k.who);
+    $('#keeper b').textContent = nameOf(k.who); $('#keeper .bar').classList.toggle('rears', !!rearsAt(k));
     $('#keeper span').textContent = acting || done || t.life === life ? life : life + ' → ' + t.life;
-    const rules_ = [k.fears ? 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard' : '', k.woken ? 'Woken by you: tougher, strikes +' + Math.round(wokenMight(s.floor) * 100) + '%. Win: two charms, and room for one more' : '', ...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : '', !acting && !done && !t.won && t.light > 0 ? soon(k, t) : ''].filter(Boolean), habits = $('#habits');
+    const rules_ = [k.fears ? 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard' : '', k.woken ? 'Woken by you: tougher, strikes +' + Math.round(wokenMight(s.floor) * 100) + '%. Win: two charms' : '', rearsAt(k) ? 'At half its life it rears up and shrugs off the rest. Your sets wake; it strikes harder, and armours the beat that hurt it most' : k.reared && k.reared === k.turn ? 'Reared up: all of yours are awake, and beat ' + k.sore + ' is armoured' : '', ...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : '', !acting && !done && !t.won && t.light > 0 ? soon(k, t) : ''].filter(Boolean), habits = $('#habits');
     if (habits.dataset.now !== rules_.join()) { habits.dataset.now = rules_.join(); habits.textContent = ''; for (const o of rules_) habits.appendChild(el('span', '', o)); }
     $('#who').textContent = room.where === 'here' ? 'Play together' : 'Table · Leave';
     $('#where').textContent = 'Floor ' + s.floor + '  ·  Home ' + s.seats[me].album.length;
@@ -311,7 +311,7 @@ function over() {
         rest.append(home_);
         if (room.where !== 'here') { const l = el('button', '', 'Leave the table'); l.onclick = leave; rest.append(l); }
         const dare = el('button', 'dare' + (s.seats[me].dares ? ' on' : '')), others = s.seats.filter((p, j) => p.in && !p.mate && !p.late && j !== me);
-        dare.append(el('b', '', 'Wake the next one'), 'Much tougher. Win, and two charms come along, with room for one more', el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
+        dare.append(el('b', '', 'Wake the next one'), 'Much tougher, and strikes ' + Math.round(wokenMight(s.floor + 1) * 100) + '% harder. Win, and two charms come along' + (placesFor(s) < PLACES_MOST ? ', with room for one more' : ''), el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
         dare.onclick = () => { pressing = false; room.say([DARE, s.seats[me].dares ? 0 : 1]); };
         o.classList.toggle('many', s.offer.length > 3 || full);
         o.append(row, ...(full ? [gives] : []), ...(s.seats[me].late || s.skip > 1 ? [] : [dare]), up, rest);
@@ -328,7 +328,7 @@ function over() {
             b.onclick = () => { pressing = false; room.say([AGAIN, f]); };
             where.append(b);
         }
-        o.append(el('h2', '', 'The light went out on floor ' + e.floor), el('p', 'ask', nameOf(e.who) + ' had ' + e.left + ' left. ' + (e.came ? 'On beat ' + e.beat + ' it struck ' + e.came + ', and ' + (e.held ? 'only ' + e.held + ' was' : 'nothing was') + ' held off' : '')), el('p', '', s.home.reduce((n, t) => n + value(t), 0) + ' came home, ' + e.lost + ' stayed on the stair  ·  most floors beaten: ' + s.seats[me].best + (s.seats[me].news.length ? '  ·  ' + s.seats[me].news.length + ' new places lit' : '')), el('p', '', 'The keepers here are tired: ' + Math.round(100 - strengthLeft(s) * 100) + '% weaker next time'), where, ...(many && mine.again ? [el('p', '', waiting('again'))] : []), see, mates());
+        o.append(el('h2', '', 'The light went out on floor ' + e.floor), el('p', 'ask', nameOf(e.who) + ' had ' + e.left + ' left. ' + (e.came ? 'On beat ' + e.beat + ' it struck ' + e.came + ', and ' + (e.held ? 'only ' + e.held + ' was' : 'nothing was') + ' held off' : '')), el('p', '', s.home.reduce((n, t) => n + t.length, 0) + ' creatures came home, ' + e.lost + ' stayed on the stair  ·  most floors beaten: ' + s.seats[me].best + (s.seats[me].news.length ? '  ·  ' + s.seats[me].news.length + ' new places lit' : '')), el('p', '', 'The keepers here are tired: ' + Math.round(100 - strengthLeft(s) * 100) + '% weaker next time'), where, ...(many && mine.again ? [el('p', '', waiting('again'))] : []), see, mates());
     }
 }
 function mates() {
@@ -451,6 +451,7 @@ addEventListener('pointerup', (ev) => {
     const to = target(cx, cy, h.id), own_ = !inHand && !inPlan && withPlan(s.table, plans()).find((o) => o.ids.includes(h.id));
     if (own_ && to && to.ids.every((id) => own_.ids.includes(id))) note('It is back in its set');
     draft.put([h.id], to && to.ids[0], s.table);
+    if (!to) laidAt = { x: fx, z: fz, id: h.id, turn: s.floor + ':' + s.keeper.turn };
     changed(Math.max(0, Math.round(rowOf(onFloor(cx, cy, 0.6)[2]))));
 });
 /** What the plan has taken out of the set that `id` lies in on the stair goes back into it. */
@@ -470,6 +471,8 @@ function backToHand(id) {
 }
 const below = (y) => y > below.line();
 below.line = () => onScreen(0, 0, LANES.front + 0.35)[1];
+/** Where one was last laid down by itself. */
+let laidAt = null;
 /** The set that one would join, dropped here: on or beside it as things lie on the floor, and one it could belong to. One it makes whole reaches further, one it is taken from less far. */
 function target(cx, cy, id) {
     const [fx, , fz] = onFloor(cx, cy, 0.6), from = at.get(id), away = from && Math.hypot(from.x - fx, from.z - fz) > 0.5;
@@ -482,6 +485,8 @@ function target(cx, cy, id) {
         if (d < least) { least = d; near = { ids }; }
         if (away && others.length === o.cells.length && d < best && kindOf([...ids, id])) { best = d; whole = { ids }; }
     }
+    // One that was laid just here and has moved aside for a neighbour is still meant.
+    if (!near && !whole && laidAt && laidAt.turn === s.floor + ':' + s.keeper.turn && Math.hypot(laidAt.x - fx, laidAt.z - fz) < 0.9) { const o = places.at.find((q) => q.ids.includes(laidAt.id)), ids = o ? o.ids.filter((x) => x !== id) : []; if (ids.length && goes(ids, id)) near = { ids }; }
     // Pulled out of its set, it goes to one it completes, though its own is nearer.
     return whole || near;
 }
@@ -659,7 +664,7 @@ function takeHome() {
     if (s.phase !== 'spoils' || s.skip) return;
     const go = s.table.filter((_, k) => !s.carry.includes(k));
     kept.album = [...new Set([...kept.album, ...s.seats[me].album, ...go.map(placeOf)])];
-    kept.bank = s.seats[me].bank + go.reduce((n, t) => n + value(t), 0);
+    kept.bank = s.seats[me].bank + go.reduce((n, t) => n + t.length * t.length, 0);
     keep();
 }
 /** One gets up from a table: the others play on, and what one has lit stays one's own. */
@@ -725,6 +730,7 @@ function happens() {
             const [fx, fy] = stage.face;
             if (r.hit || r.back) setTimeout(() => rise('−' + (r.hit + r.back), 'hit', fx, fy), 330);
             else if (r.does.shell && r.who.length) setTimeout(() => rise('⛨', 'guard', fx, fy), 330);
+            if (r.rears) setTimeout(() => { rise('It rears up!', 'hurt', fx, fy + 60); sound.rears(); }, 420);
             if (r.strike) setTimeout(() => rise('−' + r.strike, 'hurt', 250, 30), 280);
             if (r.pushed) setTimeout(() => { rise('−' + r.pushed, 'hit', fx, fy + 40); rise('−' + r.pushed * PUSH_COST, 'hurt', 250, 60); }, 560);
         }
