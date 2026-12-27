@@ -13,7 +13,7 @@
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, pieceOf, isCircuit, isGroup } from "./sets.js";
 import { onBench, handOf, shut, stage, settle, heldBy, helps } from "./plans.js";
 import { BELLS, ROOMS, level, has, openRoom, early, offer, chosen } from "./locks.js";
-import { houseOf, turned } from "./houses.js";
+import { houseOf, askOf, turned } from "./houses.js";
 export { onBench, handOf, shut, heldBy };
 
 export const FPS = 60, ROUNDS = BELLS, SEATS = 4;
@@ -82,7 +82,7 @@ export function createState(seed, seats, house = 0) {
     // (One of drills, so that the first bell brings something.)
     for (let i = 0; i < LEAST[playing(state) || 1]; i++) layFresh(state, i === 0);
     for (const p of state.players) if (p.on) deal(state, p, DEAL[playing(state)]);
-    openRoom(state, playing(state), false, houseOf(state).ask);
+    openRoom(state, playing(state), false, askOf(state.house, playing(state)));
     announce(state);
     return state;
 }
@@ -347,7 +347,8 @@ const wardenPlace = ([x, y]) => [x, y - 1.1];
 function walkWarden(state, s) {
     if (!s) return;
     const { x, y } = s.locked ? s : foresee(state, s);
-    if (x >= 0) toward(state.warden, ...wardenPlace([x, y]), 0.1, state.phase === SWEEP ? 0.14 : 0.03);
+    // (While people think it keeps to the wall behind the benches, before what it is after, and covers no piece.)
+    if (x >= 0) { if (state.phase === SWEEP) toward(state.warden, ...wardenPlace([x, y]), 0.1, 0.14); else toward(state.warden, x, 0.3, 0.1, 0.05); }
 }
 
 /** The bell. Whoever has said so has what they carry put away, as many times over as they have dared. */
@@ -500,7 +501,7 @@ function doors(state) {
 function nextRound(state, bold = false) {
     state.round++; state.phase = QUIET; state.t = 0; state.theirs = []; state.holds = BENCHES.map(() => null);
     state.old = state.where.map((w) => (w >= 0 && w < 10 ? w : -1));
-    if (state.lock.open) { state.room++; state.tries = 0; openRoom(state, playing(state), bold, houseOf(state).ask); }
+    if (state.lock.open) { state.room++; state.tries = 0; openRoom(state, playing(state), bold, askOf(state.house, playing(state))); }
     while (new Set(state.where.filter((w) => w >= 0 && w < 10)).size < LEAST[playing(state) || 1]) { const was = state.seed; layFresh(state); if (state.seed === was) break; }
     for (const p of state.players) if (p.on) {
         const back = p.trade.filter((id) => state.where[id] === 100 + p.i);

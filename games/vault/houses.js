@@ -8,15 +8,15 @@ import { BELLS, ROOMS } from "./locks.js";
  * `groups`: how much more a group pays. `newest`: the warden goes for nothing
  * but the newest circuit. `heavy`: every strike needs both braces, and pays
  * that much more when it is held. `ask`: what its locks ask for, over the first
- * house's.
+ * house's, by how many play.
  */
 export const HOUSES = [
     { name: 'The Counting House', says: 'Nothing out of the ordinary' },
     { name: 'The Mirror House', says: 'The beats run from nine down to one', down: true },
-    { name: 'The Foundry', says: 'A group pays three times, a run as ever', groups: 3, ask: 1.3 },
-    { name: 'The Narrow House', says: 'Three of the benches are shut', shut: [1, 5, 8], ask: 0.55 },
-    { name: 'The Restless House', says: 'Every strike goes for the circuit changed last', newest: true, ask: 1.3 },
-    { name: 'The Deep Vault', says: 'Every strike needs both braces, and pays four times when it is held', heavy: 4 },
+    { name: 'The Foundry', says: 'A group pays three times, a run as ever', groups: 3, ask: [1.35, 1.5, 1.3, 1.1] },
+    { name: 'The Narrow House', says: 'Three of the benches are shut', shut: [1, 5, 8], ask: [0.55, 0.55, 0.55, 0.55] },
+    { name: 'The Restless House', says: 'Every strike goes for the circuit changed last', newest: true, ask: [1.3, 1.3, 1.15, 1] },
+    { name: 'The Deep Vault', says: 'Every strike needs both braces, and pays four times when it is held', heavy: 4, ask: [0.8, 1, 1, 1] },
 ];
 export const MARKS = [
     { name: 'The vault', says: 'the last lock opens' },
@@ -24,6 +24,7 @@ export const MARKS = [
     { name: 'One stroke', says: 'one of you takes circuits apart and has five of their pieces on other benches when all is whole again' },
 ];
 export const houseOf = (state) => HOUSES[state.house];
+export const askOf = (house, many) => HOUSES[house].ask?.[Math.max(1, many) - 1] ?? 1;
 /** The number that goes off on a beat, and the beat of a number: the same sum both ways. */
 export const turned = (state, n) => (houseOf(state).down ? 10 - n : n);
 

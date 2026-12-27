@@ -2,7 +2,7 @@
 // lib/together), seen through view.js.
 import { createState, aimAt, forecast, onBench, handOf, shut, heldBy, thanks, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
 import { GIFTS, ROOMS, early, needOf } from "./locks.js";
-import { HOUSES, MARKS, marksOf, lastOpen, turned } from "./houses.js";
+import { HOUSES, MARKS, marksOf, lastOpen, askOf, turned } from "./houses.js";
 import { KIND_NAMES, kindOf, numberOf, isCircuit, sorted } from "./sets.js";
 import { laidOut, parts, lacks } from "./plans.js";
 import { game, NIGHT, WITHOUT, ready } from "./game.js";
@@ -195,7 +195,7 @@ function news() {
     if (state.phase === DOORS) doors(state);
     if (state.phase === OVER) finish();
 }
-const asks = (state, bold) => needOf(state.room + 1, state.players.filter((p) => p.on).length, bold, HOUSES[state.house].ask);
+const asks = (state, bold) => { const many = state.players.filter((p) => p.on).length; return needOf(state.room + 1, many, bold, askOf(state.house, many)); };
 function doors(state) {
     $('unlocked').textContent = `The lock is open: ${state.lock.pays} for each of you`;
     const all = state.players.filter((p) => p.on && !p.computer), slow = all.filter((p) => p.door < 0 && p.i !== ui.me).map((p) => p.name);

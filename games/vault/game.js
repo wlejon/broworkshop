@@ -44,7 +44,7 @@ function enter(state) {
 }
 
 export const game = {
-    id: 'vault', version: 9, seats: SEATS, fps: 60,
+    id: 'vault', version: 10, seats: SEATS, fps: 60,
     begin(seed) { const s = createState(seed, []); s.partners = 0; s.wit = 0.5; s.nights = 1; return s; },
     sit(state, seat, name, kept) {
         join(state, seat, { name });
