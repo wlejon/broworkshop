@@ -1,9 +1,9 @@
 // test_bellcourt.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --grant declared games/bellcourt games/bellcourt/tests/test_bellcourt.js [-- <folder for pictures>]
-import { PIKE, FAN, SLING, RAM, RINGER, DRUM, PUSH, TURN, SWAP, PULL, WIDE, ring, reach, strike, act, can, walk, copy, stands } from '/app/court.js';
+import { PIKE, FAN, SLING, RAM, RINGER, DRUM, TWICE, PUSH, TURN, SWAP, PULL, WIDE, ring, reach, strike, act, can, walk, copy, stands } from '/app/court.js';
 import { lookahead } from '/app/intent.js';
 import { createState, order, plan, pays, tick, OPS, PLAY, BELL, MOVE, DOORS, OVER, faults, touched } from '/app/rules.js';
-import { game as whole, others, byCourt, runOf, WITHOUT } from '/app/game.js';
+import { game as whole, others, sentOf, byCourt, runOf, WITHOUT } from '/app/game.js';
 import { STILL, isStill } from '/lib/together/still.js';
 import { search } from '/app/partner.js';
 
@@ -48,6 +48,9 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
     same(others(r, 0).told.at(-1), { what: 'fell', kind: PIKE, got: 20 }, 'and those it ran from hear what became of it');
     { const { points } = a; b.told.push({ what: 'out', kind: PIKE }); hop(1); same(a.points, points + 50, 'and have points for a lantern it puts out'); }
     ok(b.events.some((e) => e.what === 'sum' && e.stray === 1 && e.got >= 30) && b.points >= had + 30, 'and whoever fells it has twenty more'); ok(!r.runsOf.some(faults), 'all is in order');
+    // Those it ran from hear of all of it; and when the run over there ends before it was felled, that counts too.
+    same(sentOf(r, 0)[0], { kind: PIKE, what: 'fell', out: 0, brought: 0, cost: 20 }, 'what became of it is known in one piece'); b.told.splice(-1, 1); b.paid--; same(others(r, 0).told[0], { what: 'came', kind: PIKE }, 'and that it has come');
+    { const { points } = a; r.sent[0]++; a.ranKind = PIKE; same(sentOf(r, 0).at(-1).what, 'way', 'the next is on its way'); b.guests.push(PIKE); b.coming = []; b.reserve = []; for (const l of b.lamps) l.lit = false; b.masks = [mask(93, PIKE, 0, 0, 0), mask(94, PIKE, 8, 6, 0)]; hop(1, [null, [OPS.DONE], null, null]); hop(600); same([b.phase, a.points - points, sentOf(r, 0).at(-1).what], [OVER, 25, 'stays'], 'one that nobody could fell any more brings something'); }
     // Against the computer, to the end: it waits for people, and the one with more points wins.
     const h = whole.begin(31), on = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(h, none, say); }; whole.sit(h, 0, 'Ann', null); on(1, [[OPS.RUN, 0, 95, 1, 3], null, null, null]); on(3000);
     same(h.runsOf.map((s) => [s.court, s.bell]), [[1, 1], [1, 2]], 'the computer does not hurry ahead');
@@ -56,6 +59,9 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
     for (const s of h.runsOf) { const by = byCourt(s); same([by.reduce((a, v) => a + (v === '-' ? 0 : v), 0), by.at(-1)], [s.points, s.won ? 100 * s.lamps.filter((l) => l.lit).length : 0], 'every point is accounted for, the lanterns at the end apart'); } same([mine.players[0].book.duels.runs, mine.players[0].book.duels.won], [1, mine.points > theirs.points ? 1 : 0], 'and it goes into the book'); ok(mine.players[0].book.best['1/3'] !== undefined, 'a short run has a best of its own');
 }
 {
+    // A great mask against a lantern: at half its hearts it takes no more, and from the next bell on it can fall.
+    { const c = court([{ ...mask(1, TWICE, 3, 3, 0, 5), rears: 3 }], [[2, 3, 0]]), log = []; c.players[0].deeds = 9; for (let k = 0; k < 4; k++) act(c, c.players[0], PUSH, 1, 1, log); same([left(c), log.filter((e) => e.what === 'rears').length, log.filter((e) => e.what === 'holds').length], [[[1, 3]], 1, 2], 'a great mask rears up at half its hearts');
+        c.masks[0].rears = 0; log.length = 0; for (let k = 0; k < 3; k++) act(c, c.players[0], PUSH, 1, 1, log); same([c.masks.length, log.some((e) => e.what === 'rears')], [0, false], 'and falls at a later one'); }
     same(left(ring(court([mask(1, PIKE, 1, 5, 1), mask(2, FAN, 3, 5, 0)])).court), [[1, 3], [2, 1]], 'a pike reaches two squares and takes two hearts');
     same(left(ring(court([mask(1, PIKE, 1, 5, 1), mask(2, PIKE, 2, 5, 3, 2)])).court), [[1, 3]], 'whoever strikes first stops the other');
     { const c = ring(court([mask(1, PIKE, 1, 5, 1), mask(2, PIKE, 2, 5, 3, 2)])).court; same([c.fell, c.struck, pays(1, 1), pays(2, 0), pays(3, 2)], [1, 1, 20, 40, 110], 'one felled by another mask brings ten more'); }

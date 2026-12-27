@@ -70,11 +70,22 @@ const drummed = (c, m) => c.masks.some((d) => d.kind === DRUM && d !== m && Math
 /** How many hearts a mask's strike takes just now. */
 export const hurtOf = (c, m) => MASKS[m.kind].hurt * (drummed(c, m) ? 2 : 1);
 
-/** Takes hearts from a mask; `log` hears of it. A fallen one is gone at once. */
+/** At how many hearts a great mask rears up. */
+export const half = (m) => Math.ceil(m.most / 2);
+/**
+ * Takes hearts from a mask; `log` hears of it. A fallen one is gone at once. A great one
+ * that comes down to half its hearts rears up (`rears`: at that many), and nothing takes
+ * more from it before the next bell.
+ */
 function wound(c, m, n, log) {
     if (!c.masks.includes(m)) return;
+    if (m.rears) {
+        if (m.hp === m.rears) { log.push({ what: 'holds', id: m.id, x: m.x, y: m.y }); return; }
+        n = Math.min(n, m.hp - m.rears);
+    }
     m.hp -= n;
     log.push({ what: 'hurt', id: m.id, x: m.x, y: m.y, n });
+    if (m.rears && m.hp === m.rears) log.push({ what: 'rears', id: m.id, x: m.x, y: m.y });
     if (m.hp > 0) return;
     c.masks = c.masks.filter((o) => o !== m);
     c.fell++;

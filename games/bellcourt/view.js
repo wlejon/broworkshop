@@ -3,7 +3,7 @@
 // stones are lit: red where a strike falls, pale where one can walk.
 import { WIDE, DEEP, DX, DY, MASKS, ROLES, PUSH, TURN, SWAP, PULL, DRUM, TIDE, copy, ring, strikes, reach, act, walk, approach, whyNot, free, playerAt, maskAt, hurtOf } from "./court.js";
 import { PLAY, MATES, OVER, TIRED, runners, strays, greatOf, pays, GREAT_PAYS, STRAY_PAYS } from "./rules.js";
-import { lookahead, sentence } from "./intent.js";
+import { lookahead, sentence, fate } from "./intent.js";
 import { createStage, onScreen, onGround } from "./stage.js";
 
 export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
@@ -75,6 +75,8 @@ export async function createView(canvas, under) {
             stage.happen(e);
             const pop = (text, colour, px = 24, up = 1.2) => { const [x, y] = onScreen(e.x, e.y, up); pops.push({ x, y, text, colour, px, t: clock }); };
             if (e.what === 'hurt') pop('\u2212' + e.n, '#ffd0c4', 30);
+            if (e.what === 'rears') pop('rears up!', '#ffe08a', 34, 1.9);
+            if (e.what === 'holds') pop('no more before the bell', '#e9d9a6', 20, 1.6);
             if (e.what === 'fell') pop('falls', '#ffe08a', 26, 1.7);
             if (e.what === 'shut') pop('the shutters hold', '#ffe08a', 22, 1.5);
             if (e.what === 'out') pop('a lantern is out', '#ff9a8a', 22, 1.5);
@@ -256,10 +258,13 @@ export async function createView(canvas, under) {
         if (s.boons.length) { write('This run', 24, y + 6, 15, SOFT, 'left'); s.boons.forEach((b, k) => { const spent = b === 'shutters' && !s.shut; write(ui.boon(b) + (spent ? ', used here' : ''), 24, y + 31 + k * 23, 16, spent ? SOFT : '#dcc8e8', 'left'); if (!ui.still && ui.x < 210 && Math.abs(ui.y - (y + 31 + k * 23)) < 12) { const w = ui.boon(b, true); g.font = `600 16px ${FONT}`; plate(w, 216 + g.measureText(w).width / 2 + 8, y + 31 + k * 23, 16, TEXT, 600); } }); }
         // The other court, as far as one has come oneself.
         if (ui.they && !(look && m && m.stray)) {
-            const { names, court, bell, over, then, mine } = ui.they, X = W - 24, THEIRS = '#9fd0ff', row = (label, a, b, v) => { write(label, X - 130, v, 15, SOFT, 'right'); write(String(a), X - 64, v, 19, THEIRS, 'right', 700); write(String(b), X, v, 19, b >= a ? '#9ad8a6' : '#ff9a8a', 'right', 700); };
-            box(X - 248, 270, 262, then ? 164 : 76, 12); g.fillStyle = '#120e16cc'; g.fill();
-            write(names.join(' and ') + (ui.they.computer ? ', the computer' : ''), X, 294, 18, THEIRS, 'right', 700); write(over ? `at the end, with ${ui.they.points}` : `now in court ${court}, bell ${bell}`, X, 320, 15, SOFT, 'right');
-            if (then) { write(`court ${mine.court}, bell ${mine.bell}`, X - 130, 356, 14, SOFT, 'right'); write('they', X - 64, 356, 14, SOFT, 'right'); write('you', X, 356, 14, SOFT, 'right'); row('points', then.points, mine.points, 382); row('lanterns', then.lit, mine.lit, 410); }
+            const { names, court, bell, over, then, mine, points, taken, sent } = ui.they, X = W - 24, card = taken.at(-1), last = sent.at(-1), low = then ? 128 : 0, THEIRS = '#9fd0ff', row = (label, a, b, v) => { write(label, X - 130, v, 15, SOFT, 'right'); write(String(a), X - 64, v, 19, THEIRS, 'right', 700); write(String(b), X, v, 19, b >= a ? '#9ad8a6' : '#ff9a8a', 'right', 700); };
+            box(X - 288, 270, 302, 100 + low + (last ? 52 : 0), 12); g.fillStyle = '#120e16cc'; g.fill();
+            write(names.join(' and ') + (ui.they.computer ? ', the computer' : ''), X, 294, 18, THEIRS, 'right', 700); write(over ? `at the end, with ${points}` : `court ${court}, bell ${bell}: ${points} points`, X, 320, 16, TEXT, 'right', 600);
+            write(card ? `took ${ui.boon(card.boon)}${card.worth > 1 ? `, points times ${card.worth}` : ''}` : 'no door yet', X, 346, 15, SOFT, 'right');
+            // (Both at the last bell that both have come to: whoever is only quicker is not ahead.)
+            if (then) { write(`Both after court ${mine.court}, bell ${mine.bell}`, X, 384, 14, SOFT, 'right'); write('they', X - 64, 408, 14, SOFT, 'right'); write('you', X, 408, 14, SOFT, 'right'); row('points', then.points, mine.points, 434); row('lanterns', then.lit, mine.lit, 462); }
+            if (last) { write(`Your ${MASKS[last.kind].name} that ran there`, X, 384 + low, 15, '#ffe08a', 'right', 650); write(fate(last), X, 407 + low, 15, SOFT, 'right'); }
         }
         const x = W - 262;
         y = 116;
