@@ -23,12 +23,12 @@ export const present = (s) => s.players.filter((p) => p.on);
 export const people = (s) => s.players.filter((p) => p.on && !p.computer);
 export const streetOf = (s, p) => s.streets[p.street], mates = (s, k) => present(s).filter((p) => p.street === k);
 
-const player = (i, seat) => ({ i, on: !!seat, name: seat?.name || '', computer: !!seat?.computer, book: seat?.book || null, street: seat?.street || 0, part: 0, coins: 8, bench: Array(BENCH).fill(null), offers: [], hold: false, /* A kind of stall ordered for tomorrow, or -1. */ order: -1, shared: 0, places: FIRST_PLACES, charms: [], choice: [], pick: -1, gong: false, done: false, buns: 0, free: 0, think: 0, next: null, bore: 0, did: { fed: 0, filled: 0, buns: 0, spent: 0 } });
+const player = (i, seat) => ({ i, on: !!seat, name: seat?.name || '', computer: !!seat?.computer, book: seat?.book || null, street: seat?.street || 0, part: 0, coins: 8, bench: Array(BENCH).fill(null), offers: [], hold: false, /* A kind of stall ordered for tomorrow, or -1. */ order: -1, shared: 0, places: FIRST_PLACES, charms: [], choice: [], pick: -1, gong: false, done: false, buns: 0, free: 0, think: 0, next: null, bore: 0, did: { fed: 0, filled: 0, buns: 0, spent: 0, gave: 0 } });
 
-/** `seats[i]`: { name, computer, book, street } or null. */
-export function createState(seed, seats = [], { wit = 60, runs = 0, mode = 0 } = {}) {
-    const s = { seed: (seed >>> 0) || 1, frame: 0, t: 0, phase: DAY, runs, mode, wit, night: 0, tonight: [], streets: [], players: Array.from({ length: SEATS }, (_, i) => player(i, seats[i])), events: [], nextId: 1, won: false };
-    for (let k = 0; k <= Math.max(0, ...present(s).map((p) => p.street)); k++) s.streets.push({ k, parts: 1, lanterns: LANTERNS, stalls: [], queue: [], guests: [], strangers: [], points: 0, streak: 0, full: 0, hungry: 0, t: 0, next: 0, left: [], closed: true, sums: [] });
+/** `seats[i]`: { name, computer, book, street } or null. `level`: how hungry they are, 0 to 3. */
+export function createState(seed, seats = [], { wit = 60, runs = 0, mode = 0, level = 0 } = {}) {
+    const s = { seed: (seed >>> 0) || 1, frame: 0, t: 0, phase: DAY, runs, mode, wit, level, night: 0, tonight: [], streets: [], players: Array.from({ length: SEATS }, (_, i) => player(i, seats[i])), events: [], nextId: 1, won: false };
+    for (let k = 0; k <= Math.max(0, ...present(s).map((p) => p.street)); k++) s.streets.push({ k, parts: 1, lanterns: LANTERNS, stalls: [], queue: [], guests: [], strangers: [], points: 0, streak: 0, full: 0, hungry: 0, t: 0, next: 0, left: [], closed: true, sums: [], /* The great guests who went home full, and by whom. */ greats: [] });
     parts(s); day(s);
     return s;
 }
@@ -53,6 +53,8 @@ function guests(s, n, many) {
     const craves = () => { const x = chance(s, 10); return x < 4 ? first : x < 7 ? second : chance(s, 4); };
     while (out.length < count) out.push({ kind: kinds[chance(s, kinds.length)], craves: craves() });
     if (n % GREAT_EVERY === 0) out.push({ kind: n === 5 ? ABBOT : n === 10 ? BRIDE : JUDGE, craves: craves() });
+    // From both ends, as many from each: whoever stands first for one half of them is the last hope of the other.
+    let right = 0; out.forEach((g, k) => { const lead = k - 2 * right; g.from = lead > 1 ? 1 : lead < -1 ? 0 : chance(s, 2); right += g.from; });
     return out;
 }
 function offer(s, p) {
@@ -80,7 +82,7 @@ function day(s) {
 }
 function ready(s, p) { p.done = false; p.shared = 0; p.gong = false; p.think = 0; p.free = p.charms.includes('fresh') ? 1 : 0; p.buns = 3 + (p.charms.includes('buns') ? 3 : 0); }
 /** How much one bun fills tonight. */
-export const bunFills = (s, p) => 7 * hunger(s.night) * (p.charms.includes('buns') ? 2 : 1);
+export const bunFills = (s, p) => 7 * hunger(s.night, s.level) * (p.charms.includes('buns') ? 2 : 1);
 
 /** The stall at `at` of player p: { kind, level, grown }, or null. */
 export function lies(s, p, at) {
@@ -160,8 +162,8 @@ export function order(s, p, [op, a = 0, b = 0]) {
     if (op === OPS.DONE) { p.done = !p.done; return; }
     if (op === OPS.GONG) {
         // More guests, for everybody: so the others are asked again.
-        p.gong = !p.gong; for (const o of mates(s, p.street)) if (o !== p && !o.computer) o.done = false;
-        say(s, { what: 'gong', p: p.i, on: p.gong }); return;
+        const woke = []; p.gong = !p.gong; for (const o of mates(s, p.street)) if (o !== p && !o.computer) { if (o.done) woke.push(o.i); o.done = false; }
+        say(s, { what: 'gong', p: p.i, on: p.gong, woke }); return;
     }
     if (op === OPS.BUY) {
         const kind = p.offers[a];
@@ -186,8 +188,9 @@ export function order(s, p, [op, a = 0, b = 0]) {
     if (op === OPS.GIVE) {
         const o = lies(s, p, b), q = s.players[a];
         if (!o || !q?.on || q === p || q.street !== p.street || p.gave === s.night || (!q.bench.includes(null))) return;
-        put(s, p, b, null); q.bench[q.bench.indexOf(null)] = { kind: o.kind, level: o.level, grown: o.grown || 0 }; p.gave = s.night; join(s, q); q.done = q.computer && q.done;
-        say(s, { what: 'gave', p: p.i, to: q.i, kind: o.kind, level: o.level });
+        put(s, p, b, null); q.bench[q.bench.indexOf(null)] = { kind: o.kind, level: o.level, grown: o.grown || 0 }; p.gave = s.night; p.did.gave++;
+        say(s, { what: 'gave', p: p.i, to: q.i, kind: o.kind, level: o.level, woke: q.done && !q.computer });
+        q.done = q.computer && q.done; join(s, q);
     }
 }
 
@@ -195,16 +198,21 @@ export function order(s, p, [op, a = 0, b = 0]) {
 
 /** Frames between two guests. */
 const GAP = 66;
+/** Who comes along street `st` tonight, in their order, as things stand: [{ kind, craves, from, stranger, party }]. */
+export function lineUp(s, st) {
+    const line = s.tonight.map((g) => ({ ...g })), gongs = mates(s, st.k).filter((p) => p.gong).length;
+    // Hungry ones from the other street come among the others; whoever was called by the gong comes at the end.
+    (st.extra || []).forEach((g, k) => line.splice(Math.min(line.length, 2 + 3 * k), 0, { ...g, from: k % 2, stranger: true }));
+    for (let k = 0; k < (s.tonight.length ? gongs * 3 : 0); k++) line.push({ kind: s.tonight[k % Math.min(5, s.tonight.length)].kind, craves: (s.tonight[0].craves + k) % 4, from: k % 2, party: true });
+    return line;
+}
 function dusk(s) {
     s.phase = NIGHT; s.t = 0;
     for (const st of s.streets) {
-        const mine = mates(s, st.k), gongs = mine.filter((p) => p.gong).length, many = Math.max(1, mine.length), gap = Math.round(GAP / (0.55 + 0.45 * many) / (crowded(s.night) ? HUNGER.close[Math.floor(s.night / GREAT_EVERY)] : 1)), line = s.tonight.map((g) => ({ ...g }));
-        // Hungry ones from the other street come among the others; whoever was called by the gong comes at the end.
-        (st.extra || []).forEach((g, k) => line.splice(Math.min(line.length, 2 + 3 * k), 0, { ...g, stranger: true }));
-        for (let k = 0; k < gongs * 3; k++) line.push({ kind: s.tonight[k % Math.min(5, s.tonight.length)].kind, craves: (s.tonight[0].craves + k) % 4, party: true });
-        let at = 20; st.queue = line.map((g) => { const o = { ...g, at }; at += GUESTS[g.kind].great ? gap * 2 : g.kind === WISP ? Math.round(gap * 0.7) : gap; return o; });
+        const mine = mates(s, st.k), gongs = mine.filter((p) => p.gong).length, many = Math.max(1, mine.length), gap = Math.round(GAP / (0.55 + 0.45 * many) / (crowded(s.night) ? HUNGER.close[Math.floor(s.night / GREAT_EVERY)] : 1));
+        let at = 20; st.queue = lineUp(s, st).map((g) => { const o = { ...g, at }; at += GUESTS[g.kind].great ? gap * 2 : g.kind === WISP ? Math.round(gap * 0.7) : gap; return o; });
         st.gongs = gongs; st.before = st.lanterns; st.fine = 0; st.paid = 0;
-        open(st, s.night, (i) => s.players[i].charms);
+        open(st, s.night, (i) => s.players[i].charms, s.level);
     }
     for (const p of present(s)) p.done = false;
     say(s, { what: 'night', night: s.night });
@@ -215,6 +223,7 @@ function told(s, st, e) {
     if (e.what === 'full' && e.stranger) { for (const p of mates(s, st.k)) p.coins++; }
     // A guest two or more of them have fed pays each of those: the longer the street, the more there are.
     if (e.what === 'full' && e.all.length > 1) for (const i of e.all) if (s.players[i].shared < SHARED) { s.players[i].shared++; s.players[i].coins++; }
+    if (e.what === 'full' && GUESTS[e.kind].great) st.greats.push({ kind: e.kind, night: s.night, by: e.by, all: e.all, bun: e.by < 0 });
     if (e.what === 'full' && e.party) st.fine++;
     if (e.what === 'full' && e.by >= 0) s.players[e.by].did.filled++;
     say(s, { ...e, guest: e.id, street: st.k });
@@ -258,7 +267,9 @@ function end(s) {
     s.phase = OVER; s.t = 0; s.won = s.streets.some((st) => st.lanterns > 0) && s.night >= NIGHTS;
     const [a, b] = s.streets.map(score); s.first = s.streets.length < 2 || a === b ? -1 : a > b ? 0 : 1;
     for (const p of people(s)) {
-        const b = p.book ??= { nights: 0, best: {}, duels: { played: 0, won: 0 } }, st = streetOf(s, p), key = s.streets.length > 1 ? 'against' : `with ${mates(s, 0).length}`;
+        const b = p.book ??= { nights: 0, best: {}, duels: { played: 0, won: 0 } }, st = streetOf(s, p), key = s.streets.length > 1 ? 'against' : `with ${mates(s, 0).length}${s.level ? ` ${s.level}` : ''}`;
+        // (The best marks for each degree of hunger, with however many.)
+        if (s.streets.length < 2) { b.marks ??= [0, 0, 0, 0]; b.marks[s.level] = Math.max(b.marks[s.level], marks(st, s.won)); }
         b.nights++; p.before = b.best[key] || 0; b.best[key] = Math.max(p.before, score(st));
         if (s.streets.length > 1) { b.duels.played++; if (s.first === p.street) b.duels.won++; }
     }

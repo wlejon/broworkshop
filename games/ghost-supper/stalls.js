@@ -22,7 +22,7 @@ export const STALLS = [
     { id: 'smoker', name: 'Smoker', taste: GRILL, cost: 3, food: 7, every: 40, reach: 1.7, all: true, says: 'serves everybody, up to two plots away' },
     { id: 'bun', name: 'Bun basket', taste: SWEET, cost: 1, food: 5, every: 34, reach: 1.1, pays: 1, says: 'whoever it fills up leaves a coin, three a night at most' },
     { id: 'syrup', name: 'Syrup', taste: SWEET, cost: 2, food: 7, every: 40, reach: 1.1, slows: 0.4, says: 'sticky: its guests walk slower' },
-    { id: 'fortune', name: 'Fortune cakes', taste: SWEET, cost: 3, food: 14, every: 40, reach: 1.6, grows: 0.03, says: 'gets better for good with every guest it fills up' },
+    { id: 'fortune', name: 'Fortune cakes', taste: SWEET, cost: 3, food: 14, every: 40, reach: 1.6, grows: 0.08, says: 'on every night it fills somebody up it gets better for good, until it is twice as good' },
     { id: 'cup', name: 'Teacups', taste: TEA, cost: 1, food: 3, every: 36, reach: 1.1, helps: 0.2, says: 'the stalls beside it serve faster' },
     { id: 'infuser', name: 'Infuser', taste: TEA, cost: 2, food: 6, every: 45, reach: 1.6, opens: 0.3, says: 'who has drunk here gets more out of every dish for a while' },
     { id: 'moon', name: 'Moon tea', taste: TEA, cost: 3, food: 30, every: 120, reach: 1.1, back: 1, says: 'its guest dreams, and wakes up a plot further back' },
@@ -38,7 +38,7 @@ export const GUESTS = [
     { name: 'Picky one', need: 13, pace: 1, out: 1, picky: true, says: 'eats nothing but what it craves' },
     { name: 'The Abbot', need: 170, pace: 0.62, out: 4, great: true, hush: 110, says: 'stalls fall silent for a moment as he goes by' },
     { name: 'The Bride', need: 190, pace: 0.62, out: 4, great: true, changes: true, says: 'craves something else at every plot' },
-    { name: 'The Judge', need: 215, pace: 0.62, out: 4, great: true, tires: true, says: 'the same taste twice running fills him only half as much' },
+    { name: 'The Judge', need: 390, pace: 0.8, out: 6, great: true, tires: true, turns: true, says: 'walks there and back; the same taste twice running fills him only half' },
 ];
 
 /** One of three for each, after every great guest. */
@@ -59,6 +59,8 @@ export const CHARMS = [
 
 /** The plots beside plot (col, side): left, right, and across the street. */
 export const beside = (stalls, o) => stalls.filter((q) => (q.side === o.side && Math.abs(q.col - o.col) === 1) || (q.col === o.col && q.side !== o.side));
+/** So much more a dish of a full table fills whoever does not crave it. */
+export const TABLE = 1.6;
 /** Whether o is one of four stalls of four tastes on two neighbouring columns: a full table. */
 export function tabled(stalls, o) {
     for (const a of [o.col - 1, o.col]) { const four = stalls.filter((q) => q.col === a || q.col === a + 1); if (four.length === 4 && new Set(four.map((q) => STALLS[q.kind].taste)).size === 4) return true; }

@@ -19,7 +19,7 @@
     <button id="gong">Ring the gong</button>
     <button id="done">Open for the night</button>
   </div>
-  <div id="chosen" hidden><button id="sell"></button><button id="order"></button></div>
+  <div id="chosen" hidden><button id="sell"></button><button id="order"></button><span id="give"></span></div>
   <section id="charms" hidden>
     <h2 id="gone"></h2>
     <p>Everybody takes one charm. It is yours until the end.</p>
@@ -28,10 +28,11 @@
   </section>
   <section id="start" class="opening">
     <h1>Ghost Supper</h1>
-    <p>For fifteen nights hungry ghosts come down the street. Send them home full: whoever reaches the gate hungry blows out lanterns, and the last one must not go out.</p>
+    <p>For fifteen nights hungry ghosts walk along the street, from both ends. Send them home full: whoever gets to the other gate hungry blows out lanterns, and the last one must not go out.</p>
     <p>By day buy stalls, place them and move them about, for as long as you like. Three alike become a better one. By night your stalls serve by themselves, and you throw a few buns to those who need them.</p>
     <div class="pick"><button data-set="mode=0">All together</button><button data-set="mode=1">1 against 1</button><button data-set="mode=2">2 against 2</button><button data-set="mode=3">2 against 2, people on one street</button></div>
     <p id="mode-says"></p>
+    <div class="pick" id="hungry">The guests are <button data-set="level=0"></button><button data-set="level=1"></button><button data-set="level=2"></button><button data-set="level=3"></button></div>
     <div class="pick" id="mates">Computer partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
     <div class="pick">Computer players are<button data-set="wit=30">easygoing</button><button data-set="wit=60">steady</button><button data-set="wit=95">sharp</button></div>
     <div class="pick"><button id="resume" hidden>Go on with the festival</button><button id="go">Start</button></div>
@@ -44,8 +45,10 @@
     <h2 id="against" hidden></h2>
     <p id="marks"></p>
     <p id="than"></p>
+    <p id="story"></p>
     <table id="table"></table>
-    <div class="pick"><button id="again">Again</button><button id="back">Menu</button></div>
+    <p id="next"></p>
+    <div class="pick"><button id="again">Again</button><button id="harder" hidden></button><button id="back">Menu</button></div>
     <p id="waits"></p>
   </section>
   <script type="module" src="/app/main.js"></script>

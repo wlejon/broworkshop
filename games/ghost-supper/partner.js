@@ -1,7 +1,7 @@
 // partner.js — what a computer player does: one thing at a time, as a person would, from
 // what lies open. It knows who is expected tonight, and not how the night will end.
-import { COLS, PLOTS, STALLS, GUESTS, CHARMS, POWER, worth } from "./stalls.js";
-import { wants } from "./street.js";
+import { COLS, PLOTS, STALLS, GUESTS, CHARMS, POWER, TABLE, worth } from "./stalls.js";
+import { wants, along } from "./street.js";
 import { DAY, NIGHT, CHARM, OPS, PLACE, FRESH, ON_STREET, BENCH, owned, placed, lies, order, streetOf, copies, whyNot, spotOf, bunFills } from "./rules.js";
 
 /** Chance that uses up nothing of the state's own: the same for the same moment. */
@@ -18,7 +18,9 @@ function value(s, p, stalls, craves) {
     let v = 0;
     for (const o of stalls) {
         const w = worth(stalls, o, s.players[o.owner].charms), k = STALLS[o.kind];
-        v += strength(o) * (w.food / (k.food * POWER[o.level] * (1 + (o.grown || 0)))) * (k.every / w.every) * (w.table ? 2 : 1 + craves[k.taste]);
+        // (What it would reach beyond the ends of the street is wasted.)
+        const cols = streetOf(s, p).parts * COLS, meets = (Math.min(cols - 0.2, o.col + w.reach) - Math.max(-0.6, o.col - w.reach)) / (2 * w.reach);
+        v += strength(o) * meets * (w.food / (k.food * POWER[o.level] * (1 + (o.grown || 0)))) * (k.every / w.every) * (w.table ? TABLE + (2 - TABLE) * craves[k.taste] : 1 + craves[k.taste]);
     }
     return v;
 }
@@ -81,7 +83,7 @@ const count = (mine, kind) => mine.filter((x) => x.o.kind === kind).reduce((a, x
 /** By night it throws its buns at whoever is about to get to the lanterns and needs little more. */
 function throws(s, p, wit) {
     if (!p.buns || (s.t + p.i * 13) % 45) return;
-    const st = streetOf(s, p), end = st.parts * COLS, fills = bunFills(s, p), near = st.guests.filter((q) => !q.home && !q.gone && q.x > end - 1.3 && wants(q) < fills * p.buns * 1.2).sort((a, b) => wants(a) - wants(b))[0];
+    const st = streetOf(s, p), end = st.parts * COLS, fills = bunFills(s, p), near = st.guests.filter((q) => !q.home && !q.gone && !q.turns && along(st, q) > end - 1.3 && wants(q) < fills * p.buns * 1.2).sort((a, b) => wants(a) - wants(b))[0];
     if (near && odd(s, p, s.t) < 0.3 + 0.7 * wit) order(s, p, [OPS.BUN, near.id]);
 }
 export { spotOf };

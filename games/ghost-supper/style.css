@@ -6,7 +6,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #14111f; color: #
 #head strong { font-size: 22px; }
 #head span { flex: 1; font-size: 16px; color: #d8cfe6; }
 #head button { pointer-events: auto; padding: 5px 16px; }
-#say { position: absolute; left: 50%; top: 144px; transform: translateX(-50%); width: max-content; max-width: 860px; padding: 7px 20px; border-radius: 10px; background: #1b1729ee; z-index: 1; text-align: center; font-size: 18px; line-height: 1.3; font-weight: 600; color: #ffe0a3; pointer-events: none; }
+#say { white-space: pre-line; position: absolute; left: 50%; top: 150px; transform: translateX(-50%); width: max-content; max-width: 860px; padding: 7px 20px; border-radius: 10px; background: #1b1729ee; z-index: 1; text-align: center; font-size: 18px; line-height: 1.3; font-weight: 600; color: #ffe0a3; pointer-events: none; }
 #say:empty { display: none; }
 #talk { position: absolute; left: 24px; bottom: 16px; width: 226px; z-index: 1; }
 .without { margin: 6px 0; padding: 7px 12px; font-size: 15px; line-height: 1.25; text-align: left; background: #ffd166; color: #2b2107; }
@@ -30,8 +30,12 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #14111f; color: #
 #hold.on, #gong.on { background: #e9dfc9; color: #201b24; }
 #acts #done { padding: 10px; font-size: 20px; font-weight: 700; background: #ffd166; color: #2b2107; }
 #acts #done.on { background: #3a5a45; color: #dff5e4; }
-#chosen { position: absolute; display: flex; gap: 8px; z-index: 2; }
+#chosen, #give { display: flex; gap: 8px; }
+#chosen { position: absolute; z-index: 2; white-space: nowrap; }
 #chosen button { padding: 6px 12px; font-size: 15px; background: #4b4168; box-shadow: 0 2px 10px #000a; }
+#chosen.bench, #chosen.bench #give { flex-wrap: wrap; gap: 6px; }
+#chosen.bench button { padding: 5px 10px; font-size: 14px; }
+#chosen button.on { background: #ffd166; color: #2b2107; }
 #tip { position: absolute; width: 290px; padding: 11px 14px; border-radius: 10px; background: #221c33f5; box-shadow: 0 4px 18px #000b; pointer-events: none; font-size: 15px; line-height: 1.35; z-index: 3; }
 #tip b { font-size: 17px; }
 #tip div { margin-top: 3px; color: #d8d0e4; }
@@ -70,11 +74,15 @@ button.on { background: #e9dfc9; color: #201b24; }
 #waits { min-height: 25px; color: #e9d9a6; }
 #start.opening > * { visibility: hidden; }
 #start.opening > h1 { visibility: visible; }
+#story { white-space: pre-line; color: #e6dfee; }
+#next { color: #ffd98a; }
+#next:empty, #story:empty { display: none; }
+#hungry button { white-space: pre; }
 #sum { font-size: 72px; color: #ffe08a; }
 #mode-says { color: #e9d9a6; }
 #against { color: #9fd0ff; }
 #marks { white-space: pre; font-size: 20px; color: #ffd166; }
 table { border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: #b5adc4; padding: 5px 26px 5px 0; }
-td { text-align: right; min-width: 96px; padding: 5px 0; font-weight: 600; }
+td { text-align: right; min-width: 96px; padding: 5px 0 5px 34px; font-weight: 600; }
 td.who { color: #ffe08a; }

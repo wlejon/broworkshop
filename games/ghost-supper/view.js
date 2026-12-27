@@ -2,13 +2,13 @@
 // tonight, the market and one's bench. It only looks; what is done is in main.js.
 import { COLS, PLOTS, STALLS, GUESTS, TASTES, worth } from "./stalls.js";
 import { wants } from "./street.js";
-import { DAY, NIGHT, CHARM, OVER, BENCH, ON_STREET, OFFERS, LANTERNS, lies, placed, whyNot, streetOf, mates, owned, copies } from "./rules.js";
+import { DAY, NIGHT, CHARM, OVER, BENCH, ON_STREET, OFFERS, LANTERNS, lineUp, lies, placed, whyNot, streetOf, mates, owned, copies } from "./rules.js";
 import { TAU, TASTE_COLOURS, OWNERS, glow, taste, ghost, tall, stall, wares, stars, lantern, coin, bun, dish, keeper } from "./shapes.js";
 import * as scene from "./scene.js";
 
 const FLIES = 13;
 export function createView(canvas) {
-    const g = canvas.getContext('2d'), behind = document.createElement('canvas');
+    const greats = [], g = canvas.getContext('2d'), behind = document.createElement('canvas');
     let drawn = '',/* How far the night has come, 0 to 1. */ dark = 0.12, W = 0, H = 0, U = 1, streets = [], flies = [], floats = [], out = new Map(), slots = [], hits = [];
     const font = (n, bold = 600) => { g.font = `${bold} ${Math.round(n * 10) / 10}px system-ui, "Helvetica Neue", sans-serif`; };
     const text = (s, x, y, c = '#efe9dc', align = 'center') => { g.fillStyle = c; g.textAlign = align; g.fillText(s, x, y); };
@@ -22,7 +22,7 @@ export function createView(canvas) {
         // One's own street, and at its right, smaller, that of the others.
         streets = s.streets.map((st, k) => {
             const own = k === k0, a = own ? 0 : 0.63 * W, wide = two ? (own ? 0.63 : 0.37) * W : W;
-            const gate = own ? 190 : 105, side = own ? 90 : 40, above = 1.85, below = 1.98, cols = st.parts * COLS, u = Math.min((wide - gate - side) / (cols + 0.6), room / (above + below), 150), x0 = a + Math.max(own ? 56 : u * 0.6 + 10, (wide - gate - cols * u) / 2 - 10), y = high + (room - (above + below) * u) * 0.74 + above * u;
+            const gate = own ? 136 : 66, above = 1.85, below = 1.98, cols = st.parts * COLS, u = Math.min((wide - 2 * gate) / (cols + 0.3), room / (above + below), 150), x0 = a + (wide - cols * u) / 2, y = high + (room - (above + below) * u) * 0.74 + above * u;
             return { k, own, u, x0, y, left: a, right: a + wide, end: x0 + cols * u, x: (c) => x0 + (c + 0.5) * u, foot: (side) => (side ? y + u * 1.36 : y - u * 0.42), cols };
         });
         // (Both streets begin at one horizon.)
@@ -50,20 +50,20 @@ export function createView(canvas) {
             g.fillStyle = c; g.fillRect(a + 4, y - u * 1.43, w - 8, 3);
         }
     }
-    function gate(L, st, at) {
-        const small = L.u * (L.own ? 1 : 0.9), x = L.end + (L.own ? 100 : 62), s = L.own ? Math.min(40, L.u * 0.44) : 17, wide = s * 3.3, top = L.y - s * 2.6;
-        // The gate at the end, with all lanterns that still burn.
+    /** One of the two gates, at the left (0) or the right end, with half of the lanterns: they go out by turns. */
+    function gate(L, st, at, side) {
+        const small = L.u * (L.own ? 1 : 0.9), s = L.own ? Math.min(40, L.u * 0.44) : 17, far = L.own ? Math.max(72, L.u * 0.62) : 40, x = side ? Math.min(L.right - s * 1.75, L.end + far) : Math.max(L.left + s * 1.75, L.x0 - far), wide = s * 2.4, top = L.y - s * 2.6, lit = (i) => i < st.lanterns, mine = [...Array(LANTERNS).keys()].filter((i) => i % 2 === side);
         g.fillStyle = '#7c2f2c'; g.fillRect(x - wide * 0.52, top, s * 0.3, L.y + small * 0.6 - top); g.fillRect(x + wide * 0.52 - s * 0.3, top, s * 0.3, L.y + small * 0.6 - top);
         g.fillStyle = '#a03c35'; g.beginPath(); g.moveTo(x - wide * 0.72, top - s * 0.34); g.quadraticCurveTo(x, top, x + wide * 0.72, top - s * 0.34); g.lineTo(x + wide * 0.66, top + s * 0.05); g.quadraticCurveTo(x, top + s * 0.3, x - wide * 0.66, top + s * 0.05); g.fill();
-        for (let i = 0; i < LANTERNS; i++) { const c = i % 3, r = Math.floor(i / 3); lantern(g, x + (c - 1) * s, top + s * (0.95 + r * 1.15), s * 0.88, i < st.lanterns, { at, fresh: i >= st.lanterns && i < st.lanterns + (out.get(st.k)?.n || 0) ? Math.max(0, 1 - (at - out.get(st.k).at) / 60) : 0 }); }
-        font(L.own ? 17 : 13, 700); text(`${st.lanterns} of ${LANTERNS}`, x, top + s * 5.6 + (L.own ? 8 : 4), st.lanterns > 4 ? '#ffd9a0' : '#ff9a80');
-        for (let c = 0; c < 3; c++) { const n = [0, 1, 2, 3].filter((r) => r * 3 + c < st.lanterns).length; if (n) scene.mirrored(g, x + (c - 1) * s, top + s * 5.6 + (L.own ? 24 : 15), s * 0.8, small * 0.5, '#ff9d3c', 0.05 + 0.05 * n * (0.5 + 0.5 * dark), at); }
+        mine.forEach((i, k) => { lantern(g, x + (k % 2 - 0.5) * s * 1.1, top + s * (0.95 + (k >> 1) * 1.15), s * 0.88, lit(i), { at, fresh: i >= st.lanterns && i < st.lanterns + (out.get(st.k)?.n || 0) ? Math.max(0, 1 - (at - out.get(st.k).at) / 60) : 0 }); });
+        const foot = L.y + small * 0.6; font(L.own ? 17 : 13, 700); if (side) text(`${st.lanterns} of ${LANTERNS} burn`, Math.min(x, L.right - (L.own ? 56 : 44)), foot + (L.own ? 22 : 15), st.lanterns > 4 ? '#ffd9a0' : '#ff9a80');
+        for (const c of [0, 1]) { const n = mine.filter((i, k) => k % 2 === c && lit(i)).length; if (n) scene.mirrored(g, x + (c - 0.5) * s * 1.1, foot + (L.own ? 30 : 20), s * 0.8, small * 0.5, '#ff9d3c', 0.05 + 0.06 * n * (0.5 + 0.5 * dark), at); }
         return { x, y: top + s * 2.5 };
     }
     function street(s, st, ui, at) {
         const L = streets[st.k], { u } = L, night = s.phase === NIGHT, looks = L.own && ui.look;
         road(L, s, st, at);
-        const goal = gate(L, st, at);
+        const goal = [0, 1].map((side) => gate(L, st, at, side));
         // Empty plots of whoever looks: while something is in hand, all it can go to; else only that they are there.
         for (const p of mates(s, st.k)) {
             if (p.late) continue;
@@ -93,12 +93,14 @@ export function createView(canvas) {
                 if (s.phase === DAY && L.own && o.fed) { const most = Math.max(...st.stalls.map((q) => q.fed || 0), 1); panel(x - u * 0.3, y + 4, u * 0.6, 5, '#0007', 2); panel(x - u * 0.3, y + 4, Math.max(3, u * 0.6 * o.fed / most), 5, '#ffe08a', 2); }
             }
         }
+        // How full a great guest is, before everything else.
+        for (const f of greats.splice(0)) f();
         // Neighbours that help each other are tied together.
         if (L.own && s.phase === DAY) ties(st, L);
         for (const p of mates(s, st.k)) {
             if (p.late) continue;
             const x = L.x0 + p.part * COLS * u + u * 0.1, joy = night && st.closed ? 0.6 : 0;
-            if (L.own) { const ky = L.y + u * 1.86; keeper(g, x + 10, ky, Math.min(70, u * 0.7), OWNERS[p.i], joy); font(15, 650); const label = `${p.i === ui.me ? 'You' : p.name}${p.computer ? ', computer' : ''}`; text(label, x + 30, ky - 4, '#efe9dc', 'left'); const w = g.measureText(label).width; if (s.phase === DAY) { font(14, 500); const out = placed(s, p).length; text(ui.word(p.i) || (p.done ? 'ready' : p.i === ui.me ? `${out} of ${p.places} stalls set up` : ''), x + 38 + w, ky - 4, ui.word(p.i) ? '#ffd166' : p.done ? '#9ad8a6' : out < p.places ? '#ffe08a' : '#c9c0d6', 'left'); } }
+            if (L.own) { const ky = L.y + u * 1.86; if (p.i !== ui.me) { const on = ui.from >= 0 && s.phase === DAY && p.i === ui.gift; if (on) { g.strokeStyle = '#ffe08a'; g.lineWidth = 3; g.beginPath(); g.roundRect(x - u * 0.06, ky - 40, 190, 50, 9); g.stroke(); } hits.push({ x: x - u * 0.06, y: ky - 40, w: 190, h: 50, keeper: p.i }); } keeper(g, x + 10, ky, Math.min(70, u * 0.7), OWNERS[p.i], joy); font(15, 650); const label = `${p.i === ui.me ? 'You' : p.name}${p.computer ? ', computer' : ''}`; text(label, x + 30, ky - 4, '#efe9dc', 'left'); const w = g.measureText(label).width; if (s.phase === DAY) { font(14, 500); const out = placed(s, p).length; text(ui.word(p.i) || (p.done ? 'ready' : p.i === ui.me ? `${out} of ${p.places} stalls set up` : ''), x + 38 + w, ky - 4, ui.word(p.i) ? '#ffd166' : p.done ? '#9ad8a6' : out < p.places ? '#ffe08a' : '#c9c0d6', 'left'); } }
             else { font(14, 600); text(p.name + (s.phase === DAY && p.done ? ', ready' : ''), L.x0 + (p.part + 0.5) * COLS * u, L.y + u * 1.45 + 18, '#d8d1dc'); }
         }
         fly(st, L);
@@ -121,13 +123,15 @@ export function createView(canvas) {
             const lane = (q.id % 3 - 1) * u * 0.13, x = L.x(q.x), y = L.y + u * 0.3 + (GUESTS[q.kind].great ? u * 0.08 : lane), k = GUESTS[q.kind], left = Math.min(1, q.fed / q.need);
             const o = { full: left, craves: q.craves, at: st.t + q.id * 31, hit: st.t - q.hit < 5 };
             if (q.home) { const f = (st.t - q.home) / 70; ghost(g, x, y - f * u * 0.9, u, q.kind, { ...o, full: 1, mood: 1, fade: 1 - f }); continue; }
-            if (q.gone) { const f = Math.min(1, (st.t - q.gone) / 30); ghost(g, x + (goal.x - x) * f, y + (goal.y - y) * f, u * (1 - 0.5 * f), q.kind, { ...o, mood: -1, fade: 1 - f * 0.8 }); continue; }
+            if (q.gone) { const f = Math.min(1, (st.t - q.gone) / 30), to = goal[q.dir > 0 ? 1 : 0]; ghost(g, x + (to.x - x) * f, y + (to.y - y) * f, u * (1 - 0.5 * f), q.kind, { ...o, mood: -1, fade: 1 - f * 0.8 }); continue; }
             scene.mirrored(g, x, y + u * 0.04, tall(q.kind, u) * 0.5, u * 0.26, left > 0.02 ? TASTE_COLOURS[q.craves] : '#aebcec', 0.16, at);
             ghost(g, x, y, u, q.kind, o);
             const top = y - tall(q.kind, u) - u * 0.12;
-            taste(g, q.craves, x, top, Math.max(7, u * 0.1));
-            if (q.party || q.stranger) { font(Math.max(10, u * 0.11), 700); text(q.party ? 'gong' : 'from the others', x, top - u * 0.14, q.party ? '#ffe08a' : '#9fd0ff'); }
-            if (k.great) { panel(x - u * 0.5, top - u * 0.26, u, 8, '#0009', 4); panel(x - u * 0.5, top - u * 0.26, u * Math.max(0.04, left), 8, TASTE_COLOURS[q.craves], 4); }
+            // (Which way it goes: a small arrow beside what it craves. Who bears coins shows one.)
+            const r = Math.max(7, u * 0.1), ax = x + q.dir * r * 1.5; g.fillStyle = '#efe9dccc'; g.beginPath(); g.moveTo(ax, top - r * 0.6); g.lineTo(ax + q.dir * r * 0.8, top); g.lineTo(ax, top + r * 0.6); g.fill();
+            taste(g, q.craves, x, top, r);
+            if (q.party || q.stranger) coin(g, x - q.dir * r * 2, top, r * 0.8);
+            if (k.great) greats.push(() => { const y0 = Math.max(150, top - u * 0.3); panel(x - u * 0.62, y0, u * 1.24, 12, '#0c0a18e0', 6); panel(x - u * 0.62 + 2, y0 + 2, (u * 1.24 - 4) * Math.max(0.04, left), 8, TASTE_COLOURS[q.craves], 4); font(14, 700); text(`${k.name}, ${Math.round(100 * left)} % full${q.turns ? ', and comes back' : ''}`, Math.max(L.left + 130, Math.min(L.right - 130, x)), y0 - 6, '#ffe9a6'); });
             if (L.own) hits.push({ x: x - u * 0.26, y: y - tall(q.kind, u) - u * 0.2, w: u * 0.52, h: tall(q.kind, u) + u * 0.25, ghost: q.id });
         }
     }
@@ -156,16 +160,17 @@ export function createView(canvas) {
 
     /** Who comes tonight, in their order. */
     function expected(s, ui) {
-        const me = s.players[ui.me], st = me ? streetOf(s, me) : s.streets[0], list = [...s.tonight], extra = st.extra || [];
-        const n = list.length + extra.length, w = Math.min(46, (W - 330) / Math.max(1, n + 1)), x0 = 210, y = 104, done = s.phase === NIGHT ? st.next : 0;
-        font(17, 700); text(s.phase === NIGHT ? 'Coming' : 'Tonight', 26, 88, '#efe9dc', 'left'); font(14, 500); text(`${n} guests, first`, 26, 108, '#c9c0d6', 'left'); text('to last', 26, 126, '#c9c0d6', 'left');
+        const me = s.players[ui.me], st = me ? streetOf(s, me) : s.streets[0], line = lineUp(s, st);
+        const n = line.length, w = Math.min(42, (W - 360) / Math.max(1, n + 1)), x0 = 222, done = s.phase === NIGHT ? st.next : 0;
+        font(17, 700); text(s.phase === NIGHT ? 'Coming' : 'Tonight', 26, 72, '#efe9dc', 'left'); font(14, 500); text(`${n} guests`, 26, 92, '#c9c0d6', 'left');
+        // Two rows, by the end of the street they come from; the first to come stands at the left in both.
+        font(13, 600); for (const from of [0, 1]) text(from ? 'from the right \u25C2' : 'from the left \u25B8', x0 - 10, from ? 126 : 78, '#c9c0d6', 'right');
         let x = x0;
-        const line = list.map((q) => ({ ...q })); extra.forEach((q, k) => line.splice(Math.min(line.length, 2 + 3 * k), 0, { ...q, stranger: true }));
         line.forEach((q, k) => {
-            const great = GUESTS[q.kind].great, u = great ? 38 : 50, wide = great ? w * 1.5 : w; x += wide / 2;
-            g.globalAlpha = k < done ? 0.22 : 1; ghost(g, x, y + 8, Math.min(u, w * 1.35), q.kind, { icon: true, craves: q.craves, at: k * 9 }); taste(g, q.craves, x, y + 25, Math.min(11, w * 0.3)); g.globalAlpha = 1;
-            if (q.stranger) { g.strokeStyle = '#9fd0ff'; g.lineWidth = 2; g.beginPath(); g.roundRect(x - wide / 2 + 1, 48, wide - 2, 94, 6); g.stroke(); }
-            hits.push({ x: x - wide / 2, y: 46, w: wide, h: 96, guest: q }); x += wide / 2;
+            const great = GUESTS[q.kind].great, wide = great ? w * 1.7 : w, u = Math.min(great ? 30 : 44, w * 1.5), foot = q.from ? 140 : 92, r = Math.min(9, w * 0.26); x += wide / 2;
+            g.globalAlpha = k < done ? 0.22 : 1; ghost(g, x - r * 0.5, foot, u, q.kind, { icon: true, craves: q.craves, at: k * 9 }); taste(g, q.craves, x + wide * 0.5 - r - 1, foot - r, r);
+            if (q.stranger || q.party) coin(g, x + wide * 0.5 - r - 1, foot - r * 3.2, r * 0.7);
+            g.globalAlpha = 1; hits.push({ x: x - wide / 2, y: foot - 46, w: wide, h: 48, guest: q }); x += wide / 2;
         });
     }
     function market(s, ui) {
@@ -185,7 +190,7 @@ export function createView(canvas) {
             wares(g, x + w * 0.44, y + 76, 58, kind); taste(g, o.taste, x + 17, y + 24, 11);
             for (let c = 0; c < o.cost; c++) coin(g, x + w - 15 - c * 15, y + 23, 8);
             font(15, 650); text(o.name, x + w / 2, y + 98);
-            font(12.5, 500); text(third ? 'makes three' : best > 1 ? `yours: level ${best}` : have ? `you have ${have}` : 'new', x + w / 2, y + 114, third ? '#ffe08a' : '#b9b0c8');
+            font(12.5, 500); text(no ? (p.coins < o.cost ? 'too dear today' : 'bench is full') : third ? 'makes three' : best > 1 ? `yours: level ${best}` : have ? `you have ${have}` : 'new', x + w / 2, y + 114, third ? '#ffe08a' : '#b9b0c8');
             if (day) g.globalAlpha = 1;
             hits.push({ x, y, w, h: offerH, offer: k });
         });
@@ -235,7 +240,7 @@ export function createView(canvas) {
             for (const o of ui.points) { const at = mark(s, o); if (!at) continue; const f = (performance.now() - o.when) / 900 % 1; g.strokeStyle = OWNERS[o.by]; g.lineWidth = 4; g.beginPath(); g.ellipse(at.x, at.y, at.u * (0.42 + 0.14 * f), at.u * (0.42 + 0.14 * f), 0, 0, TAU); g.stroke(); font(15, 700); const w = g.measureText(s.players[o.by].name).width + 14; panel(at.x - w / 2, at.y - at.u * 0.82, w, 23, '#1a1626f0', 7); text(s.players[o.by].name, at.x, at.y - at.u * 0.82 + 17, OWNERS[o.by]); }
             carried(s, ui);
         },
-        /** What lies at (x, y), the uppermost first: { offer } or { bench } or { stall, by } or { ghost } or { guest }, or null. */
+        /** What lies at (x, y), the uppermost first: { offer } or { bench } or { stall, by } or { ghost } or { guest } or { keeper }, or null. */
         what: (x, y) => { for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h; } return null; },
         /** Whose plot, and which: { by, at }. */
         plot(s, me, x, y) { const L = streets.find((o) => o.own); if (!L || Math.abs(y - L.y) > L.u * 1.55 || x < L.x0 || x >= L.end) return null; const c = Math.floor((x - L.x0) / L.u), p = mates(s, L.k).find((q) => !q.late && q.part === Math.floor(c / COLS)); return p ? { by: p.i, at: ON_STREET + (y > L.y ? COLS : 0) + c % COLS } : null; },
