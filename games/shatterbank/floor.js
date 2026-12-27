@@ -68,10 +68,8 @@ export const sum = (f) => f.gold.reduce((a, b) => a + b, 0);
 export const WAGERS = [
     { name: 'the greatest blow', says: 'most gold smashed into a guard at one go', of: (f) => f.blow || 0 },
     { name: 'the tallest pile', says: 'when this floor is over', of: (f) => Math.max(...f.gold) },
-    { name: 'the fewest cracks', says: 'when this floor is over; a hole is three', of: (f) => f.cracks.reduce((a, c) => a + Math.min(HOLES, c), 0), fewer: true },
+    { name: 'the most tall piles', says: 'of ten coins or more, when this floor is over', of: (f) => f.gold.filter((n) => n >= 10).length },
 ];
-/** Whether a is better than b in wager `kind`. */
-export const beats = (kind, a, b) => (WAGERS[kind].fewer ? a < b : a > b);
 const spill = (f, t, n) => { if (f.cracks[t] < HOLES) f.gold[t] += n; else f.lost += n; };
 /** A crack more; what lies on a tile that breaks falls, and a guard on it steps aside if it can. */
 function crack(f, t, tell) {

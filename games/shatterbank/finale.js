@@ -36,7 +36,7 @@ export function heap(n) {
 }
 
 /** Shows the end of a night. `plate` and `text` write as the view does; `age` counts pictures since the night was over. */
-export function ending(g, s, { me, age, u, ox, oy, foot, plate, colours }) {
+export function ending(g, s, { me, glad = true, age, u, ox, oy, foot, plate, colours }) {
     const mx = ox + WIDE * u / 2, d = u * DEEPNESS, my = oy + d * 3.55, piles = [];
     for (let t = 0; t < TILES; t++) if (s.floor.gold[t]) piles.push([t, s.floor.gold[t]]);
     // Each pile sets out a little after the one before it, coin by coin.
@@ -64,7 +64,7 @@ export function ending(g, s, { me, age, u, ox, oy, foot, plate, colours }) {
     // Everybody, before it.
     const on = s.players.filter((p) => p.on), did = feats(on), gap = Math.min(2.6, (WIDE + 0.2) / Math.max(1, on.length)), y = oy + d * 5.75;
     on.forEach((p, i) => {
-        const x = mx + (i - (on.length - 1) / 2) * gap * u, joy = s.won && age > 60 ? Math.abs(Math.sin((age + i * 13) * 0.07)) * Math.max(0.25, 1 - (age - 60) / 400) : 0;
+        const x = mx + (i - (on.length - 1) / 2) * gap * u, joy = s.won && glad && age > 60 ? Math.abs(Math.sin((age + i * 13) * 0.07)) * Math.max(0.25, 1 - (age - 60) / 400) : 0;
         person(g, x, y, u * 1.3, colours[p.i], joy);
         plate([...(p.past || []), p.i === me ? 'You' : p.name].join(', then '), x, y + u * 0.27, { size: Math.max(14, u * 0.15), colour: colours[p.i] });
         plate(did.get(p.i), x, y + u * 0.27 + Math.max(22, u * 0.22), { size: Math.max(12, u * 0.112), colour: '#f3ede0' });

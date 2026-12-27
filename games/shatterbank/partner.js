@@ -1,6 +1,6 @@
 // partner.js — how the computer finds what to do: it tries deeds, one after another,
 // and keeps the row of them after which the bell and the nights to come look best.
-import { TILES, CARRY, SHIFT, SMASH, GUARDS, HOLES, ground, reach, act, copy, ring, sum, growth, near, WAGERS, beats } from "./floor.js";
+import { TILES, CARRY, SHIFT, SMASH, GUARDS, HOLES, ground, reach, act, copy, ring, sum, growth, near, WAGERS } from "./floor.js";
 import { BELLS } from "./rules.js";
 import { played } from "/lib/together/still.js";
 
@@ -18,7 +18,7 @@ export function deeds(f) {
 export function value(f, left) {
     const g = ring(copy(f)), { heavy, most } = ground(f), grown = f.guards.reduce((a, o) => a + (GUARDS[o.kind].hits ? 1 : 0.7) * o.grown, 0);
     // (What the floor's wager would bring as it stands: a blow stays, a pile and a whole floor have to last to its end.)
-    const a = f.aim, bet = !a || !beats(a.kind, WAGERS[a.kind].of(g), a.rival ?? (WAGERS[a.kind].fewer ? 99 : 0)) ? 0 : 0.7 * a.prize / (a.kind ? 1 + left % 4 : 1);
+    const a = f.aim, bet = !a || WAGERS[a.kind].of(g) <= (a.rival ?? 0) ? 0 : 0.7 * a.prize / (a.kind ? 1 + left % 4 : 1);
     // (Gold on a tile that is nearly through, or too tall to stay, is half gone.)
     return bet + sum(g) - (sum(g) < 6 ? 12 : 0) + Math.min(3, 0.4 * left) * grown - (left ? g.gold.reduce((a, n, t) => a + (n > most ? 0.3 * n : n > heavy && g.cracks[t] === HOLES - 1 ? 0.2 * n : 0), 0) : 0);
 }

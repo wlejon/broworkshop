@@ -89,7 +89,7 @@ export function createView(canvas) {
         const end = s.phase === OVER && ui.me >= 0;
         if (end !== since >= 0) { since = end ? clock : -1; size(); }
         g.drawImage(hall.canvas, 0, 0, W, H);
-        if (end) { ground(s.floor); ending(g, s, { me: ui.me, age: clock - since, u, ox, oy, foot, plate, colours: PEOPLE }); return; }
+        if (end) { ground(s.floor); ending(g, s, { me: ui.me, age: clock - since, glad: !ui.they?.ended || s.sum >= ui.they.sum, u, ox, oy, foot, plate, colours: PEOPLE }); return; }
         events(s);
         const rings = s.phase === RINGS, ring = rings ? during(s, s.t / STEP) : null, play = s.phase === PLAY, trial = play && ui.trial;
         const floor = ring ? ring.f : trial || s.floor, look = (play || s.phase === MATES) && ui.look, after = play && look && look.after;
@@ -114,6 +114,7 @@ export function createView(canvas) {
             for (const o of points) { if (o.from >= 0) arrow(o.from, o.tile, PEOPLE[o.by]); over(o.tile, o.by === ui.me ? (o.from >= 0 ? 'You: to here' : 'You point here') : `${s.players[o.by].name}: ${o.from >= 0 ? 'to here' : 'here'}`, o.by, o.from >= 0 ? 0.4 : -0.34); }
             for (const o of ui.hands) { if (o.to >= 0) arrow(o.from, o.to, PEOPLE[o.by]); over(o.from, `${s.players[o.by].name} has this`, o.by); }
         };
+        if (ui.nudge >= 0) frameOf(ui.nudge, '#7fe0a0', 5, [12, 6]);
         if (ui.hint) { frameOf(ui.hint[1], '#7fe0a0', 5, [12, 6]); frameOf(ui.hint[2], '#7fe0a0', 5, [12, 6]); arrow(ui.hint[1], ui.hint[2], '#7fe0a0'); }
 
         // Whoever and whatever stands on it, from the back to the front.
@@ -274,24 +275,26 @@ export function createView(canvas) {
         if (ui.they) {
             const { names, rung, gold, mine, bell, over } = ui.they, mx = x - wide + wide * Math.min(1, gold / most), far = over ? `at the end, with ${ui.they.sum}` : `at bell ${bell}`;
             if (rung) { g.fillStyle = '#9fd0ff'; g.strokeStyle = '#17131d'; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, 298); g.lineTo(mx - 8, 284); g.lineTo(mx + 8, 284); g.closePath(); g.fill(); g.stroke(); }
-            text('The other house', x, 372, { size: 15, colour: SOFT, align: 'right' }); text(names.join(' and '), x, 394, { size: 18, colour: '#9fd0ff', align: 'right', weight: 700 }); text(far, x, 416, { size: 15, colour: SOFT, align: 'right' });
-            // (Gold alone would mislead: whoever has smashed much is poor now and strong later.)
+            text(names.join(' and '), x, 376, { size: 18, colour: '#9fd0ff', align: 'right', weight: 700 }); text(far, x, 397, { size: 15, colour: SOFT, align: 'right' });
+            // (Gold alone would mislead: whoever has smashed much is poor now and strong later. And what the piles bore says why one is ahead.)
             if (rung) {
                 const row = (label, a, b, y) => { text(label, x - 130, y, { size: 15, colour: SOFT, align: 'right' }); text(String(a), x - 62, y, { size: 20, colour: '#9fd0ff', align: 'right', weight: 700 }); text(String(b), x, y, { size: 20, colour: b >= a ? GREEN : RED, align: 'right', weight: 700 }); };
-                text(`after bell ${rung}`, x - 130, 448, { size: 15, colour: SOFT, align: 'right' }); text('they', x - 62, 448, { size: 15, colour: SOFT, align: 'right' }); text('you', x, 448, { size: 15, colour: SOFT, align: 'right' });
-                row('gold', gold, mine, 474); row('guards hit for', ...ui.they.grown, 500);
+                text(`after bell ${rung}`, x - 130, 422, { size: 15, colour: SOFT, align: 'right' }); text('they', x - 62, 422, { size: 15, colour: SOFT, align: 'right' }); text('you', x, 422, { size: 15, colour: SOFT, align: 'right' });
+                row('gold', gold, mine, 445); row('interest then', ...ui.they.earned, 469); row('guards hit for', ...ui.they.grown, 493);
             }
+            // What goes from house to house: said from the first bell on, for it is what the two have to do with each other.
+            const { gave, got } = ui.they, falls = s.phase === PLAY && look ? Math.floor(look.after.lost / 2) : 0;
+            text(s.coming ? `+${s.coming} from their floor, at the next bell` : falls ? `${falls} would roll over to them` : gave || got ? `Rolled over: ${gave} to them, ${got} to you` : 'Half of what falls rolls over', x, 518, { size: 15, colour: s.coming ? '#ffd166' : falls ? RED : SOFT, align: 'right', weight: s.coming || falls ? 700 : 600 });
             // What the two wager on, on this floor: how it stands with them after their last bell that one knows of, and with oneself as things lie, or would after the bell.
             const { aim } = floor;
             if (aim) {
-                const { name, says, of, fewer } = WAGERS[aim.kind], is = of(look ? look.after : floor), { mark } = ui.they, good = mark === null || !(fewer ? is > mark : is < mark);
-                text('Wager on this floor', x, 548, { size: 15, colour: SOFT, align: 'right' }); text(name, x, 571, { size: 19, colour: '#ffd166', align: 'right', weight: 700 });
-                text(says, x, 592, { size: 14, colour: SOFT, align: 'right' });
-                text('they', x - 132, 620, { size: 15, colour: SOFT, align: 'right' }); text(mark === null ? '\u2013' : String(mark), x - 90, 620, { size: 20, colour: '#9fd0ff', weight: 700, align: 'right' });
-                text('you', x - 42, 620, { size: 15, colour: SOFT, align: 'right' }); text(String(is), x, 620, { size: 20, colour: good ? GREEN : RED, weight: 700, align: 'right' });
-                text(aim.prize === 30 ? 'the better house gets 30 gold at dawn' : `the better house gets ${aim.prize} gold`, x, 645, { size: 15, colour: SOFT, align: 'right' });
+                const { name, says, of } = WAGERS[aim.kind], is = of(look ? look.after : floor), { mark } = ui.they, good = mark === null || is >= mark;
+                text(`Wager: ${aim.prize} gold${floor.ground === 2 ? ' at dawn' : ''}, for`, x, 548, { size: 15, colour: SOFT, align: 'right' }); text(name, x, 570, { size: 19, colour: '#ffd166', align: 'right', weight: 700 });
+                text(says, x, 591, { size: 14, colour: SOFT, align: 'right' });
+                // (Theirs is what they had; one's own what one would have after this bell. The words say so.)
+                const a = text(String(is), x, 620, { size: 20, colour: good ? GREEN : RED, weight: 700, align: 'right' }), b = text('you, after this bell', x - a - 7, 620, { size: 15, colour: SOFT, align: 'right' }), c = text(mark === null ? '\u2013' : String(mark), x - a - b - 22, 620, { size: 20, colour: '#9fd0ff', weight: 700, align: 'right' });
+                text('they', x - a - b - c - 29, 620, { size: 15, colour: SOFT, align: 'right' });
             }
-            if (s.coming) text(`+${s.coming} from their floor, at the next bell`, x, 526, { size: 15, colour: '#ffd166', align: 'right', weight: 700 });
         }
         if (s.phase === RINGS) {
             // What it has brought up to now.
@@ -310,6 +313,8 @@ export function createView(canvas) {
     /** In words, what the pointer rests on. */
     function about(s, floor, ui, after) {
         if (ui.x === undefined || ui.still) return;
+        // (The red dots of the night, before they come.)
+        if (ui.y < 80 && ui.x < 260) { text('The Toll comes on the red bells: it takes a whole pile', 24, 410, { size: 15, colour: '#d9d2df' }); text('at once, and the floor cracks there', 24, 431, { size: 15, colour: '#d9d2df' }); return; }
         const { heavy: HEAVY, most: MOST } = groundOf(floor), i = waiting(floor, ui), o = floor.guards.find((q) => q.at === ui.tile), n = ui.tile >= 0 ? floor.gold[ui.tile] : 0, c = ui.tile >= 0 ? floor.cracks[ui.tile] : 0;
         const say = i >= 0 ? [`${THIEVES[floor.thieves[i].kind].name}, ${some(floor.thieves[i].hearts, 'heart')}`, THIEVES[floor.thieves[i].kind].says, floor.thieves[i].kind === TOLL ? 'the floor cracks where it does' : `carries off up to ${THIEVES[floor.thieves[i].kind].sack}`]
             : ui.from >= 0 ? null
