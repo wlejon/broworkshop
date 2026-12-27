@@ -52,13 +52,13 @@ function kindOf(b) {
 }
 
 const running = new Map();   // item id -> socket
+// (Whether there is such an app add.js looks: this one may read no folder but its own, and would never find any.)
 const appRe = /^(ai|demos|games|tools)\/[a-z0-9-]+$/;
 function open(id) {
     const item = one.item.get(id);
     const brief = item ? one.brief.get(item.brief) : null;
     need(item && brief && brief.kind === 'app' && appRe.test(item.app), 'no such app');
     const appDir = path.resolve(here, '../..', item.app);
-    need(fs.existsSync(appDir + '/bro.json'), 'app not found');
     if (running.has(id)) return { socket: running.get(id) };
     need(running.size < maxOpen, 'too many apps open already');
     const socket = 'fresh-eyes-' + id;
@@ -108,7 +108,6 @@ const routes = {
             app = q.get('app') || '';
             need(body.length === 0, 'an app item takes no file body');
             need(appRe.test(app), 'app is one of the workshop\'s, like demos/orrery');
-            need(fs.existsSync(path.resolve(here, '../..', app) + '/bro.json'), 'no such workshop app');
         } else {
             const [kind, e] = kindOf(body);
             need(kind === brief.kind, 'that brief is for a ' + brief.kind + ', and this is a ' + kind);

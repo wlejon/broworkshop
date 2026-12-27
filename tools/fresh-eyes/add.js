@@ -46,6 +46,7 @@ await send('/brief', JSON.stringify({ id: what.id, kind: what.kind, purpose: wha
 for (const { file, app, made } of what.items) {
     let body = '', id = what.id.slice(0, 50) + '-';
     if (app) {
+        if (!fs.existsSync(path.resolve(bro.app.dir, '../..', app, 'bro.json'))) throw new Error('no such workshop app: ' + app);
         id = crypto.createHash('sha256').update(what.id + '|' + app + '|' + JSON.stringify(made)).digest('hex').slice(0, 16);
     } else {
         let from = path.resolve(path.dirname(list), file), temporary = '';
