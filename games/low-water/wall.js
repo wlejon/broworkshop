@@ -11,8 +11,8 @@ export const STRETCHES = 5, SLOTS = 3, stretchOf = (place) => Math.floor(place /
 /** `people` may be a fraction: a mate that takes its time counts as part of one. */
 /** The sea remembers the wall it left (`spots`): the strongest stretches it meets with the habit they withstand worst, from tide to tide more of them. So a
  *  wall that only stands there is not enough, and nothing has to be brought to mend that: its sets have to change places, or be made into others. */
-export function makeWave(roll, tide, people, sea = 1, spots = []) {
-    const base = baseOf(tide, people, sea), strikes = [];
+export function makeWave(roll, tide, people, sea = 1, spots = [], share = 1) {
+    const base = baseOf(tide, people, sea) * share, strikes = [];
     for (let i = 0; i < STRETCHES; i++) {
         const s = { weight: Math.round(base * (0.55 + 0.17 * i + roll() * 0.3)), no: -1, half: '', soft: 0 }, u = roll();
         if (tide > 1) { if (u < 0.12 + tide * 0.03) s.no = Math.floor(roll() * 4); else if (u < 0.2 + tide * 0.06) s.half = roll() < 0.5 ? 'run' : 'group'; else if (u > 0.9) { s.soft = 1; s.weight = Math.round(s.weight * 1.4); } }
@@ -47,12 +47,12 @@ export function build(w, seat, hand, plan) {
 }
 /** The wave is over: of what still lies at the wall's foot the sea leaves eighteen, the lowest, and takes the rest. */
 export const DRY = 18;
-export function ebb(w) { w.foot = sorted(w.foot).slice(0, DRY); w.at = -1; w.strikes = []; w.clamped = []; }
+export function ebb(w, dry = DRY) { w.foot = sorted(w.foot).slice(0, dry); w.at = -1; w.strikes = []; w.clamped = []; }
 /** Holds a set fast, so that the next strike on it carries nothing off; or lets go again before the wave. */
 export function clampOn(w, place) { if (w.clamped.includes(place)) { w.clamped = w.clamped.filter((p) => p !== place); w.clamps++; return true; } if (!w.clamps || !w.spots.some((s) => s.place === place) || stretchOf(place) < w.at) return false; w.clamps--; w.clamped.push(place); return true; }
 /** The last hour of a night: the grey one itself comes to the wall, three times, and each time to where least stands. It has no habits, only weight. */
 export const BLOWS = 3, weakest = (w) => { let at = 0; for (let i = 1; i < STRETCHES; i++) if (strengthOf(w, i) < strengthOf(w, at)) at = i; return at; };
-export function storm(w, tide, people, sea) { const base = baseOf(tide, people, sea) * w.dare; w.blows = BLOW.map((v) => Math.round(base * v)); w.storm = 1; w.last = null; w.hits = []; brace(w); }
+export function storm(w, tide, people, sea, share = 1) { const base = baseOf(tide, people, sea) * share * w.dare; w.blows = BLOW.map((v) => Math.round(base * v)); w.storm = 1; w.last = null; w.hits = []; brace(w); }
 function brace(w) { w.at = -1; w.landed = [0, 0, 0, 0]; w.strikes = Array.from({ length: STRETCHES }, () => ({ weight: w.blows[w.storm - 1], no: -1, half: '', soft: 0 })); }
 /** Its next blow; as strike() gives it. */
 export function blow(w) { const hits = [...w.hits], r = strike(w, weakest(w)); w.hits = [...hits, r.held]; w.storm++; if (w.storm <= BLOWS) brace(w); return r; }

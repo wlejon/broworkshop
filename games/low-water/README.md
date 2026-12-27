@@ -2,7 +2,8 @@
 
 Seventy-two pieces, numbers in four colours. The sea draws back: run out, bring in what makes sets, light the posts on the way home if you dare. Then
 build the wall of them, together and without any clock, and let the wave break on it. It carries pieces back to the sea, where they are found at the next
-low water. Seven tides make a night; alone, or with up to three others, people or computer mates.
+low water. Seven tides make a night; alone, or with up to three others, people or computer mates. All build one wall, or there are two: then the same sea
+strikes both, everybody runs on the same sand, and the wall with more lamps burning at the end has it. Nothing is ever taken from the other side.
 
 - `rules.js` the night: `tick(state, inputs)`, one whole number per player and frame. The same keys give the same night on every computer.
 - `shore.js` the ground and the tide. `hand.js` how good a load is.

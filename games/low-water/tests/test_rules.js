@@ -1,5 +1,5 @@
 // The rules by themselves: same keys same night, going back and playing on, who leaves keeps what they carried, and each creature's use.
-import { createNight, tick, KEYS, headUp, under } from '../rules.js';
+import { createNight, tick, KEYS, headUp, seenBy, under, winner } from '../rules.js';
 import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
 import { kindOf, numberOf } from '/lib/together/table.js';
 import { planFor } from '../mason.js';
@@ -68,6 +68,12 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 }
 {   // The grey one throws itself at the heaviest load; who steps aside gets what it carried.
     for (const dodge of [0, 1]) { const t = tideOf(4), s = bare(t.ebb + t.slack + 40, 800, 560), p = s.players[0]; s.tide = 4; p.load = [{ id: 0, kind: 0, num: 1 }]; s.grey = { x: 800, y: 380, up: 54, lie: 0, wait: 0, by: 0, tx: 800, ty: 560, holds: [8, 17] }; for (let i = 0; i < 54; i++) tick(s, [H | (dodge ? KEYS.right : 0), H]); const got = [8, 17].filter((id) => s.items.some((i) => i.id === id)).length; assert(got === (dodge ? 2 : 0) && s.grey.holds.length === (dodge ? 0 : 2) && (dodge ? p.load.length === 1 : p.held), `dodge ${dodge}: ${got} lie there`); }
+}
+{   // Two walls: people and mates even out, each side builds its own, both have the same sea, and the tide turns when both are through.
+    const at = (walls, mates) => createNight({ seed: 5, seats: 4, here: [1, 1, 1, 1], mates, walls }).players.map((p) => p.side).join(''); assert(at(1, [0, 0, 1, 1]) === '0101', at(1, [0, 0, 1, 1])); assert(at(2, [0, 0, 1, 1]) === '0011', at(2, [0, 0, 1, 1])); assert(at(2, [0, 1, 1, 1]).split('0').length === 3, at(2, [0, 1, 1, 1]));
+    const s = createNight({ seed: 5, seats: 2, here: [1, 1], walls: 1 }), go = (n) => { for (let i = 0; i < n; i++) tick(s, [H, H]); }; const w = (q) => q.wall.strikes.map((k) => k.weight).join(); assert(w(s) === w(s.other), 'one sea'); s.players[1].load = [{ id: 4, kind: 0, num: 5 }]; s.players[1].y = WALL + 5; go(1); assert(s.other.wall.foot.join() === '4' && !s.wall.foot.length, 'each to its own wall');
+    while (s.phase === 'run') go(1); for (let i = 0; i < 900 && !s.done; i++) { s.ready[0] = 1; go(1); } assert(s.done && !s.other.done && s.phase === 'wall' && s.lamps === 5 && s.other.lamps === 10, 'one may be through before the other'); assert(seenBy(s, 1).lamps === 10 && seenBy(s, 1).theirs.lamps === 5, 'each sees its own');
+    for (let i = 0; i < 900 && s.phase === 'wall'; i++) { s.ready[1] = 1; go(1); } assert(s.phase === 'run' && s.tide === 2 && !s.done, 'then it goes on'); assert(winner(s) === -1, 'even'); s.lamps++; assert(winner(s) === 0, 'more lamps');
 }
 {   // The sea remembers what stood: it comes against it, and two sets that change places hold again.
     const spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }], quiet = () => 0.5; assert(makeWave(quiet, 1, 1, 0, spots).every((s) => !s.kept), 'nothing to remember at first'); const s = makeWave(quiet, 3, 1, 0, spots); assert(s[0].kept && s[0].no === 0 && s[1].kept && s[1].no === 1, 'against each its colour');

@@ -1,7 +1,7 @@
 // main.js — the page and the keys. All that counts is in rules.js, played by a room: this computer's own, or a table that another one holds.
 import { Room, join } from '/lib/together/room.js';
 import { H, HIGH, SURGES, W, levelAt, partOf, surgeAt, tideOf } from './shore.js';
-import { KEYS, ROLE, ROLES, TIDES } from './rules.js';
+import { KEYS, ROLE, ROLES, TIDES, seenBy, winner } from './rules.js';
 import { CLAMP, DARE, GO, LAND, READY, WISH, game, isMate } from './game.js';
 import { createWallView } from './wallview.js';
 import { spotsToBytes } from '/lib/together/commands.js';
@@ -13,19 +13,22 @@ import { createTips } from './tips.js';
 
 import { PORT } from './port.js';
 const $ = (id) => document.getElementById(id), view = $('view'), draw = createDraw(view), stage = await createStage($('shore')), sound = createSound();
-const kept = { role: 0, all: 3, skill: 1, sea: 0, name: '', where: '', best: {}, book: {}, nights: 0, seen: [], ...JSON.parse(localStorage.getItem('low-water') ?? '{}') };
+const kept = { role: 0, all: 3, skill: 1, sea: 0, walls: 0, name: '', where: '', best: {}, book: {}, nights: 0, seen: [], ...JSON.parse(localStorage.getItem('low-water') ?? '{}') };
 const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ' ': 'act', Shift: 'power', e: 'power' }, down = new Set();
 const save = () => localStorage.setItem('low-water', JSON.stringify(kept)), own = () => new Room(game, { seed: Date.now() % 1e6, name: kept.name || 'You' });
 const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), sound: (kind) => sound.play(kind) }, kept.seen);
 const book = createBook(kept.book, save);
 let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, nights = 0, told = 0, before = 0;
 
+const wished = () => room.say([WISH, kept.all, kept.skill, kept.sea, kept.walls]);
+/** The night as one's own side sees it; with one wall that is everybody. */
+const mySide = (n) => n.players[room.seat]?.side ?? 0, seen = (n) => seenBy(n, mySide(n));
 /** A row of buttons of which one is chosen. */
 function choice(id, list, value, pick) { $(id).replaceChildren(...list.map(([v, name]) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(value === v)); b.onclick = () => pick(v); return b; })); }
 function menu() {
-    $('read').textContent = `Your book: ${book.count} of ${book.of}`; const w = room.state.wish, wish = (o) => { Object.assign(kept, o); save(); room.say([WISH, kept.all, kept.skill, kept.sea]); if (room.where === 'here') room.once(); menu(); }, here = room.where === 'here' ? kept : w;
+    $('read').textContent = `Your book: ${book.count} of ${book.of}`; const w = room.state.wish, wish = (o) => { Object.assign(kept, o); save(); wished(); if (room.where === 'here') room.once(); menu(); }, here = room.where === 'here' ? kept : w;
     choice('role', ROLES.map((r, i) => [i, r.name]), kept.role, (role) => { kept.role = role; save(); menu(); }); const r = ROLES[kept.role]; $('does').textContent = `${r.power}: ${r.does}.`;
-    choice('mates', [1, 2, 3, 4].map((n) => [n, String(n)]), here.all, (all) => wish({ all })); choice('skill', [[0, 'new to it'], [1, 'steady'], [2, 'sharp']], here.skill, (skill) => wish({ skill })); choice('sea', [[0, 'calm'], [1, 'strong'], [2, 'wild']], here.sea, (sea) => wish({ sea }));
+    choice('mates', [1, 2, 3, 4].map((n) => [n, String(n)]), here.all, (all) => wish({ all })); choice('skill', [[0, 'new to it'], [1, 'steady'], [2, 'sharp']], here.skill, (skill) => wish({ skill })); choice('walls', [[0, 'one wall, all together'], [1, 'two walls: we against each other'], [2, 'two walls: we against the mates']], here.all > 1 ? here.walls : 0, (walls) => wish({ walls, all: Math.max(walls ? 2 : 1, here.all) })); choice('sea', [[0, 'calm'], [1, 'strong'], [2, 'wild']], here.sea, (sea) => wish({ sea }));
     const people = room.who.filter(Boolean); $('table').textContent = room.where === 'here' ? $('table').textContent : !people.length ? 'Sitting down…' : `At the table: ${people.join(', ')}.${room.state.on && !room.state.night.over ? ' They are out already: go along.' : ''}`; $('join').textContent = room.where === 'here' ? 'Sit down' : 'Get up';
 }
 async function sit() {
@@ -38,29 +41,29 @@ async function sit() {
 /** Out onto the sand: a new night, or along with the one that is going on. */
 function go() {
     sound.begin(); $('start').hidden = $('end').hidden = true; paused = false; view.focus(); const s = room.state; if (s.on && !s.night.over) return;
-    if (room.where === 'here') room.say([WISH, kept.all, kept.skill, kept.sea]); room.say([GO]); told = s.nights;
+    if (room.where === 'here') wished(); room.say([GO]); told = s.nights;
 }
 const input = () => { let v = KEYS.here | kept.role << ROLE; if ($('start').hidden) for (const k of down) v |= KEYS[k]; return v; };
 function finish(s) {
-    const n = s.night, key = `${s.wish.all} ${s.wish.sea}`, total = n.wall.held, old = kept.best[key] ?? 0; told = s.nights; sound.quiet(); kept.nights++; kept.best[key] = Math.max(old, total); save();
-    $('end').querySelector('h2').textContent = n.lamps > 0 ? `The wall stands: ${n.lamps} lamps burning after ${TIDES} tides.` : `Dark after ${n.sums.length} tides.`;
+    const n = seen(s.night), key = `${s.wish.all} ${s.wish.sea}${n.other ? ` ${s.wish.walls}` : ''}`, total = n.wall.held, old = kept.best[key] ?? 0; told = s.nights; sound.quiet(); kept.nights++; kept.best[key] = Math.max(old, total); save();
+    $('end').querySelector('h2').textContent = n.other ? `${{ [-1]: 'Even', [mySide(s.night)]: 'Your wall has it' }[winner(s.night)] ?? 'The other wall has it'}: ${n.lamps} lamps to ${n.theirs.lamps}${n.lamps === n.theirs.lamps ? `, ${n.wall.held} held back to ${n.theirs.wall.held}` : ''}.` : n.lamps > 0 ? `The wall stands: ${n.lamps} lamps burning after ${TIDES} tides.` : `Dark after ${n.sums.length} tides.`;
     const row = (cells, tag = 'td') => { const tr = document.createElement('tr'); tr.append(...cells.map((c) => { const e = document.createElement(tag); e.textContent = c; return e; })); return tr; };
-    $('end').querySelector('table').replaceChildren(row(['', 'brought in', 'best haul', 'laid in the wall', 'swept home'], 'th'), ...n.players.flatMap((p, i) => (p.bank || p.here ? [row([`${i === room.seat ? 'You' : room.who[i] || 'Mate'}, ${ROLES[p.role].name.toLowerCase()}`, p.bank, p.best, p.laid, p.wet])] : [])));
+    $('end').querySelector('table').replaceChildren(row(['', 'brought in', 'best haul', 'laid in the wall', 'swept home'], 'th'), ...[...n.players.entries()].sort(([, a], [, b]) => (a.side !== n.side) - (b.side !== n.side)).flatMap(([i, p]) => (p.bank || p.here ? [row([`${n.other && p.side !== n.side ? 'Over there: ' : ''}${i === room.seat ? 'You' : room.who[i] || 'Mate'}, ${ROLES[p.role].name.toLowerCase()}`, p.bank, p.best, p.laid, p.wet])] : [])));
     $('best').textContent = `You held back ${total} of the sea. ${old && total > old ? `Your best yet like this: before it was ${old}.` : old ? `Your best like this is ${old}.` : ''}`; book.hush(); const list = book.tonight; $('tonight').textContent = list.length ? `In your book tonight: ${list.sort((a, b) => b.fresh - a.fresh).map((f) => (f.fresh ? `★ ${f.name} (new)` : f.name)).join(', ')}.` : ''; $('end').hidden = false; $('again').focus();
 }
 /** What is to be heard and shown of where the room has got to. */
 function follow() {
     const s = room.state, n = s.night; if (s.nights !== nights) { nights = s.nights; book.begin(); if (s.on && !n.over) { $('end').hidden = true; surge = 0; if ($('start').hidden) view.focus(); } else menu(); wall.clear(); }
     if (!s.on || paused) return; book.follow(s.marks.done[room.seat] ?? [], performance.now(), () => sound.play('post')); $('note').className = n.phase === 'wall' ? 'wall' : ''; if (n.over) { if (told !== s.nights && $('start').hidden) finish(s); return; }
-    sound.hear(n, room.seat); if (n.phase === 'wall') { sound.water(0.12); return; } const t = tideOf(n.tide), part = partOf(n.tide, n.f), k = part === 'back' ? surgeAt(n.tide, n.f - t.ebb - t.slack) + 1 : 0; if (k > surge) sound.play('surge'); surge = k; sound.water(part === 'back' ? 0.1 + k * 0.2 / SURGES : 0.05 * levelAt(n.tide, n.f) / HIGH);
+    sound.hear(seen(n), room.seat); if (n.phase === 'wall') { sound.water(0.12); return; } const t = tideOf(n.tide), part = partOf(n.tide, n.f), k = part === 'back' ? surgeAt(n.tide, n.f - t.ebb - t.slack) + 1 : 0; if (k > surge) sound.play('surge'); surge = k; sound.water(part === 'back' ? 0.1 + k * 0.2 / SURGES : 0.05 * levelAt(n.tide, n.f) / HIGH);
 }
 function frame(now) {
     const k = devicePixelRatio || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
     if (!paused) room.frame(input()); follow(); const s = room.state;
     const names = room.who.map((v, i) => v || (isMate(s, i) ? '' : v)), walling = s.on && s.night.phase === 'wall' && $('start').hidden, dt = Math.min(0.05, (now - before) / 1000 || 0); before = now;
-    stage.draw(s.night, room.seat, paused ? 0 : dt, !walling); stage.resize(w, h, Math.min(w / W, h / H));
-    if (walling) wall.draw(view.getContext('2d'), w, h, s.night, room.seat, names);
-    else draw(s.night, $('start').hidden ? room.seat : -1, names, $('start').hidden && s.on ? tips.look(s.night, room.seat) : null);
+    const night = seen(s.night); stage.draw(walling && wall.peeking ? seenBy(night, 1 - night.side) : night, room.seat, paused ? 0 : dt, !walling); stage.resize(w, h, Math.min(w / W, h / H));
+    if (walling) wall.draw(view.getContext('2d'), w, h, night, room.seat, names);
+    else draw(night, $('start').hidden ? room.seat : -1, names, $('start').hidden && s.on ? tips.look(night, room.seat) : null);
     if (paused) { const g = view.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `600 ${32 * k}px system-ui`; g.textAlign = 'center'; g.fillText('Paused. P goes on, M leaves.', w / 2, h / 2); }
     requestAnimationFrame(frame);
 }
@@ -76,5 +79,5 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { const n = KEY[e.key] ?? KEY[e.key.toLowerCase()]; if (n) down.delete(n); });
 addEventListener('blur', () => { down.clear(); if (room.where === 'here' && room.state.on && !room.state.night.over && $('start').hidden) { paused = true; sound.quiet(); } });
 $('go').onclick = $('again').onclick = go; $('change').onclick = () => { $('end').hidden = true; $('start').hidden = false; menu(); }; $('join').onclick = sit; $('read').onclick = () => book.open(); $('book').querySelector('button').onclick = () => { $('book').hidden = true; $('read').focus(); }; $('tips').onclick = () => { kept.seen.length = 0; tips = createTips(kept.seen); wall.again(); save(); $('table').textContent = 'Everything will be explained again as it turns up.'; }; $('name').value = kept.name; $('where').value = kept.where;
-room.say([WISH, kept.all, kept.skill, kept.sea]); room.once(); menu(); requestAnimationFrame(frame);
+wished(); room.once(); menu(); requestAnimationFrame(frame);
 globalThis.page = { wall, get seen() { return kept.seen; }, get room() { return room; }, step(held) { room.once(held ?? input()); follow(); } };

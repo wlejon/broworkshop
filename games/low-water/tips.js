@@ -42,6 +42,7 @@ export function createTips(seen) {
 
 /** At the wall: [name, when (wall, state) gives a place or null, what is said]. The places are those of wallview.js. */
 const AT_WALL = [
+    ['two', (w, s) => s.other && w.at < 0 && !w.storm && { x: 1180, y: 854 }, 'Two walls, one sea. The one with more lamps at the end has it; with as many, the one that held back more. Look over there whenever you like'],
     ['storm', (w) => { if (!w.storm) return false; const i = weakest(w); return { x: 188 + i * 304, y: 138, w: 190 }; }, 'The last hour. The grey one waits before the stretch where least stands, and moves when that is another. Make them level: each has to hold'],
     ['build', (w) => w.at < 0 && w.foot.length > 2 && { x: 84, y: 665 }, 'Drag three that make a set onto a stretch: one number in different colours, or a row in one colour. It lands by itself'],
     ['short', (w, s, short) => w.at < 0 && !w.storm && w.spots.length > 0 && short >= 0 && { x: 188 + short * 304, y: 138, w: 190 }, 'So much stands here, of what it takes. If it stays short, the wave breaks through and a lamp goes out'],

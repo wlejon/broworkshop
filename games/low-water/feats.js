@@ -47,15 +47,15 @@ export const FEATS = [
     [2, 'Unbroken', 'See the morning without one stretch broken through'],
 ];
 const SAND = 0, STONE = 12, NIGHT = 24;
-export const newMarks = () => ({ done: [[], [], [], []], hurt: [0, 0, 0, 0], lured: [0, 0, 0, 0], swept: [0, 0, 0, 0], since: [0, 0, 0, 0], least: LAMPS, exact: 0, broke: 0 });
+export const newMarks = () => ({ done: [[], [], [], []], hurt: [0, 0, 0, 0], lured: [0, 0, 0, 0], swept: [0, 0, 0, 0], since: [0, 0, 0, 0], own: [0, 1].map(() => ({ least: LAMPS, exact: 0, broke: 0, before: null })) });
 
 /** Before a tick: what it may use up. */
 export const before = (n) => ({ loads: n.players.map((p) => [...p.load]), posts: n.players.map((p) => p.posts.length), phase: n.phase, at: n.wall.at, over: n.over, lamps: n.lamps, tide: n.tide });
-/** After it. `people` says for each seat whether a person sits there. */
-export function watch(n, k, was, people) {
-    const give = (seat, i) => { if (people[seat] && !k.done[seat].includes(i)) k.done[seat].push(i); }, all = (i) => people.forEach((_, seat) => give(seat, i)), w = n.wall;
+/** After it. `people` says for each seat whether a person sits there, behind this wall. */
+export function watch(n, k, was, people, side = 0) {
+    const give = (seat, i) => { if (people[seat] && !k.done[seat].includes(i)) k.done[seat].push(i); }, all = (i) => people.forEach((_, seat) => give(seat, i)), w = n.wall, own = k.own[side];
     for (const m of n.moments) {
-        if (m.f !== n.frame || m.player < 0) continue; const seat = m.player;
+        if (m.f !== n.frame || m.player < 0 || !people[m.player]) continue; const seat = m.player;
         if (m.kind === 'home' || m.kind === 'haul') {
             const load = was.loads[seat], p = n.players[seat]; if (load.length < 3) continue; const ids = load.map((i) => i.id), sets = subsets(ids);
             if (load.length >= holds(p) && layOut(load).inSet.every(Boolean)) give(seat, SAND); if (sets.some((s) => s.length >= 4 && kindOf(s) === 'run')) give(seat, SAND + 1); if (sets.some((s) => s.length === 4 && kindOf(s) === 'group')) give(seat, SAND + 2);
@@ -66,17 +66,17 @@ export function watch(n, k, was, people) {
         if ((m.kind === 'take' || m.kind === 'swap') && n.herons.some((h) => headUp(h) && !h.aim && (h.x - m.x) ** 2 + (h.y - m.y) ** 2 < HERON * HERON)) give(seat, SAND + 10);
         if (m.kind === 'struck' || m.kind === 'swept' || m.kind === 'lure') k.hurt[seat] = 1; if (m.kind === 'lure') k.lured[seat] = 1; if (m.kind === 'swept') k.swept[seat] = 1;
     }
-    if (was.phase === 'run' && n.phase === 'wall') { n.players.forEach((p, seat) => { if (!k.hurt[seat] && p.got >= 40) give(seat, SAND + 11); }); k.hurt = [0, 0, 0, 0]; k.exact = 0; }
-    k.least = Math.min(k.least, n.lamps); if (was.phase === 'wall' && n.lamps < was.lamps) k.broke++;
+    if (was.phase === 'run' && n.phase === 'wall') { n.players.forEach((p, seat) => { if (!k.hurt[seat] && p.got >= 40) give(seat, SAND + 11); }); k.hurt = k.hurt.map((v, seat) => (people[seat] ? 0 : v)); own.exact = 0; }
+    own.least = Math.min(own.least, n.lamps); if (was.phase === 'wall' && n.lamps < was.lamps) own.broke++;
     if (was.phase === 'wall' && w.last && w.at !== was.at && n.phase === 'wall' && !w.storm) {
-        if (was.at < 0) { if (w.spots.length + w.last.taken.length >= 10 && k.before?.sets >= 10 && !k.before.foot) all(STONE + 6); if (k.before?.sets === STRETCHES * SLOTS) all(STONE + 5); }
-        if (w.last.held && w.last.strength === w.last.weight) { all(STONE); if (++k.exact === 2) all(STONE + 1); }
+        if (was.at < 0) { if (w.spots.length + w.last.taken.length >= 10 && own.before?.sets >= 10 && !own.before.foot) all(STONE + 6); if (own.before?.sets === STRETCHES * SLOTS) all(STONE + 5); }
+        if (w.last.held && w.last.strength === w.last.weight) { all(STONE); if (++own.exact === 2) all(STONE + 1); }
         if (w.at === STRETCHES && w.hits.every(Boolean)) { if (w.dare === 2) all(STONE + 2); if (w.dare === 3) all(STONE + 3); if (w.strikes.filter((q) => q.kept).length >= 4) all(STONE + 4); }
     }
-    if (n.phase === 'wall') { k.before = { sets: w.spots.length, foot: w.foot.length }; if (w.spots.some((s) => s.ids.length >= 7)) all(STONE + 7); }
+    if (n.phase === 'wall') { own.before = { sets: w.spots.length, foot: w.foot.length }; if (w.spots.some((s) => s.ids.length >= 7)) all(STONE + 7); }
     if (n.over && !was.over) {
         const held = w.held; [1000, 2000].forEach((v, i) => { if (held >= v) all(NIGHT + 4 + i); }); if (w.storm > BLOWS && w.hits.every(Boolean)) all(NIGHT + 3); if (n.lamps <= 0) return; const company = people.filter(Boolean).length;
-        if (n.lamps === LAMPS) all(NIGHT + n.sea); if (k.least <= 2) all(NIGHT + 6); if (!k.broke) all(NIGHT + 11); if (n.players.filter((p) => p.here).length === 1) all(NIGHT + 9); if (company > 1) all(NIGHT + 10);
+        if (n.lamps === LAMPS) all(NIGHT + n.sea); if (own.least <= 2) all(NIGHT + 6); if (!own.broke) all(NIGHT + 11); if (n.players.filter((p) => p.here).length === 1) all(NIGHT + 9); if (company > 1) all(NIGHT + 10);
         // Of a whole night only who was there for it.
         people.forEach((_, seat) => { if (k.since[seat] > 1 || n.players[seat].bank < 60) return; if (!k.lured[seat]) give(seat, NIGHT + 7); if (!k.swept[seat]) give(seat, NIGHT + 8); });
     }
