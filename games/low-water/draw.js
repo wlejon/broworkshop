@@ -22,7 +22,7 @@ export function createDraw(canvas) {
         const k = Math.min(canvas.width / W, canvas.height / H), level = levelAt(s.tide, s.f), t = tideOf(s.tide), part = partOf(s.tide, s.f), f = s.frame;
         x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, canvas.width, canvas.height); x.setTransform(k, 0, 0, k, (canvas.width - W * k) / 2, (canvas.height - H * k) / 2);
         const back = s.f - t.ebb - t.slack, surge = part === 'back' ? surgeAt(s.tide, back) + 1 : part === 'slack' && back > -5 * FPS ? 1 : 0;
-        const bell = litAt(s); s.posts.forEach((o) => { const lit = s.players[me]?.posts.includes(o.row), sunk = level - heightAt(groundOf(s.seed), o.x, o.y) > DEEP; if (bell && !lit && !sunk) disc(o.x, o.y, 42, null, '#ffd166', 5); if (lit) disc(o.x, o.y, 40, 'rgba(255,214,102,0.28)'); text(lit ? '✓' : ['Ⅰ', 'Ⅱ', 'Ⅲ'][o.row], o.x, o.y + 21, 17, sunk ? '#fff' : INK); });
+        const bell = litAt(s); s.posts.forEach((o) => { const lit = s.players[me]?.posts.includes(o.row), sunk = level - heightAt(groundOf(s.seed), o.x, o.y) > DEEP; if (bell && !lit && !sunk) disc(o.x, o.y, 42, null, '#ffd166', 5); if (lit) disc(o.x, o.y, 40, 'rgba(255,214,102,0.28)'); if (bell || lit) text(lit ? '✓' : ['Ⅰ', 'Ⅱ', 'Ⅲ'][o.row], o.x, o.y + 21, 17, sunk ? '#fff' : INK); else { x.globalAlpha = 0.55; text('▼ ' + ['Ⅰ', 'Ⅱ', 'Ⅲ'][o.row], o.x, o.y + 21, 15, sunk ? '#fff' : INK); x.globalAlpha = 1; } });
         for (const i of s.items) {
             const sunk = level - heightAt(groundOf(s.seed), i.x, i.y) > DEEP; x.globalAlpha = sunk ? 0.25 : 1;
             if (i.chest) { if (i.ask) { x.beginPath(); x.arc(i.x, i.y, 32, -1.571, -1.571 + 6.283 * i.ask / 180); x.strokeStyle = '#ffd166'; x.lineWidth = 6; x.stroke(); } }
@@ -67,7 +67,7 @@ export function createDraw(canvas) {
         // Space held, and nothing in reach: why nothing happens.
         if (p?.here && p.was & KEYS.act && !p.held && p.y < WALL && !under(s, p)) {
             const by = (l, d) => l.map((i) => [(i.x - p.x) ** 2 + (i.y - p.y) ** 2, i]).filter(([a]) => a < d * d).sort((a, b) => a[0] - b[0])[0]?.[1], o = by(s.posts, 60), i = by(s.items, 130);
-            if (o && !p.posts.includes(o.row)) text(litAt(s) ? 'closer' : 'later', Math.max(200, Math.min(W - 200, o.x)), o.y - 58, 20, '#fff'); else if (i) text('closer', i.x, i.y - 50, 22, '#fff');
+            if (o && !p.posts.includes(o.row)) text(litAt(s) ? 'closer' : '▼', Math.max(200, Math.min(W - 200, o.x)), o.y - 58, 20, '#fff'); else if (i) text('closer', i.x, i.y - 50, 22, '#fff');
         }
         if (tip) drawTip(x, tip);
         if (p) { const ready = !p.cool && (p.role !== 3 || p.planks); x.fillStyle = 'rgba(12,24,32,0.72)'; x.fillRect(W / 2 - 110, 10, 220, 40); text(ready ? `[Shift]  ${ROLES[p.role].power}` : `${ROLES[p.role].power}  ${p.cool ? (p.cool / FPS).toFixed(0) : '✕'}`, W / 2, 31, 18, ready ? '#8bd17c' : '#9aa7b0'); }
