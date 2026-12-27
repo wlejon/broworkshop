@@ -1,11 +1,13 @@
 // view.js — the floor of Shatterbank as it is seen: what lies and stands on it, what
 // the bell will bring as things lie, and, while it rings, what it does bring.
-import { WIDE, DEEP, TILES, HOLES, HEAVY, MOST, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, force, interest, sum } from "./floor.js";
+import { WIDE, DEEP, TILES, HOLES, HEAVY, MOST, CARRY, SHIFT, SMASH, GUARDS, THIEVES, TOLL, MIRROR, xOf, yOf, reach, near, growth, gain, force, interest, sum } from "./floor.js";
 import { PLAY, MATES, RINGS, BELLS, ON_FLOOR, STEP, MARKS } from "./rules.js";
-import { TAU, DEEPNESS, COIN, GUARD_COLOURS, slab, hole, stack, guard, thief } from "./shapes.js";
+import { TAU, DEEPNESS, rise, GUARD_COLOURS, slab, hole, stack, guard, thief } from "./shapes.js";
 
 export const PEOPLE = ['#ffd166', '#6fd3e8', '#ff9fb2', '#b6e36b'];
 const TEXT = '#f3ede0', SOFT = '#b9b1c0', RED = '#ff7a66', GREEN = '#8fe0a8', FONT = 'system-ui, "Helvetica Neue", sans-serif';
+/** How many coins make a harder blow than n do. */
+const upTo = (n) => { let k = n; while (growth(k) === growth(n)) k++; return k; };
 const some = (n, one) => `${n} ${n === 1 ? one : one + 's'}`;
 
 export function createView(canvas) {
@@ -26,7 +28,7 @@ export function createView(canvas) {
     /** The tile somebody means who points at (x, y): with `things`, that of a pile or guard whose picture is there. */
     function tileOf(x, y, floor, things) {
         if (things) for (let t = TILES - 1; t >= 0; t--) {
-            const [fx, fy] = foot(t), high = floor.gold[t] ? floor.gold[t] * COIN(u) + u * 0.12 : floor.guards.some((o) => o.at === t) ? u * 0.72 : 0;
+            const [fx, fy] = foot(t), high = floor.gold[t] ? rise(u, floor.gold[t]) + u * 0.12 : floor.guards.some((o) => o.at === t) ? u * 0.72 : 0;
             if (high && Math.abs(x - fx) < u * 0.27 && y < fy + u * 0.14 && y > fy - high) return t;
         }
         return under(x, y);
@@ -51,7 +53,7 @@ export function createView(canvas) {
         const { door } = floor.thieves[i], [x, y] = foot(door), k = floor.thieves.slice(0, i).filter((t) => t.door === door).length, row = Math.floor(k / 3), col = [0, -1, 1][k % 3];
         const dx = xOf(door), dy = yOf(door), down = dy === DEEP - 1, up = dy === 0, side = dx === 0 ? -1 : 1;
         if (up || down) return [x + col * u * 0.36, y + (up ? -1 : 1) * u * DEEPNESS * (0.86 + row * 0.42) + (up ? 0.05 : 0.1) * u];
-        return [x + side * u * (0.8 + (k % 3) * 0.4), y + row * u * 0.68];
+        return [x + side * u * (0.76 + (k % 3) * 0.35), y + row * u * 0.68];
     }
     /** The floor in the middle of a bell: `at` in steps. Follows the bell's own account of itself. */
     function during(s, at) {
@@ -117,6 +119,7 @@ export function createView(canvas) {
         for (let i = 0; waits && i < floor.thieves.length; i++) if (yOf(floor.thieves[i].door) !== 0) wait(floor, i, look);
         if (ring) for (let i = 0; i < ring.who.length; i++) if (!ring.who[i].on && !s.show.some((e) => e.i === i && e.step <= s.t / STEP)) { const [x, y] = outside(floor, i); thief(g, x, y, u, ring.who[i].kind); }
 
+        if (look && look.mates && !rings) for (const m of look.mates) for (const w of m.words) arrow(w.from, w.to, PEOPLE[m.i], w.deed === SMASH);
         // The numbers, over everything.
         for (let t = 0; t < TILES; t++) {
             const [x, y] = foot(t), n = floor.gold[t] - rest.filter((o) => o.to === t).reduce((a, o) => a + o.n, 0), then = after ? after.gold[t] : n, low = y + u * 0.13;
@@ -127,9 +130,10 @@ export function createView(canvas) {
             else if (then > 0) plate(`+${then}`, x, low, { colour: '#ffe08a', back: '#221c2a99' });
             const o = floor.guards.find((q) => q.at === t);
             if (o) plate(o.kind === MIRROR ? `Mirror +${1 + o.grown}` : `${GUARDS[o.kind].name} ${force(floor, o)}`, x, low, { size: Math.max(12, u * 0.115), colour: '#fff', back: GUARD_COLOURS[o.kind] + 'e8' });
+            if (s.held.includes(t) && !trial && !rings) lock(x - u * 0.36, y - u * 0.36);
         }
-        if (look && look.mates && !rings) for (const m of look.mates) for (const w of m.words) arrow(w.from, w.to, PEOPLE[m.i], w.deed === SMASH);
-        for (const o of beside) { const [x, y] = foot(o.at), n = growth(real.gold[chosen]); frameOf(o.at, '#ffb347', 5); buttons.push({ to: o.at, ...round(x, y + u * 0.1, `Smash: +${n}`, '#ffb347', o.at === hover) }); }
+        if (chosen >= 0 && s.players.some((p) => p.on && p.computer)) { const [x, y] = foot(chosen), is = s.held.includes(chosen); buttons.push({ hold: true, ...round(x, y - (pile ? rise(u, real.gold[chosen]) + u * 0.2 : u * 0.86), is ? 'Partners may move it' : 'Partners: leave it', '#e8e2ee', is) }); }
+        for (const o of beside) { const [x, y] = foot(o.at), n = gain(o.kind, real.gold[chosen]); frameOf(o.at, '#ffb347', 5); buttons.push({ to: o.at, ...round(x, y + u * 0.1, `Smash: +${n}`, '#ffb347', o.at === hover) }); }
         if (pile && real.gold[chosen] > 1) { const [x, y] = foot(chosen), n = real.gold[chosen], low = y + u * 0.11; buttons.push({ half: false, ...round(x - u * 0.255, low, `All ${n}`, PEOPLE[ui.me], !ui.half) }, { half: true, ...round(x + u * 0.255, low,`Half ${n >> 1}`, PEOPLE[ui.me], ui.half) }); }
         if (ring) for (const e of ring.now) told(e, ring);
         pointing(); flying();
@@ -137,6 +141,11 @@ export function createView(canvas) {
         if (play && !trial) about(s, floor, ui, after);
     }
     const round = (x, y, s, colour, on) => { const p = plate(s, x, y, { colour: on ? '#221c2a' : colour, back: on ? colour : '#221c2af2', rim: colour, size: Math.max(12, u * 0.115) }); return p; };
+    /** Partners leave this alone. */
+    function lock(x, y) {
+        const r = u * 0.06; g.strokeStyle = '#17131d'; g.lineWidth = u * 0.055; g.beginPath(); g.arc(x, y - r * 0.6, r, Math.PI, 0); g.stroke(); g.strokeStyle = '#f3ede0'; g.lineWidth = u * 0.025; g.stroke();
+        g.fillStyle = '#f3ede0'; g.strokeStyle = '#17131d'; g.lineWidth = 2; g.beginPath(); g.roundRect(x - r * 1.5, y - r * 0.6, r * 3, r * 2.4, r * 0.4); g.fill(); g.stroke();
+    }
     function wait(floor, i, look) {
         const [x, y] = outside(floor, i), t = floor.thieves[i]; thief(g, x, y, u, t.kind);
         const flees = look && look.show.some((e) => e.what === 'out' && e.i === i && e.n > 0), down = look && look.show.some((e) => e.what === 'down' && e.i === i);
@@ -179,7 +188,7 @@ export function createView(canvas) {
             if (e.what !== 'deed') continue;
             if (e.deed === CARRY) pops.push({ what: 'carry', at: clock, from: e.from, to: e.to, n: s.floor.gold[e.to] ? Math.min(s.floor.gold[e.to], e.n - s.floor.gold[e.from]) : 0 });
             if (e.deed === SHIFT) pops.push({ what: 'shift', at: clock, from: e.from, to: e.to });
-            if (e.deed === SMASH) { pops.push({ what: 'burst', at: clock, from: e.from, to: e.to, n: e.n }, { what: 'grow', at: clock + 22, to: e.to, n: growth(e.n) }); }
+            if (e.deed === SMASH) { pops.push({ what: 'burst', at: clock, from: e.from, to: e.to, n: e.n }, { what: 'grow', at: clock + 22, to: e.to, n: gain(s.floor.guards.find((q) => q.at === e.to)?.kind ?? 0, e.n) }); }
         }
         while (pops.length && clock - pops[0].at > 110) pops.shift();
     }
@@ -202,7 +211,7 @@ export function createView(canvas) {
             const w = text(p.i === ui.me ? 'You' : p.name, 56, y, { size: 18 });
             if (ui.word(p.i)) plate(ui.word(p.i), 56 + w + 46, y, { colour: PEOPLE[p.i], size: 15 }); else if (p.done && s.phase === PLAY) text('done', 56 + w + 12, y, { size: 14, colour: GREEN });
             for (let k = 0; k < p.hands; k++) { g.fillStyle = s.phase === PLAY || s.phase === MATES ? PEOPLE[p.i] : '#575061'; g.beginPath(); g.roundRect(57 + k * 17, y + 16, 12, 12, 3); g.fill(); }
-            text(s.phase === PLAY || s.phase === MATES ? (p.hands ? `${p.hands} to do` : 'nothing left to do') : '', 57 + p.hands * 17 + (p.hands ? 5 : 0), y + 23, { size: 14, colour: SOFT });
+            text(s.phase === PLAY || s.phase === MATES ? (p.computer && s.phase === PLAY && p.hands ? 'after you, as its arrows show' : p.hands ? `${p.hands} to do` : 'nothing left to do') : '', 57 + p.hands * 17 + (p.hands ? 5 : 0), y + 23, { size: 14, colour: SOFT });
             y += 60;
         }
     }
@@ -238,12 +247,18 @@ export function createView(canvas) {
         const say = i >= 0 ? [`${THIEVES[floor.thieves[i].kind].name}, ${some(floor.thieves[i].hearts, 'heart')}`, THIEVES[floor.thieves[i].kind].says, floor.thieves[i].kind === TOLL ? 'the floor cracks where it does' : `carries off up to ${THIEVES[floor.thieves[i].kind].sack}`]
             : ui.from >= 0 ? null
             : o ? [GUARDS[o.kind].name, GUARDS[o.kind].says, o.kind === MIRROR ? `grown by ${o.grown}` : `hits for ${force(floor, o)}, grown by ${o.grown}`]
-            : n ? [some(n, 'coin'), interest(n) ? `bears ${interest(n)} at the bell, if it is still there` : 'too few to bear interest', n > MOST ? 'far too heavy: the floor breaks at the bell' : n > HEAVY ? 'heavy: the floor cracks once at every bell' : 'light enough for the floor']
+            : n ? [some(n, 'coin'), interest(n) ? `bears ${interest(n)} at the bell, if it is still there` : 'bears interest from ten coins on', n > MOST ? (after && after.cracks[ui.tile] < HOLES ? `more than ${MOST} breaks the floor, but by the end of this bell it is lighter` : `more than ${MOST}: the floor breaks at the bell`) : n > HEAVY ? `more than ${HEAVY}: one crack at every bell. More than ${MOST} breaks the floor` : `light enough for the floor, up to ${HEAVY}`,
+                growth(n) ? `smashed into a guard: +${growth(n)}, twice that for a Hammer. From ${upTo(n)} coins +${growth(upTo(n))}` : 'too few to smash into a guard: it takes four']
             : c >= HOLES ? ['A hole', 'nobody can cross it'] : c ? [`${some(c, 'crack')}`, `${c === 2 ? 'one more' : 'two more'} and it breaks`] : null;
         if (!say) return;
-        g.font = `600 15px ${FONT}`; const w = Math.max(...say.map((t) => g.measureText(t).width)) + 34, h = say.length * 22 + 16, x = Math.min(W - w - 8, Math.max(8, ui.x + 22)), y = Math.min(H - h - 90, ui.y + 26);
-        g.fillStyle = '#17131df2'; g.beginPath(); g.roundRect(x, y, w, h, 9); g.fill(); g.strokeStyle = '#6b6276'; g.lineWidth = 1; g.stroke();
-        say.forEach((t, k) => text(t, x + 15, y + 20 + k * 22, { size: 15, colour: k ? '#d9d2df' : '#ffd166', edge: false }));
+        // (It has a place of its own at the left: beside the pointer it would cover the numbers one looks at.)
+        const wide = Math.min(330, ox - 48); let y = 410; g.font = `600 15px ${FONT}`;
+        say.forEach((t, k) => {
+            const rows = ['']; g.font = `600 15px ${FONT}`;
+            for (const word of t.split(' ')) { const longer = (rows.at(-1) + ' ' + word).trim(); if (g.measureText(longer).width > wide && rows.at(-1)) rows.push(word); else rows[rows.length - 1] = longer; }
+            for (const row of rows) { text(row, 24, y, { size: k ? 15 : 18, colour: k ? '#d9d2df' : '#ffd166' }); y += k ? 21 : 28; }
+            y += 5;
+        });
     }
     return {
         size, draw, centre, foot, tileOf, buttons: () => buttons,

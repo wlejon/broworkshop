@@ -1,7 +1,8 @@
 # Shatterbank
 
 Heap up gold on a floor that breaks under it, before thieves who go for the
-tallest pile. For one to four on one side; there is no clock.
+tallest pile. For one to four together, one against one, or two against two;
+there is no clock.
 
     bro games/shatterbank                               alone, or with partners played by the computer
     bro-server --grant net games/shatterbank            holds a table on port 8795; others give this computer's address
@@ -18,8 +19,10 @@ there are three marks to reach, by how many play. With no gold left it is over.
 - **Send** a guard up to three steps.
 - **Smash** a pile of four or more into a guard beside it. The gold is gone, and
   the guard hits harder for the rest of the night: by 1 for four coins, 3 for
-  eight, 5 for twelve, 8 for sixteen, 11 for twenty. The tile cracks; from twelve
-  coins on it breaks.
+  eight, 5 for twelve, 8 for sixteen, and 3 more for every four after that; a
+  Hammer by twice as much. The tile cracks; from twelve coins on it breaks.
+- **Leave it**: a pile or guard so marked is not touched by computer partners. This
+  is not one of the few things, and can be taken back at any time.
 
 At the bell thieves come in by the doors they are seen waiting at, go for the
 tallest pile (the Magpie for the nearest) and carry off what they can. Guards
@@ -35,6 +38,15 @@ three gifts: another guard, a chest, or growth for all.
 Computer partners have fewer things to do than people, and never smash: to give
 everybody's gold away is for people to decide.
 
+## Against each other
+
+Two houses have a night each, with the same thieves, and the one with more gold at
+dawn wins. Nothing done in one reaches the other, and each goes at its own pace.
+One sees how much the other house had after each bell one has come to oneself.
+With two in each, people are spread over both houses, or all are in one against the
+computer. A house of computers alone may smash as people do, and has as many things
+to do as the house of people.
+
 People come and go at any time. The computer goes on for whoever gets up. A new
 night begins when everybody has pressed for one. A right click points at a tile.
 
@@ -46,8 +58,9 @@ night begins when everybody has pressed for one. A right click points at a tile.
 - `partner.js` how the computer finds what to do, and `ahead`: what partners will do
   and what the bell then brings
 - `ahead_worker.js` asks that beside the picture
-- `game.js`, `server.js`, `port.js` the game at a table (`lib/together`)
+- `game.js` one or two houses at a table (`lib/together`), `server.js`, `port.js`
 - `main.js` the page, `view.js` the picture, `shapes.js` its shapes; a flat canvas,
   which needs no graphics card
 - `tests/test_shatterbank.js` rules and page, `tests/test_table.js` people at a table,
-  `tests/nights.js` whole nights by the computer, for balance
+  `tests/nights.js` whole nights by the computer, for balance, `tests/ways.js` simple
+  ways of playing against each other, `tests/duels.js` nights of two houses

@@ -27,7 +27,7 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     same([f.gold[A], f.guards[0].grown, f.cracks[A]], [0, growth(13), HOLES], 'the gold is gone, the guard has grown, the floor is broken');
     ok(!act(floor({ [A]: 3 }, [[HAMMER, B]]), SMASH, A, B) && !act(floor({ [C]: 9 }, [[HAMMER, B]]), SMASH, C, B), 'not too small a one, and not from afar');
     f = floor({ [A]: 9, [C]: 3 }); ok(act(f, CARRY, A, C) && f.gold[C] === 12 && act(f, CARRY, C, A, true) && f.gold[A] === 6 && f.gold[C] === 6, 'piles are carried together, and by halves');
-    f = floor({ [A]: 5 }, [[HAMMER, B], [MIRROR, tileAt(5, 2), 2]]); same(force(f, f.guards[0]), 2 + 3, 'a mirror lends what it has grown');
+    f = floor({ [A]: 5 }, [[HAMMER, B], [MIRROR, tileAt(5, 2), 2]]); same(force(f, f.guards[0]), 2 + 2 * 3, 'a mirror lends what it has grown, and a Hammer has twice as much of it');
     ok(!reach(f, SHIFT, B).includes(A) && reach(f, CARRY, A).every((t) => t !== B), 'a guard does not stand on gold, nor gold on a guard');
     ok(!reach(floor({ [A]: 5 }, [], [], { [B]: 3, [tileAt(3, 3)]: 3, [tileAt(4, 2)]: 3, [tileAt(4, 4)]: 3 }), CARRY, A).length, 'nothing is carried over a hole');
     f = ring(floor({ [A]: 20 }, [], [[TOLL, 0, 99]])); same([f.stolen, sum(f)], [20, 0], 'the Toll takes a whole pile');
@@ -53,7 +53,10 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     game.step(table, none, [run, null, null, null]); same(table.runs, 0, 'one alone does not end the night of the others'); game.step(table, none, [null, run, null, null]); const [s] = table.houses; same([table.runs,s.players.map((p) => p.on)], [1, [true, true, true, false]], 'both do');
     const t = s.floor.gold.findIndex((g) => g), to = reach(s.floor, CARRY, t)[0], was = JSON.stringify(s.floor), { hands } = s.players[0];
     order(s, s.players[0], [OPS.DEED, CARRY, t, to, 0]); ok(s.players[0].hands === hands - 1 && !s.floor.gold[t], 'a pile is carried'); order(s, s.players[1], [OPS.UNDO]); ok(!s.floor.gold[t], 'nobody takes back what another did'); order(s, s.players[0], [OPS.UNDO]);
-    ok(JSON.stringify(s.floor) === was && s.players[0].hands === hands, 'and taken back');
+    ok(JSON.stringify(s.floor) === was && s.players[0].hands === hands, 'and taken back'); same(s.players[0].did.deeds, 0, 'and is not counted');
+    // What partners are to leave alone.
+    { const [first] = ahead(s, s.floor).mates[0].words, { from } = first; order(s, s.players[0], [OPS.HOLD, from]); same(s.held, [from], 'a thing is held'); ok(ahead(s, s.floor).mates[0].words.every((w) => w.from !== from && w.to !== from), 'and partners leave it alone');
+        const deed = s.floor.gold[from] ? CARRY : SHIFT, goal = reach(s.floor, deed, from)[0]; order(s, s.players[0], [OPS.DEED, deed, from, goal, 0]); same(s.held, [goal], 'the mark goes along'); order(s, s.players[0], [OPS.UNDO]); same(s.held, [from], 'and comes back'); order(s, s.players[0], [OPS.HOLD, from]); same(s.held, [], 'and is taken off'); }
     game.leave(table, 1); same([s.players[1].on, s.players[1].computer, s.players[1].name], [true, true, 'Mirre'], 'the computer goes on for whoever goes');
     game.sit(table, 1, 'Ben', null); ok(!s.players[1].computer && s.players[1].name === 'Ben', 'and gives the seat back');
 }
@@ -96,11 +99,12 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     const click = (x, y) => { at('pointermove', x, y); at('pointerdown', x, y); at('pointerup', x, y); go(); };
     const looked = () => { const end = Date.now() + 20000; while (!ui.look && Date.now() < end) { go(); wallSleep(5); } go(2); return !!ui.look; };
     shot('start');
-    page.begin({ partners: 1, wit: 60, seed: 21 }); go(4);
+    page.begin({ mode: 0, partners: 1, wit: 60, seed: 21 }); go(4);
     let s = page.state; const p = s.players[0];
     ok(looked(), 'the page knows what the bell will bring'); shot('play');
     const t = s.floor.gold.findIndex((g) => g >= 4), [x, y] = view.foot(t);
     click(x, y - 5); ok(ui.from === t, 'a click chooses a pile'); shot('chosen');
+    { const b = view.buttons().find((q) => q.hold); ok(b, 'with a word to the partners'); click(b.x, b.y); go(3); ok(s.held.includes(t) && ui.from < 0 && looked(), 'who then leave it alone'); shot('held'); click(x, y - 5); const c = view.buttons().find((q) => q.hold); click(c.x, c.y); go(3); ok(!s.held.length, 'until told otherwise'); click(x, y - 5); }
     const to = reach(s.floor, CARRY, t).find((q) => !s.floor.gold[q] && q % 9 !== t % 9), [bx, by] = view.centre(to); at('pointermove', bx, by); go(); ok(ui.trial && ui.trial.gold[to] === s.floor.gold[t], 'pointing shows what would be: ' + JSON.stringify([t, to, ui.tile, ui.from, ui.still, p.hands, view.buttonAt(bx, by)])); ok(looked(), 'and what the bell would bring then'); shot('trial');
     click(bx, by); go(3); ok(s.floor.gold[to] && !s.floor.gold[t] && ui.from < 0, 'a second click carries it'); go(20);
     $('undo').click(); go(3); ok(s.floor.gold[t], 'Undo'); go(20);
@@ -119,7 +123,7 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     // On to the gifts, a later floor and the end.
     s.bell = 4; $('done').click(); for (let i = 0; i < 4000 && s.phase !== GIFTS && s.phase !== OVER; i++) page.step(); go(2); ok(s.phase === GIFTS && !$('gifts').hidden, 'after the fourth bell there is something to choose'); shot('gifts');
     document.querySelectorAll('.gift')[1].click(); for (let i = 0; i < 200 && s.phase !== PLAY; i++) page.step(); go(2); ok(s.bell === 5 && s.floor.cracks.every((c) => !c) && $('gifts').hidden, 'and the next floor is whole');
-    page.begin({ partners: 3, wit: 60, seed: 77 }); go(4); s = page.state;
+    page.begin({ mode: 0, partners: 3, wit: 60, seed: 77 }); go(4); s = page.state;
     for (let i = 0; i < 60000 && s.phase !== OVER; i++) { if (s.phase === PLAY && !s.players[0].done) { if (s.bell === 7 && s.t > 3) { looked(); for (let k = 0; k < 90; k++) page.view.draw(s, ui); shot('late'); } if (s.t > 3) $('done').click(); } if (s.phase === GIFTS && s.players[0].gift < 0) document.querySelectorAll('.gift')[0]?.click(); page.step(); }
     go(2); ok(s.phase === OVER && !$('over').hidden && $('sum').textContent === String(s.sum), 'the night ends with its sum'); shot('over');
     ok(JSON.parse(localStorage.getItem('shatterbank')).book.nights >= 1, 'which is kept');

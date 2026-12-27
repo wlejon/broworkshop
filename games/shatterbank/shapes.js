@@ -5,7 +5,8 @@ import { HEAVY, HOLES, THROWER, HAMMER, BELL, TOLL, BRUTE, SWIFT, MAGPIE } from 
 export const TAU = 2 * Math.PI, DEEPNESS = 0.72, THICK = 0.17;
 export const GUARD_COLOURS = ['#4f9be0', '#e0674a', '#59b98a', '#a884e0'];
 const THIEF_COLOURS = ['#6d6480', '#5d7a8a', '#8a5a5e', '#7c8a56', '#3c3550'];
-export const COIN = u => u * 0.036;
+/** How high coin i lies: every coin a coin's height up to ten, then ever closer, so that a tall pile does not hide what is behind it. */
+export const rise = (u, i) => u * 0.036 * (i <= 10 ? i : 10 + 14 * (1 - Math.exp((10 - i) / 14)));
 
 /** The same small chances for the same tile, always. */
 const dice = (n) => { let x = (n + 1) * 2654435761 >>> 0; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; };
@@ -35,15 +36,15 @@ const shadow = (g, x, y, rx, ry = rx * 0.5) => { g.fillStyle = '#1b162055'; g.be
 
 /** n coins, one on the other. What is over HEAVY, and cracks the floor, is redder gold. */
 export function stack(g, x, y, u, n, { ghost = false } = {}) {
-    const rx = u * 0.24, ry = rx * 0.48, high = COIN(u);
+    const rx = u * 0.24, ry = rx * 0.48, coin = u * 0.036;
     if (n <= 0) return;
     g.save(); if (ghost) g.globalAlpha = 0.45; else shadow(g, x, y, rx, ry);
     for (let i = 0; i < n; i++) {
-        const cy = y - i * high, cx = x + ((i * 7) % 5 - 2) * u * 0.0035, hot = i >= HEAVY;
+        const cy = y - rise(u, i), high = Math.min(coin, rise(u, i + 1) - rise(u, i)), cx = x + ((i * 7) % 5 - 2) * u * 0.0035, hot = i >= HEAVY;
         g.fillStyle = hot ? '#a85a1c' : '#a8761c'; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, TAU); g.fill();
         g.fillStyle = hot ? (i % 2 ? '#f0913a' : '#e9842e') : (i % 2 ? '#f6c548' : '#efba38'); g.beginPath(); g.ellipse(cx, cy - high * 0.72, rx, ry, 0, 0, TAU); g.fill();
     }
-    const top = y - (n - 1) * high - high * 0.72;
+    const top = y - rise(u, n - 1) - (rise(u, n) - rise(u, n - 1)) * 0.72;
     g.strokeStyle = n > HEAVY ? '#ffc48a' : '#ffe9a6'; g.lineWidth = Math.max(1, u * 0.014); g.beginPath(); g.ellipse(x, top, rx * 0.66, ry * 0.66, 0, 0, TAU); g.stroke();
     g.restore();
 }

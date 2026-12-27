@@ -10,7 +10,7 @@ export const HEAVY = 9, MOST = 24, HOLES = 3;
 export const THROWER = 0, HAMMER = 1, BELL = 2, MIRROR = 3;
 export const GUARDS = [
     { name: 'Thrower', reach: 2, every: 1, hits: 1, says: 'hits the first thief within two tiles, at every step' },
-    { name: 'Hammer', reach: 1, every: 2, hits: 2, all: true, says: 'hits every thief beside it, at every second step' },
+    { name: 'Hammer', reach: 1, every: 2, hits: 2, all: true, twice: true, says: 'hits every thief beside it, at every second step, and grows twice as fast' },
     { name: 'Bell', reach: 2, every: 2, hits: 1, all: true, slows: true, says: 'thieves within two tiles go half as fast' },
     { name: 'Mirror', reach: 1, every: 0, hits: 0, says: 'guards beside it hit harder by all of its growth' },
 ];
@@ -53,7 +53,9 @@ export function wants(f, thief) {
 /** What a pile bears at every bell: little when small, much when tall. */
 export const interest = (n) => Math.floor(n * n / 90);
 /** What a guard grows by when so much is smashed beside it at one go. */
-export const growth = (n) => (n < 4 ? 0 : n < 8 ? 1 : n < 12 ? 3 : n < 16 ? 5 : n < 20 ? 8 : 11);
+export const growth = (n) => (n < 4 ? 0 : n < 8 ? 1 : n < 12 ? 3 : n < 16 ? 5 : 8 + 3 * Math.floor((n - 16) / 4));
+/** By how much more a guard of this kind then hits. */
+export const gain = (kind, n) => growth(n) * (GUARDS[kind].twice ? 2 : 1);
 
 export const copy = (f) => ({ ...f, gold: [...f.gold], cracks: [...f.cracks], guards: f.guards.map((g) => ({ ...g })), thieves: f.thieves.map((t) => ({ ...t })) });
 export const sum = (f) => f.gold.reduce((a, b) => a + b, 0);
@@ -70,7 +72,7 @@ function crack(f, t, tell) {
 export { crack };
 
 /** How hard guard g hits: its own growth, and that of the mirrors beside it. */
-export const force = (f, g) => GUARDS[g.kind].hits + (g.kind === MIRROR ? 0 : g.grown + f.guards.reduce((a, m) => a + (m.kind === MIRROR && apart(m.at, g.at) <= 1 ? 1 + m.grown : 0), 0));
+export const force = (f, g) => GUARDS[g.kind].hits + (g.kind === MIRROR ? 0 : (g.grown + f.guards.reduce((a, m) => a + (m.kind === MIRROR && apart(m.at, g.at) <= 1 ? 1 + m.grown : 0), 0)) * (GUARDS[g.kind].twice ? 2 : 1));
 
 /**
  * The bell: thieves come in, one step after another, take what they can and make

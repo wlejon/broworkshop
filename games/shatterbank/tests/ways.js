@@ -30,7 +30,7 @@ for (const [name, way] of Object.entries(WAYS)) {
                 bell = s.bell;
                 const w = way === 'plan' ? null : way(s.floor, bell);
                 if (w && act(copy(s.floor), ...w)) order(s, p, [OPS.DEED, ...w]);
-                for (const q of plan(s.floor, p.hands, BELLS - bell, 0.6, draw, way === 'plan')) order(s, p, [OPS.DEED, ...q]);
+                for (const q of plan(s.floor, p.hands, BELLS - bell, 0.6, draw, { smashes: way === 'plan' })) order(s, p, [OPS.DEED, ...q]);
                 order(s, p, [OPS.DONE]);
             }
             if (s.phase === RINGS) s.t = s.steps * STEP + 999;

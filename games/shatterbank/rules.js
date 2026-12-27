@@ -2,12 +2,12 @@
 // everybody does what they like, as many things as they have hands for, and sees
 // what the bell would bring; when all are done it rings. The gold that is left at
 // the end is what the night was worth. `tick(state)` runs one frame.
-import { WIDE, DEEP, TILES, HOLES, THROWER, HAMMER, BELL, MIRROR, SNEAK, SWIFT, BRUTE, MAGPIE, TOLL, THIEVES, tileAt, xOf, yOf, copy, ring, act, sum, near } from "./floor.js";
+import { WIDE, DEEP, TILES, HOLES, THROWER, HAMMER, BELL, MIRROR, CARRY, SMASH, SNEAK, SWIFT, BRUTE, MAGPIE, TOLL, THIEVES, tileAt, xOf, yOf, copy, ring, act, sum, near } from "./floor.js";
 import { meant } from "./partner.js";
 
 export const BELLS = 12, ON_FLOOR = 4, SEATS = 4, PLAY = 0, RINGS = 1, GIFTS = 2, OVER = 3, MATES = 4;
 export const NAMES =['Osk', 'Mirre', 'Tavi', 'Brann'];
-export const OPS = { DEED: 1, DONE: 2, UNDO: 3, GIFT: 4, RUN: 5 };
+export const OPS = { DEED: 1, DONE: 2, UNDO: 3, GIFT: 4, RUN: 5, HOLD: 6 };
 /** Things each may do before a bell, by how many play; a computer partner does fewer, so that it helps and does not play the night by itself. */
 const HANDS = [0, 4, 3, 3, 2], FEWER = [0, 4, 2, 1, 1], handsOf = (s, p) => (p.computer && (people(s).length || s.players.filter((o) => o.on && o.i > p.i).length < s.fewer) ? FEWER : HANDS)[playing(s)];
 /** What a night is measured by: three marks, by how many play. */
@@ -28,28 +28,33 @@ export function createState(seed, seats = [], wit = 0.6, fewer = 0) {
         seed: (seed >>> 0) || 1, luck: 1, wit, fewer, runs: 0, frame: 0, phase: PLAY, t: 0, bell: 1, floor: { gold: new Array(TILES).fill(0), cracks: new Array(TILES).fill(0), guards: [], thieves: [], lost: 0, stolen: 0, felled: 0, bears: 0 },
         players: Array.from({ length: SEATS }, (_, i) => ({ i, on: !!seats[i], name: seats[i]?.name || '', computer: !!seats[i]?.computer, hands: 0, done: false, gift: -1, next: null, book: seats[i]?.book || null, before: 0, did: { deeds: 0, smashed: 0, most: 0 } })),
         /** What was done since the bell: the floor before each deed, and by whom. */
-        back: [], gifts: [], show: [], last: null, /* The gold there was after each bell. */ sums: [], best: 0, events: [], nextId: 1, wait: 0,
+        back: [], /* Tiles whose pile or guard computer partners leave alone. */ held: [], gifts: [], show: [], last: null, /* The gold there was after each bell. */ sums: [], best: 0, events: [], nextId: 1, wait: 0,
     };
     const { floor } = s, many = playing(s);
-    [[2, 3], [4, 2], [6, 3], [4, 4]].slice(0, 2 + (many > 2)).forEach(([x, y]) => { floor.gold[tileAt(x, y)] = 6; });
+    [[2, 3], [4, 2], [6, 3], [4, 4]].slice(0, 2 + (many > 2)).forEach(([x, y]) => { floor.gold[tileAt(x, y)] = 8; });
     // Two guards at least; the more people, the more.
     [[THROWER, 4, 3], [HAMMER, 3, 1], [THROWER, 5, 5], [BELL, 2, 5]].slice(0, Math.max(2, many)).forEach(([kind, x, y]) => floor.guards.push({ kind, at: tileAt(x, y), grown: 0 }));
     begin(s);
     return s;
 }
 
+const something = (f, t) => f.gold[t] > 0 || f.guards.some((g) => g.at === t);
+/** What partners are to leave alone, after a deed: the mark goes along with what is moved. */
+export const follow = (held, [deed, from, to, half]) => (!held.includes(from) || (deed === CARRY && half) ? held : [...held.filter((t) => t !== from && t !== to), ...(deed === SMASH ? [] : [to])]);
+
 /** The thieves of a bell, each with its door, shown to all from now on. */
 function begin(s) {
     const { floor, bell } = s, many = playing(s), great = bell % ON_FLOOR === 0, doors = [];
     for (let t = 0; t < TILES; t++) if ((!xOf(t) || !yOf(t) || xOf(t) === WIDE - 1 || yOf(t) === DEEP - 1) && floor.cracks[t] < HOLES && !floor.gold[t] && !floor.guards.some((g) => g.at === t)) doors.push(t);
     const kinds = [SNEAK, SNEAK, ...(bell > 1 ? [MAGPIE] : []), ...(bell > 2 ? [SWIFT] : []), ...(bell > 4 ? [BRUTE, SWIFT] : []), ...(bell > 8 ? [BRUTE] : [])];
-    const count = Math.min(9, 1 + Math.floor((bell + 1) / 2) + Math.floor((many - 1) * (1 + bell / 6))), more = Math.floor((bell - 1) * (bell + 4) * (0.8 + 0.2 * many) / HARD);
+    const count = Math.min(9, 1 + Math.floor((Math.max(3, bell) + 1) / 2) + Math.floor((many - 1) * (1 + bell / 6))), more = Math.floor((bell - 1) * (bell + 4) * (0.8 + 0.2 * many) / HARD);
     floor.thieves = [];
     // (They share two or three doors, so that they can be met.)
     const open = []; for (let k = 0; k < 2 + (bell > 4) && doors.length; k++) open.push(doors.splice(chance(s, doors.length), 1)[0]);
     for (let i = 0; i < count - (great ? 1 : 0); i++) { const kind = kinds[chance(s, kinds.length)]; floor.thieves.push({ kind, door: open[chance(s, open.length)], at: -1, late: Math.floor(i * 1.5), hearts: THIEVES[kind].hearts + more }); }
     if (great) floor.thieves.unshift({ kind: TOLL, door: open[0], at: -1, late: 3, hearts: Math.floor(THIEVES[TOLL].hearts * (1 + (bell / 4 - 1) * 2.6) * (0.7 + 0.3 * many)) });
     for (const p of s.players) Object.assign(p, { hands: handsOf(s, p), done: false });
+    s.held = s.held.filter((t) => something(floor, t));
     s.luck = 1 + chance(s, 1e9); s.back = []; s.phase = PLAY; s.t = 0; s.wait = 0;
     say(s, { what: 'quiet' });
 }
@@ -74,19 +79,21 @@ export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0]) {
     if (op === OPS.DONE) { p.done = !p.done; return; }
     if (op === OPS.UNDO) {
         const last = s.back.at(-1);
-        if (last && last.by === p.i) { s.floor = last.floor; p.hands++; p.done = false; s.back.pop(); say(s, { what: 'undo', p: p.i }); }
+        if (last && last.by === p.i) { s.floor = last.floor; s.held = last.held; p.did = last.did; p.hands++; p.done = false; s.back.pop(); say(s, { what: 'undo', p: p.i }); }
         else if (last && s.back.some((o) => o.by === p.i)) say(s, { what: 'late', p: p.i, by: last.by });
         return;
     }
+    if (op === OPS.HOLD && something(s.floor, a)) s.held = s.held.includes(a) ? s.held.filter((t) => t !== a) : [...s.held, a];
     if (op === OPS.DEED) deed(s, p, [a, b, c, d]);
 }
 function deed(s, p, [a, b, c, d]) {
     if (!p.hands) return;
     const was = copy(s.floor), n = s.floor.gold[b];
     if (!act(s.floor, a, b, c, !!d)) { p.hands--; return; }
-    s.back.push({ by: p.i, floor: was });
+    s.back.push({ by: p.i, floor: was, held: [...s.held], did: { ...p.did } });
+    s.held = follow(s.held, [a, b, c, d]);
     p.hands--; p.done = false; p.did.deeds++;
-    if (a === 3) { p.did.smashed += n; p.did.most = Math.max(p.did.most, n); }
+    if (a === SMASH) { p.did.smashed += n; p.did.most = Math.max(p.did.most, n); }
     say(s, { what: 'deed', p: p.i, deed: a, from: b, to: c, n });
 }
 

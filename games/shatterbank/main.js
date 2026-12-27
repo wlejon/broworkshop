@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { TILES, HOLES, CARRY, SHIFT, SMASH, GUARDS, act, copy, reach, near, growth } from "./floor.js";
-import { PLAY, MATES, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState } from "./rules.js";
+import { PLAY, MATES, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState, follow } from "./rules.js";
 import { game, MODES, TOGETHER, houseOf, seatOf, everybody, others } from "./game.js";
 import { createView } from "./view.js";
 import { PORT } from "./port.js";
@@ -27,13 +27,14 @@ function say(text, frames = 420) { $('say').textContent = text; quiet = frames; 
 const ahead = new Worker('/app/ahead_worker.js');
 let asked = '', known = '', busy = false, after = null, wants = null;
 const next = () => { const f = wants || after; if (f === wants) wants = null; else after = null; busy = !!f; if (f) f(); };
-const keyOf = (s, f) => JSON.stringify([s.runs, s.bell, s.luck, s.players.map((p) => p.on && p.computer && !p.done && p.hands), f.gold, f.cracks, f.guards]);
-const plain = (s) => ({ bell: s.bell, luck: s.luck, wit: s.wit, players: s.players.map(({ i, on, computer, done, hands }) => ({ i, on, computer, done, hands })) });
+const keyOf = (s, f) => JSON.stringify([s.runs, s.bell, s.luck, s.players.map((p) => p.on && p.computer && !p.done && p.hands), f.gold, f.cracks, f.guards, s.held]);
+const plain = (s, held = s.held) => ({ held: [...held], bell: s.bell, luck: s.luck, wit: s.wit, players: s.players.map(({ i, on, computer, done, hands }) => ({ i, on, computer, done, hands })) });
 function lookAhead(s) {
     const f = ui.trial || s.floor, key = keyOf(s, f);
     if (key === asked) return;
     asked = key; if (known !== key) ui.look = null;
-    after = () => ahead.postMessage({ key, s: plain(s), floor: copy(f) });
+    const held = ui.trial ? follow(s.held, trying.words) : s.held;
+    after = () => ahead.postMessage({ key, s: plain(s, held), floor: copy(f) });
     if (!busy) next();
 }
 ahead.onmessage = ({ data }) => {
@@ -52,7 +53,7 @@ function hinted({ key, hint: words }) {
     if (!mayAct() || key !== keyOf(house(), house().floor)) return;
     const [first] = words, f = house().floor;
     ui.from = -1;
-    if (!first) { ui.hint = null; say('It sees nothing better to do. Ring the bell'); return; }
+    if (!first) { ui.hint = null; say(ui.look && ui.look.mates.some((m) => m.words.length) ? 'It sees nothing better than what your partners will do. Ring the bell' : 'It sees nothing better to do. Ring the bell'); return; }
     ui.hint = first;
     const [deed, from, to, half] = first, o = f.guards.find((g) => g.at === (deed === SHIFT ? from : to));
     say(`It would ${deed === CARRY ? `carry ${half ? 'half of' : ''} the ${f.gold[from]} coins there`.replace('  ', ' ') : deed === SHIFT ? `send the ${GUARDS[o.kind].name} there` : `smash the ${f.gold[from]} coins into the ${GUARDS[o.kind].name}`}${words.length > 1 ? ', and then do more' : ''}`, 900);
@@ -132,7 +133,7 @@ function trying(s) {
     const f = s.floor, on = !ui.still && view.buttonAt(ui.x, ui.y), w = mayAct() && me().hands && ui.from >= 0 && !ui.still && !(on && on.to === undefined) ? meantBy(f, on ? on.to : ui.tile) : null, key = w && w.join() + keyOf(s, f);
     if (!w) { ui.trial = null; trying.key = ''; return; }
     if (key === trying.key) return;
-    trying.key = key; const g = copy(f); ui.trial = act(g, ...w) ? g : null;
+    trying.key = key; trying.words = w; const g = copy(f); ui.trial = act(g, ...w) ? g : null;
 }
 /** What a click on tile t would do with what is chosen: [deed, from, to, half], or null. */
 function meantBy(f, t) {
@@ -180,8 +181,12 @@ function finish(s) {
 
 function where(e) {
     ui.still = false; ui.x = e.clientX; ui.y = e.clientY;
-    // (While a place is looked for the floor counts, not what stands before it.)
-    if (live()) ui.tile = view.tileOf(ui.x, ui.y, house().floor, ui.from < 0);
+    if (live()) ui.tile = under(e);
+}
+/** What the pointer is on. While a place is looked for the floor counts and not what stands before it, but coins are always the pile they lie on. */
+function under(e) {
+    const f = house().floor, t = view.tileOf(e.clientX, e.clientY, f, true);
+    return ui.from < 0 || (t >= 0 && f.gold[t] && (t === ui.from || meantBy(f, t))) ? t : view.tileOf(e.clientX, e.clientY, f, false);
 }
 canvas.addEventListener('pointermove', where);
 canvas.addEventListener('pointerleave', () => { ui.still = true; ui.tile = -1; });
@@ -190,7 +195,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (e.button || !mayAct()) return;
     const f = house().floor, b =view.buttonAt(e.clientX, e.clientY);
     ui.hint = null;
-    if (b) { if (b.to === undefined) ui.half = b.half; else send(b.to); return; }
+    if (b) { if (b.hold) hold(); else if (b.to === undefined) ui.half = b.half; else send(b.to); return; }
     if (ui.from >= 0) { if (send(ui.tile)) return; if (ui.tile === ui.from) { ui.from = -1; return; } ui.tile = view.tileOf(ui.x, ui.y, f, true); }
     choose(ui.tile); drag = ui.from;
 });
@@ -217,6 +222,12 @@ canvas.addEventListener('contextmenu', (e) => {
     const tile = live() ? view.tileOf(e.clientX, e.clientY, house().floor, true) : -1;
     if (tile >= 0 && talk && talk.voice.with) { talk.point({ tile }); pointed(ui.me, { tile }); }
 });
+/** Partners leave alone what is chosen, or may move it again. */
+function hold() {
+    const s = house(), is = s.held.includes(ui.from);
+    tell(OPS.HOLD, ui.from); ui.from = -1;
+    say(is ? 'Your partners may move it again' : 'Your partners leave it where it is, until you say otherwise');
+}
 const done = () => { ui.from = -1; tell(OPS.DONE); }, undo = () => { ui.from = -1; tell(OPS.UNDO); };
 addEventListener('keydown', (e) => {
     if (!mayAct() || !$('start').hidden || e.repeat) return;
@@ -225,6 +236,7 @@ addEventListener('keydown', (e) => {
     if (key === 'z' || key === 'backspace') undo();
     if (key === 'h') hint();
     if (key === 'f' && ui.from >= 0) ui.half = !ui.half;
+    if (key === 'l' && ui.from >= 0) hold();
     if (key === 'escape') ui.from = -1;
 });
 for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['join', sit], ['again', () => begin()]]) $(id).addEventListener('click', f);

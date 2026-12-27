@@ -19,14 +19,14 @@ export function value(f, left) {
     // (Gold on a tile that is nearly through, or too tall to stay, is half gone.)
     return sum(g) - (sum(g) < 6 ? 12 : 0) + Math.min(3, 0.4 * left) * grown - (left ? g.gold.reduce((a, n, t) => a + (n > MOST ? 0.3 * n : n > HEAVY && g.cracks[t] === HOLES - 1 ? 0.2 * n : 0), 0) : 0);
 }
-/** The deeds, up to `hands` of them, that the computer would do; `wit` 0 to 1 is how many it looks at. `first`: no more than so many are worked out. */
-export function plan(f, hands, left, wit, draw, smashes = true, first = hands) {
+/** The deeds, up to `hands` of them, that the computer would do; `wit` 0 to 1 is how many it looks at. `first`: no more than so many are worked out; `held`: tiles it leaves alone; `pick`: which deeds it looks at, 0 to 1 for each. */
+export function plan(f, hands, left, wit, draw, { smashes = true, first = hands, held = [], pick = draw } = {}) {
     const out = [];
     let now = copy(f), best = value(now, left);
     for (let k = 0; k < Math.min(hands, first); k++) {
         let found = null, most = best + 0.4;
         // (No more than so many looks at a time: it thinks while a picture is drawn.)
-        const all = deeds(now).filter((w) => smashes || w[0] !== SMASH), looks = Math.round(16 + 60 * wit), ways = all.filter(() => draw() * all.length < looks);
+        const all = deeds(now).filter((w) => (smashes || w[0] !== SMASH) && !held.includes(w[1]) && !held.includes(w[2])), looks = Math.round(16 + 60 * wit), ways = all.filter((w) => pick(w) * all.length < looks);
         for (const w of ways) {
             const g = copy(now);
             if (!act(g, ...w)) continue;
@@ -63,8 +63,8 @@ export function ahead(s, f) {
 }
 /** The next thing one partner does, with so many `hands` left; nothing when it sees nothing better. */
 export function meant(s, f, p, hands) {
-    let x = (s.luck ^ (p.i * 5 + hands + 1) * 2654435761) >>> 0 || 1;
-    const draw = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
+    // (What it looks at hangs on the deed itself, so that it does not think of something else whenever a person moves a coin.)
+    const pick = (w) => { let x = s.luck ^ Math.imul(p.i * 5 + hands + 1, 40503); for (const v of w) { x = Math.imul(x ^ (v + 1), 1540483477); x ^= x >>> 15; } return (x >>> 0) / 4294967296; };
     // (To give everybody's gold away for a guard is for people to decide.)
-    return plan(f, hands, BELLS - s.bell, s.wit, draw, !s.players.some((o) => o.on && !o.computer), 1)[0];
+    return plan(f, hands, BELLS - s.bell, s.wit, null, { smashes: !s.players.some((o) => o.on && !o.computer), first: 1, held: s.held, pick })[0];
 }

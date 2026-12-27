@@ -16,8 +16,8 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 #acts button:disabled { opacity: 0.4; cursor: default; }
 #done { min-width: 230px !important; font-size: 21px; font-weight: 700; background: #ffd166; color: #2b2107; }
 #done.on { background: #3a5a45; color: #dff5e4; }
-section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #17131be8; }
-#gifts { background: #17131bd0; gap: 22px; }
+section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #17131bf7; }
+#gifts { background: #17131bf2; gap: 22px; }
 #gift-list { display: flex; gap: 20px; }
 .gift { width: 250px; height: 220px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 18px; text-align: center; border: 3px solid #0000; }
 .gift strong { font-size: 24px; }
