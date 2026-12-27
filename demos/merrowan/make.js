@@ -1,9 +1,10 @@
 // The country and everything on it: `raise` makes the land, `settle` the rivers, places, ways and names. `keep(name, make)`
-// may answer with what an earlier run made, for the two parts that take long. The rest is made in steps (steps.js), and
+// may answer with what an earlier run made, for the two parts that take long. The rest is made in steps (lib/kit/steps.js), and
 // `add(kind, things)` hears of what there is as it comes.
 import { country, WIDE, HIGH } from './country.js';
 import { noiseOf, surface } from '/lib/atlas/land.js';
-import { rivers, whole } from '/lib/atlas/lines.js';
+import { rivers } from '/lib/atlas/lines.js';
+import { whole } from '/lib/kit/steps.js';
 import { sites, routes, neighbours } from '/lib/atlas/routes.js';
 import { naming } from '/lib/atlas/names.js';
 import { areas } from './areas.js';

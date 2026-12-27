@@ -1,6 +1,7 @@
 // lib/atlas: land worn by its rivers, lines and ways over it, a town, and names that do not come and go.
 import { land, surface } from '/lib/atlas/land.js';
-import { rivers, thin, lengthOf, whole } from '/lib/atlas/lines.js';
+import { rivers, thin, lengthOf } from '/lib/atlas/lines.js';
+import { whole } from '/lib/kit/steps.js';
 import { sites, routes, neighbours, way } from '/lib/atlas/routes.js';
 import { naming } from '/lib/atlas/names.js';
 import { labels } from '/lib/atlas/labels.js';

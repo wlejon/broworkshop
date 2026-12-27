@@ -2,7 +2,7 @@
 import { way } from '/lib/atlas/routes.js';
 import { keeper } from './keep.js';
 import { raise, settle } from './make.js';
-import { steps } from './steps.js';
+import { steps } from '/lib/kit/steps.js';
 import { view, FROM, TO } from './view.js';
 
 const $ = id => document.getElementById(id), ground = $('ground'), ink = $('ink'), frame = () => new Promise(requestAnimationFrame);
