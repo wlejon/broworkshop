@@ -44,4 +44,15 @@ view.alone(12, 0); page(800);
 Object.assign(view.s, { floor: 3, phase: 'spoils', offer: ['dawn'] }); page(3500);
 document.querySelector('#over .dare').click(); page(300);
 assert(view.s.seats[0].dares && document.querySelector('#over .dare.on'), 'a click says that one wants it');
+// The second of two charms may be the one that stands where the first stood.
+{
+    const { view } = await import('/app/main.js'), go = (ms) => { for (let k = 0; k < ms; k += 16) advanceTime(16); };
+    view.party(false); view.alone(31, 0); go(600);
+    const v = view.s; Object.assign(v.keeper, { woken: true, life: 1, full: 30, might: 1 }); go(100);
+    document.querySelector('#ready').click(); assert(waitUntil(() => view.s.phase === 'spoils' && view.s.twice === 1), 'two charms to come'); go(3000);
+    const third = () => document.querySelectorAll('#over .offer button')[2], climb = () => document.querySelector('#over .go');
+    third().click(); go(100); assert(!climb().disabled, 'the first is chosen'); climb().click(); go(300);
+    assert(view.s.phase === 'spoils' && view.s.charms.length === 1 && climb().disabled, 'then one is asked for the second');
+    third().click(); go(100); assert(!climb().disabled && third().className.includes('on'), 'and may click the same place');
+}
 console.log('PASS dare');

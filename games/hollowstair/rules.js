@@ -107,7 +107,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 24, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 25, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], whose: [], extra: 0, skip: 0, twice: 0, mixed: 0, dared: false, past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -580,12 +580,18 @@ function along(s, i, who) {
     if (p.ready) return;
     const dark = ending(forecast(s)) === 0;
     if (who.every((o) => o.ready || away(s, o))) {
-        if (dark && p.tries++ < 6 && (add(s, i) || improve(s, i, 8) || oblige(s, i, p.hand))) return;
+        if (dark && p.tries++ < 6) { rescue(s, i); return; }
         if (!dark || p.tries >= 6) { if (dark) s.log.push({ t: 'cannot', who: i, f: s.frame }); p.ready = true; p.tries = 0; }
         return;
     }
     if (s.quiet < 30 || !dark && s.quiet < QUIET && p.moves >= who.reduce((n, o) => n + o.moves, 0)) return;
     if (!add(s, i) && p.hand.length > 5) swap(s, i, p.hand[chance(s, p.hand.length)]);
+}
+/** Tries on a copy what would keep the light: a sum that goes out all the same leaves everybody's sets as they were. */
+function rescue(s, i) {
+    const then = structuredClone(s);
+    for (let n = 0; n < 3 && ending(forecast(then)) === 0; n++) if (!add(then, i) && !improve(then, i, 8) && !oblige(then, i, then.seats[i].hand)) break;
+    if (ending(forecast(then)) > 0) Object.assign(s, then); else s.rng = then.rng;
 }
 /** Brings one of these from its hand, to a set (to that one `only`) or alone, if the turn is no worse for it. */
 function oblige(s, i, ids, only = null) {
