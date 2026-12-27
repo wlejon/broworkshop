@@ -18,6 +18,8 @@ game.sit(s, 0, 'Ada', null);
 Object.assign(s, { table: [[...fire, id(0, 4)], tide], started: [[...fire, id(0, 4)], tide], charms: ['wakeful'] });
 s.keeper.turn = 1;
 assert(asleep(s).join() === tide.join(), 'the longest set does not sleep');
+const even = structuredClone(s); even.table = [tide, fire.slice(0, 3)].map((t) => [...t]); even.started = even.table.map((t) => [...t]);
+assert(asleep(even).join() === tide.join(), 'of two as long, the one that strikes');
 
 s.charms = ['flint', 'moss', 'choir', 'trio', 'dawn', 'thorns'];
 pick(['flint']);

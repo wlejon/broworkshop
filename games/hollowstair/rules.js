@@ -44,7 +44,7 @@ export const strengthLeft = (s) => 1 - 0.1 * Math.min(5, s.tired);
 
 /** One that all of them wanted woken: so much tougher, and it strikes so much harder. Beaten, it leaves two charms instead of one, and a place for one more. */
 export const WOKEN_LIFE = 0.6, WOKEN_LAST = 0.45, PLACES_MOST = 10;
-export const wokenMight = (floor) => (floor > 10 ? 0.5 : 0.25);
+export const wokenMight = (floor) => (floor > 10 ? 0.4 : 0.25);
 /** How many charms there is room for. */
 export const placesFor = (s) => CHARMS_MOST + (s.extra || 0);
 /** Whoever climbs once more finds the keepers of two neighbouring floors changed about: which of the ten waits on a floor. */
@@ -57,7 +57,7 @@ const dice = (s) => [chance(s, 99), chance(s, 99), chance(s, 99)];
 function meet(s, roll = dice(s)) {
     const f = s.floor, within = (f - 1) % 10, story = Math.floor((f - 1) / 10), n = Math.max(1, people(s)), great = f % 10 === 0;
     // Fitted to what tables of that floor do in a turn, so that a keeper lasts two or three.
-    const w = waits(s, f), habits = habitsOf(w), many = [1, 1, 1.5, 2.1, 2.5][n], hard = [1, 1, 1.12, 1.35, 1.5][n];
+    const w = waits(s, f), habits = habitsOf(w), many = [1, 1, 1.5, 2.1, 2.5][n] * (f > 11 && n > 1 ? 1.3 : 1), hard = [1, 1, 1.12, 1.35, 1.5][n] * (f > 11 && n > 1 ? 1.25 : 1);
     // Whoever comes up from the story below brings its charms along, and whoever wakes keepers has more than others: floors are fitted to that,
     // by less than a charm is worth. The first floor of a story, on a fresh stair, is gentler.
     const kit = s.charms.length, more = story ? Math.min(12, kit) * (great || !within ? 0.5 : 0.75 * (1 - within / 16)) : Math.max(0, kit - within) * 0.8, up = within + more;
@@ -109,7 +109,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 27, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 28, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], whose: [], extra: 0, skip: 0, twice: 0, mixed: 0, dared: false, past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -416,7 +416,11 @@ export function asleep(s, table = s.table) {
     const struck = s.started.map(same), whole = new Set(s.started.map((t) => [...t].sort().join()));
     // (One of twin sets that struck, one that is new: the one that stood there sleeps.)
     const naps = [...table].sort((a, b) => whole.has([...b].sort().join()) - whole.has([...a].sort().join())).filter((t) => { const i = struck.indexOf(same(t)); if (i >= 0) struck.splice(i, 1); return i >= 0; });
-    if (s.charms.includes('wakeful') && naps.length) { const most = Math.max(...table.map((t) => t.length)), up = naps.findIndex((t) => t.length === most); if (up >= 0) naps.splice(up, 1); }
+    if (s.charms.includes('wakeful') && naps.length) {
+        // The longest; of several as long, the one with most of those that strike.
+        const most = Math.max(...table.map((t) => t.length)), bites = (t) => t.filter((id) => colourOf(id) === (s.keeper.fears || EMBER)).length, up = naps.filter((t) => t.length === most).sort((a, b) => bites(b) - bites(a))[0];
+        if (up) naps.splice(naps.indexOf(up), 1);
+    }
     return naps.flat();
 }
 export const forecast = (s, table = s.table) => turn(table, s.keeper, s.us, s.charms, table.length && s.charms.includes('restless') ? changed(s.started, table) : 0, lone(s), asleep(s, table));
