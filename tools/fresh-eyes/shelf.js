@@ -1,7 +1,8 @@
 // shelf.js — every app there is to have, by its picture. One button gets it, and from then on opens it.
 // `source` does the work, and all of it throws what a person can read (installed.js):
-//   list() -> [{ id, name, about, picture, size, version, installed, newer, needsNewer, offline, runs }]
-//   install(id, progress); play(id, progress), which brings a newer one first if there is one; remove(id)
+//   list() -> [{ id, name, about, facts, how, picture, size, version, installed, newer, needsNewer, offline, runs, asks }]
+//   install(id, progress); play(id, progress), which brings a newer one first if there is one; remove(id);
+//   tell(id, again, words) says whether they would play it again (2, 1, 0), or without `again` that they would rather not say
 import { h, clear } from "/lib/kit/dom.js";
 
 const megabytes = (n) => (n < 1e6 ? 'less than 1 MB' : Math.round(n / 1e6) + ' MB');
@@ -15,7 +16,15 @@ export function createShelf(source) {
     function card(app) {
         const main = h('button.primary'), aside = h('button.quiet'), state = h('span.state', { role: 'status' }), bar = h('div.fill');
         const picture = h('div.picture', null, h('img', { src: app.picture, alt: '' }), h('div.progress', null, bar));
-        const box = h('article.app', null, picture, h('h3', null, app.name), h('p', null, app.about), h('div.do', null, main, state, aside));
+        const facts = h('div.facts', null, ...(app.facts || []).map((f) => h('span', null, f)));
+        const how = h('ol.how', null, ...(app.how || []).map((w) => h('li', null, w))), more = h('button.quiet.more', null, 'How it goes');
+        how.hidden = true; more.hidden = !how.childElementCount;
+        more.addEventListener('click', () => { how.hidden = !how.hidden; more.textContent = how.hidden ? 'How it goes' : 'Close'; });
+        picture.append(how, more);
+        const line = h('input', { type: 'text', maxLength: 2000, placeholder: 'Anything to say about it?', 'aria-label': 'Anything to say about it?' });
+        const again = ['No', 'Maybe', 'Yes'].map((w, i) => h('button', { onclick: () => tell(i) }, w)).reverse();
+        const asked = h('div.asked', null, h('strong', null, 'Would you play it again?'), line, h('div.row', null, ...again, h('button.quiet', { onclick: () => tell() }, 'Not now')));
+        const box = h('article.app', null, picture, h('h3', null, app.name), h('p', null, app.about), facts, asked, h('div.do', null, main, state, aside));
         const progress = (part) => { bar.style.width = Math.round(part * 100) + '%'; };
         let busy = false, asking = false, words = '';
 
@@ -34,6 +43,7 @@ export function createShelf(source) {
             main.textContent = asking ? 'Remove it' : here ? 'Open' : 'Get it';
             aside.hidden = busy || !here || app.runs;
             aside.textContent = asking ? 'Keep it' : 'Remove';
+            asked.hidden = busy || !app.asks;
             state.textContent = words || says();
         }
         /** Does it with the button away, then says what went wrong if something did. */
@@ -44,6 +54,8 @@ export function createShelf(source) {
         }
         const get = () => during('Getting it', async () => { await source.install(app.id, progress); app.installed = app.version; });
         const open = () => during('Opening it', async () => { await source.play(app.id, progress); app.runs = true; });
+        const tell = (i) => during('Sending it', async () => { await source.tell(app.id, i, line.value); app.asks = false; line.value = ''; if (i !== undefined) thanks(); });
+        const thanks = () => setTimeout(() => { words = 'Thank you, that helps'; draw(); });
         const remove = () => during('Removing it', async () => {
             await source.remove(app.id);
             app.installed = ''; app.newer = false;

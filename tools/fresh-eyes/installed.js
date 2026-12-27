@@ -3,8 +3,9 @@
 // none. What an app itself keeps (its drawings, its settings) lies in the app's
 // folder, not here, and stays when it is removed.
 //
-//   apps/index.json           what is offered: [{ id, name, about, size, version, number, engine }] (pack-app.sh)
+//   apps/index.json           what is offered: [{ id, name, about, facts, how, size, version, number, engine }] (pack-app.sh)
 //   apps/<id>/                its signed versions (bro.app.versions) and picture.jpg
+//   played                    beside apps/: what somebody says of one they played goes there (server.js)
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 
 /** Not reached, as against refused. */
@@ -13,11 +14,11 @@ const read = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8'));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 /**
- * @param {{ url: string, key: string, engine: number, dir?: string, exe?: string, env?: object }} from
+ * @param {{ url: string, key: string, engine: number, dir?: string, exe?: string, env?: object, who?: () => string }} from
  *   Where the apps are served (http://…/apps/), the public key they are signed by, which engine this copy has;
- *   and, for tests, where they are kept and what runs them.
+ *   whose copy this is, for what is said of an app; and, for tests, where they are kept and what runs them.
  */
-export function installer({ url, key, engine, dir = path.join(bro.app.dataDir, 'apps'), exe = path.join(path.dirname(bro.app.exePath), 'bro.exe'), env }) {
+export function installer({ url, key, engine, dir = path.join(bro.app.dataDir, 'apps'), exe = path.join(path.dirname(bro.app.exePath), 'bro.exe'), env, who = () => '' }) {
     const home = (id) => { if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error('no such app: ' + id); return path.join(dir, id); };
     const busy = new Map();
 
@@ -33,13 +34,16 @@ export function installer({ url, key, engine, dir = path.join(bro.app.dataDir, '
         const now = bro.app.versions.current(home(id)), top = now && read(path.join(now.path, 'bro.json'));
         if (!top) return null;
         const app = path.join(now.path, top.default_app), own = read(path.join(app, 'bro.json')) || {};
-        return { path: now.path, app, number: now.number, name: own.name || own.title || id, about: own.description || '', version: own.version || '' };
+        return { path: now.path, app, number: now.number, name: own.name || own.title || id, about: own.description || '', version: own.version || '', facts: own.shelf?.facts || [], how: own.shelf?.how || [] };
     }
 
     function runs(id) {
         const was = read(path.join(home(id), 'running.json'));
         return !!was && alive(was.pid);
     }
+
+    /** Whether it was played since somebody last said how it was, or that they would rather not. */
+    const asks = (id) => { const p = read(path.join(home(id), 'played.json')); return !!p && !p.said; };
 
     async function fetched(id, progress) {
         const { path: to } = await bro.app.versions.fetch(home(id), { url: url + id + '/', key, app: id,
@@ -57,23 +61,23 @@ export function installer({ url, key, engine, dir = path.join(bro.app.dataDir, '
 
     return {
         /**
-         * Every app offered or installed: { id, name, about, picture, size, version, installed, newer, needsNewer, offline, runs }.
+         * Every app offered or installed: { id, name, about, facts, how, picture, size, version, installed, newer, needsNewer, offline, runs, asks }.
          * `picture` goes into an img's src; `version` is the day it was packed when the app names none, and '' for one no longer offered; `newer`, a newer one is
-         * offered; `needsNewer`, it was packed for a newer Fresh Eyes than this; `offline`, the server was not reached.
+         * offered; `asks`, it was played and nobody has said how it was; `needsNewer`, it was packed for a newer Fresh Eyes than this; `offline`, the server was not reached.
          */
         async list() {
             const there = await offered(), offline = there === away, all = new Map();
             for (const o of offline ? [] : there)
-                all.set(o.id, { id: o.id, name: o.name, about: o.about, picture: url + o.id + '/picture.jpg', size: o.size, version: o.version || new Date(o.number * 1000).toISOString().slice(0, 10),
-                    installed: false, newer: false, needsNewer: o.engine > engine, offline, runs: false, number: o.number });
+                all.set(o.id, { id: o.id, name: o.name, about: o.about, facts: o.facts || [], how: o.how || [], picture: url + o.id + '/picture.jpg', size: o.size, version: o.version || new Date(o.number * 1000).toISOString().slice(0, 10),
+                    installed: false, newer: false, needsNewer: o.engine > engine, offline, runs: false, asks: false, number: o.number });
             let ids = [];
             try { ids = fs.readdirSync(dir); } catch { /* none yet */ }
             for (const id of ids) {
                 const k = /^[a-z0-9][a-z0-9-]*$/.test(id) && kept(id);
                 if (!k) continue;
                 const o = all.get(id);
-                all.set(id, { ...(o || { id, size: 0, version: '', needsNewer: false, offline }), name: k.name, about: k.about,
-                    picture: 'file:///' + path.join(k.app, 'shelf.jpg').replace(/\\/g, '/'), installed: true, newer: !!o && o.number > k.number, runs: runs(id) });
+                all.set(id, { ...(o || { id, size: 0, version: '', needsNewer: false, offline }), name: k.name, about: k.about, facts: k.facts, how: k.how,
+                    picture: 'file:///' + path.join(k.app, 'shelf.jpg').replace(/\\/g, '/'), installed: true, newer: !!o && o.number > k.number, runs: runs(id), asks: !runs(id) && asks(id) });
             }
             if (offline && !all.size) throw new Error('the apps are not reached');
             return [...all.values()].map(({ number, ...a }) => a).sort((a, b) => a.name.localeCompare(b.name));
@@ -95,8 +99,19 @@ export function installer({ url, key, engine, dir = path.join(bro.app.dataDir, '
             await new Promise((ok, no) => { child.once('spawn', ok); child.once('error', no); });
             const mark = path.join(home(id), 'running.json');
             fs.writeFileSync(mark, JSON.stringify({ pid: child.pid }));
+            fs.writeFileSync(path.join(home(id), 'played.json'), JSON.stringify({ said: false }));
             child.once('exit', () => { try { fs.unlinkSync(mark); } catch { /* removed */ } });
             child.unref();
+        }),
+
+        /** Tells the server whether they would play it again (2 yes, 1 maybe, 0 no) and what they add to it; without `again` nothing is told. Either way it is not asked until the next time. */
+        tell: (id, again, words = '') => alone(id, async () => {
+            if (again !== undefined) {
+                let r;
+                try { r = await fetch(new URL('../played', url), { method: 'POST', body: JSON.stringify({ app: id, version: kept(id)?.version || '', person: who() || 'somebody', again, words }) }); } catch { throw new Error('the server is not reached'); }
+                if (!r.ok) throw new Error('the server did not take it');
+            }
+            fs.writeFileSync(path.join(home(id), 'played.json'), JSON.stringify({ said: true }));
         }),
 
         /** Takes it away, but nothing it keeps for the person. Not while it runs. */

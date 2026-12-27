@@ -15,6 +15,8 @@
 //   POST /item?<meta>         add one to a brief; the body is its file (an app has none)
 //   POST /away                { id, away } puts a brief away, or back: people no longer see it, and all of it is kept
 //   POST /answer              add an answer
+//   POST /played              { app, version, person, again: 2 | 1 | 0, words? }: whether they would play an installed app again
+//   GET  /played              all of those: [{ app, version, person, at, again, words }]
 import { argument } from "./args.js";
 import { asked } from "./rules.js";
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -31,7 +33,8 @@ const db = new DatabaseSync(root + '/taste.db');
 db.exec(`PRAGMA journal_mode = WAL;
 CREATE TABLE IF NOT EXISTS briefs (id TEXT PRIMARY KEY, brief TEXT NOT NULL, kind TEXT NOT NULL, measures TEXT NOT NULL, alike INTEGER NOT NULL, purpose TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, brief TEXT NOT NULL REFERENCES briefs, made TEXT NOT NULL, ext TEXT NOT NULL, app TEXT NOT NULL, at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS answers (id INTEGER PRIMARY KEY, brief TEXT NOT NULL, person TEXT NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL);`);
+CREATE TABLE IF NOT EXISTS answers (id INTEGER PRIMARY KEY, brief TEXT NOT NULL, person TEXT NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS played (id INTEGER PRIMARY KEY, app TEXT NOT NULL, version TEXT NOT NULL, person TEXT NOT NULL, at TEXT NOT NULL, again INTEGER NOT NULL, words TEXT NOT NULL);`);
 if (!db.prepare('PRAGMA table_info(briefs)').all().some((c) => c.name === 'away')) db.exec('ALTER TABLE briefs ADD COLUMN away INTEGER NOT NULL DEFAULT 0');
 const one = { brief: db.prepare('SELECT * FROM briefs WHERE id = ?'), item: db.prepare('SELECT * FROM items WHERE id = ?') };
 
@@ -107,6 +110,14 @@ const routes = {
         need(typeof away === 'boolean', 'away is true or false');
         db.prepare('UPDATE briefs SET away = ? WHERE id = ?').run(away ? 1 : 0, id);
         return { id, away };
+    },
+    'GET /played': () => db.prepare('SELECT app, version, person, at, again, words FROM played ORDER BY id').all(),
+    'POST /played': (body) => {
+        const { app, version = '', person, again, words = '' } = JSON.parse(body.toString());
+        need([0, 1, 2].includes(again), 'again is 2, 1 or 0');
+        need(typeof words === 'string' && words.length <= 2000 && typeof version === 'string' && version.length <= 40, 'words or version too long');
+        db.prepare('INSERT INTO played (app, version, person, at, again, words) VALUES (?, ?, ?, ?, ?, ?)').run(word(app, 'app'), version, line(person, 'person'), new Date().toISOString(), again, words.trim());
+        return { ok: true };
     },
     'POST /answer': (body) => {
         const { brief, person, ...rest } = JSON.parse(body.toString());

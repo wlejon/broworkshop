@@ -1,7 +1,7 @@
 .shelf { box-sizing: border-box; width: 100%; max-width: 1460px; margin: 0 auto; padding: 0 40px 60px; }
 .shelf h2 { font-size: 22px; font-weight: 600; margin: 34px 0 14px; }
 .shelf-trouble { color: var(--k-warn); margin: 0; }
-.shelf-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 34px 30px; }
+.shelf-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 34px 30px; align-items: start; }
 
 .app { display: flex; flex-direction: column; min-width: 0; }
 .app .picture { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: var(--k-surface); }
@@ -21,3 +21,13 @@
 .app.asking .do .primary:hover { background: #a24a44; }
 .app .do .quiet { padding: 0 10px; background: none; border-color: transparent; color: var(--k-dim); font-size: 15px; }
 .app .do .quiet:hover { color: var(--k-text); }
+.app .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.app .facts:empty { display: none; }
+.app .facts span { padding: 3px 10px; border-radius: 6px; background: var(--k-surface); font-size: 14px; }
+.app .how { position: absolute; inset: 0; margin: 0; box-sizing: border-box; padding: 18px 22px 18px 42px; overflow: auto; background: rgba(12, 15, 21, 0.9); font-size: 16px; line-height: 1.4; }
+.app .how li { margin-bottom: 7px; }
+.app .picture .more { position: absolute; right: 8px; bottom: 10px; padding: 4px 12px; font-size: 14px; color: #fff; background: rgba(12, 15, 21, 0.75); border-color: transparent; }
+.app .asked { margin: 0 0 14px; padding: 14px; border-radius: 10px; background: var(--k-surface); }
+.app .asked input { display: block; width: 100%; box-sizing: border-box; margin: 10px 0; padding: 8px 10px; font: inherit; font-size: 16px; }
+.app .asked .row { margin: 0; flex-wrap: nowrap; }
+.app .asked .row button { padding: 7px 16px; }

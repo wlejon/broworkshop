@@ -14,7 +14,9 @@ async function run() {
     const env = { ...process.env, BRO_APP_HOME: path.join(scratch, 'home'), BRO_WINDOW_SYSTEM: 'offscreen', BROAUDIO_BACKEND: 'null' }, bro_ = path.join(bin, 'bro.exe');
     const cli = (...args) => { const r = cp.spawnSync(bro_, args, { env, encoding: 'utf8' }); must(r.status === 0, args.join(' ') + ': ' + r.stdout + r.stderr); return r.stdout.trim(); };
     const keyFile = path.join(scratch, 'test.key'), key = cli('--update-key', keyFile);
+    const heard = [];
     const server = http.createServer((req, res) => {
+        if (req.method === 'POST') { let t = ''; req.on('data', (c) => { t += c; }); req.on('end', () => { heard.push([req.url, JSON.parse(t)]); res.writeHead(200); res.end('{}'); }); return; }
         const file = path.join(served, req.url.replace('/apps/', ''));
         if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
         const body = fs.readFileSync(file); res.writeHead(200, { 'Content-Length': body.length }); res.end(body);
@@ -28,12 +30,12 @@ async function run() {
         fs.mkdirSync(app, { recursive: true });
         fs.writeFileSync(path.join(top, 'versions', 'state.txt'), 'exe=\ncurrent=' + number + '\n');
         fs.writeFileSync(path.join(v, 'bro.json'), JSON.stringify({ default_app: 'demos/jotter', update: { app: 'jotter', url: url + 'jotter/', key } }));
-        fs.writeFileSync(path.join(app, 'bro.json'), JSON.stringify({ id: 'jotter', name: 'Jotter', description: 'Keeps a line.', version: '1.' + number }));
+        fs.writeFileSync(path.join(app, 'bro.json'), JSON.stringify({ id: 'jotter', name: 'Jotter', description: 'Keeps a line.', version: '1.' + number, shelf: { facts: ['1 to 4'], how: ['Write.'] } }));
         fs.writeFileSync(path.join(app, 'index.html'), `<p>${number}</p><script>const fs=require('fs');fs.mkdirSync(bro.app.dataDir,{recursive:true});fs.appendFileSync(bro.app.dataDir+'/kept.txt','${number} ');</script>`);
         cli('--publish-update', top, '--key', keyFile, '--to', path.join(served, 'jotter'));
         fs.writeFileSync(path.join(served, 'index.json'), JSON.stringify([{ id: 'jotter', name: 'Jotter', about: 'Keeps a line.', size: 100, version: '1.' + number, number, engine }]));
     };
-    const its = installer({ url, key, engine: 5, dir, exe: bro_, env }), one = async () => (await its.list()).find((a) => a.id === 'jotter');
+    const its = installer({ url, key, engine: 5, dir, exe: bro_, env, who: () => 'Kim' }), one = async () => (await its.list()).find((a) => a.id === 'jotter');
     const fails = async (p) => { try { await p; return ''; } catch (e) { return e.message || String(e); } };
     const keptBy = () => { let t = ''; const look = (d) => { for (const f of fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }) : []) f.isDirectory() ? look(path.join(d, f.name)) : f.name === 'kept.txt' && (t = fs.readFileSync(path.join(d, f.name), 'utf8')); }; look(home); return t; };
     const until = async (is, what) => { const t = Date.now(); while (!await is()) { must(Date.now() - t < 20000, what); await new Promise((r) => setTimeout(r, 50)); } };
@@ -47,7 +49,7 @@ async function run() {
         await its.install('jotter', (p) => told.push(p));
         must(told.length && told.every((p) => p >= 0 && p <= 1) && told.at(-1) === 1, 'progress: ' + told);
         a = await one();
-        must(a.installed && !a.newer && !a.runs, JSON.stringify(a));
+        must(a.installed && !a.newer && !a.runs && !a.asks && a.facts[0] === '1 to 4' && a.how[0] === 'Write.', JSON.stringify(a));
 
         await its.play('jotter');
         await until(() => keptBy() === '100 ', 'it runs and keeps its line: ' + keptBy());
@@ -55,12 +57,19 @@ async function run() {
         await its.play('jotter');
         await close();
         must(keptBy() === '100 ', 'a second click started no second');
+        must((await one()).asks, 'played, so it is asked how it was');
+        await its.tell('jotter', 2, 'more lines');
+        must(JSON.stringify(heard) === JSON.stringify([['/played', { app: 'jotter', version: '1.100', person: 'Kim', again: 2, words: 'more lines' }]]), JSON.stringify(heard));
+        must(!(await one()).asks, 'and once is enough');
 
         publish(200);
         must((await one()).newer, 'a newer one is offered');
         await its.play('jotter');
         await until(() => keptBy() === '100 200 ', 'the newer one starts, with what was kept: ' + keptBy());
         await close();
+        must((await one()).asks, 'the next time it is asked again');
+        await its.tell('jotter');
+        must(!(await one()).asks && heard.length === 1, 'who would rather not say is left alone');
 
         publish(300, 6);
         must((await one()).needsNewer, 'packed for a newer Fresh Eyes');

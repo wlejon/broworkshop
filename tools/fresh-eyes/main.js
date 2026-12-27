@@ -289,7 +289,7 @@ export async function openShelf(source) {
         try { await shelf.look(); } finally { looking = false; }
     }, SHELF_AGAIN);
 }
-if (offered) openShelf(installer(offered));
+if (offered) openShelf(installer({ ...offered, who: () => app.person || store.prefs.data.person }));
 
 // --- wiring ---------------------------------------------------------------------------------
 

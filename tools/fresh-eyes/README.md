@@ -63,11 +63,15 @@ somebody whose copy lacks it. Their answers say which version of an app they tri
 A copy packed with a key can also bring whole apps to the computer, start them, renew them and
 take them away (`installed.js`). Each runs on the copy's own engine; Windows is told of none. What an
 app keeps for the person stays when it is removed. To offer one, with `shelf.jpg` as its picture
-and an `id`, a `description` and a `version` in its `bro.json`:
+and an `id`, a `description` and a `version` in its `bro.json`, and if it likes a `shelf` there with
+`facts` (a few words each: how many play, whether there is a clock) and `how` (it goes, in a few steps):
 
     tools/fresh-eyes/pack-app.sh demos/orrery http://<address>:8765/apps/ <key file> <folder>
 
 and copy what is in the folder into `apps/` of the server's data folder, `index.json` last.
+Once an installed app is closed its card asks whether they would play it again, with a line for
+more. `curl http://<address>:8765/played` reads what they said, each with the app's version.
+
 An app is only ever taken when its signature is by the key the copy was packed with.
 
 The server answers anyone on the local network, without a password, and starts nothing. The database and files are in the app's data folder

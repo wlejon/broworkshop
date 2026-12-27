@@ -3,7 +3,16 @@
   "id": "hollowstair",
   "name": "Hollowstair",
   "description": "A tower of a hundred keepers. Your creatures fight in sets, each on its own beat; remake the sets as you like, nobody hurries you.",
-  "version": "0.2.0",
+  "version": "0.3.0",
+  "shelf": {
+    "facts": ["1 to 4, all on one side", "No clock", "Come and go any time"],
+    "how": [
+      "Lay creatures as sets: one kind in a row, or one number in different kinds.",
+      "Every set on the stair can be taken apart and made anew, whoever laid it.",
+      "Where a set stands is when it strikes. The keeper shows its own strikes beforehand.",
+      "When a keeper falls, two sets climb on with you and the others go home for good."
+    ]
+  },
   "width": 1600,
   "height": 960,
   "minWidth": 1100,
