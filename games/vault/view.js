@@ -6,7 +6,7 @@ import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit 
 import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, LEAD, BEAT, HABITS, blastOf, onBench, handOf, shut, foresee, forecast, worn } from "./rules.js";
 import { houseOf, turned } from "./houses.js";
 import { laidOut, lacks } from "./plans.js";
-import { BELLS, ROOMS, GIFTS, roomOf } from "./locks.js";
+import { BELLS, ROOMS, GIFTS } from "./locks.js";
 import { createStage } from "./stage.js";
 
 export const KIND = [
@@ -89,7 +89,7 @@ export async function createView(canvas, under_) {
             if (e.what === 'held') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: KIND[BRACE].glow, t: clock }); rise(...BENCHES[e.by], 'held', KIND[BRACE].glow, 24); }
             if (e.what === 'struck') { rings.push({ x: sx(e.x), y: sy(e.y), r: blastOf(state) * u, colour: '#ff5a48', t: clock, full: true }); for (const id of e.ids) at[id].fell = clock; }
             if (e.what === 'unlocked') { rise(EXIT[0], 3.2, e.last ? 'The vault is open' : 'The lock is open', '#ffe9b0', 44); rings.push({ x: sx(EXIT[0]), y: sy(EXIT[1]), r: 5 * u, colour: '#ffd98a', t: clock }); }
-            if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'hit', '#ff7a66', 24); }
+            if (e.what === 'hit') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, e.times > 2 ? `hit: \u00d7${e.times / 2} is gone` : 'hit', '#ff7a66', 24); }
             if (e.what === 'banked') { const p = state.players[e.p]; rise(p.x, p.y - 0.6, 'banked ' + e.v, '#ffe9b0', 28); }
             if (e.what === 'landed' && e.moved) { const p = state.players[e.p]; rise(p.x + (p.x < WIDE / 2 ? -0.95 : 0.95), p.y + 0.2, e.moved + ' remade', PEOPLE[e.p], 18); }
         }
@@ -150,9 +150,11 @@ export async function createView(canvas, under_) {
                 piece(id, at[id].x, at[id].y, { scale: fits(ids.length), ghost: ui.hint && ui.hint.ids.has(id) ? '#7fe0c0' : ui.picked.has(id) ? '#fff' : by.get(id) || '', bad: odd.includes(id), mute: silent.has(id) });
             });
             const beside = [sx(x) - w / 2 + 10, sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15)];
-            if (bad) write(lacks(ids), ...beside, 15, '#f5b56a', 'left', 650);
-            else if (mute.has(b) && !touched) write(`struck on ${mute.get(b).on}, before ${mute.get(b).n === 1 ? 'one goes' : mute.get(b).n + ' go'} off`, ...beside, 15, '#ff9a8a', 'left', 650);
-            else if (f && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids)) write('as before: pays half', ...beside, 15, '#d9c48a', 'left', 650);
+            // (Short where the numbers of many strikes stand beside it.)
+            const long = (tags.get(b) || []).length < 3;
+            if (bad) write(lacks(ids), ...beside, 17, '#f5b56a', 'left', 650);
+            else if (mute.has(b) && !touched) write(long ? `struck on ${mute.get(b).on}, before ${mute.get(b).n === 1 ? 'one goes' : mute.get(b).n + ' go'} off` : `${mute.get(b).n} too late`, ...beside, 17, '#ff9a8a', 'left', 650);
+            else if (f && ids.some((id) => kindOf(id) === DRILL) && worn(state, ids)) write(long ? 'as before: pays half' : 'pays half', ...beside, 17, '#d9c48a', 'left', 650);
             // The strikes that would fall here, as things lie: on which number.
             (tags.get(b) || []).forEach((s, k) => {
                 const tx = sx(x) + w / 2 - 14 - k * 27, ty = sy(y) + (y < 4 ? 1 : -1) * (h / 2 + 15);
@@ -227,7 +229,8 @@ export async function createView(canvas, under_) {
             if (!ui.drag || !ui.drag.ids.includes(id)) piece(id, at[id].x, at[id].y, { scale: 1.3, ghost: ui.hint && ui.hint.ids.has(id) ? '#7fe0c0' : ui.picked.has(id) ? '#fff' : ui.no === id ? '#f0a04a' : '' });
         });
         if (ui.overChute) { round(chute.x, chute.y, chute.w, chute.h, 8); g.fillStyle = '#ffffff1c'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ffffff80'; g.stroke(); }
-        write('Swap up to 3 for new ones', chute.x + chute.w / 2, chute.y + 16, 13, SOFT);
+        write('Swap up to 3', chute.x + chute.w / 2, chute.y + 17, 17, TEXT, 'center', 650);
+        if (!me.trade.length) { write('drop them here: new ones', chute.x + chute.w / 2, chute.y + 56, 14, SOFT); write('come after the bell', chute.x + chute.w / 2, chute.y + 74, 14, SOFT); }
         me.trade.forEach((id, k) => { seen_.add(id); go(id, chute.x + chute.w / 2 + (k - 1) * (tw * 0.9 + 5), chute.y + 66); if (!ui.drag || !ui.drag.ids.includes(id)) piece(id, at[id].x, at[id].y, { scale: 0.9 }); });
     }
 
@@ -262,7 +265,7 @@ export async function createView(canvas, under_) {
     function lock(state, f) {
         const { need, got, open, pays } = state.lock, { x, y, r } = door, R = r + 15, low = y + R;
         const arc = (v, colour, wide = 13) => { if (v <= 0) return; g.beginPath(); g.arc(x, y, R, -TAU / 4, -TAU / 4 + TAU * Math.min(1, v / need)); g.lineWidth = wide; g.strokeStyle = colour; g.stroke(); };
-        write(roomOf(state.round) === ROOMS ? 'The vault' : 'The lock', x, y - R - 20, 18, TEXT, 'center', 700);
+        write(state.room === ROOMS ? 'The vault' : 'The lock', x, y - R - 20, 18, TEXT, 'center', 700);
         arc(need, '#0c1214d9', 19); arc(need, '#26343a');
         // (Paler: what the bell would bring; in the sweep, what still lies on the floor.)
         if (!open) arc(got + (f ? f.coins : state.coins.reduce((a, c) => a + c.v, 0)), f ? '#80693a' : '#b9964a');
@@ -273,10 +276,23 @@ export async function createView(canvas, under_) {
 
     /** At the left: which room it is, everybody, and what they have been given. */
     function people(state, ui) {
-        write(`Room ${roomOf(state.round)} of ${ROOMS}`, 14, 32, 23, TEXT, 'left', 700);
-        write(state.round % BELLS ? 'first bell' : 'last bell', 14, 60, 18, state.round % BELLS ? TEXT : '#ffd98a', 'left', 600);
-        if (state.house) write(houseOf(state).name, 14, 86, 16, '#ffe2a6', 'left', 650);
-        let y = state.house ? 132 : 116;
+        write(`Lock ${state.room} of ${ROOMS}`, 14, 32, 23, TEXT, 'left', 700);
+        // The bells of the night, those that have rung dark: what is left until dawn.
+        const left = BELLS - state.round + (state.phase === QUIET ? 1 : 0);
+        for (let k = 0; k < BELLS; k++) { g.beginPath(); g.arc(21 + k * 21, 60, 6.5, 0, TAU); g.fillStyle = k < BELLS - left ? '#26343a' : '#ffd166'; g.fill(); g.lineWidth = 2; g.strokeStyle = k < BELLS - left ? '#4a5b62' : '#12181b'; g.stroke(); }
+        write(left > 1 ? `${left} bells until dawn` : left ? 'the last bell before dawn' : 'dawn', 14, 84, 16, left > 1 ? TEXT : '#ffd98a', 'left', 600);
+        let y = 126;
+        if (state.house) {
+            write(houseOf(state).name, 14, 116, 17, '#ffe2a6', 'left', 700);
+            y = 138;
+            let line = '';
+            for (const word of [...houseOf(state).says.split(' '), '']) {
+                g.font = `600 15px ${FONT}`;
+                if (word && g.measureText(`${line} ${word}`).width < 196) { line += (line ? ' ' : '') + word; continue; }
+                write(line, 14, y, 15, SOFT, 'left', 600); y += 20; line = word;
+            }
+            y += 20;
+        }
         for (const p of state.players) {
             if (!p.on) continue;
             const x = 14;

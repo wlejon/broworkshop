@@ -104,7 +104,7 @@ function set(circuits, strike, many = 1) {
     same([to(5), to(0)], [1, 0], 'no further than the last house that is open');
     game.sit(s, 1, 'Ben', { nights: 9, best: {}, marks: [1, 1, 3, 0, 0, 0] }); same(to(3), 3, 'whoever has got further takes the others along');
     game.sit(s, 2, 'Cid', { nights: 4, best: { 1: 50 } }); same(to(1), 1, 'a book from before there were houses is still good');
-    s.lock.open = true; s.opened = 4; s.players[0].did.best = 5; s.round = 8; s.phase = SWEEP; s.t = 100000; s.lock.open = true;
+    s.lock.open = true; s.room = s.opened = 4; s.players[0].did.best = 5; s.round = 7; s.phase = SWEEP; s.t = 100000; s.lock.open = true;
     game.step(s, [0, 0, 0, 0], [null, null, null, null]);
     same([s.phase, s.players.slice(0, 3).map((p) => p.book.marks[1]), s.players.slice(0, 3).map((p) => p.had)], [OVER, [7, 7, 7], [0, 1, 0]], 'marks are everybody\'s who is there');
 }
@@ -175,7 +175,14 @@ vault.running = false;
     ok(s.phase === DOORS && p.bank === was + pays && s.opened === 1, 'enough gold opens the lock, and it pays'); go(30); shot('doors');
     const { gift } = s.doors[2], r = document.querySelectorAll('.door')[2].getBoundingClientRect(); click(r.left + 50, r.top + 50); go(60);
     ok(s.phase === QUIET && s.round === 3 && s.gifts[0] === gift && s.lock.bold && !s.lock.open, 'the bold door: its gift, and a harder lock');
-    through(); s.lock.got = 0; s.where.fill(-1); s.strikes = []; const { alarm } = s; through(); ok(s.round === 5 && s.alarm >= alarm + 3, 'a lock that holds makes the warden bolder, and one goes on');
+    s.where.fill(-1); s.strikes = []; through(); const { alarm } = s; const { need } = s.lock; s.lock.got = 20; s.where.fill(-1); s.strikes = []; through();
+    same([s.round, s.room, s.lock.need, s.lock.got >= 20, s.alarm], [5, 2, need, true, alarm], 'a lock that holds keeps what it has, and nothing gets harder');
+    // The last lock, with four bells left: the night is won there and then.
+    s.room = 4; s.opened = 3; s.lock.open = false; s.lock.got = s.lock.need - 1; s.where.fill(-1); run(DRILL, 1, 4).forEach((id) => { s.where[id] = 0; }); s.strikes = []; p.haul = 0; p.times = 2;
+    const had = p.bank, { pays: last } = s.lock; order(s, p, [OPS.DONE]);
+    for (let i = 0; i < 1200 && s.phase !== OVER; i++) { if (s.coins[0]) mouseMove(...vault.view.toScreen(s.coins[0].x, s.coins[0].y)); go(1); }
+    go(30); const words = document.getElementById('locks').textContent;
+    ok(s.phase === OVER && p.bank >= had + last + 4 * Math.floor(last / 2) && words.includes('4 bells to spare'), 'the last lock ends the night, and bells that are left pay: ' + words); shot('won');
     vault.begin({ partners: 3, wit: 80, seed: 31 }); vault.step(); vault.step(); vault.step(); vault.step();
     s = vault.state; const play = () => { if (s.phase === DOORS && s.players[0].door < 0) order(s, s.players[0], [OPS.DOOR, 0]); game.step(s, [think(s, s.players[0], 0.8), 0, 0, 0], [null, null, null, null]); };
     ok(s.players.every((p) => p.on), 'three partners');

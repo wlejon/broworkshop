@@ -1,10 +1,13 @@
-// locks.js — the longer way through a night: four rooms of two bells, each with
-// a lock that opens for the gold everybody together picks up in it. An open lock
-// pays all, and gives a choice of three gifts for the rest of the night.
+// locks.js — the longer way through a night: four locks, one behind the other,
+// and so many bells until dawn. A lock opens for the gold everybody together
+// picks up, however many bells that takes: what it has it keeps, and what is over
+// goes to the next. An open lock pays all, and gives a choice of three gifts for
+// the rest of the night. The night ends with the last lock, or at dawn.
 
-/** Bells in each room, and rooms in a night. The last lock is the vault itself. */
-export const BELLS = 2, ROOMS = 4;
-export const roomOf = (round) => Math.ceil(round / BELLS);
+/** Bells in a night, and its locks. The last lock is the vault itself. */
+export const BELLS = 9, ROOMS = 4;
+/** How far on the night is, 0 to 7: by the locks that are open, never by the bells it took. */
+export const level = (state) => 2 * (state.room - 1) + Math.min(1, state.tries);
 /** The gold each room's lock asks for, by how many play. */
 const NEED = [[], [50, 110, 160, 200], [80, 170, 280, 390], [110, 260, 420, 550], [140, 350, 560, 720]];
 
@@ -18,11 +21,13 @@ export const GIFTS = [
 ];
 export const has = (state, gift) => state.gifts.includes(gift);
 
-/** `ask`: how much more than the first house's locks this one asks for. */
+/** `ask`: how much more than the first house's locks this one asks for. What the last lock had too much is in this one already. */
 export function openRoom(state, many, bold = false, ask = 1) {
-    const need = Math.floor(NEED[many || 1][roomOf(state.round) - 1] * ask * (bold ? 1.4 : 1));
-    state.lock = { need, got: 0, open: false, bold, pays: Math.floor(need / 2 * (bold ? 3 : 1) / (many || 1)) };
+    const need = Math.floor(NEED[many || 1][state.room - 1] * ask * (bold ? 1.4 : 1)), over = state.lock ? Math.max(0, state.lock.got - state.lock.need) : 0;
+    state.lock = { need, got: Math.min(over, need - 1), open: false, bold, pays: Math.floor(need / 2 * (bold ? 3 : 1) / (many || 1)) };
 }
+/** What each gets for every bell that is left when the vault opens. */
+export const early = (state) => Math.floor(state.lock.pays / 2);
 /** Three gifts nobody has yet; the third comes with a harder lock that pays three times as much. */
 export function offer(state, chance) {
     const left = GIFTS.filter((o) => !has(state, o.id)).map((o) => o.id);

@@ -13,7 +13,9 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   whatever is none says what it lacks. What one has laid can be taken back until
   the bell.
 - **No clock.** Nobody is hurried. The computer lays something no more often than
-  people do. The bell rings when all are done.
+  people do, leaves what a person has just laid where it is, and in the run leaves
+  them the gold beside them. The bell rings when all are done. Menu goes to the
+  first page and back; the night waits.
 - **Kinds.** A Drill throws out gold on its beat, as much as its circuit is long.
   A Coil doubles the drills that go off with it, a second one trebles them. A
   Brace holds a strike on its beat. A Lure draws a strike to its own bench.
@@ -32,11 +34,14 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
 
 ## A night
 
-Four rooms of two bells each. A room's lock fills with the gold everybody picks up
-in it, whoever does. When it opens it pays each of them, and they choose one of
-three gifts for the rest of the night; the third comes with a harder lock that pays
-three times as much. If it holds they go on all the same, and the warden strikes
-once more at every bell. The fourth lock is the vault. The best sum is kept for each house and number of players.
+Four locks, one behind the other, and nine bells until dawn. A lock fills with the
+gold everybody picks up, whoever does, for as many bells as it takes: it keeps what
+it has, and what is over goes to the next. When it opens it pays each of them, and
+they choose one of three gifts for the rest of the night; the third comes with a
+harder lock that pays three times as much. The warden grows stronger with every
+lock that opens, and never because one has held. The fourth lock is the vault: the
+night ends when it opens, and each bell that is left pays half of what the lock
+pays. The best sum is kept for each house and number of players.
 
 ## The town
 
@@ -52,8 +57,9 @@ one before it open, and they take the others along. Each has one rule of its own
 | The Restless House | every strike goes for the circuit changed last |
 | The Deep Vault | every strike needs both braces, and pays four times when it is held |
 
-In each there are three marks for one's book: the vault opened, all four locks
-opened in one night, and five pieces remade at one go by one of the people.
+In each there are three marks for one's book: the vault opened, the vault opened
+with two bells left, and five pieces moved from bench to bench at one go by one of
+the people.
 
 ## Controls
 

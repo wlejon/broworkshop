@@ -4,19 +4,19 @@
 // chance but the state's own seed, and no arithmetic two computers could do
 // differently, so everybody who has the same inputs has the same game.
 //
-// A night is ROUNDS rounds. In the QUIET everyone remakes the circuits on the
-// benches for as long as they like. When all are done the bell rings, and in the
-// SWEEP nine beats go by: on beat n every piece numbered n goes off, while the
-// warden strikes on the beats it has shown. In the sweep nothing is remade. After
-// every second bell there is a lock (locks.js); if it opens, everybody points at
-// one of three doors (DOORS).
+// A night is at most ROUNDS rounds. In the QUIET everyone remakes the circuits on
+// the benches for as long as they like. When all are done the bell rings, and in
+// the SWEEP nine beats go by: on beat n every piece numbered n goes off, while the
+// warden strikes on the beats it has shown. In the sweep nothing is remade. When
+// the gold has opened a lock (locks.js), everybody points at one of three doors
+// (DOORS); behind the last lock the night is won.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, pieceOf, isCircuit, isGroup } from "./sets.js";
 import { onBench, handOf, shut, stage, settle } from "./plans.js";
-import { BELLS, ROOMS, has, openRoom, offer, chosen } from "./locks.js";
+import { BELLS, ROOMS, level, has, openRoom, early, offer, chosen } from "./locks.js";
 import { houseOf, turned } from "./houses.js";
 export { onBench, handOf, shut };
 
-export const FPS = 60, ROUNDS = BELLS * ROOMS, SEATS = 4;
+export const FPS = 60, ROUNDS = BELLS, SEATS = 4;
 /** The room in its own units; the benches' places; the way out. */
 export const WIDE = 16, DEEP = 9;
 export const BENCHES = [[2.6, 1.7], [6.2, 1.5], [9.8, 1.5], [13.4, 1.7], [4.2, 4.5], [11.8, 4.5], [2.6, 7.3], [6.2, 7.5], [9.8, 7.5], [13.4, 7.3]];
@@ -38,7 +38,7 @@ export const HABITS = [
     { name: 'Newest', says: 'the circuit that was changed last' },
     { name: 'Greedy', says: 'whoever carries the most, wherever they run' },
 ];
-/** Strikes in each round, by how many play; and how many of the habits it draws them from. */
+/** Strikes at each level of the night (locks.js), by how many play; and how many of the habits it draws them from. */
 const STRIKES = [[], [1, 1, 2, 2, 2, 3, 3, 4], [1, 2, 2, 2, 3, 3, 4, 5], [1, 2, 3, 3, 4, 4, 5, 6], [1, 2, 3, 4, 4, 5, 6, 7]], KNOWS = [1, 2, 2, 3, 3, 4, 4, 4];
 
 /** STAGE [piece, bench or HOME], CLEAR, DONE, TRADE [piece], BANK, DOOR [which]. */
@@ -53,6 +53,8 @@ const playing = (state) => state.players.filter((p) => p.on).length;
 export function createState(seed, seats, house = 0) {
     const state = {
         seed: (seed >>> 0) || 1, frame: 0, phase: QUIET, t: 0, round: 1, house,
+        /** Which of the locks they are at, and how many bells it has held already. */
+        room: 1, tries: 0,
         /** Of every piece: -1 in the bag, 0-9 on that bench, 100 + p in p's hand. */
         where: new Array(PIECES).fill(-1),
         /** Of every piece: the bench it lay on when the last sweep was over, or -1. */
@@ -169,7 +171,7 @@ const richest = (state) => state.players.reduce((a, p) => (p.on && (!a || p.haul
  * holds as long as there are any, so what held it last time has to be remade.
  */
 function announce(state) {
-    const many = Math.min(7, STRIKES[playing(state) || 1][state.round - 1] + Math.floor(state.alarm / 3)), beats = [2, 3, 4, 5, 6, 7, 8, 9];
+    const many = Math.min(7, STRIKES[playing(state) || 1][level(state)] + Math.floor(state.alarm / 3)), beats = [2, 3, 4, 5, 6, 7, 8, 9];
     const braced = new Set();
     for (let id = 0; id < PIECES; id++) if (kindOf(id) === BRACE && state.where[id] >= 0 && state.where[id] < 10) braced.add(numberOf(id));
     state.strikes = [];
@@ -177,7 +179,7 @@ function announce(state) {
         const open = beats.filter((n) => !braced.has(turned(state, n))), from = open.length ? open : beats, beat = from[chance(state, from.length)];
         beats.splice(beats.indexOf(beat), 1);
         // (A heavy one, `need` 2, is held only by both braces of its number: the later and the more play, the more of them.)
-        const house = houseOf(state), heavy = (chance(state, 9) < state.round + playing(state) - 3 || !!house.heavy), habit = chance(state, KNOWS[state.round - 1]);
+        const house = houseOf(state), heavy = (chance(state, 9) < level(state) + playing(state) - 2 || !!house.heavy), habit = chance(state, KNOWS[level(state)]);
         // (`n`: the number that goes off on its beat, which is what holds or lures it.)
         state.strikes.push({ beat, n: turned(state, beat), need: heavy ? 2 : 1, habit: house.newest ? NEWEST : habit, target: -1, x: 0, y: 0, locked: false, braced: false, lured: false, done: false });
     }
@@ -202,7 +204,7 @@ export function foresee(state, s) {
 }
 
 /** What a held strike throws out. */
-export const thanks = (state, s) => (6 + 2 * state.round) * (houseOf(state).heavy || s.need) * (has(state, 'braces') ? 2 : 1);
+export const thanks = (state, s) => (8 + 2 * level(state)) * (houseOf(state).heavy || s.need) * (has(state, 'braces') ? 2 : 1);
 
 /**
  * What the coming sweep brings if nothing is changed any more: { coins, by:
@@ -345,10 +347,12 @@ function sweep(state) {
         if (!p.on || p.stun) continue;
         for (const c of state.coins) if (c.left && (c.x - p.x) ** 2 + (c.y - p.y) ** 2 < reach ** 2) {
             p.haul += c.v; p.did.grabbed += c.v; c.left = 0; lock.got += c.v;
-            if (!lock.open && lock.got >= lock.need) { lock.open = true; state.opened++; for (const o of state.players) if (o.on) o.bank += lock.pays; say(state, 'unlocked', { pays: lock.pays, last: state.round >= ROUNDS }); }
- say(state, 'grab', { p: p.i, v: c.v, x: c.x, y: c.y }); }
+            if (!lock.open && lock.got >= lock.need) { lock.open = true; state.opened++; for (const o of state.players) if (o.on) o.bank += lock.pays; say(state, 'unlocked', { pays: lock.pays, last: state.room === ROOMS }); }
+            say(state, 'grab', { p: p.i, v: c.v, x: c.x, y: c.y }); }
     }
     state.coins = state.coins.filter((c) => c.left > 0);
+    // Once nothing can happen any more nobody waits for the empty beats.
+    if (at >= 0 && !state.coins.length && !state.strikes.some((s) => !s.done) && !state.where.some((w, id) => w >= 0 && w < 10 && turned(state, numberOf(id)) > beat)) state.t = Math.max(state.t, SWEEP_LONG - 45);
     if (state.t >= SWEEP_LONG) endRound(state);
 }
 
@@ -388,23 +392,23 @@ function strike(state, s, live) {
     say(state, 'struck', { b: s.target, x, y, ids, spent, crushed });
     for (const p of state.players) {
         if (!p.on || (p.x - x) ** 2 + (p.y - y) ** 2 > far ** 2) continue;
+        say(state, 'hit', { p: p.i, times: p.times, haul: p.haul });
         p.stun = STUN; p.clean = false; p.times = 2; p.did.hit++; p.tx = -1;
         state.alarm++;
-        say(state, 'hit', { p: p.i });
     }
 }
 
 function endRound(state) {
     for (const p of state.players) if (p.on && p.clean && p.haul) p.times = Math.min(8, p.times + 1);
-    if (state.round >= ROUNDS) {
-        for (const p of state.players) if (p.on) bank(state, p);
+    const { lock } = state, won = lock.open && state.room === ROOMS;
+    if (won || state.round >= ROUNDS) {
+        for (const p of state.players) if (p.on) { bank(state, p); if (won) p.bank += (ROUNDS - state.round) * early(state); }
         state.phase = OVER; say(state, 'over');
         return;
     }
     state.coins = [];
-    if (state.round % BELLS) { nextRound(state); return; }
-    // The room is behind them. A lock that has held makes the warden bolder: a strike more at every bell.
-    if (!state.lock.open) { state.alarm += 3; say(state, 'shut'); nextRound(state); return; }
+    // A lock that has held keeps what it has, and is no harder at the next bell.
+    if (!lock.open) { state.tries++; say(state, 'shut', { lacks: lock.need - lock.got }); nextRound(state); return; }
     state.phase = DOORS; state.t = 0;
     offer(state, (n) => chance(state, n));
     for (const p of state.players) p.door = -1;
@@ -421,7 +425,7 @@ function doors(state) {
 function nextRound(state, bold = false) {
     state.round++; state.phase = QUIET; state.t = 0;
     state.old = state.where.map((w) => (w >= 0 && w < 10 ? w : -1));
-    if (state.round % BELLS === 1) openRoom(state, playing(state), bold, houseOf(state).ask);
+    if (state.lock.open) { state.room++; state.tries = 0; openRoom(state, playing(state), bold, houseOf(state).ask); }
     while (new Set(state.where.filter((w) => w >= 0 && w < 10)).size < LEAST[playing(state) || 1]) { const was = state.seed; layFresh(state); if (state.seed === was) break; }
     for (const p of state.players) if (p.on) {
         const back = p.trade.filter((id) => state.where[id] === 100 + p.i);
