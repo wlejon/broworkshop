@@ -122,3 +122,10 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #over .begins b { white-space: nowrap; }
 /* What a keeper does stands beside it, not over its face. */
 #habits { left: 20px; top: 62px; transform: none; flex-direction: column; align-items: flex-start; flex-wrap: nowrap; width: min(300px, 18vw); font-size: 17px; line-height: 1.25; }
+/* Who waits on the next floor. */
+#over .above { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 12px; background: #ffffff10; text-align: left; } #over .above b { display: block; color: var(--text); font-size: 17px; } #over .above p { font-size: 15px; line-height: 1.25; margin-top: 3px; } #over .above .fear { padding: 0; background: none; }
+/* Sitting down: until the others' stair is here. */
+.joining::after { content: 'Sitting down'; position: fixed; inset: 0; z-index: 64; display: flex; align-items: center; justify-content: center; background: #0d1116e0; color: #f3ecdd; font-size: 34px; font-weight: 700; }
+.piece[data-by]::before { font-size: 12px; opacity: 0.92; }
+#over .dare i:empty { display: none; }
+#over.beside.many h2 { font-size: 22px; } #over.beside.many .small { display: none; } #over.beside.many .ask { font-size: 16px; } #over.beside.many .go { padding: 10px 14px; font-size: 18px; flex: none; } #over.beside.many .dare { padding: 6px 10px; }

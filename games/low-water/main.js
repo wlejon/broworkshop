@@ -19,7 +19,7 @@ const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', Arr
 const save = () => localStorage.setItem('low-water', JSON.stringify(kept)), own = () => new Room(game, { seed: Date.now() % 1e6, name: kept.name || 'You' });
 const wall = createWallView({ land: (plan) => room.say([LAND, ...spotsToBytes(plan)]), ready: (on) => room.say([READY, on ? 1 : 0]), clamp: (place) => room.say([CLAMP, place]), dare: (times) => room.say([DARE, times]), hush: (on) => room.say([HUSH, on ? 1 : 0]), without: (seat) => room.say([WITHOUT, seat]), take: (on) => room.say([TAKE, on ? 1 : 0]), unlay: () => room.say([UNLAY]), sound: (kind) => sound.play(kind) }, kept.seen);
 const book = createBook(kept.book, save);
-const among = createAmong($('talk'), { note: (t) => { $('table').textContent = t; }, heard: (kind) => sound.play(kind) });
+const among = createAmong($('talk'), { note: (t) => { $('table').textContent = t; }, heard: (kind) => sound.play(kind), back: (seat) => wall.back(seat) });
 let tips = createTips(kept.seen), room = own(), paused = false, surge = 0, nights = 0, told = 0, before = 0;
 
 const wished = () => room.say([WISH, kept.all, kept.skill, kept.sea, kept.walls]);

@@ -85,7 +85,7 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 }
 {   // Who takes a mate's place begins with nothing brought in, and the sum of all stays; who comes back finds theirs.
     const s = game.begin(5), none = [0, 0, 0, 0]; game.sit(s, 0); game.step(s, none, [[2, 3, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]); s.night.players[0].bank = 7; s.night.players[1].bank = 30;
-    game.sit(s, 1); assert(s.night.players[1].bank === 0 && s.mated === 30 && s.night.players[0].bank === 7, 'a mate\'s points went to a person'); s.night.players[1].bank = 12; game.leave(s, 1); game.sit(s, 1); assert(s.night.players[1].bank === 12, 'who came back lost what was theirs');
+    game.sit(s, 1); assert(s.night.players[1].bank === 0 && s.night.players[3].bank === 30 && s.night.players[0].bank === 7, 'a mate\'s points went to a person'); s.night.players[1].bank = 12; game.leave(s, 1); game.sit(s, 1); assert(s.night.players[1].bank === 12, 'who came back lost what was theirs');
     s.night.over = 1; assert(game.result(s).bank === 49, 'the sum of all: ' + game.result(s).bank);
 }
 {   // Who is ready stays so while others make it better, and is asked again when less holds than before.
@@ -119,9 +119,20 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 {   // Alone, two stretches stay calm in the first tide and one in the second; with others none does.
     for (const [all, calm] of [[1, [2, 1, 0]], [3, [0, 0, 0]]]) for (let tide = 1; tide <= 3; tide++) { const s = game.begin(7); game.sit(s, 0); game.step(s, [0, 0, 0, 0], [[2, all, 1, 1], 0, 0, 0]); game.step(s, [0, 0, 0, 0], [[1], 0, 0, 0]); const n = s.night; for (let t = 1; t < tide; t++) { let g = 0; while (n.phase !== 'wall' && g++ < 12000) game.step(s, [0, 0, 0, 0], [0, 0, 0, 0]); n.wall.strikes.forEach((q) => { q.weight = 0; }); g = 0; while (n.phase === 'wall' && g++ < 9000) game.step(s, [0, 0, 0, 0], [n.ready[0] ? 0 : [4, 1], 0, 0, 0]); } const got = n.wall.strikes.filter((q) => !q.weight).length; assert(n.tide === tide && got === calm[tide - 1], `all ${all} tide ${n.tide}: ${got} calm`); }
 }
+{   // Who comes into a running night is one more: the mates stay, with what they brought in, and the wave is no heavier; only with no place free one of them goes.
+    const none = [0, 0, 0, 0], s = game.begin(5); game.sit(s, 0); game.step(s, none, [[2, 3, 1, 1], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]); for (let i = 0; i < 1500; i++) game.step(s, none, none); const n = s.night, brought = n.players[1].bank + n.players[2].bank; assert(brought > 0, 'mates bring something'); const got = n.players.map((p) => p.bank);
+    const mates = () => n.players.filter((p) => p.here && p.mate).length; game.sit(s, 1); game.step(s, none, none); assert(mates() === 2 && n.players[1].bank === 0 && n.players[3].bank >= got[1], `mates ${mates()}, theirs ${n.players[3].bank}`);
+    game.sit(s, 2); game.step(s, none, none); assert(mates() === 1 && s.late.join() === '0,1,2,0', `${mates()} ${s.late}`); game.leave(s, 1); game.step(s, none, none); assert(mates() === 1 || mates() === 2, 'after one has left'); game.sit(s, 1); game.step(s, none, none); assert(mates() === 1 && s.late[1] === 1);
+    // The next tide asks what it would have asked without them.
+    const alike = (late) => { const o = game.begin(9); game.sit(o, 0); game.step(o, none, [[2, 3, 1, 1], 0, 0, 0]); game.step(o, none, [[1], 0, 0, 0]); if (late) { game.sit(o, 1); game.sit(o, 2); } const m = o.night; let g = 0; while (m.phase !== 'wall' && g++ < 12000) game.step(o, none, none); m.rng = 77; m.wall.spots = []; m.wall.strikes.forEach((q) => { q.weight = 0; }); g = 0; while (m.phase === 'wall' && g++ < 9000) game.step(o, none, [0, 1, 2].map((i) => (o.people[i] && !m.ready[i] ? [4, 1] : 0)).concat(0)); return m.wall.strikes.map((q) => q.weight).join(); };
+    assert(alike(0) === alike(1), `asks ${alike(1)} instead of ${alike(0)}`);
+}
+{   // Little came home: the surf brings pieces up to eight, once each.
+    const none = [0, 0, 0, 0], s = game.begin(5); game.sit(s, 0); game.step(s, none, [[2, 1, 1, 1], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]); const n = s.night; let g = 0; while (n.phase !== 'wall' && g++ < 12000) game.step(s, none, none); assert(n.wall.surf === 8 && n.wall.foot.length === 8 && new Set(n.wall.foot).size === 8, `surf ${n.wall.surf}, ${n.wall.foot}`);
+}
 {   // What falls costs a lamp, and two when not even half of what it needed stood; and whoever's pieces it hung on is named.
     assert(costOf(10, 10) === 0 && costOf(9, 10) === 1 && costOf(5, 10) === 1 && costOf(4, 10) === 2 && costOf(0, 0) === 0, 'cost');
-    const s = createNight({ seed: 5, seats: 2, here: [1, 1] }), w = s.wall; w.at = 0; w.spots = [{ place: 0, ids: [9, 10, 11] }, { place: 1, ids: [2, 11 + 36, 20] }]; w.by = { 9: 0, 10: 0, 11: 0, 2: 1 }; w.strikes[0] = { weight: 11, no: -1, half: '', soft: 0 }; strike(w); assert(w.thanks[0].by.join() === '0', `thanks ${JSON.stringify(w.thanks[0])}`);
+    const s = createNight({ seed: 5, seats: 2, here: [1, 1] }), w = s.wall; w.at = 0; w.spots = [{ place: 0, ids: [9, 10, 11] }, { place: 1, ids: [2, 11 + 36, 20] }]; w.by = { 9: 0, 10: 0, 11: 0, 2: 1 }; w.strikes[0] = { weight: 11, no: -1, half: '', soft: 0 }; w.masons = { 1: 1 }; const w2 = structuredClone(w); strike(w2); assert(w2.thanks[0].by.join() === '0,1', `built: ${w2.thanks[0].by}`); w.masons = {}; strike(w); assert(w.thanks[0].by.join() === '0', `thanks ${JSON.stringify(w.thanks[0])}`);
 }
 {   // Between two strikes one's own landing can be taken back until the next strike, by nobody else, and leaves the wall as it was.
     const none = [0, 0, 0, 0], id = (c, n) => c * 9 + n - 1, s = game.begin(5); game.sit(s, 0); game.sit(s, 1); game.step(s, none, [[2, 2, 1, 1], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]);

@@ -176,7 +176,7 @@ function tell() {
     if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), says(c, s.charms.filter((o) => o === c).length)); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s);
     const push = t.pushed && s.phase === 'plan';
-    $('#room').textContent = push ? `The last ${t.pushed}: pushed over for ${t.pushed * PUSH_COST} light` : n >= most ? 'Full: ' + n + ' sets' : n + ' of ' + most + ' sets';
+    $('#room').textContent = push ? `Only ${t.pushed} would be left: you push it over, for ${t.pushed * PUSH_COST} light` : n >= most ? 'Full: ' + n + ' sets' : n + ' of ' + most + ' sets';
     $('#room').classList.toggle('push', !!push);
     $('#room').classList.toggle('full', n >= most);
     const mine = s.seats[me];
@@ -256,9 +256,12 @@ function over() {
         else o.append(el('h2', '', s.skip ? 'Straight to floor ' + STRAIGHT : nameOf(s.keeper.who) + ' gives way'));
         if (s.keeper.great) { const news = s.seats[me].news.length; o.append(el('p', 'ask', 'Its story is done. Every creature on the stair has gone home' + (news ? ', and ' + news + ' hut' + (news > 1 ? 's are' : ' is') + ' lit there' : '')), el('p', '', 'Next comes ' + STORIES[storyOf(s.floor + 1)].name + ': a fresh stair, new hands, full light')); }
         if (s.keeper.woken && !s.skip) o.append(el('p', 'ask', s.twice ? 'You woke it: two charms come along. This is the first' : 'And the second charm for waking it'));
-        const fear = s.skip > 1 ? 0 : fearsOf(waits(s, s.floor + 1));
+        const above = waits(s, s.skip ? STRAIGHT : Math.min(100, s.floor + 1)), fear = fearsOf(above);
         if (s.skip) o.append(el('p', 'ask', 'Three charms come along. This is number ' + (STRAIGHT - s.skip)));
-        if (fear) o.append(el('p', 'fear c' + fear, 'Above waits one who fears ' + SHAPES[fear] + ' ' + KINDS[fear].toLowerCase() + 's: take some along'));
+        // Who waits above is told whole: what one takes along, chooses and dares hangs on it.
+        const next_ = el('div', 'above');
+        next_.append(el('b', '', 'Above waits ' + nameOf(above)), ...(fear ? [el('p', 'fear c' + fear, 'Fears ' + SHAPES[fear] + ' ' + KINDS[fear].toLowerCase() + 's: take some along')] : []), ...habitsOf(above).map((h) => el('p', '', HABITS[h].says)));
+        o.append(next_);
         const row = el('div', 'offer');
         s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Nothing changes' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who || s.seats.filter((p) => p.in && !p.mate).length > 1) b.append(el('i', '', who || '\u00a0')); b.onclick = () => { picked = i; pressing = false; over(); }; row.appendChild(b); });
         const full = shelf(s).length >= placesFor(s) && picked >= 0 && s.offer[picked] !== 'keep' && !s.charms.includes(s.offer[picked]), gives = el('div', 'offer gives');
@@ -269,14 +272,14 @@ function over() {
         if (!s.keeper.great && !s.skip && s.table.length > carries(s)) o.append(el('p', 'ask', 'Up to ' + carries(s) + ' sets climb on with you, ' + s.carry.length + ' chosen: click them on the stair' + (s.seats.filter((p) => p.in && !p.mate).length > 1 ? '. You all choose the same ones together' : '') + '. The others go home'));
         const back = Math.round((s.us.full - s.us.light) * 0.5), lights = s.table.some((t) => !s.seats[me].album.includes(placeOf(t)));
         if (s.seats[me].late) o.append(el('p', '', '▲ strikes the keeper, ■ guards, ● gives light, ◆ makes every ▲ after it stronger. What lies on the stair belongs to all of you'));
-        else if (!s.skip && lights && s.seats[me].album.length < 12) o.append(el('p', '', '★ The first of its sort to go home lights a hut there. Huts give you more light on every climb to come'));
+        else if (!s.skip && lights && s.seats[me].album.length < 12) o.append(el('p', 'small', '★ The first of its sort to go home lights a hut there. Huts give you more light on every climb to come'));
         if (back && !s.keeper.great && !s.skip) o.append(el('p', '', '+' + back + ' light: half of what is missing comes back'));
         const home_ = el('button', '', s.seats[me].news.length ? 'See the ' + (s.seats[me].news.length > 1 ? s.seats[me].news.length + ' new huts' : 'new hut') : 'See home'), rest = el('div', 'rest');
         home_.onclick = () => home(true);
         rest.append(home_);
         if (room.where !== 'here') { const l = el('button', '', 'Leave the table'); l.onclick = leave; rest.append(l); }
         const dare = el('button', 'dare' + (s.seats[me].dares ? ' on' : '')), others = s.seats.filter((p, j) => p.in && !p.mate && !p.late && j !== me);
-        dare.append(el('b', '', 'Wake the next one'), 'Much tougher, and light is all it may cost. Win, and two charms come along, with room for one more', el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
+        dare.append(el('b', '', 'Wake the next one'), 'Much tougher. Win, and two charms come along, with room for one more', el('i', '', others.length ? (others.some((p) => p.dares) ? others.filter((p) => p.dares).map((p) => p.name).join(', ') + (others.filter((p) => p.dares).length > 1 ? ' want to' : ' wants to') : 'Only if all of you want to') : ''));
         dare.onclick = () => { pressing = false; room.say([DARE, s.seats[me].dares ? 0 : 1]); };
         o.classList.toggle('many', s.offer.length > 3 || full);
         o.append(row, ...(full ? [gives] : []), ...(s.seats[me].late || s.skip > 1 ? [] : [dare]), up, rest);
@@ -537,7 +540,7 @@ function laid() {
         else if (o.t === 'carry' && by && at.has(o.id)) label(o.id, by + (o.on ? ': climbs' : ': goes home'));
         else if (o.t === 'cannot' && s.frame - o.f < 60) { if (talk) talk.say(o.who, 'cannot'); note(s.seats[o.who].name + ' has nothing that would help there'); }
         else if (o.t === 'without' && s.frame - o.f < 60 && o.whom !== me) note((by || 'You') + (by ? ' goes' : ' go') + ' on without ' + s.seats[o.whom].name + ' until they are back');
-        else if (o.t === 'lay' && by && at.has(o.laid[0])) label(o.laid[0], by);
+        else if (o.t === 'lay' && by && at.has(o.laid[0])) label(o.laid[0], by, 4500);
     }
 }
 /** “Take that back” means the last thing that anybody but the one who says it has laid: it is named and marked. */
@@ -709,7 +712,8 @@ function frame(now) {
     before = now;
     room.frame((hold || !draft.empty ? BUSY : 0) | (now - stirred < 1000 ? AWAKE : 0), now);
     s = room.state;
-    // Just seated, the stair is not here yet.
+    // Just seated, the stair is not here yet, and what one had before is not to be touched any more.
+    document.body.classList.toggle('joining', !s.keeper);
     if (!s.keeper) return;
     happens();
     sound.frame(now);
