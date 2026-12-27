@@ -8,6 +8,7 @@ const step = (s, ...c) => game.step(s, held, [...c, ...none].slice(0, SEATS));
 const fallen = (people, best = 0, from = 1) => {
     const s = game.begin(7);
     for (let i = 0; i < people; i++) game.sit(s, i, 'p' + i, { bank: 0, best, album: [], from });
+    for (let n = 0; n < 9 && s.skip; n++) step(s, ...s.seats.map((p) => (p.in ? [PICK, 0, 0] : null)));
     s.keeper.might = 500; s.keeper.life = s.keeper.full = 5000;
     for (let n = 0; n < 4000 && s.phase !== 'fallen'; n++) { for (const p of s.seats) p.ready = true; step(s); }
     return s;

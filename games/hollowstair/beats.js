@@ -23,7 +23,7 @@ export const CHARMS = {
     restless: { name: 'Restless', says: 'Each creature that changed its set this turn: +1 on beat 5' },
     pockets: { name: 'Deep Pockets', says: 'One more creature in every hand' },
     lantern: { name: 'Second Lantern', says: 'Twelve more light' },
-    wakeful: { name: 'Wakeful', says: 'Your longest set never sleeps', rare: true },
+    wakeful: { name: 'Wakeful', says: 'One set never sleeps: your longest', rare: true },
     echo: { name: 'Echo', says: 'What beat 1 strikes, beat 9 strikes again', rare: true },
     avalanche: { name: 'Avalanche', says: 'Half the ■ guard left over strikes on the next beat', rare: true },
     undertow: { name: 'Undertow', says: '● Tide strike for what they heal', rare: true },
@@ -62,7 +62,11 @@ export const HABITS = {
     pound: { says: 'Strikes twice, and stands open after', mark(plan, k) { const a = 2 + k.roll[0] % 3, b = 6 + k.roll[1] % 3; plan[a].strike += k.might; plan[b].strike += k.might; plan[a + 1].open = plan[b + 1].open = true; } },
     crowd: { says: 'Strikes the beat with the most creatures', mark(plan, k, beats) { plan[most(beats, (b) => b.length) || 5].strike += k.might * 1.6; } },
     shell: { says: 'Armoured, but for three beats, and strikes at the last of them', mark(plan, k) { const a = 1 + k.roll[2] % 7; for (let b = 1; b <= 9; b++) if (b < a || b > a + 2) plan[b].shell = true; plan[a + 2].strike += k.might * 1.2; } },
-    gaps: { says: 'Strikes wherever nobody acts', mark(plan, k, beats) { for (let b = 1; b <= 9; b++) if (!beats[b].length) plan[b].strike += k.might * (k.few ? 0.3 : 0.5); } },
+    gaps: { says: 'Strikes wherever nobody acts; where all beats have somebody, on the weakest', mark(plan, k, beats) {
+        const bare = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((b) => !beats[b].length);
+        for (const b of bare) plan[b].strike += k.might * (k.few ? 0.3 : 0.5);
+        if (!bare.length) plan[[1, 2, 3, 4, 5, 6, 7, 8, 9].sort((a, b) => beats[a].reduce((n, c) => n + c.q, 0) - beats[b].reduce((n, c) => n + c.q, 0) || a - b)[0]].strike += k.might;
+    } },
     weigh: { says: 'The longer your longest run, the harder', mark(plan, k, beats) { plan[8].strike += k.might * 0.3 * Math.max(3, ...beats.flat().filter((c) => c.kind === 'run').map((c) => c.size)); } },
     swarm: { says: 'Many small strikes', mark(plan, k) { for (let b = 1; b <= 9; b++) if ((b + k.roll[0]) % 2) plan[b].strike += k.might * 0.38; } },
     snatch: { says: 'Sends the end of your longest run home, unless guarded', mark(plan, k) { plan[3 + k.roll[1] % 5].snatch = true; } },

@@ -175,7 +175,7 @@ export async function createStage(canvas) {
     const dust = scene.createParticles3D({ maxParticles: 300, seed: 9, blend: 'normal', space: 'world', lifetime: { min: 0.5, max: 1.1 }, size: { start: 0.35, end: 1.3 }, color: { start: [0.5, 0.48, 0.42, 0.4], end: [0.4, 0.4, 0.38, 0] }, gravity: [0, 0.4, 0], drag: 0.1, softness: 0.5 });
     const bright = (tint, k) => [tint[0] * k, tint[1] * k, tint[2] * k, 1];
 
-    let clock = 0, brightness = 1, ring = [0, 0, 9, 0], actedLane = 0;
+    let clock = 0, feast = 0, brightness = 1, ring = [0, 0, 9, 0], actedLane = 0;
     const stage = {
         scene, beings, air, sea, kinds,
         resize(w, h) { wide = w; high = h; fov = 2 * Math.atan(Math.tan(22.5 * Math.PI / 180) * Math.max(1, 1.72 * h / w)) * 180 / Math.PI; aim(); const s = Math.min(devicePixelRatio || 1, 2); canvas.width = Math.round(w * s); canvas.height = Math.round(h * s); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; },
@@ -197,7 +197,7 @@ export async function createStage(canvas) {
         },
         rest() { actedLane = 0; },
         get sinking() { return !!keeper && keeper.gone < 0.6; },
-        fall() {
+        fall(great = false) {
             if (!keeper || keeper.gone) return;
             const q = keeper, at = [q.x || 0, (q.y || 0) + 2.4 * q.size, -6];
             q.gone = 0.001; q.hurt = 1;
@@ -206,12 +206,21 @@ export async function createStage(canvas) {
             for (const x of [-2, 0, 2]) dust.emit({ count: 26, position: [at[0] + x, WATER + 0.3, -5.6], direction: [0, 1, 0.3], spread: 80, speed: 4, speedSpread: 2.5, sizeScale: 1.8, lifeScale: 1.5, tint: [1.2, 1.5, 1.7, 1] });
             for (const x of [-1, 1]) dust.emit({ count: 34, position: [x * (LANE * 4.5 + 1.3), WATER + 0.3, BACK - 3], direction: [0, 1, 0.2], spread: 90, speed: 4.4, speedSpread: 2.5, sizeScale: 1.6, lifeScale: 1.4, tint: [1.2, 1.5, 1.7, 1] });
             ring = [at[0], -6, 0, 1];
+            if (great) feast = 9;
         },
         /** @param {number} dt s @param {number} light 0..1 */
         draw(dt, light) {
             clock += dt;
             arrive();
             const seen = turning(dt);
+            // After the last keeper of a story the four kinds light the sky.
+            if (feast > 0 && Math.floor(feast / 0.32) !== Math.floor((feast -= dt) / 0.32)) {
+                const n = Math.floor(feast / 0.32);
+                for (const k of [0, 1]) {
+                    const a = n * 2.4 + k * 2.1, at = [Math.sin(a) * 7 - 1, 2.6 + Math.cos(a * 1.7) * 1.7, -6.5 + Math.cos(a) * 1.5];
+                    sparks.emit({ count: 130, position: at, direction: [0, 1, 0], spread: 360, speed: 5.6, speedSpread: 1, sizeScale: 1.9, lifeScale: 2.2, tint: bright(LOOKS[(n + k) & 3].light, 3) });
+                }
+            }
             moon.intensity = STORIES[story].bright * seen;
             for (let i = 0; i < MOTES; i++) { const o = motes[i]; if (o) o.t += dt * 2.4; if (!o || o.t < 0) { swarm.setInstanceTransform(i, none); continue; }
                 const u = Math.min(1, o.t), g = (1.9 - u * 0.6) * o.big * (o.t > 1 ? 0.001 : 1), p = [mix(o.from[0], o.to[0], u), mix(o.from[1], o.to[1], u) + Math.sin(u * Math.PI) * o.high, mix(o.from[2], o.to[2], u)];
