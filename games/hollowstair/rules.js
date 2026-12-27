@@ -43,16 +43,18 @@ const round = Math.round;
 export const strengthLeft = (s) => 1 - 0.1 * Math.min(5, s.tired);
 
 /** One that all of them wanted woken: so much tougher, and it strikes so much harder. Beaten, it leaves two charms instead of one, and a place for one more. */
-export const WOKEN_LIFE = 0.6, WOKEN_LAST = 0.45, WOKEN_MIGHT = 0.25, PLACES_MOST = 10;
+export const WOKEN_LIFE = 0.6, WOKEN_LAST = 0.45, PLACES_MOST = 10;
+export const wokenMight = (floor) => (floor > 10 ? 0.5 : 0.25);
 /** How many charms there is room for. */
 export const placesFor = (s) => CHARMS_MOST + (s.extra || 0);
 /** Whoever climbs once more finds the keepers of two neighbouring floors changed about: which of the ten waits on a floor. */
 export const waits = (s, f) => (f > 1 && f < 10 && (s.mixed >> (f >> 1)) & 1 ? f ^ 1 : f);
-/** Where a climb may begin after a fall: at the foot, on the fourth floor with three charms, or at the last story reached. */
-export const STRAIGHT = 4, STRAIGHT_FROM = 7;
+/** Where a climb may begin after a fall: at the foot, on the fourth floor, or at the last story reached: anywhere but at the foot with three charms, chosen first. */
+export const STRAIGHT = 4, STRAIGHT_FROM = 7, FIRST_CHARMS = 3;
 export const begins = (s) => [1, ...(s.seats.some((p) => p.in && !p.mate && p.best >= STRAIGHT_FROM) ? [STRAIGHT] : []), ...(s.from > 1 ? [s.from] : [])];
 
-function meet(s, roll = [chance(s, 99), chance(s, 99), chance(s, 99)]) {
+const dice = (s) => [chance(s, 99), chance(s, 99), chance(s, 99)];
+function meet(s, roll = dice(s)) {
     const f = s.floor, within = (f - 1) % 10, story = Math.floor((f - 1) / 10), n = Math.max(1, people(s)), great = f % 10 === 0;
     // Fitted to what tables of that floor do in a turn, so that a keeper lasts two or three.
     const w = waits(s, f), habits = habitsOf(w), many = [1, 1, 1.5, 2.1, 2.5][n], hard = [1, 1, 1.12, 1.35, 1.5][n];
@@ -60,7 +62,7 @@ function meet(s, roll = [chance(s, 99), chance(s, 99), chance(s, 99)]) {
     // by less than a charm is worth. The first floor of a story, on a fresh stair, is gentler.
     const kit = s.charms.length, more = story ? Math.min(12, kit) * (great || !within ? 0.5 : 0.75 * (1 - within / 16)) : Math.max(0, kit - within) * 0.8, up = within + more;
     const full = round((f === 1 ? (n > 2 ? 30 : 18) : n > 2 ? 46 + up * 5 : 28 + up * 7) * 0.7 * many * (1 + story * 0.2) * (great ? 1.3 : 1) * (habits.includes('shell') ? 0.45 : 1) * strengthLeft(s) * (1 + ROUSED_LIFE * s.roused) * (s.dared ? 1 + (great ? WOKEN_LAST : WOKEN_LIFE) : 1));
-    s.keeper = { floor: f, who: w, few: n === 1, roused: s.roused, woken: !!s.dared, drowsy: n > 1 && within > 0, great, habits, fears: fearsOf(w), life: full, full, might: round((f === 1 ? 5 : 10 + up * 0.9 + story * (within ? 4 : 2.5)) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + ROUSED_MIGHT * s.roused) * (s.dared ? 1 + WOKEN_MIGHT : 1)), roll, turn: 0, sore: 0 };
+    s.keeper = { floor: f, who: w, few: n === 1, roused: s.roused, woken: !!s.dared, drowsy: n > 1 && within > 0, great, habits, fears: fearsOf(w), life: full, full, might: round((f === 1 ? 5 : 10 + up * 0.9 + story * (within ? 6 : 2.5)) * hard * (great ? 1.1 : 1) * strengthLeft(s) * (1 + ROUSED_MIGHT * s.roused) * (s.dared ? 1 + wokenMight(f) : 1)), roll, then: dice(s), turn: 0, sore: 0 };
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
     s.past = [];
@@ -107,7 +109,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 25, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 26, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], whose: [], extra: 0, skip: 0, twice: 0, mixed: 0, dared: false, past: [], roused: 0, charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -118,7 +120,8 @@ export const game = {
         const p = s.seats[i], was = p.in;
         const hand = was ? handOf(p) : [];
         Object.assign(p, seat(), { in: true, name, hand, bank: kept ? kept.bank : 0, best: kept ? kept.best : 0, album: (kept && kept.album || []).slice() });
-        if (s.phase === 'rest') {
+        const opens = s.phase === 'rest';
+        if (opens) {
             // Whoever comes first opens the stair as far as they have been.
             if (kept && kept.from > 1) s.from = Math.min(91, Math.floor((kept.from - 1) / 10) * 10 + 1);
             if (kept) s.tired = Math.min(5, kept.tired || 0);
@@ -126,7 +129,7 @@ export const game = {
         }
         else if (!was) deal(s, p);
         // Who sits down between two floors may choose a charm too, but nobody waits for them.
-        p.late = s.phase === 'spoils';
+        p.late = !opens && s.phase === 'spoils';
     },
 
     leave(s, i) {
@@ -165,10 +168,10 @@ function seatMate(s, i) {
 }
 
 function climb(s, floor) {
-    const straight = floor === STRAIGHT;
-    s.floor = straight ? 1 : floor;
+    const straight = floor > 1;
+    s.floor = floor;
     s.twice = 0;
-    s.skip = straight ? STRAIGHT - 1 : 0;
+    s.skip = straight ? FIRST_CHARMS : 0;
     // The first climbs meet the keepers one after another, as they are learnt.
     s.mixed = s.seats.some((p) => p.in && p.best >= STRAIGHT_FROM) ? chance(s, 16) * 2 : 0;
     s.charms = [];
@@ -216,7 +219,7 @@ function obey(s, i, c) {
     if (c[0] === AGAIN && begins(s).includes(c[1])) {
         if (s.phase === 'fallen') p.again = c[1];
         // Whoever sits alone and has not won a floor yet may begin elsewhere.
-        else if (s.keeper && !s.keeper.turn && !s.home.length && !s.charms.length && s.seats.filter((o) => o.in && !o.mate).length === 1) climb(s, c[1]);
+        else if (s.keeper && !s.keeper.turn && !s.home.length && (s.skip || !s.charms.length) && s.seats.filter((o) => o.in && !o.mate).length === 1) climb(s, c[1]);
     }
 }
 
@@ -451,7 +454,7 @@ function after(s) {
         s.phase = 'fallen';
     } else {
         k.turn++;
-        k.roll = [chance(s, 99), chance(s, 99), chance(s, 99)];
+        k.roll = k.then; k.then = dice(s);
         s.phase = 'plan';
         s.started = s.table.map((o) => [...o]);
         s.past = [];
@@ -481,14 +484,14 @@ export const shelf = (s) => [...new Set(s.charms)];
 const had = (s, c) => s.charms.filter((o) => o === c).length;
 /** Three charms to choose from, new ones or a second of what is there; after a great keeper, or one that was woken, rare ones first. With a full shelf one may keep what is there. */
 function offer(s) {
-    const all = Object.keys(CHARMS), rare = s.keeper.great || s.keeper.woken && !s.skip ? shuffle(s, all.filter((c) => CHARMS[c].rare && !had(s, c))) : [];
+    const all = Object.keys(CHARMS), rare = (s.skip ? s.floor > 10 : s.keeper.great || s.keeper.woken) ? shuffle(s, all.filter((c) => CHARMS[c].rare && !had(s, c))) : [];
     const more = shuffle(s, all.filter((c) => !CHARMS[c].rare && !had(s, c))), twice = shuffle(s, all.filter((c) => CHARMS[c].at && had(s, c) === 1));
     s.offer = [...rare, ...(s.charms.length > 2 ? twice.slice(0, 1) : []), ...more, ...twice].filter((c, i, l) => l.indexOf(c) === i).slice(0, s.keeper.roused || s.keeper.woken ? 4 : 3);
     if (shelf(s).length >= placesFor(s)) s.offer.push('keep');
 }
 /** What most wanted comes; between equals, whoever's floor it is. A full shelf gives up what one of those said. */
 function choose(s) {
-    const in_ = s.seats.filter((p) => p.in), chose = in_.filter((p) => p.took), first = chose.length ? chose[s.floor % chose.length].took : '', votes = (c) => in_.filter((p) => p.took === c).length + (c === first ? 0.5 : 0), turn_ = chose.length ? s.seats.indexOf(chose[s.floor % chose.length]) : -1;
+    const in_ = s.seats.filter((p) => p.in), chose = in_.filter((p) => p.took), first = chose.length ? chose[(s.floor + s.skip) % chose.length].took : '', votes = (c) => in_.filter((p) => p.took === c).length + (c === first ? 0.5 : 0), turn_ = chose.length ? s.seats.indexOf(chose[(s.floor + s.skip) % chose.length]) : -1;
     const c = [...s.offer].sort((a, b) => votes(b) - votes(a))[0];
     s.offer = [];
     if (!c || c === 'keep') return;
@@ -509,7 +512,6 @@ function onward(s) {
     choose(s);
     if (s.twice) { s.twice = 0; for (const p of s.seats) { p.took = ''; p.drop = 0; p.wait = 40; } offer(s); return; }
     if (s.skip > 0) {
-        s.floor++;
         if (--s.skip) { for (const p of s.seats) { p.took = ''; p.drop = 0; p.late = false; p.wait = 40; } offer(s); }
         else { gather(s); meet(s); }
         return;
@@ -568,7 +570,7 @@ const QUIET = 25 * 60;
 function along(s, i, who) {
     const p = s.seats[i];
     p.wait = 24 + chance(s, 16);
-    for (const id of p.hand) { const to = neededBy(s, i, id); if (to >= 0 && !s.seats[to].mate) { give(s, i, id, to); return; } }
+    for (const id of p.hand) { const to = neededBy(s, i, id); if (to >= 0 && !s.seats[to].mate && !again(s, to, id)) { give(s, i, id, to); return; } }
     if (p.asked && s.quiet >= 30) {
         const { beat, guard, id: by } = p.asked, kind = guard ? STONE : s.keeper.fears || EMBER, set = beat ? null : s.table.find((t) => t.includes(by));
         p.asked = null;
@@ -587,6 +589,8 @@ function along(s, i, who) {
     if (s.quiet < 30 || !dark && s.quiet < QUIET && p.moves >= who.reduce((n, o) => n + o.moves, 0)) return;
     if (!add(s, i) && p.hand.length > 5) swap(s, i, p.hand[chance(s, p.hand.length)]);
 }
+/** Whether that one would only make a set of somebody's whole again as it was, and so asleep: they took one out to wake it. */
+const again = (s, to, id) => (s.keeper.turn > 0 || s.keeper.drowsy) && s.seats[to].show.some((begun) => completes(begun, id) && s.started.some((t) => same(t) === same([...begun, id])));
 /** Tries on a copy what would keep the light: a sum that goes out all the same leaves everybody's sets as they were. */
 function rescue(s, i) {
     const then = structuredClone(s);

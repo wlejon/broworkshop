@@ -4,8 +4,8 @@ import { planToBytes } from '/lib/together/commands.js';
 import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
-import { CHARMS, HABITS, KINDS, PUSH_COST, value, sunk, muster } from '/app/beats.js';
-import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, placesFor, DARE, WOKEN_MIGHT, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, ASK, fearsOf, BEAT } from '/app/rules.js';
+import { CHARMS, HABITS, KINDS, PUSH_COST, value, sunk, muster, intent } from '/app/beats.js';
+import { begins, waits, STRAIGHT, game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, AWAKE, WITHOUT, isStill, away, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, placesFor, DARE, wokenMight, FIRST_CHARMS, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, awaited, ROUSED_MIGHT, ASK, fearsOf, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -138,6 +138,12 @@ function mark(id, how) {
 }
 
 const bar = (q, now, then, full) => { $(q + ' i').style.transform = `scaleX(${Math.max(0, Math.min(now, then)) / full})`; $(q + ' u').style.transform = `scaleX(${Math.max(0, now) / full})`; };
+/** Where it will strike on the next turn, as things lie now: what one builds today can stand there tomorrow. */
+function soon(k, t) {
+    const plan = intent({ ...k, roll: k.then, turn: k.turn + 1, sore: t.sore }, t.beats[0] ? muster(withPlan(s.table, plans()).map((o) => o.ids).filter(kindOf), s.charms, lone(s)) : []), by = new Map();
+    plan.forEach((o, b) => { if (o.strike) by.set(o.strike, [...(by.get(o.strike) || []), b]); });
+    return by.size ? 'If it still stands then, next turn: ' + [...by].map(([n, l]) => '⚔' + n + ' on ' + (l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' : '') + l.at(-1)).join(', ') : '';
+}
 /** What is known of the turn: shown while one thinks, and as it happens. */
 function tell() {
     const k = s.keeper, acting = s.phase === 'act', t = acting ? s.turn : forecast(s), b = acting ? t.beats[Math.min(s.beat, t.beats.length) - 1] : null;
@@ -148,7 +154,7 @@ function tell() {
     $('#light').textContent = acting || done || t.light === light ? light : light + ' → ' + t.light;
     $('#keeper b').textContent = nameOf(k.who);
     $('#keeper span').textContent = acting || done || t.life === life ? life : life + ' → ' + t.life;
-    const rules_ = [k.fears ? 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard' : '', k.woken ? 'Woken by you: tougher, strikes +' + Math.round(WOKEN_MIGHT * 100) + '%. Win: two charms, and room for one more' : '', ...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : ''].filter(Boolean), habits = $('#habits');
+    const rules_ = [k.fears ? 'Fears ' + SHAPES[k.fears] + ' ' + KINDS[k.fears].toLowerCase() + 's: they strike it, ▲ embers half as hard' : '', k.woken ? 'Woken by you: tougher, strikes +' + Math.round(wokenMight(s.floor) * 100) + '%. Win: two charms, and room for one more' : '', ...k.habits.map((h) => HABITS[h].says), sunk(k) ? 'The stair sinks: strikes +' + sunk(k) * 20 + '%' : '', k.roused ? 'Roused by your quick wins: tougher, strikes +' + Math.round(k.roused * ROUSED_MIGHT * 100) + '%, but one more charm to choose from' : '', !acting && !done && !t.won && t.light > 0 ? soon(k, t) : ''].filter(Boolean), habits = $('#habits');
     if (habits.dataset.now !== rules_.join()) { habits.dataset.now = rules_.join(); habits.textContent = ''; for (const o of rules_) habits.appendChild(el('span', '', o)); }
     $('#who').textContent = room.where === 'here' ? 'Play together' : 'Table · Leave';
     $('#where').textContent = 'Floor ' + s.floor + '  ·  Home ' + s.seats[me].album.length;
@@ -248,7 +254,7 @@ for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, () => 
 function over() {
     if (pressing && !$('#over').hidden) return;
     // (What was chosen for another floor, or for the first of two charms, is forgotten first.)
-    const asks = s.floor + ':' + s.twice;
+    const asks = s.floor + ':' + s.twice + ':' + s.skip;
     if (asks !== offered) { offered = asks; picked = drop = -1; }
     const o = $('#over'), key = s.phase + s.floor + s.seats.map((p) => p.took) + s.runs + picked + ':' + drop + s.seats[me].late + s.carry + s.skip + ':' + s.twice + s.seats.map((p) => [p.again, away(s, p)]) + carries(s) + s.seats.map((p) => p.dares);
     if (key === told) return;
@@ -263,11 +269,11 @@ function over() {
     o.classList.toggle('late', s.phase === 'spoils' && stage.sinking && (fresh || o.classList.contains('late')));
     if (s.phase === 'spoils') {
         if (s.seats[me].late) o.append(el('h2', '', 'You are in, with ' + s.seats.filter((p, j) => p.in && j !== me).map((p) => p.name).join(' and ')), el('p', 'ask', 'The others have just beaten floor ' + s.floor + '. They choose what helps all of you from here on. Choose too if you like: nobody waits for you, and the next floor brings you a hand of your own'));
-        else o.append(el('h2', s.keeper.great ? 'feast' : '', s.skip ? 'Straight to floor ' + STRAIGHT : nameOf(s.keeper.who) + ' gives way'));
+        else o.append(el('h2', s.keeper.great ? 'feast' : '', s.skip ? 'Straight to floor ' + s.floor : nameOf(s.keeper.who) + ' gives way'));
         if (s.keeper.great) { const news = s.seats[me].news.length; o.append(el('p', 'ask', 'Its story is done. Every creature on the stair has gone home' + (news ? ', and ' + news + ' hut' + (news > 1 ? 's are' : ' is') + ' lit there' : '')), el('p', '', 'Next comes ' + STORIES[storyOf(s.floor + 1)].name + ': a fresh stair, new hands, full light')); }
         if (s.keeper.woken && !s.skip) o.append(el('p', 'ask', s.twice ? 'You woke it: two charms come along. This is the first' : 'And the second charm for waking it'));
-        const above = waits(s, s.skip ? STRAIGHT : Math.min(100, s.floor + 1)), fear = fearsOf(above);
-        if (s.skip) o.append(el('p', 'ask', 'Three charms come along. This is number ' + (STRAIGHT - s.skip)));
+        const above = waits(s, s.skip ? s.floor : Math.min(100, s.floor + 1)), fear = fearsOf(above);
+        if (s.skip) o.append(el('p', 'ask', 'Three charms come along. This is number ' + (FIRST_CHARMS + 1 - s.skip)));
         // Who waits above is told whole: what one takes along, chooses and dares hangs on it.
         const next_ = el('div', 'above');
         next_.append(el('b', '', 'Above waits ' + nameOf(above)), ...(fear ? [el('p', 'fear c' + fear, 'Fears ' + SHAPES[fear] + ' ' + KINDS[fear].toLowerCase() + 's: take some along')] : []), ...habitsOf(above).map((h) => el('p', '', HABITS[h].says)));
@@ -301,7 +307,7 @@ function over() {
         see.onclick = () => home(true);
         for (const f of begins(s)) {
             const b = el('button', mine.again === f ? 'on' : ''), who_ = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.again === f).map((p) => p.name).join(', ');
-            b.append(el('b', '', f === 1 ? 'Climb again' : 'Climb from floor ' + f), f === 1 ? 'From the foot of the stair' : f === STRAIGHT ? 'Choose three charms first' : STORIES[storyOf(f)].name);
+            b.append(el('b', '', f === 1 ? 'Climb again' : 'Climb from floor ' + f), f === 1 ? 'From the foot of the stair' : (f === STRAIGHT ? '' : STORIES[storyOf(f)].name + ': ') + 'choose three charms first');
             if (many) b.append(el('i', '', who_ || '\u00a0'));
             b.onclick = () => { pressing = false; room.say([AGAIN, f]); };
             where.append(b);
@@ -583,9 +589,9 @@ addEventListener('resize', () => { if (!$('#home').hidden) home(true); }); addEv
 // --- who one plays with ------------------------------------------------------------------------
 /** Alone and before the first floor is won, one may begin elsewhere. */
 function foot() {
-    if (!s || !s.keeper || room.where !== 'here' || s.phase !== 'plan' || s.keeper.turn || s.charms.length || s.home.length || begins(s).length < 2) return [];
+    if (!s || !s.keeper || room.where !== 'here' || !(s.skip || s.phase === 'plan' && !s.keeper.turn && !s.charms.length && !s.home.length) || begins(s).length < 2) return [];
     const d = el('div', 'offer mates');
-    for (const f of begins(s)) { const b = el('button', s.floor === f ? 'on' : '', f === STRAIGHT ? 'Floor ' + f + ', with three charms' : 'Floor ' + f); b.onclick = () => { room.say([AGAIN, f]); party(false); }; d.append(b); }
+    for (const f of begins(s)) { const b = el('button', s.floor === f ? 'on' : '', f > 1 ? 'Floor ' + f + ', with three charms' : 'Floor ' + f); b.onclick = () => { room.say([AGAIN, f]); party(false); }; d.append(b); }
     return [el('p', '', 'Where the climb begins'), d];
 }
 function party(open, says = '') {
@@ -710,7 +716,7 @@ function happens() {
     if (s.phase !== 'act') { beat = 0; stage.rest(); }
     if (s.phase !== phase) { if (s.phase === 'spoils' && phase === 'act') { if (s.keeper.great) sound.feast(); else sound.won(); } if (s.phase === 'fallen' && phase === 'act') sound.fell(); phase = s.phase; }
     if (s.phase === 'spoils' && !s.skip && stage.floor === s.keeper.who) stage.fall(s.keeper.great);
-    else if (s.skip) { const w = waits(s, STRAIGHT); stage.meet(w, habitsOf(w), false, fearsOf(w)); }
+    else if (s.skip) { const w = waits(s, s.floor); stage.meet(w, habitsOf(w), false, fearsOf(w)); }
     else if (s.phase !== 'spoils' && s.phase !== 'rest') stage.meet(s.keeper.who, s.keeper.habits, s.keeper.great, s.keeper.fears);
     if (s.phase === 'plan') { const w = waits(s, s.floor + 1); stage.ask(w, habitsOf(w), w % 10 === 0, fearsOf(w)); }
 }
