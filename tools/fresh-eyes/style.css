@@ -52,6 +52,11 @@ h1 { font-size: 34px; margin: 0; }
 #left { left: 24px; bottom: 27px; }
 #who { right: 16px; background: none; border-color: transparent; }
 
+/* (Over every page, in the corner where nothing else is.) */
+#apps { position: fixed; left: 16px; top: 12px; background: var(--k-bg); border-color: transparent; color: var(--k-muted); font-size: 16px; }
+#apps:hover { color: var(--k-text); background: var(--k-btn); }
+#shelf { height: 100vh; box-sizing: border-box; overflow-y: auto; padding-top: 44px; }
+
 #transport { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
 #transport button { width: 82px; padding: 4px 0; font-size: 14px; }
 #line { position: relative; flex: 1; height: 8px; padding: 8px 0; background: var(--k-btn); background-clip: content-box; border-radius: 4px; cursor: pointer; }

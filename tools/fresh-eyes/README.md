@@ -81,4 +81,6 @@ and answers stay, and `report.js --brief <id>` still reads it. `false` brings it
     curl -d '{"id":"<id>","away":true}' http://<address>:8765/away
 
 `server.js` keeps the database, `store.js` asks it, `core.js` picks cards and sums up,
-`views.js` shows things, `set.js` lays out several, `main.js` is the page.
+`views.js` shows things, `set.js` lays out several, `main.js` is the page. `shelf.js` is the page of
+apps to get and open; `openShelf(source)` in `main.js` puts its button in the corner, where `source`
+gets, opens and removes them.

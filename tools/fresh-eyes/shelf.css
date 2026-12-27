@@ -1,0 +1,23 @@
+.shelf { box-sizing: border-box; width: 100%; max-width: 1460px; margin: 0 auto; padding: 0 40px 60px; }
+.shelf h2 { font-size: 22px; font-weight: 600; margin: 34px 0 14px; }
+.shelf-trouble { color: var(--k-warn); margin: 0; }
+.shelf-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 34px 30px; }
+
+.app { display: flex; flex-direction: column; min-width: 0; }
+.app .picture { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: var(--k-surface); }
+.app .picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.app.busy .picture img { opacity: 0.45; }
+.app .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: rgba(0, 0, 0, 0.5); visibility: hidden; }
+.app.busy .progress { visibility: visible; }
+.app .fill { width: 0; height: 100%; background: #ffc840; }
+.app h3 { font-size: 21px; font-weight: 600; margin: 14px 0 2px; }
+.app p { flex: 1; margin: 0 0 12px; color: var(--k-muted); font-size: 16px; line-height: 1.4; }
+.app .do { display: flex; align-items: center; gap: 14px; height: 42px; }
+.app .state { flex: 1; min-width: 0; color: var(--k-muted); font-size: 15px; line-height: 1.25; }
+.app .do button { flex: none; height: 42px; padding: 0 22px; }
+.app .do .primary { min-width: 104px; color: #fff; background: #2f7a55; border-color: transparent; }
+.app .do .primary:hover { background: #38906a; }
+.app.asking .do .primary { background: #8c3f3a; }
+.app.asking .do .primary:hover { background: #a24a44; }
+.app .do .quiet { padding: 0 10px; background: none; border-color: transparent; color: var(--k-dim); font-size: 15px; }
+.app .do .quiet:hover { color: var(--k-text); }

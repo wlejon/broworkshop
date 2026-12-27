@@ -9,11 +9,12 @@ import { queue, said } from "/app/core.js";
 import { imageView, clipView, modelView, appView } from "/app/views.js";
 import { setOf } from "/app/set.js";
 import { version } from "/app/apps.js";
+import { createShelf } from "/app/shelf.js";
 
 boot();
-const LOOK_AGAIN = 15000, MOVE_ON = 350;
+const LOOK_AGAIN = 15000, MOVE_ON = 350, SHELF_AGAIN = 3000;
 const el = ids('start', 'people', 'name', 'begin', 'where', 'said', 'server', 'watch', 'brief', 'stage', 'bar', 'transport', 'play', 'line', 'head', 'slow',
-    'ask', 'steps', 'back', 'hint', 'skip', 'left', 'who', 'idle', 'again');
+    'ask', 'steps', 'back', 'hint', 'skip', 'left', 'who', 'idle', 'again', 'shelf', 'apps');
 const HINTS = {
     image: 'Scroll to zoom in. Click any spot to say something about it.',
     clip: 'Scroll to zoom in. Click any spot to say something about it.',
@@ -23,7 +24,7 @@ const HINTS = {
 
 /** `trail` is every card shown, `at` the one on the page; `set` is what holds the views when they are several. */
 export const app = { store, person: '', trail: [], at: -1, set: null, views: [], playing: true, slow: false, since: 0 };
-const show = (section) => { for (const s of [el.start, el.watch, el.idle]) s.hidden = s !== section; };
+const show = (section) => { for (const s of [el.start, el.watch, el.idle, el.shelf]) s.hidden = s !== section; el.apps.textContent = section === el.shelf ? '\u2039 Back' : 'Apps'; };
 const card = () => app.trail[app.at];
 /** The thing the person is at: the only one, or the large one of a set. */
 const one = () => (app.set ? app.set.large : app.views[0]) || null;
@@ -262,6 +263,29 @@ function drawLine() {
     const [v] = videos();
     if (v) el.head.style.left = 100 * v.currentTime / Math.max(0.1, v.duration || 0) + '%';
     requestAnimationFrame(drawLine);
+}
+
+// --- the shelf of apps -------------------------------------------------------------------------
+
+/** Puts the shelf's button on every page, and the shelf behind it; without this there is none. */
+export async function openShelf(source) {
+    const shelf = createShelf(source);
+    let from = null, looking = false;
+    el.shelf.appendChild(shelf.el);
+    el.apps.hidden = false;
+    el.apps.addEventListener('click', async () => {
+        if (!el.shelf.hidden) { show(from); if (from === el.watch) { fit(); setPlaying(true); } return; }
+        from = [el.start, el.watch, el.idle].find((s) => !s.hidden) || el.start;
+        closeNote();
+        setPlaying(false);
+        show(el.shelf);
+        await shelf.open();
+    });
+    setInterval(async () => {
+        if (el.shelf.hidden || looking) return;
+        looking = true;
+        try { await shelf.look(); } finally { looking = false; }
+    }, SHELF_AGAIN);
 }
 
 // --- wiring ---------------------------------------------------------------------------------
