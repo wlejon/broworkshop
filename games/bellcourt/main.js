@@ -115,7 +115,7 @@ function news() {
             const now = s.players.filter((p) => p.on).length, p = me();
             if (many && now !== many) say(`${now === 1 ? 'You are alone now' : now + ' of you now'}: ${now > many ? 'each has less to do' : 'each has more to do'}, ${p.deeds} deeds at a bell`, 600);
             many = now;
-            if (s.bell === TIRED) say('The masks tire: from now on each loses a heart at every bell', 600);
+            if (s.bell === TIRED) say(`The masks tire: from now on each loses a heart at every bell${s.great ? ', and the great one two, but never its last: that is yours to take' : ', and the last two run'}`, 600);
             if (!s.masks.length) say('Nobody stands here. The bell rings by itself');
             if (s.bell === 1 && s.boons.includes('third')) say(`Third hand: ${p.deeds} deeds at this first bell`, 500);
             ui.lately.clear();

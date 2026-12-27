@@ -41,7 +41,7 @@ function newRun(g, partners, wit, mode, courts) {
 const far = (s) => (s.phase === OVER ? 1e6 : s.court * 1000 + s.bell);
 
 export const game = {
-    id: 'bellcourt', version: 10, seats: SEATS, fps: 60,
+    id: 'bellcourt', version: 11, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, at: Array(SEATS).fill(0), runsOf: [createState(seed)] }),
     sit(g, i, name, kept) {
         g.at[i] = 0;

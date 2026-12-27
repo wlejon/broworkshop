@@ -89,6 +89,12 @@ const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.runs
     set(); q.steps = 4; order(s, p, [OPS.ASK, PUSH, 70, 1, stands(s.masks[0]), 1 + 1]); { const c = copy(s); for (const [op, a, b, t] of plan(s, q, 100, 1).slice(0, 2)) if (op === OPS.WALK) walk(c, c.players[1], a, b); else act(c, c.players[1], a, b, t); same([c.masks[0].x, c.masks[0].y], [3, 3], 'also when it has to walk round for it'); }
 }
 {
+    // From the sixth bell on masks tire: the last two run, and a great one is left its last heart.
+    const at = (bell, masks) => { const s = createState(4, [{ name: 'Ann' }]); Object.assign(s, { bell, masks, reserve: [], coming: [], phase: BELL, t: 19, queue: [], fell: 0, great: masks.some((m) => m.kind === 7) ? 7 : 0 }); tick(s); return s.masks.map((m) => m.hp); }, two = () => [mask(70, PIKE, 0, 0, 1, 3), mask(71, PIKE, 8, 0, 1, 3)];
+    same([at(5, two()).length, at(6, two()).length], [2, 0], 'the last two run once they tire');
+    same([at(6, [mask(70, 7, 4, 0, 2, 5)])[0], at(6, [mask(70, 7, 4, 0, 2, 2)])[0]], [3, 1], 'a great one tires, and does not fall by itself');
+}
+{
     // Gifts: each choice offers different ones to the end, and oil only where a lantern is out.
     for (let seed = 1; seed < 12; seed++) {
         const s = createState(seed, [{ name: 'Ann' }]); let n = 0;

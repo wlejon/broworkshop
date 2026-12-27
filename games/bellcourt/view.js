@@ -2,7 +2,7 @@
 // its turn, what one can do to it, what the bell will bring. It also says how the
 // stones are lit: red where a strike falls, pale where one can walk.
 import { WIDE, DEEP, DX, DY, MASKS, ROLES, PUSH, TURN, SWAP, PULL, DRUM, TIDE, copy, ring, strikes, reach, act, walk, approach, whyNot, free, playerAt, hurtOf } from "./court.js";
-import { PLAY, MATES, OVER, TIRED, GREAT_PAYS } from "./rules.js";
+import { PLAY, MATES, OVER, TIRED, runners,GREAT_PAYS } from "./rules.js";
 import { lookahead, sentence } from "./intent.js";
 import { createStage, onScreen, onGround } from "./stage.js";
 
@@ -256,7 +256,7 @@ export async function createView(canvas, under) {
             if (k >= 0) { write(`Takes ${hurtOf(s, look)} ${hurtOf(s, look) === 1 ? 'heart' : 'hearts'}`, x, y + 6, 17, '#ff9d8b', 'left', 650); write(`Strikes ${nth(k)} of ${s.masks.filter((o) => o.kind !== DRUM).length}`, x, y + 31, 17, '#efe6d2', 'left', 650); }
         } else if (!s.reserve.length && !s.masks.length) return;
         else if (s.great && s.masks.some((m) => MASKS[m.kind].great)) { write(`${MASKS[s.great].name} calls more as long as it stands`, W - 24, 100, 16, '#e9d9a6', 'right'); write('Fell it: 100 points, and the others run', W - 24, 124, 16, SOFT, 'right'); }
-        else if (!s.reserve.length && s.masks.length < 3 && !s.great) write(s.masks.length === 1 ? 'The last one runs at the bell' : 'Fell one, and the last one runs', W - 24, 100, 16, '#e9d9a6', 'right');
+        else if (!s.reserve.length && s.masks.length && s.masks.length <= runners(s) + 1 && !s.great) write(s.masks.length === 1 ? 'The last one runs at the bell' : s.masks.length <= runners(s) ? 'The last two run at the bell' : `Fell one, and the last ${runners(s) > 1 ? 'two run' : 'one runs'}`, W - 24, 100, 16, '#e9d9a6', 'right');
         else write(`${s.reserve.length || 'No more'} still to come${s.coming.length && s.reserve.length ? `, ${s.coming.length} next` : ''}`, W - 24, 100, 16, SOFT, 'right');
     }
 

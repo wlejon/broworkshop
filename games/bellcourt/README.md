@@ -34,7 +34,8 @@ are done the bell rings and the masks strike, each other if it was done well.
 
 Three, six or nine courts, as one chooses; the first three are the same kind of court
 in each. The last ordinary mask runs away when no other is left or to come;
-from the sixth bell on masks tire. Every third court has a great mask, which
+from the sixth bell on masks tire, a heart at every bell (a great one two, but never its
+last), and the last two run. Every third court has a great mask, which
 calls others for as long as it stands; when it falls, the others run and the court
 is won. Against one person it has fewer hearts, and against one or two it calls only
 at every second bell. Before an empty court the bell rings by itself. Between two courts everybody points at one
