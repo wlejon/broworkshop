@@ -51,7 +51,8 @@ to do as the house of people.
 ## Coming, going and agreeing
 
 A deed is meant for a pile as one sees it: if somebody else changes it first nothing
-is done or used up. When the last person rings and the bell would leave clearly less
+is done or used up. One's own last deed can be taken back also after others have done
+something, as long as that does not rest on it. When the last person rings and the bell would leave clearly less
 gold than when another rang, that other is asked again.
 
 People come and go at any time. The computer goes on for whoever gets up. A new

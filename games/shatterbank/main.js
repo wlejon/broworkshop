@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { TILES, HOLES, CARRY, SHIFT, SMASH, GUARDS, act, copy, reach, near, growth } from "./floor.js";
-import { PLAY, MATES, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState, follow, lies } from "./rules.js";
+import { PLAY, MATES, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState, follow, lies, without } from "./rules.js";
 import { game, MODES, TOGETHER, houseOf, seatOf, everybody, others } from "./game.js";
 import { createView } from "./view.js";
 import { PORT } from "./port.js";
@@ -110,7 +110,7 @@ function news() {
         if (e.what === 'deed' && e.p !== ui.me && ui.from >= 0 && [e.from, e.to].includes(ui.from)) { ui.from = -1; say(`${s.players[e.p].name} has just moved something there: look at it again`); }
         if (e.what === 'again' && e.p === ui.me) say(`After the bell it would be ${e.now} gold now, and was ${e.then} when you rang. Look again, then ring`, 900);
         if (e.what === 'moved' && e.p === ui.me) say('Somebody has just changed that: nothing is done');
-        if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has done something since: only the last thing can be taken back`);
+        if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has built on it since: it cannot be taken back`);
         if (e.what === 'quiet') {
             ui.from = -1; ui.hint = null;
             if (s.bell === 1) say('Click a pile of gold or a guard, then where it is to go', 900);
@@ -122,7 +122,7 @@ function news() {
     if (s.phase === PLAY || s.phase === MATES) { trying(s); lookAhead(s); }
     if (room.where !== 'here') comings.look(g.at.map((h, i) => { const o = seatOf(g, i); return { on: o.on, computer: o.computer, name: o.name, done: o.done || h !== at }; }), ui.me, s.phase === PLAY);
     if (quiet && !--quiet) $('say').textContent = '';
-    const mine = s.phase === PLAY && s.back.at(-1)?.by === ui.me, now = JSON.stringify([s.phase, p.done, mine, p.hands, s.bell, s.players.map((o) => o.gift), s.phase === OVER && ui.they && [ui.they.bell, ui.they.over, g.counted]]);
+    const mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, p.done, mine, p.hands, s.bell, s.players.map((o) => o.gift), s.phase === OVER && ui.they && [ui.they.bell, ui.they.over, g.counted]]);
     if (now === shown) return;
     shown = now;
     const play = s.phase === PLAY;
