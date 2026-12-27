@@ -244,7 +244,7 @@ function without(box, done) {
     if (box.dataset.now === idle.join()) return;
     box.dataset.now = idle.join();
     box.textContent = '';
-    for (const i of idle) { const b = el('button', '', 'Go on without ' + s.seats[i].name + ' until they are back'); b.onclick = () => room.say([WITHOUT, i]); box.appendChild(b); }
+    for (const i of idle) { const b = el('button', '', 'Go on without ' + s.seats[i].name); b.onclick = () => room.say([WITHOUT, i]); box.appendChild(b); }
 }
 function waiting(what) { const slow = s.seats.filter((p, i) => p.in && i !== me && (what === 'took' ? awaited(s, p) : what === 'again' ? !p.mate && !p.again && !away(s, p) : !p[what] && !away(s, p))).map((p) => p.name); return slow.length ? 'Waiting for ' + slow.join(' and ') : 'Waiting'; }
 /** Who sits here, what they have, and what they say. */

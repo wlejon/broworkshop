@@ -22,7 +22,7 @@ until('the computer goes on for whoever goes', () => ask(table).kinds === 'pc---
 // The page sits down.
 $('name').value = 'Cid'; $('where').value = '127.0.0.1:' + PORT; $('join').click();
 const seat = until('the page is at the table', () => supper.room && supper.room.seated && supper.state.players[supper.ui.me].on && supper.ui.me + 1) - 1;
-until('it says who is there', () => document.querySelector('.comings').textContent.includes('Ada is here'));
+until('it says who is there', () => document.querySelector('.comings').textContent.includes('+ Ada'));
 assert(!$('acts').hidden && $('start').hidden, 'and one can act');
 until('a day', () => supper.state.phase === 0 && (supper.state.t > 60 || supper.state.night < 2) && !supper.state.players[seat].late);
 if (folder) { flush(); screenshot(folder + '/supper-table.png'); }

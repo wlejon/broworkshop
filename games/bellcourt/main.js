@@ -133,7 +133,7 @@ function news() {
     const people = everybody(g), first = firstOf(g, people), what = (next) => `a new run, ${MODES[next[2]].name.toLowerCase()}, ${next[3]} courts`;
     wants?.look(g, people, me(), s.phase === OVER, what, (p) => runOf(g, p.i).phase === OVER);
     const wish = s.phase !== OVER ? '' : wishes(first, me(), list(people.filter((p) => !p.next && !p.away).map((p) => p.name)), first && what(first.next));
-    if (wish !== wished) { const lapsed = !wish && s.phase === OVER && wished.startsWith('You want'); wished = wish; $('waits').textContent = lapsed ? 'Somebody left: \u201cAgain\u201d once more' : wish; }
+    if (wish !== wished) { const lapsed = !wish && s.phase === OVER && wished.startsWith('You: '); wished = wish; $('waits').textContent = lapsed ? 'Somebody left: \u201cAgain\u201d once more' : wish; }
     for (const e of s.events) {
         if (e.id <= seen) continue;
         seen = e.id; sound.hear(e, s, ui.me);

@@ -45,7 +45,7 @@ go(100);
 assert(!document.querySelector('#without button'), 'not before one is done');
 view.room.say([READY, 1]); go(200);
 const b = document.querySelector('#without button');
-assert(b && b.textContent === 'Go on without Eli until they are back', 'a button with the name');
+assert(b && b.textContent === 'Go on without Eli', 'a button with the name');
 b.click(); go(200);
 assert(v.seats[1].off && v.phase !== 'plan', 'and on it goes');
 
