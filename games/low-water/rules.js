@@ -218,6 +218,8 @@ export function tick(s, inputs) {
         move(s, p, n, input, g, level, part);
     });
     for (const h of s.herons) heron(s, h, level, g); for (const k of s.seals) seal(s, k, part, level, g); if (s.grey) grey(s, s.grey, part, level, g);
+    // A calm sea takes its time: half as long again for the same way. Whoever runs is as quick as ever.
+    if (!s.sea && s.frame % 3 === 0) return;
     if (s.f === tideOf(s.tide).ebb + tideOf(s.tide).slack - BELL + 1) tell(s, 'bell', -1, W / 2, WALL);
     s.f++; if (s.f === lengthOf(s.tide) - tideOf(s.tide).rest + FPS) settle(s);
 }

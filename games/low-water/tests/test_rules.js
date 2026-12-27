@@ -81,6 +81,9 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
     const spots = [{ place: 0, ids: [6, 7, 8] }, { place: 3, ids: [15, 16, 17] }], quiet = () => 0.5; assert(makeWave(quiet, 1, 1, 0, spots).every((s) => !s.kept), 'nothing to remember at first'); const s = makeWave(quiet, 3, 1, 0, spots); assert(s[0].kept && s[0].no === 0 && s[1].kept && s[1].no === 1, 'against each its colour');
     const w = createWall(); w.spots = spots; sight(w, s); assert(!strengthOf(w, 0) && !strengthOf(w, 1), 'as they stand they withstand nothing'); const plan = planFor(w, [], { skill: 0.6, seat: 0 }); assert(build(w, 0, [], plan).ok && strengthOf(w, 0) && strengthOf(w, 1), 'changed about they do');
 }
+{   // A calm sea takes half as long again over a tide.
+    const last = (sea) => { const s = createNight({ seed: 3, seats: 1, here: [1], sea }); let n = 0; while (s.phase === 'run' && n++ < 60 * 200) tick(s, [KEYS.here]); return n; }, long = last(0) / last(1); assert(long > 1.45 && long < 1.55, `a calm tide: ${long.toFixed(2)} times as long`);
+}
 {   // Mates at the wall answer: nothing while somebody has a piece in hand, one landing for one, and what a person laid stays.
     const s = game.begin(5); game.sit(s, 0); game.step(s, [0, 0, 0, 0], [[2, 3, 2, 0], 0, 0, 0]); game.step(s, [0, 0, 0, 0], [[1], 0, 0, 0]); let g = 0; while (s.night.phase !== 'wall' && g++ < 60 * 200) game.step(s, [0, 0, 0, 0], [0, 0, 0, 0]);
     const w = s.night.wall, on = (hand, frames) => { for (let i = 0; i < frames; i++) game.step(s, [hand, 0, 0, 0], [0, 0, 0, 0]); }; w.foot = [0, 1, 2, 3, 4, 9, 10, 11, 12, 18, 19, 20, 21, 27, 28, 29]; on(16, 60 * 30); assert(w.spots.length === 0, 'nobody lays while a piece is in hand'); on(0, 200); assert(w.spots.length === 1, 'then one begins'); on(0, 60 * 8); assert(w.spots.length === 1, 'and waits');
