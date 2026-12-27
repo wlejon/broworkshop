@@ -248,13 +248,14 @@ let opened = -1e9;
 canvas.addEventListener('pointerdown', (e) => {
     ui.x = e.clientX; ui.y = e.clientY; ui.square = squareAt(e);
     if (!live() || court().phase !== PLAY || e.button) return;
-    const s = court(), b = view.buttonAt(e.clientX, e.clientY), p = me();
+    // (Under a button that can do nothing, or beside one, another mask is what one means.)
+    const s = court(), p = me(), at = view.buttonAt(e.clientX, e.clientY), other = s.masks.some((o) => o.id !== ui.chosen && o.y * WIDE + o.x === ui.square), b = other && at && !at.ok ? null : at;
     // (A second click right after the one that brought the buttons up was not meant for them.)
     if (b && performance.now() - opened < 250) return;
     if (b) { deal(b.deed, b.id, b.turn, b.f); ui.still = true; return; }
     if (gone && performance.now() - gone.at < 1200 && gone.spots.some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('It has just been moved by somebody else: nothing is done'); return; }
     // (Just beside one of the buttons one meant the button.)
-    if (view.buttons().some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('Just beside the button: nothing is done'); return; }
+    if (!other && view.buttons().some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('Just beside the button: nothing is done'); return; }
     // On what somebody asks for: the buttons come up about that mask, and the one it is about is marked.
     const ask = view.askAt(e.clientX, e.clientY);
     if (ask) {

@@ -210,6 +210,8 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     same(bellcourt.ui.chosen, -1, 'and the buttons are gone'); press('undo'); same([s.masks[0].face, p.deeds], [0, 2], 'Undo takes it back');
     // Just beside a button nothing happens: whoever misses one does not walk away.
     square(4, 4); settle(); const rim = view.buttons()[0], was = [p.x, p.y]; tap(rim.x - rim.r - 6, rim.y); same([p.x, p.y, bellcourt.ui.chosen], [...was, 91], 'a click just beside a button does nothing');
+    // Another mask under a button that can do nothing is what the click means.
+    { const { x, y, steps } = p, two = s.masks[1], [a, b] = [two.x, two.y]; Object.assign(p, { x: 0, y: 0, steps: 0 }); Object.assign(two, { x: 5, y: 4 }); settle(); square(5, 4); same(bellcourt.ui.chosen, two.id, 'a click on the next mask chooses it, though the buttons of the first are open'); square(4, 4); Object.assign(p, { x, y, steps }); Object.assign(two, { x: a, y: b }); if (bellcourt.ui.chosen !== 91) square(4, 4); settle(); }
     keyDown('e'); keyUp('e'); go(8); same(s.masks[0].face, 1, 'by its key');
     // From too far away one walks there first; the push to the left is made from the right.
     press('undo'); s.masks[0].face = 0; s.back = []; Object.assign(p, { x: 3, y: 4, steps: 4, deeds: 2 }); if (bellcourt.ui.chosen !== 91) square(4, 4); settle();
