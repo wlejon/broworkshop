@@ -34,7 +34,8 @@ function gliding(n, dt) {
 /** Who sits at the table, and whether they are out: the first page follows it. */
 let shownFor = '', entering = false, overAt = 0; const at = () => JSON.stringify([room.where, room.who, room.state.on, room.state.night.over, room.state.wish]);
 /** A row of buttons of which one is chosen. */
-function choice(id, list, value, pick) { $(id).replaceChildren(...list.map(([v, name]) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(value === v)); b.onclick = () => pick(v); return b; })); }
+/** The buttons stay the same ones: a click on its way must not fall on nothing because somebody else at the table has just chosen. */
+function choice(id, list, value, pick) { const box = $(id); while (box.children.length < list.length) { const b = document.createElement('button'); b.setAttribute('role', 'radio'); box.append(b); } list.forEach(([v, name], i) => { const b = box.children[i]; if (b.textContent !== name) b.textContent = name; b.setAttribute('aria-checked', String(value === v)); b.onclick = () => pick(v); }); }
 function menu() {
     $('read').textContent = `Your book: ${book.count} of ${book.of}`; const w = room.state.wish, wish = (o) => { Object.assign(kept, o); save(); wished(); if (room.where === 'here') room.once(); menu(); }, here = room.where === 'here' ? kept : w;
     choice('role', ROLES.map((r, i) => [i, r.name]), kept.role, (role) => { kept.role = role; save(); menu(); }); const r = ROLES[kept.role]; $('does').textContent = `${r.power}: ${r.does}.`;
