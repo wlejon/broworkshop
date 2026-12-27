@@ -140,7 +140,8 @@ export async function createStage(canvas) {
             if (r.does.strike) { const side = r.beat <= 5 ? 1 : 0; keeper.slam[side] = { t: 0, x: (r.beat - 5) * LANE, held: !r.strike, rung: false }; }
         },
         rest() { actedLane = 0; },
-        fall() { if (keeper) keeper.gone = 0.001; },
+        get sinking() { return !!keeper && keeper.gone < 0.6; },
+        fall() { if (keeper && !keeper.gone) keeper.gone = 0.001; },
         /** @param {number} dt s @param {number} light 0..1 */
         draw(dt, light) {
             clock += dt;

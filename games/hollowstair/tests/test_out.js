@@ -18,3 +18,7 @@ assert(s.phase === 'plan' || s.phase === 'spoils', 'the turn is over');
 assert(s.seats[0].out < 0 && !s.seats[0].hand.includes(ember) && all(s), 'gone to the bag after the turn');
 if (s.phase === 'plan') { step(s, [[MATES, 0], null, null, null]); assert(all(s), 'partners sent away leave theirs'); }
 console.log('PASS out');
+// A fall tires the keepers, and somebody who comes back finds the stair as they left it.
+const t = game.begin(9); game.sit(t, 0, 'a', { bank: 0, best: 12, album: [], from: 11, tired: 2 });
+assert(t.floor === 11 && t.tired === 2 && game.keep(t, 0).from === 11 && game.keep(t, 0).tired === 2, 'as far as they have been');
+console.log('PASS kept');

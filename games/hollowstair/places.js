@@ -35,7 +35,7 @@ export class Places {
             const o = shape(sets[j]), want = from[j] ? from[j].row : wish === null ? 0 : wish;
             let row = 0, least = Infinity;
             // Those who stand keep their row; one that comes, or grows, keeps clear of the rows beside it.
-            const stays = from[j] && from[j].high === o.high;
+            const stays = from[j] && from[j].ids.length === o.ids.length;
             for (let r = 0; r < 16; r++) if (free(o, r)) {
                 const far = Math.abs(r - want) + (stays ? 0 : tight(o, r) * 6) + Math.max(0, r + o.high - ROWS) * 4;
                 if (far < least) { least = far; row = r; }
