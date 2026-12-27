@@ -99,7 +99,7 @@ function draw(wish = null) {
         else if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? (x1 - x0 < 1 ? 'climbs' : 'climbs on') : (x1 - x0 < 1 ? 'home' : 'goes home') + (mine.album.includes(placeOf(o.ids)) ? '' : x1 - x0 < 1 ? ' ★' : '  ★ lights a hut')), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         else if (s.phase === 'plan' && draft.sets.some((d) => d.length === o.ids.length && d.every((id) => o.ids.includes(id))) && sets.length > roomFor(s)) { const l = el('div', 'why', 'no room for this one'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         else if (naps_) { const l = el('div', 'why naps', 'asleep'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
-        o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id) }); });
+        o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id), side: o.high > 1 && !c.down ? Math.sign(c.col - Math.round(c.col)) : 0 }); });
     }
     const hand = rowOfHand(mine.hand), step = Math.min(1.3, 10.6 / Math.max(1, hand.length));
     hand.forEach((id, k) => { if (out.has(id) || !mine.hand.includes(id)) return; out.set(id, { x: (k - (hand.length - 1) / 2) * step, y: -0.32, z: HAND_Z }); mark(id, {}); });
@@ -119,6 +119,8 @@ function rests(p, i) {
 function mark(id, how) {
     const e = pieces[id];
     e.classList.toggle('open', !!how.open); e.classList.toggle('fresh', !!how.fresh); e.classList.toggle('naps', !!how.naps); e.classList.toggle('acts', !!how.acts); e.classList.toggle('shown', hint.has(id));
+    // The two behind in a group wear their numbers outside, so that those before them are seen.
+    e.classList.toggle('left', how.side < 0); e.classList.toggle('right', how.side > 0);
     const to = s.phase === 'plan' && s.seats[me].hand.includes(id) ? neededBy(s, me, id) : -1;
     if (to >= 0) e.dataset.wants = s.seats[to].name + ' needs it: click to give'; else delete e.dataset.wants;
     // Who is building with it just now: the first of a set somebody has begun bears their name.
