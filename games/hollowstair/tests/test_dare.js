@@ -1,5 +1,5 @@
-// The next keeper is woken only when all who climb want it, is tougher, and leaves all the
-// light and room for a charm; and what somebody chose to climb on stays chosen.
+// The next keeper is woken only when all who climb want it, is tougher, and leaves two charms and
+// room for a third; and what somebody chose to climb on stays chosen.
 import { game, send, daring, placesFor, DARE, PICK, SEATS } from '/app/rules.js';
 import { view } from '/app/main.js';
 
@@ -24,8 +24,11 @@ s.keeper.life = 1; s.us.light = 30; s.keeper.might = 0; s.keeper.habits = [];
 s.table = [[id(0, 1), id(0, 2), id(0, 3)]]; s.started = [];
 for (const p of s.seats) p.ready = true;
 for (let i = 0; i < 1500 && s.phase !== 'spoils'; i++) game.step(s, held, none);
-assert(s.phase === 'spoils' && s.us.light === s.us.full && placesFor(s) === room + 1 && s.offer.length === 4, 'beaten it leaves light, room and more to choose from');
+assert(s.phase === 'spoils' && s.twice === 1 && s.us.light <= 30 && placesFor(s) === room + 1 && s.offer.length === 4, 'beaten it leaves two charms, room and more to choose from');
 assert(!s.seats[0].dares, 'and one is asked anew');
+const floor = s.floor, had = s.charms.length;
+both(s, [PICK, 0, 0], [PICK, 0, 0]); assert(s.phase === 'spoils' && s.floor === floor && s.charms.length === had + 1 && !s.seats[0].took, 'the first charm, and one is asked for the second');
+both(s, [PICK, 0, 0], [PICK, 0, 0]); assert(s.phase === 'plan' && s.floor === floor + 1 && s.charms.length === had + 2, 'then up it goes');
 
 s = spoils();
 send(s, 0, id(0, 7), 1); send(s, 0, id(0, 9), 1);
