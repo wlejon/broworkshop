@@ -198,7 +198,8 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     const page = shatterbank, { view, ui } = page, $ = (id) => document.getElementById(id), said = (id) => $(id).dataset.said || '', canvas = $('floor'); page.running = false;
     const go = (k = 1) => { for (let i = 0; i < k; i++) page.step(); advanceTime(17); flush(); };
     const at = (kind, x, y, button = 0) => canvas.dispatchEvent(new PointerEvent(kind, { clientX: x, clientY: y, button, bubbles: true }));
-    const click = (x, y) => { at('pointermove', x, y); at('pointerdown', x, y); at('pointerup', x, y); go(); };
+    // (A real press of the button: it goes to whatever lies on top there.)
+    const click = (x, y) => { mouseMove(x, y); mouseDown(x, y); mouseUp(x, y); go(); };
     const looked = () => { const end = Date.now() + 20000; while (!ui.look && Date.now() < end) { go(); wallSleep(5); } go(2); return !!ui.look; };
     shot('start');
     page.begin({ mode: 0, partners: 1, wit: 60, seed: 21 }); go(4);
@@ -221,8 +222,11 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     const o = s.floor.guards[0], side = [o.at - 1, o.at + 1, o.at - 9, o.at + 9].find((q) => !s.floor.gold[q] && !s.floor.guards.some((g) => g.at === q)); s.floor.gold[t] = 0; s.floor.gold[side] = 14; go();
     { const [sx, sy] = view.foot(side); click(sx, sy - 6); ok(ui.from === side && looked(), 'a pile beside a guard'); shot('smash'); const b = view.buttons().find((q) => q.to === o.at); ok(b, 'has a button to smash it'); click(b.x, b.y); go(3); ok(o.grown === growth(14) || s.floor.guards[0].grown === growth(14), 'and the guard grows'); go(6); shot('burst'); go(40); }
     const g = s.floor.guards[1], [gx, gy] = view.foot(g.at); click(gx, gy - 8); ok(ui.from === g.at, 'a guard is chosen'); shot('guard'); const spot = reach(s.floor, SHIFT, g.at)[0]; click(...view.centre(spot)); go(3); ok(s.floor.guards.some((q) => q.at === spot), 'and sent: ' + JSON.stringify([spot, ui.tile, ui.from, p.hands, said('say')]));
-    $('hint').click(); ok(waitUntil(() => { go(); wallSleep(3); return said('say').startsWith('{hint}'); }, 20000), 'the hint answers: ' + said('say')); ok(ui.nudge >= 0 ? !ui.hint && !said('say').includes('{ring}') : said('say') === '{hint} {ok} {ring}', 'first it only points: ' + said('say')); shot('nudge');
-    if (ui.nudge >= 0) { $('hint').click(); go(); ok(ui.hint && /    ({ring} \d+ {to} \d+.*|for later)$/.test(said('say')), 'and pressed once more shows what, and says why: ' + said('say')); } shot('hint');
+    // (Asked on one floor after another, a great pile now here and now there, until it finds something, so that its second press is always tried.)
+    const plots = s.floor.gold.map((_, k) => k).filter((k) => !s.floor.guards.some((g) => g.at === k) && !s.floor.holes?.includes?.(k)); p.hands = Math.max(p.hands, 3);
+    for (let k = 0; k < 12 && ui.nudge < 0; k++) { if (k) { const at = plots[(k * 17) % plots.length]; s.floor.gold[at] = 6 + k; } say_(); }
+    function say_() { go(3); $('hint').click(); ok(waitUntil(() => { go(); wallSleep(3); return said('say').startsWith('{hint}'); }, 20000), 'the hint answers: ' + said('say')); } ok(ui.nudge >= 0 && !ui.hint && !said('say').includes('{ring}'), 'first it only points: ' + said('say')); shot('nudge');
+    $('hint').click(); go(); ok(ui.hint && /    ({ring} \d+ {to} \d+.*|for later)$/.test(said('say')), 'and pressed once more shows what, and says why: ' + said('say')); shot('hint');
     looked(); $('done').click(); go(3);
     for (let i = 0; i < 2000 && s.phase !== RINGS; i++) { page.step(); if (i % 20 === 0) go(); } ok(s.phase === RINGS, 'the bell rings'); shot('bell');
     for (const f of [0.3, 0.6, 0.9]) { while (s.t < f * (s.steps + 3) * 16) page.step(); go(); shot('bell-' + f); }

@@ -118,7 +118,8 @@ export function createView(canvas) {
             g.strokeStyle = '#1a1626'; g.lineWidth = 7; g.lineCap = 'round'; const seg = () => { g.beginPath(); if (a.col === b.col) { g.moveTo(x, L.y - u * 0.36); g.lineTo(x, L.y + u * 0.34); } else { g.moveTo(x - u * 0.13, y); g.lineTo(x + u * 0.13, y); } g.stroke(); }; if (a.col === b.col) g.globalAlpha = 0.55; seg(); g.strokeStyle = same ? TASTE_COLOURS[STALLS[a.kind].taste] : '#cfeed4'; g.lineWidth = 3.5; if (!same) g.setLineDash([2, 6]); seg(); g.setLineDash([]); g.globalAlpha = 1;
         }
         // A full table: four tastes on two columns.
-        for (let c = 0; c < L.cols - 1; c++) { const four = st.stalls.filter((o) => o.col === c || o.col === c + 1); if (four.length === 4 && new Set(four.map((o) => STALLS[o.kind].taste)).size === 4) { g.strokeStyle = '#ffe9a6'; g.lineWidth = 2.5; g.setLineDash([10, 5]); g.beginPath(); g.roundRect(L.x(c) - u * 0.49, L.y - u * 1.4, u * 1.98, u * 2.84, 12); g.stroke(); g.setLineDash([]); font(Math.max(12, u * 0.13), 700); const full = `\u00D7${TABLE}`, w = g.measureText(full).width + 16; panel(L.x(c + 0.5) - w / 2, L.y - 11, w, 22, '#1a1626e8', 8); text(full, L.x(c + 0.5), L.y + 5, '#ffe9a6'); } }
+        const tables = []; for (let c = 0; c < L.cols - 1; c++) { const four = st.stalls.filter((o) => o.col === c || o.col === c + 1); if (four.length === 4 && new Set(four.map((o) => STALLS[o.kind].taste)).size === 4) { g.strokeStyle = '#ffe9a6'; g.lineWidth = 2.5; g.setLineDash([10, 5]); g.beginPath(); g.roundRect(L.x(c) - u * 0.49, L.y - u * 1.4, u * 1.98, u * 2.84, 12); g.stroke(); g.setLineDash([]); tables.push(c); } }
+        font(Math.max(12, u * 0.13), 700); for (const c of tables) { const full = `\u00D7${TABLE}`, w = g.measureText(full).width + 16; panel(L.x(c + 0.5) - w / 2, L.y - 11, w, 22, '#1a1626e8', 8); text(full, L.x(c + 0.5), L.y + 5, '#ffe9a6'); }
     };
     function guests(s, st, L, at, goal, ui) {
         const { u } = L;
@@ -136,7 +137,7 @@ export function createView(canvas) {
             const r = Math.max(7, u * 0.1), ax = x + q.dir * r * 1.5; g.fillStyle = '#efe9dccc'; g.beginPath(); g.moveTo(ax, top - r * 0.6); g.lineTo(ax + q.dir * r * 0.8, top); g.lineTo(ax, top + r * 0.6); g.fill();
             taste(g, q.craves, x, top, r);
             if (q.party || q.stranger) coin(g, x - q.dir * r * 2, top, r * 0.8);
-            if (k.great) greats.push(() => { const y0 = Math.max(150, top - u * 0.3); panel(x - u * 0.62, y0, u * 1.24, 12, '#0c0a18e0', 6); panel(x - u * 0.62 + 2, y0 + 2, (u * 1.24 - 4) * Math.max(0.04, left), 8, TASTE_COLOURS[q.craves], 4); font(14, 700); text(`${Math.round(100 * left)} %${q.turns ? ' \u2190' : ''}`, Math.max(L.left + 130, Math.min(L.right - 130, x)), y0 - 6, '#ffe9a6'); });
+            if (k.great) greats.push(() => { const y0 = Math.max(150, top - u * 0.3); panel(x - u * 0.62, y0, u * 1.24, 12, '#0c0a18e0', 6); panel(x - u * 0.62 + 2, y0 + 2, (u * 1.24 - 4) * Math.max(0.04, left), 8, TASTE_COLOURS[q.craves], 4); font(14, 700); text(`${Math.round(100 * left)} %`, Math.max(L.left + 130, Math.min(L.right - 130, x)), y0 - 6, '#ffe9a6'); });
             if (L.own) hits.push({ x: x - u * 0.26, y: y - tall(q.kind, u) - u * 0.2, w: u * 0.52, h: tall(q.kind, u) + u * 0.25, ghost: q.id });
         }
     }
@@ -197,11 +198,13 @@ export function createView(canvas) {
             wares(g, x + w * 0.44, y + 76, 58, kind); taste(g, o.taste, x + 17, y + 24, 11);
             for (let c = 0; c < o.cost; c++) coin(g, x + w - 15 - c * 15, y + 23, 8);
             // (How filling it is, at its first level: guests need about as much as is written on them.)
-            font(12, 600); { const rate = `+${Math.round(o.food * 60 / o.every)}/s`; text(rate, x + w - 8, y + 50, '#d8d0e4', 'right'); sign(g, 'full', x + w - 28 - g.measureText(rate).width, y + 35, 18); } if (o.all) sign(g, 'crowd', x + w - 30, y + 53, 24);
+            font(12, 600); { const rate = `+${Math.round(o.food * 60 / o.every)}/s`; text(rate, x + w - 8, y + 50, '#d8d0e4', 'right'); if (w > 140) sign(g, 'full', x + w - 28 - g.measureText(rate).width, y + 35, 18); } if (o.all) sign(g, 'crowd', x + w - 30, y + 53, 24);
             font(15, 650); text(o.name, x + w / 2, y + 98);
             // Below: how many of the three that make a better one there are (a friend's in their colour), and the best one has.
             const got = friend ? 2 : have % 3, c = friend ? OWNERS[friend.i] : '#ffe08a'; if (best > 1) stars(g, x + 24, y + 112, 6, best);
             if (friend) sign(g, 'gift', x + 10, y + 102, 18);
+            // (There are the coins, but no room on the bench.)
+            if (no && p.coins >= o.cost && day) sign(g, 'no', x + w - 26, y + 102, 20);
             for (let d = 0; d < 3; d++) { g.beginPath(); g.arc(x + w / 2 + (d - 1) * 16, y + 112, 5, 0, TAU); g.lineWidth = 1.5; g.strokeStyle = d === got && (third || friend) ? '#fff' : '#8a80a0'; if (d < got) { g.fillStyle = c; g.fill(); } else g.stroke(); }
             if (day) g.globalAlpha = 1;
             hits.push({ x, y, w, h: offerH, offer: k });

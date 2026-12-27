@@ -285,12 +285,13 @@ export function createView(canvas) {
         if (ui.they) {
             const { names, rung, gold, mine, bell, over } = ui.they, mx = x - wide + wide * Math.min(1, gold / most), who = names.join(' + ');
             if (rung) { g.fillStyle = '#9fd0ff'; g.strokeStyle = '#17131d'; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, 288); g.lineTo(mx - 8, 274); g.lineTo(mx + 8, 274); g.closePath(); g.fill(); g.stroke(); }
-            text(`${who} ${over ? `{dawn}${ui.they.sum}` : `{ring}${bell}`}`, x, 354, { size: 18, colour: '#9fd0ff', align: 'right', weight: 700 }); zone(x - 190, 340, 190, 28, over ? `Their night is over, with ${ui.they.sum} gold` : `They are at bell ${bell}`);
+            text(`${who} ${over ? `{dawn}${ui.they.sum}` : `{ring}${bell}`}`, x - 184, 348, { size: 18, colour: '#9fd0ff', weight: 700 }); zone(x - 190, 334, 190, 28, over ? `Their night is over, with ${ui.they.sum} gold` : `They are at bell ${bell}`);
             // (Gold alone would mislead: whoever has smashed much is poor now and strong later. And what the piles bore says why one is ahead.)
             const theirs = x - 56, sign = x - 130;
             if (rung) {
                 const pair = (id, a, b, y, says) => { text(`{${id}}`, sign, y, { size: 18, align: 'center' }); text(String(a), theirs, y, { size: 19, colour: '#9fd0ff', align: 'right', weight: 700 }); text(String(b), x, y, { size: 19, colour: b >= a ? GREEN : RED, align: 'right', weight: 700 }); zone(sign - 18, y - 13, 150, 26, `${says}, after bell ${rung}: theirs, yours`); };
-                g.fillStyle = '#9fd0ff'; g.fillRect(theirs - 26, 374, 26, 3); g.fillStyle = PEOPLE[Math.max(0, ui.me)]; g.fillRect(x - 26, 374, 26, 3);
+                // (Whose numbers they are stands over them.)
+                text('they', theirs, 371, { size: 14, colour: '#9fd0ff', align: 'right' }); text('you', x, 371, { size: 14, colour: PEOPLE[Math.max(0, ui.me)], align: 'right' });
                 pair('coin', gold, mine, 392, 'Gold'); pair('bears', ...ui.they.earned, 418, 'Interest'); pair('hits', ...ui.they.grown, 444, 'How hard guards hit');
             }
             // What goes from house to house.
