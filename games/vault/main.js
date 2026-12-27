@@ -489,10 +489,12 @@ function town() {
 $('how').addEventListener('click', () => { $('rules').hidden = false; $('places').hidden = true; });
 $('known').addEventListener('click', () => { $('rules').hidden = true; $('places').hidden = false; });
 town();
+/** What brings the buttons of the first page up to date. */
+const shows = [];
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');
     const show = () => { for (const o of document.querySelectorAll(`[data-set^="${name}="]`)) o.classList.toggle('on', Number(o.dataset.set.split('=')[1]) === kept[name]); if (name === 'mode') { $('mode-says').textContent = MODES[kept.mode].says; $('mates').hidden = kept.mode > 0; } };
-    b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
+    shows.push(show); b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
     show();
 }
 $('name').value = kept.name; $('where').value = kept.where; menu('');
@@ -501,7 +503,7 @@ $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); ke
 // Out to the first page and in again: the night waits, as long as nobody presses Start.
 const seated = () => menu(room && room.where !== 'here' ? (here().phase === OVER ? 'You are still at the table, and the night is over. A new one begins when all of you have asked for one' : 'You are still at the table, and the others wait for you. A new night begins only when all of you ask for one. If you leave it, the computer goes on for you') : '');
 $('up').addEventListener('click', () => { $('over').hidden = true; $('start').hidden = false; town(); sit(); });
-$('out').addEventListener('click', () => { town(); seated(); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
+$('out').addEventListener('click', () => { kept.mode = room.state.mode; for (const f of shows) f(); town(); seated(); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { const over = here().phase === OVER; $('start').hidden = true; $('acts').hidden = over; $('over').hidden = !over; });
 $('again').addEventListener('click', () => begin({ house: here().house }));
 $('on').addEventListener('click', () => { kept.house = here().house + 1; keep(); town(); begin(); });
