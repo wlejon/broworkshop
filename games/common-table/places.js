@@ -33,7 +33,7 @@ export class Places {
         // Those that did not change keep their place before any that did.
         const order = out.map((_, j) => j).sort((a, b) => (out[b] ? 1 : 0) - (out[a] ? 1 : 0) || (out[a] && out[b] ? (out[a].before === out[a].ids.length ? 0 : 1) - (out[b].before === out[b].ids.length ? 0 : 1) : 0));
         for (const j of order) {
-            const long = sets[j].length, o = out[j] || { ids: sets[j], ...(wish || { x: this.wide / 2 - long / 2, row: (this.rows - 1) / 2 }) };
+            const long = sets[j].length, o = out[j] || { ids: sets[j], ...(wish || { x: this.wide / 2 - long / 2, row: Math.floor((this.rows - 1) / 2) }) };
             const spot = clear(o.x, o.row, long, j) ? { x: o.x, row: o.row } : nearest(o.x, o.row, long, j) || { x: 0, row: this.rows - 1 };
             out[j] = { ids: sets[j], ...spot, fixed: true };
         }
