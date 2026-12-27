@@ -5,7 +5,7 @@ import { find, numberOf, kindOf } from '/lib/together/table.js';
 
 const go = (ms) => { for (let t = 0; t < ms; t += 50) { advanceTime(50); flush(); } };
 const ev = (t, x, y) => (document.elementFromPoint(x, y) || document.body).dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0 }));
-const middle = (id) => { const r = view.pieces[id].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+const middle = (id) => { const r = view.pieces[id].firstChild.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 function drag(id, to) { const [x, y] = middle(id); ev('pointerdown', x, y); ev('pointermove', x + 8, y + 8); ev('pointermove', ...to); ev('pointerup', ...to); go(400); }
 const press = (q) => { const r = document.querySelector(q).getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; assert(document.querySelector(q).contains(document.elementFromPoint(x, y)), q + ' can be clicked'); document.elementFromPoint(x, y).click(); };
 /** A row of the stair where nothing stands. */
