@@ -1,11 +1,11 @@
 // box.js — what the glass sits in: a cast case with four bolts, a knob to look ahead with a wet glove on, and a small one for the lamp.
 import { build } from '/lib/type/quay.js';
 import { createLettering, trace } from '/lib/type/lettering.js';
-const words = createLettering(build(), { space: 260 }), TAU = 2 * Math.PI;
-export function createBox({ width: W, height: H }) {
+const alphabet = build(), TAU = 2 * Math.PI;
+export function createBox({ width: W, height: H, run = null }) {
     const wide = W / H > 1.05, m = Math.min(W, H) * 0.045, side = wide ? H * 0.3 : 0, base = wide ? 0 : W * 0.42, glass = { x: m, y: m, w: W - 2 * m - side, h: H - 2 * m - base }, r = Math.min(W, H) * (wide ? 0.115 : 0.12);
     const big = wide ? { x: W - side / 2 - m * 0.35, y: H * 0.4, r } : { x: W * 0.36, y: H - base / 2 - m * 0.55, r }, small = wide ? { x: big.x, y: H * 0.78, r: r * 0.46 } : { x: W * 0.76, y: big.y, r: r * 0.46 };
-    const round = (g, x, y, w, h, q) => { g.beginPath(); g.roundRect(x, y, w, h, q); }, say = (g, t, size, x, y, col) => { g.fillStyle = col; for (const l of words.set(t, { size, x, y, align: 'middle', track: size * 0.08 }).letters) { trace(g, l.contours); g.fill(); } };
+    const words = createLettering(alphabet, { space: 260, run }), round = (g, x, y, w, h, q) => { g.beginPath(); g.roundRect(x, y, w, h, q); }, say = (g, t, size, x, y, col) => { g.fillStyle = col; for (const l of words.set(t, { size, x, y, align: 'middle', track: size * 0.08 }).letters) { trace(g, l.contours); g.fill(); } };
     function knob(g, q, turn, glow, ribs) {
         g.save(); g.translate(q.x, q.y); g.fillStyle = 'rgba(0,0,0,0.45)'; g.beginPath(); g.arc(q.r * 0.08, q.r * 0.14, q.r * 1.12, 0, TAU); g.fill(); const f = g.createLinearGradient(-q.r, -q.r, q.r * 0.6, q.r); f.addColorStop(0, '#5a6b76'); f.addColorStop(0.45, '#26323b'); f.addColorStop(1, '#0d1318'); g.fillStyle = f; g.beginPath(); const n = ribs * 2; for (let i = 0; i <= n * 6; i++) { const a = i / (n * 6) * TAU + turn, d = q.r * (1 - 0.055 * (0.5 - 0.5 * Math.cos(a * ribs - turn * ribs)) ** 0.6); g.lineTo(Math.cos(a) * d, Math.sin(a) * d); } g.fill();
         const t = g.createLinearGradient(-q.r * 0.6, -q.r * 0.7, q.r * 0.5, q.r * 0.7); t.addColorStop(0, '#303d47'); t.addColorStop(1, '#161e25'); g.fillStyle = t; g.beginPath(); g.arc(0, 0, q.r * 0.8, 0, TAU); g.fill(); g.rotate(turn); g.fillStyle = `rgb(${Math.round(70 + 185 * glow)},${Math.round(14 + 20 * glow)},10)`; g.beginPath(); g.roundRect(-q.r * 0.055, -q.r * 0.76, q.r * 0.11, q.r * 0.42, q.r * 0.05); g.fill(); g.restore();

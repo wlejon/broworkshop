@@ -1,10 +1,12 @@
 // main.js — Water Ahead: an instrument for a small boat at night. It shows what will matter before it does, and says one thing to do. A night in three minutes; left and right steer.
 import { clink } from '/lib/foley/things.js';
+import { steps } from '/lib/kit/steps.js';
 import { createHelm } from '/lib/passage/helm.js';
 import { createPassage, hour } from '/lib/passage/plan.js';
 import { createBox } from './box.js';
 import { BOAT, HOME, LAND, LIGHTS, START, bed, stream, tide, wind } from './night.js';
 const canvas = document.getElementById('box'), said = document.getElementById('said'), PACE = 1 / 3, RAD = Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const run = steps();
 let passage, boat, box, helm, glass, k, view, later = 0, wants = 0, lamp = 1, steer = 0, mine = 0, held = null, last = null, line = '';
 /** A small brass bell when there is something new to do: once, or twice if at once. (Not before somebody has touched the box: until then a page may make no sound.) */
 const CALLS = { turn: 1, wind: 1, wait: 1, home: 1, ground: 2 }; let sound = null, kind = '';
@@ -13,7 +15,7 @@ for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => { so
 function begin() { passage = createPassage({ bed, tide, stream, wind, home: HOME, land: LAND }, BOAT); boat = { ...START }; }
 function lay() {
     const W = innerWidth, H = innerHeight, wide = W / H > 1.05, w = Math.min(W * 0.955, wide ? H * 1.62 : H * 0.62), h = Math.min(H * 0.9, wide ? w / 1.62 : w / 0.6); k = devicePixelRatio || 1; canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
-    box = createBox({ width: canvas.width, height: canvas.height }); glass = document.createElement('canvas'); glass.width = Math.round(box.glass.w); glass.height = Math.round(box.glass.h); helm = createHelm(passage, { width: glass.width, height: glass.height, lights: LIGHTS, lamp });
+    const by = held === 'film' ? null : run; box = createBox({ width: canvas.width, height: canvas.height, run: by }); glass = document.createElement('canvas'); glass.width = Math.round(box.glass.w); glass.height = Math.round(box.glass.h); helm = createHelm(passage, { width: glass.width, height: glass.height, lights: LIGHTS, lamp, run: by });
 }
 /** The boat as it will be so many minutes from now, if it goes the way. */
 function thenOf(v, m) { const t = boat.t + m, i = v.way ? v.way.findIndex((p) => p.t > t) : -1; if (i < 1) { const p = v.track.at(clamp(Math.round(m * 2), 0, v.track.length - 1)); return { x: p.x, y: p.y, heading: boat.heading, t }; } const a = v.way[i - 1], b = v.way[i], u = (t - a.t) / (b.t - a.t || 1), c = v.way[Math.min(v.way.length - 1, i + 3)], d = v.way[Math.max(0, i - 3)]; return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, heading: Math.atan2(c.x - d.x, c.y - d.y) / RAD, t }; }

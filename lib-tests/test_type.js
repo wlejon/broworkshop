@@ -7,6 +7,8 @@ import { kernPairs, space } from '/lib/type/space.js';
 import { curves, makeFont } from '/lib/type/font.js';
 import { build } from '/lib/type/hearth/build.js';
 import { createLettering, trace } from '/lib/type/lettering.js';
+import { build as quay } from '/lib/type/quay.js';
+import { steps } from '/lib/kit/steps.js';
 
 let failed = 0;
 const check = (ok, what, seen) => { if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ': ' + JSON.stringify(seen)}`); };
@@ -57,6 +59,9 @@ check(letterO.x < capT.x + capT.width - 3, 'kerned as the font is', [capT.x + ca
 const ys = capT.contours.flat().map((q) => q[1]); check(Math.max(...ys) < 82 && Math.min(...ys) < 20, 'standing on its line', [Math.min(...ys), Math.max(...ys)]);
 { const c = document.createElement('canvas'); c.width = 600; c.height = 100; const g = c.getContext('2d'); trace(g, letterO.contours); g.fill('evenodd'); const at = (x, y) => g.getImageData(Math.round(x), Math.round(y), 1, 1).data[3], xs = letterO.contours.flat().map((q) => q[0]), v = letterO.contours.flat().map((q) => q[1]), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...v) + Math.max(...v)) / 2; check(at(mx, my) === 0 && at(Math.min(...xs) + 4, my) > 200, 'an o has its hole', [at(mx, my), at(Math.min(...xs) + 4, my)]); }
 let unknown = ''; try { hearth.set('雪'); } catch (e) { unknown = e.message; } check(unknown.includes('雪'), 'a letter it has not is named', unknown);
+
+const signs = quay(), soon = createLettering(signs, { run: steps() }), before = soon.set('A PIER', { size: 50 }); check(before.letters.length === 0 && signs.glyphs.every((g) => !g.drawn), 'a line is empty while its letters are not drawn', before.letters.length);
+assert(waitUntil(() => soon.set('A PIER', { size: 50 }).letters.length, 5000), 'the letters come'); check(JSON.stringify(soon.set('A PIER', { size: 50 })) === JSON.stringify(createLettering(quay()).set('A PIER', { size: 50 })), 'and then is what it is when set at once'); check(signs.glyphs.filter((g) => g.drawn).length === 5, 'no letter is drawn that nobody asked for', signs.glyphs.filter((g) => g.drawn).length);
 
 console.log(failed ? `RESULT FAIL ${failed}` : 'RESULT PASS');
 if (failed) throw new Error(`${failed} failed`);
