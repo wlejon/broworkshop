@@ -277,9 +277,11 @@ export function createView(canvas) {
             if (rung) { g.fillStyle = '#9fd0ff'; g.strokeStyle = '#17131d'; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, 298); g.lineTo(mx - 8, 284); g.lineTo(mx + 8, 284); g.closePath(); g.fill(); g.stroke(); }
             text(names.join(' and '), x, 376, { size: 18, colour: '#9fd0ff', align: 'right', weight: 700 }); text(far, x, 397, { size: 15, colour: SOFT, align: 'right' });
             // (Gold alone would mislead: whoever has smashed much is poor now and strong later. And what the piles bore says why one is ahead.)
+            // (One person is called by name, if that is short enough for the column.)
+            const who = names.length === 1 && names[0].length < 9 ? names[0] : 'they';
             if (rung) {
                 const row = (label, a, b, y) => { text(label, x - 130, y, { size: 15, colour: SOFT, align: 'right' }); text(String(a), x - 62, y, { size: 20, colour: '#9fd0ff', align: 'right', weight: 700 }); text(String(b), x, y, { size: 20, colour: b >= a ? GREEN : RED, align: 'right', weight: 700 }); };
-                text(`after bell ${rung}`, x - 130, 422, { size: 15, colour: SOFT, align: 'right' }); text('they', x - 62, 422, { size: 15, colour: SOFT, align: 'right' }); text('you', x, 422, { size: 15, colour: SOFT, align: 'right' });
+                text(`after bell ${rung}`, x - 134, 422, { size: 15, colour: SOFT, align: 'right' }); text(who, x - 62, 422, { size: 15, colour: SOFT, align: 'right' }); text('you', x, 422, { size: 15, colour: SOFT, align: 'right' });
                 row('gold', gold, mine, 445); row('interest then', ...ui.they.earned, 469); row('guards hit for', ...ui.they.grown, 493);
             }
             // What goes from house to house: said from the first bell on, for it is what the two have to do with each other.
@@ -292,8 +294,8 @@ export function createView(canvas) {
                 text(`Wager: ${aim.prize} gold${floor.ground === 2 ? ' at dawn' : ''}, for`, x, 548, { size: 15, colour: SOFT, align: 'right' }); text(name, x, 570, { size: 19, colour: '#ffd166', align: 'right', weight: 700 });
                 text(says, x, 591, { size: 14, colour: SOFT, align: 'right' });
                 // (Theirs is what they had; one's own what one would have after this bell. The words say so.)
-                const a = text(String(is), x, 620, { size: 20, colour: good ? GREEN : RED, weight: 700, align: 'right' }), b = text('you, after this bell', x - a - 7, 620, { size: 15, colour: SOFT, align: 'right' }), c = text(mark === null ? '\u2013' : String(mark), x - a - b - 22, 620, { size: 20, colour: '#9fd0ff', weight: 700, align: 'right' });
-                text('they', x - a - b - c - 29, 620, { size: 15, colour: SOFT, align: 'right' });
+                text(mark === null ? '\u2013' : String(mark), x, 614, { size: 20, colour: '#9fd0ff', weight: 700, align: 'right' }); text(mark === null ? `${who}, not known yet` : `${who}, after bell ${rung}`, x - 36, 614, { size: 15, colour: SOFT, align: 'right' });
+                text(String(is), x, 637, { size: 20, colour: good ? GREEN : RED, weight: 700, align: 'right' }); text(look ? `you, after bell ${s.bell}` : 'you now', x - 36, 637, { size: 15, colour: SOFT, align: 'right' });
             }
         }
         if (s.phase === RINGS) {

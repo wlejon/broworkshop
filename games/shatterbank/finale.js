@@ -66,7 +66,7 @@ export function ending(g, s, { me, glad = true, age, u, ox, oy, foot, plate, col
     on.forEach((p, i) => {
         const x = mx + (i - (on.length - 1) / 2) * gap * u, joy = s.won && glad && age > 60 ? Math.abs(Math.sin((age + i * 13) * 0.07)) * Math.max(0.25, 1 - (age - 60) / 400) : 0;
         person(g, x, y, u * 1.3, colours[p.i], joy);
-        plate([...(p.past || []), p.i === me ? 'You' : p.name].join(', then '), x, y + u * 0.27, { size: Math.max(14, u * 0.15), colour: colours[p.i] });
+        plate([...(p.past || []), p.i === me ? 'you' : p.name].filter(Boolean).join(', then ').replace(/^you$/, 'You'), x, y + u * 0.27, { size: Math.max(14, u * 0.15), colour: colours[p.i] });
         plate(did.get(p.i), x, y + u * 0.27 + Math.max(22, u * 0.22), { size: Math.max(12, u * 0.112), colour: '#f3ede0' });
     });
 }

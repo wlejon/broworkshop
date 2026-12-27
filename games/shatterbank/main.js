@@ -149,12 +149,14 @@ function menu(text) { $('table-says').textContent = text || WHERE; $('join').tex
 const stirs = watchMoves(), held = () => (stirs() ? 1 : 0);
 function step() { room.once(held()); news(); }
 
+/** Against whom one plays and what for, or '' when all are in one house. */
+const duel = (g, at) => (g.houses.length < 2 ? '' : `You play against ${list(g.houses[1 - at].players.filter((o) => o.on).map((o) => o.name))}, each side in a house of its own with the same thieves. The richer house at dawn wins`);
 /** What this person is to be told in words, and what the page's own parts show. */
 function news() {
     if (!live()) return;
     const g = room.state, s = house(), p = me(), at = g.at[ui.me];
     // Whoever comes to an empty table begins a night there; with others one goes along.
-    if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit, kept.mode); else say(s.phase === PLAY ? 'You have sat down, and can act at once' : 'You have sat down. You act before the next bell', 600); }
+    if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit, kept.mode); else say(`${s.phase === PLAY ? 'You have sat down, and can act at once' : 'You have sat down. You act before the next bell'}. ${duel(g, at)}`, 900); }
     if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.from = -1; ui.hint = null; ui.nudge = -1; watch_(false); view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
     ui.they = others(g, at);
     const all = everybody(g), first = firstOf(g, all), what = (next) => `a new night, ${MODES[next[2]].name.toLowerCase()}`;
@@ -172,11 +174,12 @@ function news() {
         if (e.what === 'again' && e.p === ui.me) say(`After the bell it would be ${e.now} gold now, and was ${e.then} when you rang. Look again, then ring`, 900);
         if (e.what === 'moved' && e.p === ui.me) say(`${s.players[touched.by]?.name || 'Somebody'} was quicker there: nothing is done, and nothing used up`);
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has built on it since: it cannot be taken back`);
+        if (e.what === 'together') say(`${e.name === p.name ? 'You have come in time' : `${e.name} has come`}: both houses begin together, at the first bell. ${duel(g, at)}`, 1100);
         if (e.what === 'quiet') {
             ui.from = -1; ui.hint = null; ui.nudge = -1;
             // (A night all had asked for says so; what fell through the floor at the last bell, and where it went.)
             const others_ = all.filter((o) => o !== p).map((o) => o.name), n = s.bell > 1 && s.last ? s.last.lost : 0, rolled = ui.they ? Math.floor(n / 2) : 0;
-            const told = [s.bell === 1 && room.where !== 'here' && others_.length && `A new night, as you and ${list(others_)} all wished: ${MODES[g.mode].name.toLowerCase()}`, s.bell === 1 && FIRST,
+            const told = [s.bell === 1 && room.where !== 'here' && others_.length && `A new night, as you and ${list(others_)} all wished: ${MODES[g.mode].name.toLowerCase()}`, s.bell === 1 && duel(g, at), s.bell === 1 && FIRST,
                 n > 0 && `${n} ${n === 1 ? 'coin' : 'coins'} fell through your floor${rolled ? `. Half of what falls rolls into the other house: ${rolled} to ${list(ui.they.names)}` : ''}`, s.bell % ON_FLOOR === 0 && 'The Toll comes, and takes a whole pile at once'].filter(Boolean).join('. ');
             if (told) say(told, 900);
         }
@@ -194,11 +197,12 @@ function news() {
     if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : (h !== at ? s.phase !== GIFTS || !s.waits || (houseOf(g, i).phase === GIFTS && !!houseOf(g, i).waits) : ready(g, i)) })), ui.me, s.phase === PLAY || s.phase === GIFTS || s.phase === OVER);
     if (quiet && !--quiet) $('say').textContent = '';
     // (What would fall at this very bell is said on the button that rings it.)
+    document.body.classList.toggle('ended', s.phase === OVER);
     const falls = s.phase === PLAY && !p.done && ui.look ? ui.look.after.lost : 0;
     const mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([falls, s.phase, p.done, mine, p.hands, s.bell, s.waits, s.gifts, s.phase === GIFTS && ui.they && ui.they.bell, s.players.map((o) => o.gift), s.phase === OVER && ui.they && [ui.they.bell, ui.they.over, g.counted, s.sum, ui.they.sum]]);
     peeks(s);
     // (Whoever looks on when both nights end reads there who has won, and is taken back by it.)
-    if (watching) { const text = s.phase === OVER && ui.they.ended ? `${s.sum > ui.they.sum ? 'You win' : s.sum < ui.they.sum ? `${list(ui.they.names)} ${ui.they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}, ${Math.max(s.sum, ui.they.sum)} against ${Math.min(s.sum, ui.they.sum)}: to the end` : 'Back'; if (s.phase === OVER && ui.they.ended) { watch_(false); return; } if ($('enough').textContent !== text) $('enough').textContent = text; if (shutters(g, at)) watch_(false); }
+    if (watching) { const text = s.phase === OVER && ui.they.ended ? `${s.sum > ui.they.sum ? 'You win' : s.sum < ui.they.sum ? `${list(ui.they.names)} ${ui.they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}, ${Math.max(s.sum, ui.they.sum)} against ${Math.min(s.sum, ui.they.sum)}: to the end` : 'Back'; if (s.phase === OVER && ui.they.ended && !ended) { watch_(false); return; } if ($('enough').textContent !== text) $('enough').textContent = text; if (shutters(g, at)) watch_(false); }
     if (watching && (s.phase === RINGS || (s.phase === GIFTS && s.waits !== COMES))) watch_(false);
     // (A new night, wanted by all, begins on the floor and not behind the menu.)
     if (night !== s.runs) { if (night >= 0 && room.where !== 'here' && !$('start').hidden) $('resume').click(); night = s.runs; }
@@ -274,27 +278,29 @@ function finish(s) {
     const { they } = ui, duels = me().book?.duels, other = they?.ended ? room.state.houses[1 - room.state.at[ui.me]] : null, all = other ? [...on, ...other.players.filter((p) => p.on)] : on;
     const row = (label, f) => `<tr><th>${label}</th>${all.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
     $('table').innerHTML = `<tr><th></th>${all.map((_, k) => `<td class="who${k < on.length ? '' : ' them'}"></td>`).join('')}</tr>` + row('Things done', (p) => p.did.deeds) + row('Gold smashed into guards', (p) => p.did.smashed) + row('Most at one blow', (p) => p.did.most);
-    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(all[k].past || []), all[k] === me() ? 'you' : all[k].name].join(', then ').replace(/^you$/, 'You'); });
+    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = [...(all[k].past || []), all[k] === me() ? 'you' : all[k].name].filter(Boolean).join(', then ').replace(/^you$/, 'You'); });
     course($('course'), s.sums, { marks, they: other && other.sums, names: ui.they ? list(ui.they.names) : '', bells: BELLS, floor: ON_FLOOR, wide: Math.min(640, view.aside() - 48) });
     // Against another house: who has more, once both have come to the end.
-    if (s.late) $('won').textContent += s.won ? ` ${s.sum - s.late}, and ${s.late} that fell through the other floor and rolled in here` : `. But ${s.late} that fell through the other floor rolled in here`;
+    // (The curve ends before it: the last wager is paid after the last bell.)
+    const bet = other && s.won && s.wagered?.prize || 0, more = [s.late && `${s.late} that fell through the other floor and rolled in here`, bet && `${bet} from the last wager`].filter(Boolean);
+    if (more.length) $('won').textContent += s.won ? ` ${s.sum - s.late - bet}, ${s.late && bet ? '' : 'and '}${more.join(', and ')}` : `. But ${s.late} that fell through the other floor rolled in here`;
     // What went from one house to the other is the story of such a night.
     const went = (got) => got.length < 2 ? `${got[0][1]} at bell ${got[0][0]}` : `${got.reduce((a, [, n]) => a + n, 0)} (${got.map(([bell, n]) => `${n} at bell ${bell}`).join(', ')})`;
     $('against').hidden = !they; if (they) $('than').textContent = !other ? '' : [other.got.length && `Fallen through your floor and rolled to ${list(they.names)}: ${went(other.got)}`, s.got.length && `Rolled from their floor to ${on.length > 1 ? 'yours' : 'you'}: ${went(s.got)}`].filter(Boolean).join('. ') || 'No gold rolled from one house to the other';
     if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${they.names.length > 1 ? 'are' : 'is'} still at bell ${they.bell}` : `${s.sum > they.sum ? 'You win' : s.sum < they.sum ? `${list(they.names)} ${they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}: ${Math.max(s.sum, they.sum)} against ${Math.min(s.sum, they.sum)}${duels?.nights > 1 && duels.won ? `. You have won ${duels.won} of ${duels.nights}` : ''}`;
     $('wagers').hidden = !other || !s.wagers.length;
-    if (other) $('wagers').textContent = `The wagers, you and they: ${s.wagers.map((w) => `${WAGERS[w.kind].name.replace('the ', '')} ${w.mine} : ${w.theirs}${w.prize ? `, ${w.prize} gold for you` : ''}`).join('; ')}`;
+    if (other) $('wagers').textContent = `The wagers, you and ${list(they.names)}: ${s.wagers.map((w, k) => { const o = other.wagers[k]?.prize; return `${WAGERS[w.kind].name.replace('the ', '')} ${w.mine} : ${w.theirs}${w.prize ? `, ${w.prize} gold for ${o ? 'each' : 'you'}` : o ? `, ${o} gold for ${list(they.names)}` : ''}`; }).join('; ')}`;
     $('look').hidden = !they; if (they) $('look').textContent = they.over ? 'See how their house ended' : 'Look at the other house';
     $('over').hidden = watching; $('acts').hidden = true;
 }
 /** Whoever is done with their night may look at the other house: it plays on, or stands as it ended. */
-let watching = false, night = -1;
+let watching = false, night = -1, /* Whether both nights were over as one began to look on. */ ended = false;
 function watch_(on) {
     if (on === watching) return;
-    watching = on; say('');
+    watching = on; ended = !!ui.they?.ended; say('');
     const g = room && room.state, s = g && g.houses[on ? 1 - g.at[ui.me] : g.at[ui.me]];
     view.fresh(s ? s.events.at(-1)?.id || 0 : 0);
-    if (on) $('watched').textContent = list(ui.they.names);
+    if (on) { $('watched').textContent = list(ui.they.names); $('enough').textContent = 'Back'; }
     $('watching').hidden = !on; $('peek').hidden = true; if (s) { if (house().phase === OVER) $('over').hidden = on; else $('acts').hidden = on; $('gifts').hidden = house().phase !== GIFTS || on; }
 }
 /** One may look in on the other house while one plays, too, as soon as one has come as far as they have: the same thieves come to both. */
@@ -403,13 +409,14 @@ for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['hold', 
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 const STILL = 'You are still at the table, and the others wait for you. If you leave it, the computer goes on for you';
 $('back').addEventListener('click', () => { const there = room && room.where !== 'here'; menu(there ? 'You are still at the table. The night is over, and nobody waits for you' : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
-$('out').addEventListener('click', () => { menu(room.where !== 'here' ? STILL : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
+const shows = [];
+$('out').addEventListener('click', () => { kept.mode = room.state.mode; for (const f of shows) f(); menu(room.where !== 'here' ? STILL : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { $('start').hidden = true; if (house().phase === OVER) $('over').hidden = false; else $('acts').hidden = false; });
 addEventListener('resize', () => view.size());
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');
     const show = () => { for (const o of document.querySelectorAll(`[data-set^="${name}="]`)) o.classList.toggle('on', Number(o.dataset.set.split('=')[1]) === kept[name]); $('mode-says').textContent = MODES[kept.mode].says; $('mates').hidden = kept.mode !== TOGETHER; };
-    b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
+    shows.push(show); b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
     show();
 }
 $('name').value = kept.name; $('where').value = kept.where; menu('');

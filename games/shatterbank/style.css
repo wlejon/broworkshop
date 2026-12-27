@@ -4,7 +4,7 @@
 #mates[hidden] { display: flex !important; visibility: hidden; }
 /* (Not where the bell is rung: a second click must not ring it.) */
 #watching { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 22px; border-radius: 12px; background: #17131be8; }
-#between { position: absolute; right: 24px; top: 646px; display: flex; gap: 10px; }
+#between { position: absolute; right: 24px; top: 656px; display: flex; gap: 10px; }
 #between button { padding: 6px 13px; font-size: 16px; }
 .loudness { display: flex; align-items: center; gap: 10px; }
 #peek:disabled { opacity: 0.55; cursor: default; }
@@ -80,6 +80,9 @@ table {border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: #a39fa8; padding: 5px 26px 5px 0; }
 td { text-align: right; min-width: 96px; padding: 5px 0; font-weight: 600; }
 td.who { color: #ffe08a; }
+/* The last page: what one can say lies in a corner of its own, not over the buttons. */
+body.ended #talk { left: auto; right: 24px; bottom: 12px; width: 580px; }
+body.ended #talk .how { display: none; }
 /* A low window: the first page has to fit. */
 @media (max-height: 860px) {
     #start { gap: 7px; font-size: 15px; line-height: 1.3; }

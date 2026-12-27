@@ -37,24 +37,32 @@ function newNight(g, partners, wit, mode) {
     // (An empty seat must not stay in a house that is no longer there.)
     g.at.fill(0);
     houses.forEach((h, k) => h.forEach((p, i) => { if (p && p.computer) p.name = (k ? OTHERS : NAMES)[i]; else if (p) g.at[i] = k; }));
-    Object.assign(g, { seed, mode, runs: g.runs + 1, led: -1, counted: false, rung: [0, 0], raised: [0, 0, 0], houses: houses.map((h, k) => Object.assign(createState(seed, h, wit / 100, mode ? houses[1 - k].filter((p) => p && p.computer).length : 0), { runs: g.runs + 1, meets: houses.length > 1 })) });
+    Object.assign(g, { seed, mode, asked: [partners, wit], runs: g.runs + 1, led: -1, counted: false, rung: [0, 0], raised: [0, 0, 0], houses: houses.map((h, k) => Object.assign(createState(seed, h, wit / 100, mode ? houses[1 - k].filter((p) => p && p.computer).length : 0), { runs: g.runs + 1, meets: houses.length > 1 })) });
     g.houses.forEach(wager);
 }
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 20, seats: SEATS, fps: 60,
-    begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many bells of each house have been told to the other. */ rung: [0, 0], /* Which houses have raised the wager of each floor, a bit for each. */ raised: [0, 0, 0], at: [0, 0, 0, 0], houses: [createState(seed)] }),
+    id: 'shatterbank', version: 21, seats: SEATS, fps: 60,
+    begin: (seed) => ({ /* Who has sat here before, and with how many partners and what wit the night was asked for. */ knew: [], asked: [0, 60], seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many bells of each house have been told to the other. */ rung: [0, 0], /* Which houses have raised the wager of each floor, a bit for each. */ raised: [0, 0, 0], at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {
             // Where fewer people are, in the computer's place, so that the houses stay of one size.
             const h = people(g.houses[0]).length <= people(g.houses[1]).length || g.mode === ALLIES ? 0 : 1, s = g.houses[h], mate = s.players.find((p) => p.on && p.computer);
             g.at[i] = h;
-            if (mate && mate.i !== i && !s.players[i].on) { Object.assign(s.players[i], { on: true, computer: true, hands: mate.hands, did: { ...mate.did } }); leave(s, mate.i); }
+            if (mate && mate.i !== i && !s.players[i].on) { Object.assign(s.players[i], { on: true, computer: true, name: mate.name, hands: mate.hands, did: { ...mate.did } }); leave(s, mate.i); }
             // With no computer to give way they are one more, and so is a computer in the other house.
             else if (!mate) { const o = g.houses[1 - h], free = o.players.find((p) => !p.on); if (free && playing(o) <= playing(s)) sit(o, free.i, { name: h ? NAMES[free.i] : OTHERS[free.i], computer: true }); }
         } else g.at[i] = 0;
         sit(houseOf(g, i), i, { name, book: kept || null });
+        // Somebody new against somebody who is still at the first bell: both begin again, together.
+        // (Not for one who only comes back, nor for a third, who would change who is with whom. A house of computers may have rung once already.)
+        const [a, b] = g.houses;
+        if (b && !g.knew.includes(name) && everybody(g).length === 2 && people(a).length && people(b).length && Math.min(a.bell, b.bell) === 1 && Math.max(a.bell, b.bell) <= 2 && a.phase !== OVER) {
+            newNight(g, ...g.asked, g.mode);
+            for (const s of g.houses) say(s, { what: 'together', name });
+        }
+        if (!g.knew.includes(name)) g.knew.push(name);
     },
     // The computer goes on for whoever goes, as long as somebody is left.
     leave(g, i) { if (everybody(g).length > 1) sit(houseOf(g, i), i, { name: g.at[i] ? OTHERS[i] : NAMES[i], computer: true }); else leave(houseOf(g, i), i); },

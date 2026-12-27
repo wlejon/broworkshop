@@ -84,8 +84,14 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     { const d = at(ONE, ['Ann', 'Ben']), go = (k, say = none) => { for (let i = 0; i < k; i++) game.step(d, none, say); }; go(20); for (const s of d.houses) s.phase = OVER; go(5);
         game.leave(d, 1); go(5); go(1, [[OPS.RUN, 1, 60, 0], null, null, null]); go(30); same([d.houses.length, d.at, d.houses[0].phase, playing(d.houses[0])], [1, [0, 0, 0, 0], PLAY, 2], 'whoever is left begins another night alone');
         game.sit(d, 1, 'Cid', null); go(5); same(d.houses[0].players[1].name, 'Cid', 'and whoever comes then sits in it'); }
-    const g = at(ONE, ['Ann', 'Ben']), [a, b] = g.houses, kindsOf = (s) => s.floor.thieves.map((t) => t.kind).join();
-    game.sit(g, 2, 'Cid', null); same(g.houses.map(playing), [2, 2], 'a third does not make it uneven');
+    { // Somebody new against somebody at the first bell: both begin again; later, or somebody who only comes back: not. Whose place it was is known by name.
+        const d = at(ONE, ['Ann']), run = d.runs; for (let i = 0; i < 90; i++) game.step(d, none, []);
+        game.sit(d, 1, 'Ben', null); same([d.runs, kinds(d), d.houses.map((s) => s.bell)], [run + 1, ['p---', '-p--'], [1, 1]], 'who comes at the first bell begins together with the other');
+        game.leave(d, 1); game.sit(d, 1, 'Ben', null); same(d.runs, run + 1, 'whoever comes back does not');
+        const e = at(ONE, ['Ann']); for (const s of e.houses) s.bell = 5; e.houses[1].players[0].did.deeds = 3; game.sit(e, 1, 'Ben', null);
+        same([e.houses.map((s) => s.bell), e.houses[1].players[1].past], [[5, 5], ['Ilse']], 'nor does one who comes later, and the computer is on the last page by its name'); }
+    const g = at(ONE, ['Ann', 'Ben']), kindsOf = (s) => s.floor.thieves.map((t) => t.kind).join();
+    game.sit(g, 2, 'Cid', null); same(g.houses.map(playing), [2, 2], 'a third does not make it uneven'); const [a, b] = g.houses;
     game.leave(g, 2);
     let alike = 0; const came = [{}, {}];
     for (let i = 0; i < 60000 && !g.counted; i++) {
@@ -238,6 +244,7 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
         if (s.phase === GIFTS && s.players[0].gift < 0) document.querySelectorAll('.gift')[0]?.click();
         page.step(); if (s.phase === OVER && !page.room.state.counted && i % 40 === 0) go();
     }
-    go(2); ok(page.room.state.counted && !$('against').hidden && $('against').textContent.includes(' against '), 'and who has won is said: ' + $('against').textContent); same(document.querySelectorAll('.who').length, 2, 'with a column for each'); const got = page.room.state.houses.flatMap((h) => h.got); ok(got.length ? got.every(([bell, c]) => $('than').textContent.includes(`${c} at bell ${bell}`)) : $('than').textContent.startsWith('No gold rolled'), 'and what rolled from one house to the other: ' + $('than').textContent); shot('against-over'); page.running = true;
+    go(2); ok(page.room.state.counted && !$('against').hidden && $('against').textContent.includes(' against '), 'and who has won is said: ' + $('against').textContent); same(document.querySelectorAll('.who').length, 2, 'with a column for each'); const got = page.room.state.houses.flatMap((h) => h.got); ok(got.length ? got.every(([bell, c]) => $('than').textContent.includes(`${c} at bell ${bell}`)) : $('than').textContent.startsWith('No gold rolled'), 'and what rolled from one house to the other: ' + $('than').textContent); shot('against-over');
+    $('look').click(); go(3); ok(!$('watching').hidden && $('over').hidden, 'how the other house ended stays to be seen'); shot('their-end'); $('enough').click(); go(2); ok(!$('over').hidden, 'until one goes back'); page.running = true;
 }
 console.log(`RESULT ${n} things hold`);
