@@ -8,16 +8,19 @@ import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT } from '/app/tips.js';
+import { createSound } from '/app/sound.js';
 import { nameOf } from '/app/names.js';
 import { createStage, onScreen, onFloor, cellAt, rowOf, setRows, HAND_Z, LANES } from '/app/stage.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const SHAPES = ['▲', '●', '■', '◆'];
-const kept = { name: '', where: '', mates: 1, bank: 0, best: 0, tip: 0, laid: 0, turns: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
+const kept = { loud: 0.7, name: '', where: '', mates: 1, bank: 0, best: 0, tip: 0, laid: 0, turns: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
 const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
-let at = new Map(), beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', seenLog = 0;
+let at = new Map(), phase = '', beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', seenLog = 0;
+const sound = createSound(kept.loud);
+addEventListener('pointerdown', () => sound.begin(), { capture: true }); addEventListener('keydown', () => sound.begin(), { capture: true });
 const draft = new Draft({ remake: true }), places = new Places(), hint = new Set();
 
 const pieces = Array.from({ length: PIECES }, (_, id) => {
@@ -177,6 +180,7 @@ function changed(wish) {
         if (after > roomFor(s) && after > s.table.length) { note('The stair holds ' + roomFor(s) + ' sets: make two into one'); break; }
         room.say([LAY, ...planToBytes(part)]);
         kept.laid++;
+        sound.whole(part.reduce((a, b) => (b.length > a.length ? b : a)).map((id) => [colourOf(id), numberOf(id)]).sort((a, b) => a[1] - b[1]));
         sent.push({ plan: part, until: s.frame + 90 });
         draft.sets = draft.sets.filter((o) => !part.includes(o));
         draft.past = [];
@@ -190,6 +194,7 @@ addEventListener('pointerdown', (ev) => {
     if (s.phase === 'spoils') { if (s.table.some((t) => t.includes(id))) room.say([SEND, id]); return; }
     if (s.phase !== 'plan') return;
     hold = { id, x: ev.clientX, y: ev.clientY, dx: ev.clientX - r.left, dy: ev.clientY - r.top, moved: false };
+    sound.touch(colourOf(id), numberOf(id));
     ev.preventDefault();
 });
 /** What a creature does, beside it, while the pointer rests on it. */
@@ -221,7 +226,7 @@ addEventListener('pointerup', (ev) => {
     const cx = ev.clientX - h.dx + box.p / 2, cy = ev.clientY - h.dy + box.p / 2;
     const bag = $('#bag').getBoundingClientRect();
     if (inHand && !inPlan && cx < bag.right + 12 && cy > bag.top - 12) {
-        if (mine.swapped >= SWAPS) note('Two swaps a turn'); else room.say([SWAP, h.id]);
+        if (mine.swapped >= SWAPS) note('Two swaps a turn'); else { room.say([SWAP, h.id]); sound.swap(); }
         draw();
         return;
     }
@@ -301,7 +306,11 @@ function party(open, says = '') {
     back.onclick = () => party(false);
     const table = el('div', 'offer');
     if (away) { const l = el('button', '', 'Leave the table'); l.onclick = () => { room.close(); alone(); party(true); }; table.append(l); } else table.append(where, sit);
-    p.append(el('h2', '', 'Hollowstair'), name, el('p', '', 'Partners the computer plays'), mates(), el('p', '', away ? 'At the table on ' + room.where : 'Or together, at a table on another computer'), table, el('p', 'bad', says), back);
+    const loud = el('input');
+    loud.type = 'range'; loud.min = 0; loud.max = 1; loud.step = 0.05; loud.value = kept.loud; loud.setAttribute('aria-label', 'How loud');
+    loud.oninput = () => { kept.loud = +loud.value; sound.loud(kept.loud); keep(); }; loud.onchange = () => sound.touch(1, 5);
+    const heard = el('label', 'loud', 'Sound'); heard.append(loud);
+    p.append(el('h2', '', 'Hollowstair'), name, heard, el('p', '', 'Partners the computer plays'), mates(), el('p', '', away ? 'At the table on ' + room.where : 'Or together, at a table on another computer'), table, el('p', 'bad', says), back);
     tip();
 }
 $('#who').onclick = () => party($('#party').hidden);
@@ -326,6 +335,7 @@ function happens() {
         const r = s.turn.beats[beat - 1];
         if (!r) stage.rest(); else {
             stage.beat(r);
+            sound.beat(r.who, r.does.strike, r.strike, r.hit + r.back);
             const [fx, fy] = stage.face;
             if (r.hit || r.back) setTimeout(() => rise('−' + (r.hit + r.back), 'hit', fx, fy), 330);
             else if (r.does.shell && r.who.length) setTimeout(() => rise('⛨', 'guard', fx, fy), 330);
@@ -333,6 +343,7 @@ function happens() {
         }
     }
     if (s.phase !== 'act') { beat = 0; stage.rest(); }
+    if (s.phase !== phase) { if (s.phase === 'spoils' && phase === 'act') sound.won(); if (s.phase === 'fallen' && phase === 'act') sound.fell(); phase = s.phase; }
     if (s.phase === 'spoils' && stage.floor === s.floor) stage.fall();
     else if (s.phase !== 'spoils' && s.phase !== 'rest') stage.meet(s.floor, s.keeper.habits, s.keeper.great);
     if (s.phase === 'plan') stage.ask(s.floor + 1, habitsOf(s.floor + 1), (s.floor + 1) % 10 === 0);
@@ -345,6 +356,7 @@ function frame(now) {
     room.frame(0, now);
     s = room.state;
     happens();
+    sound.frame(now);
     look();
     // Whoever is held is under the pointer; the rest go where their set stands.
     if (hold && hold.moved) { const [x, , z] = onFloor(...hold.at, 1); at.set(hold.id, { x, y: 0.4, z, held: true }); }
