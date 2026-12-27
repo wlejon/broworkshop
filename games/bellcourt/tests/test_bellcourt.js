@@ -187,6 +187,8 @@ bellcourt.begin({ partners: 0, seed: 3 }); bellcourt.running = false;
     settle(); shot('first');
     s.masks = [mask(91, PIKE, 4, 4, 0), mask(92, FAN, 6, 4, 0, 2)]; s.masks[0].id = 91; Object.assign(p, { x: 3, y: 3, role: 0, steps: 3, deeds: 2 }); s.back = [];
     settle();
+    // (A lantern under the pointer says who strikes it.)
+    { const { x, y, face } = s.masks[0]; Object.assign(s.masks[0], { x: 2, y: 3, face: 2 }); const [lx, ly] = view.centre(2, 5); mouseMove(lx, ly); settle(); same(view.aims(), [91], 'a lantern under the pointer says who strikes it'); shot('lantern'); Object.assign(s.masks[0], { x, y, face }); }
     square(3, 4); same([p.x, p.y, p.steps], [3, 4, 2], 'a click walks');
     { const [a, b, u] = view.centre(4, 3); tap(a, b + u * 0.15); } same([p.x, p.y, bellcourt.ui.chosen], [3, 4, 91], 'a click on a figure means the figure, also where a stone lies behind it'); keyDown('Escape'); keyUp('Escape'); go(8); settle();
     { const [a, b] = view.centre(4, 3), [c] = view.centre(5, 3); tap(a + (c - a) * 0.42, b); } same([p.x, p.y, bellcourt.ui.chosen], [4, 3, -1], 'and one beside the figure walks to that stone'); press('undo');
