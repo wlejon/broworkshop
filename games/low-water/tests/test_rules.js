@@ -193,3 +193,9 @@ console.log('low water: rules hold');
         if (people > 1) { game.step(s, none, [[4, 1], [4, 1], 0, 0]); for (let i = 0; i < 60 && !w.spots.length; i++) game.step(s, none, none); assert(w.spots.length, 'both ready: the mates see to it'); }
     }
 }
+{   // A clamp goes along with its set: moved, or changed with another; taken apart it comes back to hand.
+    const s = game.begin(5), none = [0, 0, 0, 0]; game.sit(s, 0); game.step(s, none, [[2, 2, 1, 0], 0, 0, 0]); game.step(s, none, [[1], 0, 0, 0]); const w = s.night.wall; w.at = -1; w.foot = [39, 40]; w.clamps = 1; w.clamped = [];
+    w.spots = [{ place: 0, ids: [0, 1, 2] }, { place: 4, ids: [36, 37, 38] }]; w.strikes = Array.from({ length: 5 }, () => ({ weight: 5, no: -1, half: '', soft: 0 })); assert(clampOn(w, 0) && w.clamps === 0, 'clamped');
+    assert(build(w, 0, [], [{ place: 0, ids: [36, 37, 38] }, { place: 4, ids: [0, 1, 2] }]).ok && w.clamped.join() === '4' && w.clamps === 0, `two sets change places: the clamp is at ${w.clamped}`);
+    assert(build(w, 0, [], [{ place: 7, ids: [0, 1, 2] }]).ok && w.clamped.join() === '7', `moved: the clamp is at ${w.clamped}`);
+}

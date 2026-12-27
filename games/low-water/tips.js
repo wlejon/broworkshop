@@ -57,7 +57,7 @@ const AT_WALL = [
     ['clamp', (w) => w.at < 0 && w.clamps > 0 && w.spots.length > 1 && { x: 510, y: 28, w: 130, h: 38 }, 'set loses nothing'],
     ['ask', (w, s, short) => w.at < 0 && w.spots.length > 1 && short >= 0 && s.players.some((q) => q.here && q.mate) && { x: 188 + short * 304, y: 138, w: 190 }, '[Right click]  mate builds'],
     ['call', (w, s, short) => w.at < 0 && !w.storm && short < 0 && { x: 280, y: 777, w: 340, h: 74 }, 'sea ×2 = score ×2'],
-    ['landing', (w) => w.at >= 1 && w.at < 4 && { x: 188 + w.at * 304, y: 138, w: 190 }, 'one change each'],
+    ['landing', (w) => w.at >= 1 && w.at < 4 && { x: 188 + w.at * 304, y: 138, w: 190 }, 'rebuild anything, lay once'],
     ['ahead', (w) => { if (w.at < 1 || w.at >= STRETCHES || w.storm) return null; const o = w.spots.find((q) => stretchOf(q.place) < w.at), place = gap(w); return o && place !== null ? { ghost: { ids: o.ids, place } } : null; }, ''],
 ];
 /** @param {string[]} seen shared with createTips */
