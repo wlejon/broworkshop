@@ -31,7 +31,8 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   crushed. It comes on beats that nothing holds yet. And it learns: for every two
   blows held at one bell, one comes at the next that no brace holds. Such a one is
   marked in yellow; a Lure still says where it falls, and whoever is there runs.
-- **Running.** In the sweep nothing is remade; the gold has to be picked up. A
+- **Running.** In the sweep nothing is remade; the gold has to be picked up. It flies
+  further than one can reach: who stands still has a small part of it. A
   runner who is hit stands still a moment, loses the multiplier, and a quarter of
   the gold falls down about them for whoever picks it up.
 - **The bet.** Each sweep without a hit makes what is carried worth half as much
@@ -71,7 +72,8 @@ the people.
 
 ## Controls
 
-Click a piece of the hand to put it where it fits, or drag it. Shift marks several
+Click a piece of the hand to put it where it fits (of several benches where it brings
+most at the bell; after a hint, where the hint would have it), or drag it. Shift marks several
 pieces; dragging with Shift brings the rest of a circuit along. A click on what one
 has laid takes it back. D done, B bank, H hint, S sort, Esc takes back what is laid
 out. Whatever of the beats, and which button, the pointer rests on is explained in
@@ -83,12 +85,22 @@ words. In the sweep the runner goes to the pointer, or by the arrow keys or WASD
 others give that computer's name or address on the first page. Whoever comes takes
 over from a partner, or gets a hand of their own; for whoever goes the computer
 goes on, and what they carried is banked. A new night begins when everybody has
-pressed for one, as whoever did first would have it. A right click points at a bench for the
-others, asks for something on a beat (its row at the right), or shows a piece one holds; a few words and a microphone of one's own stand at the lower left
-(`lib/together/talk.js`), and nothing needs them. The bench somebody has a hand on
-is framed for the others with their name, before anything has changed there. While
-the pointer is over a bench its pieces stay where they are, whoever adds or takes one. Above them one reads who has come,
-who has gone, and whom one is waiting for (`lib/together/comings.js`).
+pressed for one, as whoever did first would have it.
+
+A right click on a bench gives a few things to say about it ("Look here", "I take this
+one", "Let this one be struck"), on a beat's row at the right the four pieces one can ask
+for, and on a piece one holds it shows that piece. A few words and a microphone of one's
+own stand at the lower left (`lib/together/talk.js`), and nothing needs them. Above them
+one reads who has come, who has gone, and whom one is waiting for
+(`lib/together/comings.js`).
+
+The bench somebody has a hand on is framed for the others with their name, and is theirs
+for as long as they are at work there, and a few seconds after they have laid something:
+nobody else moves its pieces. What goes with a circuit somebody has begun may still be
+laid to it. While the pointer is over a bench or the hand, the pieces there stay where
+they are. When everybody waits for somebody who has not stirred for a minute and a
+quarter, whoever is done may go on without them (`lib/together/still.js`): they stand by
+the bank, nothing strikes them, and with their first movement they are asked again.
 
 The room is drawn in 3D and needs a GPU; without one the first page says so. The
 table and `test_table.js` and `nights.js` run without.

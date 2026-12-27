@@ -11,10 +11,10 @@
 // the gold has opened a lock (locks.js), everybody points at one of three doors
 // (DOORS); behind the last lock the night is won.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, pieceOf, isCircuit, isGroup } from "./sets.js";
-import { onBench, handOf, shut, stage, settle } from "./plans.js";
+import { onBench, handOf, shut, stage, settle, heldBy, helps } from "./plans.js";
 import { BELLS, ROOMS, level, has, openRoom, early, offer, chosen } from "./locks.js";
 import { houseOf, turned } from "./houses.js";
-export { onBench, handOf, shut };
+export { onBench, handOf, shut, heldBy };
 
 export const FPS = 60, ROUNDS = BELLS, SEATS = 4;
 /** The room in its own units; the benches' places; the way out. */
@@ -24,7 +24,7 @@ export const EXIT = [8, 4.5], EXIT_R = 1.05;
 export const QUIET = 0, SWEEP = 1, OVER = 2, DOORS = 3;
 export const BEAT = 66, LEAD = 90, TAIL = 100;
 export const SWEEP_LONG = LEAD + 9 * BEAT + TAIL;
-export const SPEED = 5.4 / FPS, BLAST = 2.3, GRAB = 0.75, STUN = 80, HAND = 14, TRADES = 3;
+export const SPEED = 5.4 / FPS, BLAST = 2.3, GRAB = 0.85, STUN = 80, HAND = 14, TRADES = 3;
 /** For so many frames gold pours out of the vault once it is open. */
 export const FLOOD = 8 * FPS;
 /** Pieces dealt at the start and at every bell, by how many play: the fewer, the more each has to build with. */
@@ -43,8 +43,10 @@ export const HABITS = [
 /** Strikes at each level of the night (locks.js), by how many play; and how many of the habits it draws them from. */
 const STRIKES = [[], [1, 1, 2, 2, 2, 3, 3, 4], [1, 2, 2, 2, 3, 3, 4, 5], [1, 2, 3, 3, 4, 4, 5, 6], [1, 2, 3, 4, 4, 5, 6, 7]], KNOWS = [1, 2, 2, 3, 3, 4, 4, 4];
 
-/** STAGE [piece, bench or HOME], CLEAR, DONE, TRADE [piece], BANK, DOOR [which]. */
-export const OPS = { STAGE: 1, CLEAR: 3, DONE: 4, TRADE: 5, BANK: 6, DOOR: 7 };
+/** STAGE [piece, bench or HOME], CLEAR, DONE, TRADE [piece], BANK, DOOR [which], HANDS [bench]: one has a hand on it. */
+export const OPS = { STAGE: 1, CLEAR: 3, DONE: 4, TRADE: 5, BANK: 6, DOOR: 7, HANDS: 8 };
+/** So long a bench stays with a person: after their hand was seen on it, after they laid something that is not whole yet, and after something that is. */
+const HANDS = 4 * FPS, OPENED = 12 * FPS, LANDED = 2.5 * FPS;
 /** As a bench: back to one's own hand. */
 export const HOME = 15;
 const playing = (state) => state.players.filter((p) => p.on).length;
@@ -63,6 +65,8 @@ export function createState(seed, seats, house = 0) {
         old: new Array(PIECES).fill(-1),
         /** Of every bench: the frame it was last changed; and whether it still holds this sweep. */
         touched: BENCHES.map(() => 0),
+        /** Of every bench: null, or [who is at work on it, until which frame, whether all of theirs there is whole]. */
+        holds: BENCHES.map(() => null),
         /** How often people have laid something since the bell, and in which frame last; and for how long all of them have been done. */
         turns: 0, laid: -999, wait: 0,
         strikes: [], coins: [], alarm: 0,
@@ -95,6 +99,8 @@ function player(i, seat) {
         turns: 0, mind: null,
         /** Pieces of the hand to be given back at the end of the sweep for as many others. */
         trade: [],
+        /** For how long everybody has waited for them without a movement, and whether the others go on without them (lib/together/still.js). */
+        still: 0, away: false,
         haul: 0, times: 2, bank: 0, stun: 0, done: false, banking: false, clean: true, door: -1,
         did: { landed: 0, laid: 0, moved: 0, best: 0, blocked: 0, grabbed: 0, hit: 0, banked: 0, let: 0 },
     };
@@ -169,7 +175,7 @@ export function targetOf(state, habit) {
     }
     return best;
 }
-const richest = (state) => state.players.reduce((a, p) => (p.on && (!a || p.haul > a.haul) ? p : a), null);
+const richest = (state) => state.players.reduce((a, p) => (p.on && !p.away && (!a || p.haul > a.haul) ? p : a), null);
 
 /**
  * The strikes of the round that begins: each a beat and a habit, shown to all
@@ -204,7 +210,8 @@ export function foresee(state, s) {
     for (let id = 0; id < PIECES; id++) {
         const b = state.where[id];
         if (b < 0 || b > 9 || numberOf(id) !== s.n) continue;
-        if (kindOf(id) === LURE && !lured) { target = b; lured = true; }
+        // (Of two lures the one on the bench that was changed last.)
+        if (kindOf(id) === LURE && (!lured || state.touched[b] > state.touched[target])) { target = b; lured = true; }
         if (kindOf(id) === BRACE) braces++;
     }
     const braced = !s.bare && braces >= s.need;
@@ -252,6 +259,13 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
         return;
     }
     if (op === OPS.BANK) { p.banking = !p.banking; return; }
+    if (op === OPS.HANDS) { if (piece < 10 && heldBy(state, p, piece) < 0) hold(state, p, piece, HANDS); return; }
+    if (op === OPS.STAGE) {
+        // (A bench on which somebody is at work is theirs for as long as they are.)
+        const from = state.where[piece], b = [from, bench].find((o) => heldBy(state, p, o) >= 0 && !(from >= 100 && helps(state, state.players[heldBy(state, p, o)], o, piece)));
+        if (b !== undefined) { say(state, 'hands', { p: p.i, by: heldBy(state, p, b), b }); return; }
+        if (!p.computer) for (const o of [from, bench]) hold(state, p, o, OPENED);
+    }
     // (What somebody else has laid out and not finished is still theirs.)
     if (op === OPS.STAGE && state.where[piece] >= 100 && state.where[piece] !== 100 + p.i) { say(state, 'theirs', { p: p.i, by: state.where[piece] - 100 }); return; }
     p.done = false;
@@ -265,10 +279,14 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
     // What others have laid out may have become whole by it, and stands then too.
     while (state.players.some((o) => o !== p && o.on && o.plan.length && land(state, o)));
 }
+/** p is at work on bench b, for so many frames from now at least. */
+function hold(state, p, b, long) { if (b >= 0 && b < 10 && !p.computer && heldBy(state, p, b) < 0) state.holds[b] = [p.i, state.frame + long, false]; }
 /** What is whole of what p has laid out stands, and all hear of it. False when nothing is. */
 function land(state, p) {
     const got = settle(state, p);
     if (!got) return false;
+    // (Nobody takes it from under their hand the moment it lies.)
+    if (!p.computer) for (const b of got.benches) if (heldBy(state, p, b) < 0) state.holds[b] = [p.i, state.frame + LANDED, true];
     if (got.laid || got.moved) {
         if (!p.computer) { state.turns++; state.laid = state.frame; for (const b of got.benches) if (!state.theirs.includes(b)) state.theirs.push(b); }
         p.did.landed++; p.did.moved += got.moved; p.did.best = Math.max(p.did.best, got.moved);
@@ -302,7 +320,7 @@ export function tick(state, held) {
     // Between sweeps everybody comes back to their own place by the bank.
     for (const p of state.players) if (p.on) { p.stun = 0; toward(p, ...homeOf(p.i), 0.05); }
     // The bell rings when everybody is done. No person waits long for the computer.
-    const on = state.players.filter((p) => p.on), people = on.filter((p) => !p.computer);
+    const on = state.players.filter((p) => p.on && !p.away), people = on.filter((p) => !p.computer);
     state.wait = people.length && people.every((p) => p.done) ? state.wait + 1 : 0;
     if (on.length && (on.every((p) => p.done) ? !people.length || state.wait > 30 : state.wait > 3 * FPS)) ring(state);
 }
@@ -411,10 +429,11 @@ function onBeat(state, beat) {
 }
 
 function throwCoins(state, b, v) {
-    const [x, y] = BENCHES[b], many = Math.min(4, 1 + Math.floor(v / 5));
+    // (It flies further than one can reach from one place: whoever stands still has a part of it, whoever runs has all.)
+    const [x, y] = BENCHES[b], many = Math.min(5, 1 + Math.floor(v / 5));
     state.tally.thrown += v;
     for (let i = 0; i < many; i++) {
-        const dx = (chance(state, 41) - 20) / 10, dy = (y < 4 ? 1 : y > 5 ? -1 : chance(state, 2) ? 1 : -1) * (0.9 + chance(state, 9) / 10);
+        const dx = (chance(state, 53) - 26) / 10, dy = (y < 4 ? 1 : y > 5 ? -1 : chance(state, 2) ? 1 : -1) * (0.9 + chance(state, 16) / 10);
         state.coins.push({ id: state.nextId++, x: Math.max(0.5, Math.min(WIDE - 0.5, x + dx)), y: Math.max(0.5, Math.min(DEEP - 0.5, y + dy)), v: Math.floor(v / many) + (i < v % many ? 1 : 0), left: 4 * FPS });
     }
 }
@@ -439,7 +458,8 @@ function strike(state, s, live) {
     state.tally.crushed += crushed;
     say(state, 'struck', { b: s.target, x, y, ids, spent, crushed });
     for (const p of state.players) {
-        if (!p.on || (p.x - x) ** 2 + (p.y - y) ** 2 > far ** 2) continue;
+        // (Who is away stands by the bank, and nothing happens to them.)
+        if (!p.on || p.away || (p.x - x) ** 2 + (p.y - y) ** 2 > far ** 2) continue;
         // A quarter of what one carries falls down about one, for whoever picks it up.
         const drops = Math.floor(p.haul / 4), many = Math.min(3, drops);
         p.haul -= drops;
@@ -470,7 +490,7 @@ function endRound(state) {
 /** Everybody points at a door; when all people have, the one most point at is gone through. */
 function doors(state) {
     if (state.t < 40) return;
-    const vote = chosen(state, state.players.filter((p) => p.on && !p.computer), (n) => chance(state, n));
+    const vote = chosen(state, state.players.filter((p) => p.on && !p.computer && !p.away), (n) => chance(state, n));
     if (!vote) return;
     const { door, tie } = vote;
     state.gifts.push(door.gift);
@@ -478,7 +498,7 @@ function doors(state) {
     nextRound(state, door.bold);
 }
 function nextRound(state, bold = false) {
-    state.round++; state.phase = QUIET; state.t = 0; state.theirs = [];
+    state.round++; state.phase = QUIET; state.t = 0; state.theirs = []; state.holds = BENCHES.map(() => null);
     state.old = state.where.map((w) => (w >= 0 && w < 10 ? w : -1));
     if (state.lock.open) { state.room++; state.tries = 0; openRoom(state, playing(state), bold, houseOf(state).ask); }
     while (new Set(state.where.filter((w) => w >= 0 && w < 10)).size < LEAST[playing(state) || 1]) { const was = state.seed; layFresh(state); if (state.seed === was) break; }

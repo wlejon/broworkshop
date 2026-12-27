@@ -4,7 +4,8 @@ import { createState, tick, order, forecast, foresee, join, leave, faults, onBen
 import { pieceOf, isCircuit, DRILL, BRACE, LURE, COIL } from '/app/sets.js';
 import { lacks } from '/app/plans.js';
 import { think } from '/app/partner.js';
-import { game, NIGHT } from '/app/game.js';
+import { game, NIGHT, WITHOUT } from '/app/game.js';
+import { STILL, isStill } from '/lib/together/still.js';
 
 let n = 0;
 const ok = (is, what) => { if (!is) throw new Error('not so: ' + what); n++; };
@@ -63,6 +64,30 @@ function set(circuits, strike, many = 1) {
     for (const id of ones.slice(1)) order(s, p, [OPS.STAGE, id, 0]);
     same([onBench(s, 0).length, q.plan, p.plan, q.fresh], [4, [], [], [ones[0]]], 'somebody else\'s three make it one, and all four stand');
     order(s, q, [OPS.DONE]); ok(q.done, 'and nobody is kept from being done');
+}
+{
+    // A bench is theirs who is at work on it, for a while; what goes with what they have laid there may still be laid to it.
+    const s = set([run(DRILL, 1, 4)], null, 2), [p, q] = s.players, d5 = pieceOf(DRILL, 5), c9 = pieceOf(COIL, 9), four = pieceOf(DRILL, 4), wait = (n) => { for (let i = 0; i < n; i++) tick(s, [0, 0, 0, 0]); };
+    s.where[d5] = 100; s.where[c9] = 100;
+    order(s, q, [OPS.HANDS, 0]); order(s, p, [OPS.STAGE, d5, 0]); same([s.where[d5], s.events.at(-1).what, s.events.at(-1).by], [100, 'hands', 1], 'nobody lays to a bench somebody has a hand on');
+    order(s, p, [OPS.STAGE, four, 5]); same(p.plan, [], 'or takes from it'); order(s, p, [OPS.HANDS, 0]); same(s.holds[0][0], 1, 'or takes it over');
+    wait(300); order(s, p, [OPS.STAGE, d5, 0]); same(onBench(s, 0).length, 5, 'after a while it is free again');
+    order(s, q, [OPS.STAGE, d5, 5]); same(q.plan, [], 'and what has just been laid is not taken away at once'); wait(200); order(s, q, [OPS.STAGE, d5, 5]); same(q.plan.length, 1, 'but later');
+    order(s, q, [OPS.CLEAR]); wait(1000); order(s, p, [OPS.STAGE, c9, 6]); s.where[pieceOf(LURE, 2)] = 101; s.where[pieceOf(BRACE, 9)] = 101;
+    order(s, q, [OPS.STAGE, pieceOf(LURE, 2), 6]); same(q.plan, [], 'what does not go with it is not laid to what somebody has begun'); order(s, q, [OPS.STAGE, pieceOf(BRACE, 9), 6]); same(q.plan.length, 1, 'what does, is');
+    order(s, p, [OPS.CLEAR]); order(s, p, [OPS.HANDS, 6]); order(s, p, [OPS.DONE]); order(s, q, [OPS.CLEAR]); order(s, q, [OPS.STAGE, pieceOf(LURE, 2), 6]); same(q.plan.length, 1, 'whoever is done holds nothing');
+}
+{
+    // Somebody who has not stirred for long can be gone on without, by whoever is ready; they lose nothing, and their first movement ends it.
+    const s = game.begin(5), none = [0, 0, 0, 0], no = [null, null, null, null], step = (n, held = none, c = no) => { for (let i = 0; i < n; i++) game.step(s, held, c); };
+    game.sit(s, 0, 'Ann', null); game.sit(s, 1, 'Ben', null); const [a, b] = s.players;
+    step(STILL + 10); step(1, none, [[WITHOUT, 1], null, null, null]); ok(!b.away, 'whoever is not done themselves goes on without nobody');
+    step(1, none, [[OPS.DONE], null, null, null]); step(1, [0, 1, 0, 0]); step(1, none, [[WITHOUT, 1], null, null, null]); ok(!b.away, 'nor without somebody who has moved');
+    step(STILL + 10, [1, 0, 0, 0]); same([s.phase, isStill(b)], [QUIET, true], 'nothing goes on by itself'); b.haul = 40; b.times = 4;
+    step(1, none, [[WITHOUT, 1], null, null, null]); step(60, [1, 0, 0, 0]); same([b.away, s.phase], [true, SWEEP], 'then the bell rings');
+    for (let i = 0; i < 2000 && s.phase === SWEEP; i++) step(1, [200, 0, 0, 0]);
+    ok(b.haul >= 40 && !b.did.hit && b.away, 'and they lose nothing'); step(1, [0, 1, 0, 0]); ok(!b.away, 'and are asked again once they move');
+    if (s.phase === QUIET) { step(1, none, [[OPS.DONE], null, null, null]); step(300, [1, 0, 0, 0]); same(s.phase, QUIET, 'and waited for'); }
 }
 {
     const s = createState(8, seats(1));
@@ -167,23 +192,24 @@ vault.running = false;
     const bench = (b) => view.toScreen(...BENCHES[b]), hand = () => [300, innerHeight - 70], said = () => document.getElementById('say').textContent, press = (id) => { const r = document.getElementById(id).getBoundingClientRect(); click(r.left + r.width / 2, r.top + r.height / 2); go(12); };
     drag(pieceOf(LURE, 2), ...bench(3));
     same(me().plan, [[pieceOf(LURE, 2), 100, 3]], 'dragged to an empty bench it is laid out'); settle(); shot('open');
-    press('done'); ok(!me().done && said().includes('no circuit yet'), 'Done says why not');
+    press('done'); ok(!me().done && said().includes('needs two more') && vault.ui.wrong.has(3), 'Done says why not, and where'); settle(); shot('wrong');
     drag(pieceOf(LURE, 2), ...hand());
     same(me().plan, [], 'dragged back it is in the hand');
     const five = view.pieceAt(pieceOf(DRILL, 5)); settle(); click(five.x, five.y); go(12);
-    same(onBench(state, 0), run(DRILL, 1, 5), 'a click puts it where it fits');
+    same([onBench(state, 0), onBench(state, 6)], [run(DRILL, 1, 4), run(DRILL, 5, 8)], 'a click puts it where it fits, and of two benches where it brings more: at the other it would be struck');
+    settle(); drag(pieceOf(DRILL, 5), ...bench(0)); same(onBench(state, 0), run(DRILL, 1, 5), 'dragged it goes where one likes');
     settle(); drag(pieceOf(DRILL, 5), ...hand());
     same([onBench(state, 0), state.where[pieceOf(DRILL, 5)]], [run(DRILL, 1, 4), 100], 'what one laid can be taken back into the hand');
     settle(); drag(pieceOf(DRILL, 1), ...hand());
     ok(state.where[pieceOf(DRILL, 1)] === 0 && said().includes('on the table before'), 'what lay there stays');
-    settle(); click(five.x, five.y); go(12); settle();
+    settle(); drag(pieceOf(DRILL, 5), ...bench(0)); settle();
     // Under the pointer nothing slides away; once it is gone the pieces close up.
     const two = view.pieceAt(pieceOf(DRILL, 2)); mouseMove(two.x, two.y); go(2); const at_ = () => [1, 2, 3, 4].map((n) => Math.round(view.pieceAt(pieceOf(DRILL, n)).x)), lay = at_();
     state.where[pieceOf(DRILL, 5)] = 100; settle(); same(at_(), lay, 'while the pointer is there the pieces of a bench stay'); mouseMove(...view.toScreen(8, 6)); settle(); ok(Math.abs(at_()[0] - lay[0]) > 5, 'then they close up'); state.where[pieceOf(DRILL, 5)] = 0; settle();
     // With Shift the first of a circuit brings the rest along.
     const six = view.pieceAt(pieceOf(DRILL, 6)), [bx, by] = bench(0);
     keyDown('Shift'); mouseMove(six.x, six.y); mouseDown(six.x, six.y); mouseMove(six.x + 40, six.y); mouseMove(bx, by); mouseUp(bx, by); keyUp('Shift'); go(30);
-    same(onBench(state, 0), run(DRILL, 1, 8), 'a whole circuit is joined to another');
+    same(onBench(state, 0), run(DRILL, 1, 8), 'a whole circuit is joined to another'); settle(); shot('long');
     settle(); drag(pieceOf(COIL, 9), ...view.chuteAt());
     same(me().trade, [pieceOf(COIL, 9)], 'given back for another');
     // What the pointer rests on is explained.

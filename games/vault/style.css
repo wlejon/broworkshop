@@ -11,6 +11,13 @@ section { position: absolute; inset: 0; display: flex; flex-direction: column; a
 #say { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 940px; bottom: 134px; padding: 5px 16px; border-radius: 9px; background: #12181be6; text-align: center; font-size: 19px; font-weight: 600; color: #ffe2a6; pointer-events: none; }
 #say:empty { display: none; }
 #talk { position: absolute; left: 14px; bottom: 150px; width: 200px; }
+/* (Whom one waits for, and going on without them, also while a door is chosen and after the night.) */
+#talk { z-index: 1; }
+/* What one can say to the others about what one has clicked. */
+#wish { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 11px; background: #12181bf2; box-shadow: 0 4px 18px #000a; }
+#wish button { padding: 7px 14px; font-size: 16px; text-align: left; white-space: nowrap; }
+.without { margin: 6px 0; padding: 7px 12px; font-size: 15px; line-height: 1.25; text-align: left; background: #ffd166; color: #2b2107; }
+.without:hover { background: #ffdf94; }
 .comings { margin-bottom: 10px; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
 .comings p { margin-top: 4px; text-align: left; font-size: 15px; line-height: 1.25; color: #ece7da; }
 .comings .waits { font-size: 17px; font-weight: 650; color: #ffd166; }

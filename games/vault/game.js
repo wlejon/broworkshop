@@ -1,11 +1,16 @@
 // game.js — the Vault as lib/together's room.js wants it: people who sit down and
 // go, and the computer in the other seats.
-import { createState, tick, order, join, leave, bank, OVER, SEATS } from "./rules.js";
+import { createState, tick, order, join, leave, bank, QUIET, SWEEP, DOORS, OVER, SEATS } from "./rules.js";
+import { stir, goWithout } from "/lib/together/still.js";
 import { think } from "./partner.js";
 import { lastOpen, marksOf } from "./houses.js";
 
 /** A command besides those of rules.js: a new night, [NIGHT, partners, their wit in hundredths, the house]. */
 export const NIGHT = 20;
+/** And going on without somebody who has not stirred for long, [WITHOUT, seat]. */
+export const WITHOUT = 21;
+/** Whether p has done what everybody waits for: said done, pointed at a door, asked for another night. */
+export const ready = (state, p) => (state.phase === QUIET ? p.done : state.phase === DOORS ? p.door >= 0 : state.phase !== OVER || !!p.next);
 const people = (state) => state.players.filter((p) => p.on && !p.computer);
 const NAMES = ['Osk', 'Mirre', 'Tavi', 'Brann'];
 
@@ -39,7 +44,7 @@ function enter(state) {
 }
 
 export const game = {
-    id: 'vault', version: 8, seats: SEATS, fps: 60,
+    id: 'vault', version: 9, seats: SEATS, fps: 60,
     begin(seed) { const s = createState(seed, []); s.partners = 0; s.wit = 0.5; s.nights = 1; return s; },
     sit(state, seat, name, kept) {
         join(state, seat, { name });
@@ -54,10 +59,12 @@ export const game = {
         commands.forEach((c, i) => {
             const p = state.players[i];
             if (!c || !p.on) return;
+            if (c[0] === WITHOUT) { goWithout(state.players, i, c[1], ready(state, p)); return; }
             if (c[0] === NIGHT) { p.next = { partners: Math.min(3, c[1]), wit: Math.min(100, c[2]) / 100, house: Math.min(c[3] || 0, reach(state)) }; if (!people(state).some((o) => o !== p && o.next)) state.led = i; } else order(state, p, c);
         });
         // A new night begins when everybody wants one: as whoever said so first would have it.
-        const all = people(state), led = state.players[state.led ?? -1];
+        stir(state.players, held, commands, (p) => state.phase !== SWEEP && !ready(state, p));
+        const all = people(state).filter((p) => !p.away), led = state.players[state.led ?? -1];
         if (all.length && all.every((p) => p.next)) { const { next, i } = led && led.next && !led.computer ? led : all[0]; Object.assign(state, { partners: next.partners, wit: next.wit }); night(state, state.seed ^ state.frame * 2654435761, next.house); state.led = i; }
         const hold = state.players.map((p, i) => (p.on && p.computer ? think(state, p, state.wit) : held[i] || 0)), was = state.phase;
         tick(state, hold);
