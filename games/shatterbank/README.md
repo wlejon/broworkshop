@@ -69,7 +69,10 @@ gold than when another rang, that other is asked again.
 What somebody has picked up, and where they are about to put it, the others in the
 house see as it happens. A right click points at a tile, a drag with the right button
 from one to another; that stays until something is done there, or the bell. The page
-says a bell ahead which piles will then stand on a tile's last crack.
+says a bell ahead which piles will then stand on a tile's last crack. Dashed lines show
+how each thief comes, red for those who get away with gold; pointing at one that waits
+shows its whole way, out again too, and hides the others. The hint says what it would do
+and what comes of it.
 
 People come and go at any time. The computer goes on for whoever gets up, and what
 each did stays under their name on the last page. A new night begins when everybody
