@@ -8,11 +8,11 @@
 // acts and when it dodges.
 import { PIECES, DRILL, COIL, numberOf, kindOf, isCircuit } from "./sets.js";
 import { arrange } from "/lib/together/table.js";
-import { BENCHES, QUIET, SWEEP, LEAD, BEAT, BLAST, OPS, FPS, TRADES, WIDE, DEEP, aimAt, onBench, handOf, forecast, order, mayLay } from "./rules.js";
+import { BENCHES, QUIET, SWEEP, LEAD, BEAT, BLAST, OPS, FPS, TRADES, WIDE, DEEP, aimAt, onBench, handOf, shut, forecast, order, mayLay } from "./rules.js";
 
 /** Remakings worth a look: lists of [piece, to], each leaving nothing but circuits. */
 export function remakings(state, hand, limit = 400) {
-    const benches = BENCHES.map((_, b) => onBench(state, b)), free = benches.map((ids, b) => (ids.length ? -1 : b)).filter((b) => b >= 0), out = [];
+    const benches = BENCHES.map((_, b) => onBench(state, b)), free = benches.map((ids, b) => (ids.length || shut(state, b) ? -1 : b)).filter((b) => b >= 0), out = [];
     const add = (moves) => { if (out.length < limit) out.push(moves); };
     // What can be taken from a bench and leave a circuit or nothing.
     const spare = [];
@@ -61,12 +61,12 @@ export function longRun(state, hand, kind, a, b) {
         run.push(id);
     }
     const rest = lies.filter((id) => !run.includes(id)), others = rest.length ? arrange(rest, { like: benches.filter((s) => s.length), most: 8 }) : [];
-    if (!others || others.length + 1 > BENCHES.length) return null;
+    if (!others || others.length + 1 > BENCHES.filter((_, k) => !shut(state, k)).length) return null;
     // Each circuit goes to the bench that holds most of it already.
     const sets = [run, ...others], pairs = [], place = new Map(), used = new Set(), moves = [];
     sets.forEach((s, i) => benches.forEach((ids, k) => pairs.push([s.filter((id) => ids.includes(id)).length, i, k])));
     pairs.sort((p, q) => q[0] - p[0] || p[1] - q[1] || p[2] - q[2]);
-    for (const [, i, k] of pairs) if (!place.has(i) && !used.has(k)) { place.set(i, k); used.add(k); }
+    for (const [, i, k] of pairs) if (!place.has(i) && !used.has(k) && !shut(state, k)) { place.set(i, k); used.add(k); }
     sets.forEach((s, i) => { for (const id of s) if (state.where[id] !== place.get(i)) moves.push([id, place.get(i)]); });
     return moves.length ? moves : null;
 }
@@ -76,7 +76,7 @@ export function value(state, where) {
     const f = forecast(state, where);
     let down = 0, left = 0;
     for (let id = 0; id < PIECES; id++) { if (where[id] >= 0 && where[id] < 10) down++; if (f.left[id] >= 0 && f.left[id] < 10) left++; }
-    const free = BENCHES.filter((_, b) => !where.includes(b)).length;
+    const free = BENCHES.filter((_, b) => !where.includes(b) && !shut(state, b)).length;
     return f.coins + 0.9 * down + 0.5 * left + (free ? 0 : -6);
 }
 

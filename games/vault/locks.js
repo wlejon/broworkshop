@@ -6,20 +6,21 @@
 export const BELLS = 2, ROOMS = 4;
 export const roomOf = (round) => Math.ceil(round / BELLS);
 /** The gold each room's lock asks for, by how many play. */
-const NEED = [[], [50, 110, 150, 180], [80, 155, 260, 360], [110, 260, 420, 550], [140, 350, 560, 720]];
+const NEED = [[], [50, 110, 160, 200], [80, 170, 280, 390], [110, 260, 420, 550], [140, 350, 560, 720]];
 
 export const GIFTS = [
     { id: 'sharp', name: 'Sharp drills', says: 'every drill throws two gold more' },
     { id: 'arms', name: 'Long arms', says: 'runners reach much further for gold' },
     { id: 'boots', name: 'Light boots', says: 'everybody runs a quarter faster' },
     { id: 'pockets', name: 'Deep pockets', says: 'everybody gets one piece more at every bell' },
-    { id: 'braces', name: 'Thick braces', says: 'one brace holds any strike' },
+    { id: 'braces', name: 'Golden braces', says: 'a strike that is held throws out twice the gold' },
     { id: 'small', name: 'Small blows', says: 'the warden\'s blows are a quarter smaller' },
 ];
 export const has = (state, gift) => state.gifts.includes(gift);
 
-export function openRoom(state, many, bold = false) {
-    const need = Math.floor(NEED[many || 1][roomOf(state.round) - 1] * (bold ? 1.4 : 1));
+/** `ask`: how much more than the first house's locks this one asks for. */
+export function openRoom(state, many, bold = false, ask = 1) {
+    const need = Math.floor(NEED[many || 1][roomOf(state.round) - 1] * ask * (bold ? 1.4 : 1));
     state.lock = { need, got: 0, open: false, bold, pays: Math.floor(need / 2 * (bold ? 3 : 1) / (many || 1)) };
 }
 /** Three gifts nobody has yet; the third comes with a harder lock that pays three times as much. */

@@ -1,22 +1,24 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { createState, aimAt, forecast, onBench, handOf, QUIET, SWEEP, OVER, DOORS, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
+import { createState, aimAt, forecast, onBench, handOf, shut, thanks, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
 import { GIFTS, ROOMS } from "./locks.js";
+import { HOUSES, MARKS, marksOf, lastOpen } from "./houses.js";
 import { kindOf, numberOf, isCircuit, sorted } from "./sets.js";
 import { laidOut } from "./plans.js";
 import { game, NIGHT } from "./game.js";
 import { choose } from "./partner.js";
 import { createView } from "./view.js";
 import { Room, join } from "/lib/together/room.js";
+import { Talk, WORDS } from "/lib/together/talk.js";
 import { PORT } from "./port.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('room'), view = await createView(canvas, $('hall'));
-const kept = { partners: 1, wit: 50, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('vault') || '{}') };
+const kept = { partners: 1, wit: 50, house: 0, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('vault') || '{}') };
 const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
 
 /** What only this person's screen knows. */
-const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort };
-let room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, told = false, brings = null;
+const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
+let talk = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, told = false, brings = null;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
@@ -24,25 +26,29 @@ const me = () => room.state.players[ui.me];
 const tell = (...bytes) => room.say(bytes);
 function say(text, frames = 260) { $('say').textContent = text; quiet = frames; }
 
-export function begin({ partners = kept.partners, wit = kept.wit, seed = 1 + Math.floor(Math.random() * 1e9) } = {}) {
+export function begin({ partners = kept.partners, wit = kept.wit, house = kept.house, seed = 1 + Math.floor(Math.random() * 1e9) } = {}) {
     if (!room || room.where === 'here') room = new Room(game, { seed, name: kept.name || 'You', kept: kept.book });
-    tell(NIGHT, partners, wit);
+    tell(NIGHT, partners, wit, house);
     enter();
 }
+/** Somebody points at a bench: all see it for a while. */
+function pointed(by, b) { if (b >= 0 && b < 10) { ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, b, at: performance.now() }); } }
+function hush() { if (talk) talk.close(); talk = null; ui.points = []; }
 /** The room is there to be played in. */
 function enter() {
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.bench), note: say }); $('talk').append(talk.bar); }
     ui.me = room.seat; ui.drag = ui.down = ui.hint = null; ui.picked.clear(); night = -1; say('');
     $('start').hidden = $('over').hidden = true; $('acts').hidden = false;
 }
 /** To a table that another computer holds; or up from it. */
 async function sit() {
-    if (room && room.where !== 'here') { room.close(); room = null; menu(''); return; }
+    if (room && room.where !== 'here') { hush(); room.close(); room = null; menu(''); return; }
     kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); keep();
     if (!kept.where) { menu('Where? Give the name or address of the computer that holds the table.'); $('where').focus(); return; }
     const [host, port] = kept.where.split(':');
     menu(`Going to ${host}\u2026`);
     try {
-        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { room = null; $('over').hidden = $('acts').hidden = $('doors').hidden = true; $('start').hidden = false; menu(why); } });
+        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { hush(); room = null; $('over').hidden = $('acts').hidden = $('doors').hidden = true; $('start').hidden = false; menu(why); } });
         // Whoever comes to an empty table begins a night there; to others one goes along.
         alone = true; menu(''); enter();
     } catch (e) { menu(e.message + '.'); }
@@ -70,8 +76,8 @@ function less(was, now) {
     for (const f of now.falls) {
         const o = was.falls.find((q) => q.beat === f.beat);
         if (!o) continue;
-        if (o.held && !f.held) return by + `the strike on ${f.beat} is not held any more`;
-        if (!f.held && o.target !== f.target) return by + `the strike on ${f.beat} goes for another circuit now`;
+        if (o.held && !f.held) return by + `the strike on ${f.n} is not held any more`;
+        if (!f.held && o.target !== f.target) return by + `the strike on ${f.n} goes for another circuit now`;
     }
     return by + 'the drills pay less as they lie now';
 }
@@ -82,8 +88,11 @@ function step() { room.once(held()); news(); }
 function news() {
     const { state } = room;
     if (room.where !== 'here' && !room.seated) return;
-    if (alone && room.where !== 'here') { alone = false; if (room.who.filter(Boolean).length === 1) tell(NIGHT, kept.partners, kept.wit); }
-    if (state.nights !== night) { night = state.nights; seen = 0; told = false; brings = null; shown = ''; view.fresh(); if (!$('over').hidden) { $('over').hidden = true; $('acts').hidden = false; } }
+    if (alone && room.where !== 'here') { alone = false; if (room.who.filter(Boolean).length === 1) tell(NIGHT, kept.partners, kept.wit, kept.house); }
+    if (state.nights !== night) { seen = night < 0 && room.where !== 'here' ? state.events.at(-1)?.id || 0 : 0; night = state.nights; told = false; brings = null; shown = ''; view.fresh(seen); if (!$('over').hidden) { $('over').hidden = true; $('acts').hidden = false; }
+        if (state.house) say(`${HOUSES[state.house].name}: ${HOUSES[state.house].says}`, 900);
+        else say('Lay what you like, then press Done. At the bell you run for the gold: you go where your pointer is, or by the arrow keys', 900);
+    }
     const late = [];
     for (const e of state.events) {
         if (e.id <= seen) continue;
@@ -94,6 +103,7 @@ function news() {
         if (e.what === 'quiet') {
             ui.hint = null; brings = null;
             if (!told && me().haul) { told = true; say(`You carry ${me().haul}. Bank puts it away at the bell; carried on, it is worth more after every run without a hit`, 700); }
+            else if (state.round === ROUNDS) say('The last bell. Whatever you still carry after it is banked for you', 700);
             else say(state.round === 2 ? 'New pieces. A circuit that stays as it was pays half' : '', 500);
         }
         if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
@@ -101,7 +111,7 @@ function news() {
         if (e.what === 'shut') late.push('The lock has held. The warden comes once more at every bell');
         if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); late.push(`${gift.name}: ${gift.says}`); }
         if (e.what === 'unlocked') late.push(`${e.last ? 'The vault is open' : 'The lock is open'}: ${e.pays} for each of you`);
-        if (e.what === 'bell') { ui.hint = null; ui.drag = null; ui.picked.clear(); say(state.round < 3 ? 'Run! You go where the pointer is, or by the arrow keys: to the gold, and out of the red' : 'Run to the gold, and out of the red', state.round < 3 ? 420 : 150); }
+        if (e.what === 'bell') { about = ''; ui.hint = null; ui.drag = null; ui.picked.clear(); say(state.round < 3 ? 'Run! You go where the pointer is, or by the arrow keys: to the gold, and out of the red' : 'Run to the gold, and out of the red', state.round < 3 ? 420 : 150); }
     }
     if (state.phase === QUIET) brings = forecast(state);
     for (const e of late) say(e);
@@ -131,7 +141,7 @@ function doors(state) {
 
 // --- the hands ----------------------------------------------------------------------------
 
-function stage(ids, b) { ui.hint = null; for (const id of ids) tell(OPS.STAGE, id, b); }
+function stage(ids, b) { ui.hint = null; if (b < 10 && shut(room.state, b)) return say('That bench is shut in this house'); for (const id of ids) tell(OPS.STAGE, id, b); }
 function takeBack(ids) {
     const p = me(), own = ids.filter((id) => p.fresh.includes(id) || p.plan.some((m) => m[0] === id));
     stage(own, HOME);
@@ -142,7 +152,7 @@ function takeBack(ids) {
 function fit(id) {
     const { state } = room, p = me(), now = laidOut(state, p), read = (b) => now.get(b) || onBench(state, b), hand = handOf(state, ui.me).filter((x) => !p.plan.some((m) => m[0] === x));
     for (let b = 0; b < 10; b++) if (read(b).length && isCircuit([...read(b), id])) return stage([id], b);
-    const free = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].find((b) => !read(b).length);
+    const free = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].find((b) => !read(b).length && !shut(state, b));
     if (free !== undefined) for (const a of hand) for (const c of hand) if (a < c && a !== id && c !== id && isCircuit([id, a, c])) return stage(sorted([id, a, c]), free);
     ui.no = id; setTimeout(() => { ui.no = -1; }, 450);
     say('It fits nowhere as things lie: a circuit would have to be remade');
@@ -164,6 +174,7 @@ canvas.addEventListener('pointermove', (e) => {
         ui.drag = { id, ids: ui.picked.has(id) ? sorted([...ui.picked]) : e.shiftKey && ids ? ids.slice(ids.indexOf(id)) : [id] };
     }
     const to = view.under(room.state, me(), e.clientX, e.clientY);
+    if (!ui.drag) explain(aboutBeat(view.rowAt(e.clientX, e.clientY)));
     ui.over = ui.drag && to.place === 'bench' ? to.b : -1;
     ui.overChute = !!ui.drag && to.place === 'chute';
 });
@@ -203,7 +214,11 @@ addEventListener('pointerup', (e) => {
     // A click on what one has laid since the bell takes it back.
     if (p.fresh.includes(down.id)) takeBack([down.id]);
 });
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const to = room && talk && talk.voice.with ? view.under(room.state, me(), e.clientX, e.clientY) : {};
+    if (to.b !== undefined) { talk.point({ bench: to.b }); pointed(ui.me, to.b); }
+});
 const done = () => tell(OPS.DONE), bank = () => { if (me().haul) tell(OPS.BANK); };
 addEventListener('keyup', (e) => down.delete(e.key.toLowerCase()));
 addEventListener('blur', () => down.clear());
@@ -220,14 +235,45 @@ addEventListener('keydown', (e) => {
 $('done').addEventListener('click', done);
 $('bank').addEventListener('click', bank);
 $('hint').addEventListener('click', hint);
+
+/** What the pointer rests on, in words; gone when it moves on. */
+let about = '';
+function explain(text) { if (text === about) return; if (text) say(text, 1e9); else if ($('say').textContent === about) say(''); about = text; }
+const times = (v) => `\u00d7${v / 2}`;
+$('bank').addEventListener('pointerenter', () => {
+    const p = me();
+    explain(p.haul ? `Bank at the bell: ${p.haul} ${times(p.times)} is ${Math.floor(p.haul * p.times / 2)}, safe, and you begin again at \u00d71. Carried on, a run without a hit makes it ${times(Math.min(8, p.times + 1))}; a hit, \u00d71` : 'Nothing to bank yet: first run for some gold');
+});
+$('done').addEventListener('pointerenter', () => explain('The bell rings when everybody is done'));
+$('hint').addEventListener('pointerenter', () => explain('Shows a move the computer would make: which pieces, and to which bench'));
+for (const id of ['bank', 'done', 'hint']) $(id).addEventListener('pointerleave', () => explain(''));
+/** Of a row of the beats: what the warden is after on it, and what can be done about it. */
+function aboutBeat(row) {
+    const { state } = room, s = row && state.strikes.find((q) => q.beat === row);
+    if (!s) return '';
+    const what = s.need === 2 ? `Both Braces ${s.n}, on any bench, hold it and throw` : `A Brace ${s.n} on any bench holds it and throws`;
+    return `The warden strikes on ${s.n}, at ${HABITS[s.habit].says}. ${what} out ${thanks(state, s)}. A Lure ${s.n} draws it to its own bench`;
+}
 addEventListener('resize', () => view?.size());
 
 // --- before and after ------------------------------------------------------------------------
 
 function finish() {
     const { state } = room, on = state.players.filter((p) => p.on), before = me().before;
-    kept.book = me().book; keep();
-    $('locks').textContent = state.lock.open ? `The vault is open: ${state.opened} of ${ROOMS} locks` : `The vault stayed shut: ${state.opened} of ${ROOMS} locks`;
+    kept.book = me().book; kept.house = state.house; keep();
+    const won = marksOf(state), had = me().had || 0, next = state.house + 1;
+    $('marks').replaceChildren(...MARKS.map((m, k) => {
+        const li = document.createElement('li'), got = won >> k & 1;
+        li.className = got ? 'won' : ''; li.innerHTML = '<b></b><span></span>';
+        li.children[0].textContent = `${got || had >> k & 1 ?'\u25cf' : '\u25cb'} ${m.name}`;
+        li.children[1].textContent = got && !(had >> k & 1) ? 'new in your book' : got ? 'again' : had >> k & 1 ? 'in your book already' : m.says;
+        return li;
+    }));
+    // The way on: to the house that is open now.
+    $('on').hidden = next >= HOUSES.length || lastOpen(kept.book) < next; $('on').textContent = `On to ${HOUSES[next]?.name}`;
+    $('again').textContent = $('on').hidden ? 'Again' : 'Here again';
+    town();
+    $('locks').textContent = `${HOUSES[state.house].name}. ` + (state.lock.open ? `The vault is open: ${state.opened} of ${ROOMS} locks` : `The vault stayed shut: ${state.opened} of ${ROOMS} locks`);
     $('sum').textContent = state.sum;
     $('than').textContent = !before ? `Your first night with ${on.length} playing` : state.sum > before ? `The best yet with ${on.length} playing: before it was ${before}` : `The best with ${on.length} playing is ${before}`;
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
@@ -235,6 +281,22 @@ function finish() {
     document.querySelectorAll('.who').forEach((td, k) => { td.textContent = on[k].i === ui.me ? 'You' : on[k].name; });
     $('over').hidden = false; $('acts').hidden = true;
 }
+/** The houses of the town, with the marks this person's book has in each. */
+function town() {
+    const last = lastOpen(kept.book), says = (k) => { $('house-says').textContent = k > last ? `Opens when the vault of ${HOUSES[k - 1].name} has been open` : HOUSES[k].says; };
+    kept.house = Math.min(kept.house, last);
+    $('town').replaceChildren(...HOUSES.map((h, k) => {
+        const b = document.createElement('button'), dots = document.createElement('span');
+        b.className = 'house'; b.textContent = h.name; b.disabled = k > last; dots.className = 'dots';
+        if (k > last) dots.textContent = 'locked'; else for (let m = 0; m < 3; m++) { const i = document.createElement('i'); if ((kept.book?.marks?.[k] || 0) >> m & 1) i.className = 'won'; i.title = MARKS[m].name + ': ' + MARKS[m].says; dots.append(i); }
+        b.append(dots); b.classList.toggle('on', kept.house === k);
+        b.addEventListener('click', () => { kept.house = k; keep(); town(); });
+        b.addEventListener('pointerenter', () => says(k)); b.addEventListener('pointerleave', () => says(kept.house));
+        return b;
+    }));
+    says(kept.house);
+}
+town();
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');
     const show = () => { for (const o of document.querySelectorAll(`[data-set^="${name}="]`)) o.classList.toggle('on', Number(o.dataset.set.split('=')[1]) === kept[name]); };
@@ -245,6 +307,7 @@ $('name').value = kept.name; $('where').value = kept.where;
 $('join').addEventListener('click', sit);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 $('again').addEventListener('click', () => begin());
+$('on').addEventListener('click', () => { kept.house++; keep(); town(); begin(); });
 $('back').addEventListener('click', () => { $('over').hidden = true; $('start').hidden = false; });
 
 /** What stands behind the first page. */

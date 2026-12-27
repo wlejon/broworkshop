@@ -30,13 +30,15 @@ function set(circuits, strike, many = 1) {
     same(forecast(again).coins, 8, 'the same circuit gives half the second time');
     again.where = again.where.map((w) => (w === 0 ? 5 : w));
     same(forecast(again).coins, 8, 'and on another bench too');
+    again.where[pieceOf(DRILL, 2)] = -1; again.where[pieceOf(DRILL, 2, 1)] = 5;
+    same(forecast(again).coins, 8, 'and with the other copy of a piece in it');
     again.where[pieceOf(DRILL, 5)] = 5;
     same(forecast(again).coins, 25, 'with a piece more it is a new one');
-    const hit = forecast(set([run(DRILL, 1, 4)], { beat: 3 }));
+    const hit = forecast(set([run(DRILL, 1, 4)], { beat: 3, n: 3 }));
     same([hit.coins, hit.falls[0].lost], [12, 4], 'what goes off on the beat of the blow has gone off');
-    ok(foresee(set([run(DRILL, 1, 4), run(BRACE, 3, 5)]), { habit: 0, beat: 3, need: 1 }).braced, 'a brace holds');
-    ok(!foresee(set([run(BRACE, 3, 5)]), { habit: 0, beat: 3, need: 2 }).braced, 'one brace does not hold a heavy one');
-    same(foresee(set([run(DRILL, 1, 5), run(LURE, 3, 5)]), { habit: 0, beat: 4, need: 1 }).target, 1, 'a lure draws it');
+    ok(foresee(set([run(DRILL, 1, 4), run(BRACE, 3, 5)]), { habit: 0, beat: 3, n: 3, need: 1 }).braced, 'a brace holds');
+    ok(!foresee(set([run(BRACE, 3, 5)]), { habit: 0, beat: 3, n: 3, need: 2 }).braced, 'one brace does not hold a heavy one');
+    same(foresee(set([run(DRILL, 1, 5), run(LURE, 3, 5)]), { habit: 0, beat: 4, n: 4, need: 1 }).target, 1, 'a lure draws it');
     same([[pieceOf(0, 2), pieceOf(0, 4)], [pieceOf(0, 2), pieceOf(0, 3)], [pieceOf(0, 5), pieceOf(0, 5, 1), pieceOf(1, 5)], [pieceOf(0, 5)]].map(lacks), ['the 3 is missing', 'needs one more', 'Drill is there twice', 'needs two more'], 'what is wrong is said in words');
 }
 {
@@ -77,6 +79,36 @@ function set(circuits, strike, many = 1) {
     s.players[1].haul = 7; game.leave(s, 1); ok(s.players[1].computer && s.players[1].bank === 7, 'and it goes on for whoever goes');
 }
 
+// --- the houses ------------------------------------------------------------------------------
+{
+    // One and the same table in each: a run of drills 1 to 3 and a group of 5.
+    const five = [pieceOf(DRILL, 5), pieceOf(BRACE, 5), pieceOf(COIL, 5)], table = (house) => {
+        const s = createState(5, seats(1), house);
+        s.where.fill(-1); run(DRILL, 1, 3).forEach((id) => { s.where[id] = 0; }); five.forEach((id) => { s.where[id] = 2; });
+        s.strikes = []; s.gifts = [];
+        return s;
+    }, strike = (s, beat, n, need) => { s.strikes = [{ beat, n, need, habit: 0, target: -1, x: 0, y: 0, done: false }]; return s; };
+    same([0, 2].map((h) => forecast(table(h)).by[5]), [6, 18], 'in the Foundry a group pays three times');
+    same([0, 2].map((h) => forecast(table(h)).by[1]), [3, 3], 'and a run as ever');
+    // A blow on 2, at the run: in the Mirror House 3 and 2 have gone off by then, elsewhere 1 and 2.
+    same([[0, 2], [1, 8]].map(([h, beat]) => { const { by } = forecast(strike(table(h), beat, 2, 1)); return [by[1], by[2], by[3]]; }), [[3, 3, 0], [0, 3, 3]], 'in the Mirror House nine goes off first');
+    const held = (h) => forecast(strike(table(h), 5, 5, 1)).by[5] - forecast(table(h)).by[5];
+    same([held(0), held(5)], [8, 32], 'in the Deep Vault a held strike pays four times');
+    ok(Array.from({ length: 30 }, (_, i) => createState(i + 1, seats(2), 5)).every((s) => s.strikes.every((q) => q.need === 2)), 'and every strike needs both braces');
+    ok(Array.from({ length: 30 }, (_, i) => createState(i + 1, seats(2), 4)).every((s) => s.strikes.every((q) => q.habit === 2)), 'in the Restless House all go for the newest');
+    const narrow = createState(9, seats(1), 3), id = handOf(narrow, 0)[0];
+    order(narrow, narrow.players[0], [OPS.STAGE, id, 5]); same(narrow.players[0].plan, [], 'nothing can be laid on a bench that is shut');
+    // The way through the town.
+    const s = game.begin(3); game.sit(s, 0, 'Ann', { nights: 1, best: {}, marks: [1, 0, 0, 0, 0, 0] });
+    const to = (h) => { game.step(s, [0, 0, 0, 0], [[NIGHT, 0, 50, h], null, null, null]); return s.house; };
+    same([to(5), to(0)], [1, 0], 'no further than the last house that is open');
+    game.sit(s, 1, 'Ben', { nights: 9, best: {}, marks: [1, 1, 3, 0, 0, 0] }); same(to(3), 3, 'whoever has got further takes the others along');
+    game.sit(s, 2, 'Cid', { nights: 4, best: { 1: 50 } }); same(to(1), 1, 'a book from before there were houses is still good');
+    s.lock.open = true; s.opened = 4; s.players[0].did.best = 5; s.round = 8; s.phase = SWEEP; s.t = 100000; s.lock.open = true;
+    game.step(s, [0, 0, 0, 0], [null, null, null, null]);
+    same([s.phase, s.players.slice(0, 3).map((p) => p.book.marks[1]), s.players.slice(0, 3).map((p) => p.had)], [OVER, [7, 7, 7], [0, 1, 0]], 'marks are everybody\'s who is there');
+}
+
 // --- the page --------------------------------------------------------------------------------
 ok(waitUntil(() => globalThis.vault, 20000), 'the page is there');
 shot('start');
@@ -113,7 +145,13 @@ vault.running = false;
     same(onBench(state, 0), run(DRILL, 1, 8), 'a whole circuit is joined to another');
     settle(); drag(pieceOf(COIL, 9), ...view.chuteAt());
     same(me().trade, [pieceOf(COIL, 9)], 'given back for another');
+    // What the pointer rests on is explained.
+    const s0 = state.strikes[0], old = state.strikes; if (!s0) state.strikes = [{ beat: 4, n: 4, need: 1, habit: 0, target: -1, x: 0, y: 0, done: false }];
+    const { beat } = state.strikes[0]; let row = 0; for (let yy = 0; yy < innerHeight && !row; yy += 6) if (view.rowAt(innerWidth - 60, yy) === beat) row = yy + 9;
+    mouseMove(innerWidth - 60, row); go(2); ok(said().startsWith(`The warden strikes on ${beat}`) && said().includes('Lure'), 'a strike is explained: ' + said());
+    mouseMove(700, 420); go(2); same(said(), '', 'and no longer when the pointer goes'); state.strikes = old;
     me().haul = 9; go(2);
+    const over = document.getElementById('bank').getBoundingClientRect(); mouseMove(over.left + 20, over.top + 10); go(2); ok(said().includes('Bank at the bell: 9'), 'so is Bank: ' + said());
     press('bank'); ok(me().banking, 'Bank'); shot('done'); press('done'); go(60);
     ok(state.phase === SWEEP && me().bank === 9, 'at the bell it is banked');
     let got = 0;

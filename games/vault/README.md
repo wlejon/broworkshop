@@ -18,7 +18,8 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   A Coil doubles the drills that go off with it, a second one trebles them. A
   Brace holds a strike on its beat. A Lure draws a strike to its own bench.
 - **Worn circuits.** A circuit that has gone off gives half from then on, until a
-  piece comes to it or goes from it. To carry it to another bench changes nothing.
+  piece comes to it or goes from it. To carry it to another bench changes nothing,
+  nor does the other copy of a piece in its place.
 - **The warden.** Each strike shows its beat, what it goes for (the longest, the
   richest or the newest circuit, or whoever carries the most) and how many braces
   hold it. What it strikes goes back into the bag, and gold that lies there is
@@ -35,21 +36,41 @@ Four rooms of two bells each. A room's lock fills with the gold everybody picks 
 in it, whoever does. When it opens it pays each of them, and they choose one of
 three gifts for the rest of the night; the third comes with a harder lock that pays
 three times as much. If it holds they go on all the same, and the warden strikes
-once more at every bell. The fourth lock is the vault. The best sum is kept for each number of players.
+once more at every bell. The fourth lock is the vault. The best sum is kept for each house and number of players.
+
+## The town
+
+Six houses, one after the other; a house opens to whoever has had the vault of the
+one before it open, and they take the others along. Each has one rule of its own:
+
+| House | Its rule |
+|---|---|
+| The Counting House | none |
+| The Mirror House | the beats run from nine down to one |
+| The Foundry | a group pays three times |
+| The Narrow House | three of the benches are shut |
+| The Restless House | every strike goes for the circuit changed last |
+| The Deep Vault | every strike needs both braces, and pays four times when it is held |
+
+In each there are three marks for one's book: the vault opened, all four locks
+opened in one night, and five pieces remade at one go by one of the people.
 
 ## Controls
 
 Click a piece of the hand to put it where it fits, or drag it. Shift marks several
 pieces; dragging with Shift brings the rest of a circuit along. A click on what one
 has laid takes it back. D done, B bank, H hint, S sort, Esc takes back what is laid
-out. In the sweep the runner goes to the pointer, or by the arrow keys or WASD.
+out. Whatever of the beats, and which button, the pointer rests on is explained in
+words. In the sweep the runner goes to the pointer, or by the arrow keys or WASD.
 
 ## Together
 
 `bro-server --grant net games/vault` holds a table, on the port in `port.js`;
 others give that computer's name or address on the first page. Whoever comes takes
 over from a partner, or gets a hand of their own; for whoever goes the computer
-goes on, and what they carried is banked.
+goes on, and what they carried is banked. A right click points at a bench for the
+others; Wait, Go on and a microphone of one's own stand at the lower left
+(`lib/together/talk.js`), and nothing needs them.
 
 The room is drawn in 3D and needs a GPU; without one the first page says so. The
 table and `test_table.js` and `nights.js` run without.
@@ -58,7 +79,7 @@ table and `test_table.js` and `nights.js` run without.
 
 | File | What it is |
 |---|---|
-| `rules.js`, `locks.js`, `plans.js`, `sets.js` | the whole game, the same on every computer for the same inputs |
+| `rules.js`, `locks.js`, `houses.js`, `plans.js`, `sets.js` | the whole game, the same on every computer for the same inputs |
 | `partner.js` | a player played by the computer, who says what a person can say |
 | `game.js`, `server.js`, `port.js` | the game as `lib/together/room.js` wants it, and a table for it |
 | `stage.js`, `shaders/` | the room in 3D, from a slant and without perspective, so that a place of the room is always the same place on the screen |
@@ -67,4 +88,5 @@ table and `test_table.js` and `nights.js` run without.
 | `tools/portraits.js` | a picture of everything that stands in the room |
 | `tests/test_vault.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |
+| `tests/test_talk.js` | pointing and words at somebody else's table |
 | `tests/nights.js` | whole nights played by the computer, with their numbers |

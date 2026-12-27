@@ -3,8 +3,11 @@
 // itself; the rest stays laid out, with a word on what it lacks, until it is
 // finished or taken back.
 import { PIECES, KIND_NAMES, kindOf, numberOf, sorted, isCircuit } from "./sets.js";
+import { houseOf } from "./houses.js";
 
 const BENCHES = 10, HOME = 15;
+/** Whether bench b is one that nobody can use in this house. */
+export const shut = (state, b) => !!houseOf(state).shut?.includes(b);
 export const onBench = (state, b) => { const ids = []; for (let id = 0; id < PIECES; id++) if (state.where[id] === b) ids.push(id); return sorted(ids); };
 export const handOf = (state, p) => { const ids = []; for (let id = 0; id < PIECES; id++) if (state.where[id] === 100 + p) ids.push(id); return ids; };
 
@@ -65,7 +68,7 @@ export function stage(state, p, id, to) {
         // (Out of what is laid out, or back into the hand for good.)
         if (from === mine || !p.fresh.includes(id)) return at >= 0;
         p.plan.push([id, from, mine]);
-    } else if (to >= BENCHES) return false;
+    } else if (to >= BENCHES || shut(state, to)) return false;
     else if (to !== from) p.plan.push([id, from, to]);
     if (from < 100) cut(state, p, from);
     return true;
@@ -75,7 +78,7 @@ export function stage(state, p, id, to) {
 function cut(state, p, b) {
     const now = laidOut(state, p), ids = now.get(b) || [], at = ids.findIndex((id, k) => k && numberOf(id) > numberOf(ids[k - 1]) + 1);
     if (at < 0 || !isCircuit(ids.slice(0, at)) || !isCircuit(ids.slice(at))) return;
-    const free = Array.from({ length: BENCHES }, (_, k) => k).find((k) => !(now.get(k) || onBench(state, k)).length && !state.players.some((o) => o.plan.some((m) => m[2] === k)));
+    const free = Array.from({ length: BENCHES }, (_, k) => k).find((k) => !shut(state, k) && !(now.get(k) || onBench(state, k)).length && !state.players.some((o) => o.plan.some((m) => m[2] === k)));
     if (free === undefined) return;
     for (const id of ids.slice(at)) { p.plan = p.plan.filter((m) => m[0] !== id); if (state.where[id] !== free) p.plan.push([id, state.where[id], free]); }
 }

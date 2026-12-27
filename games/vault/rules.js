@@ -10,10 +10,11 @@
 // warden strikes on the beats it has shown. In the sweep nothing is remade. After
 // every second bell there is a lock (locks.js); if it opens, everybody points at
 // one of three doors (DOORS).
-import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, pieceOf, isCircuit } from "./sets.js";
-import { onBench, handOf, stage, settle } from "./plans.js";
+import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, pieceOf, isCircuit, isGroup } from "./sets.js";
+import { onBench, handOf, shut, stage, settle } from "./plans.js";
 import { BELLS, ROOMS, has, openRoom, offer, chosen } from "./locks.js";
-export { onBench, handOf };
+import { houseOf, turned } from "./houses.js";
+export { onBench, handOf, shut };
 
 export const FPS = 60, ROUNDS = BELLS * ROOMS, SEATS = 4;
 /** The room in its own units; the benches' places; the way out. */
@@ -48,18 +49,18 @@ const playing = (state) => state.players.filter((p) => p.on).length;
 
 // --- the state ------------------------------------------------------------------------
 
-/** `seats`: for each of up to four, null or { name, computer }. */
-export function createState(seed, seats) {
+/** `seats`: for each of up to four, null or { name, computer }; `house`: which of HOUSES (houses.js). */
+export function createState(seed, seats, house = 0) {
     const state = {
-        seed: (seed >>> 0) || 1, frame: 0, phase: QUIET, t: 0, round: 1,
+        seed: (seed >>> 0) || 1, frame: 0, phase: QUIET, t: 0, round: 1, house,
         /** Of every piece: -1 in the bag, 0-9 on that bench, 100 + p in p's hand. */
         where: new Array(PIECES).fill(-1),
         /** Of every piece: the bench it lay on when the last sweep was over, or -1. */
         old: new Array(PIECES).fill(-1),
         /** Of every bench: the frame it was last changed; and whether it still holds this sweep. */
         touched: BENCHES.map(() => 0),
-        /** How often people have laid something since the bell, and for how long all of them have been done. */
-        turns: 0, wait: 0,
+        /** How often people have laid something since the bell, and in which frame last; and for how long all of them have been done. */
+        turns: 0, laid: -999, wait: 0,
         strikes: [], coins: [], alarm: 0, nextId: 1, events: [],
         /** What the room's lock asks for and has; how many have opened; what everybody has been given; the doors to choose from. */
         lock: null, opened: 0, gifts: [], doors: [],
@@ -69,7 +70,7 @@ export function createState(seed, seats) {
     // (One of drills, so that the first bell brings something.)
     for (let i = 0; i < LEAST[playing(state) || 1]; i++) layFresh(state, i === 0);
     for (const p of state.players) if (p.on) deal(state, p, DEAL[playing(state)]);
-    openRoom(state, playing(state));
+    openRoom(state, playing(state), false, houseOf(state).ask);
     announce(state);
     return state;
 }
@@ -113,7 +114,7 @@ function deal(state, p, many) {
 
 /** A circuit of three out of the bag onto an empty bench: what lies there when a night begins. */
 function layFresh(state, drill = false) {
-    const empty = BENCHES.map((_, b) => b).filter((b) => !state.where.includes(b));
+    const empty = BENCHES.map((_, b) => b).filter((b) => !state.where.includes(b) && !shut(state, b));
     for (let tries = 0; tries < 40; tries++) {
         const kind = drill ? DRILL : chance(state, 4), n = 1 + chance(state, 7), run = drill || chance(state, 2) === 0;
         const want = run ? [0, 1, 2].map((k) => [kind, n + k]) : [0, 1, 2, 3].filter((k) => k !== kind).map((k) => [k, n + 1]);
@@ -127,17 +128,24 @@ function layFresh(state, drill = false) {
 
 // --- the warden ------------------------------------------------------------------------
 
-/** Whether these pieces are a circuit that has gone off already, just as it is: wherever it lies now, nothing has come to it or gone from it. */
+/** What a circuit is made of, whichever of the two copies of each piece it has. */
+const madeOf = (ids) => ids.map((id) => id % (PIECES / 2)).sort((a, b) => a - b).join();
+/** Of the benches after a sweep: what each circuit was made of. (Kept beside the state, as it follows from it.) */
+const before = new WeakMap();
+/** Whether a circuit like this one has gone off at the last bell: on whatever bench, of whichever copies. */
 export function worn(state, ids) {
-    const o = ids.length ? state.old[ids[0]] : -1;
-    if (o < 0 || ids.some((id) => state.old[id] !== o)) return false;
-    let n = 0;
-    for (let id = 0; id < PIECES; id++) if (state.old[id] === o) n++;
-    return n === ids.length;
+    let kept = before.get(state.old);
+    if (!kept) {
+        kept = new Set(BENCHES.map((_, b) => madeOf(state.old.flatMap((w, id) => (w === b ? [id] : [])))));
+        kept.delete('');
+        before.set(state.old, kept);
+    }
+    return kept.size > 0 && kept.has(madeOf(ids));
 }
 /** What a drill in a circuit of these pieces gives on its beat, before coils. A worn circuit gives half. */
-const worth = (state, ids) => { const v = ids.length + (has(state, 'sharp') ? 2 : 0); return worn(state, ids) ? Math.ceil(v / 2) : v; };
-const drills = (ids) => ids.filter((id) => kindOf(id) === DRILL).length * ids.length;
+const worth = (state, ids) => { const v = (ids.length + (has(state, 'sharp') ? 2 : 0)) * times(state, ids); return worn(state, ids) ? Math.ceil(v / 2) : v; };
+const times = (state, ids) => (isGroup(ids) && houseOf(state).groups) || 1;
+const drills = (state, ids) => ids.filter((id) => kindOf(id) === DRILL).length * ids.length * times(state, ids);
 /** How far a blow reaches. */
 export const blastOf = (state) => BLAST * (has(state, 'small') ? 0.75 : 1);
 
@@ -148,7 +156,7 @@ export function targetOf(state, habit) {
     for (let b = 0; b < BENCHES.length; b++) {
         const ids = onBench(state, b);
         if (!ids.length) continue;
-        const v = habit === LONGEST ? ids.length : habit === RICHEST ? drills(ids) : state.touched[b];
+        const v = habit === LONGEST ? ids.length : habit === RICHEST ? drills(state, ids) : state.touched[b];
         if (v > most) { most = v; best = b; }
     }
     return best;
@@ -166,11 +174,12 @@ function announce(state) {
     for (let id = 0; id < PIECES; id++) if (kindOf(id) === BRACE && state.where[id] >= 0 && state.where[id] < 10) braced.add(numberOf(id));
     state.strikes = [];
     for (let i = 0; i < many; i++) {
-        const open = beats.filter((n) => !braced.has(n)), from = open.length ? open : beats, beat = from[chance(state, from.length)];
+        const open = beats.filter((n) => !braced.has(turned(state, n))), from = open.length ? open : beats, beat = from[chance(state, from.length)];
         beats.splice(beats.indexOf(beat), 1);
         // (A heavy one, `need` 2, is held only by both braces of its number: the later and the more play, the more of them.)
-        const heavy = chance(state, 9) < state.round + playing(state) - 3 && !has(state, 'braces');
-        state.strikes.push({ beat, need: heavy ? 2 : 1, habit: chance(state, KNOWS[state.round - 1]), target: -1, x: 0, y: 0, locked: false, braced: false, lured: false, done: false });
+        const house = houseOf(state), heavy = (chance(state, 9) < state.round + playing(state) - 3 || !!house.heavy), habit = chance(state, KNOWS[state.round - 1]);
+        // (`n`: the number that goes off on its beat, which is what holds or lures it.)
+        state.strikes.push({ beat, n: turned(state, beat), need: heavy ? 2 : 1, habit: house.newest ? NEWEST : habit, target: -1, x: 0, y: 0, locked: false, braced: false, lured: false, done: false });
     }
     state.strikes.sort((a, b) => a.beat - b.beat);
 }
@@ -183,7 +192,7 @@ export function foresee(state, s) {
     let target = targetOf(state, s.habit), lured = false, braces = 0;
     for (let id = 0; id < PIECES; id++) {
         const b = state.where[id];
-        if (b < 0 || b > 9 || numberOf(id) !== s.beat) continue;
+        if (b < 0 || b > 9 || numberOf(id) !== s.n) continue;
         if (kindOf(id) === LURE && !lured) { target = b; lured = true; }
         if (kindOf(id) === BRACE) braces++;
     }
@@ -193,27 +202,27 @@ export function foresee(state, s) {
 }
 
 /** What a held strike throws out. */
-const thanks = (state, s) => (6 + 2 * state.round) * s.need;
+export const thanks = (state, s) => (6 + 2 * state.round) * (houseOf(state).heavy || s.need) * (has(state, 'braces') ? 2 : 1);
 
 /**
  * What the coming sweep brings if nothing is changed any more: { coins, by:
- * [of each beat], falls: [{ beat, target, held, lost }] }. `where` may be another
+ * [of each number], falls: [{ beat, n, target, held, lost }] }. `where` may be another
  * than the state's, for a plan that is not landed.
  */
 export function forecast(state, where = state.where) {
     const now = { ...state, where: [...where] }, by = new Array(10).fill(0), falls = [];
     let coins = 0;
-    for (let n = 1; n <= 9; n++) {
-        const live = [];
+    for (let beat = 1; beat <= 9; beat++) {
+        const live = [], n = turned(state, beat);
         for (let id = 0; id < PIECES; id++) { const b = now.where[id]; if (b >= 0 && b < 10 && numberOf(id) === n) live.push(id); }
         const coils = live.filter((id) => kindOf(id) === COIL).length;
         for (const id of live) if (kindOf(id) === DRILL) by[n] += worth(state, onBench(now, now.where[id])) * (1 + coils);
-        for (const s of state.strikes) if (s.beat === n) {
+        for (const s of state.strikes) if (s.beat === beat) {
             const { target, braced: held } = foresee(now, s);
             let lost = 0;
             if (held) by[n] += thanks(state, s);
             else if (target >= 0) for (const id of onBench(now, target)) { now.where[id] = -1; lost++; }
-            falls.push({ beat: n, target, held, lost });
+            falls.push({ beat, n, target, held, lost });
         }
         coins += by[n];
     }
@@ -242,7 +251,7 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
     const got = settle(state, p);
     if (!got) return;
     if (got.laid || got.moved) {
-        state.turns += p.computer ? 0 : 1;
+        if (!p.computer) { state.turns++; state.laid = state.frame; }
         p.did.landed++; p.did.moved += got.moved; p.did.best = Math.max(p.did.best, got.moved);
         say(state, 'landed', { p: p.i, benches: got.benches, laid: got.laid, moved: got.moved });
     }
@@ -277,8 +286,8 @@ export function tick(state, held) {
     state.wait = people.length && people.every((p) => p.done) ? state.wait + 1 : 0;
     if (on.length && (on.every((p) => p.done) ? !people.length || state.wait > 30 : state.wait > 5 * FPS)) ring(state);
 }
-/** Whether the computer may lay something now: no more often than people do, until they are done. */
-export const mayLay = (state, p) => !state.players.some((o) => o.on && !o.computer) || state.wait > 0 || p.turns <= state.turns;
+/** Whether the computer may lay something now: no more often than people do, and not while one of them is at it, until they are done. */
+export const mayLay = (state, p) => !state.players.some((o) => o.on && !o.computer) || state.wait > 0 || (p.turns <= state.turns && state.frame - state.laid > 2 * FPS);
 
 function run(p, aim, speed) {
     if (aim) { p.tx = aimX(aim); p.ty = aimY(aim); }
@@ -304,7 +313,8 @@ function walkWarden(state, s) {
 
 /** The bell. Whoever has said so has what they carry put away, as many times over as they have dared. */
 function ring(state) {
-    state.phase = SWEEP; state.t = 0; state.wait = 0; state.turns = 0;
+    // (The first time there is longer until the first beat: to find out how one runs.)
+    state.phase = SWEEP; state.t = state.round === 1 ? -LEAD : 0; state.wait = 0; state.turns = 0;
     for (const p of state.players) {
         if (!p.on) continue;
         if (p.banking) bank(state, p);
@@ -342,14 +352,14 @@ function sweep(state) {
     if (state.t >= SWEEP_LONG) endRound(state);
 }
 
-function onBeat(state, n) {
-    const live = [];
+function onBeat(state, beat) {
+    const live = [], n = turned(state, beat);
     let coils = 0;
     for (let id = 0; id < PIECES; id++) { const b = state.where[id]; if (b >= 0 && b < 10 && numberOf(id) === n) { live.push([id, b]); if (kindOf(id) === COIL) coils++; } }
     if (live.length) say(state, 'fire', { n, ids: live.map(([id]) => id) });
     for (const [id, b] of live) if (kindOf(id) === DRILL) throwCoins(state, b, worth(state, onBench(state, b)) * (1 + coils));
     // (What goes off on the very beat of the strike has gone off.)
-    for (const s of state.strikes) if (s.beat === n && !s.done) strike(state, s, live);
+    for (const s of state.strikes) if (s.beat === beat && !s.done) strike(state, s, live);
 }
 
 function throwCoins(state, b, v) {
@@ -370,7 +380,7 @@ function strike(state, s, live) {
         say(state, 'held', { b: s.target, x: s.x, y: s.y, by: b, beat: s.beat });
         return;
     }
-    const far = blastOf(state), ids = s.target >= 0 ? onBench(state, s.target) : [], { x, y } = s, spent = ids.filter((id) => numberOf(id) <= s.beat).length;
+    const far = blastOf(state), ids = s.target >= 0 ? onBench(state, s.target) : [], { x, y } = s, spent = ids.filter((id) => turned(state, numberOf(id)) <= s.beat).length;
     for (const id of ids) state.where[id] = -1;
     // Gold that lies under the blow is crushed.
     let crushed = 0;
@@ -411,7 +421,7 @@ function doors(state) {
 function nextRound(state, bold = false) {
     state.round++; state.phase = QUIET; state.t = 0;
     state.old = state.where.map((w) => (w >= 0 && w < 10 ? w : -1));
-    if (state.round % BELLS === 1) openRoom(state, playing(state), bold);
+    if (state.round % BELLS === 1) openRoom(state, playing(state), bold, houseOf(state).ask);
     while (new Set(state.where.filter((w) => w >= 0 && w < 10)).size < LEAST[playing(state) || 1]) { const was = state.seed; layFresh(state); if (state.seed === was) break; }
     for (const p of state.players) if (p.on) {
         const back = p.trade.filter((id) => state.where[id] === 100 + p.i);

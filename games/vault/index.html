@@ -9,6 +9,7 @@
   <canvas id="hall"></canvas>
   <canvas id="room"></canvas>
   <div id="say" aria-live="polite"></div>
+  <div id="talk"></div>
   <div id="acts" hidden>
     <button id="done">Done</button>
     <button id="bank">Bank</button>
@@ -29,6 +30,8 @@
       <li><b class="k3">&#10010; Coil</b> doubles every drill of its number</li>
     </ul>
     <p>Then run: grab the gold, and stay out of the red. Enough gold in two bells opens the room's lock; behind the fourth lies the vault.</p>
+    <div id="town"></div>
+    <p id="house-says"></p>
     <div class="pick">Partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
     <div class="pick">They are <button data-set="wit=15">easygoing</button><button data-set="wit=50">steady</button><button data-set="wit=95">sharp</button></div>
     <button id="go" disabled>Opening&hellip;</button>
@@ -40,8 +43,9 @@
     <h2 id="locks"></h2>
     <h1 id="sum"></h1>
     <p id="than"></p>
+    <ul id="marks"></ul>
     <table id="table"></table>
-    <div class="pick"><button id="again">Again</button><button id="back">Back</button></div>
+    <div class="pick"><button id="on"></button><button id="again">Again</button><button id="back">Back</button></div>
   </section>
   <script type="module" src="/app/main.js"></script>
 </body>
