@@ -22,13 +22,17 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
   let thin: vec3<f32> = vec3<f32>(0.05, 0.27, 0.29); let far: vec3<f32> = vec3<f32>(0.006, 0.055, 0.105);
   var c: vec3<f32> = mix(thin, far, deep);
   // Foam: a torn edge, and lines that follow it in.
-  let torn: f32 = soft(p * 7.0 + vec2<f32>(t * 0.3, -t * 0.22)) * 0.6 + soft(p * 17.0 - vec2<f32>(t * 0.4, 0.0)) * 0.4;
+  // (Each finer part is turned against the one before, so that no grid shows.)
+  let p2: vec2<f32> = vec2<f32>(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8); let p3: vec2<f32> = vec2<f32>(p2.x * 0.8 - p2.y * 0.6, p2.x * 0.6 + p2.y * 0.8);
+  let torn: f32 = soft(p2 * 7.0 + vec2<f32>(t * 0.3, -t * 0.22)) * 0.5 + soft(p3 * 16.0 - vec2<f32>(t * 0.4, 0.0)) * 0.3 + soft(p * 37.0 + vec2<f32>(0.0, t * 0.5)) * 0.2;
   var foam: f32 = 1.0 - smoothstep(0.004, 0.013 + 0.012 * params.stir, d + (torn - 0.5) * 0.012);
   let run: f32 = sin(d * 150.0 + t * 1.6 + soft(p * 1.2) * 5.0); foam = max(foam, smoothstep(0.86, 1.0, run) * smoothstep(0.42, 0.62, torn) * (1.0 - smoothstep(0.02, 0.10 + 0.06 * params.stir, d)) * 0.75);
   // Out where it is deep: long thin crests, broken, coming in.
   let q: vec2<f32> = vec2<f32>(p.x * 0.22 + t * 0.03, p.y * 1.35 - t * 0.2 + soft(vec2<f32>(p.x * 0.6, 5.0 + t * 0.02)) * 0.9);
-  let ridge: f32 = abs(soft(q) - 0.5); let whole: f32 = smoothstep(0.45, 0.75, soft(p * vec2<f32>(0.8, 1.7) + vec2<f32>(t * 0.05, 3.0)));
-  foam = max(foam, (1.0 - smoothstep(0.0, 0.035, ridge)) * whole * smoothstep(0.30, 0.62, torn) * deep * (0.22 + 0.45 * params.stir));
+  // (Only where the height really goes through the middle: a flat place in it is no crest.)
+  let here: f32 = soft(q); let steep: f32 = smoothstep(0.012, 0.045, abs(soft(q + vec2<f32>(0.0, 0.06)) - here));
+  let ridge: f32 = abs(here - 0.5); let whole: f32 = smoothstep(0.45, 0.75, soft(p * vec2<f32>(0.8, 1.7) + vec2<f32>(t * 0.05, 3.0)));
+  foam = max(foam, (1.0 - smoothstep(0.0, 0.035, ridge)) * steep * whole * smoothstep(0.30, 0.62, torn) * deep * (0.22 + 0.45 * params.stir));
   c = mix(c, vec3<f32>(0.80, 0.90, 0.90), foam);
   out.normal = normalize(vec3<f32>(-g.x, 1.0, -g.y)); out.base_color = c; out.roughness = mix(0.24, 0.8, foam); out.metallic = 0.0; out.specular = 0.45 - foam * 0.3;
   out.alpha = clamp(max(0.30 + deep * 0.62, foam), 0.0, 1.0) * smoothstep(0.0, 0.004, d);
