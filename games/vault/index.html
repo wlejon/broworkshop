@@ -11,6 +11,10 @@
   <div id="say" aria-live="polite"></div>
   <div id="talk"></div>
   <div id="wish" hidden></div>
+  <div id="rivals" hidden>
+    <span>The other vault</span><b id="rival-names"></b><span id="rival-at"></span>
+    <table id="rival-sums"><tr><td id="rival-bell"></td><td>they</td><td>you</td></tr><tr><td>locks</td><td id="their-locks"></td><td id="my-locks"></td></tr><tr><td>gold</td><td id="their-gold"></td><td id="my-gold"></td></tr></table>
+  </div>
   <div id="acts" hidden>
     <button id="done">Done</button>
     <button id="bank">Bank</button>
@@ -46,10 +50,12 @@
     <div id="town"></div>
     <p id="house-says"></p>
     <ul id="to-win"></ul>
+    <div class="pick"><button data-set="mode=0">All together</button><button data-set="mode=1">1 against 1</button><button data-set="mode=2">2 against 2</button><button data-set="mode=3">2 against 2, people in one vault</button></div>
+    <p id="mode-says"></p>
     <button id="how">How it goes</button>
     </div>
-    <div class="pick">Partners played by the computer <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
-    <div class="pick">They are <button data-set="wit=15">easygoing</button><button data-set="wit=50">steady</button><button data-set="wit=95">sharp</button></div>
+    <div class="pick" id="mates">Partners played by the computer <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
+    <div class="pick">Computers are <button data-set="wit=15">easygoing</button><button data-set="wit=50">steady</button><button data-set="wit=95">sharp</button></div>
     <div class="pick"><button id="resume" hidden>Go on with the night</button><button id="go" disabled>Opening&hellip;</button></div>
     <div class="pick" id="friends"><label>Or with friends: your name <input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
     <p id="table-says"></p>
@@ -58,6 +64,7 @@
   <section id="over" hidden>
     <h2 id="locks"></h2>
     <h1 id="sum"></h1>
+    <p id="against" hidden></p>
     <p id="than"></p>
     <ul id="marks"></ul>
     <table id="table"></table>

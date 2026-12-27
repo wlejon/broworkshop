@@ -3,7 +3,7 @@
 // frames, the beats, the lock, the people. What is only for the eye (where a piece
 // is on its way to, numbers that rise) is kept here.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit } from "./sets.js";
-import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, LEAD, BEAT, HABITS, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, worn } from "./rules.js";
+import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, LEAD, BEAT, HABITS, HUNTER, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, worn } from "./rules.js";
 import { houseOf, turned } from "./houses.js";
 import { laidOut, lacks } from "./plans.js";
 import { BELLS, ROOMS, GIFTS } from "./locks.js";
@@ -145,12 +145,13 @@ export async function createView(canvas, under_) {
             if (s.done) continue;
             const f = s.locked ? s : foresee(state, s);
             if (f.x < 0) continue;
-            const near = state.phase === SWEEP && s.locked, left = LEAD + (s.beat - 1) * BEAT - state.t;
+            // (The Hunter's shows a beat before it falls too, while it still goes along with its runner: it is filled once it stops.)
+            const left = LEAD + (s.beat - 1) * BEAT - state.t, near = state.phase === SWEEP && (s.locked || (s.habit === HUNTER && f.target < 0 && left < BEAT * 1.5));
             // (Blue: a brace holds it, and nobody need run.)
             const colour = f.braced ? KIND[BRACE].glow : '#ff5a48';
             g.lineWidth = near ? 4 : 1.5; g.strokeStyle = near ? colour : colour + '55';
             if (near) {
-                g.beginPath(); g.arc(sx(f.x), sy(f.y), blastOf(state) * u, 0, TAU); g.fillStyle = colour + (f.braced ? '12' : '22'); g.fill(); g.stroke();
+                g.beginPath(); g.arc(sx(f.x), sy(f.y), blastOf(state) * u, 0, TAU); g.fillStyle = colour + (f.braced ? '12' : s.locked ? '22' : '08'); g.fill(); if (!s.locked) g.setLineDash([14, 10]); g.stroke(); g.setLineDash([]);
                 g.beginPath(); g.arc(sx(f.x), sy(f.y), blastOf(state) * u * Math.max(0, Math.min(1, left / BEAT)), 0, TAU); g.stroke();
             }
         }

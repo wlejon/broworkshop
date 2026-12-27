@@ -1,7 +1,7 @@
 // test_shatterbank.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --no-gpu --grant declared games/shatterbank games/shatterbank/tests/test_shatterbank.js [-- <folder for pictures>]
 import { TILES, HOLES, CARRY, SHIFT, SMASH, THROWER, HAMMER, BELL, MIRROR, SNEAK, TOLL, ring, act, reach, force, growth, interest, tileAt, sum, copy } from '/app/floor.js';
-import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS, playing, lies } from '/app/rules.js';
+import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS, playing, lies, roll } from '/app/rules.js';
 import { ahead } from '/app/partner.js';
 import { game, others, ONE, TWO, ALLIES, WITHOUT } from '/app/game.js';
 import { STILL, isStill } from '/lib/together/still.js';
@@ -89,6 +89,14 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
         game.step(g, none, [...words, null, null]);
     }
     ok(g.counted && alike > 1, 'both nights end'); const won = [0, 1].map((h) => g.houses[h].players[h].book.duels);
+    // Half of what falls through one floor lies in the other house at its next bell, and is added to a night that is over.
+    {
+        const q = at(ONE, ['Ann', 'Ben']), [one, two] = q.houses, t = one.floor.gold.findIndex((n) => n), ring = () => { game.step(q, none, [one.phase === PLAY ? [OPS.DONE] : null, null, null, null]); for (let i = 0; i < 6000 && one.bell === 1; i++) game.step(q, none, none); };
+        one.floor.gold[t] = 60; one.floor.thieves = []; ring(); const n = Math.floor(one.last.lost / 2);
+        ok(n >= 30, 'the floor broke: ' + one.last.lost); same([two.coming, two.bell], [n, 1], 'and half of it is on its way');
+        const had = two.floor.gold.filter((v) => v).length; game.step(q, none, [null, [OPS.DONE], null, null]); for (let i = 0; i < 6000 && two.bell === 1; i++) game.step(q, none, none);
+        ok(two.coming === 0 && two.floor.gold.includes(n) && had, 'and then it is there'); two.phase = OVER; two.sum = 5; roll(two, 7); same([two.sum, two.late], [12, 7], 'or it is counted with the rest');
+    }
     // A game that is copied after every step stays the same as one that never is: nothing in it is there twice.
     for (const mode of [0, ONE, TWO, ALLIES]) {
         let x = game.begin(4), y = game.begin(4), apart = -1; const both = (f) => { f(x); f(y); };

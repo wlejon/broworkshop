@@ -190,6 +190,7 @@ export function createView(canvas) {
     function events(s) {
         for (const e of s.events) if (e.id > seen) {
             seen = e.id;
+            if (e.what === 'rolled') pops.push({ what: 'grow', at: clock, to: e.at, n: e.n });
             if (e.what !== 'deed') continue;
             if (e.deed === CARRY) pops.push({ what: 'carry', at: clock, from: e.from, to: e.to, n: s.floor.gold[e.to] ? Math.min(s.floor.gold[e.to], e.n - s.floor.gold[e.from]) : 0 });
             if (e.deed === SHIFT) pops.push({ what: 'shift', at: clock, from: e.from, to: e.to });
@@ -229,7 +230,7 @@ export function createView(canvas) {
         for (const n of marks) { const mx = x - wide + wide * n / most, is = now >= n; g.fillStyle = is ? '#ffd166' : '#17131d'; g.strokeStyle = is ? '#fff2c9' : '#8b8296'; g.lineWidth = 2; g.beginPath(); g.arc(mx, 305, 8, 0, TAU); g.fill(); g.stroke(); text(String(n), mx, 328, { size: 14, align: 'center', colour: is ? '#ffd166' : SOFT }); }
         // The other house, as far as one has come oneself.
         if (ui.they) {
-            const { names, rung, gold, mine, bell, over } = ui.they, mx = x - wide + wide * Math.min(1, gold / most), far = over ? 'at the end' : `at bell ${bell}`;
+            const { names, rung, gold, mine, bell, over } = ui.they, mx = x - wide + wide * Math.min(1, gold / most), far = over ? `at the end, with ${ui.they.sum}` : `at bell ${bell}`;
             if (rung) { g.fillStyle = '#9fd0ff'; g.strokeStyle = '#17131d'; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, 298); g.lineTo(mx - 8, 284); g.lineTo(mx + 8, 284); g.closePath(); g.fill(); g.stroke(); }
             text('The other house', x, 372, { size: 15, colour: SOFT, align: 'right' }); text(names.join(' and '), x, 394, { size: 18, colour: '#9fd0ff', align: 'right', weight: 700 }); text(far, x, 416, { size: 15, colour: SOFT, align: 'right' });
             // (Gold alone would mislead: whoever has smashed much is poor now and strong later.)
@@ -238,6 +239,7 @@ export function createView(canvas) {
                 text(`after bell ${rung}`, x - 130, 448, { size: 15, colour: SOFT, align: 'right' }); text('they', x - 62, 448, { size: 15, colour: SOFT, align: 'right' }); text('you', x, 448, { size: 15, colour: SOFT, align: 'right' });
                 row('gold', gold, mine, 474); row('guards grown', ...ui.they.grown, 500);
             }
+            if (s.coming) { text(`+${s.coming} from their floor`, x, 534, { size: 18, colour: '#ffd166', align: 'right', weight: 700 }); text('roll in at the next bell', x, 556, { size: 15, colour: SOFT, align: 'right' }); }
         }
         if (s.phase === RINGS) {
             // What it has brought up to now.

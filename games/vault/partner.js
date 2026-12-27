@@ -8,7 +8,8 @@
 // acts and when it dodges.
 import { PIECES, DRILL, COIL, numberOf, kindOf, isCircuit } from "./sets.js";
 import { arrange } from "/lib/together/table.js";
-import { BENCHES, QUIET, SWEEP, LEAD, BEAT, BLAST, OPS, FPS, TRADES, WIDE, DEEP, aimAt, onBench, handOf, shut, heldBy, forecast, order, mayLay } from "./rules.js";
+import { BENCHES, QUIET, SWEEP, LEAD, BEAT, BLAST, OPS, FPS, TRADES, WIDE, DEEP, aimAt, onBench, handOf, shut, heldBy, forecast, order, mayLay, ROUNDS } from "./rules.js";
+import { ROOMS } from "./locks.js";
 
 /** Remakings worth a look: lists of [piece, to], each leaving nothing but circuits. */
 export function remakings(state, hand, limit = 400) {
@@ -104,7 +105,9 @@ function dodge(state, p, wit) {
 /** Whether a blow comes down on (x, y) before one is there and out again. The sharper, the closer it cuts it. */
 const danger = (state, p, x, y, wit) => state.strikes.some((s) => s.locked && !s.done && s.x >= 0 && far(s.x - x, s.y - y) < BLAST + 0.2
     && LEAD + (s.beat - 1) * BEAT - state.t < (far(p.x - x, p.y - y) + BLAST + 0.3 - far(s.x - x, s.y - y)) / 5.4 * FPS + 8 + 40 * (1 - wit));
-const wantsOut = (p) => p.haul > 0 && (p.times >= 5 + (p.i % 2) || p.haul * p.times > 260 + 90 * (p.i % 3));
+/** At the last bell whoever does not trust the vault to open puts away what they have: it would stay behind. */
+const lost = (state) => state.round === ROUNDS && (state.room < ROOMS || state.lock.got + 0.85 * forecast(state).coins < state.lock.need);
+const wantsOut = (state, p) => p.haul > 0 && (lost(state) ||p.times >= 5 + (p.i % 2) || p.haul * p.times > 260 + 90 * (p.i % 3));
 
 /** The remaking after which things look best to somebody of this much wit, or null. `draw()` gives chance, 0 to 1. */
 export function choose(state, p, wit, draw) {
@@ -155,7 +158,7 @@ export function think(state, p, wit) {
             for (const id of hand.filter((x) => !p.trade.includes(x)).sort((a, b) => near(a) - near(b)).slice(0, Math.min(TRADES, hand.length) - p.trade.length)) order(state, p, [OPS.TRADE, id]);
         } else if (mind.sure >= 3) {
             mind.sure = 0;
-            if (wantsOut(p) && !p.banking) order(state, p, [OPS.BANK]);
+            if (wantsOut(state, p) &&!p.banking) order(state, p, [OPS.BANK]);
             order(state, p, [OPS.DONE]);
         }
         return 0;

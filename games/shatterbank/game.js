@@ -1,7 +1,8 @@
 // game.js — Shatterbank as lib/together's room.js wants it: one house together, or two
 // houses with the same thieves, each at its own pace, of which the richer wins. Each
-// house is a night by itself (rules.js), and nothing done in one reaches the other.
-import { createState, tick, order, sit, leave, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, SEATS } from "./rules.js";
+// house is a night by itself (rules.js); all that goes from one to the other is half
+// of the gold that falls through its floor.
+import { createState, tick, order, sit, leave, roll, people, playing, NAMES, OPS, OVER, PLAY, GIFTS, MATES, SEATS } from "./rules.js";
 import { stir, goWithout } from "/lib/together/still.js";
 import { fade, wish, agreed } from "/lib/together/again.js";
 import { spread,TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
@@ -9,7 +10,7 @@ import { spread,TOGETHER, ONE, TWO, ALLIES } from "/lib/together/sides.js";
 export { TOGETHER, ONE, TWO, ALLIES };
 export const MODES = [
     { name: 'All together', says: 'One house, and all of you in it' },
-    { name: '1 against 1', says: 'Two houses with the same thieves, and one in each. More gold at dawn wins' },
+    { name: '1 against 1', says: 'Two houses with the same thieves, and one in each. Half of what falls through a floor rolls into the other house. More gold at dawn wins' },
     { name: '2 against 2', says: 'Two houses with the same thieves, and two in each. People are spread over both' },
     { name: '2 against 2, people in one', says: 'Two houses with the same thieves. All people are in one, computers in the other' },
 ];
@@ -24,13 +25,13 @@ export const ready = (g, i) => { const s = houseOf(g, i), p = seatOf(g, i); retu
 function newNight(g, partners, wit, mode) {
     const who = everybody(g).map(({ i, name, book }) => ({ i, name, book })), seed = (g.seed ^ (g.frame + 1) * 2654435761) >>> 0 || 1, houses = spread(who, mode, partners, SEATS);
     houses.forEach((h, k) => h.forEach((p, i) => { if (p && p.computer) p.name = (k ? OTHERS : NAMES)[i]; else if (p) g.at[i] = k; }));
-    Object.assign(g, { seed, mode, runs: g.runs + 1, led: -1, counted: false, houses: houses.map((h, k) => Object.assign(createState(seed, h, wit / 100, mode ? houses[1 - k].filter((p) => p && p.computer).length : 0), { runs: g.runs + 1 })) });
+    Object.assign(g, { seed, mode, runs: g.runs + 1, led: -1, counted: false, rung: [0, 0], houses: houses.map((h, k) => Object.assign(createState(seed, h, wit / 100, mode ? houses[1 - k].filter((p) => p && p.computer).length : 0), { runs: g.runs + 1 })) });
 }
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 9, seats: SEATS, fps: 60,
-    begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, at: [0, 0, 0, 0], houses: [createState(seed)] }),
+    id: 'shatterbank', version: 10, seats: SEATS, fps: 60,
+    begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, /* How many bells of each house have been told to the other. */ rung: [0, 0], at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {
             // Where fewer people are, in the computer's place, so that the houses stay of one size.
@@ -73,6 +74,13 @@ export const game = {
             // (And once all people are done with their night, nobody waits long for it.)
             else for (let k = far === 99 ? 8 : 1; k > 0; k--) if ((s.phase !== PLAY && s.phase !== MATES) || s.bell <= far) tick(s);
         }
+        // Half of what falls through the floor of one house rolls into the other.
+        if (g.houses.length > 1) g.houses.forEach((s, h) => {
+            if (s.sums.length === g.rung[h]) return;
+            g.rung[h] = s.sums.length;
+            const n = Math.floor(s.last.lost / 2);
+            if (n) roll(g.houses[1 - h], n);
+        });
         if (g.houses.length > 1 && !g.counted && g.houses.every((s) => s.phase === OVER)) {
             g.counted = true;
             const [a, b] = g.houses.map((s) => s.sum);

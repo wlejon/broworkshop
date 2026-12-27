@@ -44,9 +44,13 @@ everybody's gold away is for people to decide.
 ## Against each other
 
 Two houses have a night each, with the same thieves, and the one with more gold at
-dawn wins. Nothing done in one reaches the other, and each goes at its own pace.
+dawn wins. Each goes at its own pace. Half of the gold that falls through the floor of
+one rolls into the other: it is announced, and at the next bell it lies in the middle
+of the floor there; to a night that is over it is added. A house with nothing left goes
+on as long as some is on its way.
 One sees how much gold the other house had, and how far its guards had grown, after
-each bell one has come to oneself.
+each bell one has come to oneself, and what it ended with as soon as it has. Whoever is
+done may look at the other house.
 With two in each, people are spread over both houses, or all are in one against the
 computer. A house of computers alone may smash as people do, and has as many things
 to do as the house of people.

@@ -243,7 +243,7 @@ export async function createView(canvas, under) {
         if (ui.they) {
             const { names, court, bell, over, then, mine } = ui.they, X = W - 24, THEIRS = '#9fd0ff', row = (label, a, b, v) => { write(label, X - 130, v, 15, SOFT, 'right'); write(String(a), X - 64, v, 19, THEIRS, 'right', 700); write(String(b), X, v, 19, b >= a ? '#9ad8a6' : '#ff9a8a', 'right', 700); };
             box(X - 248, 270, 262, then ? 164 : 76, 12); g.fillStyle = '#120e16cc'; g.fill();
-            write(names.join(' and '), X, 294, 18, THEIRS, 'right', 700); write(over ? `${names.length > 1 ? 'have' : 'has'} come to the end` : `now in court ${court}, bell ${bell}`, X, 320, 15, SOFT, 'right');
+            write(names.join(' and '), X, 294, 18, THEIRS, 'right', 700); write(over ? `at the end, with ${ui.they.points}` : `now in court ${court}, bell ${bell}`, X, 320, 15, SOFT, 'right');
             if (then) { write(`court ${mine.court}, bell ${mine.bell}`, X - 130, 356, 14, SOFT, 'right'); write('they', X - 64, 356, 14, SOFT, 'right'); write('you', X, 356, 14, SOFT, 'right'); row('points', then.points, mine.points, 382); row('lanterns', then.lit, mine.lit, 410); }
         }
         const x = W - 262;

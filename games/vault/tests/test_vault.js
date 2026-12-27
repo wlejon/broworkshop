@@ -1,10 +1,10 @@
 // test_vault.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --grant declared games/vault games/vault/tests/test_vault.js [-- <folder for pictures>]
-import { createState, tick, order, forecast, foresee, join, leave, faults, onBench, handOf, OPS, HOME, SWEEP, QUIET, OVER, DOORS, BENCHES } from '/app/rules.js';
+import { createState, tick, order, forecast, foresee, join, leave, faults, onBench, handOf, aimAt, OPS, HOME, SWEEP, QUIET, OVER, DOORS, BENCHES } from '/app/rules.js';
 import { pieceOf, isCircuit, DRILL, BRACE, LURE, COIL } from '/app/sets.js';
 import { lacks } from '/app/plans.js';
 import { think } from '/app/partner.js';
-import { game, NIGHT, WITHOUT } from '/app/game.js';
+import { game as whole, NIGHT, WITHOUT, others } from '/app/game.js';
 import { STILL, isStill } from '/lib/together/still.js';
 
 let n = 0;
@@ -12,6 +12,29 @@ const ok = (is, what) => { if (!is) throw new Error('not so: ' + what); n++; };
 const same = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`);
 const last = bro.app.argv.at(-1) || '', folder = last.startsWith('/') && !last.endsWith('.js') ? last : '';
 const shot = (name) => { if (folder) { advanceTime(17); flush(); screenshot(`${folder}/vault-${name}.png`); } };
+
+// (Most of it is about one night: that one stands here for the table it is played at.)
+const tables = new WeakMap(), of = (s) => { if (vaultOnPage() === s) return globalThis.vault.room.state; return tables.get(s); }, vaultOnPage = () => globalThis.vault?.room && globalThis.vault.state;
+const game = { begin: (seed) => { const g = whole.begin(seed); tables.set(g.vaults[0], g); return g.vaults[0]; }, sit: (s, ...a) => whole.sit(of(s), ...a), leave: (s, i) => whole.leave(of(s), i), step: (s, ...a) => whole.step(of(s), ...a) };
+{
+    // One against another: the same house, hand and warden for both, each at their own pace, and nothing said of the other that one has not come to.
+    const none = [null, null, null, null], still = [0, 0, 0, 0], g = whole.begin(12), ask = [NIGHT, 0, 60, 0, 1], step = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(g, still, say); }, both = (f) => same(f(g.vaults[0]), f(g.vaults[1]), 'the same for both');
+    whole.sit(g, 0, 'Ann', null); whole.sit(g, 1, 'Ben', null); step(1, [ask, ask, null, null]);
+    same([g.vaults.length, g.at.slice(0, 2), g.vaults.map((s) => s.players.filter((p) => p.on).length)], [2, [0, 1], [1, 1]], 'one in each vault');
+    const seen = (s) => [s.strikes.map((q) => [q.beat, q.need, q.habit]), s.where.map((w) => (w >= 100 ? 100 : w)), s.lock.need]; both(seen);
+    step(30); step(1, [[OPS.DONE], null, null, null]); step(1500); same(g.vaults.map((s) => s.round), [2, 1], 'each goes at their own pace');
+    same([others(g, 1).then, others(g, 0).then], [null, null], 'neither sees more of the other than they have come to');
+    step(1, [null, [OPS.DONE], null, null]); step(1500); both(seen); ok(others(g, 1).then.gold === g.vaults[0].sums[0].gold && others(g, 1).mine.round === 1, 'and then one sees how the other did');
+    const hand = (s, i) => handOf(s, i).length, had = hand(g.vaults[0], 0);
+    whole.sit(g, 2, 'Cid', null); same([g.vaults.map((s) => s.players.filter((p) => p.on).length), g.at[2], hand(g.vaults[0], 0)], [[2, 2], 0, had], 'whoever comes makes both sides one more');
+    whole.sit(g, 3, 'Dot', null); same([g.vaults.map((s) => s.players.filter((p) => p.on && !p.computer).length), g.at[3]], [[2, 2], 1], 'or takes the computer\'s place, where fewer people are'); ok(hand(g.vaults[1], 3) > 0 && !g.vaults.some(faults), 'with what it held, and all is in order');
+    whole.leave(g, 3); same(g.vaults[1].players.filter((p) => p.on).map((p) => p.computer), [false, true], 'and it goes on for whoever goes');
+    // Against the computer, to the end: it waits for people, and the one with more gold wins.
+    const h = whole.begin(31), on = (k, say = none) => { for (let i = 0; i < k; i++) whole.step(h, still, say); }; whole.sit(h, 0, 'Ann', null); on(1, [[NIGHT, 0, 60, 0, 1], null, null, null]);
+    const [mine, theirs] = h.vaults; on(4000); same([mine.round, theirs.round <= 2], [1, true], 'a side of computers does not hurry ahead');
+    for (let i = 0; i < 60000 && !(mine.phase === OVER && theirs.phase === OVER); i++) on(1, [mine.phase === QUIET && !mine.players[0].done && mine.t > 5 ? [OPS.DONE] : mine.phase === DOORS && mine.players[0].door < 0 ? [OPS.DOOR, 0] : null, null, null, null]);
+    on(2); ok(others(h, 0).ended && whole.result(h).sums.length === 2, 'both nights end'); same([mine.players[0].book.duels.nights, mine.players[0].book.duels.won], [1, mine.sum > theirs.sum ? 1 : 0], 'and it goes into the book');
+}
 
 // --- the rules -------------------------------------------------------------------------------
 const seats = (k) => [0, 1, 2, 3].map((i) => (i < k ? { name: 'P' + i } : null)), run = (kind, from, to, copy = 0) => Array.from({ length: to - from + 1 }, (_, k) => pieceOf(kind, from + k, copy));
@@ -106,6 +129,14 @@ function set(circuits, strike, many = 1) {
     same([s.players[2].bank, handOf(s, 2).length, faults(s)], [20, 0, ''], 'whoever goes keeps what they carried');
 }
 {
+    // Dawn with the vault shut: only what is banked is theirs. The Hunter goes along with its runner until shortly before the blow.
+    const dawn = (banks) => { const s = createState(8, seats(1)), [p] = s.players; s.round = 9; p.haul = 40; p.times = 6; if (banks) order(s, p, [OPS.BANK]); order(s, p, [OPS.DONE]); for (let i = 0; i < 4000 && s.phase !== OVER; i++) tick(s, [0, 0, 0, 0]); return [s.phase, p.bank >= 120, p.did.left >= 120]; };
+    same([dawn(false), dawn(true)], [[OVER, false, true], [OVER, true, false]], 'what is not banked at dawn stays behind');
+    const s = set([], { beat: 5, n: 5, habit: 3 }), [p] = s.players; p.haul = 40; s.phase = SWEEP; s.t = 0; const at = 90 + 4 * 66;
+    while (s.t < at - 50) tick(s, [aimAt(13, 7), 0, 0, 0]); ok(!s.strikes[0].locked, 'the Hunter still follows'); while (s.t < at - 40) tick(s, [aimAt(13, 7), 0, 0, 0]); ok(s.strikes[0].locked, 'and then its blow is settled');
+    while (s.t < at + 1) tick(s, [aimAt(3, 7), 0, 0, 0]); ok(!p.did.hit, 'whoever runs at once is out of it');
+}
+{
     // Hit: a quarter falls down, and the lock has had it already.
     const s = set([], { beat: 2, n: 2, habit: 3 }), [p] = s.players; p.haul = 40; p.times = 4; s.phase = SWEEP; s.t = 0;
     for (let i = 0; i < 400 && !p.did.hit; i++) tick(s, [0, 0, 0, 0]);
@@ -140,7 +171,8 @@ function set(circuits, strike, many = 1) {
         return s;
     };
     const s = night();
-    same(s.players.filter((p) => p.computer).map((p) => p.did.landed > 0 && p.turns), [1, 1], 'each partner has laid once, and waits');
+    // (Of a hand that fits nowhere nothing is laid.)
+    { const laid = s.players.filter((p) => p.computer).map((p) => p.turns); ok(Math.max(...laid) === 1, 'no partner has laid more than once, and all wait: ' + laid); }
     ok(JSON.stringify(s) === JSON.stringify(night()), 'two runs agree');
     game.sit(s, 1, 'Ben', null); ok(!s.players[1].computer && s.players[1].on, 'whoever comes takes over from the computer');
     s.players[1].haul = 7; game.leave(s, 1); ok(s.players[1].computer && s.players[1].bank === 7, 'and it goes on for whoever goes');
@@ -171,7 +203,7 @@ function set(circuits, strike, many = 1) {
     const to = (h) => { game.step(s, [0, 0, 0, 0], s.players.map((p) => (p.on && !p.computer ? [NIGHT, 0, 50, h] : null))); return s.house; };
     same([to(5), to(0)], [1, 0], 'no further than the last house that is open');
     game.sit(s, 1, 'Ben', { nights: 9, best: {}, marks: [1, 1, 3, 0, 0, 0] }); same(to(3), 3, 'whoever has got further takes the others along');
-    { const { nights } = s, none = [null, null, null, null]; game.step(s, [0, 0, 0, 0], [[NIGHT, 0, 50, 2], null, null, null]); same([s.nights, s.house], [nights, 3], 'one alone does not end the night of the others'); game.step(s, [0, 0, 0, 0], [null, [NIGHT, 0, 50, 0], null, null]); same([s.nights, s.house, s.led], [nights + 1, 2, 0], 'both do, as the first would have it'); game.step(s, [0, 0, 0, 0], none); }
+    { const { nights } = s, none = [null, null, null, null]; game.step(s, [0, 0, 0, 0], [[NIGHT, 0, 50, 2], null, null, null]); same([s.nights, s.house], [nights, 3], 'one alone does not end the night of the others'); game.step(s, [0, 0, 0, 0], [null, [NIGHT, 0, 50, 0], null, null]); same([s.nights, s.house, of(s).led],[nights + 1, 2, 0], 'both do, as the first would have it'); game.step(s, [0, 0, 0, 0], none); }
     game.sit(s, 2, 'Cid', { nights: 4, best: { 1: 50 } }); same(to(1), 1, 'a book from before there were houses is still good');
     s.lock.open = true; s.room = s.opened = 4; s.players[0].did.best = 5; s.round = 7; s.phase = SWEEP; s.t = 100000; s.lock.open = true; s.flood = 1;
     game.step(s, [0, 0, 0, 0], [null, null, null, null]);
@@ -193,6 +225,7 @@ vault.running = false;
     run(DRILL, 1, 4).forEach((id) => { state.where[id] = 0; });
     run(DRILL, 6, 8).forEach((id) => { state.where[id] = 6; });
     [pieceOf(DRILL, 5), pieceOf(LURE, 2), pieceOf(COIL, 9)].forEach((id) => { state.where[id] = 100; });
+    state.strikes = [{ beat: 4, n: 4, need: 1, habit: 0, target: -1, x: 0, y: 0, locked: false, braced: false, lured: false, done: false }];
     settle();
     const drag = (id, x, y) => { const a = view.pieceAt(id); mouseMove(a.x, a.y); mouseDown(a.x, a.y); mouseMove((a.x + x) / 2, (a.y + y) / 2); mouseMove(x, y); mouseUp(x, y); go(12); };
     const bench = (b) => view.toScreen(...BENCHES[b]), hand = () => [300, innerHeight - 70], said = () => document.getElementById('say').textContent, press = (id) => { const r = document.getElementById(id).getBoundingClientRect(); click(r.left + r.width / 2, r.top + r.height / 2); go(12); };

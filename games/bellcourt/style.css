@@ -1,5 +1,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* (Its place stays, so that no button moves away from under the pointer.) */
+#mates[hidden] { display: flex !important; visibility: hidden; }
 body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #efe9dc; font: 17px/1.45 system-ui, "Helvetica Neue", sans-serif; user-select: none; }
 #night, #court { position: absolute; left: 0; top: 0; }
 #court { touch-action: none; }

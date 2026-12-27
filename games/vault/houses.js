@@ -30,9 +30,5 @@ export const turned = (state, n) => (houseOf(state).down ? 10 - n : n);
 
 /** The marks of a night that is over, a bit each. */
 export const marksOf = (state) => (state.opened === ROOMS ? 1 + (BELLS - state.round >= 2 ? 2 : 0) : 0) + (state.players.some((p) => p.on && !p.computer && p.did.best >= 5) ? 4 : 0);
-/** The last house that somebody's book opens to them. */
-export function lastOpen(book) {
-    let k = 0;
-    while (k < HOUSES.length - 1 && ((book?.marks?.[k] || 0) & 1)) k++;
-    return k;
-}
+/** The last house that somebody's book opens to them: the one after the furthest whose vault they have had open, also where others took them along. */
+export const lastOpen = (book) => Math.min(HOUSES.length - 1, 1 + (book?.marks || []).findLastIndex((m) => m & 1));

@@ -37,7 +37,10 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   the gold falls down about them for whoever picks it up.
 - **The bet.** Each sweep without a hit makes what is carried worth half as much
   again, up to four times. Whoever banks puts it away at the next bell, and the
-  multiplier begins anew.
+  multiplier begins anew. What is carried when the vault opens is banked; if dawn
+  comes and the vault is shut, it stays behind. And from the third lock on one blow
+  is always after whoever carries the most, and stops following them only just
+  before it falls.
 
 ## A night
 
@@ -52,6 +55,16 @@ when it is open the bell still goes to its last beat, then its gold pours over t
 floor for eight seconds, and the night is won. Each bell that is left pays half of what the lock
 pays. After a bell that cost circuits, each draws a piece more for every one lost, up
 to three. The best sum is kept for each house and number of players.
+
+## Against each other
+
+1 against 1 or 2 against 2: the same house twice, with the same pieces to begin with and
+the same warden at every bell. Each side goes at its own pace, and the one with more gold
+banked at the end wins, whether its vault is open or not. One sees at which bell the
+others are, and their locks and gold as they were after the last bell one has come to
+oneself; once they are at the end, what they ended with. People are spread over both
+sides, or all are on one against the computer; computers fill what is free, and a side
+of computers alone waits for the people.
 
 ## The town
 
@@ -124,4 +137,5 @@ table and `test_table.js` and `nights.js` run without.
 | `tests/test_vault.js` | the rules, and the page by its real controls |
 | `tests/test_table.js` | two people at a table, one of whom goes |
 | `tests/test_talk.js` | pointing and words at somebody else's table |
+| `tests/test_duel.js` | the page against the computer in another vault, to the end |
 | `tests/nights.js` | whole nights played by the computer, with their numbers |

@@ -74,7 +74,7 @@ function pointed(by, { tile = -1 } = {}) {
     if (!(tile >= 0 && tile < TILES) || !housemate(by)) return;
     ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, tile, at: performance.now() });
 }
-function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; }
+function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; ui.they = ui.look = ui.trial = ui.hint = null; watch_(false); }
 function enter() {
     if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, how: 'Right click a tile to point at it: all see it' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); $('talk').replaceChildren(comings.box, talk.bar); }
     ui.me = room.seat; ui.from = -1; run = -1; say('');
@@ -103,10 +103,10 @@ function news() {
     const g = room.state, s = house(), p = me(), at = g.at[ui.me];
     // Whoever comes to an empty table begins a night there; with others one goes along.
     if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit, kept.mode); else say(s.phase === PLAY ? 'You have sat down, and can act at once' : 'You have sat down. You act before the next bell', 600); }
-    if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.from = -1; ui.hint = null; view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
+    if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.from = -1; ui.hint = null; watch_(false); view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
     ui.they = others(g, at);
     const all = everybody(g), want = all.filter((o) => o.next), first = want.find((o) => o.i === g.led) || want[0];
-    const wish = wishes(first, p, list(all.filter((o) => !o.next && !(o.away && s.phase === OVER)).map((o) => o.name)), s.phase === OVER, 'a new night', 'Ask for a new night');
+    const wish = wishes(first, p, list(all.filter((o) => !o.next && !(o.away && s.phase === OVER)).map((o) => o.name)), s.phase === OVER, first && `a new night, ${MODES[first.next[2]].name.toLowerCase()}`, 'Ask for a new night');
     if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && s.phase !== OVER) say(wish, 600); }
     for (const e of s.events) {
         if (e.id <= seen) continue;
@@ -123,13 +123,15 @@ function news() {
             if (s.bell % ON_FLOOR === 0) say('The Toll comes, and takes a whole pile at once', 700);
         }
         if (e.what === 'bell') { ui.from = -1; ui.hint = null; say(''); }
+        if (e.what === 'rolls' && ui.they) say(`The floor of ${list(ui.they.names)} broke: ${e.n} of the coins that fell ${e.late ? 'are counted with yours' : 'roll into your house at the next bell'}`, 600);
+        if (e.what === 'rolled') say(`${e.n} coins from the other house have rolled in`, 600);
         if (e.what === 'gift') say(`${GIFT[e.k].name}: ${GIFT[e.k].says}. The new floor is whole`, 600);
     }
     if (s.phase === PLAY || s.phase === MATES) { trying(s); lookAhead(s); }
     // (Of the people in the other house only those are waited for who are wanted for a new night.)
     if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : h !== at || ready(g, i) })), ui.me, s.phase === PLAY || s.phase === GIFTS || s.phase === OVER);
     if (quiet && !--quiet) $('say').textContent = '';
-    const mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, p.done, mine, p.hands, s.bell, s.players.map((o) => o.gift), s.phase === OVER && ui.they && [ui.they.bell, ui.they.over, g.counted]]);
+    const mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, p.done, mine, p.hands, s.bell, s.players.map((o) => o.gift), s.phase === OVER && ui.they && [ui.they.bell, ui.they.over, g.counted, s.sum, ui.they.sum]]);
     if (now === shown) return;
     shown = now;
     const play = s.phase === PLAY;
@@ -197,10 +199,23 @@ function finish(s) {
     course($('course'), s.sums, { marks, they: ui.they?.ended ? room.state.houses[1 - room.state.at[ui.me]].sums : null, names: ui.they ? list(ui.they.names) : '', bells: BELLS, floor: ON_FLOOR });
     // Against another house: who has more, once both have come to the end.
     const { they } = ui, duels = me().book?.duels;
-    $('against').hidden = !they;
+    $('against').hidden = !they; if (they) $('than').textContent = '';
     if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${they.names.length > 1 ? 'are' : 'is'} still at bell ${they.bell}` : `${s.sum > they.sum ? 'You win' : s.sum < they.sum ? `${list(they.names)} ${they.names.length > 1 ? 'win' : 'wins'}` : 'Even'}: ${s.sum} against ${they.sum}${duels ? `. You have won ${duels.won} of ${duels.nights}` : ''}`;
-    $('over').hidden = false; $('acts').hidden = true;
+    $('look').hidden = !they; if (they) $('look').textContent = they.over ? 'See how their house ended' : 'Look at the other house';
+    $('over').hidden = watching; $('acts').hidden = true;
 }
+/** Whoever is done with their night may look at the other house: it plays on, or stands as it ended. */
+let watching = false;
+function watch_(on) {
+    if (on === watching) return;
+    watching = on; say('');
+    const g = room && room.state, s = g && g.houses[on ? 1 - g.at[ui.me] : g.at[ui.me]];
+    view.fresh(s ? s.events.at(-1)?.id || 0 : 0);
+    if (on) $('watched').textContent = list(ui.they.names);
+    $('watching').hidden = !on; if (s && house().phase === OVER) $('over').hidden = on;
+}
+const onlooker = { ...ui, me: -1, tile: -1, from: -1, points: [], hint: null, look: null, trial: null, they: null, still: true, word: () => '' };
+$('look').addEventListener('click', () => watch_(true)); $('enough').addEventListener('click', () => watch_(false));
 
 // --- the hands -----------------------------------------------------------------------------------
 
@@ -286,7 +301,7 @@ function frame() {
     requestAnimationFrame(frame);
     if (!room) { view.draw(waiting, { ...ui, me: -1, tile: -1, from: -1, still: true }); return; }
     if (page.running) { room.frame(held()); news(); }
-    if (live()) view.draw(house(), ui);
+    if (live()) { if (watching) view.draw(room.state.houses[1 - room.state.at[ui.me]], onlooker); else view.draw(house(), ui); }
 }
 $('start').classList.remove('opening');
 if (globalThis.bro && bro.menu) bro.menu.hide();

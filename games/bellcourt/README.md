@@ -52,7 +52,8 @@ Two courts, 1 against 1 or 2 against 2, with the same masks at the same places a
 as the same is done, and the side with more points at the end wins, whether its
 lanterns held or not. Nothing done in one court reaches the other, and each goes at its
 own pace. One sees in which court and at which bell the others are, but their points and
-lanterns only as they were when they had come as far as one is oneself. With two on each
+lanterns only as they were when they had come as far as one is oneself; once they are at the end,
+what they ended with. The last page says what each court brought both. With two on each
 side, people are spread over both, or all are on one against the computer. Whoever is
 done first may watch the other court to its end.
 

@@ -24,7 +24,9 @@ export const BENCHES = [[2.6, 1.7], [6.2, 1.5], [9.8, 1.5], [13.4, 1.7], [4.2, 4
 export const EXIT = [8, 4.5], EXIT_R = 1.05;
 export const QUIET = 0, SWEEP = 1, OVER = 2, DOORS = 3;
 export const BEAT = 66, LEAD = 90, TAIL = 100;
-export const SWEEP_LONG = LEAD + 9 * BEAT + TAIL;
+/** So many frames before it falls the Hunter's blow is settled; others a beat before. */
+export const SNAP = 44;
+export const SWEEP_LONG =LEAD + 9 * BEAT + TAIL;
 export const SPEED = 5.4 / FPS, BLAST = 2.3, GRAB = 0.85, STUN = 80, HAND = 14, TRADES = 3;
 /** For so many frames gold pours out of the vault once it is open. */
 export const FLOOD = 8 * FPS;
@@ -57,7 +59,9 @@ const playing = (state) => state.players.filter((p) => p.on).length;
 /** `seats`: for each of up to four, null or { name, computer }; `house`: which of HOUSES (houses.js). */
 export function createState(seed, seats, house = 0) {
     const state = {
-        seed: (seed >>> 0) || 1, frame: 0, phase: QUIET, t: 0, round: 1, house,
+        seed: (seed >>> 0) || 1, base: (seed >>> 0) || 1, frame: 0, phase: QUIET, t: 0, round: 1, house,
+        /** After each bell: { round, opened, gold }, the gold banked or carried by all, as many times as it counts. */
+        sums: [],
         /** Which of the locks they are at, and how many bells it has held already. */
         room: 1, tries: 0,
         /** Of every piece: -1 in the bag, 0-9 on that bench, 100 + p in p's hand. */
@@ -106,6 +110,9 @@ function player(i, seat) {
         did: { landed: 0, laid: 0, moved: 0, best: 0, blocked: 0, grabbed: 0, hit: 0, banked: 0, let: 0 },
     };
 }
+
+/** From here on chance is what it is at this bell, whatever came before: so two nights side by side meet the same warden. */
+function again(state, what) { let x = state.base; for (const n of [state.round, what]) x = Math.imul(x ^ (x >>> 15) ^ (n + 1) * 2654435761, 2246822519) >>> 0; state.seed = (x ^ (x >>> 13)) >>> 0 || 1; }
 
 /** An even chance from the state's own seed: 0 to n - 1. */
 function chance(state, n) {
@@ -196,6 +203,8 @@ function announce(state) {
         // (`n`: the number that goes off on its beat, which is what holds or lures it.)
         state.strikes.push({ beat, n: turned(state, beat), need: heavy ? 2 : 1, habit: house.newest ? NEWEST : habit, target: -1, x: 0, y: 0, locked: false, braced: false, lured: false, done: false });
     }
+    // From the third lock on one of several is always after whoever carries the most.
+    if (state.room > 2 && many > 1 && !houseOf(state).newest && !state.strikes.some((s) => s.habit === HUNTER)) state.strikes.at(-1).habit = HUNTER;
     state.strikes.sort((a, b) => a.beat - b.beat);
     // The warden learns: for every two blows held at the last bell one comes that no brace holds (`bare`). Only a lure tells it where to.
     const left = state.strikes.map((_, i) => i);
@@ -401,7 +410,8 @@ function sweep(state) {
     if (state.flood) { pour(state); return; }
     const at = state.t - LEAD, beat = Math.floor(at / BEAT) + 1;
     // A strike is settled a beat before it falls, so that one sees where.
-    for (const s of state.strikes) if (!s.locked && state.t >= LEAD + (s.beat - 2) * BEAT) { Object.assign(s, foresee(state, s)); s.locked = true; say(state, 'aims', { b: s.target, x: s.x, y: s.y, beat: s.beat }); }
+    // (The Hunter keeps after its runner longer: one has to be on the move when it stops.)
+    for (const s of state.strikes) if (!s.locked && state.t >= LEAD + (s.beat - 1) * BEAT - (s.habit === HUNTER && foresee(state, s).target < 0 ? SNAP : BEAT)) { Object.assign(s, foresee(state, s)); s.locked = true; say(state, 'aims', { b: s.target, x: s.x, y: s.y, beat: s.beat }); }
     walkWarden(state, state.strikes.find((s) => !s.done));
     if (at >= 0 && at % BEAT === 0 && beat <= 9) onBeat(state, beat);
     gather(state);
@@ -488,19 +498,24 @@ function strike(state, s, live) {
     }
 }
 
+const count = (state) => { state.sums.push({ round: state.round, opened: state.opened, gold: state.players.reduce((a, p) => a + (p.on ? p.bank + Math.floor(p.haul * p.times / 2) : 0), 0) }); };
 function endRound(state) {
     for (const p of state.players) if (p.on && p.clean && p.haul) p.times = Math.min(8, p.times + 1);
     const { lock } = state, won = lock.open && state.room === ROOMS;
     if (won || state.round >= ROUNDS) {
-        for (const p of state.players) if (p.on) { bank(state, p); if (won) p.bank += (ROUNDS - state.round) * early(state); }
-        state.phase = OVER; say(state, 'over');
+        // At dawn, with the vault shut, what is not banked stays behind.
+        for (const p of state.players) if (p.on) { if (!won) { p.did.left = Math.floor(p.haul * p.times / 2); p.haul = 0; } bank(state, p); if (won) p.bank += (ROUNDS - state.round) * early(state); }
+        count(state); state.phase = OVER; say(state, 'over');
         return;
     }
     state.coins = [];
+    count(state);
     say(state, 'swept', state.tally);
     // A lock that has held keeps what it has, and is no harder at the next bell.
     if (!lock.open) { state.tries++; say(state, 'shut', { lacks: lock.need - lock.got }); nextRound(state); return; }
     state.phase = DOORS; state.t = 0; state.toss = false;
+    // (By the lock, not by the bell: whoever opens it sooner is offered the same.)
+    state.seed = (state.base ^ Math.imul(state.room + 1, 2246822519)) >>> 0 || 1;
     offer(state, (n) => chance(state, n));
     for (const p of state.players) p.door = -1;
 }
@@ -516,7 +531,7 @@ function doors(state) {
 }
 function nextRound(state, bold = false) {
     state.round++; state.phase = QUIET; state.t = 0; state.theirs = []; state.holds = BENCHES.map(() => null);
-    state.old = state.where.map((w) => (w >= 0 && w < 10 ? w : -1));
+    state.old = state.where.map((w) => (w >= 0 && w < 10 ? w : -1)); again(state, 1);
     if (state.lock.open) { state.room++; state.tries = 0; openRoom(state, playing(state), bold, askOf(state.house, playing(state))); }
     while (new Set(state.where.filter((w) => w >= 0 && w < 10)).size < LEAST[playing(state) || 1]) { const was = state.seed; layFresh(state); if (state.seed === was) break; }
     for (const p of state.players) if (p.on) {
@@ -528,6 +543,7 @@ function nextRound(state, bold = false) {
         for (const id of back) state.where[id] = -1;
         p.trade = [];
     }
+    again(state, 2);
     announce(state);
     say(state, 'quiet');
 }
@@ -539,6 +555,15 @@ export function join(state, i, seat = {}) {
     const others = state.players.filter((p) => p.on), p = state.players[i] = player(i, seat);
     p.times = others.length ? Math.min(...others.map((o) => o.times)) : 2;
     deal(state, p, DEAL[playing(state)]);
+}
+
+/** Whoever plays in seat `from` goes on with everything of theirs in seat `to`, which is free. */
+export function moveSeat(state, from, to) {
+    if (from === to) return;
+    const p = state.players[from], old = 100 + from, now = 100 + to, turn = (w) => (w === old ? now : w);
+    state.players[from] = { ...state.players[to], i: from }; state.players[to] = Object.assign(p, { i: to, plan: p.plan.map(([id, a, b]) => [id, turn(a), turn(b)]) });
+    state.where = state.where.map(turn);
+    state.holds = state.holds.map((h) => (h && h[0] === from ? [to, ...h.slice(1)] : h));
 }
 
 /** Somebody goes: what they carry is put away for them, and their pieces go back into the bag. */

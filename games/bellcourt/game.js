@@ -93,9 +93,12 @@ export const game = {
     result: (g) => (g.runsOf.every((s) => s.phase === OVER) ? { at: g.runs, points: g.runsOf.map((s) => s.points), won: g.runsOf.map((s) => s.won) } : null),
 };
 /** What is to be told of the other side to somebody on side h: their points and lanterns when they were as far as one is oneself, never more. */
+const ended_ = (a, b) => a.phase === OVER && b.phase === OVER;
 export function others(g, h) {
     const mine = g.runsOf[h], s = g.runsOf[1 - h];
     if (!s) return null;
     const last = mine.sums.at(-1), then = last && s.sums.findLast((o) => o.court * 1000 + o.bell <= last.court * 1000 + last.bell), over = s.phase === OVER;
-    return { names: present(s).map((p) => p.name), court: s.court, bell: s.bell, over, then: then || null, mine: last || null, ended: over && mine.phase === OVER, points: s.points };
+    // What each court has brought, for the last page; the lanterns that burn at the end of a won run count apart.
+    const byCourt = (o) => { const at = Array.from({ length: s.courts }, (_, k) => o.sums.findLast((n) => n.court === k + 1)?.points); return [...at.map((v, k) => (v === undefined ? '-' : v - (at[k - 1] || 0))), o.phase === OVER ? o.points - (o.sums.at(-1)?.points || 0) : '-']; };
+    return { by: ended_(mine, s) ? [byCourt(s), byCourt(mine)] : null, names: present(s).map((p) => p.name), court: s.court, bell: s.bell, over, then: then || null, mine: last || null, ended: over && mine.phase === OVER, points: s.points };
 }
