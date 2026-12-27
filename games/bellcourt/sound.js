@@ -7,8 +7,8 @@ const TAU = Math.PI * 2;
 /** The notes of the court: D, E flat, G, A, C. */
 const STEPS = [0, 1, 5, 7, 10, 12, 13, 17, 19];
 const note = (k, base = 293.66) => base * 2 ** (STEPS[Math.max(0, Math.min(8, k))] / 12);
-/** Dry wood: a clapper, a mask on the flagstones. */
-const wood = (out, hz, loud, from = 0) => { modes(out, hz, [[1, loud, 0.035], [2.71, loud * 0.45, 0.018], [5.1, loud * 0.2, 0.009]], { from, rise: 0.0006 }); };
+/** Dry wood: a clapper, a mask on the flagstones. (Several tones that do not go together, and all soon gone: one that rings on is a drop of water.) */
+const wood = (out, hz, loud, from = 0) => { modes(out, hz, [[1, loud * 0.8, 0.016], [1.47, loud * 0.6, 0.012], [2.09, loud * 0.45, 0.009], [2.71, loud * 0.3, 0.007], [3.9, loud * 0.12, 0.004]], { from, rise: 0.0009 }); };
 /** A wooden bar that is struck with a soft mallet, over a hollow of its own. */
 const bar = (out, hz, loud, from = 0) => { modes(out, hz, [[1, loud, 0.42], [1.003, loud * 0.4, 0.5], [3.93, loud * 0.1, 0.07], [9.2, loud * 0.02, 0.02]], { from, rise: 0.005 }); wood(out, 210, loud * 0.25, from); };
 
@@ -18,7 +18,7 @@ export const SOUNDS = {
     /** Feet on stone. */
     walk: () => make(0.42, (out) => { for (const from of [0, 0.16]) { ring(out, 150, 0.3, 0.025, { from, bend: 0.5 }); ring(out, 610, 0.08, 0.012, { from }); } breath(out, 5, 1500, 0.8, (t) => 0.2 * (Math.exp(-t * 60) + (t > 0.16 ? Math.exp(-(t - 0.16) * 60) : 0))); }),
     /** A mask pushed: wood that slides over stone, and stops. */
-    push: () => make(0.5, (out) => { breath(out, 7, 520, 0.95, (t) => 0.6 * Math.min(1, t / 0.03) * Math.exp(-Math.max(0, t - 0.12) * 26)); wood(out, 340, 0.5, 0.17); }),
+    push: () => make(0.5, (out) => { breath(out, 7, 360, 0.95, (t) => 0.3 * Math.min(1, t / 0.03) * Math.exp(-Math.max(0, t - 0.12) * 26)); wood(out, 340, 0.5, 0.17); }),
     /** Turned: cloth, and a joint that catches. */
     turn: () => make(0.45, (out) => { whoosh(out, 9, 380, 0.22, 0.12); wood(out, 330, 0.12, 0.05); wood(out, 520, 0.4, 0.2); }),
     /** Two change places: air drawn one way and back. */
@@ -62,7 +62,7 @@ export function createSound(loud) {
         hear(e, s, me) {
             if (!ears.on) return;
             const own = e.p === undefined || e.p === me ? 1 : s.players[e.p]?.computer ? 0.4 : 0.6;
-            if (e.what === 'deed') play(DEEDS[e.deed] || 'push', { g: 0.4 * own, pan: side(s.masks.find((m) => m.id === e.mask)?.x) });
+            if (e.what === 'deed') play(DEEDS[e.deed] || 'push', { g: (DEEDS[e.deed] === 'push' ? 0.18 : 0.34) * own, pan: side(s.masks.find((m) => m.id === e.mask)?.x) });
             if (e.what === 'bell') { felled = 0; play('bell', { g: 0.62, wet: 0.5 }); }
             if (e.what === 'strike') play(STRIKES[e.kind] || 'pike', { g: MASKS[e.kind]?.great ? 0.6 : 0.34, pan: side(e.x), wet: 0.25 });
             if (e.what === 'hurt') play('hurt', { g: 0.4, pan: side(e.x), wait: 0.1 });

@@ -132,6 +132,7 @@ table and `test_table.js` and `nights.js` run without.
 | `partner.js` | a player played by the computer, who says what a person can say |
 | `game.js`, `server.js`, `port.js` | the game as `lib/together/room.js` wants it, and a table for it |
 | `stage.js`, `shaders/` | the room in 3D, from a slant and without perspective, so that a place of the room is always the same place on the screen |
+| `finale.js` | how a night is seen once it is over: everybody about the bank, and what each did best |
 | `figures.js` | pieces, warden, people, benches, the lock's door, carved from distance functions (`lib/together/forms.js`) |
 | `view.js`, `main.js` | where each piece lies on the screen and what is written over the room, and one person's hands on it |
 | `sound.js` | what one hears, all of it made in code (`lib/together/sound.js`): every kind of piece has a voice, every number a note |

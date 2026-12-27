@@ -20,7 +20,7 @@ export const SOUNDS = {
     /** The hand bell on the counter. */
     bell: () => make(2.2, (out) => { modes(out, 523, [[0.5, 0.16, 0.8], [1, 0.5, 0.6], [1.003, 0.3, 0.6], [2.41, 0.14, 0.25], [3.9, 0.05, 0.1]], { rise: 0.003 }); }),
     /** One step of whoever comes: soft soles. */
-    step: () => make(0.16, (out) => { ring(out, 190, 0.5, 0.018, { bend: 0.4 }); breath(out, 17, 900, 0.9, (t) => 0.5 * Math.exp(-t * 70)); }),
+    step: () => make(0.16, (out) => { ring(out, 150, 0.4, 0.016, { rise: 0.004 }); breath(out, 17, 420, 0.9, (t) => 0.4 * Math.min(1, t / 0.006) * Math.exp(-t * 60)); }),
     /** And of the Toll: a crown's weight. */
     toll: () => make(0.8, (out) => { ring(out, 46, 0.9, 0.13, { bend: 0.9 }); breath(out, 19, 200, 0.9, (t) => 0.8 * Math.exp(-t * 20)); modes(out, 520, [[1, 0.07, 0.12], [2.7, 0.05, 0.08]], { from: 0.05 }); }),
     take: () => make(0.5, (out) => { breath(out, 21, 700, 0.8, (t) => 0.8* Math.sin(Math.PI * Math.min(1, t / 0.14)) ** 2); coins(out, 23, 9, 0.2, 1, 0.5); }),
@@ -67,8 +67,8 @@ export function createSound(loud) {
                 const step = e.step < 99 ? e.step : s.steps + 0.4;
                 if (step > at || step <= last) continue;
                 const pan = side(e.at), kind = s.before.thieves[e.i]?.kind, by = e.what === 'hit' ? s.before.guards.find((g) => g.at === e.by)?.kind : -1;
-                // (However many walk, they are heard as two or three.)
-                if ((e.what === 'step' || e.what === 'in') && !walked.has(kind) && walked.size < 3) { walked.add(kind); play(kind === TOLL ? 'toll' : 'step', { g: kind === TOLL ? 0.4 : 0.07, pan, rate: 0.85 + ((e.i * 5) % 7) * 0.06 }); }
+                // (However many walk, they are heard as one, and the Toll besides.)
+                if ((e.what === 'step' || e.what === 'in') && !walked.has(kind) && (kind === TOLL || !walked.size)) { walked.add(kind); play(kind === TOLL ? 'toll' : 'step', { g: kind === TOLL ? 0.4 : 0.07, pan, rate: 0.85 + ((e.i * 5) % 7) * 0.06 }); }
                 if (e.what === 'take') play('take', { g: 0.22, pan, wait: 0.06 });
                 if (e.what === 'hit') play(by === HAMMER ? 'hammer' : 'thrown', { g: by === THROWER ? 0.13 : 0.26, pan, wait: 0.1 });
                 if (e.what === 'down') play('down', { g: 0.32, pan, wait: 0.16 });

@@ -407,12 +407,12 @@ function finish() {
     $('locks').textContent = `${HOUSES[state.house].name}. ` + (state.opened < ROOMS ? `Dawn. ${state.opened} of ${ROOMS} locks are open` + (state.lock.got < state.lock.need ? `, and the next lacked ${state.lock.need - state.lock.got}` : '') : 'The vault is open' + (spare ? `, with ${spare === 1 ? 'one bell' : spare + ' bells'} to spare: ${spare * early(state)} more for each` : ' at the last bell'));
     $('sum').textContent = state.sum;
     const many = on.length > 1 ? `with ${on.length} playing` : 'alone';
-    $('than').textContent = !before ? `Your first night here ${many}` : state.sum > before ? `The best yet ${many}: before it was ${before}` : `The best ${many} is ${before}`;
+    $('than').textContent = !before ? `Your first night here ${many}` : state.sum > before ? `The best yet ${many}: before it was ${before}` : state.sum === before ? `As much as the best yet ${many}` : `The best ${many} is ${before}`;
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Banked', (p) => p.bank) + (on.some((p) => p.did.left) ? row('Left behind at dawn', (p) => p.did.left || 0) : '') +row('Most at one time', (p) => p.did.banked) + row('Pieces laid', (p) => p.did.laid) + row('Pieces remade', (p) => p.did.moved) + row('Most remade at once', (p) => p.did.best) + row('Times hit', (p) => p.did.hit);
     document.querySelectorAll('.who').forEach((td, k) => { td.textContent = on[k].i === ui.me ? 'You' : on[k].name; });
     $('up').hidden = room.where === 'here';
-    $('over').hidden = false; $('acts').hidden = true;
+    $('over').hidden = false; $('acts').hidden = true; say('');
 }
 /** The houses of the town, with the marks this person's book has in each. */
 function town() {

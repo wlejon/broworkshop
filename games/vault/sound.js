@@ -13,7 +13,7 @@ const coins = (out, seed, count, seconds, thick, loud = 1) => many(seed, count, 
 export const VOICES = {
     /** A drill: a motor that takes hold, and stone giving way. */
     drill: (n) => make(0.52, (out) => {
-        const hz = pitch(n, 110), shape = (t) => Math.min(1, t / 0.02) * Math.exp(-Math.max(0, t - 0.2) * 11); let p = 0;
+        const hz = pitch(n, 165), shape = (t) => Math.min(1, t / 0.02) * Math.exp(-Math.max(0, t - 0.2) * 11); let p = 0;
         for (let i = 0; i < out.length; i++) { const t = i / RATE; p += hz / RATE; let v = 0; for (let k = 1; k < 9; k++) v += Math.sin(TAU * p * k) / k ** 1.8; out[i] += v * 0.3 * shape(t) * (0.8 + 0.2 * Math.sin(TAU * 41 * t)); }
         breath(out, n * 7, 1100, 0.8, (t) => 0.4 * shape(t) * (0.55 + 0.45 * Math.sin(TAU * 41 * t)));
     }),
@@ -30,7 +30,7 @@ export const VOICES = {
 const NAMES = []; NAMES[DRILL] = 'drill'; NAMES[COIL] = 'coil'; NAMES[BRACE] = 'brace';
 const voiceOf = (kind) => NAMES[kind] || 'lure';
 /** How loud each may be, so that the drills carry the tune and the rest colours it. */
-const LEVEL = { drill: 0.2, coil: 0.15, brace: 0.17, lure: 0.13 };
+const LEVEL = { drill: 0.13, coil: 0.14, brace: 0.13, lure: 0.12 };
 
 export const SOUNDS = {
     /** The bell of the house, small and old. */

@@ -3,11 +3,12 @@
 // frames, the beats, the lock, the people. What is only for the eye (where a piece
 // is on its way to, numbers that rise) is kept here.
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, misfits, isCircuit } from "./sets.js";
-import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, LEAD, BEAT, HABITS, HUNTER, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, worn } from "./rules.js";
+import { WIDE, DEEP, BENCHES, EXIT, EXIT_R, QUIET, SWEEP, OVER, LEAD, BEAT, HABITS, HUNTER, blastOf, onBench, handOf, shut, heldBy, foresee, forecast, worn } from "./rules.js";
 import { houseOf, turned } from "./houses.js";
 import { laidOut, lacks } from "./plans.js";
 import { BELLS, ROOMS, GIFTS } from "./locks.js";
 import { createStage } from "./stage.js";
+import { createFinale, feats } from "./finale.js";
 
 export const KIND = [
     { ink: '#c8452a', glow: '#ff8a5c' }, { ink: '#2567b8', glow: '#6fb2ff' }, { ink: '#9a3fa8', glow: '#e79af2' }, { ink: '#23804a', glow: '#74dc98' },
@@ -27,7 +28,7 @@ export function mark(g, kind, x, y, r) {
 
 /** Null where there is nothing to draw the room with. */
 export async function createView(canvas, under_) {
-    const g = canvas.getContext('2d'), stage = await createStage(under_);
+    const g = canvas.getContext('2d'), stage = await createStage(under_), finale = createFinale();
     if (!stage) return null;
     let W = 0, H = 0, u = 60, ox = 0, oy = 0, tw = 34, th = 45;
     /** Of every piece: where it is drawn now, how large, and since when it glows. */
@@ -130,6 +131,7 @@ export async function createView(canvas, under_) {
         clock++;
         take(state, ui.me);
         g.clearRect(0, 0, W, H);
+        if (state.phase === OVER) { ended(state, ui.me); return; }
         room(state);
         // What anybody has laid out is seen by all, in their colour; one's own comes before another's.
         const me = state.players[ui.me], seen_ = new Set(), others = state.players.filter((p) => p.on && p !== me && p.plan.length), plans = new Map(), by = new Map();
@@ -268,6 +270,12 @@ export async function createView(canvas, under_) {
         if (ui.drag) ui.drag.ids.forEach((id, k) => { at[id].x = ui.x + (k - ui.drag.ids.indexOf(ui.drag.id)) * (tw + 3); at[id].y = ui.y; piece(id, at[id].x, at[id].y, { scale: 1.12, held: true }); });
         for (let id = 0; id < PIECES; id++) at[id].seen = seen_.has(id);
         stage.show(state, 1 / 60);
+    }
+    /** After the night: everybody about the bank, and under each what they did best. */
+    function ended(state, me) {
+        const s = finale.at(state), best = feats(state.players);
+        still(s);
+        if (finale.there) for (const p of s.players) if (p.on) { const y = sy(p.y) + u * 0.42; plate(p.i === me ? 'You' : p.name, sx(p.x), y, 19, PEOPLE[p.i]); plate(best.get(p.i), sx(p.x), y + 31, 16, TEXT); }
     }
     /** The room without a word on it, behind the first page. */
     function still(state) {
