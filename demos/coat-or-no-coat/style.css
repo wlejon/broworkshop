@@ -14,7 +14,7 @@ h1 { font-size: calc(var(--u) * 7.2); line-height: 1.02; letter-spacing: -0.015e
 
 .mark { position: absolute; transform: translateX(-50%); text-align: center; line-height: 1; white-space: nowrap; }
 .mark b { display: block; font-weight: normal; font-size: calc(var(--u) * 3.3); padding-left: 0.2em; }
-.mark span { display: block; font-size: calc(var(--u) * 1.9); padding-top: calc(var(--u) * 0.3); opacity: 0.85; }
+.mark span { display: block; font-size: calc(var(--u) * 1.9); padding-top: calc(var(--u) * 0.3); }
 .wide ~ #marks .mark b { font-size: calc(var(--u) * 4.2); }
 .wide ~ #marks .mark span { font-size: calc(var(--u) * 2.5); }
 .wide ~ #marks .mark.now b { font-size: calc(var(--u) * 5.6); }
