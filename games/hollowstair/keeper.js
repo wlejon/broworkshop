@@ -52,7 +52,7 @@ export function makeHead(k) {
         return d;
     };
     const top = mid + T + (k.horns ? k.hornUp * 1.1 : 0.2) + (k.crown ? 1 : 0), out = W * 1.6 + Math.max(0, k.horns ? k.hornOut * 0.6 : 0);
-    const body = shape((x, y, z) => f(x, y, z) + 0.09 * ease(0.07, 0, seam(x, y, z)) + 0.1 * rough(x * 2.4 + k.odd, y * 2.4, z * 2.4) + 0.012 * noise(x * 13, y * 13, z * 13), { from: [-out, -1, -2.1], to: [out, top + 0.3, face + 1.3], cell: 0.062, paint: ([x, y, z], n) => {
+    const body = shape(f, { relief: (x, y, z) => 0.09 * ease(0.07, 0, seam(x, y, z)) + 0.1 * rough(x * 2.4 + k.odd, y * 2.4, z * 2.4) + 0.012 * noise(x * 13, y * 13, z * 13), from: [-out, -1, -2.1], to: [out, top + 0.3, face + 1.3], cell: 0.062, paint: ([x, y, z], n) => {
         const g = clamp(0.5 + 0.6 * rough(x * 1.7 + 3, y * 1.7, z * 1.7 + k.odd) + 0.12 * noise(x * 15, y * 15, z * 15));
         let c = blend(k.stone[0], k.stone[1], g);
         c = blend(c, [0.02, 0.035, 0.035], ease(1.5, -0.3, y + 0.5 * noise(x, 3, z)) * 0.85);
@@ -82,7 +82,7 @@ export function makeHand(k, side) {
         d = melt(d, limb(x, y, z, [-0.62, 0.42, 0.1], [-1.22, 0.36, 0.62], 0.25, 0.2), 0.12);
         return melt(d, limb(x, y, z, [-1.22, 0.36, 0.62], [-1.1, 0.13, 1.1], 0.2, 0.11), 0.05);
     };
-    return shape((x, y, z) => f(x * side, y, z) + 0.035 * rough(x * 3 + k.odd, y * 3, z * 3) + 0.01 * noise(x * 13, y * 13, z * 13), { from: [-1.6, -0.1, -3.3], to: [1.6, 2.4, 2.2], cell: 0.05, paint: ([x, y, z], nn) => {
+    return shape((x, y, z) => f(x * side, y, z), { relief: (x, y, z) => 0.035 * rough(x * 3 + k.odd, y * 3, z * 3) + 0.01 * noise(x * 13, y * 13, z * 13), from: [-1.6, -0.1, -3.3], to: [1.6, 2.4, 2.2], cell: 0.05, paint: ([x, y, z], nn) => {
         const g = clamp(0.5 + 0.6 * rough(x * 2 + 1, y * 2, z * 2 + k.odd) + 0.12 * noise(x * 15, y * 15, z * 15));
         return blend(blend(k.stone[0], k.stone[1], g * 0.7).map((v) => v * 0.62), [0.16, 0.26, 0.07], ease(0.5, 0.9, nn[1] + 0.3 * rough(x * 3, y * 3, z * 3)) * k.moss * 0.8);
     } });

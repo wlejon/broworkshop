@@ -46,7 +46,7 @@ export async function createStage(canvas) {
     const shining = (node, shine, own, flicker = 0) => { node.setShader({ module: glow, file: 'glow.bk', uniforms: { shine, flicker, own: own ? 1 : 0 } }); return node; };
 
     // --- the tower ---------------------------------------------------------------------------
-    const rnd = chance(77), stoneOf = (seed, h, r) => shape((x, y, z) => block(x, y, z, [0, 0, 0], h, r) + 0.035 * rough(x * 3 + seed, y * 3, z * 3) + 0.012 * noise(x * 12, y * 12 + seed, z * 12), { from: h.map((v) => -v - 0.08), to: h.map((v) => v + 0.08), cell: 0.055,
+    const rnd = chance(77), stoneOf = (seed, h, r) => shape((x, y, z) => block(x, y, z, [0, 0, 0], h, r), { relief: (x, y, z) => 0.035 * rough(x * 3 + seed, y * 3, z * 3) + 0.012 * noise(x * 12, y * 12 + seed, z * 12), from: h.map((v) => -v - 0.08), to: h.map((v) => v + 0.08), cell: 0.055,
         paint: ([x, y, z], n) => { const g = clamp(0.5 + 0.6 * rough(x * 2 + seed, y * 2, z * 2)); return blend(blend([0.085, 0.085, 0.085], [0.245, 0.225, 0.19], g), blend([0.05, 0.1, 0.025], [0.14, 0.2, 0.05], g), ease(0.6, 0.72, rough(x * 1.6 + seed * 3, y, z * 1.6) + 0.3 * noise(x * 14, y * 14, z * 14) + 0.4 * n[1])); } });
     const slabs = [1, 2, 3].map((s) => stoneOf(s * 9, [LANE / 2 - 0.035, 0.3, ROW / 2 - 0.02], 0.07)), laid = [[], [], []];
     for (let r = -1; r < 7; r++) for (let c = 1; c <= 9; c++) { const [x, , z] = cellAt({ col: c, row: r }), g = 0.82 + rnd() * 0.3; laid[rnd() * 3 | 0].push([matrix(x, -0.33 + rnd() * 0.035, z, rnd() < 0.5 ? 0 : Math.PI, 1, 1, 1, (rnd() - 0.5) * 0.012), [g, g, g * (0.96 + rnd() * 0.08), 1]]); }
@@ -101,7 +101,7 @@ export async function createStage(canvas) {
     const ask = (floor, habits, great) => { if (!asked.has(floor)) { asked.add(floor); worker.postMessage({ floor, habits, great }); } };
     worker.onmessage = ({ data }) => made.set(data.floor, data);
     /** Whoever keeps `floor` comes up out of the water, as soon as it is shaped. */
-    function meet(floor, habits, great) { wanted = floor; ask(floor, habits, great); }
+    function meet(floor, habits, great) { wanted = floor; if (!keeper || keeper.floor !== floor) ask(floor, habits, great); }
     function arrive() {
         if (!made.has(wanted) || (keeper && (keeper.floor === wanted || (keeper.gone > 0 && keeper.gone < 1)))) return;
         if (keeper) for (const n of keeper.nodes) scene.destroyNode(n);
@@ -173,7 +173,7 @@ export async function createStage(canvas) {
                 const q = keeper;
                 q.up = Math.min(1, q.up + dt * 0.7); q.hurt = Math.max(0, q.hurt - dt * 1.7);
                 if (q.gone) q.gone = Math.min(1, q.gone + dt * 0.55);
-                const rise = ease(0, 1, q.up), sink = ease(0, 1, q.gone), y = WATER + 0.55 - 6.5 * (1 - rise) - 7.5 * sink + 0.14 * Math.sin(clock * 0.8), z = -8.4 - q.hurt * 0.9, x = 0.35 * Math.sin(clock * 0.37) + q.hurt * 0.22 * Math.sin(clock * 47), tip = -0.3 - q.hurt * 0.16 + 0.03 * Math.sin(clock * 0.6), yaw = 0.09 * Math.sin(clock * 0.31);
+                const rise = ease(0, 1, q.up), sink = ease(0, 1, q.gone), y = WATER + (q.k.great ? -0.35 : 0.55) - 6.5 * (1 - rise) - 7.5 * sink + 0.14 * Math.sin(clock * 0.8), z = -8.4 - q.hurt * 0.9, x = 0.35 * Math.sin(clock * 0.37) + q.hurt * 0.22 * Math.sin(clock * 47), tip = -0.3 - q.hurt * 0.16 + 0.03 * Math.sin(clock * 0.6), yaw = 0.09 * Math.sin(clock * 0.31);
                 q.x = x; q.y = y;
                 const turnTo = (n) => { n.position = [x, y, z]; n.rotation = quat(tip, yaw, 0.03 * Math.sin(clock * 0.43)); n.scale = [q.size, q.size, q.size]; };
                 turnTo(q.body); turnTo(q.eyes);

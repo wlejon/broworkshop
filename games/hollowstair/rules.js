@@ -4,7 +4,7 @@ import { PIECES, numberOf, colourOf, kindOf, sorted, land, find, arrange, moved 
 import { planFromBytes } from '/lib/together/commands.js';
 import { CHARMS, HABITS, turn, value } from './beats.js';
 
-export const SEATS = 4, LIGHT = 50, BEAT = 34, HAND_MOST = 10, CHARMS_MOST = 6;
+export const SEATS = 4, LIGHT = 50, BEAT = 34, HAND_MOST = 10, CHARMS_MOST = 6, SWAPS = 2;
 /** The first byte of a command. */
 export const LAY = 1, READY = 2, PICK = 3, BACK = 5, SHOW = 6, MATES = 7, AGAIN = 8, POINT = 9, SEND = 10, SWAP = 11;
 
@@ -40,7 +40,7 @@ function meet(s) {
     s.keeper = { floor: f, great, habits, life: full, full, might: round((f === 1 ? 5 : 8 + within * 1.1 + story * 2.5) * hard * (great ? 1.1 : 1)), roll: [chance(s, 99), chance(s, 99), chance(s, 99)], turn: 0, sore: 0 };
     s.phase = 'plan';
     s.started = s.table.map((t) => [...t]);
-    for (const p of s.seats) { p.ready = false; p.fresh = []; p.show = []; p.swapped = false; }
+    for (const p of s.seats) { p.ready = false; p.fresh = []; p.show = []; p.swapped = 0; }
 }
 
 /** At the foot of a story: all creatures back in the bag, new hands, a table to begin with. */
@@ -64,7 +64,7 @@ function deal(s, p) {
 const firstHand = (s) => [9, 9, 7, 6, 5][people(s)] + (s.charms.includes('pockets') ? 1 : 0);
 function draw(s, p, n) { while (n-- > 0 && s.bag.length && p.hand.length < HAND_MOST) p.hand.push(s.bag.pop()); }
 
-const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, took: '', swapped: false, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
+const seat = () => ({ in: false, name: '', mate: false, hand: [], fresh: [], ready: false, show: [], at: [0, 0], bank: 0, best: 0, took: '', swapped: 0, laid: 0, remade: 0, finest: 0, wait: 0, tries: 0 });
 
 export const game = {
     id: 'hollowstair', version: 1, seats: SEATS, fps: 60,
@@ -212,14 +212,14 @@ function home(s, sets) {
     for (const p of s.seats) if (p.in) p.bank += worth;
 }
 
-/** Once a turn a creature of the hand goes into the bag, and another comes. */
+/** Twice a turn a creature of the hand goes into the bag, and another comes. */
 export function swap(s, i, id) {
     const p = s.seats[i];
-    if (p.swapped || !s.bag.length || !p.hand.includes(id)) return false;
+    if (p.swapped >= SWAPS || !s.bag.length || !p.hand.includes(id)) return false;
     p.hand = p.hand.filter((x) => x !== id);
     p.hand.push(s.bag.pop());
     s.bag.unshift(id);
-    p.swapped = true;
+    p.swapped++;
     return true;
 }
 
@@ -256,7 +256,7 @@ function after(s) {
         k.roll = [chance(s, 99), chance(s, 99), chance(s, 99)];
         s.phase = 'plan';
         s.started = s.table.map((o) => [...o]);
-        for (const p of s.seats) if (p.in) { p.ready = false; p.fresh = []; p.swapped = false; draw(s, p, p.hand.length ? 1 : 3); }
+        for (const p of s.seats) if (p.in) { p.ready = false; p.fresh = []; p.swapped = 0; draw(s, p, p.hand.length ? 1 : 3); }
         // (One more goes round the table, so that few have as much to do as many.)
         const in_ = s.seats.filter((p) => p.in);
         draw(s, in_[k.turn % in_.length], 1);
