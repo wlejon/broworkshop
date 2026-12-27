@@ -1,0 +1,159 @@
+// rules.js — a night of Shatterbank: twelve bells on three floors. Before each bell
+// everybody does what they like, as many things as they have hands for, and sees
+// what the bell would bring; when all are done it rings. The gold that is left at
+// the end is what the night was worth. `tick(state)` runs one frame.
+import { WIDE, DEEP, TILES, HOLES, THROWER, HAMMER, BELL, MIRROR, SNEAK, SWIFT, BRUTE, MAGPIE, TOLL, THIEVES, tileAt, xOf, yOf, copy, ring, act, sum, near } from "./floor.js";
+import { meant } from "./partner.js";
+
+export const BELLS = 12, ON_FLOOR = 4, SEATS = 4, PLAY = 0, RINGS = 1, GIFTS = 2, OVER = 3, MATES = 4;
+export const NAMES =['Osk', 'Mirre', 'Tavi', 'Brann'];
+export const OPS = { DEED: 1, DONE: 2, UNDO: 3, GIFT: 4, RUN: 5 };
+/** Things each may do before a bell, by how many play; a computer partner does fewer, so that it helps and does not play the night by itself. */
+const HANDS = [0, 4, 3, 3, 2], FEWER = [0, 4, 2, 1, 1], handsOf = (s, p) => (p.computer && people(s).length ? FEWER : HANDS)[playing(s)];
+/** What a night is measured by: three marks, by how many play. */
+export const MARKS = [0, [90, 150, 200], [120, 180, 250], [150, 220, 300], [170, 250, 330]], reached = (many, sum) => MARKS[many].filter((n) => sum >= n).length;
+/** How slowly thieves grow from bell to bell. */
+const HARD = 4;
+/** Frames each step of the bell takes to be seen. */
+export const STEP = 16;
+
+const chance = (s, n) => { let x = s.seed; x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; s.seed = x; return x % n; };
+const say = (s, e) => { s.events.push({ id: s.nextId++, ...e }); if (s.events.length > 90) s.events.shift(); };
+export const playing = (s) => Math.max(1, s.players.filter((p) => p.on).length);
+
+export function createState(seed, seats = [], wit = 0.6) {
+    const s = {
+        /** `luck`: what computer players draw from at this bell; `runs`: which night it is at this table. */
+        seed: (seed >>> 0) || 1, luck: 1, wit, runs: 0, frame: 0, phase: PLAY, t: 0, bell: 1, floor: { gold: new Array(TILES).fill(0), cracks: new Array(TILES).fill(0), guards: [], thieves: [], lost: 0, stolen: 0, felled: 0, bears: 0 },
+        players: Array.from({ length: SEATS }, (_, i) => ({ i, on: !!seats[i], name: seats[i]?.name || '', computer: !!seats[i]?.computer, hands: 0, done: false, gift: -1, next: null, means: null, book: seats[i]?.book || null, before: 0, did: { deeds: 0, smashed: 0, most: 0 } })),
+        /** What was done since the bell: the floor before each deed, and by whom. */
+        back: [], gifts: [], show: [], last: null, best: 0, events: [], nextId: 1, wait: 0,
+    };
+    const { floor } = s, many = playing(s);
+    [[2, 3], [4, 2], [6, 3], [4, 4]].slice(0, 2 + (many > 2)).forEach(([x, y]) => { floor.gold[tileAt(x, y)] = 6; });
+    // Two guards at least; the more people, the more.
+    [[THROWER, 4, 3], [HAMMER, 3, 1], [THROWER, 5, 5], [BELL, 2, 5]].slice(0, Math.max(2, many)).forEach(([kind, x, y]) => floor.guards.push({ kind, at: tileAt(x, y), grown: 0 }));
+    begin(s);
+    return s;
+}
+
+/** The thieves of a bell, each with its door, shown to all from now on. */
+function begin(s) {
+    const { floor, bell } = s, many = playing(s), great = bell % ON_FLOOR === 0, doors = [];
+    for (let t = 0; t < TILES; t++) if ((!xOf(t) || !yOf(t) || xOf(t) === WIDE - 1 || yOf(t) === DEEP - 1) && floor.cracks[t] < HOLES && !floor.gold[t] && !floor.guards.some((g) => g.at === t)) doors.push(t);
+    const kinds = [SNEAK, SNEAK, ...(bell > 1 ? [MAGPIE] : []), ...(bell > 2 ? [SWIFT] : []), ...(bell > 4 ? [BRUTE, SWIFT] : []), ...(bell > 8 ? [BRUTE] : [])];
+    const count = Math.min(9, 1 + Math.floor((bell + 1) / 2) + Math.floor((many - 1) * (1 + bell / 6))), more = Math.floor((bell - 1) * (bell + 4) * (0.8 + 0.2 * many) / HARD);
+    floor.thieves = [];
+    // (They share two or three doors, so that they can be met.)
+    const open = []; for (let k = 0; k < 2 + (bell > 4) && doors.length; k++) open.push(doors.splice(chance(s, doors.length), 1)[0]);
+    for (let i = 0; i < count - (great ? 1 : 0); i++) { const kind = kinds[chance(s, kinds.length)]; floor.thieves.push({ kind, door: open[chance(s, open.length)], at: -1, late: Math.floor(i * 1.5), hearts: THIEVES[kind].hearts + more }); }
+    if (great) floor.thieves.unshift({ kind: TOLL, door: open[0], at: -1, late: 3, hearts: Math.floor(THIEVES[TOLL].hearts * (1 + (bell / 4 - 1) * 2.6) * (0.7 + 0.3 * many)) });
+    for (const p of s.players) Object.assign(p, { hands: handsOf(s, p), done: false, means: null });
+    s.luck = 1 + chance(s, 1e9); s.back = []; s.phase = PLAY; s.t = 0; s.wait = 0;
+    say(s, { what: 'quiet' });
+}
+
+/** What the bell would bring as things lie. */
+export const forecast = (floor, tell) => ring(copy(floor), tell);
+export const people = (s) => s.players.filter((p) => p.on && !p.computer);
+
+/** Somebody takes seat i: in place of the computer with what it had left to do, or as one more. */
+export function sit(s, i, { name = '', computer = false, book = null } = {}) {
+    const p = s.players[i], was = p.on;
+    Object.assign(p, { on: true, name, computer, book, done: false, gift: -1, next: null, means: null });
+    // (What was done before they came cannot be taken back.)
+    if (!was) Object.assign(p, { hands: s.phase === PLAY ? handsOf(s, p) : 0, did: { deeds: 0, smashed: 0, most: 0 } });
+    s.back = [];
+}
+export function leave(s, i) { s.players[i].on = false; s.back = []; }
+/** A new night with the same people, and as many partners as they want. */
+export function newRun(s, partners, wit) {
+    const seats = s.players.map((p) => (p.on && !p.computer ? { name: p.name, book: p.book } : null));
+    let left = Math.min(partners, SEATS - seats.filter(Boolean).length);
+    for (let i = 0; i < SEATS && left > 0; i++) if (!seats[i]) { seats[i] = { name: NAMES[i], computer: true }; left--; }
+    Object.assign(s, createState(s.seed ^ (s.frame + 1) * 2654435761, seats, wit / 100), { runs: s.runs + 1 });
+}
+
+/** What p says: [op, ...]. */
+export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0]) {
+    if (s.phase === GIFTS && op === OPS.GIFT && a < s.gifts.length) p.gift = p.gift === a ? -1 : a;
+    if (s.phase !== PLAY || !p.on) return;
+    if (op === OPS.DONE) { p.done = !p.done; return; }
+    if (op === OPS.UNDO) {
+        const last = s.back.at(-1);
+        if (last && last.by === p.i) { s.floor = last.floor; p.hands++; p.done = false; s.back.pop(); say(s, { what: 'undo', p: p.i }); }
+        else if (last && s.back.some((o) => o.by === p.i)) say(s, { what: 'late', p: p.i, by: last.by });
+        return;
+    }
+    if (op === OPS.DEED) deed(s, p, [a, b, c, d]);
+}
+function deed(s, p, [a, b, c, d]) {
+    if (!p.hands) return;
+    const was = copy(s.floor), n = s.floor.gold[b];
+    if (!act(s.floor, a, b, c, !!d)) { p.hands--; return; }
+    s.back.push({ by: p.i, floor: was });
+    p.hands--; p.done = false; p.did.deeds++;
+    if (a === 3) { p.did.smashed += n; p.did.most = Math.max(p.did.most, n); }
+    say(s, { what: 'deed', p: p.i, deed: a, from: b, to: c, n });
+}
+
+export function tick(s) {
+    s.frame++; s.t++;
+    const on = s.players.filter((p) => p.on), people = on.filter((p) => !p.computer);
+    if (s.phase === PLAY) {
+        s.wait = people.every((p) => p.done) ? s.wait + 1 : 0;
+        if (on.length && s.wait > 20) { s.phase = MATES; s.t = 0; }
+    } else if (s.phase === MATES) {
+        // The computer players do what was seen to be coming, one thing after another.
+        if (s.t % 28) return;
+        const p = on.find((o) => o.computer && !o.done);
+        if (!p) { bell(s); return; }
+        const [first] = p.hands ? (p.means ??= meant(s, s.floor, p)) : [];
+        if (!first) { p.done = true; p.means = null; s.t = 27; return; }
+        deed(s, p, p.means.shift());
+    } else if (s.phase === RINGS && s.t > (s.steps + 3) * STEP) after(s);
+    else if (s.phase === GIFTS && s.t > 20) {
+        if (people.some((p) => p.gift < 0)) return;
+        const votes = s.gifts.map((_, k) => people.filter((p) => p.gift === k).length), most = Math.max(...votes), first = votes.map((v, k) => (v === most ? k : -1)).filter((k) => k >= 0);
+        take(s, s.gifts[first[chance(s, first.length)]]);
+    }
+}
+function bell(s) {
+    // It is all settled at once; the page shows it step by step.
+    s.show = []; s.before = copy(s.floor);
+    ring(s.floor, (e) => s.show.push(e));
+    s.steps = s.show.reduce((a, e) => (e.step < 99 ? Math.max(a, e.step) : a), 0) + 1;
+    s.phase = RINGS; s.t = 0; s.back = [];
+    const { stolen, lost, bears, felled } = s.floor;
+    s.last = { stolen, lost, bears, felled, sum: sum(s.floor) }; s.best = Math.max(s.best, s.last.sum);
+    say(s, { what: 'bell', ...s.last });
+}
+/** What can be had when a floor is behind them: a guard more, or something for those there are. */
+export const GIFT = [
+    { id: 'guard', kind: THROWER, name: 'A Thrower', says: 'joins you' }, { id: 'guard', kind: HAMMER, name: 'A Hammer', says: 'joins you' },
+    { id: 'guard', kind: BELL, name: 'A Bell', says: 'joins you' }, { id: 'guard', kind: MIRROR, name: 'A Mirror', says: 'joins you' },
+    { id: 'gold', name: 'A chest', says: 'fifteen gold in one pile' }, { id: 'grow', name: 'A whetstone', says: 'every guard grows by one' },
+];
+function after(s) {
+    const all = sum(s.floor);
+    if (!all || s.bell >= BELLS) {
+        s.phase = OVER; s.won = all > 0; s.sum = all; say(s, { what: 'over' });
+        const many = playing(s);
+        for (const p of s.players) if (p.on && !p.computer) { const b = p.book ??= { nights: 0, best: {} }; b.nights++; p.before = b.best[many] || 0; b.best[many] = Math.max(p.before, all); }
+        return;
+    }
+    if (s.bell % ON_FLOOR) { s.bell++; begin(s); return; }
+    const left = GIFT.map((_, k) => k);
+    s.gifts = [0, 1, 2].map(() => left.splice(chance(s, left.length), 1)[0]);
+    s.phase = GIFTS; s.t = 0;
+    for (const p of s.players) p.gift = -1;
+}
+/** A new floor: whole, with everybody and all the gold where they were. */
+function take(s, k) {
+    const { floor } = s, gift = GIFT[k], free = () => { const mid = tileAt(4, 3); return Array.from({ length: TILES }, (_, t) => t).filter((t) => !floor.gold[t] && !floor.guards.some((g) => g.at === t)).sort((a, b) => near(a, mid) - near(b, mid) || a - b)[0]; };
+    floor.cracks.fill(0);
+    if (gift.id === 'guard') floor.guards.push({ kind: gift.kind, at: free(), grown: 0 });
+    if (gift.id === 'gold') floor.gold[free()] = 15;
+    if (gift.id === 'grow') for (const g of floor.guards) g.grown++;
+    s.bell++; say(s, { what: 'gift', k }); begin(s);
+}

@@ -1,0 +1,38 @@
+// Two people at a table of Shatterbank, one of whom comes late and goes early; and the page sits down there too.
+//   bro-headless --no-gpu --grant declared games/shatterbank games/shatterbank/tests/test_table.js [-- <folder for pictures>]
+// @realtime
+import { OPS } from "/app/rules.js";
+
+const PORT = 29400 + Date.now() % 90, worker = () => new Worker('/app/tests/worker.js'), last = bro.app.argv.at(-1) || '', folder = last.startsWith('/') && !last.endsWith('.js') ? last : '';
+const ask = (w, m = {}) => { let got = null; w.onmessage = (e) => { got = e.data; }; w.postMessage(m); const end = Date.now() + 8000; while (!got && Date.now() < end) { wallSleep(3); advanceTime(3); } assert(got, 'a worker answers'); return got; };
+const until = (what, f) => { const end = Date.now() + 60000; let v; while (!(v = f()) && Date.now() < end) { wallSleep(12); advanceTime(12); flush(); } assert(v, what); return v; };
+const $ = (id) => document.getElementById(id), table = worker(), a = worker(), b = worker(), far = (s) => s.runs * 100 + s.bell;
+
+ask(table, { table: PORT });
+assert(ask(a, { join: PORT, name: 'Ada' }).seat === 0, 'the first sits');
+until('and the game knows', () => ask(a).seated);
+ask(a, { say: [OPS.RUN, 2, 40] });
+until('a night with two partners', () => ask(a).kinds === 'pcc-');
+ask(b, { join: PORT, name: 'Bo' });
+const seat = until('who comes takes a seat', () => { const s = ask(b); return s.seated && s.kinds[s.seat] === 'p' && s; }).seat;
+const from = far(ask(table));
+until('two bells ring', () => far(ask(table)) >= from + 2);
+ask(b, { close: 1 });
+until('the computer goes on for whoever went', () => ask(a).kinds[seat] === 'c');
+// The page sits down as well.
+assert(waitUntil(() => globalThis.shatterbank, 60000), 'the page is there');
+$('name').value = 'Cid'; $('where').value = '127.0.0.1:' + PORT; $('join').click();
+const { ui, view } = shatterbank;
+until('the page sits at the table', () => shatterbank.room && shatterbank.room.seated && shatterbank.state.players[ui.me].on && !shatterbank.state.players[ui.me].computer);
+ask(a, { pass: { point: { tile: 30 } } }); ask(a, { pass: { word: 'wait' } });
+until('sees where another points, and what they say', () => ui.points.some((o) => o.tile === 30) && ui.word(0) === 'Wait');
+const [x, y] = view.centre(40); $('floor').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true }));
+until('and points by a right click', () => ask(a, { told: 1 }).some((m) => m && m.point && m.point.tile === 40));
+if (folder) { flush(); screenshot(folder + '/shatter-table.png'); }
+$('out').click(); assert(!$('start').hidden && !$('resume').hidden, 'the menu'); $('resume').click(); assert($('start').hidden && !$('acts').hidden && shatterbank.room.seated, 'and on with the night');
+$('out').click(); $('join').click(); assert($('table-says').textContent.startsWith('You have got up'), 'one gets up there');
+until('and the computer goes on', () => !ask(a).kinds.slice(1).includes('p'));
+const s = ask(table);
+assert(s.stats.diverged === 0, 'all had the same game');
+console.log(`RESULT a table of Shatterbank: bell ${s.bell}, ${JSON.stringify(ask(a).stats)}`);
+for (const w of [a, b, table]) w.terminate();

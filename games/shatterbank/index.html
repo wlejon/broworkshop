@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Shatterbank</title>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <canvas id="floor"></canvas>
+  <div id="say" aria-live="polite"></div>
+  <div id="talk"></div>
+  <div id="acts" hidden>
+    <button id="undo">Undo</button>
+    <button id="done">Ring the bell</button>
+    <button id="hint">Hint</button>
+    <button id="out">Menu</button>
+  </div>
+  <section id="gifts" hidden>
+    <h2 id="gone"></h2>
+    <p id="left"></p>
+    <h2>Who or what comes along?</h2>
+    <p id="vote">Everybody points at one, and the one most point at comes</p>
+    <div id="gift-list"></div>
+  </section>
+  <section id="start" class="opening">
+    <h1>Shatterbank</h1>
+    <p>Gold heaped high bears more gold at every bell. But thieves go for the tallest pile, and the floor cracks under the heavy ones.</p>
+    <p>Carry piles about, place your guards, or smash a pile into a guard: the gold is gone, and the guard hits harder for the whole night. Then ring the bell. What is left after twelve bells is yours. Take as long as you like.</p>
+    <div class="pick">Partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
+    <div class="pick">They are <button data-set="wit=30">easygoing</button><button data-set="wit=60">steady</button><button data-set="wit=95">sharp</button></div>
+    <div class="pick"><button id="resume" hidden>Go on with the night</button><button id="go">Start</button></div>
+    <div class="pick"><label>Your name <input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <p id="table-says"></p>
+  </section>
+  <section id="over" hidden>
+    <h2 id="won"></h2>
+    <h1 id="sum"></h1>
+    <p id="marks"></p>
+    <p id="than"></p>
+    <table id="table"></table>
+    <p id="most"></p>
+    <div class="pick"><button id="again">Again</button><button id="back">Back</button></div>
+    <p id="waits"></p>
+  </section>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

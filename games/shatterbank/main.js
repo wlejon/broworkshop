@@ -1,0 +1,248 @@
+// main.js — the page: one person's hands on the game (game.js, in a room of
+// lib/together), seen through view.js.
+import { TILES, HOLES, CARRY, SHIFT, SMASH, GUARDS, act, copy, reach, near, growth } from "./floor.js";
+import { PLAY, MATES, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, createState } from "./rules.js";
+import { game } from "./game.js";
+import { createView } from "./view.js";
+import { PORT } from "./port.js";
+import { Room, join } from "/lib/together/room.js";
+import { Talk, WORDS } from "/lib/together/talk.js";
+import { Comings, list } from "/lib/together/comings.js";
+
+const $ = (id) => document.getElementById(id), canvas = $('floor'), view = createView(canvas);
+const kept = { partners: 1, wit: 60, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('shatterbank') || '{}') };
+const keep = () => localStorage.setItem('shatterbank', JSON.stringify(kept));
+const ui = { me: 0, tile: -1, from: -1, half: false, x: undefined, y: undefined, still: true, look: null, trial: null, hint: null, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '' };
+let talk = null, comings = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, wished = '', drag = -1;
+export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
+
+const me = () => room.state.players[ui.me], tell = (...bytes) => room.say(bytes), live = () => room && (room.where === 'here' || room.seated), mayAct = () => live() && room.state.phase === PLAY && me().on;
+function say(text, frames = 420) { $('say').textContent = text; quiet = frames; }
+
+// --- looking ahead -------------------------------------------------------------------------------
+// One question at a time is with the worker, and only the newest waits behind it.
+
+const ahead = new Worker('/app/ahead_worker.js');
+let asked = '', known = '', busy = false, after = null, wants = null;
+const next = () => { const f = wants || after; if (f === wants) wants = null; else after = null; busy = !!f; if (f) f(); };
+const keyOf = (s, f) => JSON.stringify([s.runs, s.bell, s.luck, s.players.map((p) => p.on && p.computer && !p.done && p.hands), f.gold, f.cracks, f.guards]);
+const plain = (s) => ({ bell: s.bell, luck: s.luck, wit: s.wit, players: s.players.map(({ i, on, computer, done, hands }) => ({ i, on, computer, done, hands })) });
+function lookAhead(s) {
+    const f = ui.trial || s.floor, key = keyOf(s, f);
+    if (key === asked) return;
+    asked = key; if (known !== key) ui.look = null;
+    after = () => ahead.postMessage({ key, s: plain(s), floor: copy(f) });
+    if (!busy) next();
+}
+ahead.onmessage = ({ data }) => {
+    busy = false;
+    if (data.hint) hinted(data); else if (data.key === asked) { known = data.key; ui.look = data; }
+    next();
+};
+function hint() {
+    if (!mayAct()) return;
+    const s = room.state;
+    if (!me().hands) { say('Nothing left for you to do before this bell. Undo gives something back'); return; }
+    const key = keyOf(s, s.floor), say1 = { key, s: plain(s), floor: copy(s.floor), hint: me().hands };
+    say('It thinks\u2026'); wants = () => ahead.postMessage(say1); if (!busy) next();
+}
+function hinted({ key, hint: words }) {
+    if (!mayAct() || key !== keyOf(room.state, room.state.floor)) return;
+    const [first] = words, f = room.state.floor;
+    ui.from = -1;
+    if (!first) { ui.hint = null; say('It sees nothing better to do. Ring the bell'); return; }
+    ui.hint = first;
+    const [deed, from, to, half] = first, o = f.guards.find((g) => g.at === (deed === SHIFT ? from : to));
+    say(`It would ${deed === CARRY ? `carry ${half ? 'half of' : ''} the ${f.gold[from]} coins there`.replace('  ', ' ') : deed === SHIFT ? `send the ${GUARDS[o.kind].name} there` : `smash the ${f.gold[from]} coins into the ${GUARDS[o.kind].name}`}${words.length > 1 ? ', and then do more' : ''}`, 900);
+}
+
+// --- the table -----------------------------------------------------------------------------------
+
+export function begin({ partners = kept.partners, wit = kept.wit, seed = 1 + Math.floor(Math.random() * 1e9) } = {}) {
+    if (!room || room.where === 'here') room = new Room(game, { seed, name: kept.name || 'You', kept: kept.book });
+    tell(OPS.RUN, partners, wit);
+    enter();
+}
+function pointed(by, { tile = -1 } = {}) {
+    if (!(tile >= 0 && tile < TILES)) return;
+    ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, tile, at: performance.now() });
+}
+function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; }
+function enter() {
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, how: 'Right click a tile to point at it: all see it' }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
+    ui.me = room.seat; ui.from = -1; run = -1; say('');
+    $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
+}
+async function sit() {
+    if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = $('gifts').hidden = true; menu('You have got up. The computer goes on for you.'); return; }
+    kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); keep();
+    if (!kept.where) { menu('Where? Give the name or address of the computer that holds the table.'); $('where').focus(); return; }
+    const [host, port] = kept.where.split(':');
+    menu(`Going to ${host}\u2026`);
+    try {
+        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { hush(); room = null; $('over').hidden = $('acts').hidden = $('gifts').hidden = true; $('start').hidden = false; menu(why); } });
+        arrived = true; menu(''); enter();
+    } catch (e) { menu(e.message + '.'); }
+}
+const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
+function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Get up' : 'Sit down'; }
+function step() { room.once(0); news(); }
+
+/** What this person is to be told in words, and what the page's own parts show. */
+function news() {
+    if (!live()) return;
+    const { state: s } = room, p = me();
+    // Whoever comes to an empty table begins a night there; with others one goes along.
+    if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit); else say(s.phase === PLAY ? 'You have sat down, and can act at once' : 'You have sat down. You act before the next bell', 600); }
+    if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.from = -1; ui.hint = null; view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
+    const all = s.players.filter((o) => o.on && !o.computer), want = all.filter((o) => o.next), first = want.find((o) => o.i === s.led) || want[0];
+    const wish = first ? `${first.i === ui.me ? 'You want' : first.name + ' wants'} a new night. ` + (p.next ? `Waiting for ${list(all.filter((o) => !o.next).map((o) => o.name))}` : 'It begins when all of you have pressed for one') : '';
+    if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && s.phase !== OVER) say(wish, 600); }
+    for (const e of s.events) {
+        if (e.id <= seen) continue;
+        seen = e.id;
+        if (e.what === 'deed' || e.what === 'undo') { ui.hint = null; if (ui.from >= 0 && !s.floor.gold[ui.from] && !s.floor.guards.some((g) => g.at === ui.from)) ui.from = -1; }
+        if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has done something since: only the last thing can be taken back`);
+        if (e.what === 'quiet') {
+            ui.from = -1; ui.hint = null;
+            if (s.bell === 1) say('Click a pile of gold or a guard, then where it is to go', 900);
+            if (s.bell % ON_FLOOR === 0) say('The Toll comes, and takes a whole pile at once', 700);
+        }
+        if (e.what === 'bell') { ui.from = -1; ui.hint = null; say(''); }
+        if (e.what === 'gift') say(`${GIFT[e.k].name}: ${GIFT[e.k].says}. The new floor is whole`, 600);
+    }
+    if (s.phase === PLAY || s.phase === MATES) { trying(s); lookAhead(s); }
+    if (room.where !== 'here') comings.look(s.players, ui.me, s.phase === PLAY);
+    if (quiet && !--quiet) $('say').textContent = '';
+    const mine = s.phase === PLAY && s.back.at(-1)?.by === ui.me, now = JSON.stringify([s.phase, p.done, mine, p.hands, s.bell, s.players.map((o) => o.gift)]);
+    if (now === shown) return;
+    shown = now;
+    const play = s.phase === PLAY;
+    $('done').disabled = $('hint').disabled = !play; $('undo').disabled = !mine;
+    $('done').textContent = s.phase === MATES ? 'Partners act\u2026' : !play ? 'The bell' : p.done ? 'I\u2019m not done' : 'Ring the bell'; $('done').classList.toggle('on', p.done);
+    $('gifts').hidden = s.phase !== GIFTS;
+    if (s.phase === GIFTS) gifts(s, all.length);
+    if (s.phase === OVER) finish(s);
+}
+/** What the floor would be if one clicked now, so that one sees what comes of it. */
+function trying(s) {
+    const f = s.floor, on = !ui.still && view.buttonAt(ui.x, ui.y), w = mayAct() && me().hands && ui.from >= 0 && !ui.still && !(on && on.to === undefined) ? meantBy(f, on ? on.to : ui.tile) : null, key = w && w.join() + keyOf(s, f);
+    if (!w) { ui.trial = null; trying.key = ''; return; }
+    if (key === trying.key) return;
+    trying.key = key; const g = copy(f); ui.trial = act(g, ...w) ? g : null;
+}
+/** What a click on tile t would do with what is chosen: [deed, from, to, half], or null. */
+function meantBy(f, t) {
+    const { from } = ui;
+    if (t < 0 || t === from) return null;
+    if (f.gold[from]) {
+        if (near(from, t) === 1 && f.guards.some((o) => o.at === t) && growth(f.gold[from]) && !ui.half) return [SMASH, from, t, 0];
+        return reach(f, CARRY, from).includes(t) ? [CARRY, from, t, ui.half ? 1 : 0] : null;
+    }
+    return f.guards.some((o) => o.at === from) && reach(f, SHIFT, from).includes(t) ? [SHIFT, from, t, 0] : null;
+}
+function gifts(s, many) {
+    $('vote').hidden = many < 2;
+    $('gone').textContent = `Floor ${Math.floor(s.bell / ON_FLOOR)} is behind you`;
+    $('left').textContent = `${s.last.sum} gold so far. All of it, and every guard, comes along to a floor without a crack`;
+    $('gift-list').replaceChildren(...s.gifts.map((k, n) => {
+        const b = document.createElement('button'), o = GIFT[k], who = s.players.filter((p) => p.on && !p.computer && p.gift === n).map((p) => (p.i === ui.me ? 'You' : p.name));
+        b.className = 'gift'; b.innerHTML = '<strong></strong><span></span><em></em><small></small>';
+        [o.name, o.says, o.kind === undefined ? '' : `It ${GUARDS[o.kind].says}`.replace('It thieves', 'Thieves').replace('It guards', 'Guards'), who.join(', ')].forEach((t, i) => { b.children[i].textContent = t; });
+        b.classList.toggle('on', s.players[ui.me].gift === n);
+        b.addEventListener('click', () => tell(OPS.GIFT, n));
+        return b;
+    }));
+}
+function finish(s) {
+    const on = s.players.filter((p) => p.on), { before } = me(), many = on.length > 1 ? `with ${on.length} playing` : 'alone';
+    kept.book = me().book; keep();
+    $('won').textContent = s.won ? `Dawn, after ${BELLS} bells. The gold that is left:` : `All the gold was gone at bell ${s.bell}`;
+    $('sum').textContent = s.sum;
+    const marks = MARKS[on.length], got = reached(on.length, s.sum);
+    $('marks').textContent = marks.map((n, k) => `${k < got ? '\u25CF' : '\u25CB'} ${n}`).join('     ') + (got === 3 ? '     All three marks' : `     ${marks[got] - s.sum} more for the ${['first', 'second', 'third'][got]} mark`);
+    $('than').textContent = !before ? `Your first night ${many}` : s.sum > before ? `The best yet ${many}: before it was ${before}` : `The best ${many} is ${before}`;
+    const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
+    $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Things done', (p) => p.did.deeds) + row('Gold smashed into guards', (p) => p.did.smashed) + row('Most at one blow', (p) => p.did.most);
+    document.querySelectorAll('.who').forEach((td, k) => { td.textContent = on[k].i === ui.me ? 'You' : on[k].name; });
+    $('most').textContent = `The most gold there ever was: ${s.best}`;
+    $('over').hidden = false; $('acts').hidden = true;
+}
+
+// --- the hands -----------------------------------------------------------------------------------
+
+function where(e) {
+    ui.still = false; ui.x = e.clientX; ui.y = e.clientY;
+    // (While a place is looked for the floor counts, not what stands before it.)
+    if (live()) ui.tile = view.tileOf(ui.x, ui.y, room.state.floor, ui.from < 0);
+}
+canvas.addEventListener('pointermove', where);
+canvas.addEventListener('pointerleave', () => { ui.still = true; ui.tile = -1; });
+canvas.addEventListener('pointerdown', (e) => {
+    where(e); drag = -1;
+    if (e.button || !mayAct()) return;
+    const f = room.state.floor, b = view.buttonAt(e.clientX, e.clientY);
+    ui.hint = null;
+    if (b) { if (b.to === undefined) ui.half = b.half; else send(b.to); return; }
+    if (ui.from >= 0) { if (send(ui.tile)) return; if (ui.tile === ui.from) { ui.from = -1; return; } ui.tile = view.tileOf(ui.x, ui.y, f, true); }
+    choose(ui.tile); drag = ui.from;
+});
+// Dragging does the same as two clicks.
+canvas.addEventListener('pointerup', (e) => { where(e); if (drag >= 0 && ui.from === drag && ui.tile !== drag && mayAct()) send(ui.tile); drag = -1; });
+function choose(t) {
+    const f = room.state.floor, had = ui.from;
+    ui.from = -1; ui.half = false;
+    if (t < 0 || !(f.gold[t] || f.guards.some((o) => o.at === t))) { if (had >= 0) say(t >= 0 && f.cracks[t] >= HOLES ? 'There is a hole' : 'Too far, or no way there'); return; }
+    if (!me().hands) { say('Nothing left for you to do before this bell. Undo gives something back'); return; }
+    ui.from = t;
+}
+function send(t) {
+    const f = room.state.floor, w = meantBy(f, t);
+    if (w) { tell(OPS.DEED, ...w); ui.from = -1; ui.trial = null; ui.still = true; return true; }
+    if (t >= 0 && f.gold[ui.from] && near(ui.from, t) === 1 && f.guards.some((o) => o.at === t)) { say(ui.half ? 'Only the whole pile can be smashed' : 'Fewer than four coins do nothing for a guard'); return true; }
+    if (t >= 0 && f.gold[t] && !f.gold[ui.from]) say('A guard cannot stand on gold');
+    else if (f.thieves.some((q) => q.door === t)) { say('Thieves come in there'); return true; }
+    return false;
+}
+canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (ui.from >= 0) { ui.from = -1; return; }
+    const tile = live() ? view.tileOf(e.clientX, e.clientY, room.state.floor, true) : -1;
+    if (tile >= 0 && talk && talk.voice.with) { talk.point({ tile }); pointed(ui.me, { tile }); }
+});
+const done = () => { ui.from = -1; tell(OPS.DONE); }, undo = () => { ui.from = -1; tell(OPS.UNDO); };
+addEventListener('keydown', (e) => {
+    if (!mayAct() || !$('start').hidden || e.repeat) return;
+    const key = e.key.toLowerCase();
+    if (key === 'enter' || key === ' ') { e.preventDefault(); done(); }
+    if (key === 'z' || key === 'backspace') undo();
+    if (key === 'h') hint();
+    if (key === 'f' && ui.from >= 0) ui.half = !ui.half;
+    if (key === 'escape') ui.from = -1;
+});
+for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['join', sit], ['again', () => begin()]]) $(id).addEventListener('click', f);
+$('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
+const STILL = 'You are still at the table, and the others wait for you. Get up, and the computer goes on for you';
+$('back').addEventListener('click', () => { const there = room && room.where !== 'here'; menu(there ? STILL : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
+$('out').addEventListener('click', () => { menu(room.where !== 'here' ? STILL : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
+$('resume').addEventListener('click', () => { $('start').hidden = true; if (room.state.phase === OVER) $('over').hidden = false; else $('acts').hidden = false; });
+addEventListener('resize', () => view.size());
+for (const b of document.querySelectorAll('[data-set]')) {
+    const [name, v] = b.dataset.set.split('=');
+    const show = () => { for (const o of document.querySelectorAll(`[data-set^="${name}="]`)) o.classList.toggle('on', Number(o.dataset.set.split('=')[1]) === kept[name]); };
+    b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
+    show();
+}
+$('name').value = kept.name; $('where').value = kept.where; menu('');
+
+/** What stands behind the first page. */
+const waiting = createState(7, [{ name: '' }, { name: '' }]);
+function frame() {
+    requestAnimationFrame(frame);
+    if (!room) { view.draw(waiting, { ...ui, me: -1, tile: -1, from: -1, still: true }); return; }
+    if (page.running) { room.frame(0); news(); }
+    if (live()) view.draw(room.state, ui);
+}
+$('start').classList.remove('opening');
+if (globalThis.bro && bro.menu) bro.menu.hide();
+globalThis.shatterbank = page; requestAnimationFrame(frame);
