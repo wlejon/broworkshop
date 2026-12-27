@@ -174,7 +174,7 @@ function set(circuits, strike, many = 1) {
 
 // --- the page --------------------------------------------------------------------------------
 ok(waitUntil(() => globalThis.vault, 20000), 'the page is there');
-shot('start');
+shot('start'); document.getElementById('how').click(); shot('rules');
 document.getElementById('go').click();
 ok(waitUntil(() => vault.state), 'Start starts');
 vault.begin({ partners: 0, seed: 11 });
