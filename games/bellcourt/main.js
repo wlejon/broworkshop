@@ -189,10 +189,10 @@ function finish(s) {
     $('against').hidden = !they; $('look').hidden = !they || they.over;
     if (they) $('against').textContent = !they.ended ? `${list(they.names)} ${verb ? 'are' : 'is'} still in court ${they.court}` : `${s.points > they.points ? `You win, ${s.points} against ${they.points}` : s.points < they.points ? `${list(they.names)} ${verb ? 'win' : 'wins'}, ${they.points} against ${s.points}` : 'Even'}${duels ? `. You have won ${duels.won} of ${duels.runs}` : ''}`;
     // (Where the points of both came from, court by court.)
-    if (they?.by) { const line = (name, a) => `<tr><td class="who">${name}</td>${a.map((v) => `<td>${v}</td>`).join('')}</tr>`; $('courts').innerHTML = `<tr><th></th>${they.by[0].slice(1).map((_, k) => `<th>Court ${k + 1}</th>`).join('')}<th>Lanterns at the end</th></tr>` + line('', they.by[0]) + line('', they.by[1]); $('courts').querySelectorAll('.who').forEach((td, k) => { td.textContent = k ? 'You' : list(they.names); }); }
+    if (they?.by) { const [a, b] = they.by; $('courts').innerHTML = '<tr><th></th><td class="who"></td><td class="who"></td></tr>' + a.map((v, k) => (k === a.length - 1 ? `<tr><th>Lanterns at the end</th><td>${v}</td><td>${b[k]}</td></tr>` : v === '-' && b[k] === '-' ? '' : `<tr><th>Court ${k + 1}</th><td>${v}</td><td>${b[k]}</td></tr>`)).join(''); $('courts').querySelectorAll('.who').forEach((td, k) => { td.textContent = k ? 'You' : list(they.names); }); }
     $('courts').hidden = !they?.by; if (they) $('than').textContent = '';
     if (they && they.over) watch_(false);
-    $('over').hidden = watching; $('acts').hidden = true;
+    $('over').hidden = watching; $('acts').hidden = true; if (!watching) say('');
 }
 /** Whoever is done with their run may watch the other court until that is done too. */
 let watching = false;

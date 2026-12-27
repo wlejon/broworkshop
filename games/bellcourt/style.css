@@ -25,7 +25,10 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #17131b; color: #
 section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #17131bf4; }
 #start { background: radial-gradient(ellipse at center, #17131bee 38%, #17131b8c 78%); }
 #doors { background: radial-gradient(ellipse at center, #17131bf2 42%, #17131ba8 80%); gap: 24px; }
-#over { background: #17131bdd; }
+/* (Beside the court, where everybody stands among the lanterns.) */
+#over { right: auto; width: 860px; padding: 60px 190px 0 44px; align-items: flex-start; justify-content: flex-start; background: linear-gradient(90deg, #17131bfc 74%, #17131b00 96%); }
+#over p { text-align: left; }
+#over th { white-space: nowrap; }
 #door-list { display: flex; gap: 20px; }
 .door { width: 250px; height: 372px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 18px; text-align: center; border: 3px solid #0000; }
 .door strong { font-size: 24px; }
@@ -41,7 +44,8 @@ h2 { font-size: 28px; }
 p { margin: 0; max-width: 720px; text-align: center; color: #c1bac6; }
 #does, #mode-says { color: #e9d9a6; }
 #against { color: #9fd0ff; font-size: 22px; font-weight: 700; }
-#courts th, #courts td { padding: 5px 0 5px 26px; text-align: right; }
+#courts th, #courts td { padding: 2px 0 2px 26px; text-align: right; }
+#courts th { padding-left: 0; text-align: left; }
 #watching { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 22px; border-radius: 12px; background: #17131be8; }
 #watching[hidden] { display: none; }
 .pick { display: flex; align-items: center; gap: 8px; }
