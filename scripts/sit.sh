@@ -8,6 +8,7 @@
 #   scripts/sit.sh key   NAME up [milliseconds held]        keys as bro-ctl names them
 #   scripts/sit.sh type  NAME "text"
 #   scripts/sit.sh close NAME
+# SIT_KEPT=file.json before "open": what the game had kept from earlier evenings (its data/.storage.json).
 # The game goes on by the clock between two commands, as it does for anybody.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,6 +20,7 @@ native() { if command -v cygpath >/dev/null; then cygpath -am "$1"; else echo "$
 case "$verb" in
 open)
     home="$(mktemp -d)"
+    [ -z "${SIT_KEPT:-}" ] || { mkdir -p "$home/data"; cp "$SIT_KEPT" "$home/data/.storage.json"; }
     cd "$here"
     BRO_CONTROL="sit-$name" BRO_APP_HOME="$(native "$home")" BROAUDIO_BACKEND=null BRO_WATCH=0 \
         nohup "$bin/bro-headless$exe" --grant declared "$1" "$(native "$here/scripts/sit.js")" -- "${2:-40}" >"$home/log.txt" 2>&1 </dev/null &
@@ -32,5 +34,5 @@ drag) ctl drag "$1,$2" "$3,$4" --ms=350 ;;
 key) ctl key "$1" --hold="${2:-60}" ;;
 type) ctl type "$1" ;;
 close) ctl eval 'globalThis.sitUp = true' ;;
-*) sed -n 2,12p "$0"; exit 2 ;;
+*) sed -n 2,13p "$0"; exit 2 ;;
 esac
