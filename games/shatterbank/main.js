@@ -119,7 +119,9 @@ async function sit() {
     } catch (e) { menu(e.message + '.'); }
 }
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
-function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Leave the table' : 'Sit down'; $('go').textContent = !room || room.where === 'here' ? 'Start' : room.seated && me().next && house().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; }
+function menu(text) { $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Leave the table' : 'Sit down'; const all = room && room.where !== 'here' && room.seated ? everybody(room.state) : [], first = all.length > 1 && firstOf(room.state, all);
+    // (With nobody else at the table there is nobody to ask; and to agree is another thing than to ask.)
+    $('go').textContent = all.length < 2 ? 'Start' : me().next && house().phase !== OVER ? 'Take back the wish for a new night' : first && first !== me() ? `A new night, as ${first.name} asks` : 'Ask for a new night'; }
 /** Whether this person has moved: whoever does not for long can be gone on without. */
 const stirs = watchMoves(), held = () => (stirs() ? 1 : 0);
 function step() { room.once(held()); news(); }

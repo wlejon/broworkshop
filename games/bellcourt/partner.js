@@ -10,7 +10,7 @@ export function value(c) {
     const { court, log } = ring(c), hearts = (o) => o.masks.reduce((n, m) => n + m.hp, 0);
     let v = LANTERNS[court.lamps.filter((l) => l.lit).length];
     v += 7 * (hearts(c) - hearts(court)) - 7 * hearts(c);
-    v += 14 * court.fell * court.fell + 10 * court.struck;
+    v += 14 * court.fell * court.fell + 20 * court.struck;
     v -= 40 * court.masks.filter((m) => m.stray).length;
     v -= 16 * log.filter((e) => e.what === 'reel').length;
     return v;

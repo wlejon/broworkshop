@@ -103,7 +103,9 @@ async function sit() {
     } catch (e) { menu(e.message + '.'); }
 }
 const WHERE = `Friends at another computer? Give its name or address, such as 10.1.0.8. A port, if you were told one, goes behind it: 10.1.0.8:${PORT}`;
-function menu(text) { $('table-says').textContent = text || WHERE; const there = room && room.where !== 'here'; $('join').textContent = there ? 'Leave the table' : 'Sit down'; $('go').textContent = !there ? 'Start' : room.seated && me().next && here().phase !== OVER ? 'Take back the wish for a new night' : 'Ask for a new night'; $('resume').textContent = room && here() && here().phase === OVER ? 'Back to the last night' : 'Go on with the night'; }
+function menu(text) { $('table-says').textContent = text || WHERE; const there = room && room.where !== 'here'; $('join').textContent = there ? 'Leave the table' : 'Sit down'; const all = there && room.seated ? everybody(room.state) : [], first = all.length > 1 && firstOf(room.state, all);
+    // (With nobody else at the table there is nobody to ask; and to agree is another thing than to ask.)
+    $('go').textContent = all.length < 2 ? 'Start' : me().next && here().phase !== OVER ? 'Take back the wish for a new night' : first && first !== me() ? `A new night, as ${first.name} asks` : 'Ask for a new night'; $('resume').textContent = room && here() && here().phase === OVER ? 'Back to the last night' : 'Go on with the night'; }
 
 /** Somebody asks for something at a beat, or shows a piece they hold: it stands beside them for a while. */
 function asked(by, { beat, have, kind, fall, bank }) {
