@@ -28,7 +28,7 @@ export function createState(seed, seats = [], wit = 0.6, fewer = 0) {
         seed: (seed >>> 0) || 1, luck: 1, wit, fewer, runs: 0, frame: 0, phase: PLAY, t: 0, bell: 1, floor: { gold: new Array(TILES).fill(0), cracks: new Array(TILES).fill(0), guards: [], thieves: [], lost: 0, stolen: 0, felled: 0, bears: 0 },
         players: Array.from({ length: SEATS }, (_, i) => ({ i, on: !!seats[i], name: seats[i]?.name || '', computer: !!seats[i]?.computer, hands: 0, done: false, gift: -1, next: null, book: seats[i]?.book || null, before: 0, did: { deeds: 0, smashed: 0, most: 0 } })),
         /** What was done since the bell: the floor before each deed, and by whom. */
-        back: [], /* Tiles whose pile or guard computer partners leave alone. */ held: [], gifts: [], show: [], last: null, /* The gold there was after each bell. */ sums: [], best: 0, events: [], nextId: 1, wait: 0,
+        back: [], /* Tiles whose pile or guard computer partners leave alone. */ held: [], gifts: [], show: [], last: null, /* The gold there was after each bell, and how much all guards had grown. */ sums: [], grown: [], best: 0, events: [], nextId: 1, wait: 0,
     };
     const { floor } = s, many = playing(s);
     [[2, 3], [4, 2], [6, 3], [4, 4]].slice(0, 2 + (many > 2)).forEach(([x, y]) => { floor.gold[tileAt(x, y)] = 8; });
@@ -126,7 +126,7 @@ function bell(s) {
     s.steps = s.show.reduce((a, e) => (e.step < 99 ? Math.max(a, e.step) : a), 0) + 1;
     s.phase = RINGS; s.t = 0; s.back = [];
     const { stolen, lost, bears, felled } = s.floor;
-    s.last = { stolen, lost, bears, felled, sum: sum(s.floor) }; s.best = Math.max(s.best, s.last.sum); s.sums.push(s.last.sum);
+    s.last = { stolen, lost, bears, felled, sum: sum(s.floor) }; s.best = Math.max(s.best, s.last.sum); s.sums.push(s.last.sum); s.grown.push(s.floor.guards.reduce((a, g) => a + g.grown, 0));
     say(s, { what: 'bell', ...s.last });
 }
 /** What can be had when a floor is behind them: a guard more, or something for those there are. */

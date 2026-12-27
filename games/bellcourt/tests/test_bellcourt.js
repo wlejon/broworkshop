@@ -33,7 +33,7 @@ const left = (c) => c.masks.map((m) => [m.id, m.hp]);
     const d = court([mask(1, PIKE, 8, 5, 0)], [[7, 5, 0]]); act(d, d.players[0], PUSH, 1); same(left(d), [[1, 2]], 'against the wall it loses a heart');
     const e = court([mask(1, PIKE, 3, 0, 0)], [[0, 0, 2]]); act(e, e.players[0], SWAP, 1); same([e.players[0].x, e.masks[0].x], [3, 0], 'the Heel changes places from afar');
     const f = court([mask(1, PIKE, 4, 0, 0)], [[0, 0, 3]]); act(f, f.players[0], PULL, 1); same(f.masks[0].x, 3, 'the Caller calls it closer');
-    const g = court([mask(1, PIKE, 1, 0, 0)], [[0, 0, 0], [2, 0, 0]]); act(g, g.players[0], PUSH, 1); same([left(g), g.players[1].x], [[[1, 3]], 2], 'nobody is pushed or hurt by another person');
+    const g = court([mask(1, PIKE, 1, 0, 0)], [[0, 0, 0], [2, 0, 0]]); const with_ = g.players[0].deeds; ok(!act(g, g.players[0], PUSH, 1), 'a push against a person cannot be done'); same([left(g), g.players[1].x, g.players[0].deeds], [[[1, 3]], 2, with_], 'nobody is pushed or hurt by another person, and it costs nothing');
     ok(!walk(court([]), { x: 0, y: 0, steps: 3 }, 4, 0), 'nobody walks further than they can');
 }
 {

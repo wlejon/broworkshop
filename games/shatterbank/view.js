@@ -227,7 +227,12 @@ export function createView(canvas) {
             const { names, rung, gold, mine, bell, over } = ui.they, mx = x - wide + wide * Math.min(1, gold / most), far = over ? 'at the end' : `at bell ${bell}`;
             if (rung) { g.fillStyle = '#9fd0ff'; g.strokeStyle = '#17131d'; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, 298); g.lineTo(mx - 8, 284); g.lineTo(mx + 8, 284); g.closePath(); g.fill(); g.stroke(); }
             text('The other house', x, 372, { size: 15, colour: SOFT, align: 'right' }); text(names.join(' and '), x, 394, { size: 18, colour: '#9fd0ff', align: 'right', weight: 700 }); text(far, x, 416, { size: 15, colour: SOFT, align: 'right' });
-            if (rung) { text(`after bell ${rung}`, x, 448, { size: 15, colour: SOFT, align: 'right' }); text(`they ${gold}, you ${mine}`, x, 472, { size: 20, colour: mine >= gold ? GREEN : RED, align: 'right', weight: 700 }); }
+            // (Gold alone would mislead: whoever has smashed much is poor now and strong later.)
+            if (rung) {
+                const row = (label, a, b, y) => { text(label, x - 130, y, { size: 15, colour: SOFT, align: 'right' }); text(String(a), x - 62, y, { size: 20, colour: '#9fd0ff', align: 'right', weight: 700 }); text(String(b), x, y, { size: 20, colour: b >= a ? GREEN : RED, align: 'right', weight: 700 }); };
+                text(`after bell ${rung}`, x - 130, 448, { size: 15, colour: SOFT, align: 'right' }); text('they', x - 62, 448, { size: 15, colour: SOFT, align: 'right' }); text('you', x, 448, { size: 15, colour: SOFT, align: 'right' });
+                row('gold', gold, mine, 474); row('guards grown', ...ui.they.grown, 500);
+            }
         }
         if (s.phase === RINGS) {
             // What it has brought up to now.

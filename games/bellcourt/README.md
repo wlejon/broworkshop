@@ -17,7 +17,9 @@ are done the bell rings and the masks strike, each other if it was done well.
 - **Before the bell** the page shows what it would bring: hearts lost, who falls,
   which lantern goes out. Pointing at a deed shows the court as it would be after.
   One's own last deed can be taken back, as long as nobody has done anything since;
-  a walk also after that. When something cannot be done the page says why.
+  a walk also after that. When something cannot be done the page says why. A deed is
+  meant for a mask as one sees it: if somebody else moves it first, the buttons close
+  and nothing is done or used up. A mask cannot be pushed against a person.
 - **Partners** played by the computer act after people are done. What they are going
   to do stands on the court beforehand, in their colour and in words, and changes
   with what people do; what the bell is said to bring has it in it.
@@ -48,7 +50,8 @@ swaps, C calls; Z takes back, H hints, Enter rings.
 others give that computer's name or address on the first page. Whoever comes takes
 over from a partner or stands beside the rest; for whoever goes the computer goes on.
 A right click points at a stone for the others to see, and on one of the buttons
-about a mask it proposes that deed to them. A few words ("Wait", "Go on", "Well
+about a mask it proposes that deed to them, until the mask stands another way. One
+can point at a stone and propose a deed at the same time. A few words ("Wait", "Go on", "Well
 done", "I can't") and a microphone, which is off until somebody switches on their
 own, stand at the lower left (`lib/together/talk.js`). "Menu" leads back to the first
 page, where one gets up from the table or goes on. Above them one reads who has come, who has gone, and

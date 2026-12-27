@@ -25,7 +25,7 @@ function newNight(g, partners, wit, mode) {
 const OTHERS = ['Ilse', 'Rook', 'Fenna', 'Joost'];
 
 export const game = {
-    id: 'shatterbank', version: 3, seats: SEATS, fps: 60,
+    id: 'shatterbank', version: 4, seats: SEATS, fps: 60,
     begin: (seed) => ({ seed, frame: 0, runs: 0, mode: TOGETHER, led: -1, counted: false, at: [0, 0, 0, 0], houses: [createState(seed)] }),
     sit(g, i, name, kept) {
         if (g.houses.length > 1) {
@@ -77,5 +77,5 @@ export function others(g, h) {
     const mine = g.houses[h], s = g.houses[1 - h];
     if (!s) return null;
     const rung = Math.min(mine.sums.length, s.sums.length), ended = s.phase === OVER && mine.phase === OVER;
-    return { names: s.players.filter((p) => p.on).map((p) => p.name), many: playing(s), bell: s.bell, over: s.phase === OVER, rung, gold: rung ? s.sums[rung - 1] : 0, mine: rung ? mine.sums[rung - 1] : 0, ended, sum: s.sum };
+    return { names: s.players.filter((p) => p.on).map((p) => p.name), many: playing(s), bell: s.bell, over: s.phase === OVER, rung, gold: rung ? s.sums[rung - 1] : 0, mine: rung ? mine.sums[rung - 1] : 0, grown: rung ? [s.grown[rung - 1], mine.grown[rung - 1]] : [0, 0], ended, sum: s.sum };
 }

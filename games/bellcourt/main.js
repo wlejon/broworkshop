@@ -1,6 +1,6 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { WIDE, BOONS, ROLES, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk } from "./court.js";
+import { WIDE, BOONS, ROLES, PUSH, TURN, SWAP, PULL, reach, approach, whyNot, ring, can, copy, walk, stands } from "./court.js";
 import { PLAY, DOORS, OVER, OPS, COURTS, TIRED, createState, stepBack } from "./rules.js";
 import { carryOut, sentence } from "./intent.js";
 import { game } from "./game.js";
@@ -28,10 +28,26 @@ export function begin({ partners = kept.partners, wit = kept.wit, seed = 1 + Mat
     tell(OPS.RUN, partners, wit); tell(OPS.ROLE, kept.role);
     enter();
 }
-/** Somebody points at a stone, or shows a deed they would have done to a mask: all see it for a while. */
-function pointed(by, { square = -1, id, deed, turn, f } = {}) {
+/** Somebody points at a stone, or shows a deed they would have done to a mask as it stands (`saw`): all see it for a while, one of each from everybody. */
+function pointed(by, { square = -1, id, deed, turn, f, saw } = {}) {
     if (deed === undefined && !(square >= 0 && square < WIDE * 7)) return;
-    ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, square, id, deed, turn, f, at: performance.now() });
+    ui.points = ui.points.filter((o) => o.by !== by || (o.deed === undefined) !== (deed === undefined)); ui.points.push({ by, square, id, deed, turn, f, saw, at: performance.now() });
+}
+/**
+ * The buttons stand about a mask as it was when they came up. When somebody else
+ * moves it they go, and a click that was on its way to one of them does nothing.
+ */
+let about = null, gone = null;
+function watch(s) {
+    const m = s.masks.find((o) => o.id === ui.chosen), now = m ? stands(m) : 0;
+    if (ui.chosen >= 0 && about && about.id === ui.chosen && about.now !== now) {
+        const by = s.events.findLast((e) => (e.what === 'deed' && e.mask === ui.chosen) || e.what === 'undone'), who = by && by.p !== ui.me && s.players[by.p];
+        gone = { at: performance.now(), spots: view.buttons().map(({ x, y, r }) => ({ x, y, r })) };
+        ui.chosen = -1; say(`${who ? who.name : 'Somebody'} has ${m ? 'just moved it: look at it again' : 'just felled it'}`);
+    }
+    about = ui.chosen >= 0 ? { id: ui.chosen, now } : null;
+    // What was proposed is no more to be done once the mask stands another way.
+    ui.points = ui.points.filter((o) => !o.saw || s.masks.some((q) => q.id === o.id && stands(q) === o.saw));
 }
 function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; }
 function enter() {
@@ -69,6 +85,7 @@ function news() {
     for (const e of s.events) {
         if (e.id <= seen) continue;
         seen = e.id;
+        if (e.what === 'moved' && e.p === ui.me) say('Somebody has just moved it: nothing is done');
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has done something since: only the last thing can be taken back`);
         if (e.what === 'reel' && e.p === ui.me && !struck) { struck = true; say('You were struck: one deed fewer at the next bell', 600); }
         if (e.what === 'has' && e.p === ui.me) say(`${s.players[e.by].name} is the ${ROLES[e.role].name} already: you are the ${ROLES[me().role].name}, who ${ROLES[me().role].says}`, 900);
@@ -83,6 +100,7 @@ function news() {
         if (e.what === 'turn' && s.bell === 1 && s.court === 1) say('Click a mask for what you can do to it. You walk there by yourself', 900);
         if (e.what === 'bell') { ui.chosen = -1; ui.hint = null; }
     }
+    watch(s);
     if (room.where !== 'here') comings.look(s.players, ui.me, s.phase === PLAY);
     if (quiet && !--quiet) $('say').textContent = '';
     // (How the court ended is seen first; then the doors stand before it.)
@@ -136,6 +154,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (!live() || room.state.phase !== PLAY || e.button) return;
     const { state: s } = room, b = view.buttonAt(e.clientX, e.clientY), p = me();
     if (b) { deal(b.deed, b.id, b.turn, b.f); ui.still = true; return; }
+    if (gone && performance.now() - gone.at < 1200 && gone.spots.some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('It has just been moved by somebody else: nothing is done'); return; }
     // (Just beside one of the buttons one meant the button.)
     if (view.buttons().some((o) => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r + 12)) { say('Just beside the button: nothing is done'); return; }
     ui.hint = null;
@@ -148,7 +167,7 @@ canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     const b = ui.chosen >= 0 && view.buttonAt(e.clientX, e.clientY), others = talk && talk.voice.with, show = (what) => { talk.point(what); pointed(ui.me, what); };
     // On a button about a mask: this is what one would have done, by whoever can.
-    if (b && others) { show({ id: b.id, deed: b.deed, turn: b.turn, f: b.f }); ui.chosen = -1; return; }
+    if (b && others) { show({ id: b.id, deed: b.deed, turn: b.turn, f: b.f, saw: stands(room.state.masks.find((m) => m.id === b.id)) }); ui.chosen = -1; return; }
     if (ui.chosen >= 0) { ui.chosen = -1; return; }
     const square = live() ? view.squareAt(e.clientX, e.clientY, room.state) : -1;
     if (square >= 0 && others) show({ square });
@@ -172,8 +191,8 @@ function deal(deed, id, turn, f = -1) {
     const s = room.state, p = me(), m = s.masks.find((o) => o.id === id), to = m && approach(s, p, deed, m, f);
     ui.hint = null;
     if (!to) { if (m) { const why = p.done ? 'you have rung already' : whyNot(s, p, deed, m, f); say(why[0].toUpperCase() + why.slice(1)); } return; }
-    if (to.steps) tell(OPS.WALK, to.x, to.y);
-    tell(OPS.DEED, deed, id, turn);
+    if (to.steps) tell(OPS.WALK, to.x, to.y, id, stands(m));
+    tell(OPS.DEED, deed, id, turn, stands(m));
     // (The buttons give the court free again.)
     ui.chosen = -1;
 }

@@ -4,11 +4,11 @@ import { game } from "/app/game.js";
 import { search } from "/app/partner.js";
 import { OPS, PLAY, DOORS, people } from "/app/rules.js";
 
-let table = null, room = null, turn = '';
-/** What a person does: thinks once a bell, says it all and is done; and points at a door. */
+let table = null, room = null, turn = '', still = false;
+/** What a person does: thinks once a bell, says it all and is done; and points at a door. (`still`: only what they are told to.) */
 function play() {
     const s = room.state, p = s.players[room.seat], now = [s.runs, s.court, s.bell, s.phase].join();
-    if (room.seated && p.on && now !== turn && s.t > 15) {
+    if (!still && room.seated && p.on && now !== turn && s.t > 15) {
         turn = now;
         if (s.phase === PLAY && people(s)[0] === p) for (const w of search(s, p, 2).words) room.say(w);
         if (s.phase === PLAY) room.say([OPS.DONE]);
@@ -18,6 +18,7 @@ function play() {
 }
 onmessage = async (e) => {
     const m = e.data;
+    if (m.still) still = true;
     if (m.table) table = serve(game, { port: m.table });
     if (m.join) { try { room = await join(game, { host: '127.0.0.1', port: m.join, name: m.name }); setInterval(() => { if (room) play(); }, 8); } catch (x) { postMessage({ why: x.message }); return; } }
     if (m.join) { room.told = []; const { onpass } = room; room.onpass = (seat, what) => { onpass(seat, what); room.told.push(what); }; }

@@ -78,7 +78,8 @@ export async function createView(canvas, under) {
         const left = x - wide / 2 + px * 0.5;
         if (m.kind !== DRUM) { g.beginPath(); g.arc(left + px * 0.6, y - px * 0.5, px * 0.66, 0, TAU); g.fillStyle = '#efe6d2'; g.fill(); write(String(k + 1), left + px * 0.6, y - px * 0.46, px * 0.95, '#1b1720', 'center', 800); }
         write(name, m.kind === DRUM ? x : left + px * 1.6, y - px * 0.48, px, TEXT, m.kind === DRUM ? 'center' : 'left', 700);
-        for (let i = 0; i < m.most; i++) { g.beginPath(); g.arc(x + (i - (m.most - 1) / 2) * dot, y + px * 0.6, dot * 0.36, 0, TAU); g.fillStyle = i < m.hp - (how.lose || 0) && !how.falls ? '#ff9d8b' : i < m.hp ? '#ffffff' : '#4a434f'; g.fill(); }
+        // (More hearts than can be told apart are a number.)
+        if (m.most > 6) { const left = m.hp - (how.falls ? m.hp : how.lose || 0); write(left < m.hp ? `${m.hp} \u2192 ${left}\u2665` : `${m.hp}\u2665`, x, y + px * 0.55, px * 1.05, '#ff9d8b', 'center', 800); } else for (let i = 0; i < m.most; i++) { g.beginPath(); g.arc(x + (i - (m.most - 1) / 2) * dot, y + px * 0.6, dot * 0.36, 0, TAU); g.fillStyle = i < m.hp - (how.lose || 0) && !how.falls ? '#ff9d8b' : i < m.hp ? '#ffffff' : '#4a434f'; g.fill(); }
         const [hx, hy] = onScreen(at[0], at[1], 1.55);
         if (how.falls) plate('falls', hx, hy, 17, '#ffe08a'); else if (how.lose) plate('\u2212' + how.lose, hx, hy, 17, '#fff');
     }
@@ -142,7 +143,7 @@ export async function createView(canvas, under) {
             // (While the buttons stand about a mask one's own tags stay out from under them.)
             if (!mine || !chosen) plate(mine ? 'You' : o.name, x, y, Math.max(12, u * 0.14), PEOPLE[p.i]);
             else if (trying && (me.x !== p.x || me.y !== p.y)) { const [hx, hy] = onScreen(at[0], at[1], 1.5); plate('You, if you click', hx, hy, 15, PEOPLE[p.i]); }
-            if (after && after.court.players[p.i].reels) { const [hx, hy] = onScreen(at[0], at[1], 1.5); plate(mine ? 'struck: a deed less at the next bell' : 'struck', hx, hy, 15, '#ff9a8a'); }
+            if (after && after.court.players[p.i].reels) { const [hx, hy] = onScreen(at[0], at[1], 1.5); plate('struck', hx, hy, 15, '#ff9a8a'); }
             if (mine && play && !me.done && !chosen) plate(`${p.steps} ${p.steps === 1 ? 'step' : 'steps'}, ${p.deeds} ${p.deeds === 1 ? 'deed' : 'deeds'}`, x, y + u * 0.24, Math.max(12, u * 0.13), p.deeds ? TEXT : SOFT, 600);
         }
         if (plan) for (const mate of plan.mates) intent(c, mate);
@@ -190,7 +191,7 @@ export async function createView(canvas, under) {
 
     function around(s, ui, after, m, look, plan) {
         write(`Court ${s.court} of ${COURTS}`, 24, 34, 24, TEXT, 'left', 750);
-        write(`Bell ${s.bell}${s.bell >= TIRED ? ': the masks tire' : ''}`, 24, 63, 16, SOFT, 'left');
+        write(`Bell ${s.bell}${s.bell >= TIRED ? ': the masks tire, each loses a heart' : ''}`, 24, 63, 16, SOFT, 'left');
         write(String(s.points), W - 24, 34, 28, '#ffe08a', 'right', 800);
         write(s.worth > 1 ? `points, here times ${s.worth}` : 'points', W - 24, 63, 15, SOFT, 'right');
         if (after) {
@@ -210,7 +211,7 @@ export async function createView(canvas, under) {
             const mate = plan && plan.mates.find((o) => o.i === p.i);
             if (ui.speaks(p.i)) { g.beginPath(); g.arc(36, y, 16, 0, TAU); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
             if (mate) { y = lines('Will ' + sentence(mate.steps), 58, y + 45, 15, 178, PEOPLE[p.i]) + 28; continue; }
-            const did = s.phase === MATES && s.queue.some((o) => o.i === p.i) ? 'at it' : p.done ? 'done' : p.computer ? 'goes after you' : s.phase === PLAY ? `${p.deeds} ${p.deeds === 1 ? 'deed' : 'deeds'} left` : '';
+            const did = s.phase === MATES && s.queue.some((o) => o.i === p.i) ? 'at it' : p.done ? (p.deeds && s.phase === PLAY ? `done, with ${p.deeds} ${p.deeds === 1 ? 'deed' : 'deeds'} left` : 'done') : p.computer ? 'goes after you' : s.phase === PLAY ? `${p.deeds} ${p.deeds === 1 ? 'deed' : 'deeds'} left` : '';
             write(did, 58, y + 45, 15, p.done ? '#9ad8a6' : SOFT, 'left');
             y += 82;
         }
