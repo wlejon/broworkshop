@@ -5,7 +5,7 @@ import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
 import { CHARMS, HABITS, KINDS, PUSH_COST, value, sunk, muster } from '/app/beats.js';
-import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, BEAT } from '/app/rules.js';
+import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, BUSY, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -21,7 +21,7 @@ const SHAPES = ['▲', '●', '■', '◆'];
 const kept = { loud: 0.7, name: '', where: '', mates: 1, bank: 0, best: 0, album: [], from: 1, tired: 0, tip: 0, laid: 0, turns: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
 const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
-let at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = 0, seated = [];
+let at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = 0, seated = [], asked = '';
 const sound = createSound(kept.loud);
 addEventListener('pointerdown', () => sound.begin(), { capture: true }); addEventListener('keydown', () => sound.begin(), { capture: true });
 const draft = new Draft({ remake: true }), places = new Places(), hint = new Set();
@@ -59,7 +59,8 @@ const spot = (cell) => { const p = stand(cell), [x, y] = onScreen(p.x, 0.6, p.z)
 const plans = () => [...draft.sets, ...sent.flatMap((o) => o.plan)];
 function why(ids) {
     const numbers = new Set(ids.map(numberOf)), colours = new Set(ids.map(colourOf));
-    if (ids.length < 3) return 'needs ' + (3 - ids.length) + ' more';
+    const nobody = ids.length > 1 && s.seats.some((p, i) => i !== me && p.in) && !s.seats.some((p, i) => p.in && p.hand.some((id) => completes(ids, id)));
+    if (ids.length < 3) return 'needs ' + (3 - ids.length) + ' more' + (nobody ? ', nobody has it' : '');
     if (numbers.size === 1) return 'one kind twice';
     if (colours.size === 1) return numbers.size < ids.length ? 'one number twice' : 'not in a row';
     return numbers.size < colours.size ? 'numbers differ' : 'kinds differ';
@@ -95,6 +96,8 @@ function draw(wish = null) {
 function mark(id, how) {
     const e = pieces[id];
     e.classList.toggle('open', !!how.open); e.classList.toggle('fresh', !!how.fresh); e.classList.toggle('naps', !!how.naps); e.classList.toggle('acts', !!how.acts); e.classList.toggle('shown', hint.has(id));
+    const to = s.phase === 'plan' && s.seats[me].hand.includes(id) ? neededBy(s, me, id) : -1;
+    if (to >= 0) e.dataset.wants = s.seats[to].name + ' needs it: right click'; else delete e.dataset.wants;
     e.classList.toggle('can', s.phase === 'spoils' && !!s.table.find((t) => t.includes(id)));
 }
 
@@ -331,7 +334,10 @@ function help() {
     draw();
 }
 /** Points at one, for the others to see. */
-function show(id) { talk.point({ id }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
+function show(id) {
+    const to = s.phase === 'plan' && s.seats[me].hand.includes(id) ? neededBy(s, me, id) : -1;
+    if (to >= 0) { room.say([GIVE, id, to]); return; }
+    talk.point({ id }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
 function shown(seat, { id }) {
     if (!Number.isInteger(id) || !pieces[id] || !s.seats[seat]) return;
     if (at.has(id) && !s.seats[me].hand.includes(id)) label(id, s.seats[seat].name);
@@ -354,6 +360,7 @@ function laid() {
     for (const o of news) {
         heard = Math.max(heard, o.f);
         const by = o.who !== me && s.frame - o.f < 60 && s.seats[o.who] ? s.seats[o.who].name : '';
+        if (o.t === 'give') { if (o.to === me && s.seats[o.who] && s.frame - o.f < 60) { note(s.seats[o.who].name + ' gives you ' + SHAPES[colourOf(o.id)] + ' ' + numberOf(o.id)); setTimeout(() => label(o.id, 'for you'), 50); sound.swap(); } continue; }
         if (o.t === 'worse' && s.frame - o.f < 60) note((by ? by + ' has changed something: ' : 'With that ') + (o.won ? 'it would stand, with ' + o.life + ' left' : 'the light would go out'));
         else if (o.t === 'carry' && by && at.has(o.id)) label(o.id, by + (o.on ? ': climbs' : ': goes home'));
         else if (o.t === 'lay' && by && at.has(o.laid[0])) label(o.laid[0], by);
@@ -465,23 +472,31 @@ function frame(now) {
     if (!room) return;
     const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
     before = now;
-    room.frame(0, now);
+    room.frame(hold || !draft.empty ? BUSY : 0, now);
     s = room.state;
     // Just seated, the stair is not here yet.
     if (!s.keeper) return;
     happens();
     sound.frame(now);
     look();
+    ask();
     laid();
     // Whoever is held is under the pointer; the rest go where their set stands.
     if (hold && hold.moved) { const [x, , z] = onFloor(...hold.at, 1); at.set(hold.id, { x, y: 0.4, z, held: true }); }
     stage.draw(dt, s.us.light / s.us.full);
     for (const id of at.keys()) { const b = stage.beings[id], [x, y, k] = onScreen(b.x, b.y + 0.6, b.z); pieces[id].style.transform = `translate(${(x - box.p / 2).toFixed(1)}px, ${(y - box.p / 2).toFixed(1)}px) scale(${(k / box.scale).toFixed(3)})`; }
 }
+/** What somebody has begun and cannot finish, everybody at the table sees. */
+function ask() {
+    const begun = s.phase === 'plan' ? draft.sets.filter((o) => o.length > 1 && !kindOf(o)) : [], now = JSON.stringify(begun);
+    if (now === asked) return;
+    asked = now;
+    room.say([SHOW, ...planToBytes(begun)]);
+}
 function look() {
     const mine = s.seats[me];
     sent = sent.filter((o) => s.frame < o.until && o.plan.some((p) => !s.table.some((t) => t.length === p.length && p.every((id) => t.includes(id)))));
-    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.out, p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life]);
+    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.out, p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life, s.seats.map((p) => p.show)]);
     if (look === drawn) return;
     drawn = look;
     if (s.phase !== 'plan') draft.clear();

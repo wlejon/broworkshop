@@ -7,7 +7,9 @@ import { CHARMS, HABITS, turn, value } from './beats.js';
 
 export const SEATS = 4, LIGHT = 50, BEAT = 34, HAND_MOST = 10, CHARMS_MOST = 6, SWAPS = 2;
 /** The first byte of a command. */
-export const LAY = 1, READY = 2, PICK = 3, BACK = 5, SHOW = 6, MATES = 7, AGAIN = 8, POINT = 9, SEND = 10, SWAP = 11, OUT = 12;
+export const LAY = 1, READY = 2, PICK = 3, BACK = 5, SHOW = 6, MATES = 7, AGAIN = 8, POINT = 9, SEND = 10, SWAP = 11, OUT = 12, GIVE = 13;
+/** Held while somebody moves a creature or has a set half made. */
+export const BUSY = 1;
 
 export function chance(s, n) {
     s.rng = (s.rng + 0x6d2b79f5) >>> 0;
@@ -80,11 +82,11 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 10, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 11, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
-            keeper: null, turn: null, beat: 0, at: 0, seats: Array.from({ length: SEATS }, seat), log: [], ended: null, says: 0 };
+            keeper: null, turn: null, beat: 0, at: 0, seats: Array.from({ length: SEATS }, seat), log: [], ended: null, says: 0, quiet: 0 };
     },
 
     sit(s, i, name, kept) {
@@ -114,6 +116,8 @@ export const game = {
         if (s.log.length > 40) s.log.splice(0, 20);
         if (s.phase === 'rest') return;
         commands.forEach((c, i) => { if (c && s.seats[i].in && !s.seats[i].mate) obey(s, i, c); });
+        const person = (i) => s.seats[i].in && !s.seats[i].mate;
+        s.quiet = commands.some((c, i) => c && c[0] !== SHOW && person(i)) || held.some((h, i) => h & BUSY && person(i)) ? 0 : s.quiet + 1;
         for (let i = 0; i < SEATS; i++) if (s.seats[i].in && s.seats[i].mate) mate(s, i);
         if (s.phase === 'plan') { if (s.seats.every((p) => !p.in || p.ready)) act(s); }
         else if (s.phase === 'act') { if (--s.at <= 0) { s.beat++; s.at = BEAT; if (s.beat > s.turn.beats.length + 1) after(s); } }
@@ -155,6 +159,7 @@ function obey(s, i, c) {
         if (c[0] === BACK) takeBack(s, i, c[1]);
         if (c[0] === OUT) sendOut(s, i, c[1]);
         if (c[0] === SWAP) swap(s, i, c[1]);
+        if (c[0] === GIVE) give(s, i, c[1], c[2]);
         if (c[0] === READY) p.ready = !!c[1];
     }
     if (s.phase === 'spoils' && c[0] === SEND) send(s, i, c[1]);
@@ -252,6 +257,20 @@ function home(s, sets) {
     }
 }
 
+/** Whether `id` makes a set of what somebody has begun. */
+export const completes = (begun, id) => !begun.includes(id) && !!kindOf([...begun, id]);
+/** For whom of the others a creature is just what they need: a seat, or -1. */
+export const neededBy = (s, i, id) => s.seats.findIndex((o, j) => j !== i && o.in && !o.ready && o.show.some((begun) => completes(begun, id)));
+/** A creature goes from one hand into another's. */
+export function give(s, i, id, to) {
+    const p = s.seats[i], o = s.seats[to];
+    if (!o || !o.in || to === i || !p.hand.includes(id)) return false;
+    p.hand = p.hand.filter((x) => x !== id);
+    o.hand.push(id);
+    s.log.push({ t: 'give', who: i, to, id, f: s.frame });
+    return true;
+}
+
 /** Twice a turn a creature of the hand goes into the bag, and another comes. */
 export function swap(s, i, id) {
     const p = s.seats[i];
@@ -330,7 +349,7 @@ function after(s) {
         k.roll = [chance(s, 99), chance(s, 99), chance(s, 99)];
         s.phase = 'plan';
         s.started = s.table.map((o) => [...o]);
-        for (const p of s.seats) if (p.in) { p.ready = false; p.fresh = []; p.swapped = 0; p.moves = 0; draw(s, p, p.hand.length && s.seats.filter((o) => o.in).length > 1 ? 2 : 3); }
+        for (const p of s.seats) if (p.in) { p.ready = false; p.fresh = []; p.swapped = 0; p.moves = 0; p.show = []; draw(s, p, p.hand.length && s.seats.filter((o) => o.in).length > 1 ? 2 : 3); }
         // (One more goes round the table, so that few have as much to do as many.)
         const in_ = s.seats.filter((p) => p.in);
         draw(s, in_[k.turn % in_.length], 1);
@@ -398,11 +417,11 @@ function mate(s, i) {
     const p = s.seats[i];
     if (p.wait-- > 0) return;
     if (s.phase === 'spoils') { const who = s.seats.filter((o) => o.in && !o.mate); if (!p.took && who.every((o) => o.took)) p.took = who.length ? who[0].took : s.offer[chance(s, 3)]; return; }
-    if (s.phase !== 'plan' || p.ready) return;
-    p.wait = 30 + chance(s, 25);
-    // The turn is the people's: a partner lays no more than they do, and nothing before them, until somebody says strike.
+    if (s.phase !== 'plan') return;
     const who = s.seats.filter((o) => o.in && !o.mate);
-    if (who.length && !who.some((o) => o.ready) && p.moves >= who.reduce((n, o) => n + o.moves, 0)) return;
+    if (who.length) { along(s, i, who); return; }
+    if (p.ready) return;
+    p.wait = 30 + chance(s, 25);
     const got = find(s.table, p.hand, { deep: 2, tries: 160 });
     if (got && lay(s, i, got.plan).ok) { p.tries = 0; return; }
     if (improve(s, i)) { p.tries = 0; return; }
@@ -414,6 +433,37 @@ function mate(s, i) {
         sendOut(s, i, best);
     }
     if (++p.tries >= 4) { p.ready = true; p.tries = 0; }
+}
+/** So long nobody touches anything before a partner goes on by itself. */
+const QUIET = 8 * 60;
+/**
+ * A partner beside people. The turn is theirs: it gives what somebody's begun set needs, adds
+ * to the stair out of its own hand as often as they do or when they rest, and leaves every
+ * set as it was made. After the strike is called it changes nothing, but to save the light.
+ */
+function along(s, i, who) {
+    const p = s.seats[i];
+    p.wait = 24 + chance(s, 16);
+    for (const id of p.hand) { const to = neededBy(s, i, id); if (to >= 0 && !s.seats[to].mate) { give(s, i, id, to); return; } }
+    if (p.ready) return;
+    if (who.every((o) => o.ready)) {
+        if (ending(forecast(s)) === 0 && p.tries++ < 6 && (add(s, i) || improve(s, i, 8))) return;
+        if (ending(forecast(s)) > 0 || p.tries >= 6) { p.ready = true; p.tries = 0; }
+        return;
+    }
+    if (s.quiet < 30 || s.quiet < QUIET && p.moves >= who.reduce((n, o) => n + o.moves, 0)) return;
+    if (!add(s, i) && p.hand.length > 5) swap(s, i, p.hand[chance(s, p.hand.length)]);
+}
+/** Lays a set out of its own hand or adds to one that stands, whichever helps most. */
+function add(s, i) {
+    const p = s.seats[i], own = s.table.length < room(s) ? find([], p.hand, { deep: 0 }) : null, plans = own ? [own.plan] : [];
+    for (const id of p.hand) for (const t of s.table) if (kindOf([...t, id])) plans.push([[...t, id]]);
+    let best = null, most = worth(forecast(s));
+    for (const plan of plans) {
+        const used = new Set(plan.flat()), v = worth(forecast(s, [...s.table.filter((t) => !t.some((id) => used.has(id))), ...plan]));
+        if (v > most) { most = v; best = plan; }
+    }
+    return !!best && lay(s, i, best).ok;
 }
 export function improve(s, i, looks = 4) {
     const now = worth(forecast(s));
