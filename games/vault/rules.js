@@ -65,7 +65,9 @@ export function createState(seed, seats, house = 0) {
         touched: BENCHES.map(() => 0),
         /** How often people have laid something since the bell, and in which frame last; and for how long all of them have been done. */
         turns: 0, laid: -999, wait: 0,
-        strikes: [], coins: [], alarm: 0, nextId: 1, events: [],
+        strikes: [], coins: [], alarm: 0,
+        /** Of the last sweep: the blows held, and the circuits lost. And the benches people have changed since the bell. */
+        held: 0, broken: 0, theirs: [], nextId: 1, events: [],
         /** Of this sweep's gold: thrown out, picked up, crushed. And how long the open vault still pours. */
         tally: { thrown: 0, got: 0, crushed: 0 }, flood: 0,
         /** What the room's lock asks for and has; how many have opened; what everybody has been given; the doors to choose from. */
@@ -188,6 +190,9 @@ function announce(state) {
         state.strikes.push({ beat, n: turned(state, beat), need: heavy ? 2 : 1, habit: house.newest ? NEWEST : habit, target: -1, x: 0, y: 0, locked: false, braced: false, lured: false, done: false });
     }
     state.strikes.sort((a, b) => a.beat - b.beat);
+    // The warden learns: for every two blows held at the last bell one comes that no brace holds (`bare`). Only a lure tells it where to.
+    const left = state.strikes.map((_, i) => i);
+    for (let k = Math.floor(state.held / 2); k > 0 && left.length; k--) state.strikes[left.splice(chance(state, left.length), 1)[0]].bare = true;
 }
 
 /**
@@ -202,7 +207,7 @@ export function foresee(state, s) {
         if (kindOf(id) === LURE && !lured) { target = b; lured = true; }
         if (kindOf(id) === BRACE) braces++;
     }
-    const braced = braces >= s.need;
+    const braced = !s.bare && braces >= s.need;
     const after = target < 0 && s.habit === HUNTER ? richest(state) : null, [x, y] = target >= 0 ? BENCHES[target] : after ? [after.x, after.y] : [-9, -9];
     return { target, x, y, lured, braced };
 }
@@ -257,7 +262,7 @@ export function order(state, p, [op, piece = 0, bench = 0]) {
     const got = settle(state, p);
     if (!got) return;
     if (got.laid || got.moved) {
-        if (!p.computer) { state.turns++; state.laid = state.frame; }
+        if (!p.computer) { state.turns++; state.laid = state.frame; for (const b of got.benches) if (!state.theirs.includes(b)) state.theirs.push(b); }
         p.did.landed++; p.did.moved += got.moved; p.did.best = Math.max(p.did.best, got.moved);
         say(state, 'landed', { p: p.i, benches: got.benches, laid: got.laid, moved: got.moved });
     }
@@ -322,7 +327,7 @@ function walkWarden(state, s) {
 function ring(state) {
     // (The first time there is longer until the first beat: to find out how one runs.)
     state.phase = SWEEP; state.t = state.round === 1 ? -LEAD : 0; state.wait = 0; state.turns = 0;
-    state.tally = { thrown: 0, got: 0, crushed: 0 };
+    state.tally = { thrown: 0, got: 0, crushed: 0 }; state.held = state.broken = 0;
     for (const p of state.players) {
         if (!p.on) continue;
         if (p.banking) bank(state, p);
@@ -408,7 +413,8 @@ function throwCoins(state, b, v) {
 function strike(state, s, live) {
     s.done = true;
     if (s.x < 0) return;
-    if (live.filter(([id]) => kindOf(id) === BRACE).length >= s.need) {
+    if (!s.bare && live.filter(([id]) => kindOf(id) === BRACE).length >= s.need) {
+        state.held++;
         const [, b] = live.find(([id]) => kindOf(id) === BRACE), v = thanks(state, s);
         throwCoins(state, b, v);
         for (const p of state.players) if (p.on) p.did.blocked++;
@@ -417,6 +423,7 @@ function strike(state, s, live) {
     }
     const far = blastOf(state), ids = s.target >= 0 ? onBench(state, s.target) : [], { x, y } = s, spent = ids.filter((id) => turned(state, numberOf(id)) <= s.beat).length;
     for (const id of ids) state.where[id] = -1;
+    if (ids.length) state.broken++;
     // Gold that lies under the blow is crushed.
     let crushed = 0;
     for (const c of state.coins) if ((c.x - x) ** 2 + (c.y - y) ** 2 < far ** 2) { if (!c.again) crushed += c.v; c.left = 0; }
@@ -427,6 +434,7 @@ function strike(state, s, live) {
         // A quarter of what one carries falls down about one, for whoever picks it up.
         const drops = Math.floor(p.haul / 4), many = Math.min(3, drops);
         p.haul -= drops;
+
         for (let i = 0; i < many; i++) state.coins.push({ id: state.nextId++, x: Math.max(0.5, Math.min(WIDE - 0.5, p.x + (chance(state, 31) - 15) / 10)), y: Math.max(0.5, Math.min(DEEP - 0.5, p.y + (chance(state, 21) - 10) / 10)), v: Math.floor(drops / many) + (i < drops % many ? 1 : 0), left: 4 * FPS, again: true });
         say(state, 'hit', { p: p.i, times: p.times, haul: p.haul, drops });
         p.stun = STUN; p.clean = false; p.times = 2; p.did.hit++; p.tx = -1;
@@ -460,7 +468,7 @@ function doors(state) {
     nextRound(state, door.bold);
 }
 function nextRound(state, bold = false) {
-    state.round++; state.phase = QUIET; state.t = 0;
+    state.round++; state.phase = QUIET; state.t = 0; state.theirs = [];
     state.old = state.where.map((w) => (w >= 0 && w < 10 ? w : -1));
     if (state.lock.open) { state.room++; state.tries = 0; openRoom(state, playing(state), bold, houseOf(state).ask); }
     while (new Set(state.where.filter((w) => w >= 0 && w < 10)).size < LEAST[playing(state) || 1]) { const was = state.seed; layFresh(state); if (state.seed === was) break; }
@@ -468,7 +476,8 @@ function nextRound(state, bold = false) {
         const back = p.trade.filter((id) => state.where[id] === 100 + p.i);
         // (What is given back goes into the bag after the new ones are out of it.)
         for (const id of back) state.where[id] = -2;
-        deal(state, p, back.length + DRAW[playing(state)] + (has(state, 'pockets') ? 1 : 0));
+        // (After a bad bell there is more to build with: one piece for each circuit lost, up to three.)
+        deal(state, p, back.length + DRAW[playing(state)] + (has(state, 'pockets') ? 1 : 0) + Math.min(3, state.broken));
         for (const id of back) state.where[id] = -1;
         p.trade = [];
     }

@@ -42,6 +42,9 @@ button.on { background: #e9dfc9; color: #201b24; }
 :focus-visible { outline: 3px solid #ffd98a; outline-offset: 2px; }
 #go, #again { background: #ffd166; color: #2b2107; font-weight: 700; }
 #go { font-size: 22px; padding: 12px 52px; }
+#waits { min-height: 25px; color: #e9d9a6; }
+#start.opening > * { visibility: hidden; }
+#start.opening > h1 { visibility: visible; }
 #resume { font-size: 22px; padding: 12px 30px; }
 #sum { font-size: 72px; color: #ffe08a; }
 table { border-collapse: collapse; }

@@ -39,7 +39,7 @@ function enter(state) {
 }
 
 export const game = {
-    id: 'vault', version: 6, seats: SEATS, fps: 60,
+    id: 'vault', version: 7, seats: SEATS, fps: 60,
     begin(seed) { const s = createState(seed, []); s.partners = 0; s.wit = 0.5; s.nights = 1; return s; },
     sit(state, seat, name, kept) {
         join(state, seat, { name });
@@ -48,14 +48,17 @@ export const game = {
     leave(state, seat) {
         const p = state.players[seat], others = people(state).length > 1;
         // The computer goes on for whoever goes, so that nobody is worse off for it.
-        if (others) { bank(state, p); join(state, seat, { name: NAMES[seat], computer: true }); p.plan = []; p.book = null; } else leave(state, seat);
+        if (others) { bank(state, p); join(state, seat, { name: NAMES[seat], computer: true }); p.plan = []; p.next = null; p.book = null; } else leave(state, seat);
     },
     step(state, held, commands) {
         commands.forEach((c, i) => {
             const p = state.players[i];
             if (!c || !p.on) return;
-            if (c[0] === NIGHT) { state.partners = Math.min(3, c[1]); state.wit = Math.min(100, c[2]) / 100; night(state, state.seed ^ state.frame * 2654435761, Math.min(c[3] || 0, reach(state))); } else order(state, p, c);
+            if (c[0] === NIGHT) { p.next = { partners: Math.min(3, c[1]), wit: Math.min(100, c[2]) / 100, house: Math.min(c[3] || 0, reach(state)) }; if (!people(state).some((o) => o !== p && o.next)) state.led = i; } else order(state, p, c);
         });
+        // A new night begins when everybody wants one: as whoever said so first would have it.
+        const all = people(state), led = state.players[state.led ?? -1];
+        if (all.length && all.every((p) => p.next)) { const { next, i } = led && led.next && !led.computer ? led : all[0]; Object.assign(state, { partners: next.partners, wit: next.wit }); night(state, state.seed ^ state.frame * 2654435761, next.house); state.led = i; }
         const hold = state.players.map((p, i) => (p.on && p.computer ? think(state, p, state.wit) : held[i] || 0)), was = state.phase;
         tick(state, hold);
         if (state.phase === OVER && was !== OVER) enter(state);

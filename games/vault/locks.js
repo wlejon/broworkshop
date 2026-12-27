@@ -9,7 +9,7 @@ export const BELLS = 9, ROOMS = 4;
 /** How far on the night is, 0 to 7: by the locks that are open, never by the bells it took. */
 export const level = (state) => 2 * (state.room - 1) + Math.min(1, state.tries);
 /** The gold each room's lock asks for, by how many play. */
-const NEED = [[], [50, 110, 160, 200], [80, 170, 280, 390], [110, 260, 420, 550], [140, 350, 560, 720]];
+const NEED = [[], [50, 110, 170, 240], [80, 180, 330, 520], [110, 280, 490, 760], [140, 370, 630, 900]];
 
 export const GIFTS = [
     { id: 'sharp', name: 'Sharp drills', says: 'every drill throws two gold more' },
@@ -21,9 +21,11 @@ export const GIFTS = [
 ];
 export const has = (state, gift) => state.gifts.includes(gift);
 
+/** The gold lock `room` asks for. */
+export const needOf = (room, many, bold = false, ask = 1) => Math.floor(NEED[many || 1][room - 1] * ask * (bold ? 1.4 : 1));
 /** `ask`: how much more than the first house's locks this one asks for. What the last lock had too much is in this one already; only the vault itself begins with nothing. */
 export function openRoom(state, many, bold = false, ask = 1) {
-    const need = Math.floor(NEED[many || 1][state.room - 1] * ask * (bold ? 1.4 : 1)), over = state.lock && state.room < ROOMS ? Math.max(0, state.lock.got - state.lock.need) : 0;
+    const need = needOf(state.room, many, bold, ask), over = state.lock && state.room < ROOMS ? Math.max(0, state.lock.got - state.lock.need) : 0;
     state.lock = { need, got: Math.min(over, need - 1), open: false, bold, pays: Math.floor(need / 2 * (bold ? 3 : 1) / (many || 1)) };
 }
 /** What each gets for every bell that is left when the vault opens. */

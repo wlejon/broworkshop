@@ -20,11 +20,12 @@
     <h2 id="unlocked"></h2>
     <p>Choose a gift for everybody, for the rest of the night</p>
     <div id="door-list"></div>
+    <p id="vote"></p>
   </section>
-  <section id="start">
+  <section id="start" class="opening">
     <h1>The Vault</h1>
     <div id="rules">
-    <p>Remake the circuits on the benches as long as you like. When everybody is done the bell rings and counts from one to nine: at one every piece with a 1 goes off, at two every 2, and so on.</p>
+    <p>Remake the circuits on the benches as long as you like. When everybody is done the bell rings and counts from one to nine (in one of the houses it counts down): at one every piece with a 1 goes off, at two every 2, and so on.</p>
     <div id="sets">
       <figure><div><i class="k0">5&#9650;</i><i class="k1">5&#9632;</i><i class="k3">5&#10010;</i></div>a group: one number, different kinds</figure>
       <figure><div><i class="k0">3&#9650;</i><i class="k0">4&#9650;</i><i class="k0">5&#9650;</i></div>a run: one kind, in order, three or more</figure>
@@ -35,6 +36,7 @@
       <li><b class="k2">&#9679; Lure</b> draws a strike on its number to its own bench</li>
       <li><b class="k3">&#10010; Coil</b> doubles every drill of its number</li>
     </ul>
+    <p>What the warden strikes is lost, the whole bench of it. And a circuit that is the same as at the last bell pays half: change something every time.</p>
     <p>Then run: grab the gold, and stay out of the red. The gold opens four locks, one after the other, and behind the last lies the vault. Dawn comes after nine bells.</p>
     <button id="known">The houses</button>
     </div>
@@ -44,10 +46,10 @@
     <ul id="to-win"></ul>
     <button id="how">How it goes</button>
     </div>
-    <div class="pick">Partners <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
+    <div class="pick">Partners played by the computer <button data-set="partners=0">None</button><button data-set="partners=1">1</button><button data-set="partners=2">2</button><button data-set="partners=3">3</button></div>
     <div class="pick">They are <button data-set="wit=15">easygoing</button><button data-set="wit=50">steady</button><button data-set="wit=95">sharp</button></div>
     <div class="pick"><button id="resume" hidden>Go on with the night</button><button id="go" disabled>Opening&hellip;</button></div>
-    <div class="pick"><label>Your name <input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <div class="pick" id="friends"><label>Or with friends: your name <input id="name" maxlength="16"></label><label>Another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
     <p id="table-says"></p>
     <p class="keys"><b>Click</b> or <b>drag</b> a piece &nbsp; <b>Shift</b> several &nbsp; <b>D</b> done &nbsp; <b>B</b> bank &nbsp; <b>H</b> hint &nbsp; <b>S</b> sort &nbsp; <b>Esc</b> take back what is laid out</p>
   </section>
@@ -58,6 +60,7 @@
     <ul id="marks"></ul>
     <table id="table"></table>
     <div class="pick"><button id="on"></button><button id="again">Again</button><button id="back">Back</button></div>
+    <p id="waits"></p>
   </section>
   <script type="module" src="/app/main.js"></script>
 </body>

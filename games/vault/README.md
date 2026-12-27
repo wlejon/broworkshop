@@ -13,7 +13,7 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   whatever is none says what it lacks. What one has laid can be taken back until
   the bell.
 - **No clock.** Nobody is hurried. The computer lays something no more often than
-  people do, leaves what a person has just laid where it is, and moves no more than
+  people do, takes nothing from a bench at which a person has built, and moves no more than
   three pieces that lie at one go; once people are done it only adds from its own
   hand. What another has laid or moved is framed for a while, with their name. In
   the run it leaves people the gold beside them, and for the first while whatever
@@ -28,7 +28,9 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
 - **The warden.** Each strike shows its beat, what it goes for (the longest, the
   richest or the newest circuit, or whoever carries the most) and how many braces
   hold it. What it strikes goes back into the bag, and gold that lies there is
-  crushed. It comes on beats that nothing holds yet.
+  crushed. It comes on beats that nothing holds yet. And it learns: for every two
+  blows held at one bell, one comes at the next that no brace holds. Such a one is
+  marked in yellow; a Lure still says where it falls, and whoever is there runs.
 - **Running.** In the sweep nothing is remade; the gold has to be picked up. A
   runner who is hit stands still a moment, loses the multiplier, and a quarter of
   the gold falls down about them for whoever picks it up.
@@ -46,7 +48,8 @@ harder lock that pays three times as much. The warden grows stronger with every
 lock that opens, and never because one has held. The fourth lock is the vault:
 when it opens nothing strikes any more, its gold pours over the floor for eight
 seconds, and the night is won. Each bell that is left pays half of what the lock
-pays. The best sum is kept for each house and number of players.
+pays. After a bell that cost circuits, each draws a piece more for every one lost, up
+to three. The best sum is kept for each house and number of players.
 
 ## The town
 
@@ -79,9 +82,12 @@ words. In the sweep the runner goes to the pointer, or by the arrow keys or WASD
 `bro-server --grant net games/vault` holds a table, on the port in `port.js`;
 others give that computer's name or address on the first page. Whoever comes takes
 over from a partner, or gets a hand of their own; for whoever goes the computer
-goes on, and what they carried is banked. A right click points at a bench for the
-others; Wait, Go on and a microphone of one's own stand at the lower left
-(`lib/together/talk.js`), and nothing needs them. Above them one reads who has come,
+goes on, and what they carried is banked. A new night begins when everybody has
+pressed for one, as whoever did first would have it. A right click points at a bench for the
+others; a few words and a microphone of one's own stand at the lower left
+(`lib/together/talk.js`), and nothing needs them. The bench somebody has a hand on
+is framed for the others with their name, before anything has changed there. While
+the pointer is over a bench its pieces stay where they are, whoever adds or takes one. Above them one reads who has come,
 who has gone, and whom one is waiting for (`lib/together/comings.js`).
 
 The room is drawn in 3D and needs a GPU; without one the first page says so. The

@@ -1,7 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
 import { createState, aimAt, forecast, onBench, handOf, shut, thanks, HABITS, ROUNDS, QUIET, SWEEP, OVER, DOORS, BENCHES, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
-import { GIFTS, ROOMS, early } from "./locks.js";
+import { GIFTS, ROOMS, early, needOf } from "./locks.js";
 import { HOUSES, MARKS, marksOf, lastOpen } from "./houses.js";
 import { kindOf, numberOf, isCircuit, sorted } from "./sets.js";
 import { laidOut } from "./plans.js";
@@ -10,7 +10,7 @@ import { choose } from "./partner.js";
 import { createView } from "./view.js";
 import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
-import { Comings } from "/lib/together/comings.js";
+import { Comings, list } from "/lib/together/comings.js";
 import { PORT } from "./port.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('room'), view = await createView(canvas, $('hall'));
@@ -18,8 +18,8 @@ const kept = { partners: 1, wit: 50, house: 0, name: '', where: '', book: null, 
 const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
 
 /** What only this person's screen knows. */
-const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
-let talk = null, comings = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null;
+const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], busy: new Map(), word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
+let talk = null, comings = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null, wished = '';
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
@@ -38,18 +38,25 @@ export function begin({ partners = kept.partners, wit = kept.wit, house = kept.h
     tell(NIGHT, partners, wit, house);
     enter();
 }
-/** Somebody points at a bench: all see it for a while. */
-function pointed(by, b) { if (b >= 0 && b < 10) { ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, b, at: performance.now() }); } }
-function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; }
+/** Somebody points at a bench, or has a hand on one: all see it for a while. */
+function pointed(by, b, busy) { if (b >= 0 && b < 10 && busy) ui.busy.set(by, { b, at: performance.now() }); else if (b >= 0 && b < 10) { ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, b, at: performance.now() }); } }
+/** The others are told which bench one has a hand on, as often as it needs to stay seen. */
+let told = { b: -1, at: 0 };
+function busy(b) {
+    if (!talk || !talk.voice.with || !(b >= 0 && b < 10) || (told.b === b && performance.now() - told.at < 1500)) return;
+    told = { b, at: performance.now() };
+    talk.point({ bench: b, busy: true });
+}
+function hush() { if (talk) talk.close(); talk = comings = null; $('talk').replaceChildren(); ui.points = []; ui.busy.clear(); }
 /** The room is there to be played in. */
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.bench), note: say, how: 'Right click a bench: all see where you point' }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: (seat, to) => pointed(seat, to.bench, to.busy), note: say, how: 'Right click a bench: all see where you point' }); comings = new Comings({ goesOn: true }); $('talk').replaceChildren(comings.box, talk.bar); }
     ui.me = room.seat; ui.drag = ui.down = ui.hint = null; ui.picked.clear(); night = -1; say('');
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
 /** To a table that another computer holds; or up from it. */
 async function sit() {
-    if (room && room.where !== 'here') { hush(); room.close(); room = null; menu(''); return; }
+    if (room && room.where !== 'here') { hush(); room.close(); room = null; $('resume').hidden = true; menu('You have got up. The computer goes on for you'); return; }
     kept.name = $('name').value.trim(); kept.where = $('where').value.trim(); keep();
     if (!kept.where) { menu('Where? Give the name or address of the computer that holds the table.'); $('where').focus(); return; }
     const [host, port] = kept.where.split(':');
@@ -101,7 +108,10 @@ function news() {
     if (room.where !== 'here' && !room.seated) return;
     if (alone && room.where !== 'here') { alone = false; if (room.who.filter(Boolean).length === 1) tell(NIGHT, kept.partners, kept.wit, kept.house); }
     if (state.nights !== night) { seen = night < 0 && room.where !== 'here' ? state.events.at(-1)?.id || 0 : 0; night = state.nights; tips.length = 0; brings = null; shown = ''; view.fresh(seen); if (!$('over').hidden) { $('over').hidden = true; $('acts').hidden = false; }
-        if (state.house) say(`${HOUSES[state.house].name}: ${HOUSES[state.house].says}`, 900);
+        // (One of them has begun it for all: they read who.)
+        const by = state.players[state.led ?? -1], led = room.where !== 'here' && by && by.i !== ui.me && by.on && !by.computer ? `${by.name} has begun a night. ` : '';
+        if (state.house) say(`${led}${HOUSES[state.house].name}: ${HOUSES[state.house].says}`, 900);
+        else if (led) say(led + HOUSES[0].name, 600);
         else say('Lay what you like, then press Done. At the bell you run for the gold: you go where your pointer is, or by the arrow keys', 900);
     }
     for (const e of state.events) {
@@ -113,6 +123,8 @@ function news() {
         if (e.what === 'quiet') {
             ui.hint = null; brings = null; say('');
             if (state.round === ROUNDS) tip('The last bell. Whatever you still carry after it is banked for you');
+            const bare = state.strikes.filter((s) => s.bare).length;
+            if (bare) { if (!kept.told?.bare) tips.length = 0; tip(`You held ${state.held} blows, and the warden has learned: ${bare === 1 ? 'one comes' : bare + ' come'} now that no brace holds, marked in yellow. A Lure of its number still draws it where you like. Keep out of its way`, 'bare'); }
             if (state.round > 1) {
                 tip('A circuit made of the same pieces as at the last bell pays half, wherever it lies. One piece more or less, and it pays all', 'worn');
                 if (me().haul) tip(`You carry ${me().haul}, and it counts ${times(me().times)}. Bank puts that away at the bell. Carried on it counts for more after each run without a hit, and only once after a hit`, 'bank');
@@ -123,11 +135,16 @@ function news() {
         if (e.what === 'landed' && mine && brings) { const now = forecast(state); if (now.coins < brings.coins) say(less(brings, now)); }
         if (e.what === 'shut') tip(`The lock keeps what it has: ${e.lacks} more ${e.lacks === 1 ? 'opens' : 'open'} it`);
         if (e.what === 'hit' && mine) say((e.drops ? `Hit: ${e.drops} of your gold falls down about you` : 'Hit: you stand still for a moment') + (e.times > 2 && e.haul ? `, and the rest counts once again, not ${times(e.times)}` : ''), 200);
-        if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); tips.length = 0; tip(`${gift.name}: ${gift.says}`); if (state.room === ROOMS) tip('The last lock is the vault itself. It begins empty'); }
+        if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); tips.length = 0; tip(`${gift.name}: ${gift.says}`); if (state.room === ROOMS) tip('The last lock is the vault itself. It begins empty. When it opens the night is won, and what you carry is banked for you, as many times as it counts'); }
+        if (e.what === 'banked' && mine && state.phase === SWEEP) tip('The lock counts all gold you pick up, banked or not', 'counts');
         if (e.what === 'unlocked') say(e.last ? 'The vault is open! Nothing strikes any more: gather what you can' : `The lock is open: ${e.pays} for each of you`, e.last ? 480 : 260);
         if (e.what === 'bell') { about = ''; tips.length = 0; if (!kept.rung) { kept.rung = 1; keep(); } ui.hint = null; ui.drag = null; ui.picked.clear(); say(state.round < 3 ? 'Run! You go where the pointer is, or by the arrow keys: to the gold, and out of the red' : 'Run to the gold, and out of the red', state.round < 3 ? 420 : 150); }
     }
     if (state.phase === QUIET) brings = forecast(state);
+    // Who wants another night, and whom that waits for.
+    const people = state.players.filter((p) => p.on && !p.computer), want = people.filter((p) => p.next), first = want.find((p) => p.i === state.led) || want[0];
+    const wish = first ? `${first.i === ui.me ? 'You want' : first.name + ' wants'} a night in ${HOUSES[first.next.house].name}. ` + (me().next ? `Waiting for ${list(people.filter((p) => !p.next).map((p) => p.name))}` : 'It begins when all of you have pressed for one') : '';
+    if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && state.phase !== OVER) say(wish, 600); }
     if (room.where !== 'here') comings.look(state.players, ui.me, state.phase === QUIET);
     if (quiet && !--quiet) $('say').textContent = '';
     if (!quiet && tips.length && state.phase === QUIET) { const text = tips.shift(); say(text, 120 + 4 * text.length); }
@@ -142,12 +159,15 @@ function news() {
     if (state.phase === DOORS) doors(state);
     if (state.phase === OVER) finish();
 }
+const asks = (state, bold) => needOf(state.room + 1, state.players.filter((p) => p.on).length, bold, HOUSES[state.house].ask);
 function doors(state) {
     $('unlocked').textContent = `The lock is open: ${state.lock.pays} for each of you`;
+    const all = state.players.filter((p) => p.on && !p.computer), slow = all.filter((p) => p.door < 0 && p.i !== ui.me).map((p) => p.name);
+    $('vote').textContent = all.length < 2 ? '' : 'Everybody points at one, and the one most point at is taken' + (me().door >= 0 && slow.length ? `. Waiting for ${list(slow)}` : '');
     $('door-list').replaceChildren(...state.doors.map((d, k) => {
         const b = document.createElement('button'), gift = GIFTS.find((o) => o.id === d.gift), who = state.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name));
         b.className = 'door'; b.innerHTML = '<strong></strong><span></span><em></em><small></small>';
-        [gift.name, gift.says, d.bold ? 'The next lock is harder, and pays three times as much' : '', who.join(', ')].forEach((t, i) => { b.children[i].textContent = t; });
+        [gift.name, gift.says, d.bold ? `The next lock asks ${asks(state, true)} gold, not ${asks(state)}, and pays three times as much` : '', who.join(', ')].forEach((t, i) => { b.children[i].textContent = t; });
         b.classList.toggle('on', me().door === k);
         b.addEventListener('click', () => tell(OPS.DOOR, k));
         return b;
@@ -192,6 +212,8 @@ canvas.addEventListener('pointermove', (e) => {
         ui.drag = { id, ids: ui.picked.has(id) ? sorted([...ui.picked]) : e.shiftKey && ids ? ids.slice(ids.indexOf(id)) : [id] };
     }
     const to = view.under(room.state, me(), e.clientX, e.clientY);
+    // (What one takes from a bench, or holds over one, or has laid out there and not finished.)
+    if (ui.drag) busy(to.place === 'bench' ? to.b : room.state.where[ui.drag.id]); else if (to.place === 'bench' && me().plan.some((m) => m[1] === to.b || m[2] === to.b)) busy(to.b);
     if (!ui.drag) explain(aboutBeat(view.rowAt(e.clientX, e.clientY)));
     ui.over = ui.drag && to.place === 'bench' ? to.b : -1;
     ui.overChute = !!ui.drag && to.place === 'chute';
@@ -269,6 +291,7 @@ for (const id of ['bank', 'done', 'hint']) $(id).addEventListener('pointerleave'
 function aboutBeat(row) {
     const { state } = room, s = row && state.strikes.find((q) => q.beat === row);
     if (!s) return '';
+    if (s.bare) return `The warden strikes on ${s.n}, at ${HABITS[s.habit].says}. No brace holds this one, for you held many at the last bell. A Lure ${s.n} draws it to its own bench: choose what it may have`;
     const what = s.need === 2 ? `Both Braces ${s.n}, on any bench, hold it and throw` : `A Brace ${s.n} on any bench holds it and throws`;
     return `The warden strikes on ${s.n}, at ${HABITS[s.habit].says}. ${what} out ${thanks(state, s)}. A Lure ${s.n} draws it to its own bench`;
 }
@@ -335,11 +358,12 @@ $('name').value = kept.name; $('where').value = kept.where; menu('');
 $('join').addEventListener('click', sit);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 // Out to the first page and in again: the night waits, as long as nobody presses Start.
-$('out').addEventListener('click', () => { town(); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
+const seated = () => menu(room && room.where !== 'here' ? 'You are still at the table, and the others wait for you. Get up, and the computer goes on for you' : '');
+$('out').addEventListener('click', () => { town(); seated(); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { $('start').hidden = true; $('acts').hidden = false; });
 $('again').addEventListener('click', () => begin());
 $('on').addEventListener('click', () => { kept.house++; keep(); town(); begin(); });
-$('back').addEventListener('click', () => { $('resume').hidden = true; $('over').hidden = true; $('start').hidden = false; });
+$('back').addEventListener('click', () => { seated(); $('resume').hidden = room.where === 'here'; $('acts').hidden = true; $('over').hidden = true; $('start').hidden = false; });
 
 /** What stands behind the first page. */
 const waiting = createState(12, [{ name: '' }, { name: '' }, { name: '' }]);
@@ -349,6 +373,8 @@ function frame() {
     if (page.running) { room.frame(held()); news(); }
     if (room && (room.where === 'here' || room.seated)) view.draw(room.state, ui);
 }
+// (Until all is there the first page shows nothing that could be clicked or typed into in vain.)
+$('start').classList.remove('opening');
 if (globalThis.bro && bro.menu) bro.menu.hide();
 if (view) { $('go').disabled = false; $('go').textContent = 'Start'; globalThis.vault = page; requestAnimationFrame(frame); }
 else { $('join').disabled = true; menu('The room is drawn in 3D, and this computer has nothing to draw it with (Vulkan 1.3).'); }

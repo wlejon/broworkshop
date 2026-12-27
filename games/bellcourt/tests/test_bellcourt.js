@@ -83,6 +83,8 @@ const left = (c) => c.masks.map((m) => [m.id, m.hp]);
     order(s, q, [OPS.WALK, ...ways(q)[0]]); const w = ways(p).find(([x, y]) => x !== at[0] || y !== at[1]); order(s, p, [OPS.WALK, ...w]);
     order(s, q, [OPS.UNDO]); same([q.x, q.y, p.x, p.y], [...at, ...w], 'a walk is taken back, and the other stays where they went');
     order(s, p, [OPS.UNDO]); same([q.x, q.y], at, 'nor does the other\'s Undo move them'); ok(faults(s) === '', 'and all is in order');
+    // A new run needs both of them.
+    { const { runs } = s, a = [OPS.RUN, 0, 60]; game.step(s, none, [a, null, null, null]); same(s.runs, runs, 'one alone does not end the run of the others'); const t = game.begin(6); game.sit(t, 0, 'Ann', null); game.sit(t, 1, 'Ben', null); game.step(t, none, [null, a, null, null]); game.step(t, none, [a, null, null, null]); same(t.runs, 1, 'both do'); }
     // Before an empty court the bell rings by itself.
     s.masks = []; s.t = 0; for (let i = 0; i < 95; i++) game.step(s, none, none); ok(s.phase !== PLAY, 'with nobody standing there nobody has to ring');
 }

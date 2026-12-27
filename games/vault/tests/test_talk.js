@@ -22,6 +22,13 @@ const [x, y] = view.toScreen(13.4, 1.7);
 mouseMove(x, y); $('room').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true }));
 until('a right click points', () => ui.points.some((o) => o.by === ui.me && o.b === 3));
 until('and the other hears of it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.bench === 3));
+// Which bench one has a hand on is seen by the others, both ways.
+ask(other, { pass: { point: { bench: 8, busy: true } } });
+until('one sees where the other is at work', () => ui.busy.get(seat)?.b === 8); if (folder) { flush(); screenshot(folder + '/vault-busy.png'); }
+until('a quiet', () => vault.state.phase === 0);
+const from = vault.state.where.findIndex((w, id) => w >= 0 && w < 10 && view.pieceAt(id).seen), a = view.pieceAt(from), lay = vault.state.where[from];
+mouseMove(a.x, a.y); mouseDown(a.x, a.y); mouseMove(a.x + 9, a.y); mouseMove(a.x + 14, a.y);
+until('and the other sees it of this one', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.busy && m.point.bench === lay)); mouseUp(a.x + 14, a.y);
 const says = () => document.querySelector('.comings').textContent;
 until('one reads who is there', () => says().includes('Ada is here'));
 if (folder) { flush(); screenshot(folder + '/vault-talk.png'); }

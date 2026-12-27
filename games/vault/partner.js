@@ -125,6 +125,8 @@ export function choose(state, p, wit, draw) {
     for (const moves of ways) {
         if (moves.filter(([id]) => state.where[id] !== 100 + p.i).length > most_) continue;
         if (draw() > 0.35 + 0.65 * wit || moves.some(([id, b]) => busy.has(b) || busy.has(state.where[id]) || theirs.has(id))) continue;
+        // Nor is anything taken from a bench that a person has built at since the bell.
+        if (p.computer && moves.some(([id]) => state.theirs.includes(state.where[id]))) continue;
         const where = [...state.where];
         for (const [id, b] of moves) where[id] = b;
         // (The less wit, the less it sees of what the sweep will do; it only gets rid of pieces.)

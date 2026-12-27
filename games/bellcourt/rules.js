@@ -262,7 +262,7 @@ function end(s, won) {
 
 export function sit(s, i, { name = '', computer = false, book = null, role } = {}) {
     const was = s.players[i];
-    if (was.on) { Object.assign(was, { name, computer, book, done: false, fresh: !computer }); return; }
+    if (was.on) { Object.assign(was, { name, computer, book, done: false, fresh: !computer, next: null }); return; }
     // (A role nobody has yet, if there is one.)
     const held = present(s).map((o) => o.role), open = role ?? [i, 0, 1, 2, 3].find((r) => !held.includes(r)) ?? i;
     const p = s.players[i] = player(i, { name, computer, book, role: open });

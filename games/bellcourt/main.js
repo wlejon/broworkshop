@@ -10,14 +10,14 @@ import { createView } from "./view.js";
 import { PORT } from "./port.js";
 import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
-import { Comings } from "/lib/together/comings.js";
+import { Comings, list } from "/lib/together/comings.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('court'), view = await createView(canvas, $('night'));
 const kept = { partners: 1, wit: 60, role: 0, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('bellcourt') || '{}') };
 const keep = () => localStorage.setItem('bellcourt', JSON.stringify(kept));
 const boonOf = (id) => BOONS.find((b) => b.id === id);
 const ui = { me: 0, x: 0, y: 0, square: -1, chosen: -1, hint: null, boon: (id) => boonOf(id).name, points: [], word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
-let talk = null, comings = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, struck = false, many = 0;
+let talk = null, comings = null, room = null, run = -1, seen = 0, shown = '', quiet = 0, arrived = false, struck = false, many = 0, wished = '';
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 const me = () => room.state.players[ui.me], tell = (...bytes) => room.say(bytes), live = () => room && (room.where === 'here' || room.seated);
@@ -62,6 +62,10 @@ function news() {
     // Whoever comes to an empty table begins a run there; to others one goes along.
     if (arrived) { arrived = false; if (room.who.filter(Boolean).length === 1) tell(OPS.RUN, kept.partners, kept.wit); else if (s.phase !== PLAY) say('You have sat down. You play from the next bell on', 600); tell(OPS.ROLE, kept.role); }
     if (s.runs !== run) { seen = run < 0 && room.where !== 'here' ? s.events.at(-1)?.id || 0 : 0; run = s.runs; shown = ''; ui.chosen = -1; view.fresh(seen); $('over').hidden = true; $('acts').hidden = false; }
+    // Who wants another run, and whom that waits for.
+    const people = s.players.filter((p) => p.on && !p.computer), want = people.filter((p) => p.next), first = want.find((p) => p.i === s.led) || want[0];
+    const wish = first ? `${first.i === ui.me ? 'You want' : first.name + ' wants'} a new run. ` + (me().next ? `Waiting for ${list(people.filter((p) => !p.next).map((p) => p.name))}` : 'It begins when all of you have pressed for one') : '';
+    if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && s.phase !== OVER) say(wish, 600); }
     for (const e of s.events) {
         if (e.id <= seen) continue;
         seen = e.id;
@@ -186,7 +190,7 @@ addEventListener('keydown', (e) => {
 });
 for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['join', sit], ['again', () => begin()]]) $(id).addEventListener('click', f);
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
-$('back').addEventListener('click', () => { $('over').hidden = true; $('start').hidden = false; });
+$('back').addEventListener('click', () => { const there = room && room.where !== 'here'; menu(there ? 'You are still at the table, and the others wait for you. Get up, and the computer goes on for you' : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
 // Out to the first page, where one gets up from a table, and in again: the run waits.
 $('out').addEventListener('click', () => { menu(room.where !== 'here' ? 'You are still at the table. Get up, and the computer goes on for you' : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { $('start').hidden = true; $('acts').hidden = false; });
@@ -208,5 +212,7 @@ function frame() {
     if (page.running) { room.frame(0); news(); }
     if (live()) view.draw(room.state, ui);
 }
+// (Until all is there the first page shows nothing that could be clicked or typed into in vain.)
+$('start').classList.remove('opening');
 if (globalThis.bro && bro.menu) bro.menu.hide();
 if (view) { globalThis.bellcourt = page; requestAnimationFrame(frame); }

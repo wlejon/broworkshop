@@ -74,6 +74,15 @@ function set(circuits, strike, many = 1) {
     ok(p.haul > 30 && s.lock.got === 0, 'it can be picked up again, and is not new to the lock');
 }
 {
+    // The warden learns: of what comes after a bell with four held, two are held by nothing, but a lure draws them.
+    const s = createState(8, seats(3)); s.room = 3; s.lock.got = 0; s.where.fill(-1); s.phase = SWEEP; s.t = 100000; s.held = 4; s.strikes = []; s.coins = [];
+    tick(s, [0, 0, 0, 0]); same([s.phase, s.strikes.filter((q) => q.bare).length], [QUIET, 2], 'for every two blows held one comes that nothing holds');
+    const b = set([run(DRILL, 1, 5), run(BRACE, 3, 5), run(LURE, 3, 5)], { habit: 0, beat: 4, n: 4, bare: true });
+    same([foresee(b, b.strikes[0]).braced, foresee(b, b.strikes[0]).target, forecast(b).falls[0].held], [false, 2, false], 'no brace holds it, a lure draws it');
+    b.phase = SWEEP; b.t = 0; for (let i = 0; i < 700 && !b.strikes[0].done; i++) tick(b, [0, 0, 0, 0]);
+    same([onBench(b, 2), onBench(b, 0).length, b.held], [[], 5, 0], 'and it falls there');
+}
+{
     // Once people are done, partners add from their hands and move nothing.
     for (let seed = 1; seed < 9; seed++) {
         const s = game.begin(seed); game.sit(s, 0, 'Ann', null); game.step(s, [0, 0, 0, 0], [[NIGHT, 3, 90], null, null, null]);
@@ -118,9 +127,11 @@ function set(circuits, strike, many = 1) {
     order(narrow, narrow.players[0], [OPS.STAGE, id, 5]); same(narrow.players[0].plan, [], 'nothing can be laid on a bench that is shut');
     // The way through the town.
     const s = game.begin(3); game.sit(s, 0, 'Ann', { nights: 1, best: {}, marks: [1, 0, 0, 0, 0, 0] });
-    const to = (h) => { game.step(s, [0, 0, 0, 0], [[NIGHT, 0, 50, h], null, null, null]); return s.house; };
+    // (All of them say so.)
+    const to = (h) => { game.step(s, [0, 0, 0, 0], s.players.map((p) => (p.on && !p.computer ? [NIGHT, 0, 50, h] : null))); return s.house; };
     same([to(5), to(0)], [1, 0], 'no further than the last house that is open');
     game.sit(s, 1, 'Ben', { nights: 9, best: {}, marks: [1, 1, 3, 0, 0, 0] }); same(to(3), 3, 'whoever has got further takes the others along');
+    { const { nights } = s, none = [null, null, null, null]; game.step(s, [0, 0, 0, 0], [[NIGHT, 0, 50, 2], null, null, null]); same([s.nights, s.house], [nights, 3], 'one alone does not end the night of the others'); game.step(s, [0, 0, 0, 0], [null, [NIGHT, 0, 50, 0], null, null]); same([s.nights, s.house, s.led], [nights + 1, 2, 0], 'both do, as the first would have it'); game.step(s, [0, 0, 0, 0], none); }
     game.sit(s, 2, 'Cid', { nights: 4, best: { 1: 50 } }); same(to(1), 1, 'a book from before there were houses is still good');
     s.lock.open = true; s.room = s.opened = 4; s.players[0].did.best = 5; s.round = 7; s.phase = SWEEP; s.t = 100000; s.lock.open = true;
     game.step(s, [0, 0, 0, 0], [null, null, null, null]);
@@ -157,6 +168,9 @@ vault.running = false;
     settle(); drag(pieceOf(DRILL, 1), ...hand());
     ok(state.where[pieceOf(DRILL, 1)] === 0 && said().includes('on the table before'), 'what lay there stays');
     settle(); click(five.x, five.y); go(12); settle();
+    // Under the pointer nothing slides away; once it is gone the pieces close up.
+    const two = view.pieceAt(pieceOf(DRILL, 2)); mouseMove(two.x, two.y); go(2); const at_ = () => [1, 2, 3, 4].map((n) => Math.round(view.pieceAt(pieceOf(DRILL, n)).x)), lay = at_();
+    state.where[pieceOf(DRILL, 5)] = 100; settle(); same(at_(), lay, 'while the pointer is there the pieces of a bench stay'); mouseMove(...view.toScreen(8, 6)); settle(); ok(Math.abs(at_()[0] - lay[0]) > 5, 'then they close up'); state.where[pieceOf(DRILL, 5)] = 0; settle();
     // With Shift the first of a circuit brings the rest along.
     const six = view.pieceAt(pieceOf(DRILL, 6)), [bx, by] = bench(0);
     keyDown('Shift'); mouseMove(six.x, six.y); mouseDown(six.x, six.y); mouseMove(six.x + 40, six.y); mouseMove(bx, by); mouseUp(bx, by); keyUp('Shift'); go(30);
@@ -173,7 +187,7 @@ vault.running = false;
     press('bank'); ok(me().banking, 'Bank'); shot('done'); press('done'); go(60);
     ok(state.phase === SWEEP && me().bank === 9, 'at the bell it is banked');
     let got = 0;
-    for (let i = 0; i < 900 && state.phase === SWEEP; i++) { const c = state.coins[0]; if (c) { const [cx, cy] = view.toScreen(c.x, c.y); mouseMove(cx, cy); } if (i === 330) shot('sweep'); go(1); got = Math.max(got, me().haul); }
+    for (let i = 0; i < 900 && state.phase === SWEEP; i++) { const c = state.coins[0]; if (c) { const [cx, cy] = view.toScreen(c.x, c.y); mouseMove(cx, cy); } if (i === 330) { settle(); shot('sweep'); } if (i % 6) vault.step(); else go(1); got = Math.max(got, me().haul); }
     ok(got > 10, 'the runner follows the pointer to the gold');
     ok(state.phase === QUIET && state.round === 2, 'and the next round begins');
     keyDown('h'); keyUp('h'); go(4); ok(vault.ui.hint || said().includes('Nothing better'), 'a hint'); settle(); shot('hint');
@@ -181,7 +195,8 @@ vault.running = false;
 {
     // A whole night: the person's seat played by the computer too, seen through the page.
     // First the lock and the doors, by hand.
-    const go = (k) => { for (let i = 0; i < k; i++) { vault.step(); if (i % 9 === 0) { advanceTime(17); flush(); } } };
+    // (A picture of every ninth step is enough, and takes a ninth of the time.)
+    let steps = 0; const go = (k) => { for (let i = 0; i < k; i++) { vault.step(); if (steps++ % 9 === 0) { advanceTime(17); flush(); } } };
     vault.begin({ partners: 0, seed: 12 }); go(5);
     let s = vault.state; const p = s.players[0], through = () => { order(s, p, [OPS.DONE]); for (let i = 0; i < 1200 && (s.phase === SWEEP || p.done); i++) go(1); };
     order(s, p, [OPS.DONE]); for (let i = 0; i < 90 && s.phase !== SWEEP; i++) go(1);
@@ -206,7 +221,7 @@ vault.running = false;
     vault.begin({ partners: 3, wit: 80, seed: 31 }); vault.step(); vault.step(); vault.step(); vault.step();
     s = vault.state; const play = () => { if (s.phase === DOORS && s.players[0].door < 0) order(s, s.players[0], [OPS.DOOR, 0]); game.step(s, [think(s, s.players[0], 0.8), 0, 0, 0], [null, null, null, null]); };
     ok(s.players.every((p) => p.on), 'three partners');
-    for (let i = 0; i < 60000 && s.phase !== OVER; i++) { play(); if (folder && (s.round === 4 || s.round === 5)) { advanceTime(17); if (s.round === 4 && s.phase === QUIET && s.t === 90) shot('late'); if (s.round === 5 && s.phase === SWEEP && s.t === 400) shot('late-sweep'); } }
+    for (let i = 0; i < 60000 && s.phase !== OVER; i++) { play(); if (folder && ((s.round === 4 && s.phase === QUIET && s.t > 30 && s.t < 95) || (s.round === 5 && s.phase === SWEEP && s.t > 330 && s.t < 405))) { advanceTime(17); if (s.round === 4 && s.phase === QUIET && s.t === 90) shot('late'); if (s.round === 5 && s.phase === SWEEP && s.t === 400) shot('late-sweep'); } }
     vault.running = true;
     ok(s.players.every((p) => p.did.grabbed > 100), 'everybody gets some of the gold: ' + s.players.map((p) => p.did.grabbed));
     ok(waitUntil(() => !document.getElementById('over').hidden), 'the night ends with its sums'); shot('over');
