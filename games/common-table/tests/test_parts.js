@@ -1,5 +1,5 @@
 // What is whole counts at once, whatever lies unfinished besides.
-import { Draft } from '/app/draft.js';
+import { Draft } from '/lib/together/draft.js';
 import { game } from '/app/main.js';
 const p = (n, c, copy = 0) => copy * 36 + c * 9 + n - 1;
 const table = [[p(2, 0), p(3, 0), p(4, 0), p(5, 0)], [p(7, 0), p(7, 1), p(7, 2)]];

@@ -1,0 +1,132 @@
+// beats.js — what a turn comes to. A turn has nine beats; a creature acts on the
+// beat of its number, as strongly as the set it stands in. Everything here is a
+// plain function of what lies on the table, so the same is shown beforehand as
+// happens afterwards.
+import { numberOf, colourOf, kindOf } from '/lib/together/table.js';
+
+export const EMBER = 0, TIDE = 1, STONE = 2, DUSK = 3;
+export const KINDS = ['Ember', 'Tide', 'Stone', 'Dusk'];
+
+/** What people pick after a floor; it helps everybody at the table. `at` changes a creature's strength. */
+export const CHARMS = {
+    longsong: { name: 'Long Song', says: 'Runs of five or more: +2', at: (q, c) => (c.kind === 'run' && c.size >= 5 ? q + 2 : q) },
+    choir: { name: 'Choir', says: 'Groups: +2', at: (q, c) => (c.kind === 'group' ? q + 2 : q) },
+    dawn: { name: 'Dawn', says: 'Beats 1 to 3: +2', at: (q, c) => (c.beat <= 3 ? q + 2 : q) },
+    midnight: { name: 'Midnight', says: 'Beats 7 to 9: +2', at: (q, c) => (c.beat >= 7 ? q + 2 : q) },
+    quartet: { name: 'Quartet', says: 'Groups of four: +4', at: (q, c) => (c.kind === 'group' && c.size === 4 ? q + 4 : q) },
+    trio: { name: 'Small Company', says: 'Sets of three: +1', at: (q, c) => (c.size === 3 ? q + 1 : q) },
+    flint: { name: 'Flint', says: 'Embers: +1', at: (q, c) => (c.colour === EMBER ? q + 1 : q) },
+    moss: { name: 'Moss', says: 'Guard left over lasts one beat more' },
+    thorns: { name: 'Thorns', says: 'Half of what is guarded strikes back' },
+    spring: { name: 'Spring Tide', says: 'Healing beyond full strikes the keeper' },
+    needle: { name: 'Needle', says: 'Dusk creatures strike too, half as hard' },
+    restless: { name: 'Restless', says: 'Each creature that changed its set this turn: +1 on beat 5' },
+    pockets: { name: 'Deep Pockets', says: 'One more creature in every hand' },
+    lantern: { name: 'Second Lantern', says: 'Twelve more light' },
+};
+
+/** How strongly each creature of a set acts, before charms. */
+export const strength = (kind, size) => (kind === 'run' ? [3, 3, 3, 3, 4, 5, 6, 6, 7, 7][size] : size === 4 ? 5 : 3);
+/** What a set is worth at home. */
+export const value = (ids) => ids.length * ids.length;
+
+/** The creatures of a table by beat, with the strength each has. */
+export function muster(table, charms) {
+    const beats = Array.from({ length: 10 }, () => []);
+    for (const ids of table) {
+        const kind = kindOf(ids), size = ids.length;
+        for (const id of ids) {
+            const c = { id, beat: numberOf(id), colour: colourOf(id), kind, size };
+            let q = strength(kind, size);
+            for (const name of charms) if (CHARMS[name].at) q = CHARMS[name].at(q, c);
+            c.q = q;
+            beats[c.beat].push(c);
+        }
+    }
+    for (const b of beats) b.sort((a, c) => a.id - c.id);
+    return beats;
+}
+
+const most = (list, f) => { let best = 0, at = 0; list.forEach((x, i) => { const v = f(x, i); if (v > best) { best = v; at = i; } }); return at; };
+
+/**
+ * The habits keepers have. Each marks on `plan[beat]` what it will do: `strike`,
+ * `shell` (nothing gets through), `open` (counts double), `mend`, `snatch`. They see the table as it
+ * lies now, so the marks move while people remake it. `k.roll` is drawn once a turn.
+ */
+export const HABITS = {
+    pound: { says: 'Strikes twice, and stands open after', mark(plan, k) { const a = 2 + k.roll[0] % 3, b = 6 + k.roll[1] % 3; plan[a].strike += k.might; plan[b].strike += k.might; plan[a + 1].open = plan[b + 1].open = true; } },
+    crowd: { says: 'Strikes the beat with the most creatures', mark(plan, k, beats) { plan[most(beats, (b) => b.length) || 5].strike += k.might * 1.6; } },
+    shell: { says: 'Armoured, but for three beats', mark(plan, k) { const a = 1 + k.roll[2] % 7; for (let b = 1; b <= 9; b++) if (b < a || b > a + 2) plan[b].shell = true; } },
+    gaps: { says: 'Strikes wherever nobody acts', mark(plan, k, beats) { for (let b = 1; b <= 9; b++) if (!beats[b].length) plan[b].strike += k.might * 0.5; } },
+    weigh: { says: 'The longer your longest run, the harder', mark(plan, k, beats) { plan[8].strike += k.might * 0.3 * Math.max(3, ...beats.flat().filter((c) => c.kind === 'run').map((c) => c.size)); } },
+    swarm: { says: 'Many small strikes', mark(plan, k) { for (let b = 1; b <= 9; b++) if ((b + k.roll[0]) % 2) plan[b].strike += k.might * 0.38; } },
+    snatch: { says: 'Sends the end of your longest run home, unless guarded', mark(plan, k) { plan[3 + k.roll[1] % 5].snatch = true; } },
+    mend: { says: 'Mends itself on beat 9, unless struck on it', mark(plan, k) { plan[9].mend += Math.ceil(k.full * 0.15); } },
+    learn: { says: 'Armours the beat that hurt it most last turn', mark(plan, k) { if (k.sore) plan[k.sore].shell = true; } },
+    rage: { says: 'Stronger with every turn', mark(plan, k) { plan[4 + k.roll[2] % 3].strike += k.might * (0.5 + 0.45 * k.turn); } },
+    twin: { says: 'Strikes the two beats where you guard least', mark(plan, k, beats) {
+        const guard = (b) => beats[b].reduce((n, c) => n + (c.colour === STONE ? c.q : 0), 0);
+        const by = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort((a, b) => guard(a) - guard(b) || (a * 7 + k.roll[0]) % 9 - (b * 7 + k.roll[0]) % 9);
+        plan[by[0]].strike += k.might * 0.8; plan[by[1]].strike += k.might * 0.8;
+    } },
+};
+
+/** How far the stair has sunk on this floor. */
+export const sunk = (keeper) => Math.max(0, keeper.turn - 2);
+
+/** What a keeper will do, on each beat, to the table as it lies. */
+export function intent(keeper, beats) {
+    const plan = Array.from({ length: 11 }, () => ({ strike: 0, shell: false, open: false, mend: 0, snatch: false }));
+    for (const h of keeper.habits) HABITS[h].mark(plan, keeper, beats);
+    // The stair sinks: from the fourth turn on a floor whatever keeps it grows bolder.
+    for (const p of plan) { p.strike = Math.round(p.strike * (1 + 0.2 * sunk(keeper))); if (p.shell) p.open = false; }
+    return plan;
+}
+
+/**
+ * One whole turn.
+ * @param {number[][]} table
+ * @param {Object} keeper { life, full, might, habits, roll, turn, sore }
+ * @param {{ light: number, full: number }} us
+ * @param {string[]} charms
+ * @param {number} [changed] how many creatures changed their set this turn
+ * @returns {{ beats: Object[], life: number, light: number, dealt: number, taken: number, sore: number, won: boolean, snatched: boolean }}
+ */
+export function turn(table, keeper, us, charms, changed = 0) {
+    const beats = muster(table, charms), plan = intent(keeper, beats), has = (c) => charms.includes(c);
+    let life = keeper.life, light = us.light, mark = 0, over = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false;
+    const out = [];
+    for (let b = 1; b <= 9 && life > 0 && light > 0; b++) {
+        const does = plan[b], now = { beat: b, who: beats[b], does, mark: 0, guard: 0, hit: 0, heal: 0, strike: 0, back: 0, mend: 0, snatch: false };
+        const of = (kind) => beats[b].filter((c) => c.colour === kind);
+        for (const c of of(DUSK)) now.mark += c.q;
+        mark += now.mark;
+        now.guard = of(STONE).reduce((n, c) => n + c.q * 2, 0) + (has('moss') ? over : 0);
+        // Embers are who strikes; everybody else gets one in too.
+        let hit = beats[b].reduce((n, c) => n + (c.colour === EMBER ? c.q + Math.min(c.q, Math.floor(mark / 4)) : 1), 0);
+        if (has('needle')) hit += Math.floor(now.mark / 2);
+        if (has('restless') && b === 5) hit += changed;
+        for (const c of of(TIDE)) now.heal += Math.ceil(c.q / 2);
+        const spill = Math.max(0, light + now.heal - us.full);
+        light = Math.min(us.full, light + now.heal);
+        if (has('spring')) hit += spill;
+        now.hit = does.shell ? 0 : does.open ? hit * 2 : hit;
+        life -= now.hit;
+        if (life > 0) {
+            now.strike = Math.max(0, does.strike - now.guard);
+            light -= now.strike;
+            taken += now.strike;
+            if (has('thorns') && does.strike) { now.back = Math.floor(Math.min(now.guard, does.strike) / 2); life -= now.back; }
+            if (does.mend && !now.hit) { now.mend = Math.min(keeper.full - life, does.mend); life += now.mend; }
+            if (does.snatch && !now.guard) now.snatch = snatched = true;
+        }
+        over = Math.max(0, now.guard - does.strike);
+        dealt += now.hit + now.back;
+        if (now.hit > worst) { worst = now.hit; sore = b; }
+        now.life = Math.max(0, life);
+        now.light = Math.max(0, light);
+        out.push(now);
+    }
+    return { beats: out, plan, life: Math.max(0, life), light: Math.max(0, light), dealt, taken, sore, won: life <= 0, snatched };
+}

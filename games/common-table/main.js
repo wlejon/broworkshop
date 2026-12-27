@@ -1,7 +1,7 @@
 // main.js — the page: pieces that can be dragged, and a round going on.
 import { PIECES, numberOf, colourOf, kindOf, sorted, strays, withPlan, find } from '/lib/together/table.js';
 import { begin, step, lay, held, pace, TICKS } from '/app/rules.js';
-import { Draft } from '/app/draft.js';
+import { Draft } from '/lib/together/draft.js';
 import { Places } from '/app/places.js';
 import { play } from '/app/sounds.js';
 

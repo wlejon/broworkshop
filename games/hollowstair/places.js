@@ -1,0 +1,40 @@
+// places.js — where the sets stand. Across, a creature is always in the column of
+// its number; down, a set keeps its row as long as it can. A run is one row high, a
+// group two: it stands two by two in its column.
+import { numberOf, kindOf, sorted } from '/lib/together/table.js';
+
+export class Places {
+    constructor() { this.at = []; }
+    /**
+     * @param {number[][]} sets @param {number|null} wish the row where the newest one would like to be
+     * @returns {{ ids: number[], row: number, high: number, cells: { id: number, col: number, row: number }[] }[]}
+     */
+    settle(sets, wish = null) {
+        const pairs = [], from = sets.map(() => null), used = new Set();
+        sets.forEach((ids, j) => this.at.forEach((o, i) => { const n = ids.filter((id) => o.ids.includes(id)).length; if (n) pairs.push([n, i, j]); }));
+        pairs.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+        for (const [, i, j] of pairs) if (from[j] === null && !used.has(i)) { used.add(i); from[j] = this.at[i]; }
+        const taken = new Set(), out = sets.map(() => null);
+        const shape = (ids) => {
+            const s = sorted(ids), byCol = new Map();
+            for (const id of s) byCol.set(numberOf(id), [...(byCol.get(numberOf(id)) || []), id]);
+            const cells = [];
+            // Two side by side in a column where there are several, else in the middle.
+            for (const [n, list] of byCol) list.forEach((id, k) => cells.push({ id, col: n + (list.length > 1 ? (k % 2 ? 0.24 : -0.24) : 0), down: list.length > 1 ? k >> 1 : 0, n }));
+            const high = Math.max(...cells.map((c) => c.down)) + 1, cols = [...byCol.keys()];
+            return { ids, cells, high, from: Math.min(...cols), to: Math.max(...cols), run: kindOf(ids) === 'run' };
+        };
+        const free = (o, row) => { for (let r = row; r < row + o.high; r++) for (let c = o.from; c <= o.to; c++) if (taken.has(r + ':' + c)) return false; return true; };
+        const order = sets.map((_, j) => j).sort((a, b) => (from[b] ? 1 : 0) - (from[a] ? 1 : 0) || (from[a] ? (from[a].ids.length === sets[a].length ? 0 : 1) - (from[b].ids.length === sets[b].length ? 0 : 1) : 0));
+        for (const j of order) {
+            const o = shape(sets[j]), want = from[j] ? from[j].row : wish === null ? 0 : wish;
+            let row = 0, least = Infinity;
+            for (let r = 0; r < 16; r++) if (free(o, r) && Math.abs(r - want) < least) { least = Math.abs(r - want); row = r; }
+            for (let r = row; r < row + o.high; r++) for (let c = o.from; c <= o.to; c++) taken.add(r + ':' + c);
+            out[j] = { ...o, row, cells: o.cells.map((c) => ({ id: c.id, col: c.col, row: row + c.down })) };
+        }
+        this.at = out;
+        return out;
+    }
+    get rows() { return this.at.reduce((n, o) => Math.max(n, o.row + o.high), 0); }
+}
