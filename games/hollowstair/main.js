@@ -5,7 +5,7 @@ import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
 import { CHARMS, HABITS, KINDS, PUSH_COST, value, sunk, muster } from '/app/beats.js';
-import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, BEAT } from '/app/rules.js';
+import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, UNDO, undoable, BUSY, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, takeBack, undo as undone, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -121,7 +121,7 @@ function tell() {
     $('#light').textContent = acting || done || t.light === light ? light : light + ' → ' + t.light;
     $('#keeper b').textContent = nameOf(k.floor);
     $('#keeper span').textContent = acting || done || t.life === life ? life : life + ' → ' + t.life;
-    $('#habits').textContent = k.habits.map((h) => HABITS[h].says).join('  ·  ') + (sunk(k) ? '  ·  The stair sinks: strikes +' + sunk(k) * 20 + '%' : '') + (k.roused ? '  ·  Roused ' + '▮'.repeat(k.roused) + ' stronger, and one charm more to choose from' : '');
+    $('#habits').textContent = k.habits.map((h) => HABITS[h].says).join('  ·  ') + (sunk(k) ? '  ·  The stair sinks: strikes +' + sunk(k) * 20 + '%' : '') + (k.roused ? '  ·  Roused by your quick wins: strikes +' + k.roused * 20 + '%, but one more charm to choose from' : '');
     $('#where').textContent = 'Floor ' + s.floor + '  ·  Home ' + s.seats[me].album.length;
     cols.forEach(({ far: d, near }, i) => {
         const does = t.plan[i + 1], r = t.beats[i];
@@ -142,12 +142,12 @@ function tell() {
     if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), CHARMS[c].says); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s);
     const push = t.pushed && s.phase === 'plan';
-    $('#room').textContent = push ? `The last ${t.pushed}: pushed over for ${t.pushed * PUSH_COST} light` : n + ' of ' + most + ' sets';
+    $('#room').textContent = push ? `The last ${t.pushed}: pushed over for ${t.pushed * PUSH_COST} light` : n >= most ? 'Full: ' + n + ' sets' : n + ' of ' + most + ' sets';
     $('#room').classList.toggle('push', !!push);
     $('#room').classList.toggle('full', n >= most);
     const mine = s.seats[me];
     const falls = !t.won && t.light <= 0;
-    $('#ready').textContent = mine.ready ? waiting('ready') : !draft.empty && s.phase === 'plan' ? (draft.sets.every(kindOf) ? 'One set too many' : 'A set is not whole') : t.won ? 'Strike and win' : falls ? 'Strike and fall' : 'Strike';
+    $('#ready').textContent = mine.ready ? waiting('ready') : !draft.empty && s.phase === 'plan' ? (withPlan(s.table, plans()).every((o) => kindOf(o.ids)) ? 'One set too many' : 'A set is not whole') : t.won ? 'Strike and win' : falls ? 'Strike and fall' : 'Strike';
     $('#ready').classList.toggle('falls', falls && s.phase === 'plan');
     $('#ready').classList.toggle('waits', mine.ready);
     // (The numbers at the top are those of the whole sets; they are faint while one is not.)
@@ -230,7 +230,7 @@ function mates() {
 }
 
 // --- what one does ---------------------------------------------------------------------------
-function note(text) { $('#note').textContent = text; clearTimeout(note.t); note.t = setTimeout(() => { $('#note').textContent = ''; }, 2200 + text.length * 45); }
+function note(text) { $('#note').textContent = text; $('#note').classList.toggle('kind', text.startsWith('Those that shine')); clearTimeout(note.t); note.t = setTimeout(() => { $('#note').textContent = ''; }, 2200 + text.length * 45); }
 /** Whether the stair has room for a part of the plan. */
 function holds(part) { const after = withPlan(s.table, [...part, ...sent.flatMap((o) => o.plan)]).length; return after <= roomFor(s) || after <= s.table.length; }
 /** What of the plan can be laid now: a part of it, or, where that is a set too many, all that is whole together, or another part that makes room. */
@@ -323,9 +323,9 @@ addEventListener('pointerup', (ev) => {
         return;
     }
     if (below(cy)) {
-        if (inPlan) draft.back([h.id], s.table);
-        else if (mine.fresh.includes(h.id) || mine.out === h.id) room.say([BACK, h.id]);
-        else if (!inHand) note('Only what you laid this turn goes back to your hand');
+        if (inPlan && !mine.fresh.includes(h.id)) { draft.back([h.id], s.table); if (!inHand && !withPlan(s.table, plans()).some((o) => o.ids.includes(h.id) && kindOf(o.ids))) rejoin(h.id); }
+        else if (mine.fresh.includes(h.id) || mine.out === h.id) backToHand(h.id);
+        else if (!inHand && !rejoin(h.id)) note('Only what you laid this turn goes back to your hand');
         draw();
         return;
     }
@@ -337,6 +337,21 @@ addEventListener('pointerup', (ev) => {
     draft.put([h.id], to && to.ids[0], s.table);
     changed(Math.max(0, Math.round(rowOf(onFloor(cx, cy, 0.6)[2]))));
 });
+/** What the plan has taken out of the set that `id` lies in on the stair goes back into it. */
+function rejoin(id) {
+    const t = s.table.find((o) => o.includes(id)), away = t ? draft.sets.flat().filter((x) => t.includes(x)) : [];
+    if (away.length) draft.back(away, s.table);
+    return away.length > 0;
+}
+/** One laid this turn goes back to the hand, or one reads why it cannot. */
+function backToHand(id) {
+    rejoin(id);
+    const then = structuredClone(s);
+    if (takeBack(structuredClone(s), me, id)) room.say([BACK, id]);
+    // Laid with others from the stair: they go back to where they were, and it to the hand.
+    else if (undone(then, me) && then.seats[me].hand.includes(id)) room.say([UNDO]);
+    else note('Its set falls apart without it: take the others out of it first');
+}
 const below = (y) => y > onScreen(0, 0, LANES.front + 0.35)[1];
 /** The set that one would join, dropped here: on or beside it as things lie on the floor, and one it could belong to. One it makes whole reaches further, one it is taken from less far. */
 function target(cx, cy, id) {
@@ -374,7 +389,7 @@ function help() {
     if (s.phase !== 'plan') return;
     const got = find(s.table, s.seats[me].hand, { deep: 3, tries: 4000 });
     hint.clear();
-    if (got) for (const id of got.plan.flat()) hint.add(id); else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note('Nothing of your hand goes down as it is' + (more ? ': ' + more : ': move those on the stair, or strike')); }
+    if (got) { for (const id of got.plan.flat()) hint.add(id); note('Those that shine make sets together'); } else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note((p.hand.length ? 'Nothing of your hand goes down as it is' : 'All of your hand is down') + (more ? ': ' + more : ': move those on the stair, or strike')); }
     draw();
 }
 /** Gives one of the hand to whoever needs it for a set they have begun, if anybody does. */
@@ -415,7 +430,8 @@ function laid() {
 }
 /** The last thing laid on the stair is taken back: first what is not whole yet, then one's own last change. */
 function undo() {
-    if (!draft.empty) { draft.undo(); draft.follow(s.table, s.seats[me].hand); draw(); }
+    // Part of a plan may have been laid since: what is left of it then goes back as a whole.
+    if (!draft.empty) { if (draft.past.length) draft.undo(); else draft.clear(); draft.follow(s.table, s.seats[me].hand); draw(); }
     else if (s.phase === 'plan' && undoable(s, me)) room.say([UNDO]);
 }
 $('#undo').onclick = undo;
