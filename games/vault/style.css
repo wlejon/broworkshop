@@ -120,6 +120,9 @@ button.on { background: #e9e2cf; color: #1c2528; }
 #to-win li.won { color: #ffd98a; }
 
 #resume { font-size: 22px; padding: 12px 30px; }
+/* While a game goes on, to go on with it is what one most likely wants. */
+#resume.first { background: #ffd166; color: #2b2107; font-weight: 700; }
+#resume.first:not([hidden]) ~ #go { background: #2a383e; color: #efe9dc; font-weight: 400; padding: 12px 30px; }
 #house-says { min-height: 38px; font-size: 24px; font-weight: 700; color: #ffe2a6; }
 #marks { display: flex; gap: 30px; font-size: 22px; font-weight: 700; }
 #marks li { margin: 0; color: #94a3a8; }

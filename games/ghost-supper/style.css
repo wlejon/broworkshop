@@ -90,6 +90,9 @@ button.on { background: #e9dfc9; color: #201b24; }
 #go, #again { background: #ffd166; color: #2b2107; font-weight: 700; }
 #go { font-size: 22px; padding: 12px 52px; }
 #resume { font-size: 22px; padding: 12px 30px; }
+/* While a game goes on, to go on with it is what one most likely wants. */
+#resume.first { background: #ffd166; color: #2b2107; font-weight: 700; }
+#resume.first:not([hidden]) ~ #go { background: #3a3250; color: #efe9dc; font-weight: 400; padding: 12px 30px; }
 #waits { min-height: 25px; color: #e9d9a6; }
 #start.opening > * { visibility: hidden; }
 #start.opening > h1 { visibility: visible; }

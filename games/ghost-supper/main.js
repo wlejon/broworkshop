@@ -89,7 +89,8 @@ function menu(text) {
     $('table-says').textContent = text || WHERE; $('join').textContent = room && room.where !== 'here' ? 'Leave' : 'Join';
     // (With nobody else at the table there is nobody to ask; and to agree to what somebody else has asked for is another thing than to ask.)
     const there = room && room.where !== 'here' && room.seated, all = there ? people(st()) : [], first = there && firstOf(room.state, all);
-    $('go').textContent = !there || all.length < 2 ? 'Start' : me().next && st().phase !== OVER ? 'Rather not' : first && first !== me() ? `Start with ${first.name}` : 'Ask to start';
+    const over = live() && st().phase === OVER, going = live() && !over; $('resume').textContent = over ? 'Back' : 'Go on'; $('resume').classList.toggle('first', going);
+    $('go').textContent = !there || all.length < 2 ? (going ? 'New' : 'Start') : me().next && st().phase !== OVER ? 'Rather not' : first && first !== me() ? `Start with ${first.name}` : 'Ask to start';
 }
 const stirs = watchMoves(), held = () => (stirs() ? 1 : 0);
 function step() { room.once(held()); news(); }

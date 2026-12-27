@@ -166,7 +166,8 @@ async function sit() {
 $('where').dataset.says += `. Another port than ${PORT} goes behind it: 10.1.0.8:${PORT + 1}`;
 function menu(text) { put($('table-says'), text); $('join').textContent = room && room.where !== 'here' ? 'Leave' : 'Join'; const all = room && room.where !== 'here' && room.seated ? everybody(room.state) : [], first = all.length > 1 && firstOf(room.state, all);
     // (With nobody else at the table there is nobody to ask; and to agree is another thing than to ask.)
-    $('go').textContent = all.length < 2 ? 'Start' : me().next && house().phase !== OVER ? 'Not a new night' : first && first !== me() ? `${first.name}: new night?` : 'New night?'; }
+    const over = live() && house().phase === OVER, going = live() && !over; $('resume').textContent = over ? 'Back' : 'Go on'; $('resume').classList.toggle('first', going);
+    $('go').textContent = all.length < 2 ? (going ? 'New' : 'Start') : me().next && house().phase !== OVER ? 'Not a new night' : first && first !== me() ? `${first.name}: new night?` : 'New night?'; }
 /** Whether this person has moved: whoever does not for long can be gone on without. */
 const stirs = watchMoves(), held = () => (stirs() ? 1 : 0);
 function step() { room.once(held()); news(); }

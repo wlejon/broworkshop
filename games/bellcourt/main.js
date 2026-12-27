@@ -395,7 +395,7 @@ $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); ke
 function labels() {
     const there = room && room.where !== 'here', over = room && room.state && court().phase === OVER, all = there ? everybody(room.state) : [], first = there && firstOf(room.state, all);
     // (With nobody else at the table there is nobody to ask; and to agree is another thing than to ask.)
-    $('resume').textContent = over ? 'Back' : 'Go on'; put($('go'), !there || all.length < 2 ? 'Start' : !over && me().next ? 'Start {no}' : first && first !== me() ? `Start, as ${first.name} asks` : 'Ask to start');
+    const going = !!room && !over; $('resume').textContent = over ? 'Back' : 'Go on'; $('resume').classList.toggle('first', going); put($('go'), !there || all.length < 2 ? (going ? 'New' : 'Start') : !over && me().next ? 'Start {no}' : first && first !== me() ? `Start, as ${first.name} asks` : 'Ask to start');
     $('go').dataset.says = !there || all.length < 2 ? '' : 'A new run needs a yes from the others';
 }
 $('back').addEventListener('click', () => { labels(); const there = room && room.where !== 'here'; menu(there ? STILL : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });

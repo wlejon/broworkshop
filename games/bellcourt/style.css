@@ -89,6 +89,9 @@ button.on { background: #e9dfc9; color: #201b24; }
 #start.opening > * { visibility: hidden; }
 #start.opening > h1 { visibility: visible; }
 #resume { font-size: 22px; padding: 12px 30px; }
+/* While a game goes on, to go on with it is what one most likely wants. */
+#resume.first { background: #ffd166; color: #2b2107; font-weight: 700; }
+#resume.first:not([hidden]) ~ #go { background: #342d3a; color: #efe9dc; font-weight: 400; padding: 12px 30px; }
 #sum { font-size: 72px; color: #ffe08a; }
 table { border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: #a39fa8; padding: 5px 26px 5px 0; }

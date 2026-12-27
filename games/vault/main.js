@@ -108,7 +108,8 @@ async function sit() {
 }
 function menu(text) { $('table-says').textContent = text; const there = room && room.where !== 'here'; $('join').textContent = there ? 'Leave the table' : 'Sit down'; const all = there && room.seated ? everybody(room.state) : [], first = all.length > 1 && firstOf(room.state, all);
     // (With nobody else at the table there is nobody to ask; and to agree is another thing than to ask.)
-    $('go').textContent = all.length < 2 ? 'Start' : me().next && here().phase !== OVER ? 'Not a new night' : first && first !== me() ? `A new night, with ${first.name}` : 'Ask for a new night'; $('resume').textContent = room && here() && here().phase === OVER ? 'Back' : 'Go on'; }
+    const going = !!room && (!there || room.seated) && here().phase !== OVER; $('resume').classList.toggle('first', going);
+    $('go').textContent = all.length < 2 ? (going ? 'New' : 'Start') : me().next && here().phase !== OVER ? 'Not a new night' : first && first !== me() ? `A new night, with ${first.name}` : 'Ask for a new night'; $('resume').textContent = room && here() && here().phase === OVER ? 'Back' : 'Go on'; }
 
 /** Somebody asks for something at a beat, or shows a piece they hold: it stands beside them for a while. */
 function asked(by, { beat, have, kind, fall, bank }) {
