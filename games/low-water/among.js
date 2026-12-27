@@ -17,6 +17,8 @@ export function createAmong(host, { note, heard }) {
         /** What the others have in mind, behind the same wall. */
         minds(n, me) { const now = performance.now(); return [...minds.values()].filter((o) => o.seat !== me && now - o.t < AGAIN * 2.5 && o.on === where(n, me) && room.who[o.seat]); },
         get company() { return !!talk?.voice.with; },
+        /** Said to oneself, on sitting down in the middle of a night. */
+        welcome(say) { news.set(room.seat, { t: performance.now(), say }); },
         point(x, y) { if (!talk?.voice.with) return; const n = room.state.night, q = { x: Math.round(x), y: Math.round(y), on: where(n, room.seat) }; talk.point(q); show(room.seat, q); },
         draw(x, w, h, n, me, names) {
             if (!talk.voice.with) return; const k = Math.min(w / W, h / H), own = n.players[me], now = performance.now(); x.setTransform(k, 0, 0, k, (w - W * k) / 2, (h - H * k) / 2); x.font = '600 20px system-ui, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
@@ -25,9 +27,9 @@ export function createAmong(host, { note, heard }) {
             // On the sand words stand over who said them, and voices come from there; at the wall all are near, but for those behind the other one.
             // Who sits down or gets up is said; a mate goes on for who has left.
             if (sat) room.who.forEach((name, i) => { if (i !== me && !!name !== !!sat[i]) news.set(i, { t: now, say: name ? `${name} is here` : `${sat[i]} has left` }); }); sat = [...room.who];
-            let row = 0; for (const [i, o] of news) if (now - o.t > 6000) news.delete(i); else n.phase === 'run' ? tag(o.say, W / 2 + 60, 66 + 40 * row++, COLOURS[i]) : tag(o.say, 660 + 200 * i, n.other ? 58 : 28, COLOURS[i]);
+            let row = 0; for (const [i, o] of news) if (now - o.t > (i === me ? 11000 : 6000)) news.delete(i); else n.phase === 'run' ? tag(o.say, W / 2, 146 + 40 * row++, COLOURS[i]) : tag(o.say, i === me ? W / 2 : 660 + 200 * i, 58, COLOURS[i]);
             n.players.forEach((p, i) => {
-                const word = talk.word(i), speaks = talk.voice.speaks(i); if (word || speaks) { const t = `${i === me ? 'You' : names[i] || 'Somebody'}: ${word ? WORDS[word] : '…'}`; if (n.phase === 'run') tag(t, p.x, p.y - (i === me ? 92 : 130), COLOURS[i]); else tag(t, 660 + 200 * i, n.other ? 58 : 28, COLOURS[i]); }
+                const word = talk.word(i), speaks = talk.voice.speaks(i); if (word || speaks) { const t = `${i === me ? 'You' : names[i] || 'Somebody'}: ${word ? WORDS[word] : '…'}`; if (n.phase === 'run') tag(t, p.x, p.y - (i === me ? 92 : 130), COLOURS[i]); else tag(t, 660 + 200 * i, 58, COLOURS[i]); }
                 if (i !== me && own) { const dx = p.x - own.x, dy = p.y - own.y; talk.voice.place(i, n.phase === 'run' ? { far: Math.min(1, Math.sqrt(dx * dx + dy * dy) / 1300), side: Math.max(-1, Math.min(1, dx / 800)) } : { far: p.side === own.side ? 0 : 0.8, side: 0 }); }
             });
         },
