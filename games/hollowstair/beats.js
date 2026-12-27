@@ -9,17 +9,17 @@ export const KINDS = ['Ember', 'Tide', 'Stone', 'Dusk'];
 
 /** What people pick after a floor; it helps everybody at the table. `at` changes a creature's strength. */
 export const CHARMS = {
-    longsong: { name: 'Long Song', says: 'Runs of five or more: +2', at: (q, c) => (c.kind === 'run' && c.size >= 5 ? q + 2 : q) },
-    choir: { name: 'Choir', says: 'Groups: +2', at: (q, c) => (c.kind === 'group' ? q + 2 : q) },
+    longsong: { name: 'Long Song', says: 'Five or more in a row: +2', at: (q, c) => (c.kind === 'run' && c.size >= 5 ? q + 2 : q) },
+    choir: { name: 'Choir', says: 'Sets of one number: +2', at: (q, c) => (c.kind === 'group' ? q + 2 : q) },
     dawn: { name: 'Dawn', says: 'Beats 1 to 3: +2', at: (q, c) => (c.beat <= 3 ? q + 2 : q) },
     midnight: { name: 'Midnight', says: 'Beats 7 to 9: +2', at: (q, c) => (c.beat >= 7 ? q + 2 : q) },
-    quartet: { name: 'Quartet', says: 'Groups of four: +4', at: (q, c) => (c.kind === 'group' && c.size === 4 ? q + 4 : q) },
+    quartet: { name: 'Quartet', says: 'All four of one number: +4', at: (q, c) => (c.kind === 'group' && c.size === 4 ? q + 4 : q) },
     trio: { name: 'Small Company', says: 'Sets of three: +1', at: (q, c) => (c.size === 3 ? q + 1 : q) },
-    flint: { name: 'Flint', says: 'Embers: +1', at: (q, c) => (c.colour === EMBER ? q + 1 : q) },
-    moss: { name: 'Moss', says: 'Guard left over lasts one beat more' },
+    flint: { name: 'Flint', says: '▲ Embers: +1', at: (q, c) => (c.colour === EMBER ? q + 1 : q) },
+    moss: { name: 'Moss', says: '■ Guard left over lasts one beat more' },
     thorns: { name: 'Thorns', says: 'Half of what is guarded strikes back' },
     spring: { name: 'Spring Tide', says: 'Healing beyond full strikes the keeper' },
-    needle: { name: 'Needle', says: 'Dusk creatures strike too, half as hard' },
+    needle: { name: 'Needle', says: '◆ Dusk strike too, half as hard' },
     restless: { name: 'Restless', says: 'Each creature that changed its set this turn: +1 on beat 5' },
     pockets: { name: 'Deep Pockets', says: 'One more creature in every hand' },
     lantern: { name: 'Second Lantern', says: 'Twelve more light' },
@@ -92,12 +92,13 @@ export function intent(keeper, beats) {
  * @param {string[]} charms
  * @param {number} [changed] how many creatures changed their set this turn
  * @param {number[]} [lone] who stands alone
+ * @param {number[]} [asleep] who has struck already and whose set is as it was: they guard, heal and mark, and strike nothing
  * @returns {{ beats: Object[], life: number, light: number, dealt: number, taken: number, sore: number, won: boolean, snatched: boolean }}
  */
-export function turn(table, keeper, us, charms, changed = 0, lone = []) {
+export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep = []) {
     const beats = muster(table, charms, lone), plan = intent(keeper, beats), has = (c) => charms.includes(c);
     let life = keeper.life, light = us.light, mark = 0, over = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false;
-    const out = [];
+    const out = [], naps = new Set(asleep);
     for (let b = 1; b <= 9 && life > 0 && light > 0; b++) {
         const does = plan[b], now = { beat: b, who: beats[b], does, mark: 0, guard: 0, hit: 0, heal: 0, strike: 0, back: 0, mend: 0, snatch: false };
         const of = (kind) => beats[b].filter((c) => c.colour === kind);
@@ -105,9 +106,9 @@ export function turn(table, keeper, us, charms, changed = 0, lone = []) {
         mark += now.mark;
         const own = of(STONE).reduce((n, c) => n + c.q * 2, 0);
         now.guard = own + (has('moss') ? over : 0);
-        // Embers are who strikes; everybody else gets one in too.
-        let hit = beats[b].reduce((n, c) => n + (c.colour === EMBER ? c.q + Math.min(c.q, Math.floor(mark / 4)) : 1), 0);
-        if (has('needle')) hit += Math.floor(now.mark / 2);
+        // Embers are who strikes; everybody else gets one in too, unless they sleep.
+        let hit = beats[b].reduce((n, c) => n + (naps.has(c.id) ? 0 : c.colour === EMBER ? c.q + Math.min(c.q, Math.floor(mark / 4)) : 1), 0);
+        if (has('needle')) hit += Math.floor(of(DUSK).reduce((n, c) => n + (naps.has(c.id) ? 0 : c.q), 0) / 2);
         if (has('restless') && b === 5) hit += changed;
         for (const c of of(TIDE)) now.heal += Math.ceil(c.q / 2);
         const spill = Math.max(0, light + now.heal - us.full);

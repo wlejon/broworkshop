@@ -9,4 +9,5 @@ export const TIPS = [
     { says: 'Or drop it on Send alone: it acts once, on its beat, and then it is gone.', done: (s, me, n) => me.out >= 0 || n.turns > 7 },
     { says: 'Right-click a creature to show it to the others. “Wait” and “Go on” are said with a click too.', done: (s, me, n) => !s.seats.some((p) => p.in && !p.mate && p !== me) || n.shown > 0 || n.turns > 14 },
 ];
+export const SLEEP = 'A set that has struck falls asleep: it still guards and gives light, but strikes again only when somebody adds to it or makes it into another.';
 export const ABOUT = [['Ember', 'strikes for'], ['Tide', 'gives light'], ['Stone', 'guards'], ['Dusk', 'marks']];

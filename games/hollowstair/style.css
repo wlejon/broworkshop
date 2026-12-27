@@ -88,3 +88,8 @@ input { font: inherit; font-size: 18px; color: var(--text); background: #0a0c11;
 #seats i { font-style: normal; font-weight: 700; padding: 0 8px; border-radius: 9px; background: var(--good); color: #10241b; } #seats .speaks b::after { content: " ))"; color: var(--good); }
 .talk { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .talk button { padding: 5px 11px; font-size: 14px; } .talk button.on { background: var(--good); color: #10241b; } .talk button:first-child { flex: 1 0 100%; }
 #ready.unwhole { background: #4a3b22; color: var(--bad); font-size: 17px; }
+.why.naps { color: #aebad0; font-size: 13px; padding: 0 8px; } .piece.naps b { background: #2a2f3bd9; color: #aeb7c6; border-color: color-mix(in srgb, var(--k) 45%, #2a2f3b); }
+.far .held, .theirs .held { text-decoration: line-through; }
+#over.beside { left: auto; right: 0; top: 0; width: min(400px, 27vw); justify-content: center; } #over.beside .offer { flex-direction: column; width: 100%; } #over.beside .offer button { width: 100%; padding: 12px; } #over.beside .ask { font-size: 18px; }
+#over.beside .gives { flex-flow: row wrap; gap: 6px; justify-content: center; align-items: center; } #over.beside .gives span { flex: 1 0 100%; } #over.beside .gives button { width: auto; padding: 6px 12px; font-size: 14px; }
+.spoils #side, .spoils footer, .spoils #where, .spoils #who { visibility: hidden; }
