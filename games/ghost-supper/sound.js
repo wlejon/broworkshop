@@ -9,7 +9,7 @@ const STEPS = [0, 2, 5, 7, 9, 12, 14, 17, 19, 21], note = (n) => 196 * 2 ** (STE
 /** Something heavy set down on boards: many low tones of like strength, so that none is heard as a note (one alone, or several that rise, are bubbles in a cartoon). */
 const thud = (out, loud, from = 0) => { modes(out, 92, [[1, 0.3 * loud, 0.05], [1.43, 0.26 * loud, 0.04], [2.07, 0.22 * loud, 0.03], [2.81, 0.18 * loud, 0.022], [3.77, 0.13 * loud, 0.016], [5.3, 0.08 * loud, 0.011], [7.9, 0.04 * loud, 0.007]], { from, rise: 0.002 }); };
 /** Wood: several tones that do not go together, and die at once. */
-const wood = (out, hz, loud, from = 0) => { modes(out, hz, [[1, 0.34 * loud, 0.022], [1.61, 0.28 * loud, 0.019], [2.7, 0.22 * loud, 0.014], [4.1, 0.1 * loud, 0.009]], { from, rise: 0.0015 }); };
+const wood = (out, hz, loud, from = 0) => { modes(out, hz, [[1, 0.34 * loud, 0.022], [1.61, 0.28 * loud, 0.019], [2.7, 0.22 * loud, 0.014], [4.1, 0.1 * loud, 0.009]], { from, rise: 0.005 }); };
 
 /** A coal that cracks: a very short burst without any tone. */
 function snap(out, from, loud, last, n) { let a = 0, b = 0; const at = Math.round(from * 48000); for (let i = 0; i < 48000 * last * 7 && at + i < out.length; i++) { a += (n() - a) * 0.22; b += (a - b) * 0.22; out[at + i] += b * loud * Math.exp(-i / 48000 / last) * Math.min(1, i / 12); } }
@@ -51,7 +51,7 @@ export function createSound(loud) {
     const ears = createEars({ loud, tail: 1.5, dark: 0.45 }), play = (name, o) => ears.play(name, SOUNDS[name], { tuned: name.startsWith('note'), ...o });
     let eve = -1e9, night = '', t = 0, sung = 0, served = {}, blown = -99, hummed = -99, put = -1e9, puts = 0;
     /** A stall that is set down: the more quickly one after another, the softer. */
-    const set = (s, o) => { puts = s.frame - put < 150 ? puts + 1 : 0; put = s.frame; play('place', { ...o, g: o.g * Math.max(0.3, 0.65 ** puts), wet: 0.6 }); };
+    const set = (s, o) => { puts = s.frame - put < 150 ? puts + 1 : 0; put = s.frame; play('place', { ...o, g: o.g * Math.max(0.45, 0.7 ** puts), wet: 0.6 }); };
     return {
         ...ears,
         hear(e, s, me) {
