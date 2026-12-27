@@ -80,7 +80,7 @@ const handOf = (p) => (p.out < 0 ? p.hand : [...p.hand, p.out]);
 export const lone = (s) => s.seats.flatMap((p) => (p.in && p.out >= 0 ? [p.out] : []));
 
 export const game = {
-    id: 'hollowstair', version: 9, seats: SEATS, fps: 60,
+    id: 'hollowstair', version: 10, seats: SEATS, fps: 60,
 
     begin(seed) {
         return { rng: seed >>> 0, frame: 0, phase: 'rest', floor: 1, from: 1, runs: 0, tired: 0, table: [], bag: [], started: [], home: [], carry: [], charms: [], offer: [], us: { light: LIGHT, full: LIGHT }, mates: 0,
@@ -274,16 +274,29 @@ export function sendOut(s, i, id) {
     return true;
 }
 
-export const changedNow = (s) => (s.table.length ? moved(s.started, s.table) : 0);
-const same = (ids) => [...ids].sort((a, b) => a - b).join();
+export const changedNow = (s) => (s.table.length ? changed(s.started, s.table) : 0);
+// Two of one kind and number are the same creature here: trading them for each other changes nothing.
+const FACES = 36, same = (ids) => ids.map((id) => id % FACES).sort((a, b) => a - b).join();
+/** How many changed their set, with twins that only traded places put back. */
+function changed(before, after) {
+    let best = moved(before, after), now = after;
+    const all = new Set(after.flat());
+    for (const id of all) if (best && id < FACES && all.has(id + FACES)) {
+        const traded = now.map((o) => o.map((c) => (c === id ? id + FACES : c === id + FACES ? id : c))), n = moved(before, traded);
+        if (n < best) { best = n; now = traded; }
+    }
+    return best;
+}
 /** Who sleeps: a set strikes on the floor's first turn, and again only when somebody has added to it or made it into another. */
 export function asleep(s, table = s.table) {
     if (!s.keeper.turn) return [];
-    const struck = new Set(s.started.map(same)), naps = table.filter((t) => struck.has(same(t)));
+    const struck = s.started.map(same), whole = new Set(s.started.map((t) => [...t].sort().join()));
+    // (One of twin sets that struck, one that is new: the one that stood there sleeps.)
+    const naps = [...table].sort((a, b) => whole.has([...b].sort().join()) - whole.has([...a].sort().join())).filter((t) => { const i = struck.indexOf(same(t)); if (i >= 0) struck.splice(i, 1); return i >= 0; });
     if (s.charms.includes('wakeful') && naps.length) { const most = Math.max(...table.map((t) => t.length)), up = naps.findIndex((t) => t.length === most); if (up >= 0) naps.splice(up, 1); }
     return naps.flat();
 }
-export const forecast = (s, table = s.table) => turn(table, s.keeper, s.us, s.charms, table.length ? moved(s.started, table) : 0, lone(s), asleep(s, table));
+export const forecast = (s, table = s.table) => turn(table, s.keeper, s.us, s.charms, table.length && s.charms.includes('restless') ? changed(s.started, table) : 0, lone(s), asleep(s, table));
 
 function act(s) {
     s.turn = forecast(s);
