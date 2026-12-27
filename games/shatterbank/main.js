@@ -425,14 +425,14 @@ for (const [id, f] of [['done', done], ['undo', undo], ['hint', hint], ['hold', 
 $('go').addEventListener('click', () => { kept.name = $('name').value.trim(); keep(); begin(); });
 const STILL = 'The others wait for you';
 $('back').addEventListener('click', () => { const there = room && room.where !== 'here'; menu(''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
-const shows = [];
-$('out').addEventListener('click', () => { kept.mode = room.state.mode; for (const f of shows) f(); menu(room.where !== 'here' ? STILL : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
+const settings = [];
+$('out').addEventListener('click', () => { kept.mode = room.state.mode; for (const f of settings) f(); menu(room.where !== 'here' ? STILL : ''); $('start').hidden = false; $('acts').hidden = true; $('resume').hidden = false; });
 $('resume').addEventListener('click', () => { $('start').hidden = true; if (house().phase === OVER) $('over').hidden = false; else $('acts').hidden = false; });
 addEventListener('resize', () => view.size());
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');
     const show = () => { for (const o of document.querySelectorAll(`[data-set^="${name}="]`)) o.classList.toggle('on', Number(o.dataset.set.split('=')[1]) === kept[name]); $('mates').hidden = kept.mode !== TOGETHER; };
-    shows.push(show); b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
+    settings.push(show); b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
     show();
 }
 // How one may play: who is in which house.
