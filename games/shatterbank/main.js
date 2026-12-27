@@ -10,6 +10,7 @@ import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
 import { Comings, list } from "/lib/together/comings.js";
 import { played, watchMoves } from "/lib/together/still.js";
+import { tally, asking, CHANCE } from "/lib/together/votes.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('floor'), view = createView(canvas);
 const kept = { partners: 1, wit: 60, mode: TOGETHER, name: '', where: '', book: null, ...JSON.parse(localStorage.getItem('shatterbank') || '{}') };
@@ -155,7 +156,9 @@ function meantBy(f, t) {
     return f.guards.some((o) => o.at === from) && reach(f, SHIFT, from).includes(t) ? [SHIFT, from, t, 0] : null;
 }
 function gifts(s, many) {
-    $('vote').hidden = many < 2;
+    const there = s.players.filter((p) => p.on && !p.computer && !p.away), vote = tally(there.map((p) => p.gift));
+    $('vote').hidden = many < 2; $('toss').hidden = !vote?.tied;
+    $('vote').textContent = asking(many, vote, me().gift, list(there.filter((p) => p.gift < 0 && p.i !== ui.me).map((p) => p.name)));
     $('gone').textContent = `Floor ${Math.floor(s.bell / ON_FLOOR)} is behind you`;
     $('left').textContent = `${s.last.sum} gold so far. All of it, and every guard, comes along to a floor without a crack`;
     $('have').textContent = `With you: ${s.floor.guards.map((o) => (o.kind === MIRROR ? `Mirror +${1 + o.grown}` : `${GUARDS[o.kind].name} ${force(s.floor, o)}`)).join(', ') || 'no guard'}`;
@@ -177,6 +180,7 @@ function gifts(s, many) {
         cards.children[n].classList.toggle('on', s.players[ui.me].gift === n);
     });
 }
+$('toss').addEventListener('click', () => tell(OPS.GIFT, CHANCE));
 function finish(s) {
     const on = s.players.filter((p) => p.on), { before } = me(), many = on.length > 1 ? `with ${on.length} playing` : 'alone';
     kept.book = me().book; keep();

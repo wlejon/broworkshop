@@ -20,7 +20,7 @@ export const reach = (state) => Math.max(0, ...people(state).map((p) => lastOpen
 function night(state, seed, house) {
     const seats = state.players.map((p) => (p.on && !p.computer ? { name: p.name } : null)), books = state.players.map((p) => p.book), { nights = 0, partners = 0, wit = 0.5 } = state;
     for (let i = 0, left = Math.min(partners, seats.filter((s) => !s).length); i < SEATS && left; i++) if (!seats[i]) { seats[i] = { name: NAMES[i], computer: true }; left--; }
-    Object.assign(state, createState(seed, seats, house), { nights: nights + 1, partners, wit });
+    Object.assign(state, createState(seed, seats, house), { nights: nights + 1, partners, wit, /* What the night before brought. */ last: state.sum || 0 });
     state.players.forEach((p, i) => { p.book = books[i]; });
 }
 

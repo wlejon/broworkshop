@@ -12,6 +12,7 @@ import { Room, join } from "/lib/together/room.js";
 import { Talk, WORDS } from "/lib/together/talk.js";
 import { Comings, list } from "/lib/together/comings.js";
 import { watchMoves } from "/lib/together/still.js";
+import { tally, asking, CHANCE } from "/lib/together/votes.js";
 import { PORT } from "./port.js";
 
 const $ = (id) => document.getElementById(id), canvas = $('room'), view = await createView(canvas, $('hall'));
@@ -19,8 +20,13 @@ const kept = { partners: 1, wit: 50, house: 0, name: '', where: '', book: null, 
 const keep = () => localStorage.setItem('vault', JSON.stringify(kept));
 
 /** What only this person's screen knows. */
-const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], asks: new Map(), wrong: new Map(), wrongAt: -1e9, word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i) };
-let talk = null, comings = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null, wished = '';
+const ui = { me: 0, x: 0, y: 0, drag: null, down: null, over: -1, overChute: false, picked: new Set(), no: -1, hint: null, byNumber: false, sort, points: [], asks: new Map(), wrong: new Map(), wrongAt: -1e9, word: (i) => (talk && WORDS[talk.word(i)]) || '', speaks: (i) => !!talk && talk.voice.speaks(i), held: (i) => talk && talk.held(i) };
+/** The others see the piece one drags, on its way over the room. */
+function show() {
+    const { drag } = ui, [x, y] = drag ? view.toRoom(ui.x, ui.y).map((v) => Math.round(v * 20) / 20) : [];
+    if (talk) talk.hold(drag && room.state.phase === QUIET && y < DEEP ? { ids: drag.ids, x, y } : null);
+}
+let talk = null, comings = null, room = null, seen = 0, shown = '', quiet = 0, night = -1, alone = false, brings = null, wished = '', missed = false;
 export const page = { ui, view, running: true, begin, step, get state() { return room && room.state; }, get room() { return room; } };
 
 function sort(ids) { return [...ids].sort((a, b) => (ui.byNumber ? numberOf(a) - numberOf(b) || kindOf(a) - kindOf(b) : kindOf(a) - kindOf(b) || numberOf(a) - numberOf(b)) || a - b); }
@@ -140,7 +146,10 @@ function news() {
         } else if (state.house) say(`${led}${HOUSES[state.house].name}: ${HOUSES[state.house].says}`, 900);
         else if (led) say(led + HOUSES[0].name, 600);
         else say('Lay what you like, then press Done. At the bell you run for the gold: you go where your pointer is, or by the arrow keys', 900);
+        // Whoever was away when the last one ended has not seen how.
+        if (missed) { quiet = 0; tips.unshift(`While you were away the last night ended, with ${state.last} gold banked together, and ${by && by.i !== ui.me ? by.name : 'somebody'} began a new one`); }
     }
+    missed = me().away;
     for (const e of state.events) {
         if (e.id <= seen) continue;
         seen = e.id;
@@ -179,7 +188,7 @@ function news() {
     if (state.phase === QUIET) brings = forecast(state);
     // Who wants another night, and whom that waits for.
     const people = state.players.filter((p) => p.on && !p.computer), want = people.filter((p) => p.next), first = want.find((p) => p.i === state.led) || want[0];
-    const wish = first ? `${first.i === ui.me ? 'You want' : first.name + ' wants'} a night in ${HOUSES[first.next.house].name}. ` + (me().next ? `Waiting for ${list(people.filter((p) => !p.next).map((p) => p.name))}` : 'It begins when all of you have pressed for one') : '';
+    const wish = first ? `${first.i === ui.me ? 'You want' : first.name + ' wants'} a night in ${HOUSES[first.next.house].name}. ` + (me().next ? `Waiting for ${list(people.filter((p) => !p.next).map((p) => p.name))}` : state.phase === OVER ? 'It begins when all of you have pressed for one' : 'If you want it too: Menu, then \u201cAsk for a new night\u201d') : '';
     if (wish !== wished) { wished = wish; $('waits').textContent = wish; if (wish && state.phase !== OVER) say(wish, 600); }
     if (room.where !== 'here') comings.look(state.players, ui.me, state.phase !== SWEEP, (p) => ready(state, p));
     if (quiet && !--quiet) $('say').textContent = '';
@@ -198,8 +207,8 @@ function news() {
 const asks = (state, bold) => { const many = state.players.filter((p) => p.on).length; return needOf(state.room + 1, many, bold, askOf(state.house, many)); };
 function doors(state) {
     $('unlocked').textContent = `The lock is open: ${state.lock.pays} for each of you`;
-    const all = state.players.filter((p) => p.on && !p.computer), slow = all.filter((p) => p.door < 0 && p.i !== ui.me).map((p) => p.name);
-    $('vote').textContent = all.length < 2 ? '' : 'Everybody points at one, and the one most point at is taken; of several, chance takes one' + (me().door >= 0 && slow.length ? `. Waiting for ${list(slow)}` : '');
+    const all = state.players.filter((p) => p.on && !p.computer), there = all.filter((p) => !p.away), slow = there.filter((p) => p.door < 0 && p.i !== ui.me).map((p) => p.name), vote = tally(there.map((p) => p.door));
+    $('vote').textContent = asking(all.length, vote, me().door, list(slow)); $('toss').hidden = !vote?.tied;
     // (The cards stay the same ones while people point: a new one would lose the click that is on its way.)
     const cards = $('door-list'), key = JSON.stringify([state.nights, state.room, state.doors]);
     if (cards.dataset.key !== key) {
@@ -212,6 +221,7 @@ function doors(state) {
         b.classList.toggle('on', me().door === k);
     });
 }
+$('toss').addEventListener('click', () => tell(OPS.DOOR, CHANCE));
 
 // --- the hands ----------------------------------------------------------------------------
 
@@ -426,6 +436,7 @@ function frame() {
     requestAnimationFrame(frame);
     if (!room) { view.still(waiting); return; }
     if (page.running) { room.frame(held()); news(); }
+    if (room && (room.where === 'here' || room.seated)) show();
     if (room && (room.where === 'here' || room.seated)) view.draw(room.state, ui);
 }
 // (Until all is there the first page shows nothing that could be clicked or typed into in vain.)

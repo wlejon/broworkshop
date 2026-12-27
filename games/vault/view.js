@@ -136,6 +136,9 @@ export async function createView(canvas, under_) {
         for (const p of [...others, me]) for (const [b, ids] of laidOut(state, p)) plans.set(b, { ids, p });
         for (const p of [...others, me]) for (const [id] of p.plan) by.set(id, PEOPLE[p.i]);
 
+        // What the others have between their fingers now, on its way to somewhere: { p, ids, x, y } in the room's measure.
+        const carried = state.phase === QUIET ? state.players.flatMap((p) => { const o = p.on && p !== me && ui.held(p.i); return o && Array.isArray(o.ids) && Number.isFinite(o.x + o.y) ? [{ p, x: o.x, y: o.y, ids: o.ids.slice(0, 13).filter((id) => { const w = state.where[id]; return (w === 100 + p.i || (w >= 0 && w < 10)) && !ui.drag?.ids.includes(id); }) }] : []; }) : [], away = new Set(carried.flatMap((o) => o.ids));
+
         // What the next strike is after, now.
         g.save(); round(ox, oy, u * WIDE, u * DEEP, 14); g.clip();
         for (const s of state.strikes) {
@@ -174,6 +177,7 @@ export async function createView(canvas, under_) {
             const { xs, scale } = places(b, ids, state.phase === QUIET && ui.y > 0 && placeAt(ui.x, ui.y).b === b);
             ids.forEach((id, k) => {
                 seen_.add(id);
+                if (away.has(id)) return;
                 go(id, xs[k], sy(y));
                 if (ui.drag && ui.drag.ids.includes(id)) return;
                 piece(id, at[id].x, at[id].y, { scale, ghost: ui.hint && ui.hint.ids.has(id) ? '#7fe0c0' : ui.picked.has(id) ? '#fff' : by.get(id) || '', bad: odd.includes(id), mute: silent.has(id) });
@@ -255,6 +259,11 @@ export async function createView(canvas, under_) {
         // (Hit oneself: the edges of the picture go red for a moment.)
         const ache = 1 - (clock - hurt) / 50;
         if (ache > 0) { const red = g.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.6); red.addColorStop(0, '#ff2a1800'); red.addColorStop(1, '#ff2a18b0'); g.globalAlpha = ache; g.fillStyle = red; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+        for (const { p, ids, x, y } of carried) if (ids.length) {
+            const X = sx(Math.max(0.5, Math.min(WIDE - 0.5, x))), Y = sy(Math.max(0.3, Math.min(DEEP - 0.3, y)));
+            ids.forEach((id, k) => { seen_.add(id); go(id, X + (k - (ids.length - 1) / 2) * (tw + 3), Y); piece(id, at[id].x, at[id].y, { scale: 1.08, held: true, ghost: PEOPLE[p.i] }); });
+            plate(p.name, at[ids[0]].x + (ids.length - 1) * (tw + 3) / 2, at[ids[0]].y - th * 0.95, 16, PEOPLE[p.i]);
+        }
         if (ui.drag) ui.drag.ids.forEach((id, k) => { at[id].x = ui.x + (k - ui.drag.ids.indexOf(ui.drag.id)) * (tw + 3); at[id].y = ui.y; piece(id, at[id].x, at[id].y, { scale: 1.12, held: true }); });
         for (let id = 0; id < PIECES; id++) at[id].seen = seen_.has(id);
         stage.show(state, 1 / 60);

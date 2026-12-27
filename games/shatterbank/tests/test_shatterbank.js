@@ -104,6 +104,12 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     same(won, [{ nights: 1, won: a.sum > b.sum ? 1 : 0 }, { nights: 1, won: b.sum > a.sum ? 1 : 0 }], `and the richer has won, ${a.sum} against ${b.sum}`);
 }
 {
+    // Two who point at different gifts: nothing is taken until one changes over, or asks chance.
+    const none = [null, null, null, null], at = () => { const g = game.begin(9), step = (k, say = none) => { for (let i = 0; i < k; i++) game.step(g, [0, 0, 0, 0], say); }; game.sit(g, 0, 'Ada'); game.sit(g, 1, 'Bo'); step(1, [[OPS.RUN, 0, 60, 0], [OPS.RUN, 0, 60, 0], null, null]); const s = g.houses[0]; Object.assign(s, { phase: GIFTS, t: 0, toss: false, gifts: [0, 1, 2], bell: 4 }); return { s, step }; };
+    const one = at(); one.step(1, [[OPS.GIFT, 1], null, null, null]); one.step(1, [[OPS.GIFT, 9], [OPS.GIFT, 2], null, null]); one.step(200); same([one.s.phase, one.s.toss], [GIFTS, false], 'two gifts pointed at, and none is taken'); one.step(1, [null, [OPS.GIFT, 1], null, null]); one.step(2); ok(one.s.phase !== GIFTS, 'one changes over, and it is');
+    const two = at(); two.step(1, [[OPS.GIFT, 1], [OPS.GIFT, 2], null, null]); two.step(60); two.step(1, [null, [OPS.GIFT, 9], null, null]); two.step(2); ok(two.s.phase !== GIFTS, 'or chance decides');
+}
+{
     // Somebody does not stir for long: whoever has rung may go on without them, and the computer plays for them.
     const none = [null, null, null, null], g = game.begin(9), step = (k, held = [0, 0, 0, 0], say = none) => { for (let i = 0; i < k; i++) game.step(g, held, say); };
     game.sit(g, 0, 'Ada'); game.sit(g, 1, 'Bo'); step(1, [0, 0, 0, 0], [[OPS.RUN, 0, 60, 0], [OPS.RUN, 0, 60, 0], null, null]); step(20);

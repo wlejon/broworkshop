@@ -33,7 +33,8 @@ gold is lost. Nobody crosses a hole.
 
 At every fourth bell comes the Toll, who takes a whole pile at once. After it all
 gold and guards go to a new floor without a crack, and everybody points at one of
-three gifts: another guard, a chest, or growth for all.
+three gifts: another guard, a chest, or growth for all. The one most point at is taken; of
+equals none is until somebody changes over or lets chance decide.
 
 Computer partners have fewer things to do than people, and never smash: to give
 everybody's gold away is for people to decide.

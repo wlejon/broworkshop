@@ -78,6 +78,12 @@ function set(circuits, strike, many = 1) {
     order(s, p, [OPS.CLEAR]); order(s, p, [OPS.HANDS, 6]); order(s, p, [OPS.DONE]); order(s, q, [OPS.CLEAR]); order(s, q, [OPS.STAGE, pieceOf(LURE, 2), 6]); same(q.plan.length, 1, 'whoever is done holds nothing');
 }
 {
+    // Two who point at different gifts: none is taken until one changes over, or asks chance.
+    const none = [0, 0, 0, 0], no = [null, null, null, null], at = () => { const s = game.begin(5); game.sit(s, 0, 'Ann', null); game.sit(s, 1, 'Ben', null); Object.assign(s, { phase: DOORS, t: 50, toss: false, doors: [{ gift: 'sharp' }, { gift: 'arms' }, { gift: 'boots', bold: true }] }); s.lock.open = true; for (const p of s.players) p.door = -1; return { s, step: (n, c = no) => { for (let i = 0; i < n; i++) game.step(s, none, c); } }; };
+    const one = at(); one.step(1, [[OPS.DOOR, 0], [OPS.DOOR, 1], null, null]); one.step(200); same([one.s.phase, one.s.gifts], [DOORS, []], 'two gifts pointed at, and none is taken'); one.step(1, [[OPS.DOOR, 1], null, null, null]); one.step(1); same(one.s.gifts, ['arms'], 'one changes over, and it is');
+    const two = at(); two.step(1, [[OPS.DOOR, 9], [OPS.DOOR, 1], null, null]); two.step(1, [[OPS.DOOR, 0], null, null, null]); two.step(5); same(two.s.phase, DOORS, 'chance decides nothing before all have pointed'); two.step(1, [[OPS.DOOR, 9], null, null, null]); two.step(1); ok(['sharp', 'arms'].includes(two.s.gifts[0]), 'and then one of the two');
+}
+{
     // Somebody who has not stirred for long can be gone on without, by whoever is ready; they lose nothing, and their first movement ends it.
     const s = game.begin(5), none = [0, 0, 0, 0], no = [null, null, null, null], step = (n, held = none, c = no) => { for (let i = 0; i < n; i++) game.step(s, held, c); };
     game.sit(s, 0, 'Ann', null); game.sit(s, 1, 'Ben', null); const [a, b] = s.players;

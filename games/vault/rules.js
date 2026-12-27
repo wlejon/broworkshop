@@ -14,6 +14,7 @@ import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, pieceOf, isCircuit,
 import { onBench, handOf, shut, stage, settle, heldBy, helps } from "./plans.js";
 import { BELLS, ROOMS, level, has, openRoom, early, offer, chosen } from "./locks.js";
 import { houseOf, askOf, turned } from "./houses.js";
+import { tally, CHANCE } from "/lib/together/votes.js";
 export { onBench, handOf, shut, heldBy };
 
 export const FPS = 60, ROUNDS = BELLS, SEATS = 4;
@@ -251,6 +252,7 @@ export function forecast(state, where = state.where) {
 
 /** What p says, as bytes: [op, ...]. Only in the quiet, or before the doors; in the sweep there is nothing to think about but running. */
 export function order(state, p, [op, piece = 0, bench = 0]) {
+    if (state.phase === DOORS && op === OPS.DOOR && piece === CHANCE) state.toss = !!tally(state.players.filter((o) => o.on && !o.computer && !o.away).map((o) => o.door))?.tied;
     if (state.phase === DOORS && op === OPS.DOOR && piece < state.doors.length) p.door = p.door === piece ? -1 : piece;
     if (state.phase !== QUIET) return;
     if (op === OPS.DONE) {
@@ -484,7 +486,7 @@ function endRound(state) {
     say(state, 'swept', state.tally);
     // A lock that has held keeps what it has, and is no harder at the next bell.
     if (!lock.open) { state.tries++; say(state, 'shut', { lacks: lock.need - lock.got }); nextRound(state); return; }
-    state.phase = DOORS; state.t = 0;
+    state.phase = DOORS; state.t = 0; state.toss = false;
     offer(state, (n) => chance(state, n));
     for (const p of state.players) p.door = -1;
 }

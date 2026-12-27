@@ -4,6 +4,8 @@
 // goes to the next, but not into the vault. An open lock pays all, and gives a choice of three gifts for
 // the rest of the night. The night ends with the last lock, or at dawn.
 
+import { tally } from "/lib/together/votes.js";
+
 /** Bells in a night, and its locks. The last lock is the vault itself. */
 export const BELLS = 9, ROOMS = 4;
 /** How far on the night is, 0 to 7: by the locks that are open, never by the bells it took. */
@@ -35,9 +37,10 @@ export function offer(state, chance) {
     const left = GIFTS.filter((o) => !has(state, o.id)).map((o) => o.id);
     state.doors = [0, 1, 2].map((k) => ({ gift: left.splice(chance(left.length), 1)[0], bold: k === 2 }));
 }
-/** { door, tie }: the door most people point at; of several, one by chance, and `tie` says so. Null while somebody has not chosen. */
+/** { door, tie }: the door most people point at; of several, one by chance if somebody has asked for that (`toss`), and `tie` says so. Null as long as nothing is settled. The computer alone takes any. */
 export function chosen(state, people, chance) {
-    if (people.some((p) => p.door < 0)) return null;
-    const votes = state.doors.map((_, k) => people.filter((p) => p.door === k).length), most = Math.max(...votes), tied = [0, 1, 2].filter((k) => votes[k] === most);
-    return { door: state.doors[tied[chance(tied.length)]], tie: people.length > 1 && tied.length > 1 };
+    if (!people.length) return { door: state.doors[chance(state.doors.length)], tie: false };
+    const vote = tally(people.map((p) => p.door));
+    if (!vote || (vote.tied && !state.toss)) return null;
+    return { door: state.doors[vote.tied ? vote.tied[chance(vote.tied.length)] : vote.k], tie: !!vote.tied };
 }

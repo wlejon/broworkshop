@@ -5,6 +5,7 @@
 import { WIDE, DEEP, TILES, HOLES, THROWER, HAMMER, BELL, MIRROR, CARRY, SMASH, SNEAK, SWIFT, BRUTE, MAGPIE, TOLL, THIEVES, tileAt, xOf, yOf, copy, ring, act, sum, near } from "./floor.js";
 import { ahead, meant } from "./partner.js";
 import { played } from "/lib/together/still.js";
+import { tally, CHANCE } from "/lib/together/votes.js";
 
 export const BELLS = 12, ON_FLOOR = 4, SEATS = 4, PLAY = 0, RINGS = 1, GIFTS = 2, OVER = 3, MATES = 4;
 export const NAMES =['Osk', 'Mirre', 'Tavi', 'Brann'];
@@ -75,6 +76,7 @@ export function sit(s, i, { name = '', computer = false, book = null } = {}) {
 export function leave(s, i) { s.players[i].on = false; s.back = []; }
 /** What p says: [op, ...]. */
 export function order(s, p, [op, a = 0, b = 0, c = 0, d = 0, saw = 0]) {
+    if (s.phase === GIFTS && op === OPS.GIFT && a === CHANCE) s.toss = !!tally(people(s).filter((o) => !o.away).map((o) => o.gift))?.tied;
     if (s.phase === GIFTS && op === OPS.GIFT && a < s.gifts.length) p.gift = p.gift === a ? -1 : a;
     if (s.phase !== PLAY || !p.on) return;
     if (op === OPS.DONE) {
@@ -150,9 +152,9 @@ export function tick(s) {
         deed(s, p, w);
     } else if (s.phase === RINGS && s.t > (s.steps + 3) * STEP) after(s);
     else if (s.phase === GIFTS && s.t > 20) {
-        if (people.some((p) => p.gift < 0)) return;
-        const votes = s.gifts.map((_, k) => people.filter((p) => p.gift === k).length), most = Math.max(...votes), first = votes.map((v, k) => (v === most ? k : -1)).filter((k) => k >= 0);
-        take(s, s.gifts[first[chance(s, first.length)]]);
+        const vote = tally(people.map((p) => p.gift));
+        if (people.length && (!vote || (vote.tied && !s.toss))) return;
+        take(s, s.gifts[!vote ? chance(s, s.gifts.length) : vote.tied ? vote.tied[chance(s, vote.tied.length)] : vote.k]);
     }
 }
 function bell(s) {
@@ -182,7 +184,7 @@ function after(s) {
     if (s.bell % ON_FLOOR) { s.bell++; begin(s); return; }
     const left = GIFT.map((_, k) => k);
     s.gifts = [0, 1, 2].map(() => left.splice(chance(s, left.length), 1)[0]);
-    s.phase = GIFTS; s.t = 0;
+    s.phase = GIFTS; s.t = 0; s.toss = false;
     for (const p of s.players) p.gift = -1;
 }
 /** A new floor: whole, with everybody and all the gold where they were. */
