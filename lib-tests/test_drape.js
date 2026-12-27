@@ -47,9 +47,21 @@ test('drawn: two sides, a tone, its lines, and behind a body or before it', () =
     throws(() => drawSurface(g, s, { fill: 'red' }), /#rrggbb/);
 });
 
+test('where it goes behind what it is round there is a line, and a brush leaves no specks', () => {
+    const S = 400, page = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c.getContext('2d'); }, flat = { cols: 24, rows: 20, p: Float64Array.from({ length: 24 * 20 * 3 }, (_, i) => { const n = Math.floor(i / 3), c = n % 24, r = Math.floor(n / 24); return [c * 10 - 115, r * 10 - 200, 0][i % 3]; }) };
+    const how = { x: 200, y: 260, fill: '#ff0000', back: '#ff0000', tone: null, line: '#0000ff', width: 4 }, near_ = (o) => { const g = page(); drawSurface(g, flat, { ...how, ...o }); const d = g.getImageData(0, 0, S, S).data; let blue = 0, clear = 0; for (let y = 110; y < 215; y++) for (let x = 140; x < 260; x++) { const q = (y * S + x) * 4; if (d[q + 3] < 40) clear++; else if (d[q + 2] > 150 && d[q] < 120) blue++; } return [blue, clear]; };
+    const [blue0, clear0] = near_({}), [blue, clear] = near_({ before: true, bodies: [[[0, -100, 0], [0, -100, 0], 40]] }); check(blue0 === 0 && clear0 === 0, 'whole, with nothing in its way'); near(clear, Math.PI * 38 * 38, 900, 'a round place where the ball is'); check(blue > 350, `with a line round it (${blue})`);
+    // Its hem ends behind the ball: no line of it on the ball. And an elbow in the midst of it makes no hole.
+    { const low = (more) => { const g = page(); drawSurface(g, flat, { ...how, before: true, ...more }); const d = g.getImageData(0, 0, S, S).data; let blue = 0; for (let y = 238; y < 262; y++) for (let x = 185; x < 215; x++) { const q = (y * S + x) * 4; if (d[q + 3] > 40 && d[q + 2] > 150 && d[q] < 120) blue++; } return blue; }; check(low({ bodies: [] }) > 60 && low({ bodies: [[[0, -10, 10], [0, -10, 10], 45]] }) === 0, 'no hem drawn over what hides it'); }
+    { const g = page(); drawSurface(g, flat, { ...how, before: true, bodies: [[[0, -100, 0], [0, -100, 0], 12]] }); check(g.getImageData(200, 160, 1, 1).data[3] > 200, 'a small bump is under the cloth'); }
+    const speck = { ...flat, p: flat.p.slice() }; speck.p[(10 * 24 + 12) * 3 + 2] = 9; const g = page(); drawSurface(g, speck, { ...how, tone: '#00ff00', light: [0.2, 0, 1], at: 0.9, lines: false }); const d = g.getImageData(0, 0, S, S).data; let rows = 0; for (let y = 70; y < 240; y++) { let run = 0; for (let x = 100; x < 300; x++) { const q = (y * S + x) * 4; if (d[q + 1] > 128) run++; else { if (run === 1) rows++; run = 0; } } } check(rows < 4, `no single pixels of shade (${rows})`);
+});
+
 test('hair: each lock from the head, out with the wind, down when it drops, the light ones first', () => {
     const wind = (t) => (t < 2 ? [900, -100, 0] : [0, 0, 0]), head = () => ({ at: [0, -300, 0], yaw: 0, pitch: 0, roll: 0 }), hair = createHair({ until: 6, head, wind, locks: mane({ long: 180, many: 11, seed: 3 }) }), end = (t) => hair.at(t).reduce((s, l) => s + l.points.at(-1)[0], 0) / hair.at(t).length;
     check(end(1.9) > 90, 'out'); check(end(2.05) > 60, 'still'); check(Math.abs(end(5.5)) < 25, 'down'); check(hair.at(5.5).every((l) => l.points.every((p) => Math.hypot(p[0] / 36, (p[1] + 300) / 42, p[2] / 38) > 0.8)), 'none through the head');
+    // Before her ear and then behind her head: she has no beard. One that hangs before the near ear stays in front.
+    const lock = { out: 0.6, long: 180, wide: 24, beat: 0.8, weight: 1, curl: 0 }, side = (wind) => createHair({ until: 3, wind, clear: 1, head: () => ({ at: [0, -300, 0], yaw: 1, pitch: 0, roll: 0 }), locks: [{ ...lock, root: [-60, 25] }, { ...lock, root: [-80, 25] }] }).at(2.5); check(side(() => [900, 0, -200]).every((l) => l.behind), 'blown past the back of the head: behind it'); check(side(() => [0, 0, 0]).every((l) => !l.behind), 'hanging down the near side: before it');
     const c = document.createElement('canvas'); c.width = c.height = 400; drawLocks(c.getContext('2d'), hair.at(1), { x: 150, y: 380, tone: '#402030' }); check(c.getContext('2d').getImageData(0, 0, 400, 400).data.some((v) => v > 0), 'drawn');
 });
 
