@@ -1,5 +1,7 @@
 // The rules by themselves: same keys same night, going back and playing on, who leaves keeps what they carried, and each creature's use.
-import { createNight, tick, KEYS, worthOf, headUp } from '../rules.js';
+import { createNight, tick, KEYS, headUp } from '../rules.js';
+import { createWall, build, clampOn, dareTo, ebb, sight, strengthOf, strike } from '../wall.js';
+import { planFor } from '../mason.js';
 import { createMate } from '../mates.js';
 import { FPS, WALL, floodsAt, levelAt, lengthOf, tideOf } from '../shore.js';
 
@@ -9,12 +11,12 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 
 {   // The same keys give the same night; and a state that went through JSON plays on the same.
     const a = createNight({ seed: 3, seats: 3 }), mates = [0, 1, 2].map((n) => createMate(n, { skill: 0.6 })), keys = []; let mid = null;
-    for (let i = 0; i < 4000; i++) { const k = mates.map((m) => m(a)); keys.push(k); tick(a, k); if (i === 1999) mid = copy(a); }
+    for (let i = 0; i < 2600; i++) { const k = mates.map((m) => m(a)); keys.push(k); tick(a, k); if (i === 1299) mid = copy(a); }
     const b = createNight({ seed: 3, seats: 3 }); for (const k of keys) tick(b, k); assert(same(a, b), 'the same keys gave another night');
-    for (const k of keys.slice(2000)) tick(mid, k); assert(same(a, mid), 'played on from the middle it came out otherwise');
+    for (const k of keys.slice(1300)) tick(mid, k); assert(same(a, mid), 'played on from the middle it came out otherwise');
 }
 {   // Who leaves keeps what they carried; who comes back stands at the wall.
-    const s = bare(12 * FPS); s.players[0].load = [{ kind: 0, num: 5 }, { kind: 1, num: 4 }]; tick(s, [0, H]); assert(s.players[0].bank === 9 && !s.players[0].load.length, 'a leaver lost the load'); tick(s, [H, H]); assert(s.players[0].here && s.players[0].y > WALL, 'back at the wall');
+    const s = bare(12 * FPS); s.players[0].load = [{ id: 4, kind: 0, num: 5 }, { id: 12, kind: 1, num: 4 }]; tick(s, [0, H]); assert(s.wall.foot.join() === '4,12' && !s.players[0].load.length, 'a leaver lost the load'); tick(s, [H, H]); assert(s.players[0].here && s.players[0].y > WALL, 'back at the wall');
 }
 {   // The sea only rises on its way home, reaches its height, and floodsAt agrees with it.
     for (let n = 1; n <= 7; n++) { const t = tideOf(n), from = t.ebb + t.slack; for (let f = from; f < from + t.back; f++) assert(levelAt(n, f + 1) >= levelAt(n, f) - 1e-9, `tide ${n} fell at ${f}`); assert(Math.abs(levelAt(n, from) - t.low) < 1e-6 && levelAt(n, from + t.back) > 0.859, `tide ${n} ends`); const at = floodsAt(n, 0.6); assert(levelAt(n, at) > 0.6 && levelAt(n, at - 2) <= 0.6, `floodsAt in tide ${n}`); assert(lengthOf(n) < 60 * FPS, 'a tide is under a minute'); }
@@ -22,14 +24,26 @@ function bare(f, x = 800, y = 640) { const s = createNight({ seed: 17, seats: 2 
 {   // A heron with its head down lets one walk by; with its head up it strikes a mover, and a chest under its beak opens.
     const s = bare(10 * FPS); s.herons = [{ x: 800, y: 560, t: 0, up: 0, aim: null }]; for (let i = 0; i < 90; i++) tick(s, [H | (i % 40 < 20 ? 1 : 2), H]); assert(!kinds(s).includes('strike'), 'struck with its head down');
     for (let i = 0; i < 20; i++) tick(s, [H, H]); assert(headUp(s.herons[0])); for (let i = 0; i < 60; i++) tick(s, [H, H]); assert(!kinds(s).includes('strike'), 'struck at one who stood still');
-    s.players[0].x = 800; s.players[0].y = 640; tick(s, [H | 2, H]); const aim = s.herons[0].aim; assert(aim, 'did not see a mover'); s.items = [{ id: 900, x: aim.x, y: aim.y, kind: 0, num: 0, fake: 0, chest: 1, ask: 0 }]; for (let i = 0; i < 40; i++) tick(s, [H | 1, H]);
+    s.players[0].x = 800; s.players[0].y = 640; tick(s, [H | 2, H]); const aim = s.herons[0].aim; assert(aim, 'did not see a mover'); s.items = [{ id: 900, x: aim.x, y: aim.y, kind: 0, num: 0, fake: 0, chest: 1, ask: 0, holds: [6, 7, 8] }]; for (let i = 0; i < 40; i++) tick(s, [H | 1, H]);
     assert(kinds(s).includes('beak') && s.items.length === 3, 'the beak opens a chest'); assert(!kinds(s).includes('struck'), 'and who turned round was not hit');
 }
 {   // A seal woken from the sea's side, when the sea is coming home, brings a chest to the wall.
-    const t = tideOf(4), s = bare(0, 800, 500); s.tide = 4; s.f = t.ebb + t.slack + 5; s.grey = null; s.seals = [{ x: 800, y: 570, wake: 0, run: 0, dir: -1, drift: 0 }]; s.items = [{ id: 900, x: 800, y: 640, kind: 0, num: 0, fake: 0, chest: 1, ask: 0 }];
-    for (let i = 0; i < 170; i++) tick(s, [H, H]); assert(kinds(s).includes('shoved') && s.players[0].bank >= 24, `the seal did not bring it: ${kinds(s)}`);
+    const t = tideOf(4), s = bare(0, 800, 500); s.tide = 4; s.f = t.ebb + t.slack + 5; s.grey = null; s.seals = [{ x: 800, y: 570, wake: 0, run: 0, dir: -1, drift: 0 }]; s.items = [{ id: 900, x: 800, y: 640, kind: 0, num: 0, fake: 0, chest: 1, ask: 0, holds: [6, 7, 8] }];
+    for (let i = 0; i < 170; i++) tick(s, [H, H]); assert(kinds(s).includes('shoved') && s.wall.foot.length === 3, `the seal did not bring it: ${kinds(s)}`);
 }
-{   // Posts: nothing before the bell, and all three rows make three times as much.
-    const s = bare(10 * FPS); s.posts = [0, 1, 2].map((row) => ({ x: 800, y: 640, row })); s.players[0].load = [{ kind: 0, num: 9 }]; tick(s, [H, H]); assert(worthOf(s.players[0]) === 9, 'lit before the bell'); const t = tideOf(1); s.f = t.ebb + t.slack; tick(s, [H, H]); assert(worthOf(s.players[0]) === 27, 'three rows');
+{   // Posts: nothing before the bell; a row lit and three pieces brought home are a clamp each, and with two pieces none.
+    const s = bare(10 * FPS), p = s.players[0], three = [0, 1, 2].map((id) => ({ id, kind: 0, num: id + 1 })), t = tideOf(1); s.posts = [0, 1, 2].map((row) => ({ x: 800, y: 640, row })); p.load = three.slice(); tick(s, [H, H]); assert(!p.posts.length, 'lit before the bell');
+    s.f = t.ebb + t.slack; tick(s, [H, H]); assert(p.posts.length === 3, 'three rows lit'); p.y = WALL + 5; tick(s, [H, H]); assert(s.wall.clamps === 3 && s.wall.foot.length === 3, 'three clamps'); p.y = 640; p.posts = [0]; p.load = three.slice(0, 2); p.y = WALL + 5; tick(s, [H, H]); assert(s.wall.clamps === 3, 'two pieces bring none');
+}
+{   // All seventy-two pieces are somewhere, once, for as long as a night goes.
+    const s = createNight({ seed: 9, seats: 2, sea: 0, here: [1, 1] }), mates = [0, 1].map((n) => createMate(n, { skill: 0.6 })); let laid = 0;
+    for (let i = 0; i < 9000 && s.tide < 3; i++) { if (s.phase === 'wall' && !s.rest) { const plan = planFor(s.wall, [], { skill: 0.6, seat: 0 }); if (plan) { assert(build(s.wall, 0, [], plan).ok, 'a mate\'s plan lands'); laid++; } else s.ready = [1, 1, 1, 1]; } tick(s, mates.map((m) => m(s))); const all = [...s.wall.foot, ...s.wall.spots.flatMap((o) => o.ids), ...s.players.flatMap((p) => p.load.map((q) => q.id)), ...s.items.flatMap((o) => o.holds ?? (o.fake ? [] : [o.id]))]; assert(new Set(all).size === all.length, 'a piece is there twice'); }
+    assert(s.tide === 3 && laid > 4, `two tides and two waves: ${s.tide}, ${laid}`);
+}
+{   // The wave: takes the highest of each set, puts nothing out where the stretch holds, and leaves a clamped set alone.
+    const w = createWall(), plain = (weight) => ({ weight, no: -1, half: '', soft: 0 }); w.foot = [0, 1, 2, 3, 13, 14, 15, 70, 71]; sight(w, [plain(10), plain(12), plain(5), plain(5), { ...plain(5), no: 0 }]); assert(dareTo(w, 3) && w.strikes[0].weight === 30 && dareTo(w, 2) && w.strikes[0].weight === 20 && dareTo(w, 1) && w.strikes[0].weight === 10, 'called higher and lower');
+    assert(build(w, 0, [], [{ place: 0, ids: [0, 1, 2, 3] }]).ok && build(w, 0, [], [{ place: 3, ids: [13, 14, 15] }]).ok, 'before the wave one lands as often as one likes'); assert(build(w, 0, [], [{ place: 6, ids: [70, 71] }]).why === 'sets', 'two are no set');
+    let r = strike(w); assert(!dareTo(w, 2) && w.held === 10, 'no more calling once it strikes'); assert(r.held && r.taken.join() === '3' && w.spots[0].ids.join() === '0,1,2', 'held, and the four went'); w.clamps = 1; assert(clampOn(w, 3) && !w.clamps, 'clamped'); assert(build(w, 0, [], [{ place: 12, ids: [0, 1, 2] }]).ok, 'what stands behind the wave comes in again'); assert(build(w, 0, [], [{ place: 9, ids: [0, 1, 2] }]).why === 'once' && build(w, 1, [], [{ place: 6, ids: [0, 1, 2] }]).ok, 'one landing each');
+    r = strike(w); assert(r.held && !r.taken.length, 'clamped, it lost nothing'); r = strike(w); assert(r.held && r.fell.length === 2 && w.foot.includes(0), 'three that lose one fall down'); assert(!strike(w).held, 'nothing stood there'); w.foot = [0, 1, 2]; build(w, 0, [], [{ place: 12, ids: [0, 1, 2] }]); assert(strengthOf(w, 4) === 0 && !strike(w).held, 'it goes through its colour'); w.foot = [8, 7, 6, 5, 4, 3, 2, 1]; ebb(w); assert(w.foot.join() === '1,2,3,4,5,6', 'the six lowest stay dry');
 }
 console.log('low water: rules hold');

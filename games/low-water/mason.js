@@ -1,0 +1,48 @@
+// mason.js — a computer player at the wall: looks for the landing that makes the next weak stretch hold with the least it can spend.
+import { colourOf, find, numberOf } from '/lib/together/table.js';
+import { SLOTS, STRETCHES, holdsOf, mayLand, stretchOf } from './wall.js';
+
+/** Every set that these pieces can make, one of each sort. */
+export function setsOf(ids) {
+    const have = Array.from({ length: 4 }, () => Array(10).fill(-1)); for (const id of ids) have[colourOf(id)][numberOf(id)] = id; const out = [];
+    for (let c = 0; c < 4; c++) for (let a = 1; a <= 7; a++) for (let b = a, run = []; b <= 9 && have[c][b] >= 0; b++) { run = [...run, have[c][b]]; if (run.length >= 3) out.push(run); }
+    for (let n = 1; n <= 9; n++) { const g = [0, 1, 2, 3].map((c) => have[c][n]).filter((id) => id >= 0); if (g.length >= 3) { out.push(g); if (g.length === 4) for (const x of g) out.push(g.filter((id) => id !== x)); } }
+    return out;
+}
+/** Up to `slots` sets that together withstand `need`, spending the least; or, when that cannot be, the strongest found. */
+function choose(ids, strike, need, slots, tries) {
+    let best = null; const look = (left, sum, spent, list) => {
+        if (list.length) { const ok = sum >= need, score = ok ? 1e4 - spent - list.length * 3 : sum; if (!best || score > best.score) best = { score, ok, sum, sets: list }; if (ok) return; }
+        if (list.length === slots || tries.n <= 0) return;
+        const sets = setsOf(left).map((s) => [holdsOf(s, strike), s]).filter(([v]) => v).sort((a, b) => b[0] - a[0]); const near = sets.filter(([v]) => sum + v >= need).slice(-6), some = [...near.reverse(), ...sets.slice(0, 7)];
+        for (const [v, s] of some) { if (tries.n-- <= 0) return; look(left.filter((id) => !s.includes(id)), sum + v, spent + s.reduce((a, id) => a + numberOf(id), 0), [...list, s]); }
+    }; look(ids, 0, 0, []); return best;
+}
+/** A landing for this seat: [{ place, ids }], or null when there is nothing it would better. */
+export function planFor(w, hand, { skill = 0.7, seat = 0 } = {}) {
+    if (!mayLand(w, seat)) return null;
+    const from = Math.max(0, w.at), behind = w.spots.filter((s) => stretchOf(s.place) < from), free = [...hand, ...w.foot, ...behind.flatMap((s) => s.ids)];
+    for (let i = from; i < STRETCHES; i++) {
+        const mine = w.spots.filter((s) => stretchOf(s.place) === i), now = mine.reduce((v, s) => v + holdsOf(s.ids, w.strikes[i]), 0), need = w.strikes[i].weight; if (now >= need) continue;
+        // First what can be set beside it; then the whole stretch made anew.
+        const free1 = choose(free, w.strikes[i], need - now, SLOTS - mine.length, { n: 60 + 400 * skill }), anew = free1?.ok || skill < 0.4 ? null : choose([...free, ...mine.flatMap((s) => s.ids)], w.strikes[i], need, SLOTS, { n: 100 + 700 * skill });
+        const add = free1?.ok ? free1 : null, pick = add ?? (anew?.ok ? anew : null); if (!pick) continue;
+        const used = new Set(pick.sets.flat()), taken = add ? mine.map((s) => s.place) : []; let slot = i * SLOTS; const plan = pick.sets.map((ids) => { while (taken.includes(slot)) slot++; return { place: slot++, ids }; });
+        // What a used set behind the wave leaves over has to stay a set, or come along: otherwise look at the next stretch.
+        if (settleRest(w, plan, used)) return plan;
+    }
+    return w.at < 0 || w.at >= STRETCHES ? placeRest(w, [...hand, ...w.foot], skill) : null;
+}
+/** Every stretch holds, or cannot be made to: then what is left over finds a place, for what has none the sea takes. */
+function placeRest(w, loose, skill) {
+    if (!loose.length) return null; const got = find(w.spots.map((s) => s.ids), loose, { deep: skill > 0.8 ? 3 : skill > 0.4 ? 2 : 1, tries: 200 + 1200 * skill }); if (!got) return null;
+    const used = new Set(got.plan.flat()), touched = w.spots.filter((s) => s.ids.some((id) => used.has(id))), free = touched.map((s) => s.place); for (let p = STRETCHES * SLOTS - 1; p >= 0; p--) if (!w.spots.some((s) => s.place === p)) free.push(p);
+    if (got.plan.length > free.length) return null; const plan = [], sets = [...got.plan];
+    for (const s of touched) { let best = -1, most = -1; sets.forEach((o, i) => { const n = o.filter((id) => s.ids.includes(id)).length; if (n > most) { most = n; best = i; } }); if (best >= 0) plan.push({ place: s.place, ids: sets.splice(best, 1)[0] }); }
+    const rest = free.filter((p) => !plan.some((s) => s.place === p)); for (const ids of sets) plan.push({ place: rest.shift(), ids }); return plan;
+}
+/** Adds to a plan what becomes of the sets it took from: a rest that is no set is looked for a place for; false if there is none. */
+function settleRest(w, plan, used) {
+    const named = new Set(plan.map((s) => s.place)); for (const s of w.spots) { const left = s.ids.filter((id) => !used.has(id)); if (left.length === s.ids.length || !left.length) { if (left.length && named.has(s.place)) return false; continue; } const sets = setsOf(left).filter((o) => o.length === left.length); if (!sets.length || named.has(s.place)) return false; }
+    return true;
+}

@@ -1,0 +1,89 @@
+// wallview.js — the wall as one sees and builds it: five stretches, what is about to strike each, and the pieces at its foot. Pieces are dragged; what is
+// whole lands by itself before the wave. Between two strikes everybody has one landing, so there it waits for "Lay it".
+import { colourOf, kindOf, landAt, numberOf, sorted } from '/lib/together/table.js';
+import { FPS, H, W } from './shore.js';
+import { SLOTS, STRETCHES, holdsOf, mayLand, stretchOf } from './wall.js';
+import { KINDS, SIGNS } from './draw.js';
+import { LAMPS, TIDES } from './rules.js';
+
+const INK = '#0c1820', PW = 46, PH = 58, COL = 304, X0 = 40, YS = [262, 372, 482], FOOT = 636, inside = (r, x, y) => r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+/** In few words, why these are no set. */
+export function why(ids) {
+    const n = new Set(ids.map(numberOf)), c = new Set(ids.map(colourOf)); if (ids.length < 3) return `needs ${3 - ids.length} more`;
+    if (n.size === 1) return 'one colour twice'; if (c.size === 1) return n.size < ids.length ? 'one number twice' : 'not in a row'; return n.size < c.size ? 'numbers differ' : 'colours differ';
+}
+const HABIT = (s) => (s.no >= 0 ? `goes through ${SIGNS[s.no]}` : s.half ? `${s.half === 'run' ? 'rows' : 'same numbers'} count half` : s.soft ? 'carries nothing off' : '');
+
+/** @param {{ land: (plan) => void, ready: (on: boolean) => void, clamp: (place) => void, dare: (times: number) => void, sound: (kind: string) => void }} say */
+export function createWallView(say) {
+    const mine = new Map(), at = new Map(), rects = { pieces: [], sets: [], slots: [], buttons: [] }; let night = null, seat = 0, hold = null, mouse = { x: 0, y: 0 }, sent = 0, seen = '', scale = [1, 0, 0], frame = 0, flash = 0;
+    const wall = () => night.wall;
+    /** The wall as it would be with what one has in mind. */
+    function shown() {
+        const claimed = new Set([...mine.values()].flat()), out = new Map(); for (const s of wall().spots) if (!mine.has(s.place)) { const ids = s.ids.filter((id) => !claimed.has(id)); if (ids.length) out.set(s.place, ids); }
+        for (const [p, ids] of mine) if (ids.length) out.set(p, sorted(ids)); return out;
+    }
+    const plan = () => [...mine].filter(([, ids]) => ids.length).map(([place, ids]) => ({ place, ids })), onWall = (id) => wall().spots.some((s) => s.ids.includes(id));
+    /** Somebody landed, or the wave took something: what is no longer there is no longer in mind. */
+    function follow() {
+        const key = JSON.stringify([wall().spots, wall().foot, wall().at]); if (key === seen) return; seen = key; sent = 0; const there = new Set([...wall().foot, ...wall().spots.flatMap((s) => s.ids)]);
+        for (const [p, ids] of mine) { const now = ids.filter((id) => there.has(id)), as = wall().spots.find((s) => s.place === p)?.ids ?? []; if (now.length === as.length && now.every((id) => as.includes(id))) mine.delete(p); else mine.set(p, now); }
+    }
+    function put(ids, place) {
+        const from = shown(); for (const [p, own] of from) if (own.some((id) => ids.includes(id))) mine.set(p, own.filter((id) => !ids.includes(id)));
+        if (place !== null) mine.set(place, sorted([...(shown().get(place) ?? []), ...ids])); follow(); say.sound('take'); tryLand();
+    }
+    /** Before the wave: whatever is whole lands by itself. */
+    function tryLand() { if (wall().at >= 0 && wall().at < STRETCHES || sent) return; for (const some of [...plan().map((s) => [s]), plan()]) if (some.length && landAt(wall().spots, wall().foot, some).ok) { sent = frame; say.land(some); return; } }
+    const whole = () => { const p = plan(); return p.length && landAt(wall().spots, wall().foot, p).ok ? p : null; };
+
+    function down(px, py) {
+        const [x, y] = [(px - scale[1]) / scale[0], (py - scale[2]) / scale[0]]; mouse = { x, y }; if (!night) return;
+        const b = rects.buttons.find((r) => inside(r, x, y)); if (b) { b.act(); return; }
+        if (!mayLand(wall(), seat) || night.rest) return; const p = [...rects.pieces].reverse().find((r) => inside(r, x, y)); if (p) { hold = { ids: [p.id], x, y, dx: x - p.x, dy: y - p.y, moved: 0 }; return; }
+        const s = rects.sets.find((r) => inside(r, x, y)); if (s) hold = { ids: s.ids, x, y, dx: x - s.x, dy: y - s.y + PH, moved: 0, set: s.place };
+    }
+    function move(px, py) { mouse = { x: (px - scale[1]) / scale[0], y: (py - scale[2]) / scale[0] }; if (hold && Math.abs(mouse.x - hold.x) + Math.abs(mouse.y - hold.y) > 6) hold.moved = 1; }
+    function up() {
+        const h = hold; hold = null; if (!h || !night) return;
+        if (!h.moved) { if (h.set !== undefined || onWall(h.ids[0])) return; for (const [p, ids] of shown()) if ((stretchOf(p) >= wall().at || wall().at >= STRETCHES) && kindOf([...ids, h.ids[0]])) { put(h.ids, p); return; } flash = frame; return; }
+        const slot = rects.slots.find((r) => inside(r, mouse.x, mouse.y)); if (slot && !slot.shut) { if (h.set !== slot.place) put(h.ids, slot.place); return; }
+        // Let go over the foot: what came from there goes back; what stands in the wall stays in it.
+        const back = h.ids.filter((id) => !onWall(id)); if (back.length) put(back, null); else if (!slot) { const p = [...mine].find(([, ids]) => ids.some((id) => h.ids.includes(id))); if (p) { mine.set(p[0], p[1].filter((id) => !h.ids.includes(id))); for (const s of wall().spots) if (s.ids.some((id) => h.ids.includes(id))) { mine.delete(s.place); } } }
+    }
+
+    function draw(x, w, h, s, me, who) {
+        night = s; seat = me; frame++; if (sent && frame - sent > 90) sent = 0; follow(); const k = Math.min(w / W, h / H), v = s.wall; scale = [k, (w - W * k) / 2, (h - H * k) / 2]; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = INK; x.fillRect(0, 0, w, h); x.setTransform(k, 0, 0, k, scale[1], scale[2]);
+        const text = (t, a, b, size = 20, col = '#fff', align = 'center') => { x.font = `600 ${size}px system-ui, sans-serif`; x.textAlign = align; x.textBaseline = 'middle'; x.fillStyle = col; x.fillText(t, a, b); }, box = (a, b, c, d, r, fill, line, lw = 2) => { x.beginPath(); x.roundRect(a, b, c, d, r); if (fill) { x.fillStyle = fill; x.fill(); } if (line) { x.strokeStyle = line; x.lineWidth = lw; x.stroke(); } };
+        rects.pieces.length = rects.sets.length = rects.slots.length = rects.buttons.length = 0; const button = (label, a, b, c, d, act, col, dark = INK) => { box(a, b, c, d, 12, col, null); text(label, a + c / 2, b + d / 2 + 1, 24, dark); rects.buttons.push({ x: a, y: b, w: c, h: d, act }); };
+        // The sea stands behind the wall, and nearer the farther the wave has come.
+        const g = x.createLinearGradient(0, 0, 0, 230); g.addColorStop(0, '#123a5a'); g.addColorStop(1, '#3f8296'); x.fillStyle = g; x.fillRect(0, 0, W, 246); x.fillStyle = '#3a414b'; x.fillRect(0, 240, W, 350); x.fillStyle = '#cdb58a'; x.fillRect(0, 590, W, H - 590);
+        const may = mayLand(v, me) && !s.rest, all = shown(), mayClamp = v.at < STRETCHES, piece = (id, a, b, how = {}) => { const was = at.get(id) ?? { x: a, y: b }, held = hold?.moved && hold.ids.includes(id); if (held) { was.x = mouse.x - hold.dx + hold.ids.indexOf(id) * PW; was.y = mouse.y - hold.dy; } else { was.x += (a - was.x) * 0.3; was.y += (b - was.y) * 0.3; } at.set(id, was); const c = KINDS[colourOf(id)]; x.globalAlpha = how.dim ? 0.45 : 1; box(was.x, was.y, PW - 4, PH, 8, '#f6f0df', how.open ? '#ff8f7a' : held ? '#fff' : INK, how.open || held ? 4 : 2); x.fillStyle = c; x.fillRect(was.x + 4, was.y + PH - 21, PW - 12, 16); text(String(numberOf(id)), was.x + PW / 2 - 2, was.y + 20, 29, INK); text(SIGNS[colourOf(id)], was.x + PW / 2 - 2, was.y + PH - 13, 14, INK); x.globalAlpha = 1; };
+        const tops = [];
+        for (let i = 0; i < STRETCHES; i++) {
+            const a = X0 + i * COL, q = v.strikes[i]; if (!q) continue; const past = i < v.at, next = i === Math.max(0, v.at), sum = [...all].reduce((n, [p, ids]) => n + (stretchOf(p) === i && kindOf(ids) ? holdsOf(ids, q) : 0), 0), hit = v.hits[i];
+            box(a + 4, 246, COL - 12, 336, 10, past ? '#2a3038' : next ? '#59636f' : '#49525d', next ? '#fff' : '#2a3038', next ? 4 : 2);
+            const high = past ? 0 : Math.min(74, 26 + q.weight * 0.8); x.fillStyle = past ? 'rgba(130,190,205,0.25)' : 'rgba(210,238,244,0.85)'; if (!past) { x.beginPath(); x.moveTo(a + 10, 246); x.quadraticCurveTo(a + COL * 0.35, 246 - high * 1.5, a + COL * 0.72, 246 - high); x.quadraticCurveTo(a + COL * 0.6, 246 - high * 0.4, a + COL - 14, 246); x.fill(); }
+            if (past) text(hit ? 'held' : 'broken through', a + COL / 2, 214, 24, hit ? '#b9f0a8' : '#ff9a88'); else { const ok = sum >= q.weight; box(a + 62, 116, 172, 44, 10, INK, ok ? '#8bd17c' : '#ffb199', 3); text(`${sum} of ${q.weight} ${ok ? '✓' : ''}`, a + COL / 2 - 4, 139, 26, ok ? '#8bd17c' : '#ffb199'); if (HABIT(q)) { box(a + 24, 76, 248, 34, 8, '#ffd166'); text(HABIT(q), a + COL / 2 - 4, 94, 19, INK); } }
+            for (let r = 0; r < SLOTS; r++) {
+                const place = i * SLOTS + r, b = YS[r], ids = all.get(place) ?? [], over = hold?.moved && inside({ x: a + 8, y: b - 8, w: COL - 20, h: 104 }, mouse.x, mouse.y); rects.slots.push({ place, shut: past && v.at < STRETCHES, x: a + 8, y: b - 8, w: COL - 20, h: 104 }); box(a + 10, b - 6, COL - 24, 98, 8, over && (!past || v.at >= STRETCHES) ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.16)');
+                if (!ids.length) continue; const step = Math.min(PW, (COL - 30 - PW) / Math.max(1, ids.length - 1)), good = kindOf(ids), firm = v.clamped.includes(place); tops.push(() => ids.forEach((id, n) => { const X = a + 14 + n * step; piece(id, X, b, { open: !good, dim: q.no === colourOf(id) && !past }); rects.pieces.push({ id, x: X, y: b, w: step < PW && n < ids.length - 1 ? step : PW, h: PH }); }));
+                const y = b + PH + 6; if (good) { rects.sets.push({ place, ids, x: a + 14, y, w: 150, h: 26 }); box(a + 14, y, 150, 24, 6, mine.has(place) ? '#ffd166' : '#8a95a3'); text(mine.has(place) ? 'not laid yet' : 'move the set', a + 89, y + 13, 15, INK); } else text(why(ids), a + 18, y + 13, 18, '#ffb199', 'left');
+                if (good && mayClamp && !past && !mine.has(place) && (v.clamps || firm)) { box(a + 172, y, 110, 24, 6, firm ? '#ffd166' : '#2a3038', '#ffd166'); text(firm ? 'clamped' : 'clamp it', a + 227, y + 13, 15, firm ? INK : '#ffd166'); rects.buttons.push({ x: a + 172, y, w: 110, h: 24, act: () => say.clamp(place) }); }
+            }
+        }
+        const used = new Set([...mine.values()].flat()), foot = v.foot.filter((id) => !used.has(id)).sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b) || a - b), step = Math.min(PW + 4, (W - 120) / Math.max(1, foot.length));
+        text(foot.length ? 'At the foot of the wall, for everybody' : 'Nothing lies at the foot of the wall', 60, 612, 19, INK, 'left'); if (foot.length > 6) text(`the sea takes all but the six lowest after the wave`, W - 60, 612, 19, '#7a3b22', 'right');
+        foot.forEach((id, n) => { const X = 60 + n * step; piece(id, X, FOOT); rects.pieces.push({ id, x: X, y: FOOT, w: step, h: PH }); }); for (const f of tops) f(); if (hold?.moved) for (const id of hold.ids) piece(id, 0, 0);
+        // What was carried off goes up and away with the strike.
+        if (s.rest && v.last) { const u = 1 - s.rest / (1.5 * FPS), a = X0 + v.last.stretch * COL; x.fillStyle = `rgba(200,235,245,${0.8 * (1 - u)})`; x.fillRect(a + 4, 246 - 120 * (1 - u), COL - 12, 336); v.last.taken.forEach((id, n) => { x.globalAlpha = 1 - u; at.set(id, { x: a + 60 + n * 60, y: 300 - 260 * u }); piece(id, a + 60 + n * 60, 300 - 260 * u); x.globalAlpha = 1; }); }
+        text(`Tide ${s.tide} of ${TIDES}`, 24, 28, 22, '#fff', 'left'); for (let i = 0; i < LAMPS; i++) { x.beginPath(); x.arc(170 + i * 26, 28, 9, 0, 7); x.fillStyle = i < s.lamps ? '#ffd166' : '#39414b'; x.fill(); } text(`${v.clamps} clamp${v.clamps === 1 ? '' : 's'}`, 460, 28, 22, '#ffd166', 'left');
+        text(`${v.held} held back`, W - 24, 28, 22, '#fff', 'right');
+        const over = v.at >= STRETCHES, laid = v.at >= 0 && !over && !mayLand(v, me); text(over ? 'The wave is over. Lay what is left, or let the tide go out' : v.at < 0 ? 'Build as long as you like. Everybody\'s pieces are yours to remake' : laid ? 'You have made your landing' : 'One landing each, before it strikes again. Pieces behind the wave are free', W / 2, 716, 22, INK);
+        const p = whole(), y = 746; if (mine.size) { if (p && !sent && v.at >= 0 && !over) button('Lay it', W / 2 - 330, y, 170, 62, () => { sent = frame; say.land(p); }, '#8bd17c'); button('Put back', W / 2 - 140 + (p ? 0 : -100), y, 150, 62, () => mine.clear(), '#a99a78'); }
+        const on = s.ready[me]; if (!s.rest) button(on ? 'Waiting for the others' : over ? 'Out again' : v.at < 0 ? 'Let the wave come' : 'Let it strike', W / 2 + 40, y, 290, 62, () => say.ready(!on), on ? '#8a95a3' : '#7fc4de');
+        if (v.at < 0 && !mine.size) { text('Call it higher?', 60, y + 32, 20, INK, 'left'); ['as it is', 'twice', 'three times'].forEach((l, i) => button(l, 220 + i * 150, y + 4, 140, 54, () => say.dare(i + 1), v.dare === i + 1 ? '#ffd166' : '#a99a78')); }
+        s.players.forEach((q, n) => { if (q.here) text(`${n === me ? 'You' : who[n] || 'Mate'}${s.ready[n] ? ' ✓' : ''}`, 60 + n * 200, 846, 20, INK, 'left'); }); if (flash && frame - flash < 60) text('fits nowhere by itself: drag it', W / 2, 690, 20, '#7a3b22');
+    }
+    return { draw, down, move, up, clear: () => { mine.clear(); hold = null; }, get mine() { return mine; }, get rects() { return rects; }, get scale() { return scale; } };
+}

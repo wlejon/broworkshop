@@ -1,0 +1,53 @@
+// wall.js — the wall, and the wave that breaks on it, stretch after stretch. Nothing here waits for a clock: the wave moves when the players say so.
+//
+// What was brought from the sand is laid into the wall in sets (lib/together/table.js), three to a stretch. A stretch is as strong as its numbers together.
+// The wave strikes the stretches one after another; how hard, and with what habit, is seen from the start. Each strike carries off the highest piece of
+// every set it meets, back to the sea; where the stretch was too weak it puts out a lamp as well. What is no set any more falls at the wall's foot and is
+// everybody's. Before the wave all may build as they like; between two strikes each has one landing, and there the pieces behind the wave come in again.
+import { colourOf, kindOf, landAt, numberOf, sorted } from '/lib/together/table.js';
+
+export const STRETCHES = 5, SLOTS = 3, stretchOf = (place) => Math.floor(place / SLOTS);
+/** Habits of a strike: `no` a colour it goes straight through, `half` a kind of set that only half withstands it, `soft` it carries nothing off. */
+export function makeWave(roll, tide, people, sea = 1) {
+    const base = (8 + 2.8 * tide) * [0, 0.85, 1.45, 1.75, 1.95][people] * [0.4, 0.7, 0.9][sea], strikes = [];
+    for (let i = 0; i < STRETCHES; i++) {
+        const s = { weight: Math.round(base * (0.55 + 0.17 * i + roll() * 0.3)), no: -1, half: '', soft: 0 }, u = roll();
+        if (tide > 1) { if (u < 0.12 + tide * 0.03) s.no = Math.floor(roll() * 4); else if (u < 0.2 + tide * 0.06) s.half = roll() < 0.5 ? 'run' : 'group'; else if (u > 0.9) { s.soft = 1; s.weight = Math.round(s.weight * 1.4); } }
+        strikes.push(s);
+    }
+    return strikes;
+}
+/** What a set withstands of a strike. */
+export function holdsOf(ids, strike) { let v = 0; for (const id of ids) if (colourOf(id) !== strike.no) v += numberOf(id); return strike.half && kindOf(ids) === strike.half ? Math.floor(v / 2) : v; }
+export const strengthOf = (w, i) => w.spots.reduce((v, s) => v + (stretchOf(s.place) === i ? holdsOf(s.ids, w.strikes[i]) : 0), 0);
+
+export const createWall = () => ({ spots: [], foot: [], strikes: [], at: -1, landed: [0, 0, 0, 0], clamps: 0, clamped: [], held: 0, dare: 1, hits: [], last: null });
+/** The wave is seen: from now on it is known what comes. */
+export function sight(w, strikes) { w.strikes = strikes; w.dare = 1; w.at = -1; w.landed = [0, 0, 0, 0]; w.clamped = []; w.hits = []; w.last = null; }
+/** The open bet, before the wave: called two or three times as high, it is that much more held back, or that much more to break. */
+export function dareTo(w, times) { if (w.at >= 0 || times < 1 || times > 3) return false; for (const s of w.strikes) s.weight = Math.round(s.weight / w.dare) * times; w.dare = times; return true; }
+/** Whether a seat may land now: as often as it likes before the wave and after it, once between two strikes. */
+export const mayLand = (w, seat) => w.at < 0 || w.at >= STRETCHES || !w.landed[seat];
+/** Lays a plan down with a seat's own pieces and those at the wall's foot. Gives what landAt() gives; `hand` is then the seat's. */
+export function build(w, seat, hand, plan) {
+    if (!mayLand(w, seat)) return { ok: false, why: 'once' };
+    if (plan.some((s) => s.place >= STRETCHES * SLOTS)) return { ok: false, why: 'place' };
+    const r = landAt(w.spots, [...hand, ...w.foot], plan); if (!r.ok) return r;
+    const gone = new Set(r.laid); w.spots = r.spots; w.foot = w.foot.filter((id) => !gone.has(id)); if (w.at >= 0) w.landed[seat] = 1; { const was = w.clamped.length; w.clamped = w.clamped.filter((p) => w.spots.some((s) => s.place === p)); w.clamps += was - w.clamped.length; }
+    return { ...r, hand: hand.filter((id) => !gone.has(id)) };
+}
+/** The wave is over: of what still lies at the wall's foot the sea leaves six, the lowest, and takes the rest. */
+export const DRY = 6;
+export function ebb(w) { w.foot = sorted(w.foot).slice(0, DRY); w.at = -1; w.strikes = []; w.clamped = []; }
+/** Holds a set fast, so that the next strike on it carries nothing off; or lets go again before the wave. */
+export function clampOn(w, place) { if (w.clamped.includes(place)) { w.clamped = w.clamped.filter((p) => p !== place); w.clamps++; return true; } if (!w.clamps || !w.spots.some((s) => s.place === place) || stretchOf(place) < w.at) return false; w.clamps--; w.clamped.push(place); return true; }
+/** The next strike. Gives what it did: { stretch, strength, weight, held, taken, fell }; the taken pieces are the sea's again. */
+export function strike(w) {
+    if (w.at < 0) w.at = 0; const i = w.at, s = w.strikes[i], strength = strengthOf(w, i), held = strength >= s.weight, taken = [], fell = [], spots = [];
+    for (const o of w.spots) {
+        if (stretchOf(o.place) !== i || s.soft || w.clamped.includes(o.place)) { spots.push(o); continue; }
+        const ids = sorted(o.ids); taken.push(ids.pop()); if (kindOf(ids)) spots.push({ place: o.place, ids }); else fell.push(...ids);
+    }
+    w.spots = spots; w.foot = sorted([...w.foot, ...fell]); w.clamped = w.clamped.filter((p) => stretchOf(p) !== i); w.at++; w.landed = [0, 0, 0, 0]; w.hits.push(held ? 1 : 0); if (held) w.held += s.weight;
+    return (w.last = { stretch: i, strength, weight: s.weight, held: held ? 1 : 0, taken, fell });
+}
