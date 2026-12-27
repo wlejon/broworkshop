@@ -4,6 +4,7 @@ import { createState, tick, order, forecast, foresee, join, leave, faults, onBen
 import { pieceOf, isCircuit, DRILL, BRACE, LURE, COIL } from '/app/sets.js';
 import { lacks } from '/app/plans.js';
 import { think } from '/app/partner.js';
+import { feats } from '/app/finale.js';
 import { game as whole, NIGHT, WITHOUT, others } from '/app/game.js';
 import { STILL, isStill } from '/lib/together/still.js';
 
@@ -209,6 +210,13 @@ function set(circuits, strike, many = 1) {
     s.lock.open = true; s.room = s.opened = 4; s.players[0].did.best = 5; s.round = 7; s.phase = SWEEP; s.t = 100000; s.lock.open = true; s.flood = 1;
     game.step(s, [0, 0, 0, 0], [null, null, null, null]);
     same([s.phase, s.players.slice(0, 3).map((p) => p.book.marks[1]), s.players.slice(0, 3).map((p) => p.had)], [OVER, [7, 7, 7], [0, 1, 0]], 'marks are everybody\'s who is there');
+}
+
+{
+    // After a night each is told another thing they did best, and nobody nothing.
+    const one = (i, did) => ({ i, on: true, did: { landed: 0, laid: 0, moved: 0, best: 0, grabbed: 0, hit: 1, banked: 0, ...did } }), said = (...p) => [...feats(p).entries()].sort((a, b) => a[0] - b[0]).map((o) => o[1]);
+    same(said(one(0, { best: 7, moved: 30 }), one(1, { best: 5, moved: 22 }), one(2, {})), ['remade 7 pieces at one go', 'remade 22 pieces in all', 'came along'], 'what each did best');
+    same(said({ ...one(0, {}), on: false }, one(1, { hit: 0 })), ['was never hit'], 'and only of who is there');
 }
 
 // --- the page --------------------------------------------------------------------------------

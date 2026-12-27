@@ -69,6 +69,8 @@ export async function createStage(canvas) {
     const vault = single(await made(door), { metallic: 0.5 }), helm = single(await made(wheel), { metallic: 0.5 }), behind = single(disc, { castsShadow: false }, 0.9), lamp = scene.createLight({ type: 'point', color: [1, 0.82, 0.58], intensity: 9, range: 4 });
     const SPARKS = 200, sparks = [], swarm = many(shape((x, y, z) => Math.hypot(x, y, z) - 0.06, { from: [-0.09, -0.09, -0.09], to: [0.09, 0.09, 0.09], cell: 0.03, paint: () => [1, 1, 1] }), Array.from({ length: SPARKS }, () => [NONE]), { castsShadow: false }), flash = scene.createLight({ type: 'point', color: [1, 0.35, 0.15], intensity: 0, range: 6 });
     const burst = (x, y, n, tint, fast = 2.6, up = 0.4) => { for (let i = 0; i < n && sparks.length < SPARKS; i++) { const a = rnd() * TAU, v = fast * (0.3 + rnd()); sparks.push({ x, y: up, z: y / S, vx: Math.cos(a) * v, vy: 1.6 + rnd() * 3, vz: Math.sin(a) * v, tint, t: 0, long: 0.4 + rnd() * 0.6, big: 0.5 + rnd() * 0.9 }); } };
+    /** The heap: of each coin where it lies about the middle, how far out, how it is turned and tipped. */
+    const pile = Array.from({ length: COINS }, () => [rnd() * TAU, 1.35 * Math.sqrt(rnd()) * (0.35 + 0.65 * rnd()), rnd() * TAU, rnd()]);
     let clock = 0, slam = 9, light = 0, ajar = 0, turned = 0, open = 0, face = 0, u = 60, ox = 0, oy = 0, lay = null, frames = 0;
     const last = { x: 8, y: 0.4 };
     /** The place in the world, `up` over the floor, that is seen at a point of the screen. */
@@ -121,8 +123,17 @@ export async function createStage(canvas) {
                 gold.setInstanceTransform(i, matrix(mix(o.x, c.x, t), 0.06 + 4 * t * (1 - t) * 1.1 + 0.03 * Math.sin(clock * 3 + o.turn), mix(o.y, c.y, t) / S, o.turn + clock * 1.6 + (1 - t) * 9, r, r, r, 0.35 + (1 - t) * 6));
                 gold.setInstanceColor(i, [1, 1, 1, 0.16 + 0.3 * (1 - t)]);
             });
-            for (let i = Math.min(COINS, state.coins.length); i < (gold.used || 0); i++) gold.setInstanceTransform(i, NONE);
-            gold.used = Math.min(COINS, state.coins.length);
+            // (After a night that was won it lies on the bank in a heap, and rains down for a while until it does.)
+            const heap = state.hoard ? COINS : 0;
+            for (let i = 0; i < heap; i++) {
+                const t = clamp((state.hoard - 20 - i * 1.1) / 34), [a, r, spin, c] = pile[i], z = EXIT[1] / S;
+                gold.setInstanceTransform(i, t ? matrix(EXIT[0] + Math.sin(a) * r, 0.1 + 1.05 * (1 - r / 1.45) * (i / COINS) + 5 * (1 - t) * (1 - t), z + Math.cos(a) * r, spin + (1 - t) * 9, 0.42, 0.42, 0.42, 0.6 * (c - 0.3) + (1 - t) * 5) : NONE);
+                // (Each a little darker or lighter than the next, and now and then one glints.)
+                const k = 0.42 + 0.4 * c; gold.setInstanceColor(i, [k, k * 0.93, k * 0.8, 0.3 * (1 - t) + 4 * Math.max(0, Math.sin(clock * 1.3 + spin * 5) - 0.93)]);
+            }
+            const lies = heap || Math.min(COINS, state.coins.length);
+            for (let i = lies; i < (gold.used || 0); i++) gold.setInstanceTransform(i, NONE);
+            gold.used = lies;
             for (const id of born.keys()) if (!lying.has(id)) born.delete(id);
 
             // The warden looks at what it is after, lifts its hammer as the beat comes near, and lets it fall.
@@ -152,7 +163,7 @@ export async function createStage(canvas) {
             }
 
             // The bank's hatch shines for whoever banks, and the vault's gold springs out of it. The lock's wheel turns with the gold; then the door swings.
-            const banking = state.phase === QUIET && state.players.some((p) => p.on && p.banking); open = Math.max(state.flood ? 1 : banking ? 0.35 : 0, open - dt * 0.7);
+            const banking = state.phase === QUIET && state.players.some((p) => p.on && p.banking); open = Math.max(state.flood ? 1 : state.hoard ? 0.12 : banking ? 0.35 : 0, open - dt * 0.7);
             if (state.flood > 40 && frames % 9 === 0) burst(EXIT[0], EXIT[1], 9, [1, 0.75, 0.2], 3, 0.2);
             glory.intensity = 26 * open; bank.setShaderUniform('own', open * 0.5);
             const { got, need, open: free } = state.lock, d = lay.door, r = d.r / u;

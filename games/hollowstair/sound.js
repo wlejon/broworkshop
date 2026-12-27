@@ -19,6 +19,9 @@ function breath(out, seed, hz, width, shape) {
     for (let i = 0; i < out.length; i++) { const e = shape(i / RATE), y = r() * g + a * y1 + b * y2; y2 = y1; y1 = y; out[i] += y * e; }
 }
 
+/** How loud a note of a kind is among the others: the higher, the softer. */
+export const level = (kind, n) => [0.55, 0.4, 0.6, 0.42][kind] * (1.12 - n * 0.06);
+
 export const VOICES = [
     /** Ember: a warm plucked string, a spark at its start. */
     (n) => make(1.1, (out) => {
@@ -41,7 +44,7 @@ export const VOICES = [
 ];
 export const OTHERS = {
     /** The keeper's hand on the stair. */
-    slam: () => make(1.6, (out) => { ring(out, 47, 0.75, 0.3, { bend: 0.9, rise: 0.003 }); ring(out, 83, 0.4, 0.16, { bend: 0.4 }); breath(out, 9, 210, 0.9, (t) => 1.1 * Math.exp(-t * 14)); breath(out, 21, 1400, 0.7, (t) => 0.22 * Math.exp(-t * 26)); const r = dice(5); for (let k = 0; k < 14; k++) ring(out, 500 + 900 * Math.abs(r()), 0.05 * Math.abs(r()), 0.02, { from: Math.round((0.12 + 0.7 * Math.abs(r())) * RATE) }); }),
+    slam: () => make(1.6, (out) => { ring(out, 47, 0.42, 0.24, { bend: 0.9, rise: 0.003 }); ring(out, 83, 0.4, 0.16, { bend: 0.4 }); breath(out, 9, 210, 0.9, (t) => 0.6 * Math.exp(-t * 16)); breath(out, 21, 1400, 0.7, (t) => 0.22 * Math.exp(-t * 26)); const r = dice(5); for (let k = 0; k < 14; k++) ring(out, 500 + 900 * Math.abs(r()), 0.05 * Math.abs(r()), 0.02, { from: Math.round((0.12 + 0.7 * Math.abs(r())) * RATE) }); }),
     /** The same on a shield of stones. */
     held: () => make(0.9, (out) => { ring(out, 98, 0.5, 0.12, { bend: 0.3 }); ring(out, 262, 0.25, 0.09); ring(out, 711, 0.12, 0.05); breath(out, 31, 500, 0.8, (t) => 0.6 * Math.exp(-t * 40)); }),
     /** The keeper struck: a crack running through it. */
@@ -69,7 +72,7 @@ export function createSound(loud = 0.7) {
         src.buffer = buffer; src.playbackRate.value = rate; vol.gain.value = g; side.pan.value = pan; send.gain.value = wet;
         src.connect(vol).connect(side).connect(out); side.connect(send).connect(room); src.start(a.currentTime + wait);
     };
-    const note = (kind, n, g, wait = 0) => play(clip(kind + ':' + n, () => VOICES[kind](n)), g * [0.55, 0.4, 0.6, 0.42][kind], (n - 5) / 7, wait, [0.3, 0.55, 0.25, 0.6][kind]);
+    const note = (kind, n, g, wait = 0) => play(clip(kind + ':' + n, () => VOICES[kind](n)), g * level(kind, n), (n - 5) / 7, wait, [0.3, 0.55, 0.25, 0.6][kind]);
     const other = (name, g, pan, wait, wet, rate) => play(clip(name, OTHERS[name]), g, pan, wait, wet, rate);
     return {
         begin() {
