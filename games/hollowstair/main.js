@@ -199,11 +199,11 @@ function tell() {
         near.children[2].innerHTML = r ? [r.hit ? '<b class="c0" data-says="All that strikes on this beat: ' + r.hit + ' off the keeper">' + (k.fears ? '−' : '▲') + r.hit + '</b>' : '', r.guard ? '<b class="c2" data-says="Stones keep off up to ' + r.guard + ' of a strike on this beat">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1" data-says="Tide gives back ' + r.heal + ' light">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3" data-says="Every 4 ◆ up to a beat make each Ember of it strike 1 harder, up to twice as hard">◆' + r.mark + '</b>' : ''].join('') : '';
         // All of it on one line, as large as the beat is wide.
         const n = near.children[2].children.length, long = near.children[2].textContent.length;
-        near.children[2].style.fontSize = long ? Math.max(13, Math.min(21, (parseFloat(near.style.width) - 8 * n) / (0.62 * long))) + 'px' : '';
+        near.children[2].style.fontSize = long ? Math.max(11, Math.min(21, (parseFloat(near.style.width) - 8 * n) / (0.62 * long))) + 'px' : '';
     });
     who();
     const charms = $('#charms');
-    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); charms.classList.toggle('many', shelf(s).length > 7); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), says(c, s.charms.filter((o) => o === c).length)); charms.appendChild(d); } }
+    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); charms.classList.toggle('many', shelf(s).length > 7); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), el('span', '', says(c, s.charms.filter((o) => o === c).length))); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s), mine = s.seats[me], falls = !t.won && t.light <= 0;
     const push = t.pushed && s.phase === 'plan';
     $('#room').textContent = push ? `Only ${t.pushed} would be left: you push it over, for ${t.pushed * PUSH_COST} light` : falls && out_ >= 0 && draft.empty && !mine.ready && s.phase === 'plan' ? darkness(t, k, out_) : n >= most ? 'Full: ' + n + ' sets' : n + ' of ' + most + ' sets';
