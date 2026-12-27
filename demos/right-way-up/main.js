@@ -7,7 +7,7 @@ const fall = createFall(), drums = createDrums(), twisting = createTwist(), bend
 
 export const figures = { fall, drums, twisting, bend, last };
 export const essay = setEssay({
-    host: document.getElementById('page'), lang: 'en-GB', lead: 30, noteLead: 20, indent: 26, divide: { itself: 'it-self', falling: 'fall-ing', nothing: 'noth-ing', being: 'being', having: 'having' },
+    host: document.getElementById('page'), lang: 'en-GB', grow: true, lead: 30, noteLead: 20, indent: 26, divide: { itself: 'it-self', falling: 'fall-ing', nothing: 'noth-ing', being: 'being', having: 'having' },
     acts: { fall: () => fall.play(3.6), turn: drums.show, home: drums.home, big: drums.big, reach: twisting.reach, back: twisting.back, once: twisting.once, out: bend.out, round: bend.round, little: bend.little, eight: bend.eight, last: () => last.play(5) },
     blocks: [
         { rows: 6, wide: true, element: () => h('header', null, h('h1', null, 'The Right Way Up'), h('p.under', null, 'How a cat that is dropped on its back lands on its feet, with nothing to push against')) },

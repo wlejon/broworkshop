@@ -40,4 +40,12 @@ test('narrower, the figure comes after the first paragraph and the note under it
 host.style.width = '1300px'; await settle(100);
 test('and wide again it is as it was', () => { check(essay.report.beside && essay.report.noted); check($('.es-stand canvas') === pump.canvas); });
 test('a space that may not break is as wide as any other', () => { const l = $$('p.text .bk-set').map((s) => s.textContent).find((s) => /M\.\sP\./.test(s)); check(l && !l.includes('\u00a0'), l); });
+
+const slow = createFigure({ width: 400, height: 100, label: 'Drawn in steps', *draw(ctx, first) { slow.log.push(first); for (let i = 0; i < 5; i++) { ctx.fillRect(i * 80, 0, 80, 100); yield; } slow.log.push('end'); } }); slow.log = [];
+const two = document.createElement('div'); two.style.width = '1300px'; host.replaceChildren(two); const grown = setEssay({ host: two, grow: true, blocks: [{ figure: slow.element, with: [{ p: long + long }, { p: long }] }, ...blocks.slice(2)] });
+await settle(); await grown.ready; await settle(200);
+test('grown a paragraph at a time it is what it is when set at once', () => { const was = grown.element.textContent, r = grown.report; check(r.lines.length > 5, r.lines.length); grown.set(1300); eq(grown.element.textContent, was); eq(grown.report.lines.length, r.lines.length); });
+await settle(100); const first = slow.log.length; slow.redraw(); await settle(100);
+test('a figure keeps its height for standing in a low window when the text is set again', () => { const high = () => grown.element.querySelector('.es-stand').style.getPropertyValue('--high'); const was = high(); check(parseFloat(was) >= 100, was); grown.set(1200); eq(high(), was); });
+test('a figure drawn in steps is finished, and is drawn in steps only once', () => { eq(slow.log.slice(0, 2), [true, 'end']); check(slow.log.length > first); eq(slow.log.filter((q) => q === true).length, 1); });
 done();

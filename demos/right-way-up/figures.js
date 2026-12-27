@@ -33,13 +33,13 @@ export function createFall({ way = false } = {}) {
     const H = 660, top = 74, low = 566, size = 0.62, x = way ? 165 : 232, form = createForm({ width: WIDE, height: H, fine: 1.6 }); let t = 0, before = null, seen = 0;
     const deep = (q) => mix(top, low, q * q), figure = createFigure({
         width: WIDE, height: H, label: 'A cat falling',
-        draw(ctx) {
-            const k = ctx.getTransform().a; if (!before || seen !== k) { seen = k; before = document.createElement('canvas'); before.width = Math.round(WIDE * k); before.height = Math.round(H * k); const c = before.getContext('2d'); c.scale(k, k); for (const q of [0, 0.5, 0.71, 0.87, 1]) form.draw(c, falling(q, size), { x, y: deep(q), see, ink: PALE, most: 0, line: 1.1 }); }
+        *draw(ctx, first) {
+            const k = ctx.getTransform().a; if (!before || seen !== k) { const all = document.createElement('canvas'); all.width = Math.round(WIDE * k); all.height = Math.round(H * k); const c = all.getContext('2d'); c.scale(k, k); for (const q of [0, 0.5, 0.71, 0.87, 1]) { yield* form.steps(c, falling(q, size), { x, y: deep(q), see, ink: PALE, most: 0, line: 1.1 }); if (first) { ctx.clearRect(0, 0, WIDE, H); ctx.drawImage(all, 0, 0, WIDE, H); } } if (first) ctx.clearRect(0, 0, WIDE, H); before = all; seen = k; }
             // Where it was and will be, at equal steps down, in a pale line.
             ctx.drawImage(before, 0, 0, WIDE, H);
             ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x - 150, 632); ctx.quadraticCurveTo(x, 636, x + 160, 631); ctx.stroke();
             if (way) { map(ctx, 384, 116, 74, { line: fall.path.slice(0, Math.round(t * 600) + 1), place: fall(t).place, small: true }); letters(ctx, 'to its back', 384, 32, 'center', 13); letters(ctx, 'to its belly', 384, 208, 'center', 13); }
-            form.draw(ctx, falling(t, size), { x, y: deep(t), see, palette: PALETTE, ink: INK, line: 1.45, thin: 0.32 });
+            yield* form.steps(ctx, falling(t, size), { seen: first, x, y: deep(t), see, palette: PALETTE, ink: INK, line: 1.45, thin: 0.32 });
         },
         drag(_, y, _dx, dy) { t = clamp(Math.sqrt(clamp((deep(t) + dy - top) / (low - top), 0, 1)), 0, 1); },
         keys(_, dy) { t = clamp(t + dy * 0.02, 0, 1); },
@@ -63,7 +63,7 @@ export function createDrums() {
     const heavy = () => (1 + MORE * grown) ** 4, turn = (by) => { one += by; two -= by / heavy(); };      // as hard to turn as the fourth power of how wide it is
     const figure = createFigure({
         width: WIDE, height: H, label: 'Two drums on a rod, in the air',
-        draw(ctx) { const r2 = R * (1 + MORE * grown), rod = (a, b) => ({ nu: 14, nv: 4, lines: 0, tint: () => 3, line: 1.2, at: (u, v) => [mix(a, b, v), -Math.cos(u * 2 * Math.PI) * 5, Math.sin(u * 2 * Math.PI) * 5] }); form.draw(ctx, [rod(-178, 190), drum(40, 122, R, one), drum(-122, -40, r2, two)], { y: 154, see: seenFrom(0.62, 0.24), palette: [null, '#e6d3b0', RED, '#8d7a63'], ink: INK, line: 1.6 }); },
+        *draw(ctx, first) { const r2 = R * (1 + MORE * grown), rod = (a, b) => ({ nu: 14, nv: 4, lines: 0, tint: () => 3, line: 1.2, at: (u, v) => [mix(a, b, v), -Math.cos(u * 2 * Math.PI) * 5, Math.sin(u * 2 * Math.PI) * 5] }); yield* form.steps(ctx, [rod(-178, 190), drum(40, 122, R, one), drum(-122, -40, r2, two)], { seen: first, y: 154, see: seenFrom(0.62, 0.24), palette: [null, '#e6d3b0', RED, '#8d7a63'], ink: INK, line: 1.6 }); },
         drag(x, y, dx, dy, first) { if (first) return; if (x > WIDE * 0.5) turn(-dy / R); else turn(dy / R * heavy()); },
         keys: (_, dy) => turn(-dy * 0.09),
         acts: { big: () => size(1), same: () => size(0), home: () => home() },
@@ -80,7 +80,7 @@ export function createTwist() {
     const by = () => front - hind, turn = (d) => { const to = clamp(by() + d, -MOST, MOST) - by(), s = twist(to, ...out); front += s.front; hind += s.hind; };
     const figure = createFigure({
         width: WIDE, height: H, label: 'A cat in the air, its front half and its hind half turning apart',
-        draw(ctx) { form.draw(ctx, cat({ size: 1.12, front, hind, out }), { x: 236, y: 165, see, palette: PALETTE, ink: INK }); },
+        *draw(ctx, first) { yield* form.steps(ctx, cat({ size: 1.12, front, hind, out }), { seen: first, x: 236, y: 165, see, palette: PALETTE, ink: INK }); },
         drag(x, y, dx, dy, first) { if (first) return; if (x > WIDE * 0.47) turn(-dy / 42); else turn(dy / 42); },
         keys: (_, dy) => turn(-dy * 0.09),
         acts: { swap: () => swap(), again: () => once() },
@@ -99,9 +99,9 @@ export function createBend() {
     const fresh = () => { if (Math.hypot(...place) < 0.09) line = [place]; };
     const figure = createFigure({
         width: WIDE, height: H, label: 'A cat over a round map of the ways its back can bend', cursor: 'crosshair',
-        draw(ctx) {
+        *draw(ctx, first) {
             map(ctx, x, y, r, { line, place }); letters(ctx, 'to its back', x, y - r - 9); letters(ctx, 'to its belly', x, y + r + 20); letters(ctx, 'to one side', x - r - 8, y + 5, 'right'); letters(ctx, 'to the other', x + r + 6, y + 5, 'left');
-            form.draw(ctx, cat({ size: 0.88, turn: Math.PI + turn, ...bent(place), out: [0.35, 0.55] }), { x: 236, y: 170, see, palette: PALETTE, ink: INK });
+            yield* form.steps(ctx, cat({ size: 0.88, turn: Math.PI + turn, ...bent(place), out: [0.35, 0.55] }), { seen: first, x: 236, y: 170, see, palette: PALETTE, ink: INK });
         },
         drag(px, py, dx, dy, first) { if (first) { if (py < y - r - 20) return; fresh(); back = [(py - y) / k, (px - x) / k]; if (Math.hypot(...back) > far * 1.15) return; const from = place, to = back; if (Math.hypot(to[0] - from[0], to[1] - from[1]) > 0.12) { figure.go(0.35, (q) => move([mix(from[0], to[0], q), mix(from[1], to[1], q)])); return; } } if (!figure.moving) move([(py - y) / k, (px - x) / k]); },
         keys: (dx, dy) => { fresh(); move([place[0] + dy * 0.03, place[1] + dx * 0.03]); },

@@ -45,10 +45,15 @@ come below its least, the notes go under their paragraphs, and then the figure t
 `report` says how it came out: `width`, `beside`, `noted`, and lines, divided words, loosest and tightest as in `lib/book`. What a reader copies is
 the text, without the hyphens at the ends of lines.
 
+With `grow: true` the text comes onto the page from its beginning, a paragraph at a time, and can be read meanwhile; `await essay.ready` for
+all of it. A long text takes most of a second to set, and nobody has to look at an empty window for it.
+
 ## A figure
 
 `createFigure({ width, height, draw, drag, up, keys, say, label, acts, cursor })` draws in its own lengths whatever the size and density of the
-screen. It is drawn when `redraw()` is called, after a hand or a key has moved it, and while `go()` runs; never otherwise.
+screen. It is drawn when `redraw()` is called, after a hand or a key has moved it, and while `go()` runs; never otherwise, and not while it
+is out of sight. A figure that takes long to draw makes `draw` a generator (`*draw(ctx, first) { yield* form.steps(ctx, things, { seen: first }) }`,
+`lib/draw/form.js`): the first time it comes into view it is drawn before the reader's eyes, and after that at once.
 
 - `drag(x, y, dx, dy, first)`: a hand on it, `first` when it is just put there. `up()`: taken off. `keys(dx, dy)`: the arrow keys.
 - `go(seconds, step, { even })`: `step(t)` from 0 to 1, slow at both ends unless `even`. A hand on the figure stops it. Resolves true when it came

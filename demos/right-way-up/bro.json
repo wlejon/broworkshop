@@ -5,5 +5,6 @@
     "description": "How a falling cat lands on its feet. Take hold of it and see.",
     "width": 1240,
     "height": 900,
-    "lib": "../../lib"
+    "lib": "../../lib",
+    "splash": false
 }
