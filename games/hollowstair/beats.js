@@ -7,7 +7,7 @@ import { numberOf, colourOf, kindOf } from '/lib/together/table.js';
 export const EMBER = 0, TIDE = 1, STONE = 2, DUSK = 3;
 export const KINDS = ['Ember', 'Tide', 'Stone', 'Dusk'];
 
-/** What people pick after a floor; it helps everybody at the table. `at` changes a creature's strength. */
+/** What people pick after a floor; it helps everybody at the table. `at` changes a creature's strength, and those with it can be had twice. `rare` ones come from great keepers only. */
 export const CHARMS = {
     longsong: { name: 'Long Song', says: 'Five or more in a row: +2', at: (q, c) => (c.kind === 'run' && c.size >= 5 ? q + 2 : q) },
     choir: { name: 'Choir', says: 'Sets of one number: +2', at: (q, c) => (c.kind === 'group' ? q + 2 : q) },
@@ -23,6 +23,10 @@ export const CHARMS = {
     restless: { name: 'Restless', says: 'Each creature that changed its set this turn: +1 on beat 5' },
     pockets: { name: 'Deep Pockets', says: 'One more creature in every hand' },
     lantern: { name: 'Second Lantern', says: 'Twelve more light' },
+    wakeful: { name: 'Wakeful', says: 'Your longest set never sleeps', rare: true },
+    echo: { name: 'Echo', says: 'What beat 1 strikes, beat 9 strikes again', rare: true },
+    avalanche: { name: 'Avalanche', says: 'Half the ■ guard left over strikes on the next beat', rare: true },
+    undertow: { name: 'Undertow', says: '● Tide strike for what they heal', rare: true },
 };
 
 /** How strongly each creature of a set acts, before charms. */
@@ -57,7 +61,7 @@ const most = (list, f) => { let best = 0, at = 0; list.forEach((x, i) => { const
 export const HABITS = {
     pound: { says: 'Strikes twice, and stands open after', mark(plan, k) { const a = 2 + k.roll[0] % 3, b = 6 + k.roll[1] % 3; plan[a].strike += k.might; plan[b].strike += k.might; plan[a + 1].open = plan[b + 1].open = true; } },
     crowd: { says: 'Strikes the beat with the most creatures', mark(plan, k, beats) { plan[most(beats, (b) => b.length) || 5].strike += k.might * 1.6; } },
-    shell: { says: 'Armoured, but for three beats', mark(plan, k) { const a = 1 + k.roll[2] % 7; for (let b = 1; b <= 9; b++) if (b < a || b > a + 2) plan[b].shell = true; } },
+    shell: { says: 'Armoured, but for three beats, and strikes at the last of them', mark(plan, k) { const a = 1 + k.roll[2] % 7; for (let b = 1; b <= 9; b++) if (b < a || b > a + 2) plan[b].shell = true; plan[a + 2].strike += k.might * 1.2; } },
     gaps: { says: 'Strikes wherever nobody acts', mark(plan, k, beats) { for (let b = 1; b <= 9; b++) if (!beats[b].length) plan[b].strike += k.might * 0.5; } },
     weigh: { says: 'The longer your longest run, the harder', mark(plan, k, beats) { plan[8].strike += k.might * 0.3 * Math.max(3, ...beats.flat().filter((c) => c.kind === 'run').map((c) => c.size)); } },
     swarm: { says: 'Many small strikes', mark(plan, k) { for (let b = 1; b <= 9; b++) if ((b + k.roll[0]) % 2) plan[b].strike += k.might * 0.38; } },
@@ -71,6 +75,9 @@ export const HABITS = {
         plan[by[0]].strike += k.might * 0.8; plan[by[1]].strike += k.might * 0.8;
     } },
 };
+
+/** So little left of a keeper is pushed over at the end of a turn, for so much light each, if that much light is there. */
+export const PUSH = 3, PUSH_COST = 3;
 
 /** How far the stair has sunk on this floor. */
 export const sunk = (keeper) => Math.max(0, keeper.turn - 2);
@@ -93,11 +100,11 @@ export function intent(keeper, beats) {
  * @param {number} [changed] how many creatures changed their set this turn
  * @param {number[]} [lone] who stands alone
  * @param {number[]} [asleep] who has struck already and whose set is as it was: they guard, heal and mark, and strike nothing
- * @returns {{ beats: Object[], life: number, light: number, dealt: number, taken: number, sore: number, won: boolean, snatched: boolean }}
+ * @returns {{ beats: Object[], life: number, light: number, dealt: number, taken: number, sore: number, won: boolean, snatched: boolean, pushed: number }}
  */
 export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep = []) {
     const beats = muster(table, charms, lone), plan = intent(keeper, beats), has = (c) => charms.includes(c);
-    let life = keeper.life, light = us.light, mark = 0, over = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false;
+    let life = keeper.life, light = us.light, mark = 0, over = 0, spare = 0, first = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false;
     const out = [], naps = new Set(asleep);
     for (let b = 1; b <= 9 && life > 0 && light > 0; b++) {
         const does = plan[b], now = { beat: b, who: beats[b], does, mark: 0, guard: 0, hit: 0, heal: 0, strike: 0, back: 0, mend: 0, snatch: false };
@@ -110,7 +117,10 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
         let hit = beats[b].reduce((n, c) => n + (naps.has(c.id) ? 0 : c.colour === EMBER ? c.q + Math.min(c.q, Math.floor(mark / 4)) : 1), 0);
         if (has('needle')) hit += Math.floor(of(DUSK).reduce((n, c) => n + (naps.has(c.id) ? 0 : c.q), 0) / 2);
         if (has('restless') && b === 5) hit += changed;
-        for (const c of of(TIDE)) now.heal += Math.ceil(c.q / 2);
+        for (const c of of(TIDE)) { now.heal += Math.ceil(c.q / 2); if (has('undertow') && !naps.has(c.id)) hit += Math.ceil(c.q / 2); }
+        if (has('avalanche')) hit += Math.floor(spare / 2);
+        if (has('echo') && b === 9) hit += first;
+        if (b === 1) first = hit;
         const spill = Math.max(0, light + now.heal - us.full);
         light = Math.min(us.full, light + now.heal);
         if (has('spring')) hit += spill;
@@ -125,11 +135,17 @@ export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep =
             if (does.snatch && !now.guard) now.snatch = snatched = true;
         }
         over = Math.min(own, Math.max(0, now.guard - does.strike));
+        spare = of(STONE).some((c) => !naps.has(c.id)) ? over : 0;
         dealt += now.hit + now.back;
         if (now.hit > worst) { worst = now.hit; sore = b; }
         now.life = Math.max(0, life);
         now.light = Math.max(0, light);
         out.push(now);
     }
-    return { beats: out, plan, life: Math.max(0, life), light: Math.max(0, light), dealt, taken, sore, won: life <= 0, snatched };
+    let pushed = 0;
+    if (life > 0 && life <= PUSH && light > life * PUSH_COST) {
+        pushed = life; light -= life * PUSH_COST; life = 0;
+        Object.assign(out[out.length - 1], { life, light, pushed });
+    }
+    return { beats: out, plan, life: Math.max(0, life), light: Math.max(0, light), dealt, taken, sore, won: life <= 0, snatched, pushed };
 }

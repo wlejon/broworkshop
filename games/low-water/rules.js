@@ -126,7 +126,7 @@ function move(s, p, n, input, g, level, part) {
     p.moving = x || y ? 1 : 0; if (p.moving) { p.dx = x; p.dy = y; }
     const v = SPEED * (p.dash ? 2.3 : 1 - p.load.length * 0.1) * (1 - depth / DEEP * 0.45);
     p.x = clamp(p.x + x * v, 16, W - 16); p.y = clamp(p.y + y * v, 16, H - 20);
-    if (p.y > WALL) store(s, p, n);
+    if (p.y > WALL) { store(s, p, n); if (!p.moving) for (const q of s.players) if (q !== p && q.here && q.y > WALL && far(p, q) < 44) p.x = clamp(p.x + (p.x > q.x || p.x === q.x && p.role > q.role ? 1 : -1) * 1.5, 16, W - 16); }
     else if (part !== 'rest' && s.frame % 10 === 0) s.tracks[Math.min(3, Math.floor(p.y / (WALL / 4))) * 8 + Math.min(7, Math.floor(p.x / (W / 8)))]++;
     if (input & KEYS.act) {
         // Held down it goes on: one thing after another, a chest little by little.
@@ -191,7 +191,7 @@ function grey(s, q, part, level, g) {
         for (const c of s.items.filter((i) => i.chest && on(i))) open(s, c, q.by); let hit = 0; s.players.forEach((p, n) => { if (!p.here || p.y > WALL || !on(p)) return; hit = 1; p.held = 60; p.dash = 0; for (let k = 0; k < 2; k++) { const i = p.load.pop(); if (i) drop(s, p, i, { x: p.x + 60 - k * 120, y: p.y + 60 }); } tell(s, 'struck', n, p.x, p.y); });
         if (hit) return; tell(s, 'missed', q.by, s.players[q.by].x, s.players[q.by].y);
         // It met nobody: what it carried slides off, and lies on both sides of it.
-        onBack(q).forEach((i, k) => drop(s, null, i, { x: q.x + (k ? 72 : -72), y: q.y + 34 })); q.holds = []; return;
+        onBack(q).forEach((i, k) => drop(s, null, i, { x: q.x + (k ? 72 : -72), y: q.y + 96 })); q.holds = []; return;
     }
     // Its place is where the water is just deep enough, on the line of whom it is after.
     let by = -1, best = 0; s.players.forEach((p, n) => { if (!p.here || p.y > WALL) return; let v = 1 + (p.loud ? 100 : 0); for (const i of p.load) v += i.num; if (v > best) { best = v; by = n; } }); if (by < 0) return;

@@ -38,4 +38,16 @@ assert(s.log.some((o) => o.t === 'worse' && o.who === 0 && o.won), 'and told by 
 
 const t = turn([fire], { ...s.keeper, life: 50 }, { light: 9, full: 50 }, [], 0, [], fire);
 assert(t.dealt === 0, 'the same said to turn() itself');
+// Twins that only trade places change nothing; a new set just like one that struck is awake.
+{
+    const w = game.begin(5), reds = [0, 1, 2, 3], ones = [36, 9, 18];
+    game.sit(w, 0, 'Ada', null);
+    w.started = [reds, ones]; w.keeper.turn = 1; w.charms = [];
+    assert(asleep(w, [[36, 1, 2, 3], [0, 9, 18]]).length === 7, 'twins that traded places wake nobody');
+    w.started = [reds];
+    assert(asleep(w, [[36, 37, 38, 39], reds]).join() === reds.join(), 'only the one that struck sleeps');
+    w.charms = ['restless']; w.started = [reds, ones]; w.keeper.habits = []; w.keeper.life = 900;
+    const five = (t) => forecast(w, t).beats[4].hit;
+    assert(five([[36, 1, 2, 3], [0, 9, 18]]) === 0 && five([[1, 2, 3], [0, 36 + 9, 9, 18]]) > 0, 'nor count for Restless');
+}
 console.log('PASS sleep: ' + first + ' dealt awake, 0 asleep');

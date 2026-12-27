@@ -4,8 +4,8 @@ import { planToBytes } from '/lib/together/commands.js';
 import { Draft } from '/lib/together/draft.js';
 import { Room, join } from '/lib/together/room.js';
 import { Talk, WORDS } from '/lib/together/talk.js';
-import { CHARMS, HABITS, KINDS, value, sunk, muster } from '/app/beats.js';
-import { game as rules, forecast, habitsOf, room as roomFor, carries, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, OUT, lone, asleep, strengthLeft, BEAT } from '/app/rules.js';
+import { CHARMS, HABITS, KINDS, PUSH_COST, value, sunk, muster } from '/app/beats.js';
+import { game as rules, forecast, habitsOf, room as roomFor, carries, neededBy, completes, SHOW, GIVE, BUSY, LAY, READY, PICK, BACK, MATES, AGAIN, SEND, SWAP, SWAPS, CHARMS_MOST, shelf, OUT, lone, asleep, strengthLeft, BEAT } from '/app/rules.js';
 import { Places } from '/app/places.js';
 import { PORT } from '/app/port.js';
 import { TIPS, ABOUT, SLEEP } from '/app/tips.js';
@@ -21,7 +21,7 @@ const SHAPES = ['▲', '●', '■', '◆'];
 const kept = { loud: 0.7, name: '', where: '', mates: 1, bank: 0, best: 0, album: [], from: 1, tired: 0, tip: 0, laid: 0, turns: 0, runs: [], ...JSON.parse(localStorage.getItem('hollowstair') || '{}') };
 const keep = () => localStorage.setItem('hollowstair', JSON.stringify(kept));
 
-let at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = 0, seated = [];
+let at = new Map(), phase = '', picked = -1, freed = '', spread = 0, beat = 0, before = 0, room = null, s = null, me = 0, box = null, hold = null, sent = [], drawn = '', told = '', heard = 0, talk = null, pointed = new Map(), drop = 0, seated = [], asked = '';
 const sound = createSound(kept.loud);
 addEventListener('pointerdown', () => sound.begin(), { capture: true }); addEventListener('keydown', () => sound.begin(), { capture: true });
 const draft = new Draft({ remake: true }), places = new Places(), hint = new Set();
@@ -52,14 +52,15 @@ function measure() {
     });
 }
 /** Where on the floor a creature of a set stands; those of a group stand close. */
-const stand = (cell) => { const [x, , z] = cellAt({ col: cell.col, row: cell.row - (cell.down || 0) * 0.06 }); return { x, y: 0, z }; };
+const stand = (cell) => { const [x, , z] = cellAt({ col: cell.col, row: cell.row - (cell.down || 0) * 0.06 }); return { x, y: 0, z, close: !Number.isInteger(cell.col) }; };
 /** The same on the screen: the left and top of what one can take hold of. */
 const spot = (cell) => { const p = stand(cell), [x, y] = onScreen(p.x, 0.6, p.z); return [x - box.p / 2, y - box.p / 2]; };
 
 const plans = () => [...draft.sets, ...sent.flatMap((o) => o.plan)];
 function why(ids) {
     const numbers = new Set(ids.map(numberOf)), colours = new Set(ids.map(colourOf));
-    if (ids.length < 3) return 'needs ' + (3 - ids.length) + ' more';
+    const nobody = ids.length > 1 && s.seats.some((p, i) => i !== me && p.in) && !s.seats.some((p, i) => p.in && p.hand.some((id) => completes(ids, id)));
+    if (ids.length < 3) return 'needs ' + (3 - ids.length) + ' more' + (nobody ? ', nobody has it' : '');
     if (numbers.size === 1) return 'one kind twice';
     if (colours.size === 1) return numbers.size < ids.length ? 'one number twice' : 'not in a row';
     return numbers.size < colours.size ? 'numbers differ' : 'kinds differ';
@@ -95,6 +96,8 @@ function draw(wish = null) {
 function mark(id, how) {
     const e = pieces[id];
     e.classList.toggle('open', !!how.open); e.classList.toggle('fresh', !!how.fresh); e.classList.toggle('naps', !!how.naps); e.classList.toggle('acts', !!how.acts); e.classList.toggle('shown', hint.has(id));
+    const to = s.phase === 'plan' && s.seats[me].hand.includes(id) ? neededBy(s, me, id) : -1;
+    if (to >= 0) e.dataset.wants = s.seats[to].name + ' needs it: right click'; else delete e.dataset.wants;
     e.classList.toggle('can', s.phase === 'spoils' && !!s.table.find((t) => t.includes(id)));
 }
 
@@ -127,9 +130,11 @@ function tell() {
     });
     who();
     const charms = $('#charms');
-    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of s.charms) { const d = el('div'); d.append(el('b', '', CHARMS[c].name), CHARMS[c].says); charms.appendChild(d); } }
+    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), CHARMS[c].says); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s);
-    $('#room').textContent = n + ' of ' + most + ' sets';
+    const push = t.pushed && s.phase === 'plan';
+    $('#room').textContent = push ? `The last ${t.pushed}: pushed over for ${t.pushed * PUSH_COST} light` : n + ' of ' + most + ' sets';
+    $('#room').classList.toggle('push', !!push);
     $('#room').classList.toggle('full', n >= most);
     const mine = s.seats[me];
     const falls = !t.won && t.light <= 0;
@@ -182,9 +187,9 @@ function over() {
         o.append(el('h2', '', nameOf(s.floor) + ' gives way'));
         if (s.keeper.great) { const news = s.seats[me].news.length; o.append(el('p', 'ask', 'Its story is done. Every creature on the stair has gone home' + (news ? ', and ' + news + ' new place' + (news > 1 ? 's are' : ' is') + ' lit there' : '')), el('p', '', 'Next comes ' + STORIES[storyOf(s.floor + 1)].name + ': a fresh stair, new hands, full light')); }
         const row = el('div', 'offer');
-        s.offer.forEach((c, i) => { const b = el('button', picked === i ? 'on' : ''); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name), c === 'keep' ? 'Nothing changes' : CHARMS[c].says); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => { picked = i; over(); }; row.appendChild(b); });
-        const full = s.charms.length >= CHARMS_MOST && picked >= 0 && s.offer[picked] !== 'keep', gives = el('div', 'offer gives');
-        if (full) { gives.append(el('span', '', 'Which one goes for it?')); s.charms.forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.title = CHARMS[c].says; b.onclick = () => { drop = i; over(); }; gives.appendChild(b); }); }
+        s.offer.forEach((c, i) => { const b = el('button', (picked === i ? 'on' : '') + (c !== 'keep' && CHARMS[c].rare ? ' rare' : '')), again = s.charms.includes(c); b.append(el('b', '', c === 'keep' ? 'Keep these' : CHARMS[c].name + (again ? ', a second time' : '')), c === 'keep' ? 'Nothing changes' : CHARMS[c].says + (again ? ' more, and takes no place' : '')); const who = s.seats.filter((p, j) => p.in && !p.mate && j !== me && p.took === c).map((p) => p.name).join(', '); if (who) b.append(el('i', '', who)); b.onclick = () => { picked = i; over(); }; row.appendChild(b); });
+        const full = shelf(s).length >= CHARMS_MOST && picked >= 0 && s.offer[picked] !== 'keep' && !s.charms.includes(s.offer[picked]), gives = el('div', 'offer gives');
+        if (full) { gives.append(el('span', '', 'Which one goes for it?')); shelf(s).forEach((c, i) => { const b = el('button', drop === i ? 'on' : '', CHARMS[c].name); b.title = CHARMS[c].says; b.onclick = () => { drop = i; over(); }; gives.appendChild(b); }); }
         const up = el('button', 'go', s.seats[me].took ? 'Waiting for the others' : picked < 0 ? 'Choose one' : 'Climb on');
         up.disabled = picked < 0 || !!s.seats[me].took;
         up.onclick = () => room.say([PICK, picked, drop]);
@@ -329,7 +334,10 @@ function help() {
     draw();
 }
 /** Points at one, for the others to see. */
-function show(id) { talk.point({ id }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
+function show(id) {
+    const to = s.phase === 'plan' && s.seats[me].hand.includes(id) ? neededBy(s, me, id) : -1;
+    if (to >= 0) { room.say([GIVE, id, to]); return; }
+    talk.point({ id }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
 function shown(seat, { id }) {
     if (!Number.isInteger(id) || !pieces[id] || !s.seats[seat]) return;
     if (at.has(id) && !s.seats[me].hand.includes(id)) label(id, s.seats[seat].name);
@@ -352,6 +360,7 @@ function laid() {
     for (const o of news) {
         heard = Math.max(heard, o.f);
         const by = o.who !== me && s.frame - o.f < 60 && s.seats[o.who] ? s.seats[o.who].name : '';
+        if (o.t === 'give') { if (o.to === me && s.seats[o.who] && s.frame - o.f < 60) { note(s.seats[o.who].name + ' gives you ' + SHAPES[colourOf(o.id)] + ' ' + numberOf(o.id)); setTimeout(() => label(o.id, 'for you'), 50); sound.swap(); } continue; }
         if (o.t === 'worse' && s.frame - o.f < 60) note((by ? by + ' has changed something: ' : 'With that ') + (o.won ? 'it would stand, with ' + o.life + ' left' : 'the light would go out'));
         else if (o.t === 'carry' && by && at.has(o.id)) label(o.id, by + (o.on ? ': climbs' : ': goes home'));
         else if (o.t === 'lay' && by && at.has(o.laid[0])) label(o.laid[0], by);
@@ -449,6 +458,7 @@ function happens() {
             if (r.hit || r.back) setTimeout(() => rise('−' + (r.hit + r.back), 'hit', fx, fy), 330);
             else if (r.does.shell && r.who.length) setTimeout(() => rise('⛨', 'guard', fx, fy), 330);
             if (r.strike) setTimeout(() => rise('−' + r.strike, 'hurt', 250, 30), 280);
+            if (r.pushed) setTimeout(() => { rise('−' + r.pushed, 'hit', fx, fy + 40); rise('−' + r.pushed * PUSH_COST, 'hurt', 250, 60); }, 560);
         }
     }
     if (s.phase !== 'act') { beat = 0; stage.rest(); }
@@ -462,23 +472,31 @@ function frame(now) {
     if (!room) return;
     const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
     before = now;
-    room.frame(0, now);
+    room.frame(hold || !draft.empty ? BUSY : 0, now);
     s = room.state;
     // Just seated, the stair is not here yet.
     if (!s.keeper) return;
     happens();
     sound.frame(now);
     look();
+    ask();
     laid();
     // Whoever is held is under the pointer; the rest go where their set stands.
     if (hold && hold.moved) { const [x, , z] = onFloor(...hold.at, 1); at.set(hold.id, { x, y: 0.4, z, held: true }); }
     stage.draw(dt, s.us.light / s.us.full);
     for (const id of at.keys()) { const b = stage.beings[id], [x, y, k] = onScreen(b.x, b.y + 0.6, b.z); pieces[id].style.transform = `translate(${(x - box.p / 2).toFixed(1)}px, ${(y - box.p / 2).toFixed(1)}px) scale(${(k / box.scale).toFixed(3)})`; }
 }
+/** What somebody has begun and cannot finish, everybody at the table sees. */
+function ask() {
+    const begun = s.phase === 'plan' ? draft.sets.filter((o) => o.length > 1 && !kindOf(o)) : [], now = JSON.stringify(begun);
+    if (now === asked) return;
+    asked = now;
+    room.say([SHOW, ...planToBytes(begun)]);
+}
 function look() {
     const mine = s.seats[me];
     sent = sent.filter((o) => s.frame < o.until && o.plan.some((p) => !s.table.some((t) => t.length === p.length && p.every((id) => t.includes(id)))));
-    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.out, p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life]);
+    const look = JSON.stringify([s.phase, s.floor, s.beat, s.table, mine.hand, mine.took, s.carry, mine.swapped, s.seats.map((p) => [p.out, p.in, p.ready, p.took, p.hand.length]), sent.length, s.charms.join(), s.us, s.keeper.life, s.seats.map((p) => p.show)]);
     if (look === drawn) return;
     drawn = look;
     if (s.phase !== 'plan') draft.clear();
