@@ -10,7 +10,7 @@ export function createAmong(host, { note, heard, back }) {
     const show = (seat, q) => { if (![q?.x, q?.y].every(Number.isFinite) || !room.state.night.players[seat]) return; points.set(seat, { x: q.x, y: q.y, on: String(q.on), t: performance.now() }); if (seat !== room.seat) heard('point'); };
     return {
         /** Another room: this computer's own, or a table. */
-        at(r) { if (r === room) return; talk?.close(); for (const m of [points, minds, news]) m.clear(); sat = null; told = ''; room = r; talk = new Talk(r, { onpoint: show, note, onsaid: (seat, word, at) => { if (word === 'back') back(seat, at); }, how: 'Right click: point', change: () => { for (let i = 0; i < 4; i++) if (i !== r.seat && talk?.word(i) && !on.includes(i)) heard('point'); on = [0, 1, 2, 3].filter((i) => talk?.word(i)).join(); } }); host.append(talk.bar);
+        at(r) { if (r === room) return; talk?.close(); for (const m of [points, minds, news]) m.clear(); sat = null; told = ''; room = r; talk = new Talk(r, { onpoint: show, note, onsaid: (seat, word, at) => { if (word === 'back') back(seat, at); }, change: () => { for (let i = 0; i < 4; i++) if (i !== r.seat && talk?.word(i) && !on.includes(i)) heard('point'); on = [0, 1, 2, 3].filter((i) => talk?.word(i)).join(); } }); host.append(talk.bar);
             const others = r.onpass; r.onpass = (seat, m) => { others(seat, m); const o = m?.mind; if (o && [o.ids, o.places].every((l) => Array.isArray(l) && l.length < 80 && l.every(Number.isInteger))) minds.set(seat, { seat, ids: o.ids, places: o.places, on: String(o.on), t: performance.now() }); }; },
         /** Tells the others what one has in mind at the wall, when it changes and now and then again. */
         mind(o) { if (!talk.voice.with) return; const now = performance.now(), text = JSON.stringify(o); if (now - toldAt < 150 || text === told && (now - toldAt < AGAIN || !o.ids.length)) return; told = text; toldAt = now; room.pass(null, { mind: { ...o, on: where(room.state.night, room.seat) } }); },
@@ -25,7 +25,7 @@ export function createAmong(host, { note, heard, back }) {
         draw(x, w, h, n, me, names) {
             // Who sits down or gets up is said, also when nobody else is left; a mate goes on for them.
             if (night !== n.seed) { night = n.seed; left = {}; }
-            const since = performance.now(); if (sat) room.who.forEach((name, i) => { if (i !== me && !!name !== !!sat[i]) news.set(i, { t: since, say: name ? `${name} is here` : `${sat[i]} has got up, a mate goes on` }); });
+            const since = performance.now(); if (sat) room.who.forEach((name, i) => { if (i !== me && !!name !== !!sat[i]) news.set(i, { t: since, say: name ? `+ ${name}` : `− ${sat[i]}` }); });
             room.who.forEach((name, i) => { if (name) left[i] = name; }); sat = [...room.who];
             if (!talk.voice.with && !news.size) return; const k = Math.min(w / W, h / H), own = n.players[me], now = performance.now(); x.setTransform(k, 0, 0, k, (w - W * k) / 2, (h - H * k) / 2); x.font = '600 20px system-ui, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
             const tag = (t, a, b, col) => { const wide = x.measureText(t).width + 22; a = Math.min(W - wide / 2 - 6, Math.max(wide / 2 + 6, a)); x.beginPath(); x.roundRect(a - wide / 2, b - 17, wide, 34, 9); x.fillStyle = '#0c1820'; x.fill(); x.strokeStyle = col; x.lineWidth = 3; x.stroke(); x.fillStyle = '#fff'; x.fillText(t, a, b + 1); };

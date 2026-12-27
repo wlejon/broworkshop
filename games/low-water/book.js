@@ -16,11 +16,11 @@ export function createBook(kept, save) {
         /** `done`: what the night has of this seat. */
         follow(done, now, onnew) {
             let any = false; for (const i of done) if (!noted.has(i)) { noted.add(i); if (!kept[i]) { fresh.push(i); queue.push(i); } kept[i] = (kept[i] ?? 0) + 1; any = true; } if (any) save();
-            if (now > until && !note.hidden) note.hidden = true; if (now > until && queue.length) { note.textContent = `★ ${FEATS[queue.shift()][1]}: new in your book`; note.hidden = false; until = now + 4000; onnew(); }
+            if (now > until && !note.hidden) note.hidden = true; if (now > until && queue.length) { note.textContent = `★ ${FEATS[queue.shift()][1]}`; note.hidden = false; until = now + 4000; onnew(); }
         },
         open() {
             page.querySelector('div').replaceChildren(...PAGES.map((name, p) => { const part = make('section'); part.append(make('h3', name), ...FEATS.map((f, i) => [f, i]).filter(([f]) => f[0] === p).map(([f, i]) => { const e = make('p', '', kept[i] ? 'done' : ''), times = kept[i] > 1 ? `  ×${kept[i]}` : ''; e.append(make('b', `${kept[i] ? '★' : '☆'} ${f[1]}${times}`), make('span', f[2])); return e; })); return part; }));
-            page.querySelector('h2').textContent = `Your book: ${Object.keys(kept).length} of ${FEATS.length}`; page.hidden = false; page.querySelector('button').focus();
+            page.querySelector('h2').textContent = `★ ${Object.keys(kept).length} / ${FEATS.length}`; page.hidden = false; page.querySelector('button').focus();
         },
     };
 }

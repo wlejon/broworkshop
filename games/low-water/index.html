@@ -6,19 +6,17 @@
 <canvas id="view" tabindex="0" aria-label="The shore, seen from above"></canvas>
 <main id="start">
     <h1>Low Water</h1>
-    <p class="lead">The sea draws back. Run out for salvage, make a good hand of it, and be home before the water is.</p>
-    <button id="go">Go out</button> <button id="read"></button>
+    <div class="row"><button id="go">Go out  ▶</button><button id="read"></button><button id="tips" title="Show the signs again">?</button></div>
     <div class="row" id="role" role="radiogroup" aria-label="Your role"></div>
-    <p id="does"></p>
-    <div class="row"><span>Out there, with you</span><span id="mates" role="radiogroup" aria-label="How many, with you"></span><span>Computer mates are</span><span id="skill" role="radiogroup" aria-label="How good they are"></span></div>
-    <div class="row"><span>You build</span><span id="walls" role="radiogroup" aria-label="One wall or two"></span></div>
-    <div class="row"><span>The sea is</span><span id="sea" role="radiogroup" aria-label="How much the wall needs"></span></div>
-    <div class="row"><label>Your name <input id="name" maxlength="16"></label><label>Play at another computer's table <input id="where" placeholder="its name or address"></label><button id="join">Sit down</button></div>
+    <div class="row"><span title="How many of you">☺</span><span id="mates" role="radiogroup" aria-label="How many, with you"></span><span title="How good the mates are">Mates</span><span id="skill" role="radiogroup" aria-label="How good they are"></span></div>
+    <div class="row"><span id="walls" role="radiogroup" aria-label="One wall or two"></span></div>
+    <div class="row"><span id="sea" role="radiogroup" aria-label="How much the wall needs"></span></div>
+    <div class="row"><input id="name" maxlength="16" placeholder="Your name" aria-label="Your name"><input id="where" placeholder="Table address" aria-label="Table address"><button id="join">Sit down</button></div>
     <p id="table" role="status"></p>
-    <p class="keys">Move: arrows or W A S D. Hold <kbd>Space</kbd> to take, open and light. <kbd>Shift</kbd> or <kbd>E</kbd>: your power. The right mouse button points, and a mate goes for what you point at. <kbd>P</kbd> or <kbd>Esc</kbd>: pause. At a shared table <kbd>Esc</kbd> opens this page, where you can get up, and the sea goes on. <button id="tips">Explain everything again</button></p>
+    <p class="keys"><kbd>↑ ← ↓ →</kbd> <kbd>Space</kbd> take <kbd>Shift</kbd> power <kbd>Right click</kbd> point <kbd>Esc</kbd> pause</p>
 </main>
-<section id="end" hidden><h2></h2><table></table><p id="best"></p><div id="tonight"></div><button id="again">Another night</button> <button id="change">Change roles</button> <button id="leave" hidden>Get up</button></section>
-<section id="book" hidden><h2></h2><button>Close the book</button><div></div></section>
+<section id="end" hidden><h2></h2><p id="lamps"></p><table></table><p id="best"></p><div id="tonight"></div><button id="again">Another night</button> <button id="change">Change roles</button> <button id="leave" hidden>Get up</button></section>
+<section id="book" hidden><h2></h2><button>✕</button><div></div></section>
 <p id="note" role="status" hidden></p>
 <div id="talk" hidden></div>
 <script type="module" src="/app/main.js"></script>
