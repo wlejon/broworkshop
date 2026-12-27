@@ -7,7 +7,7 @@ import { numberOf, colourOf, kindOf } from '/lib/together/table.js';
 export const EMBER = 0, TIDE = 1, STONE = 2, DUSK = 3;
 export const KINDS = ['Ember', 'Tide', 'Stone', 'Dusk'];
 
-/** What people pick after a floor; it helps everybody at the table. `at` changes a creature's strength, and those with it can be had twice. `rare` ones come from great keepers only. */
+/** What people pick after a floor; it helps everybody at the table. `at` changes a creature's strength, and those with it can be had twice. `two` are for tables of several. `rare` ones come from great keepers only. */
 export const CHARMS = {
     longsong: { name: 'Long Song', says: 'Five or more in a row: each +2', at: (q, c) => (c.kind === 'run' && c.size >= 5 ? q + 2 : q) },
     choir: { name: 'Choir', says: 'Three of one number: each +2', at: (q, c) => (c.kind === 'group' && c.size === 3 ? q + 2 : q) },
@@ -16,6 +16,8 @@ export const CHARMS = {
     quartet: { name: 'Quartet', says: 'All four of one number: each +3', at: (q, c) => (c.kind === 'group' && c.size === 4 ? q + 3 : q) },
     trio: { name: 'Small Company', says: 'Sets of three: each +1', at: (q, c) => (c.size === 3 ? q + 1 : q) },
     flint: { name: 'Flint', says: '▲ Embers: each +1', at: (q, c) => (c.colour === EMBER ? q + 1 : q) },
+    hands: { name: 'Many Hands', says: 'Sets that two of you add to in the same turn: each +3', at: (q, c) => (c.many ? q + 3 : q), two: true },
+    banner: { name: 'Banner', says: 'Your longest set: each +3', at: (q, c) => (c.longest ? q + 3 : q), rare: true },
     moss: { name: 'Moss', says: '■ Guard left over lasts one beat more' },
     thorns: { name: 'Thorns', says: 'Half of what is guarded strikes back' },
     spring: { name: 'Spring Tide', says: 'Healing beyond full strikes the keeper' },
@@ -34,13 +36,13 @@ export const strength = (kind, size) => (kind === 'run' ? [3, 3, 3, 3, 4, 5, 6, 
 /** What a set is worth at home. */
 export const value = (ids) => ids.length * ids.length;
 
-/** The creatures of a table by beat, with the strength each has; `lone` are those who stand alone this turn. */
-export function muster(table, charms, lone = []) {
-    const beats = Array.from({ length: 10 }, () => []);
+/** The creatures of a table by beat, with the strength each has; `lone` are those who stand alone this turn, `hands` what each at the table has laid in it. */
+export function muster(table, charms, lone = [], hands = []) {
+    const beats = Array.from({ length: 10 }, () => []), longest = Math.max(3, ...table.map((t) => t.length));
     for (const ids of [...table, ...lone.map((id) => [id])]) {
-        const kind = kindOf(ids) || 'lone', size = ids.length;
+        const kind = kindOf(ids) || 'lone', size = ids.length, many = hands.filter((h) => h.some((id) => ids.includes(id))).length > 1;
         for (const id of ids) {
-            const c = { id, beat: numberOf(id), colour: colourOf(id), kind, size };
+            const c = { id, beat: numberOf(id), colour: colourOf(id), kind, size, many, longest: size === longest };
             let q = strength(kind, size);
             for (const name of charms) if (CHARMS[name].at) q = CHARMS[name].at(q, c);
             c.q = q;
@@ -111,10 +113,11 @@ export function intent(keeper, beats) {
  * @param {number[]} [lone] who stands alone
  * @param {number[]} [asleep] who has struck already and whose set is as it was: they guard, heal and mark, and strike nothing
  * @param {number[]} [half] who of them strikes on in their sleep, half as hard with every turn: sleep alone never adds up to more than twice its first blow
+ * @param {number[][]} [hands] what each at the table has laid this turn
  * @returns {{ beats: Object[], life: number, light: number, dealt: number, taken: number, sore: number, won: boolean, snatched: boolean, pushed: number }}
  */
-export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep = [], half_ = []) {
-    const beats = muster(table, charms, lone), plan = intent(keeper, beats), has = (c) => charms.includes(c);
+export function turn(table, keeper, us, charms, changed = 0, lone = [], asleep = [], half_ = [], hands = []) {
+    const beats = muster(table, charms, lone, hands), plan = intent(keeper, beats), has = (c) => charms.includes(c);
     let life = keeper.life, light = us.light, mark = 0, over = 0, spare = 0, first = 0, dealt = 0, taken = 0, sore = 0, worst = 0, snatched = false, reared = false;
     const half = rearsAt(keeper);
     const out = [], naps = new Set(asleep), dream = new Set(half_), fade = 2 ** Math.max(1, (keeper.turn || 0) + (keeper.drowsy ? 1 : 0)), soft = (c, n) => (dream.has(c.id) ? (fade > 2 ? Math.floor(n / fade) : Math.ceil(n / 2)) : n), fears = keeper.fears || EMBER;
