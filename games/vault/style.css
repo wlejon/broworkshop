@@ -130,7 +130,9 @@ table { border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: #94a3a8; padding: 5px 26px 5px 0; }
 td { text-align: right; min-width: 90px; padding: 5px 0 5px 24px; font-weight: 600; }
 /* (After a night what one says to the others stands under all of the page.) */
-body.ended #talk { bottom: 12px; width: 520px; }
+/* The last page: what one can say lies in a corner of its own, never over the buttons. */
+body.ended #talk { left: auto; right: 24px; bottom: 12px; width: 560px; }
+body.ended #talk .how { display: none; }
 td.who { color: #ffd98a; }
 /* A low window: the first page has to fit. */
 @media (max-height: 860px) {
