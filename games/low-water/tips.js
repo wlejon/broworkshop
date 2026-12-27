@@ -36,7 +36,7 @@ export function createTips(seen) {
         /** What to say now, and where: { text, x, y } or null. */
         look(s, me) {
             const p = s.players[me]; if (!p?.here || s.over) return null; const part = partOf(s.tide, s.f);
-            if (now) { const at = now[1](s, p, part); if (at) now.at = { x: at.x, y: at.y, arrow: at.arrow }; if (s.frame > until || s.frame > until - 5 * FPS && now[3](s, p) || s.frame < until - 9 * FPS) { now = null; rest = s.frame + FPS / 2; } }
+            if (now) { const at = now[1](s, p, part); if (at) now.at = { x: at.x, y: at.y, arrow: at.arrow }; else if (s.frame - from > 3 * FPS) until = Math.min(until, s.frame); if (s.frame > until || s.frame > until - 5 * FPS && now[3](s, p) || s.frame < until - 9 * FPS) { now = null; rest = s.frame + FPS / 2; } }
             if (now && !now[4]) { const t = TIPS.find((o) => o[4] && !seen.includes(o[0]) && o[1](s, p, part)); if (t) { if (s.frame - from < 3 * FPS) seen.splice(seen.indexOf(now[0]), 1); now = null; rest = 0; } }
             if (!now && s.frame >= rest || s.frame < rest - FPS) { for (const t of [...TIPS.filter((o) => o[4]), ...TIPS]) if (!seen.includes(t[0])) { const at = t[1](s, p, part); if (!at) continue; now = [...t]; now.at = { x: at.x, y: at.y, arrow: at.arrow }; from = s.frame; until = s.frame + 7 * FPS; seen.push(t[0]); break; } }
             return now && { ...now.at, text: now[2] };
@@ -47,8 +47,8 @@ export function createTips(seen) {
 /** At the wall: [name, when (wall, state) gives a place or null, what is said]. The places are those of wallview.js. */
 const AT_WALL = [
     ['two', (w, s) => s.other && w.at < 0 && !w.storm && { x: 1180, y: 854 }, 'Two walls, one sea. The one with more lamps at the end has it; with as many, the one that held back more. Look over there whenever you like'],
-    ['storm', (w) => { if (!w.storm || w.aim >= 0) return false; const i = weakest(w); return { x: 188 + i * 304, y: 138, w: 190 }; }, 'The last hour. The grey one waits before the stretch where least stands, and moves when that is another. Make them level: each has to hold'],
-    ['alone', (w) => w.aim >= 0 && { x: 188 + w.aim * 304, y: 138, w: 190 }, 'Now it stays here. The other places no longer matter: take them apart, drag whole sets over by their handle, and make the three best you can'],
+    ['storm', (w) => { if (!w.storm || w.aim >= 0) return false; const i = weakest(w); return { x: 188 + i * 304, y: 220, w: 290 }; }, 'The last hour. The grey one waits before the stretch where least stands, and moves when that is another. Make them level: each has to hold'],
+    ['alone', (w) => w.aim >= 0 && { x: 188 + w.aim * 304, y: 220, w: 290 }, 'Now it stays here. The other places no longer matter: take them apart, drag whole sets over by their handle, and make the three best you can'],
     ['build', (w) => w.at < 0 && w.foot.length > 2 && { x: 84, y: 665 }, 'Three make a set: one number in different colours, or a row in one colour. Click them and then a stretch, or drag them there'],
     ['others', (w, s) => s.players.filter((q) => q.here && !q.mate && (!s.other || q.side === s.side)).length > 1 && { x: 811, y: 862, w: 510, h: 38 }, 'With the right button you point at something, for all to see. What somebody else has marked or is building carries their name'],
     ['ask', (w, s, short) => w.at < 0 && w.spots.length > 1 && short >= 0 && s.players.some((q) => q.here && q.mate) && { x: 188 + short * 304, y: 138, w: 190 }, 'Right click a place, and a mate lays there what makes it hold, if it can'],
@@ -60,7 +60,7 @@ const AT_WALL = [
     ['clamp', (w) => w.at < 0 && w.clamps > 0 && w.spots.length > 1 && { x: 510, y: 28, w: 130, h: 38 }, 'A clamp holds a set fast: the strike carries nothing off it'],
     ['call', (w, s, short) => w.at < 0 && !w.storm && short < 0 && { x: 440, y: 777, w: 464, h: 74 }, 'All of it will hold. Call the wave higher, and as much more counts as held back; what breaks still costs a lamp'],
     ['taken', (w) => w.at === 1 && w.last && { x: 188, y: 138, w: 190 }, 'The strike carried off the highest piece of every set it met. It lies on the sand at the next low water'],
-    ['landing', (w) => w.at >= 1 && w.at < 4 && { x: 188 + w.at * 304, y: 138, w: 190 }, 'Now each of you may land once before the next strike. What stands behind the wave can be used again further on'],
+    ['landing', (w) => w.at >= 1 && w.at < 4 && { x: 188 + w.at * 304, y: 138, w: 190 }, 'Now each of you may lay once before the next strike, but change as much as you like for it. What stands behind the wave can be used again further on'],
     ['mark', (w, s) => w.at >= 2 && w.at < 5 && { x: 1520, y: 28, w: 150, h: 38 }, 'So much of the sea has been held back tonight: that is the mark to beat. The lamps are how long the wall lasts'],
     ['ebb', (w, s) => w.at >= 5 && s.tide < TIDES && { x: 985, y: 777, w: 310, h: 80 }, 'The wave is over. The wall stays as it is. Lay what is left, then go out again'],
 ];

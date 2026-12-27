@@ -67,7 +67,7 @@ function finish(s) {
 /** What is to be heard and shown of where the room has got to. */
 function follow() {
     const s = room.state, n = s.night; if (s.nights !== nights) { nights = s.nights; book.begin(); if (s.on && !n.over) { $('end').hidden = true; if (room.where !== 'here') $('start').hidden = true; surge = 0; if ($('start').hidden) view.focus(); } else menu(); wall.clear(); }
-    if (!s.on || paused) return; book.follow(s.marks.done[room.seat] ?? [], performance.now(), () => sound.play('post')); $('note').className = n.phase === 'wall' ? 'wall' : ''; if (n.over) { if (told !== s.nights && $('start').hidden) { overAt ||= performance.now(); if (performance.now() - overAt > 1500) finish(s); } return; } overAt = 0;
+    if (!s.on || paused) return; book.follow(s.marks.done[room.seat] ?? [], performance.now(), () => sound.play('post')); $('note').className = n.phase === 'wall' ? 'wall' : ''; if (n.over) { if (told !== s.nights && $('start').hidden) { overAt ||= performance.now(); if (performance.now() - overAt > (n.wall.storm && n.lamps > 0 ? 7000 : 1500)) finish(s); } return; } overAt = 0;
     sound.hear(seen(n), room.seat); if (n.phase === 'wall') { sound.water(0.12); return; } const t = tideOf(n.tide), part = partOf(n.tide, n.f), k = part === 'back' ? surgeAt(n.tide, n.f - t.ebb - t.slack) + 1 : 0; if (k > surge) sound.play('surge'); surge = k; sound.water(part === 'back' ? 0.1 + k * 0.2 / SURGES : 0.05 * levelAt(n.tide, n.f) / HIGH);
 }
 function frame(now) {

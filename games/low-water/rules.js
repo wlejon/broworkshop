@@ -10,7 +10,8 @@
 //   the grey one   swims behind the edge of the water when it comes back, after the heaviest load. It lifts its head, and throws itself up the sand at where
 //           that load is. Then it lies there a while, and nothing goes on under it.
 //   lure    looks like salvage. Salvage winks twice, a lure three times. It holds a foot for a while.
-import { BLOWS, DRY, blow, blowsOf, createWall, ebb, makeWave, sight, storm, strike } from './wall.js';
+import { heaviest } from './mason.js';
+import { BLOWS, DRY, blow, blowsOf, createWall, ebb, lean, makeWave, sight, storm, strike } from './wall.js';
 import { joins, spare } from './hand.js';
 import { colourOf, kindOf, numberOf, PIECES } from '/lib/together/table.js';
 import { DEEP, FPS, H, W, WALL, groundOf, heightAt, lengthOf, levelAt, partOf, roll, tideOf } from './shore.js';
@@ -93,8 +94,8 @@ function turn(s) {
 function settle(s) { s.phase = 'wall'; s.ready = [0, 0, 0, 0]; s.herons = []; s.seals = []; s.grey = null; s.items = []; s.players.forEach((p) => { p.load = []; p.posts = []; p.y = WALL + 40; p.held = 0; }); }
 /** What the wave does next at one wall, once all behind it are ready: strike by strike, and then the ebb. */
 function wave(s, o) {
-    const side = sideOf(s, o), w = o.wall, say = (kind, n) => tell(s, kind, -1, W / 2, WALL, n, side), hit = (r) => { o.rest = 1.5 * FPS; const cost = r.held ? 0 : Math.min(o.lamps, w.storm > BLOWS ? 2 : 1); o.lamps -= cost; say(r.held ? 'held' : 'dark', cost); }; s.players.forEach((p, n) => { if (p.side === side) s.ready[n] = 0; });
-    if (w.storm) { if (w.storm <= BLOWS) { hit(blow(w)); if (o.lamps > 0 && w.storm <= BLOWS) return; } through(s, o); return; }
+    const side = sideOf(s, o), w = o.wall, say = (kind, n) => tell(s, kind, -1, W / 2, WALL, n, side), hit = (r) => { o.rest = 1.5 * FPS; const cost = r.held ? 0 : Math.min(o.lamps, w.storm > BLOWS ? Math.ceil(o.lamps / 2) : 1); o.lamps -= cost; say(r.held ? 'held' : 'dark', cost); }; s.players.forEach((p, n) => { if (p.side === side) s.ready[n] = 0; });
+    if (w.storm) { if (w.storm <= BLOWS) { hit(blow(w)); if (w.storm === BLOWS) lean(w, heaviest([...w.foot, ...w.spots.flatMap((q) => q.ids)])); if (o.lamps > 0 && w.storm <= BLOWS) return; } through(s, o); return; }
     if (w.at < w.strikes.length) { hit(strike(w)); if (o.lamps > 0) return; }
     o.out = 5 - w.strikes.filter((_, i) => w.hits[i]).length; if (!o.out && o.lamps < LAMPS) { o.lamps++; w.lit = 1; say('relit', 1); }
     if (o.lamps > 0 && s.tide >= TIDES) { storm(w, s.tide, weightOf(s, side), s.sea, share(s)); say('storm', 0); return; } through(s, o);
@@ -125,7 +126,7 @@ function move(s, p, n, input, g, level, part) {
     let x = (input & 2 ? 1 : 0) - (input & 1 ? 1 : 0), y = (input & 8 ? 1 : 0) - (input & 4 ? 1 : 0); if (x && y) { x *= 0.70710678; y *= 0.70710678; }
     const h = heightAt(g, p.x, p.y), plank = s.planks.some((k) => Math.abs(k.x - p.x) < 34 && Math.abs(k.y - p.y) < 60), depth = plank ? 0 : Math.max(0, level - h);
     // Too deep to stand: it carries one home, and the load is left for the next ebb.
-    if (depth > DEEP) { for (const i of p.load) drop(s, p, i, { x: p.x + (roll(s) - 0.5) * 120, y: p.y + (roll(s) - 0.3) * 90 }); if (p.load.length || p.y < WALL - 60) { p.wet++; tell(s, 'swept', n, p.x, p.y, p.load.length + 100 * p.posts.length); } p.load = []; p.posts = []; p.held = 50; p.dash = 0; p.y = WALL + 30; return; }
+    if (depth > DEEP) { for (const i of p.load) drop(s, p, i, { x: p.x + (roll(s) - 0.5) * 120, y: p.y + (roll(s) - 0.3) * 90 }); if (p.load.length || p.y < WALL - 60) { p.wet++; tell(s, 'swept', n, p.x, WALL - 30, p.load.length + 100 * p.posts.length); } p.load = []; p.posts = []; p.held = 50; p.dash = 0; p.y = WALL + 30; return; }
     p.moving = x || y ? 1 : 0; if (p.moving) { p.dx = x; p.dy = y; }
     const v = SPEED * (p.dash ? 2.3 : 1 - p.load.length * 0.1) * (1 - depth / DEEP * 0.45);
     p.x = clamp(p.x + x * v, 16, W - 16); p.y = clamp(p.y + y * v, 16, H - 20);
@@ -208,7 +209,7 @@ function grey(s, q, part, level, g) {
 export function away(s, n) { const p = s.players[n]; if (!p.here) return; p.here = 0; s.ready[n] = 0; store(s, p, n); }
 
 export function tick(s, inputs) {
-    s.frame++; if (s.over) return;
+    s.frame++; if (s.over) { for (const o of partsOf(s)) if (o.rest) o.rest--; return; }
     if (s.phase === 'wall') {
         s.players.forEach((p, n) => { if (!(inputs[n] & KEYS.here)) away(s, n); else if (!p.here) { choose(s, p); p.here = 1; } });
         if (hereOf(s)) partsOf(s).forEach((o, side) => { const who = s.players.map((p, n) => (p.here && p.side === side ? n : -1)).filter((n) => n >= 0); if (o.rest) o.rest--; else if (!o.done && s.phase === 'wall' && who.every((n) => s.ready[n])) wave(s, o); }); return;

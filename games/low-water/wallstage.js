@@ -41,6 +41,9 @@ export function createWallStage({ scene, spot, sheet, stones, lampMesh, fire, sh
         if (w.storm && !s.over || w.storm && last >= 0) {
             const i = last >= 0 ? last : weakest(w), to = X0 + i * COL + COL / 2 - 4, was = swum; swum = swum === null ? to : swum + clamp(to - swum, -dt * (last < 0 ? 420 : 2400), dt * (last < 0 ? 420 : 2400)); const up = last < 0 ? 0 : ease(0, 0.4, u) - ease(0.55, 1, u), turn = was === null ? 0 : clamp((swum - was) / Math.max(dt, 0.001) / 420, -1, 1);
             grey.position = at(swum, TOP - 62 + up * 105 + Math.sin(clock * 1.3) * 4, 0, -0.1 + up * 0.75); grey.rotation = [0, Math.sin(turn * 0.55), 0, Math.cos(turn * 0.55)]; grey.scale = [1.45, 1.45, 1.45]; grey.setShaderUniform('shine', 1.2);
+        } else if (w.storm && s.over && s.lamps > 0 && swum !== null) {
+            // It has had enough: it turns round, sinks, and is gone out to sea.
+            const t = (s.frame - s.over) / 60 - 1.5, round = Math.PI * ease(0, 1.6, t), off = Math.max(0, t - 0.8); grey.position = at(swum + off * 24, TOP - 62 - off * 34, 0, -0.1 - off * 0.16 + Math.sin(clock * 1.3) * 0.03); grey.rotation = [0, Math.sin(round / 2), 0, Math.cos(round / 2)];
         } else { swum = null; grey.position = [0, -60, 0]; }
         // Spray, thrown up where it meets the stone, and falling back.
         for (const d of spray) { const t = last < 0 ? -1 : (u - 0.24 - d.late) * 1.5, y = d.up * t - 4.9 * t * t; if (t < 0 || y < -0.3) { d.node.position = [0, -60, 0]; continue; } const p = at(X0 + last * COL + COL / 2 - 4 + d.x * 270, TOP + 20, 0, 0.7 + y); d.node.position = [p[0], p[1], p[2] + d.out * t]; d.node.scale = [d.size, d.size, d.size]; }
