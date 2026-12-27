@@ -1,0 +1,27 @@
+// The page at somebody else's table: it points at a bench, sees where the other points, and hears their word.
+//   bro-headless --grant declared games/vault games/vault/tests/test_talk.js [-- <folder for pictures>]
+// @realtime
+const PORT = 29700 + Date.now() % 90, last = bro.app.argv.at(-1) || '', folder = last.startsWith('/') && !last.endsWith('.js') ? last : '';
+const ask = (w, m = {}) => { let got = null; w.onmessage = (e) => { got = e.data; }; w.postMessage(m); const end = Date.now() + 8000; while (!got && Date.now() < end) { wallSleep(3); advanceTime(3); } assert(got, 'a worker answers'); return got; };
+const until = (what, f) => { const end = Date.now() + 30000; let v; while (!(v = f()) && Date.now() < end) { wallSleep(8); advanceTime(8); flush(); } assert(v, what); return v; };
+const $ = (id) => document.getElementById(id), table = new Worker('/app/tests/worker.js'), other = new Worker('/app/tests/worker.js');
+
+assert(waitUntil(() => globalThis.vault, 60000), 'the page is there');
+ask(table, { table: PORT }); ask(other, { join: PORT, name: 'Ada' });
+until('the other has laid something', () => ask(other).players[0].laid > 2);
+$('name').value = 'Bo'; $('where').value = '127.0.0.1:' + PORT; $('join').click();
+const { ui, view } = vault;
+until('the page sits at the table', () => vault.room && vault.room.seated && vault.state.players[ui.me].on);
+const seat = ask(other).seat;
+until('and has buttons for its words', () => document.querySelectorAll('#talk button').length === 3);
+assert(!$('say').textContent.includes('was quicker'), 'what happened before is no news');
+
+ask(other, { pass: { point: { bench: 6 } } }); ask(other, { pass: { word: 'wait' } });
+until('the other points, and says a word', () => ui.points.some((o) => o.by === seat && o.b === 6) && ui.word(seat) === 'Wait');
+const [x, y] = view.toScreen(13.4, 1.7);
+mouseMove(x, y); $('room').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true }));
+until('a right click points', () => ui.points.some((o) => o.by === ui.me && o.b === 3));
+until('and the other hears of it', () => ask(other, { told: 1 }).some((m) => m && m.point && m.point.bench === 3));
+if (folder) { flush(); screenshot(folder + '/vault-talk.png'); }
+ask(other, { close: 1 }); other.terminate(); table.terminate();
+console.log('RESULT the page points and is pointed to');

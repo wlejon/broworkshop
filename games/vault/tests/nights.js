@@ -1,18 +1,18 @@
 // nights.js — whole nights played by the computer, and what they show: what is
 // broken, unwinnable or lopsided. (Whether it is fun they cannot show.)
-//   bro-headless --grant declared,files games/vault games/vault/tests/nights.js -- [nights] [wit]
+//   bro-headless --grant declared,files games/vault games/vault/tests/nights.js -- [nights] [wit] [house, 0 to 5]
 import { createState, tick, faults, OVER, SWEEP, ROUNDS, onBench, handOf, foresee } from "/app/rules.js";
 import { best, isRun } from "/app/sets.js";
 import { think, remakings } from "/app/partner.js";
 
-const args = bro.app.argv.slice(bro.app.argv.indexOf('--') + 1), NIGHTS = Number(args[0]) || 12, WIT = Number(args[1]) || 0.8;
+const args = bro.app.argv.slice(bro.app.argv.indexOf('--') + 1), NIGHTS = Number(args[0]) || 12, WIT = Number(args[1]) || 0.8, HOUSE = Number(args[2]) || 0;
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), f = (v, d = 1) => v.toFixed(d);
 
 for (const many of [1, 2, 4]) {
-    let longest = 0;
+    let longest = 0, all4 = 0, stroke = 0;
     const rooms = [0, 0, 0, 0], total = [], byRound = Array.from({ length: ROUNDS }, () => []), table = Array.from({ length: ROUNDS }, () => []), held = [], struck = [], hits = [], hand = [], secs = [], spent = [], direct = [], remake = [], stuck = [], benches = [], alarm = [], moved = [], t0 = Date.now();
     for (let g = 0; g < NIGHTS; g++) {
-        const state = createState(1000 + g * 77 + many, Array.from({ length: 4 }, (_, i) => (i < many ? { computer: true } : null)));
+        const state = createState(1000 + g * 77 + many, Array.from({ length: 4 }, (_, i) => (i < many ? { computer: true } : null)), HOUSE);
         let was = 0, seen = 0;
         for (let i = 0; i < 60 * 60 * 12 && state.phase !== OVER; i++) {
             const phase = state.phase, round = state.round;
@@ -44,8 +44,10 @@ for (const many of [1, 2, 4]) {
         }
         if (state.phase !== OVER) throw new Error('a night that does not end');
         total.push(state.players.reduce((a, p) => a + p.bank, 0)); secs.push(state.frame / 60); alarm.push(state.alarm);
+        if (state.opened === rooms.length) all4++;
+        if (state.players.some((p) => p.did.best >= 5)) stroke++;
         for (const p of state.players.slice(0, many)) { hits.push(p.did.hit); hand.push(handOf(state, p.i).length); moved.push(p.did.moved); }
     }
     const all = direct.length + remake.length + stuck.length;
-    console.log(`RESULT ${many} playing: banked ${f(mean(total), 0)} (${Math.min(...total)}-${Math.max(...total)}), locks opened ${rooms.map((r) => f(100 * r / NIGHTS, 0) + '%').join(' ')}, a night ${f(mean(secs) / 60)} min; by round ${byRound.map((r) => f(mean(r), 0)).join(' ')}; pieces down at the bell ${table.map((r) => f(mean(r), 0)).join(' ')} on ${f(mean(benches))} benches; held ${f(held.length / NIGHTS)}, struck ${f(struck.length / NIGHTS)} of ${f(mean(struck))} pieces, ${f(100 * mean(spent), 0)}% gone off before; hit ${f(mean(hits))} each, alarm ${f(mean(alarm))}; hand at the end ${f(mean(hand))}; pieces moved ${f(mean(moved))} each; a piece in hand goes down straight ${f(100 * direct.length / all, 0)}%, by remaking ${f(100 * remake.length / all, 0)}%, not at all ${f(100 * stuck.length / all, 0)}%; longest frame ${f(longest)} ms; ${f((Date.now() - t0) / 1000)} s`);
+    console.log(`RESULT house ${HOUSE}, ${many} playing: banked ${f(mean(total), 0)} (${Math.min(...total)}-${Math.max(...total)}), locks opened ${rooms.map((r) => f(100 * r / NIGHTS, 0) + '%').join(' ')}, a night ${f(mean(secs) / 60)} min; by round ${byRound.map((r) => f(mean(r), 0)).join(' ')}; pieces down at the bell ${table.map((r) => f(mean(r), 0)).join(' ')} on ${f(mean(benches))} benches; held ${f(held.length / NIGHTS)}, struck ${f(struck.length / NIGHTS)} of ${f(mean(struck))} pieces, ${f(100 * mean(spent), 0)}% gone off before; hit ${f(mean(hits))} each, alarm ${f(mean(alarm))}; hand at the end ${f(mean(hand))}; pieces moved ${f(mean(moved))} each; a piece in hand goes down straight ${f(100 * direct.length / all, 0)}%, by remaking ${f(100 * remake.length / all, 0)}%, not at all ${f(100 * stuck.length / all, 0)}%; marks: all four locks ${f(100 * all4 / NIGHTS, 0)}%, five remade at one go ${f(100 * stroke / NIGHTS, 0)}%; longest frame ${f(longest)} ms; ${f((Date.now() - t0) / 1000)} s`);
 }

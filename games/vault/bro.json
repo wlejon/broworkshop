@@ -3,9 +3,9 @@
     "name": "The Vault",
     "title": "The Vault",
     "description": "Remake the circuits, ring the bell, then grab what they drill while the warden strikes",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "shelf": {
-        "facts": ["1 to 4, all on one side", "Think without a clock, then 13 seconds of running", "Come and go any time"],
+        "facts": ["1 to 4, all on one side", "Think without a clock, then 13 seconds of running", "Come and go any time", "Six houses, each with a rule of its own"],
         "how": [
             "Lay pieces as circuits: a run of one kind, or one number in different kinds. Anybody may remake any of them.",
             "Say done when you are happy. Then nine beats go by, and each piece goes off on the beat of its number.",
@@ -18,6 +18,6 @@
     "minWidth": 1000,
     "minHeight": 640,
     "lib": "../../lib",
-    "permissions": ["net"],
+    "permissions": ["net", "mic"],
     "splash": false
 }
