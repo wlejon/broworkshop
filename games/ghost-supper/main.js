@@ -127,12 +127,12 @@ function news() {
         // (What one has just bought is in hand, as long as there is a place for it.)
         if (e.what === 'bought' && mine && mayAct() && placed(s, p).length < p.places) { choose(p.bench.findLastIndex((q) => q && q.kind === e.kind && q.level === 1)); if (s.night === 1 && ui.from >= 0 && !placed(s, p).length) say('It is in your hand. Click one of your plots by the road, and it stands there', 900); }
         if (e.what === 'full-street' && mine) say(`You have ${placed(s, p).length} stalls out, and as many places. Buy one more place, or drop it onto a stall to change them over`);
-        if (e.what === 'gong') { const again = e.woke?.includes(ui.me) ? '. So you are asked once more: open when you are ready' : ''; say(e.on ? `${mine ? 'You strike' : `${who} strikes`} the gong${e.n > 1 ? `, stroke ${e.n}` : ''}: three guests more${e.n > 1 ? `, ${f1(STROKES[e.n - 1])} times as hungry` : ''}, and nobody knows what they crave${again}` : `${mine ? 'You take' : `${who} takes`} back a stroke of the gong${again}`, 1200, !mine); }
+        if (e.what === 'gong') { const again = e.woke?.includes(ui.me) ? '. So you are asked once more: open when you are ready' : ''; say((e.on ? `${mine ? 'You strike' : `${who} strikes`} the gong${e.n > 1 ? `, stroke ${e.n}` : ''}: three guests more${e.n > 1 ? `, ${f1(STROKES[e.n - 1])} times as hungry` : ''}, and nobody knows what they crave${again}` : `${mine ? 'You take' : `${who} takes`} back a stroke of the gong${again}`) + (mine && e.woke?.length ? `. ${list(e.woke.map((i) => s.players[i].name))} had been ready, and ${e.woke.length > 1 ? 'are' : 'is'} asked once more` : ''), 1200, !mine); }
         // (The first stalls: how many more, and what for.)
-        if (e.what === 'moved' && mine && s.night < 3 && s.phase === DAY && ui.from < 0) { const more = p.places - placed(s, p).length, n = [0, 1, 2, 3].map((t) => s.tonight.filter((g) => g.craves === t).length); if (more > 0) say(`You may set up ${more} more. Most guests tonight crave ${TASTES[n.indexOf(Math.max(...n))]}, and a dish of what they crave fills twice`, 900); }
-        if (e.what === 'gave') say(e.back ? (mine ? `You give ${STALLS[e.kind].name} back to ${s.players[e.to].name}` : `${who} gives ${STALLS[e.kind].name} back`) : mine ? `You have given ${s.players[e.to].name} ${STALLS[e.kind].name}` : e.to === ui.me ? `${who} gives you ${STALLS[e.kind].name}: it is on your bench${e.woke ? '. So you are asked once more: open when you are ready' : ''}` : `${who} gives ${s.players[e.to].name} ${STALLS[e.kind].name}`, 1200, !mine);
+        if (e.what === 'moved' && mine && s.night < 3 && s.phase === DAY && ui.from < 0) { const more = p.places - placed(s, p).length, n = [0, 1, 2, 3].map((t) => s.tonight.filter((g) => g.craves === t).length); if (more > 0) say(`You may set up ${more} more. Most guests tonight crave ${TASTES[n.indexOf(Math.max(...n))]}, and a dish of what they crave fills twice`, 900); else if ($('say').textContent.startsWith('You may set up')) say(''); }
+        if (e.what === 'gave') say(e.back ? (mine ? `You give ${STALLS[e.kind].name} back to ${s.players[e.to].name}` : `${who} gives ${STALLS[e.kind].name} back`) : mine ? `You have given ${s.players[e.to].name} ${STALLS[e.kind].name}${e.woke ? `. ${s.players[e.to].name} had been ready, and is asked once more` : ''}` : e.to === ui.me ? `${who} gives you ${STALLS[e.kind].name}: it is on your bench${e.woke ? '. So you are asked once more: open when you are ready' : ''}` : `${who} gives ${s.players[e.to].name} ${STALLS[e.kind].name}`, 1200, !mine);
         if (e.what === 'day') { choose(-1); ui.points = []; if (e.night > 1) say(morning(s, o.k) + (p.got?.shared ? ` ${plural(p.got.shared, 'coin')} for you from guests you filled together.` : '') + lesson(s, p, o), 2400); else if (!quiet) say(''); }
-        if (e.what === 'night') { choose(-1); ui.points = []; say(p.buns ? `Click a ghost to throw it a bun: for ${CALLED / 60} seconds all stalls near it serve it first. You have ${p.buns}` : '', 500); }
+        if (e.what === 'night') { choose(-1); ui.points = []; say(p.buns ? `Click a ghost to throw it a bun: for ${CALLED / 60} seconds all stalls near it serve it first, and the bun itself fills a little too. You have ${p.buns}` : '', 500); }
         if (e.what === 'charms') { choose(-1); say(''); }
         if (e.what === 'turns' && e.street === o.k) say(`${GUESTS[e.kind].name} turns round, half as full as before, and walks back up the street`, 400);
         if (e.what === 'lit' && e.street === o.k && e.n > 1) say('The great guest went home full: two lanterns are lit again', 700);
@@ -150,7 +150,8 @@ function outlook(s, p, o) {
     const box = $('outlook'), n = Math.ceil(s.night / 5), kind = [ABBOT, BRIDE, JUDGE][n - 1], when = 5 * n - s.night; box.hidden = s.phase !== DAY || s.night < 3 || p.late || !$('start').hidden;
     if (box.hidden) return;
     const key = JSON.stringify([s.runs, s.night, s.level, o.parts, o.stalls.map((q) => [q.kind, q.level, q.col, q.side, q.grown])]), sure = s.tonight.find((g) => g.kind === kind);
-    if (glance.key !== key) glance = { key, sums: [], t: null };
+    // (What was said of another night does not stay while this one is walked through.)
+    if (glance.key !== key) { if (box.dataset.night !== `${s.runs} ${s.night}`) { box.dataset.night = `${s.runs} ${s.night}`; box.children[0].textContent = `${GUESTS[kind].name} comes ${when === 0 ? 'tonight' : when === 1 ? 'tomorrow' : `in ${when} nights`}`; box.children[1].textContent = '\u2026'; } glance = { key, sums: [], t: null }; }
     if (glance.sums.length === 4) return;
     glance.t ??= behind(o, 5 * n, queueOf(s, o).filter((q) => !q.party && !GUESTS[q.kind].great), kind, sure ? sure.craves : glance.sums.length, (i) => s.players[i].charms, s.level);
     const got = reckon(glance.t, 160); if (got < 0) return;
@@ -158,7 +159,7 @@ function outlook(s, p, o) {
     if (glance.sums.length < 4) return;
     const full = Math.round(100 * glance.sums.reduce((a, b) => a + b, 0) / 4); box.classList.toggle('short', full < 100);
     box.children[0].textContent = `${GUESTS[kind].name} comes ${when === 0 ? 'tonight' : when === 1 ? 'tomorrow' : `in ${when} nights`}`;
-    box.children[1].textContent = `${full > 250 ? 'More than twice as' : `${full} %`} full at the end of the street as it stands, behind ${when ? 'as many guests as tonight\u2019s' : 'tonight\u2019s guests'}${when ? '' : ', the gong\u2019s not counted'}`;
+    box.children[1].textContent = `${full > 250 ? 'More than twice as' : `${full} %`} full at the end of the street as it stands, behind ${when ? 'as many guests as tonight\u2019s' : 'tonight\u2019s guests'}${when ? '' : ', the gong\u2019s not counted'}. ${GUESTS[kind].says[0].toUpperCase()}${GUESTS[kind].says.slice(1)}`;
 }
 /** The night to come as the street stands, gong and all, but without a bun: walked through as it will be, and once more with guests a quarter hungrier, to tell plenty from only just. */
 let guess = { key: '', walks: [], told: false };
@@ -166,6 +167,7 @@ function tonight(s, p, o) {
     const box = $('tonight'); box.hidden = s.phase !== DAY || p.late || !$('start').hidden || !o.stalls.length;
     if (box.hidden) return;
     const key = JSON.stringify([s.runs, s.night, s.level, strokes(s, o.k), o.parts, o.stalls.map((q) => [q.kind, q.level, q.col, q.side, q.grown])]), charms = (i) => s.players[i].charms;
+    if (guess.key !== key && box.dataset.night !== `${s.runs} ${s.night}`) { box.dataset.night = `${s.runs} ${s.night}`; box.children[0].textContent = 'Tonight\u2026'; box.children[1].textContent = ''; }
     if (guess.key !== key) guess = { key, walks: [1, 1.25].map((more) => rehearse(o, s.night, queueOf(s, o), charms, s.level, more)), told: false };
     if (guess.told) return;
     for (let k = 0, w; k < 160 && (w = guess.walks.find((q) => !q.closed)); k++) walk(w, () => {});
@@ -174,7 +176,7 @@ function tonight(s, p, o) {
     const secret = as.queue.some((g) => g.craves < 0);
     guess.told = true; box.classList.toggle('short', left.length > 0); box.classList.toggle('well', !more.left.length);
     box.children[0].textContent = !left.length ? (more.left.length ? 'Tonight: only just enough' : 'Tonight: enough for all') : left.length === all ? 'Tonight: nobody would be full' : `Tonight: ${left.length} of ${all} ${left.length === 1 ? 'stays' : 'stay'} hungry`;
-    box.children[1].textContent = !left.length ? `As the street stands all ${all} go home full${more.left.length ? ', but it is close' : ', with something to spare'}${secret ? ', even if the gong\u2019s guests crave nothing you serve' : ''}` : `As the street stands, and without a bun, that blows out ${out >= o.lanterns ? 'every lantern' : plural(out, 'lantern')}${great ? `. ${GUESTS[great.kind].name} is one of them` : called ? `. ${called === left.length ? (called === 1 ? 'It is one' : 'All are') : `${called} are`} of those the gong calls, if they crave nothing you serve. Nobody knows what they crave` : ''}`;
+    box.children[1].textContent = !left.length ? `As the street stands all ${all} should go home full${more.left.length ? ', but it is close' : ', with something to spare'}${secret ? ', even if the gong\u2019s guests crave nothing you serve. A bun calls stalls away from others, though' : ''}` : `As the street stands, and without a bun, that blows out ${out >= o.lanterns ? 'every lantern' : plural(out, 'lantern')}${great ? `. ${GUESTS[great.kind].name} is one of them` : called ? `. ${called === left.length ? (called === 1 ? 'It is one' : 'All are') : `${called} are`} of those the gong calls, if they crave nothing you serve. Nobody knows what they crave` : ''}`;
 }
 /** The page's own parts, when something about them has changed. */
 let again_ = '';
@@ -223,20 +225,25 @@ function why(s, o) {
     const more = hunger(s.night, s.level) / hunger(Math.max(1, s.night - 1), s.level), cost = o.sums.map((v, k) => [k + 1, (k ? o.sums[k - 1] : LANTERNS) - v]).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).sort((a, b) => a[0] - b[0]);
     return [how(s, o.k), left.length > 1 && `What they craved most was ${TASTES[t]}, and ${of ? `${of} of the ${o.stalls.length} stalls` : 'no stall'} served it.`, called && `${called} of them had been called by the gong.`, more > 1.3 && `Guests of night ${s.night} needed ${f1(more)} times as much as those of the night before.`, cost.length > 1 && `What it cost: ${list(cost.map(([k, c]) => `${plural(c, 'lantern')} on night ${k}`))}.`].filter(Boolean).join(' ');
 }
+/** On which nights lanterns went out. */
+function cost(o) {
+    const all = o.sums.map((v, k) => [k + 1, (k ? o.sums[k - 1] : LANTERNS) - v]).filter(([, c]) => c > 0);
+    return all.length ? `Lanterns went out on ${all.length > 1 ? 'nights' : 'night'} ${list(all.map(([k, c]) => (c > 1 ? `${k} (${c})` : `${k}`)))}.` : '';
+}
 function finish(s, p, o) {
     kept.book = p.book; keep(); say(''); choose(-1);
     const two = s.streets.length > 1, on = mates(s, o.k), got = marks(o, s.won), it = score(o);
     $('won').textContent = !two && !s.won ? `The last lantern went out on night ${s.night}` : o.lanterns ? `Fifteen nights, and ${plural(o.lanterns, 'lantern')} still burn${o.lanterns === 1 ? 's' : ''}` : 'Fifteen nights, but no lantern burns any more';
     $('sum').textContent = `${it} points`;
     $('marks').textContent = two ? '' : ['to the end', `with ${LANTERNS / 2} lanterns`, 'with all lanterns'].map((t, k) => `${k < got ? '\u25CF' : '\u25CB'} ${t}`).join('     ');
-    $('than').textContent = `${s.level ? `With ${LEVELS[s.level]} guests. ` : ''}${o.points} for ${o.points === 1 ? 'the guest' : 'guests'} sent home full, ${5 * o.lanterns} for lanterns. ${!p.before ? 'Your first festival this way' : it > p.before ? `The best yet: before it was ${p.before}` : `The best this way is ${p.before}`}`;
+    $('than').textContent = `${s.level ? `With ${LEVELS[s.level]} guests. ` : ''}${o.points - PARTY_POINTS * o.rung.won} for guests sent home full: 1 each, 2 for a Glutton, 10 for a great one. ${o.rung.won ? `${PARTY_POINTS * o.rung.won} for the gong. ` : ''}${5 * o.lanterns} for lanterns, 5 each. ${!p.before ? 'Your first festival this way' : it > p.before ? `The best yet: before it was ${p.before}` : `The best this way is ${p.before}`}`;
     $('against').hidden = !two;
     if (two) { const them = s.streets[1 - o.k], names = list(mates(s, 1 - o.k).map((q) => q.name)); $('against').textContent = s.first < 0 ? `As many as ${names}` : `${s.first === o.k ? 'You win' : `${names} win${mates(s, 1 - o.k).length > 1 ? '' : 's'}`}: ${Math.max(it, score(them))} against ${Math.min(it, score(them))}. You have won ${p.book.duels.won} of ${p.book.duels.played}`; }
     const row = (label, f) => `<tr><th>${label}</th>${on.map((q) => `<td>${f(q)}</td>`).join('')}</tr>`, best = (q) => { const x = placed(s, q).sort((a, b) => price(b) - price(a))[0]; return x ? `${STALLS[x.kind].name} ${x.level}` : ''; };
     $('table').innerHTML = `<tr><th></th>${on.map(() => '<td class="who"></td>').join('')}</tr>` + row('Dearest stall', best) + row('Buns thrown', (q) => q.did.buns) + (on.length > 1 ? row('Presents given', (q) => q.did.gave) : '');
     // What there is to tell: the great guests, and when it was closest.
     const name = (i) => (i === p.i ? 'you' : s.players[i].name), least = Math.min(...o.sums), told = [ABBOT, BRIDE, JUDGE].filter((k, n) => s.night >= 5 * (n + 1)).map((k) => { const x = o.greats.find((q) => q.kind === k); return x ? `${GUESTS[k].name} went home full${x.all.length ? `, fed by ${list(x.all.map(name))}` : ''}${x.bun ? ', and it was a bun that did it' : x.all.length > 1 ? `; the last dish was ${x.by === p.i ? 'yours' : `${s.players[x.by].name}\u2019s`}` : ''}.` : `${GUESTS[k].name} left hungry${o.missed.some((q) => q.kind === k) ? `, ${o.missed.find((q) => q.kind === k).part} % full` : ''}.`; });
-    $('story').textContent = [...told, o.clean > 1 ? `On ${o.clean} of ${s.night} nights nobody stayed hungry.` : '', least < LANTERNS && s.won ? `It was closest on night ${o.sums.indexOf(least) + 1}, with ${plural(least, 'lantern')}.` : ''].filter(Boolean).join('\n');
+    $('story').textContent = [...told, o.clean > 1 ? `On ${o.clean} of ${s.night} nights nobody stayed hungry.` : '', least < LANTERNS && s.won ? `It was closest on night ${o.sums.indexOf(least) + 1}, with ${plural(least, 'lantern')}.` : '', s.won || two ? cost(o) : '', o.rung.n ? `The gong was struck ${o.rung.n === 1 ? 'once' : `${o.rung.n} times`}, and ${o.rung.won === o.rung.n ? 'every stroke' : o.rung.won || 'none'} paid${o.rung.coins ? `: ${o.rung.coins} coins${on.length > 1 ? ' for each of you' : ''}` : ''}.` : ''].filter(Boolean).join('\n');
     $('why').hidden = two || s.won; if (!two && !s.won) $('why').textContent = why(s, o);
     // The next thing to try.
     $('next').textContent = two || !s.won ? '' : got < 3 ? `Still to do with ${LEVELS[s.level]} guests: ${got < 2 ? 'keep half of the lanterns' : 'keep every lantern'}${s.level < 3 ? `. Or try ${LEVELS[s.level + 1]} ones` : ''}` : s.level < 3 ? `Every lantern burns. Now try ${LEVELS[s.level + 1]} guests` : 'Every lantern burns before bottomless guests: there is nothing harder on this street';
@@ -378,14 +385,15 @@ $('join').addEventListener('click', sit); $('again').addEventListener('click', (
 $('harder').addEventListener('click', () => { kept.level = Math.min(3, st().level + 1); again(); });
 function again() { keep(); document.querySelector(`[data-set="level=${kept.level}"]`).click(); begin(); }
 const STILL = 'You are still at the table, and the others wait for you. If you leave it, the computer goes on for you';
-$('out').addEventListener('click', () => { menu(room && room.where !== 'here' ? STILL : ''); $('start').hidden = false; $('resume').hidden = !room; });
+const shows = [];
+$('out').addEventListener('click', () => { if (room) { kept.mode = st().mode; kept.level = st().level; for (const f of shows) f(); } menu(room && room.where !== 'here' ? STILL : ''); $('start').hidden = false; $('resume').hidden = !room; });
 $('back').addEventListener('click', () => { const there = room && room.where !== 'here'; menu(there ? STILL : ''); $('resume').hidden = !there; $('over').hidden = true; $('start').hidden = false; });
 $('resume').addEventListener('click', () => { $('start').hidden = true; if (st().phase === OVER) $('over').hidden = false; else $('acts').hidden = false; });
 addEventListener('resize', () => { view.size(); choose(-1); });
 for (const b of document.querySelectorAll('[data-set]')) {
     const [name, v] = b.dataset.set.split('=');
     const show = () => { for (const o of document.querySelectorAll(`[data-set^="${name}="]`)) o.classList.toggle('on', Number(o.dataset.set.split('=')[1]) === kept[name]); $('mode-says').textContent = MODES[kept.mode].says; $('mates').hidden = kept.mode !== TOGETHER; };
-    b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
+    shows.push(show); b.addEventListener('click', () => { kept[name] = Number(v); keep(); show(); });
     show();
 }
 $('name').value = kept.name; $('where').value = kept.where; menu('');

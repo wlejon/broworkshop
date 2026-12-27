@@ -28,7 +28,7 @@ const player = (i, seat) => ({ i, on: !!seat, name: seat?.name || '', computer: 
 /** `seats[i]`: { name, computer, book, street } or null. `level`: how hungry they are, 0 to 3. */
 export function createState(seed, seats = [], { wit = 60, runs = 0, mode = 0, level = 0 } = {}) {
     const s = { seed: (seed >>> 0) || 1, frame: 0, t: 0, phase: DAY, runs, mode, wit, level, night: 0, tonight: [], streets: [], players: Array.from({ length: SEATS }, (_, i) => player(i, seats[i])), events: [], nextId: 1, won: false };
-    for (let k = 0; k <= Math.max(0, ...present(s).map((p) => p.street)); k++) s.streets.push({ k, parts: 1, lanterns: LANTERNS, stalls: [], queue: [], guests: [], strangers: [], points: 0, streak: 0, full: 0, hungry: 0, t: 0, next: 0, left: [], closed: true, sums: [], /* The great guests who went home full, and by whom. */ greats: [], /* Those who did not, and how full they were. */ missed: [], /* Nights with nobody hungry. */ clean: 0 });
+    for (let k = 0; k <= Math.max(0, ...present(s).map((p) => p.street)); k++) s.streets.push({ k, parts: 1, lanterns: LANTERNS, stalls: [], queue: [], guests: [], strangers: [], points: 0, streak: 0, full: 0, hungry: 0, t: 0, next: 0, left: [], closed: true, sums: [], /* The great guests who went home full, and by whom. */ greats: [], /* Those who did not, and how full they were. */ missed: [], /* Nights with nobody hungry. */ clean: 0, /* The gong, all nights together: strokes, those that paid, and the coins each got for them. */ rung: { n: 0, won: 0, coins: 0 } });
     parts(s); day(s);
     return s;
 }
@@ -253,6 +253,7 @@ function dawn(s) {
     for (const st of s.streets) {
         // Each stroke of the gong is a bet by itself.
         st.won = (st.fine || []).filter((n) => n === 3).length; st.pays = (st.fine || []).reduce((a, n, k) => a + (n === 3 ? PARTY_PAYS[k] : 0), 0); st.points += PARTY_POINTS * st.won;
+        st.rung.n += st.gongs; st.rung.won += st.won; st.rung.coins += st.pays;
         if (st.gongs) { for (const p of mates(s, st.k)) p.coins += st.pays; say(s, { what: 'party', street: st.k, won: st.won, of: st.gongs, pays: st.pays }); }
         st.streak = st.hungry ? 0 : st.streak + 1; if (!st.hungry) st.clean++;
         for (const g of st.left) if (GUESTS[g.kind].great) st.missed.push({ kind: g.kind, part: g.part });

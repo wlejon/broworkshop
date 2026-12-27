@@ -18,7 +18,7 @@ walk to the other: whoever gets to the gate there hungry blows out lanterns. The
 twelve, and with the last one it is over.
 
 Guests can be hungry, starving, ravenous or bottomless: they need more and more from night
-to night, the hungrier festivals from the first night on and faster. For each degree one has marks: to the end, with
+to night, the hungrier festivals from the first night on and faster, and most of all on nights eleven and twelve. For each degree one has marks: to the end, with
 half of the lanterns, with all.
 
 - **Four tastes**: broth, grill, sweet, tea, with three stalls of each. A guest craves one
