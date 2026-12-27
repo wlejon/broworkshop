@@ -10,7 +10,7 @@ const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), f 
 
 for (const many of [1, 2, 4]) {
     let longest = 0;
-    const total = [], byRound = Array.from({ length: ROUNDS }, () => []), table = Array.from({ length: ROUNDS }, () => []), held = [], struck = [], hits = [], hand = [], secs = [], spent = [], direct = [], remake = [], stuck = [], benches = [], alarm = [], moved = [], t0 = Date.now();
+    const rooms = [0, 0, 0, 0], total = [], byRound = Array.from({ length: ROUNDS }, () => []), table = Array.from({ length: ROUNDS }, () => []), held = [], struck = [], hits = [], hand = [], secs = [], spent = [], direct = [], remake = [], stuck = [], benches = [], alarm = [], moved = [], t0 = Date.now();
     for (let g = 0; g < NIGHTS; g++) {
         const state = createState(1000 + g * 77 + many, Array.from({ length: 4 }, (_, i) => (i < many ? { computer: true } : null)));
         let was = 0, seen = 0;
@@ -22,6 +22,7 @@ for (const many of [1, 2, 4]) {
             for (const e of state.events) if (e.id > seen) {
                 seen = e.id;
                 if (e.what === 'held') held.push(1);
+                if (e.what === 'unlocked') rooms[Math.ceil(round / 2) - 1]++;
                 if (e.what === 'struck' && e.ids.length) { struck.push(e.ids.length); spent.push(e.spent / e.ids.length); }
             }
             if (phase !== state.phase) {
@@ -29,7 +30,7 @@ for (const many of [1, 2, 4]) {
                 if (state.phase === SWEEP) {
                     table[round - 1].push(state.where.filter((w) => w >= 0 && w < 10).length);
                     benches.push(new Set(state.where.filter((w) => w >= 0 && w < 10)).size);
-                } else {
+                } else if (phase === SWEEP) {
                     const now = state.players.reduce((a, p) => a + p.did.grabbed, 0);
                     byRound[round - 1].push(now - was); was = now;
                     // What was just dealt: does a piece go straight down, only by remaking, or not at all?
@@ -46,5 +47,5 @@ for (const many of [1, 2, 4]) {
         for (const p of state.players.slice(0, many)) { hits.push(p.did.hit); hand.push(handOf(state, p.i).length); moved.push(p.did.moved); }
     }
     const all = direct.length + remake.length + stuck.length;
-    console.log(`RESULT ${many} playing: banked ${f(mean(total), 0)} (${Math.min(...total)}-${Math.max(...total)}), a night ${f(mean(secs) / 60)} min; by round ${byRound.map((r) => f(mean(r), 0)).join(' ')}; pieces down at the bell ${table.map((r) => f(mean(r), 0)).join(' ')} on ${f(mean(benches))} benches; held ${f(held.length / NIGHTS)}, struck ${f(struck.length / NIGHTS)} of ${f(mean(struck))} pieces, ${f(100 * mean(spent), 0)}% gone off before; hit ${f(mean(hits))} each, alarm ${f(mean(alarm))}; hand at the end ${f(mean(hand))}; pieces moved ${f(mean(moved))} each; a piece in hand goes down straight ${f(100 * direct.length / all, 0)}%, by remaking ${f(100 * remake.length / all, 0)}%, not at all ${f(100 * stuck.length / all, 0)}%; longest frame ${f(longest)} ms; ${f((Date.now() - t0) / 1000)} s`);
+    console.log(`RESULT ${many} playing: banked ${f(mean(total), 0)} (${Math.min(...total)}-${Math.max(...total)}), locks opened ${rooms.map((r) => f(100 * r / NIGHTS, 0) + '%').join(' ')}, a night ${f(mean(secs) / 60)} min; by round ${byRound.map((r) => f(mean(r), 0)).join(' ')}; pieces down at the bell ${table.map((r) => f(mean(r), 0)).join(' ')} on ${f(mean(benches))} benches; held ${f(held.length / NIGHTS)}, struck ${f(struck.length / NIGHTS)} of ${f(mean(struck))} pieces, ${f(100 * mean(spent), 0)}% gone off before; hit ${f(mean(hits))} each, alarm ${f(mean(alarm))}; hand at the end ${f(mean(hand))}; pieces moved ${f(mean(moved))} each; a piece in hand goes down straight ${f(100 * direct.length / all, 0)}%, by remaking ${f(100 * remake.length / all, 0)}%, not at all ${f(100 * stuck.length / all, 0)}%; longest frame ${f(longest)} ms; ${f((Date.now() - t0) / 1000)} s`);
 }

@@ -7,17 +7,20 @@
 // A night is ROUNDS rounds. In the QUIET everyone remakes the circuits on the
 // benches for as long as they like. When all are done the bell rings, and in the
 // SWEEP nine beats go by: on beat n every piece numbered n goes off, while the
-// warden strikes on the beats it has shown. In the sweep nothing is remade.
+// warden strikes on the beats it has shown. In the sweep nothing is remade. After
+// every second bell there is a lock (locks.js); if it opens, everybody points at
+// one of three doors (DOORS).
 import { PIECES, DRILL, BRACE, LURE, COIL, kindOf, numberOf, pieceOf, isCircuit } from "./sets.js";
 import { onBench, handOf, stage, settle } from "./plans.js";
+import { BELLS, ROOMS, has, openRoom, offer, chosen } from "./locks.js";
 export { onBench, handOf };
 
-export const FPS = 60, ROUNDS = 8, SEATS = 4;
+export const FPS = 60, ROUNDS = BELLS * ROOMS, SEATS = 4;
 /** The room in its own units; the benches' places; the way out. */
 export const WIDE = 16, DEEP = 9;
 export const BENCHES = [[2.6, 1.7], [6.2, 1.5], [9.8, 1.5], [13.4, 1.7], [4.2, 4.5], [11.8, 4.5], [2.6, 7.3], [6.2, 7.5], [9.8, 7.5], [13.4, 7.3]];
 export const EXIT = [8, 4.5], EXIT_R = 1.05;
-export const QUIET = 0, SWEEP = 1, OVER = 2;
+export const QUIET = 0, SWEEP = 1, OVER = 2, DOORS = 3;
 export const BEAT = 66, LEAD = 90, TAIL = 100;
 export const SWEEP_LONG = LEAD + 9 * BEAT + TAIL;
 export const SPEED = 5.4 / FPS, BLAST = 2.3, GRAB = 0.75, STUN = 80, HAND = 14, TRADES = 3;
@@ -37,8 +40,8 @@ export const HABITS = [
 /** Strikes in each round, by how many play; and how many of the habits it draws them from. */
 const STRIKES = [[], [1, 1, 2, 2, 2, 3, 3, 4], [1, 2, 2, 2, 3, 3, 4, 5], [1, 2, 3, 3, 4, 4, 5, 6], [1, 2, 3, 4, 4, 5, 6, 7]], KNOWS = [1, 2, 2, 3, 3, 4, 4, 4];
 
-/** STAGE [piece, bench or HOME], CLEAR, DONE, TRADE [piece], BANK. */
-export const OPS = { STAGE: 1, CLEAR: 3, DONE: 4, TRADE: 5, BANK: 6 };
+/** STAGE [piece, bench or HOME], CLEAR, DONE, TRADE [piece], BANK, DOOR [which]. */
+export const OPS = { STAGE: 1, CLEAR: 3, DONE: 4, TRADE: 5, BANK: 6, DOOR: 7 };
 /** As a bench: back to one's own hand. */
 export const HOME = 15;
 const playing = (state) => state.players.filter((p) => p.on).length;
@@ -56,12 +59,15 @@ export function createState(seed, seats) {
         /** How often people have laid something since the bell, and for how long all of them have been done. */
         turns: 0, wait: 0,
         strikes: [], coins: [], alarm: 0, nextId: 1, events: [],
+        /** What the room's lock asks for and has; how many have opened; what everybody has been given; the doors to choose from. */
+        lock: null, opened: 0, gifts: [], doors: [],
         warden: { x: 8, y: 0.4 },
         players: Array.from({ length: SEATS }, (_, i) => player(i, seats[i])),
     };
     // (One of drills, so that the first bell brings something.)
     for (let i = 0; i < LEAST[playing(state) || 1]; i++) layFresh(state, i === 0);
     for (const p of state.players) if (p.on) deal(state, p, DEAL[playing(state)]);
+    openRoom(state, playing(state));
     announce(state);
     return state;
 }
@@ -78,7 +84,7 @@ function player(i, seat) {
         turns: 0, mind: null,
         /** Pieces of the hand to be given back at the end of the sweep for as many others. */
         trade: [],
-        haul: 0, times: 2, bank: 0, stun: 0, done: false, banking: false, clean: true,
+        haul: 0, times: 2, bank: 0, stun: 0, done: false, banking: false, clean: true, door: -1,
         did: { landed: 0, laid: 0, moved: 0, best: 0, blocked: 0, grabbed: 0, hit: 0, banked: 0, let: 0 },
     };
 }
@@ -120,8 +126,10 @@ function layFresh(state, drill = false) {
 // --- the warden ------------------------------------------------------------------------
 
 /** What a drill in a circuit of these pieces gives on its beat, before coils. */
-export const worth = (ids) => ids.length;
-const drills = (ids) => ids.filter((id) => kindOf(id) === DRILL).length * worth(ids);
+const worth = (state, ids) => ids.length + (has(state, 'sharp') ? 2 : 0);
+const drills = (ids) => ids.filter((id) => kindOf(id) === DRILL).length * ids.length;
+/** How far a blow reaches. */
+export const blastOf = (state) => BLAST * (has(state, 'small') ? 0.75 : 1);
 
 /** The bench a habit goes for now, or -1 when there is nothing on any. */
 export function targetOf(state, habit) {
@@ -151,7 +159,7 @@ function announce(state) {
         const open = beats.filter((n) => !braced.has(n)), from = open.length ? open : beats, beat = from[chance(state, from.length)];
         beats.splice(beats.indexOf(beat), 1);
         // (A heavy one, `need` 2, is held only by both braces of its number: the later and the more play, the more of them.)
-        const heavy = chance(state, 9) < state.round + playing(state) - 3;
+        const heavy = chance(state, 9) < state.round + playing(state) - 3 && !has(state, 'braces');
         state.strikes.push({ beat, need: heavy ? 2 : 1, habit: chance(state, KNOWS[state.round - 1]), target: -1, x: 0, y: 0, locked: false, braced: false, lured: false, done: false });
     }
     state.strikes.sort((a, b) => a.beat - b.beat);
@@ -189,7 +197,7 @@ export function forecast(state, where = state.where) {
         const live = [];
         for (let id = 0; id < PIECES; id++) { const b = now.where[id]; if (b >= 0 && b < 10 && numberOf(id) === n) live.push(id); }
         const coils = live.filter((id) => kindOf(id) === COIL).length;
-        for (const id of live) if (kindOf(id) === DRILL) by[n] += worth(onBench(now, now.where[id])) * (1 + coils);
+        for (const id of live) if (kindOf(id) === DRILL) by[n] += worth(state, onBench(now, now.where[id])) * (1 + coils);
         for (const s of state.strikes) if (s.beat === n) {
             const { target, braced: held } = foresee(now, s);
             let lost = 0;
@@ -204,8 +212,9 @@ export function forecast(state, where = state.where) {
 
 // --- plans ----------------------------------------------------------------------------------
 
-/** What p says, as bytes: [op, ...]. Only in the quiet; in the sweep there is nothing to think about but running. */
+/** What p says, as bytes: [op, ...]. Only in the quiet, or before the doors; in the sweep there is nothing to think about but running. */
 export function order(state, p, [op, piece = 0, bench = 0]) {
+    if (state.phase === DOORS && op === OPS.DOOR && piece < state.doors.length) p.door = p.door === piece ? -1 : piece;
     if (state.phase !== QUIET) return;
     if (op === OPS.DONE) {
         // Nothing laid out is ever undone behind somebody's back: first it is finished or taken back.
@@ -244,8 +253,9 @@ const aimX = (aim) => (((aim - 1) & 31) + 0.5) * WIDE / 32, aimY = (aim) => (((a
 export function tick(state, held) {
     if (state.phase === OVER) return;
     state.frame++; state.t++;
+    if (state.phase === DOORS) { doors(state); return; }
     if (state.phase === SWEEP) {
-        for (const p of state.players) if (p.on) run(p, held[p.i]);
+        for (const p of state.players) if (p.on) run(p, held[p.i], SPEED * (has(state, 'boots') ? 1.25 : 1));
         sweep(state);
         return;
     }
@@ -260,10 +270,10 @@ export function tick(state, held) {
 /** Whether the computer may lay something now: no more often than people do, until they are done. */
 export const mayLay = (state, p) => !state.players.some((o) => o.on && !o.computer) || state.wait > 0 || p.turns <= state.turns;
 
-function run(p, aim) {
+function run(p, aim, speed) {
     if (aim) { p.tx = aimX(aim); p.ty = aimY(aim); }
     if (p.stun > 0) p.stun--;
-    else if (p.tx >= 0 && toward(p, p.tx, p.ty, 0.05)) p.tx = -1;
+    else if (p.tx >= 0 && toward(p, p.tx, p.ty, 0.05, speed)) p.tx = -1;
 }
 
 /** One step towards (x, y); true once within `near`. */
@@ -310,9 +320,13 @@ function sweep(state) {
     if (at >= 0 && at % BEAT === 0 && beat <= 9) onBeat(state, beat);
     for (const c of state.coins) c.left--;
     state.coins = state.coins.filter((c) => c.left > 0);
+    const reach = GRAB * (has(state, 'arms') ? 1.7 : 1), { lock } = state;
     for (const p of state.players) {
         if (!p.on || p.stun) continue;
-        for (const c of state.coins) if (c.left && (c.x - p.x) ** 2 + (c.y - p.y) ** 2 < GRAB ** 2) { p.haul += c.v; p.did.grabbed += c.v; c.left = 0; say(state, 'grab', { p: p.i, v: c.v, x: c.x, y: c.y }); }
+        for (const c of state.coins) if (c.left && (c.x - p.x) ** 2 + (c.y - p.y) ** 2 < reach ** 2) {
+            p.haul += c.v; p.did.grabbed += c.v; c.left = 0; lock.got += c.v;
+            if (!lock.open && lock.got >= lock.need) { lock.open = true; state.opened++; for (const o of state.players) if (o.on) o.bank += lock.pays; say(state, 'unlocked', { pays: lock.pays, last: state.round >= ROUNDS }); }
+ say(state, 'grab', { p: p.i, v: c.v, x: c.x, y: c.y }); }
     }
     state.coins = state.coins.filter((c) => c.left > 0);
     if (state.t >= SWEEP_LONG) endRound(state);
@@ -323,7 +337,7 @@ function onBeat(state, n) {
     let coils = 0;
     for (let id = 0; id < PIECES; id++) { const b = state.where[id]; if (b >= 0 && b < 10 && numberOf(id) === n) { live.push([id, b]); if (kindOf(id) === COIL) coils++; } }
     if (live.length) say(state, 'fire', { n, ids: live.map(([id]) => id) });
-    for (const [id, b] of live) if (kindOf(id) === DRILL) throwCoins(state, b, worth(onBench(state, b)) * (1 + coils));
+    for (const [id, b] of live) if (kindOf(id) === DRILL) throwCoins(state, b, worth(state, onBench(state, b)) * (1 + coils));
     // (What goes off on the very beat of the strike has gone off.)
     for (const s of state.strikes) if (s.beat === n && !s.done) strike(state, s, live);
 }
@@ -346,14 +360,14 @@ function strike(state, s, live) {
         say(state, 'held', { b: s.target, x: s.x, y: s.y, by: b, beat: s.beat });
         return;
     }
-    const ids = s.target >= 0 ? onBench(state, s.target) : [], { x, y } = s, spent = ids.filter((id) => numberOf(id) <= s.beat).length;
+    const far = blastOf(state), ids = s.target >= 0 ? onBench(state, s.target) : [], { x, y } = s, spent = ids.filter((id) => numberOf(id) <= s.beat).length;
     for (const id of ids) state.where[id] = -1;
     // Gold that lies under the blow is crushed.
     let crushed = 0;
-    for (const c of state.coins) if ((c.x - x) ** 2 + (c.y - y) ** 2 < BLAST ** 2) { crushed += c.v; c.left = 0; }
+    for (const c of state.coins) if ((c.x - x) ** 2 + (c.y - y) ** 2 < far ** 2) { crushed += c.v; c.left = 0; }
     say(state, 'struck', { b: s.target, x, y, ids, spent, crushed });
     for (const p of state.players) {
-        if (!p.on || (p.x - x) ** 2 + (p.y - y) ** 2 > BLAST ** 2) continue;
+        if (!p.on || (p.x - x) ** 2 + (p.y - y) ** 2 > far ** 2) continue;
         p.stun = STUN; p.clean = false; p.times = 2; p.did.hit++; p.tx = -1;
         state.alarm++;
         say(state, 'hit', { p: p.i });
@@ -367,13 +381,32 @@ function endRound(state) {
         state.phase = OVER; say(state, 'over');
         return;
     }
-    state.round++; state.phase = QUIET; state.t = 0; state.coins = [];
+    state.coins = [];
+    if (state.round % BELLS) { nextRound(state); return; }
+    // The room is behind them. A lock that has held makes the warden bolder: a strike more at every bell.
+    if (!state.lock.open) { state.alarm += 3; say(state, 'shut'); nextRound(state); return; }
+    state.phase = DOORS; state.t = 0;
+    offer(state, (n) => chance(state, n));
+    for (const p of state.players) p.door = -1;
+}
+/** Everybody points at a door; when all people have, the one most point at is gone through. */
+function doors(state) {
+    if (state.t < 40) return;
+    const door = chosen(state, state.players.filter((p) => p.on && !p.computer), (n) => chance(state, n));
+    if (!door) return;
+    state.gifts.push(door.gift);
+    say(state, 'gift', { gift: door.gift });
+    nextRound(state, door.bold);
+}
+function nextRound(state, bold = false) {
+    state.round++; state.phase = QUIET; state.t = 0;
+    if (state.round % BELLS === 1) openRoom(state, playing(state), bold);
     while (new Set(state.where.filter((w) => w >= 0 && w < 10)).size < LEAST[playing(state) || 1]) { const was = state.seed; layFresh(state); if (state.seed === was) break; }
     for (const p of state.players) if (p.on) {
         const back = p.trade.filter((id) => state.where[id] === 100 + p.i);
         // (What is given back goes into the bag after the new ones are out of it.)
         for (const id of back) state.where[id] = -2;
-        deal(state, p, back.length + DRAW[playing(state)]);
+        deal(state, p, back.length + DRAW[playing(state)] + (has(state, 'pockets') ? 1 : 0));
         for (const id of back) state.where[id] = -1;
         p.trade = [];
     }

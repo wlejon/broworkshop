@@ -1,6 +1,7 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { aimAt, onBench, handOf, QUIET, SWEEP, OVER, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
+import { aimAt, onBench, handOf, QUIET, SWEEP, OVER, DOORS, OPS, HOME, TRADES, WIDE, DEEP } from "./rules.js";
+import { GIFTS, ROOMS } from "./locks.js";
 import { kindOf, numberOf, isCircuit, sorted } from "./sets.js";
 import { laidOut } from "./plans.js";
 import { game, NIGHT } from "./game.js";
@@ -41,7 +42,7 @@ async function sit() {
     const [host, port] = kept.where.split(':');
     menu(`Going to ${host}\u2026`);
     try {
-        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { room = null; $('over').hidden = $('acts').hidden = true; $('start').hidden = false; menu(why); } });
+        room = await join(game, { host, port: +port || PORT, name: kept.name || 'Somebody', onclose: (why) => { room = null; $('over').hidden = $('acts').hidden = $('doors').hidden = true; $('start').hidden = false; menu(why); } });
         // Whoever comes to an empty table begins a night there; to others one goes along.
         alone = true; menu(''); enter();
     } catch (e) { menu(e.message + '.'); }
@@ -63,6 +64,7 @@ function news() {
     if (room.where !== 'here' && !room.seated) return;
     if (alone && room.where !== 'here') { alone = false; if (room.who.filter(Boolean).length === 1) tell(NIGHT, kept.partners, kept.wit); }
     if (state.nights !== night) { night = state.nights; seen = 0; shown = ''; view.fresh(); if (!$('over').hidden) { $('over').hidden = true; $('acts').hidden = false; } }
+    const late = [];
     for (const e of state.events) {
         if (e.id <= seen) continue;
         seen = e.id;
@@ -70,17 +72,35 @@ function news() {
         if (e.what === 'open' && mine) say('Something is laid out that is no circuit yet: finish it, or press Esc to take it back');
         if (e.what === 'taken' && mine) say(`${state.players[e.by].name} was quicker: a piece you had laid out is in another circuit now`);
         if (e.what === 'quiet') { ui.hint = null; say(state.round === 2 ? 'New pieces. Remake as long as you like' : ''); }
+        // (Said last, over whatever the new round says.)
+        if (e.what === 'shut') late.push('The lock has held. The warden comes once more at every bell');
+        if (e.what === 'gift') { const gift = GIFTS.find((o) => o.id === e.gift); late.push(`${gift.name}: ${gift.says}`); }
+        if (e.what === 'unlocked') late.push(`${e.last ? 'The vault is open' : 'The lock is open'}: ${e.pays} for each of you`);
         if (e.what === 'bell') { ui.hint = null; ui.drag = null; ui.picked.clear(); say('Run to the gold, and out of the red', 150); }
     }
+    for (const e of late) say(e);
     if (quiet && !--quiet) $('say').textContent = '';
-    const p = me(), open = state.phase === QUIET, now = [open, p.done, p.banking, p.haul, p.times, state.phase].join();
+    const p = me(), open = state.phase === QUIET, now = [open, p.done, p.banking, p.haul, p.times, state.phase, state.players.map((o) => o.door)].join();
     if (now === shown) return;
     shown = now;
     $('done').disabled = !open; $('bank').disabled = !open || !p.haul;
     $('done').textContent = p.done ? 'Not yet' : 'Done';
     $('done').classList.toggle('on', p.done); $('bank').classList.toggle('on', p.banking);
     $('bank').textContent = p.haul ? (p.banking ? 'Banking ' : 'Bank ') + Math.floor(p.haul * p.times / 2) : 'Bank';
+    $('doors').hidden = state.phase !== DOORS;
+    if (state.phase === DOORS) doors(state);
     if (state.phase === OVER) finish();
+}
+function doors(state) {
+    $('unlocked').textContent = `The lock is open: ${state.lock.pays} for each of you`;
+    $('door-list').replaceChildren(...state.doors.map((d, k) => {
+        const b = document.createElement('button'), gift = GIFTS.find((o) => o.id === d.gift), who = state.players.filter((p) => p.on && !p.computer && p.door === k).map((p) => (p.i === ui.me ? 'You' : p.name));
+        b.className = 'door'; b.innerHTML = '<strong></strong><span></span><em></em><small></small>';
+        [gift.name, gift.says, d.bold ? 'The next lock is harder, and pays three times as much' : '', who.join(', ')].forEach((t, i) => { b.children[i].textContent = t; });
+        b.classList.toggle('on', me().door === k);
+        b.addEventListener('click', () => tell(OPS.DOOR, k));
+        return b;
+    }));
 }
 
 // --- the hands ----------------------------------------------------------------------------
@@ -178,6 +198,7 @@ addEventListener('resize', () => view.size());
 function finish() {
     const { state } = room, on = state.players.filter((p) => p.on), before = me().before;
     kept.book = me().book; keep();
+    $('locks').textContent = state.lock.open ? `The vault is open: ${state.opened} of ${ROOMS} locks` : `The vault stayed shut: ${state.opened} of ${ROOMS} locks`;
     $('sum').textContent = state.sum;
     $('than').textContent = !before ? `Your first night with ${on.length} playing` : state.sum > before ? `The best yet with ${on.length} playing: before it was ${before}` : `The best with ${on.length} playing is ${before}`;
     const row = (label, f) => `<tr><th>${label}</th>${on.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;

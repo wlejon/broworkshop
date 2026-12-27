@@ -27,7 +27,13 @@ piece numbered n goes off, while the warden strikes on the beats it has shown.
   again, up to four times. Whoever banks puts it away at the next bell, and the
   multiplier begins anew.
 
-A night is eight rounds. The best sum is kept for each number of players.
+## A night
+
+Four rooms of two bells each. A room's lock fills with the gold everybody picks up
+in it, whoever does. When it opens it pays each of them, and they choose one of
+three gifts for the rest of the night; the third comes with a harder lock that pays
+three times as much. If it holds they go on all the same, and the warden strikes
+once more at every bell. The fourth lock is the vault. The best sum is kept for each number of players.
 
 ## Controls
 
@@ -47,7 +53,7 @@ goes on, and what they carried is banked.
 
 | File | What it is |
 |---|---|
-| `rules.js`, `plans.js`, `sets.js` | the whole game, the same on every computer for the same inputs |
+| `rules.js`, `locks.js`, `plans.js`, `sets.js` | the whole game, the same on every computer for the same inputs |
 | `partner.js` | a player played by the computer, who says what a person can say |
 | `game.js`, `server.js`, `port.js` | the game as `lib/together/room.js` wants it, and a table for it |
 | `view.js`, `main.js` | the room as it is seen, and one person's hands on it |
