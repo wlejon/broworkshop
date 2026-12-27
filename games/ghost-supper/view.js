@@ -6,7 +6,7 @@ import { DAY, NIGHT, CHARM, OVER, BENCH, ON_STREET, OFFERS, LANTERNS, lineUp, li
 import { TAU, TASTE_COLOURS, OWNERS, glow, taste, ghost, tall, stall, wares, stars, lantern, coin, bun, dish, keeper } from "./shapes.js";
 import * as scene from "./scene.js";
 
-const FLIES = 13;
+const FLIES = 13, /* So long, in thousandths of a second, one sees where somebody has pointed. */ SHOWN = 9000;
 export function createView(canvas) {
     const greats = [], g = canvas.getContext('2d'), behind = document.createElement('canvas');
     let drawn = '',/* How far the night has come, 0 to 1. */ dark = 0.12, W = 0, H = 0, U = 1, streets = [], flies = [], floats = [], out = new Map(), slots = [], hits = [];
@@ -100,11 +100,13 @@ export function createView(canvas) {
         for (const p of mates(s, st.k)) {
             if (p.late) continue;
             const x = L.x0 + p.part * COLS * u + u * 0.1, joy = night && st.closed ? 0.6 : 0;
-            if (L.own) { const ky = L.y + u * 1.86; if (p.i !== ui.me) { const on = ui.from >= 0 && s.phase === DAY && p.i === ui.gift; if (on) { g.strokeStyle = '#ffe08a'; g.lineWidth = 3; g.beginPath(); g.roundRect(x - u * 0.06, ky - 40, 190, 50, 9); g.stroke(); } hits.push({ x: x - u * 0.06, y: ky - 40, w: 190, h: 50, keeper: p.i }); } keeper(g, x + 10, ky, Math.min(70, u * 0.7), OWNERS[p.i], joy); font(15, 650); const label = `${p.i === ui.me ? 'You' : p.name}${p.computer ? ', computer' : ''}`; text(label, x + 30, ky - 4, '#efe9dc', 'left'); const w = g.measureText(label).width; if (s.phase === DAY) { font(14, 500); const out = placed(s, p).length; text(ui.word(p.i) || (p.done ? 'ready' : p.i === ui.me ? `${out} of ${p.places} stalls set up` : ''), x + 38 + w, ky - 4, ui.word(p.i) ? '#ffd166' : p.done ? '#9ad8a6' : out < p.places ? '#ffe08a' : '#c9c0d6', 'left'); } }
+            if (L.own) { const ky = L.y + u * 1.86; if (p.i !== ui.me) { const on = ui.from >= 0 && s.phase === DAY && p.i === ui.gift; if (on) { g.strokeStyle = '#ffe08a'; g.lineWidth = 3; g.beginPath(); g.roundRect(x - u * 0.06, ky - 40, 190, 50, 9); g.stroke(); } hits.push({ x: x - u * 0.06, y: ky - 40, w: 190, h: 50, keeper: p.i }); } keeper(g, x + 10, ky, Math.min(70, u * 0.7), OWNERS[p.i], joy); font(15, 650); const label = `${p.i === ui.me ? 'You' : p.name}${p.computer ? ', computer' : ''}`; text(label, x + 30, ky - 4, '#efe9dc', 'left'); const w = g.measureText(label).width; if (s.phase === DAY) { font(14, 500); const out = placed(s, p).length; text(ui.word(p.i) || (p.done ? 'ready' : p.i === ui.me ? `${out} of ${p.places} stalls set up` : ''), x + 38 + w, ky - 4, ui.word(p.i) ? '#ffd166' : p.done ? '#9ad8a6' : out < p.places ? '#ffe08a' : '#c9c0d6', 'left'); if (p.i !== ui.me) spare(p, x + 38 + w + g.measureText(ui.word(p.i) || (p.done ? 'ready' : '')).width + 12, ky + 4, x + COLS * u - 24); } }
             else { font(14, 600); text(p.name + (s.phase === DAY && p.done ? ', ready' : ''), L.x0 + (p.part + 0.5) * COLS * u, L.y + u * 1.45 + 18, '#d8d1dc'); }
         }
         fly(st, L);
     }
+    /** What a partner has on the bench, small, beside their name: whoever gives wants to know it. */
+    const spare = (p, x, y, to) => { const n = p.bench.filter(Boolean).length, w = Math.min(38, (to - x) / Math.max(1, n)); if (w < 20) return; p.bench.filter(Boolean).forEach((o, k) => { const c = x + (k + 0.5) * w; panel(c - w / 2 + 1, y - 32, w - 2, 36, '#2a243dd8', 5); wares(g, c, y, 25, o.kind); if (o.level > 1) stars(g, c - 5, y - 27, 3.5, o.level); }); };
     const ties = (st, L) => {
         const { u } = L;
         for (const a of st.stalls) for (const b of st.stalls) {
@@ -183,14 +185,14 @@ export function createView(canvas) {
         p.offers.forEach((kind, k) => {
             const x = left + k * cw + 4, w = cw - 8, y = offers;
             if (kind < 0) { panel(x, y, w, offerH, '#251f36', 9); return; }
-            const o = STALLS[kind], no = whyNot(s, p, kind), all = owned(s, p).filter((q) => q.o.kind === kind), have = all.reduce((a, q) => a + copies(q.o.level), 0), best = Math.max(0, ...all.map((q) => q.o.level)), third = have % 3 === 2, on = day && ui.offer === k;
+            const o = STALLS[kind], no = whyNot(s, p, kind), all = owned(s, p).filter((q) => q.o.kind === kind), have = all.reduce((a, q) => a + copies(q.o.level), 0), best = Math.max(0, ...all.map((q) => q.o.level)), third = have % 3 === 2, friend = third ? null : mates(s, p.street).find((q) => q !== p && !q.computer && p.gave !== s.night && owned(s, q).filter((x) => x.o.kind === kind && x.o.level === 1).length === 2), on = day && ui.offer === k;
             panel(x, y, w, offerH, on && !no ? '#4a4064' : '#332c49', 9); panel(x, y, w, 5, TASTE_COLOURS[o.taste], 3);
             if (third && day) { g.strokeStyle = '#ffe08a'; g.lineWidth = 2.5; g.beginPath(); g.roundRect(x, y, w, offerH, 9); g.stroke(); }
             if (no && day) g.globalAlpha = 0.5;
             wares(g, x + w * 0.44, y + 76, 58, kind); taste(g, o.taste, x + 17, y + 24, 11);
             for (let c = 0; c < o.cost; c++) coin(g, x + w - 15 - c * 15, y + 23, 8);
             font(15, 650); text(o.name, x + w / 2, y + 98);
-            font(12.5, 500); text(no ? (p.coins < o.cost ? 'too dear today' : 'bench is full') : third ? 'makes three' : best > 1 ? `yours: level ${best}` : have ? `you have ${have}` : 'new', x + w / 2, y + 114, third ? '#ffe08a' : '#b9b0c8');
+            font(12.5, 500); text(no ? (p.coins < o.cost ? 'too dear today' : 'bench is full') : third ? 'makes three' : friend ? `third for ${friend.name}` : best > 1 ? `yours: level ${best}` : have ? `you have ${have}` : 'new', x + w / 2, y + 114, third ? '#ffe08a' : friend ? OWNERS[friend.i] : '#b9b0c8');
             if (day) g.globalAlpha = 1;
             hits.push({ x, y, w, h: offerH, offer: k });
         });
@@ -237,7 +239,7 @@ export function createView(canvas) {
             for (const st of [...s.streets].sort((a, b) => streets[a.k].own - streets[b.k].own)) street(s, st, ui, s.frame);
             expected(s, ui);
             market(s, ui);
-            for (const o of ui.points) { const at = mark(s, o); if (!at) continue; const f = (performance.now() - o.when) / 900 % 1; g.strokeStyle = OWNERS[o.by]; g.lineWidth = 4; g.beginPath(); g.ellipse(at.x, at.y, at.u * (0.42 + 0.14 * f), at.u * (0.42 + 0.14 * f), 0, 0, TAU); g.stroke(); font(15, 700); const w = g.measureText(s.players[o.by].name).width + 14; panel(at.x - w / 2, at.y - at.u * 0.82, w, 23, '#1a1626f0', 7); text(s.players[o.by].name, at.x, at.y - at.u * 0.82 + 17, OWNERS[o.by]); }
+            for (const o of ui.points) { const at = mark(s, o), age = performance.now() - o.when; if (!at || age > SHOWN) continue; g.globalAlpha = Math.min(1, (SHOWN - age) / 900); const f = (performance.now() - o.when) / 900 % 1; g.strokeStyle = OWNERS[o.by]; g.lineWidth = 4; g.beginPath(); g.ellipse(at.x, at.y, at.u * (0.42 + 0.14 * f), at.u * (0.42 + 0.14 * f), 0, 0, TAU); g.stroke(); font(15, 700); const w = g.measureText(s.players[o.by].name).width + 14; panel(at.x - w / 2, at.y - at.u * 0.82, w, 23, '#1a1626f0', 7); text(s.players[o.by].name, at.x, at.y - at.u * 0.82 + 17, OWNERS[o.by]); g.globalAlpha = 1; }
             carried(s, ui);
         },
         /** What lies at (x, y), the uppermost first: { offer } or { bench } or { stall, by } or { ghost } or { guest } or { keeper }, or null. */

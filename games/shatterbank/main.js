@@ -1,6 +1,6 @@
 // main.js — the page: one person's hands on the game (game.js, in a room of
 // lib/together), seen through view.js.
-import { TILES, HOLES, CARRY, SHIFT, SMASH, MIRROR, GUARDS, act, copy, reach, near, growth, force, ground } from "./floor.js";
+import { TILES, HOLES, CARRY, SHIFT, SMASH, MIRROR, GUARDS, act, copy, reach, near, growth, force, ground, WAGERS } from "./floor.js";
 import { createSound, SOUNDS } from "./sound.js";
 import { slider } from "/lib/together/sound.js";
 import { PLAY, MATES, RINGS, STEP, GIFTS, OVER, OPS, GIFT, BELLS, ON_FLOOR, MARKS, reached, COMES, TURN, createState, follow, lies, without } from "./rules.js";
@@ -32,6 +32,7 @@ export const page = { ui, view, running: true, begin, step, get state() { return
 /** The night of one's own house, and whether person i is in it. */
 const house = () => houseOf(room.state, ui.me), housemate = (i) => room.state.at[i] === room.state.at[ui.me] && !seatOf(room.state, i).computer;
 const me = () => house().players[ui.me], tell = (...bytes) => room.say(bytes), live = () => room && (room.where === 'here' || room.seated), mayAct = () => live() && house().phase === PLAY && me().on;
+const FIRST = 'Click a pile of gold or a guard, then where it is to go';
 function say(text, frames = 420) { $('say').textContent = text; quiet = frames; }
 
 // --- looking ahead -------------------------------------------------------------------------------
@@ -40,7 +41,7 @@ function say(text, frames = 420) { $('say').textContent = text; quiet = frames; 
 const ahead = new Worker('/app/ahead_worker.js');
 let asked = '', known = '', busy = false, after = null, wants = null;
 const next = () => { const f = wants || after; if (f === wants) wants = null; else after = null; busy = !!f; if (f) f(); };
-const keyOf = (s, f) => JSON.stringify([s.runs, s.bell, s.luck, s.players.map((p) => p.on && played(p) && !p.done && p.hands), f.gold, f.cracks, f.guards, s.held]);
+const keyOf = (s, f) => JSON.stringify([s.runs, s.bell, s.luck, s.players.map((p) => p.on && played(p) && !p.done && p.hands), f.gold, f.cracks, f.guards, f.aim, s.held]);
 const plain = (s, held = s.held) => ({ held: [...held], bell: s.bell, luck: s.luck, wit: s.wit, players: s.players.map(({ i, on, computer, away, done, hands }) => ({ i, on, computer, away, done, hands })) });
 function lookAhead(s) {
     const f = ui.trial || s.floor, key = keyOf(s, f);
@@ -86,6 +87,12 @@ function pointed(by, { tile = -1, from = -1 } = {}) {
     if (!isTile(tile) || !housemate(by)) return;
     ui.points = ui.points.filter((o) => o.by !== by); ui.points.push({ by, tile, from: isTile(from) ? from : -1, at: performance.now() });
 }
+/** "Take that back" means the last thing somebody else in the house did: it is ringed for all, and named. */
+function backWhat(seat, word) {
+    const s = live() && house(), e = word === 'back' && s && s.phase === PLAY && housemate(seat) && s.back.findLast((o) => o.by !== seat && !s.players[o.by].computer); if (!e) return;
+    const [deed, from, to] = e.words; pointed(seat, { tile: to, from });
+    say(`${seat === ui.me ? 'You ask' : `${s.players[seat].name} asks`} ${e.by === ui.me ? 'you' : s.players[e.by].name} to take back ${deed === SMASH ? 'the blow' : 'the last move'} there`, 700);
+}
 /** Each shows the others what they have picked up and where they would put it. */
 function hands(s) {
     if (!talk) { ui.hands = []; return; }
@@ -94,7 +101,7 @@ function hands(s) {
 }
 function hush() { if (talk) talk.close(); talk = comings = asks = null; ui.hands = []; $('talk').replaceChildren(); ui.points = []; ui.they = ui.look = ui.trial = ui.hint = null; watch_(false); }
 function enter() {
-    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, how: 'Right click a tile to point at it, or drag with the right button from one to another: all see it' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); asks = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(asks.box, comings.box, talk.bar); }
+    if (!talk || talk.room !== room) { hush(); talk = new Talk(room, { onpoint: pointed, note: say, onsaid: backWhat, how: 'Right click a tile to point at it, or drag with the right button from one to another: all see it' }); comings = new Comings({ goesOn: true, plays: true, without: (seat) => tell(WITHOUT, seat) }); asks = new Asking((how) => tell(ANSWER, how)); $('talk').replaceChildren(asks.box, comings.box, talk.bar); }
     ui.me = room.seat; ui.from = -1; run = -1; say('');
     $('start').hidden = $('over').hidden = $('resume').hidden = true; $('acts').hidden = false;
 }
@@ -132,6 +139,7 @@ function news() {
         if (e.id <= seen) continue;
         seen = e.id; sound.hear(e, s, ui.me);
         if (e.what === 'deed' || e.what === 'undo') { ui.hint = null; if ((e.what === 'undo' || e.p === ui.me) && ui.from >= 0 && !s.floor.gold[ui.from] && !s.floor.guards.some((g) => g.at === ui.from)) ui.from = -1; }
+        if (e.what === 'deed' && e.p === ui.me && $('say').textContent === FIRST) say('');
         if (e.what === 'deed') { ui.points = ui.points.filter((o) => ![e.from, e.to].some((t) => t === o.tile || t === o.from)); if (e.p !== ui.me) touched = { by: e.p, tiles: [e.from, e.to], at: performance.now() }; }
         // (What one had chosen, as somebody else has just changed it, is to be looked at again.)
         if (e.what === 'deed' && e.p !== ui.me && ui.from >= 0 && [e.from, e.to].includes(ui.from)) { const was = s.back.at(-1); lost = { floor: was && was.by === e.p ? was.floor : s.floor, from: ui.from, half: ui.half, at: performance.now(), by: e.p }; ui.from = -1; say(`${s.players[e.p].name} has just moved something there: look at it again`); }
@@ -140,7 +148,7 @@ function news() {
         if (e.what === 'late' && e.p === ui.me) say(`${s.players[e.by].name} has built on it since: it cannot be taken back`);
         if (e.what === 'quiet') {
             ui.from = -1; ui.hint = null;
-            if (s.bell === 1) say('Click a pile of gold or a guard, then where it is to go', 900);
+            if (s.bell === 1) say(FIRST, 900);
             if (s.bell % ON_FLOOR === 0) say('The Toll comes, and takes a whole pile at once', 700);
         }
         if (e.what === 'bell') { ui.from = -1; ui.hint = null; ui.points = []; say(''); }
@@ -156,14 +164,16 @@ function news() {
     if (room.where !== 'here') comings.look(g.at.map((h, i) => ({ ...seatOf(g, i), done: s.phase === OVER ? !!seatOf(g, i).next : (h !== at ? s.phase !== GIFTS || !s.waits || (houseOf(g, i).phase === GIFTS && !!houseOf(g, i).waits) : ready(g, i)) })), ui.me, s.phase === PLAY || s.phase === GIFTS || s.phase === OVER);
     if (quiet && !--quiet) $('say').textContent = '';
     const mine = s.phase === PLAY && !!without(s, p), now = JSON.stringify([s.phase, p.done, mine, p.hands, s.bell, s.waits, s.gifts, s.phase === GIFTS && ui.they && ui.they.bell, s.players.map((o) => o.gift), s.phase === OVER && ui.they && [ui.they.bell, ui.they.over, g.counted, s.sum, ui.they.sum]]);
-    peeks(s); if (watching && (s.phase === RINGS || s.phase === GIFTS)) watch_(false);
+    peeks(s); if (watching && (s.phase === RINGS || (s.phase === GIFTS && s.waits !== COMES))) watch_(false);
+    // (A new night, wanted by all, begins on the floor and not behind the menu.)
+    if (night !== s.runs) { if (night >= 0 && room.where !== 'here' && !$('start').hidden) $('resume').click(); night = s.runs; }
     if (now === shown) return;
     shown = now;
     const play = s.phase === PLAY;
     const rings = s.phase === RINGS, waits = rings && p.done && s.players.some((o) => o.on && !o.computer && !o.away && !o.done);
     $('done').disabled = !play && !rings; $('hint').disabled = !play; $('undo').disabled = !mine;
     $('done').textContent = s.phase === MATES ? 'Partners act\u2026' : rings ? (waits ? 'If all want' : 'Quicker') : !play ? 'The bell' : p.done ? 'I\u2019m not done' : 'Ring the bell'; $('done').classList.toggle('on', p.done);
-    $('gifts').hidden = s.phase !== GIFTS;
+    $('gifts').hidden = s.phase !== GIFTS || watching;
     if (s.phase === GIFTS) gifts(s, all.filter((o) => g.at[o.i] === at).length);
     if (s.phase === OVER) finish(s);
 }
@@ -189,6 +199,10 @@ function gifts(s, many) {
     const they = ui.they && s.meets ? list(ui.they.names) : '', are = ui.they?.names.length > 1 ? ['are', 'have', 'take'] : ['is', 'has', 'takes'], gold = they && [room.state.houses[1 - room.state.at[ui.me]].last?.sum ?? 0, s.last.sum];
     $('what').textContent = s.waits === COMES ? `${they} ${are[0]} still at bell ${ui.they.bell}` : s.waits === TURN ? `${they} ${are[2]} first` : 'Who or what comes along?';
     $('turn').hidden = !they; $('turn').textContent = !they ? '' : s.waits === COMES ? 'You meet here, before the same four gifts. Whoever has less gold takes first' : s.waits === TURN ? `They have ${gold[0]} gold, you ${gold[1]}: the poorer house takes first, then you` : s.taken >= 0 ? `${they} took ${GIFT[s.taken].name}` : s.gifts.length > 3 ? `You have ${gold[1]} gold, ${they} ${gold[0]}: the poorer house takes first. What will you leave them?` : '';
+    $('see').hidden = !they || s.waits !== COMES;
+    // How the wager of this floor went: known once both have come here.
+    const w = s.wagered; $('bet').hidden = !they || !w || w.theirs === null;
+    if (w) $('bet').textContent = `The wager, ${WAGERS[w.kind].name}: you ${w.mine}, ${they} ${w.theirs}. ${w.prize ? `${w.prize} gold for you${w.mine === w.theirs ? ', and as much for them' : ''}` : `The prize goes to ${they}`}`;
     $('vote').hidden = many < 2 || !!s.waits; $('toss').hidden = !vote?.tied || !!s.waits;
     $('vote').textContent = asking(many, vote, me().gift, list(there.filter((p) => p.gift < 0 && p.i !== ui.me).map((p) => p.name)));
     $('gone').textContent = `Floor ${Math.floor(s.bell / ON_FLOOR)} is behind you`;
@@ -237,14 +251,14 @@ function finish(s) {
     $('over').hidden = watching; $('acts').hidden = true;
 }
 /** Whoever is done with their night may look at the other house: it plays on, or stands as it ended. */
-let watching = false;
+let watching = false, night = -1;
 function watch_(on) {
     if (on === watching) return;
     watching = on; say('');
     const g = room && room.state, s = g && g.houses[on ? 1 - g.at[ui.me] : g.at[ui.me]];
     view.fresh(s ? s.events.at(-1)?.id || 0 : 0);
     if (on) $('watched').textContent = list(ui.they.names);
-    $('watching').hidden = !on; $('peek').hidden = true; if (s) { if (house().phase === OVER) $('over').hidden = on; else $('acts').hidden = on; }
+    $('watching').hidden = !on; $('peek').hidden = true; if (s) { if (house().phase === OVER) $('over').hidden = on; else $('acts').hidden = on; $('gifts').hidden = house().phase !== GIFTS || on; }
 }
 /** One may look in on the other house while one plays, too, as soon as one has come as far as they have: the same thieves come to both. */
 function peeks(s) {
@@ -252,7 +266,7 @@ function peeks(s) {
     b.hidden = !they || watching || s.phase !== PLAY; if (b.hidden) return;
     b.disabled = !!ahead; const text = ahead ? 'They are ahead' : 'Look in'; if (b.textContent !== text) b.textContent = text;
 }
-$('peek').addEventListener('click', () => watch_(true));
+for (const id of ['peek', 'see']) $(id).addEventListener('click', () => watch_(true));
 const onlooker = { ...ui, me: -1, tile: -1, from: -1, points: [], hands: [], hint: null, look: null, trial: null, they: null, still: true, word: () => '' };
 $('look').addEventListener('click', () => watch_(true)); $('enough').addEventListener('click', () => watch_(false));
 
@@ -328,7 +342,8 @@ function hold() {
 }
 /** (At the first two bells whoever rings without having done a thing is asked once whether they mean it.) */
 let sure = '';
-const done = () => { const s = house(), p = me(), key = `${s.runs} ${s.bell}`; ui.from = -1; if (mayAct() && !p.done && s.bell < 3 && p.did.deeds === 0 && p.hands && sure !== key) { sure = key; say(`You may still do ${p.hands} things before this bell. Ring once more if you want none of them`, 700); return; } tell(OPS.DONE); }, undo = () => { ui.from = -1; tell(OPS.UNDO); };
+/** Rings, or is done with looking. A click that was meant for "Quicker" as the bell came to its end does not ring the next one; and whoever has done nothing at all at a bell is asked once. */
+const done = () => { const s = house(), p = me(), key = `${s.runs} ${s.bell}`; if (s.phase === PLAY && s.t < 45 && s.bell > 1) return; ui.from = -1; if (mayAct() && !p.done && !s.back.some((o) => o.by === p.i) && p.hands && sure !== key) { sure = key; say(`You may still do ${p.hands} things before this bell. Ring once more if you want none of them`, 700); return; } tell(OPS.DONE); }, undo = () => { ui.from = -1; tell(OPS.UNDO); };
 addEventListener('keydown', (e) => {
     if (!mayAct() || !$('start').hidden || e.repeat) return;
     const key = e.key.toLowerCase();

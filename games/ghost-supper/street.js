@@ -5,8 +5,8 @@ import { COLS, STALLS, GUESTS, TABLE, worth } from "./stalls.js";
 /** Columns a second, by how many stretches the street has: a longer one is walked faster, so that no night drags. */
 const PACE = [0, 0.4, 0.62, 0.82, 1];
 /** Guests need more and more from night to night, the faster the hungrier a festival one has asked for, and more on a longer street, where they pass more stalls, if faster. (An object, so that tests can try others.) */
-export const HUNGER = { base: 4.2, grows: [1.21, 1.235, 1.26, 1.29], /* From the sixth night on, nights without a crowd or a great guest are hungrier in themselves. */ plain: 1.35, great: [0, 0.8, 1.35, 1.5, 1.6], many: [0, 0.84, 1.35, 1.5, 1.6], /* The first, second and third crowded night: so many times as many, and so much closer. */ crowd: [1.8, 1.65, 1.5], close: [2.2, 1.8, 1.4] };
-export const hunger = (night, level = 0) => HUNGER.base * HUNGER.grows[level] ** (night - 1) * (night > 5 && night % 5 && night % 5 !== 3 ? HUNGER.plain : 1);
+export const HUNGER = { base: 4.2, grows: [1.21, 1.235, 1.26, 1.29], /* From the sixth night on, nights without a crowd or a great guest are hungrier in themselves. */ plain: 1.25, /* Steeper up to the tenth night, and gentler after it, so that the way up is not a plain with a wall at its end. */ early: 1.035, late: 0.94, great: [0, 0.7, 1.35, 1.5, 1.6], many: [0, 0.77, 1.35, 1.5, 1.6], /* The first, second and third crowded night: so many times as many, and so much closer. */ crowd: [1.8, 1.65, 1.5], close: [2.2, 1.8, 1.4] };
+export const hunger = (night, level = 0) => HUNGER.base * HUNGER.grows[level] ** (night - 1) * HUNGER.early ** Math.min(9, night - 1) * HUNGER.late ** Math.max(0, night - 10) * (night > 5 && night % 5 && night % 5 !== 3 ? HUNGER.plain : 1);
 /** Guests come from both ends (`from` 1: the right one). How far q has come along the street, from whichever end. */
 export const along = (st, q) => (q.dir < 0 ? st.parts * COLS - 1 - q.x : q.x);
 
@@ -33,20 +33,30 @@ const takes = (q, taste, o) => !GUESTS[q.kind].picky || taste === q.craves || o.
 /** Guest q is full: it goes home. */
 function home(st, q, say, o) {
     q.home = st.t; st.full++; st.points += GUESTS[q.kind].great ? 10 : GUESTS[q.kind].out;
-    say({ what: 'full', id: q.id, kind: q.kind, x: q.x, stranger: !!q.stranger, party: !!q.party, by: o ? o.owner : -1, all: q.by });
+    say({ what: 'full', id: q.id, kind: q.kind, x: q.x, stranger: !!q.stranger, party: q.party || 0, by: o ? o.owner : -1, all: q.by });
     if (!o) return;
     o.filled++;
     const k = STALLS[o.kind];
     if (k.grows && o.filled === 1) o.grown = Math.min(1, (o.grown || 0) + k.grows * o.level);
     if (k.pays && o.filled <= 3) say({ what: 'coin', owner: o.owner, n: k.pays * o.level, x: o.col, side: o.side });
 }
+/** For so many frames every stall in reach serves whoever has caught a bun before all others. */
+export const CALLED = 240;
 /** Somebody throws a bun to guest `id`. */
 export function throwBun(st, id, food, say) {
     const q = st.guests.find((g) => g.id === id && !g.home && !g.gone);
     if (!q) return false;
-    feed(st, q, food, -1, null);
+    feed(st, q, food, -1, null); q.called = st.t + CALLED;
     if (wants(q) < 0.01) home(st, q, say, null);
     return true;
+}
+/** How full (1: just so) guest `kind` would be on night `night` at the end of this street as it stands, if it came alone, craving `craves`. The street itself is not touched. */
+export function alone(st, night, kind, craves, charmsOf, level = 0) {
+    const t = { parts: st.parts, lanterns: 99, points: 0, stalls: st.stalls.map((o) => ({ ...o })), queue: [{ kind, craves, from: 0, at: 1, more: 1 }] };
+    open(t, night, charmsOf, level); walk(t, () => {});
+    const [q] = t.guests, need = q.need; q.need = 1e9;
+    while (!q.gone && walk(t, () => {}));
+    return q.fed / need;
 }
 /** One frame. `say(e)`: what happens. Returns whether the night goes on. */
 export function walk(st, say) {
@@ -55,7 +65,7 @@ export function walk(st, say) {
     const end = st.parts * COLS;
     while (st.next < st.queue.length && st.queue[st.next].at <= st.t) {
         const g = st.queue[st.next++], k = GUESTS[g.kind];
-        st.guests.push({ id: st.next, kind: g.kind, craves: g.craves, dir: g.from ? -1 : 1, /* The way back still before it. */ turns: !!k.turns, x: g.from ? end - 0.3 : -0.7, /* Whose stalls it has eaten at. */ by: [], fed: 0, need: k.need * st.hunger * (k.great ? HUNGER.great[st.parts] : HUNGER.many[st.parts]), slow: 0, open: 0, last: -1, seen: -1, home: 0, gone: 0, hit: -99, stranger: !!g.stranger, party: !!g.party });
+        st.guests.push({ id: st.next, kind: g.kind, craves: g.craves, dir: g.from ? -1 : 1, /* The way back still before it. */ turns: !!k.turns, x: g.from ? end - 0.3 : -0.7, /* Whose stalls it has eaten at. */ by: [], fed: 0, need: k.need * st.hunger * (k.great ? HUNGER.great[st.parts] : HUNGER.many[st.parts]) * (g.more || 1), called: 0, slow: 0, open: 0, last: -1, seen: -1, home: 0, gone: 0, hit: -99, stranger: !!g.stranger, party: g.party || 0 });
     }
     for (const q of st.guests) {
         if (q.home || q.gone) continue;
@@ -75,7 +85,7 @@ export function walk(st, say) {
         const k = STALLS[o.kind], near = st.guests.filter((q) => !q.home && !q.gone && along(st, q) > -0.4 && Math.abs(q.x - o.col) <= Math.min(o.reach, GUESTS[q.kind].shy || 9) && takes(q, k.taste, o));
         if (!near.length) { o.wait = 1; continue; }
         o.wait = o.every; o.shot = st.t;
-        const to = k.all ? near : [near.reduce((a, q) => ((k.most ? wants(q) > wants(a) : left(q) < left(a)) ? q : a))];
+        const called = near.filter((q) => q.called > st.t), to = k.all ? near : [(called.length ? called : near).reduce((a, q) => ((k.most ? wants(q) > wants(a) : left(q) < left(a)) ? q : a))];
         o.at = to[0].id;
         for (const q of to) {
             o.fed += feed(st, q, o.food, k.taste, o);

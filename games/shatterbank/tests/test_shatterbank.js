@@ -1,6 +1,6 @@
 // test_shatterbank.js — the rules by themselves, and the page by its own controls.
 //   bro-headless --no-gpu --grant declared games/shatterbank games/shatterbank/tests/test_shatterbank.js [-- <folder for pictures>]
-import { TILES, HOLES, CARRY, SHIFT, SMASH, THROWER, HAMMER, BELL, MIRROR, SNEAK, TOLL, ring, act, reach, force, growth, interest, tileAt, sum, copy } from '/app/floor.js';
+import { TILES, HOLES, CARRY, SHIFT, SMASH, THROWER, HAMMER, BELL, MIRROR, SNEAK, TOLL, ring, act, reach, force, growth, interest, tileAt, sum, copy, WAGERS, beats } from '/app/floor.js';
 import { createState, order, OPS, PLAY, MATES, RINGS, GIFTS, OVER, BELLS, playing, lies, roll } from '/app/rules.js';
 import { ahead } from '/app/partner.js';
 import { game, others, ONE, TWO, ALLIES, WITHOUT, ANSWER } from '/app/game.js';
@@ -103,6 +103,17 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
         same([y.bell, x.phase, x.waits, x.gifts.includes(k), x.gifts.length, x.taken], [5, GIFTS, 0, false, 3, k], 'then the other, of what is left'); go(30); go(1, [[OPS.GIFT, 2], null, null, null]); go(3); same([x.bell, y.events.some((e) => e.what === 'theirs' && e.k === x.took[1])], [5, true], 'and each hears what the other took');
         to(x, 50); y.phase = OVER; go(1); same([x.waits, x.gifts.length], [0, 3], 'nobody waits for a house that is over');
     }
+    {
+        // On each floor but the last they wager on something: the better house finds the prize on the next floor, even ones share it.
+        const m = at(ONE, ['Ann', 'Ben']), [x, y] = m.houses, go = (n, say = none) => { for (let i = 0; i < n; i++) game.step(m, none, say); };
+        same([x.floor.aim, x.floor.aim.prize], [y.floor.aim, 10], 'the same wager in both'); const { kind } = x.floor.aim;
+        const meet = (a, b) => { [[x, a], [y, b]].forEach(([s, n]) => Object.assign(s, { phase: GIFTS, bell: 4, t: 0, gifts: [], waits: 1, taken: -1, marks: [0, 0, 0, n], last: { ...s.last, sum: 40 } })); go(1); return [x.prize, y.prize]; };
+        same(meet(3, 3), [5, 5], 'even'); same(meet(2, 5), kind === 2 ? [10, 0] : [0, 10], 'the better one'); same(x.wagered.theirs, 5, 'and it is told');
+        for (let i = 0; i < 400 && (x.phase === GIFTS || y.phase === GIFTS); i++) go(1, [x, y].map((s, h) => (s.phase === GIFTS && !s.waits && s.players[h].gift < 0 ? [OPS.GIFT, 0] : null)).concat(null, null));
+        const best = kind === 2 ? x : y, other = best === x ? y : x; ok(best.floor.gold.includes(10) && best.prize === 0, 'the prize lies there'); same([best.floor.aim, best.floor.aim.kind === kind, best.floor.aim.prize], [other.floor.aim, false, 20], 'and the next wager is on something else');
+        same([beats(0, 3, 2), beats(2, 3, 2), WAGERS[1].of({ gold: [3, 9, 1] }), WAGERS[2].of({ cracks: [1, 3, 5] })], [true, false, 9, 7], 'what is better');
+        same(createState(5).floor.aim, undefined, 'one house alone has none');
+    }
     same([9, 10, 12, 13, 16, 17].map((n, i) => ring({ ...floor({ [A]: n }), ground: i >> 1 }).cracks[A]), [0, 1, 0, 1, 0, 1], 'each floor bears more than the one before');
     // Half of what falls through one floor lies in the other house at its next bell, and is added to a night that is over.
     {
@@ -197,18 +208,19 @@ const A = tileAt(4, 3), B = tileAt(5, 3), C = tileAt(2, 3);
     for (const f of [0.3, 0.6, 0.9]) { while (s.t < f * (s.steps + 3) * 16) page.step(); go(); shot('bell-' + f); }
     for (let i = 0; i < 2000 && s.phase !== PLAY; i++) page.step(); go(); ok(s.bell === 2 && s.phase === PLAY, 'and the next quiet comes');
     // On to the gifts, a later floor and the end.
-    s.bell = 4; $('done').click(); for (let i = 0; i < 4000 && s.phase !== GIFTS && s.phase !== OVER; i++) page.step(); go(2); ok(s.phase === GIFTS && !$('gifts').hidden, 'after the fourth bell there is something to choose'); shot('gifts');
+    s.bell = 4; s.t = 10; $('done').click(); page.step(); ok(!s.players[0].done, 'a click that was meant for the bell before rings nothing'); s.t = 60; $('done').click(); page.step(); ok(!s.players[0].done && $('say').textContent.startsWith('You may still do'), 'and whoever has done nothing is asked once'); $('done').click(); for (let i = 0; i < 4000 && s.phase !== GIFTS && s.phase !== OVER; i++) page.step(); go(2); ok(s.phase === GIFTS && !$('gifts').hidden, 'after the fourth bell there is something to choose'); shot('gifts');
     { const card = document.querySelector('.gift'), ink = card.children[0].getContext('2d').getImageData(0, 0, card.children[0].width, card.children[0].height).data.some((v) => v); ok(ink && $('have').textContent.includes('Thrower'), 'with a picture of it, and who one has: ' + $('have').textContent); }
     document.querySelectorAll('.gift')[1].click(); for (let i = 0; i < 200 && s.phase !== PLAY; i++) page.step(); go(2); ok(s.bell === 5 && s.floor.cracks.every((c) => !c) && $('gifts').hidden, 'and the next floor is whole');
     page.begin({ mode: 0, partners: 3, wit: 60, seed: 77 }); go(4); s = page.state;
-    for (let i = 0; i < 60000 && s.phase !== OVER; i++) { if (s.phase === PLAY && !s.players[0].done) { if (s.bell === 7 && s.t > 3) { looked(); for (let k = 0; k < 90; k++) page.view.draw(s, ui); shot('late'); const [ax, ay] = page.view.outside(s.floor, 0); ui.x = ax; ui.y = ay - 10; ui.still = false; page.view.draw(s, ui); shot('thief'); ui.still = true; } if (s.t > 3) $('done').click(); } if (s.phase === GIFTS && s.players[0].gift < 0) document.querySelectorAll('.gift')[0]?.click(); page.step(); }
+    for (let i = 0; i < 60000 && s.phase !== OVER; i++) { if (s.phase === PLAY && !s.players[0].done) { if (s.bell === 7 && s.t > 3) { looked(); for (let k = 0; k < 90; k++) page.view.draw(s, ui); shot('late'); const [ax, ay] = page.view.outside(s.floor, 0); ui.x = ax; ui.y = ay - 10; ui.still = false; page.view.draw(s, ui); shot('thief'); ui.still = true; } if (s.t > 46) $('done').click(); } if (s.phase === GIFTS && s.players[0].gift < 0) document.querySelectorAll('.gift')[0]?.click(); page.step(); }
     go(2); ok(s.phase === OVER && !$('over').hidden && $('sum').textContent === String(s.sum), 'the night ends with its sum'); shot('over');
     ok(JSON.parse(localStorage.getItem('shatterbank')).book.nights >= 1, 'which is kept');
     // Against another house.
     $('back').click(); document.querySelector('[data-set="mode=1"]').click(); ok($('mates').hidden && $('mode-says').textContent.includes('Two houses'), 'the ways to play say what they are'); shot('modes');
+    page.begin({ mode: ONE, wit: 60, seed: 30 }); go(4); s = page.state; Object.assign(s, { phase: GIFTS, waits: 1, gifts: [], t: 0, bell: 4, last: { sum: 20 } }); page.room.state.houses[1].bell = 4; go(2); ok(!$('gifts').hidden && !$('see').hidden, 'whoever waits for the others at the gifts'); shot('waits'); $('see').click(); go(2); ok($('gifts').hidden && !$('watching').hidden, 'can look in on them'); shot('looks-in'); $('enough').click(); go(2); ok($('watching').hidden && !$('gifts').hidden, 'and come back');
     page.begin({ mode: ONE, wit: 60, seed: 31 }); go(4); s = page.state; ok(ui.they && ui.they.many === 1, 'the other house is known');
     for (let i = 0; i < 90000 && !page.room.state.counted; i++) {
-        if (s.phase === PLAY && !s.players[0].done && s.t > 3) { if (s.bell === 3 && ui.they.rung === 2) { looked(); shot('against'); } $('done').click(); }
+        if (s.phase === PLAY && !s.players[0].done && s.t > 46) { if (s.bell === 3 && ui.they.rung === 2) { looked(); shot('against'); } $('done').click(); }
         if (s.phase === GIFTS && s.players[0].gift < 0) document.querySelectorAll('.gift')[0]?.click();
         page.step(); if (s.phase === OVER && !page.room.state.counted && i % 40 === 0) go();
     }
