@@ -40,12 +40,18 @@ export function planFor(w, hand, { skill = 0.7, seat = 0, keep = [], rest = true
         const mine = w.spots.filter((s) => stretchOf(s.place) === i), now = mine.reduce((v, s) => v + holdsOf(s.ids, w.strikes[i]), 0), need = w.strikes[i].weight; if (now >= need) continue;
         // First what can be set beside it; then the whole stretch made anew.
         const free1 = choose(free, w.strikes[i], need - now, SLOTS - mine.length, { n: 60 + 400 * skill }), anew = free1?.ok || lent || skill < 0.4 || mine.some((s) => keep.includes(s.place)) ? null : choose([...free, ...mine.flatMap((s) => s.ids)], w.strikes[i], need, SLOTS, { n: 100 + 700 * skill });
-        const add = free1?.ok ? free1 : null, pick = add ?? (anew?.ok ? anew : null); if (!pick) continue;
+        const add = free1?.ok ? free1 : null, pick = add ?? (anew?.ok ? anew : null), whole = carry(w, i, need - now, behind, mine); if (!pick) { if (whole) return whole; continue; }
         const used = new Set(pick.sets.flat()), taken = add ? mine.map((s) => s.place) : []; let slot = i * SLOTS; const plan = pick.sets.map((ids) => { while (taken.includes(slot)) slot++; return { place: slot++, ids }; });
         // What a used set behind the wave leaves over has to stay a set, or come along: otherwise look at the next stretch.
-        if (settleRest(w, plan, used)) return plan;
+        if (settleRest(w, plan, used)) return plan; if (whole) return whole;
     }
     return rest && (w.at < 0 || w.at >= STRETCHES) ? placeRest(w, [...hand, ...w.foot], skill, keep) : null;
+}
+/** One or two whole sets from behind the wave, carried on to a stretch that lacks `need`: nothing is taken apart, so nothing is left over. */
+function carry(w, i, need, behind, mine) {
+    const open = Array.from({ length: SLOTS }, (_, r) => i * SLOTS + r).filter((p) => !mine.some((s) => s.place === p)), sets = behind.map((s) => [holdsOf(s.ids, w.strikes[i]), s.ids]).filter(([v]) => v).sort((a, b) => a[0] - b[0]);
+    const one = sets.find(([v]) => v >= need); if (one && open.length) return [{ place: open[0], ids: one[1] }]; if (open.length < 2) return null;
+    for (const a of sets) for (const b of sets) if (a !== b && a[0] + b[0] >= need) return [{ place: open[0], ids: a[1] }, { place: open[1], ids: b[1] }]; return null;
 }
 /** Every stretch holds, or cannot be made to: then what is left over finds a place, for what has none the sea takes. */
 function placeRest(w, loose, skill, keep) {

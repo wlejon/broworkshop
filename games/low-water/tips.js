@@ -23,7 +23,7 @@ const TIPS = [
     ['surge', (s, p, part) => (part === 'back' || litAt(s)) && p.y < WALL && p, `The bell: the sea turns, and comes in ${SURGES} surges. The yellow line is where the next one ends, the clock says when`, (s, p) => p.y > WALL, 1],
     ['need', (s, p, part) => part === 'ebb' && p.y < WALL && { x: 190, y: WALL + 60 }, 'After the tide a wave strikes the wall, stretch by stretch. This one needs numbers that add up to so much. Bring pieces for it', () => false],
     ['seal', (s, p) => s.seals.find((q) => near(p, q, 200)), 'A seal. Come close and it runs, for the sea, or for the wall once the sea returns. It takes along what is in its way', () => false],
-    ['lure', (s, p) => s.items.find((i) => i.fake && near(p, i, 420)), 'Salvage winks twice. This one winks three times. It is a lure: leave it', () => false, 1],
+    ['lure', (s, p) => s.items.find((i) => i.fake && near(p, i, 420)), 'White rings wink over salvage, twice each time. This one winks three times. It is a lure: leave it', () => false, 1],
     ['grey', (s) => s.grey && partOf(s.tide, s.f) === 'back' && s.grey.y > -60 && { x: s.grey.x, y: Math.max(20, s.grey.y + 60) }, 'The grey one goes after the heaviest load. When it lifts its head, step off its line. If it meets nobody, what it has on its back slides off: the left piece to the left, the right one to the right', () => false, 1],
     ...POWER.map((said, role) => ['power' + role, (s, p, part) => s.tide >= 2 && part === 'slack' && p.role === role && p.planks === 3 && !p.cool && p.y < WALL && p, said, (s, p) => p.cool > 0]),
 ];
