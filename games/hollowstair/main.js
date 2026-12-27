@@ -60,6 +60,15 @@ const stand = (cell) => { const [x, , z] = cellAt({ col: cell.col, row: cell.row
 /** The same on the screen: the left and top of what one can take hold of. */
 const spot = (cell) => { const p = stand(cell), [x, y] = onScreen(p.x, 0.6, p.z); return [x - box.p / 2, y - box.p / 2]; };
 
+/** The places of the hand: whoever leaves keeps theirs free until the turn is over, and whoever comes takes a free one, so that nothing shifts under the pointer. */
+let row = [], rowOfTurn = '';
+function rowOfHand(hand) {
+    const turn = s.floor + ':' + s.keeper.turn + ':' + s.runs + ':' + me;
+    if (s.phase !== 'act' && (turn !== rowOfTurn || s.phase !== 'plan')) { rowOfTurn = s.phase === 'plan' ? turn : ''; row = [...hand].sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b)); }
+    const there = new Set([...hand, ...s.table.flat()]);
+    for (const id of hand) if (!row.includes(id)) { const free = row.findIndex((o) => !there.has(o)), left = free < 0 ? row.findIndex((o) => !hand.includes(o)) : free; if (left < 0) row.push(id); else row[left] = id; }
+    return row;
+}
 const plans = () => [...draft.sets, ...sent.flatMap((o) => o.plan)];
 function why(ids) {
     const numbers = new Set(ids.map(numberOf)), colours = new Set(ids.map(colourOf));
@@ -87,11 +96,12 @@ function draw(wish = null) {
         Object.assign(lights.at(-1), { warm: going, asleep: naps_ });
         if (single) { const l = el('div', 'why on', 'this turn only'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         else if (open || going !== null) { const l = el('div', open ? 'why' : going ? 'why on' : 'why home', open ? why(o.ids) : going ? (x1 - x0 < 1 ? 'climbs' : 'climbs on') : (x1 - x0 < 1 ? 'home' : 'goes home') + (mine.album.includes(placeOf(o.ids)) ? '' : x1 - x0 < 1 ? ' ★' : '  ★ lights a hut')), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
+        else if (s.phase === 'plan' && draft.sets.some((d) => d.length === o.ids.length && d.every((id) => o.ids.includes(id))) && sets.length > roomFor(s)) { const l = el('div', 'why', 'no room for this one'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         else if (naps_) { const l = el('div', 'why naps', 'asleep'), [x, y] = onScreen((x0 + x1) / 2, 0, z1 + 0.62); l.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`; whys.appendChild(l); }
         o.cells.forEach((c, i) => { out.set(c.id, naps_ ? { ...at[i], asleep: true } : at[i]); mark(c.id, { open, naps: naps_, fresh: mine.fresh.includes(c.id) || mine.out === c.id, acts: acting === numberOf(c.id) }); });
     }
-    const hand = mine.hand.filter((id) => !out.has(id)).sort((a, b) => colourOf(a) - colourOf(b) || numberOf(a) - numberOf(b)), step = Math.min(1.3, 10.6 / Math.max(1, hand.length));
-    hand.forEach((id, k) => { out.set(id, { x: (k - (hand.length - 1) / 2) * step, y: -0.32, z: HAND_Z }); mark(id, {}); });
+    const hand = rowOfHand(mine.hand), step = Math.min(1.3, 10.6 / Math.max(1, hand.length));
+    hand.forEach((id, k) => { if (out.has(id) || !mine.hand.includes(id)) return; out.set(id, { x: (k - (hand.length - 1) / 2) * step, y: -0.32, z: HAND_Z }); mark(id, {}); });
     at = out;
     stage.place(at);
     stage.rugs(lights);
@@ -135,11 +145,11 @@ function tell() {
         if (does.open) sign('open', '×2', 'Open: all strikes hurt it twice as much');
         if (does.mend) sign(r && r.hit ? 'held' : 'strike', '+' + does.mend, r && r.hit ? 'Struck here, it cannot mend' : 'It mends ' + does.mend + ', unless struck here');
         if (does.snatch) sign(r && r.guard ? 'held' : 'strike', '↩', r && r.guard ? 'Guarded: it cannot snatch' : 'It snatches one from your longest set, unless guarded');
-        near.children[2].innerHTML = r ? [r.hit ? '<b class="c0">▲' + r.hit + '</b>' : '', r.guard ? '<b class="c2">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3">◆' + r.mark + '</b>' : ''].join('') : '';
+        near.children[2].innerHTML = r ? [r.hit ? '<b class="c0" data-says="Strikes the keeper for ' + r.hit + '">▲' + r.hit + '</b>' : '', r.guard ? '<b class="c2" data-says="Stones keep off up to ' + r.guard + ' of a strike on this beat">■' + r.guard + '</b>' : '', r.heal ? '<b class="c1" data-says="Tide gives back ' + r.heal + ' light">●' + r.heal + '</b>' : '', r.mark ? '<b class="c3" data-says="Every 4 ◆ up to a beat make each Ember of it strike 1 harder, up to twice as hard">◆' + r.mark + '</b>' : ''].join('') : '';
     });
     who();
     const charms = $('#charms');
-    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), CHARMS[c].says); charms.appendChild(d); } }
+    if (charms.dataset.now !== s.charms.join()) { charms.dataset.now = s.charms.join(); charms.textContent = ''; for (const c of shelf(s)) { const d = el('div', CHARMS[c].rare ? 'rare' : ''); d.append(el('b', '', CHARMS[c].name + (s.charms.filter((o) => o === c).length > 1 ? '  twice' : '')), says(c, s.charms.filter((o) => o === c).length)); charms.appendChild(d); } }
     const n = s.table.length, most = roomFor(s);
     const push = t.pushed && s.phase === 'plan';
     $('#room').textContent = push ? `The last ${t.pushed}: pushed over for ${t.pushed * PUSH_COST} light` : n >= most ? 'Full: ' + n + ' sets' : n + ' of ' + most + ' sets';
@@ -176,6 +186,8 @@ function who() {
         seats.appendChild(d);
     });
 }
+/** What a charm does, with the figures it has when it is there twice. */
+const says = (c, times = 1) => CHARMS[c].says.replace(/\+(\d+)/g, (_, n) => '+' + n * (CHARMS[c].at ? Math.max(1, times) : 1));
 /** The next thing somebody new does not know yet. */
 function tip() {
     if (!s.keeper) return;
@@ -207,11 +219,15 @@ function over() {
         const up = el('button', 'go', s.seats[me].took ? waiting('took') : picked < 0 ? 'Choose one' : 'Climb on');
         up.disabled = picked < 0 || !!s.seats[me].took;
         up.onclick = () => room.say([PICK, picked, drop]);
-        if (!s.keeper.great && s.table.length > carries(s)) o.append(el('p', 'ask', 'Click the ' + carries(s) + ' sets on the stair that climb on with you. The others go home'));
+        if (!s.keeper.great && s.table.length > carries(s)) o.append(el('p', 'ask', 'Click the ' + carries(s) + ' sets on the stair that climb on with you' + (carries(s) > 2 ? ' (3, as there are three of you or more)' : '') + '. The others go home'));
         const back = Math.round((s.us.full - s.us.light) * 0.5), lights = s.table.some((t) => !s.seats[me].album.includes(placeOf(t)));
         if (lights && s.seats[me].album.length < 12) o.append(el('p', '', '★ The first of its sort to go home lights a hut there. Huts give you more light on every climb to come'));
         if (back && !s.keeper.great) o.append(el('p', '', '+' + back + ' light: half of what is missing comes back'));
-        o.append(row, ...(full ? [gives] : []), up);
+        const home_ = el('button', '', s.seats[me].news.length ? 'See the ' + (s.seats[me].news.length > 1 ? s.seats[me].news.length + ' new huts' : 'new hut') : 'See home'), rest = el('div', 'rest');
+        home_.onclick = () => home(true);
+        rest.append(home_);
+        if (room.where !== 'here') { const l = el('button', '', 'Leave the table'); l.onclick = leave; rest.append(l); }
+        o.append(row, ...(full ? [gives] : []), up, rest);
     }
     if (s.phase === 'fallen') {
         const e = s.ended;
@@ -266,6 +282,7 @@ function meant(ev) {
 addEventListener('pointerdown', (ev) => {
     const e = meant(ev);
     if (e && s && ev.button === 2) { show(+e.dataset.id); return; }
+    if (s && ev.button === 2 && s.phase === 'plan') { const n = beatAt(ev.clientX, ev.clientY); if (n) askOn(n); return; }
     if (!e || !s || ev.button) return;
     const id = +e.dataset.id, r = e.getBoundingClientRect();
     if (s.phase === 'spoils') { if (s.table.some((t) => t.includes(id))) room.say([SEND, id]); return; }
@@ -276,15 +293,16 @@ addEventListener('pointerdown', (ev) => {
     ev.preventDefault();
 });
 /** What a creature does, beside it, while the pointer rests on it. */
+function beside(t, r) { const half = t.offsetWidth / 2 + 8; Object.assign(t.style, { left: Math.max(half, Math.min(innerWidth - half, r.left + r.width / 2)) + 'px', top: r.top - 6 + 'px' }); }
 function about(ev) {
-    const at = !hold && ev.target.closest, e = at && ev.target.closest('.piece'), sign = at && ev.target.closest('.far span, .theirs span'), t = $('#about');
+    const at = !hold && ev.target.closest, e = at && ev.target.closest('.piece'), sign = at && ev.target.closest('.far span, .theirs span, .ours b'), t = $('#about');
     t.hidden = !e && !sign;
-    if (sign) { const r = sign.getBoundingClientRect(); t.textContent = sign.dataset.says; Object.assign(t.style, { left: r.left + r.width / 2 + 'px', top: r.top - 6 + 'px' }); return; }
+    if (sign) { const r = sign.getBoundingClientRect(); t.textContent = sign.dataset.says; beside(t, r); return; }
     if (!e || !s) return;
     const id = +e.dataset.id, c = muster(withPlan(s.table, plans()).map((o) => o.ids).filter(kindOf), s.charms, lone(s)).flat().find((o) => o.id === id), k = colourOf(id), r = e.getBoundingClientRect();
     const q = c && [c.q, Math.ceil(c.q / 2), c.q * 2, c.q][k], naps = pieces[id].classList.contains('naps');
     t.textContent = SHAPES[k] + ' ' + ABOUT[k][0] + (naps && !k ? ' would strike for' : ' ' + ABOUT[k][1]) + (c ? ' ' + q : k ? '' : ' 3 or more') + (k && !naps ? ' and strikes for 1' : '') + ', on beat ' + numberOf(id) + (naps ? '. Asleep: it strikes again when its set is added to or remade' : '');
-    Object.assign(t.style, { left: r.left + r.width / 2 + 'px', top: r.top - 6 + 'px' });
+    beside(t, r);
 }
 addEventListener('pointermove', (ev) => {
     about(ev);
@@ -352,7 +370,8 @@ function backToHand(id) {
     else if (undone(then, me) && then.seats[me].hand.includes(id)) room.say([UNDO]);
     else note('Its set falls apart without it: take the others out of it first');
 }
-const below = (y) => y > onScreen(0, 0, LANES.front + 0.35)[1];
+const below = (y) => y > below.line();
+below.line = () => onScreen(0, 0, LANES.front + 0.35)[1];
 /** The set that one would join, dropped here: on or beside it as things lie on the floor, and one it could belong to. One it makes whole reaches further, one it is taken from less far. */
 function target(cx, cy, id) {
     const [fx, , fz] = onFloor(cx, cy, 0.6);
@@ -389,7 +408,8 @@ function help() {
     if (s.phase !== 'plan') return;
     const got = find(s.table, s.seats[me].hand, { deep: 3, tries: 4000 });
     hint.clear();
-    if (got) { for (const id of got.plan.flat()) hint.add(id); note('Those that shine make sets together'); } else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note((p.hand.length ? 'Nothing of your hand goes down as it is' : 'All of your hand is down') + (more ? ': ' + more : ': move those on the stair, or strike')); }
+    if (got && !holds(got.plan)) note('The stair is full: add to its sets, or make two into one');
+    else if (got) { for (const id of got.plan.flat()) hint.add(id); note('Those that shine make sets together'); } else { const p = s.seats[me], more = [p.swapped < SWAPS && s.bag.length ? 'swap one' : '', p.out < 0 && p.hand.length ? 'send one out alone' : ''].filter(Boolean).join(', or '); note((p.hand.length ? 'Nothing of your hand goes down as it is' : 'All of your hand is down') + (more ? ': ' + more : ': move those on the stair, or strike')); }
     draw();
 }
 /** Gives one of the hand to whoever needs it for a set they have begun, if anybody does. */
@@ -402,7 +422,28 @@ function give(id) {
 function show(id) {
     if (give(id)) return;
     talk.point({ id }); if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); label(id, 'You'); } }
-function shown(seat, { id }) {
+/** The beat of the column at a place on the screen, on the stair or among the figures before it; 0 for none. */
+function beatAt(x, y) {
+    if (y < onScreen(0, 0, LANES.back)[1] || y > below.line() + 90) return 0;
+    const n = Math.round(onFloor(x, Math.min(y, below.line()), 0)[0] / LANES.width) + 5;
+    return n >= 1 && n <= 9 ? n : 0;
+}
+/** One asks everybody to do something on a beat: guard it where the keeper strikes through, else more of what strikes. */
+function askOn(beat) {
+    const r = forecast(s).beats[beat - 1], guard = !!(r && r.strike);
+    talk.point({ beat, guard });
+    if (talk.voice.with) { kept.shown = (kept.shown || 0) + 1; keep(); }
+    askedOn(beat, guard, 'You');
+}
+function askedOn(beat, guard, name) {
+    const near = cols[beat - 1].near;
+    near.querySelector('.ask')?.remove();
+    const e = el('div', 'ask', name + (guard ? ': ■ guard ' : ': ▲ strike ') + beat);
+    near.appendChild(e);
+    setTimeout(() => e.remove(), 9000);
+}
+function shown(seat, { id, beat, guard }) {
+    if (Number.isInteger(beat) && beat >= 1 && beat <= 9 && s.seats[seat]) { askedOn(beat, !!guard, s.seats[seat].name); return; }
     if (!Number.isInteger(id) || !pieces[id] || !s.seats[seat]) return;
     if (at.has(id) && !s.seats[me].hand.includes(id)) label(id, s.seats[seat].name);
     else if (s.seats[seat].hand.includes(id)) note(s.seats[seat].name + ' has ' + SHAPES[colourOf(id)] + ' ' + numberOf(id));
@@ -472,7 +513,7 @@ function party(open, says = '') {
     sit.onclick = go; where.onkeydown = (ev) => { if (ev.key === 'Enter') go(); };
     back.onclick = () => party(false);
     const table = el('div', 'offer');
-    if (away) { const l = el('button', '', 'Leave the table'); l.onclick = () => { const floor = s.floor, lit = s.seats[me].album.length; hint.clear(); room.close(); alone(); party(true, 'You left on floor ' + floor + '. The others play on, and your ' + lit + ' huts came with you'); }; table.append(l); } else table.append(where, sit);
+    if (away) { const l = el('button', '', 'Leave the table'); l.onclick = leave; table.append(l); } else table.append(where, sit);
     const loud = el('input');
     loud.type = 'range'; loud.min = 0; loud.max = 1; loud.step = 0.05; loud.value = kept.loud; loud.setAttribute('aria-label', 'How loud');
     loud.oninput = () => { kept.loud = +loud.value; sound.loud(kept.loud); keep(); }; loud.onchange = () => sound.touch(1, 5);
@@ -491,6 +532,8 @@ function swap(gone, back) {
     back.scene.attachTo(back.canvas);
 }
 /** The island is made when somebody first goes there. */
+/** One gets up from a table: the others play on, and what one has lit stays one's own. */
+function leave() { const floor = s.floor, lit = s.seats[me].album.length; hint.clear(); room.close(); alone(); party(true, 'You left on floor ' + floor + '. The others play on, and your ' + lit + ' huts came with you'); }
 async function home(open) {
     const h = $('#home');
     h.hidden = !open;
@@ -521,7 +564,7 @@ $('#where').onclick = () => home($('#home').hidden);
 $('#who').onclick = () => party($('#party').hidden);
 
 /** Begins at the table of `r`, a Room or what join() gives. */
-export function enter(r) {
+export function enter(r) { rowOfTurn = '';
     if (talk) talk.close();
     talk = new Talk(r, { onpoint: shown, note, change: () => { if (s && s.keeper) who(); } });
     $('#talk').append(talk.bar);
