@@ -4,6 +4,7 @@
 
 export const LONGEST = 600;          // characters; what is heard is short
 const KEPT = 60;                     // how many are told to somebody who comes later
+const MOST_THINGS = 12;              // files with one message
 export const KINDS = ['done', 'question', 'trouble', 'note'];
 
 /** How a kind is said when its mood is not given. */
@@ -29,19 +30,20 @@ export class Said {
      * @param {Object<string, string>} [o.given] who -> voice, as kept
      * @param {number} [o.feeling] how much of every mood is heard, 0 to 1.5
      * @param {function(Object<string, string>)} [o.keep] when that changes
+     * @param {{all: Object[], add: function(Object), find: function(number): Object, thing: function(string): Object}} [o.kept] what is kept for good (kept.js)
      */
     constructor(o) {
         this.o = o;
         this.given = Object.fromEntries(Object.entries(o.given || {}).filter(([, v]) => o.voices.includes(v)));
         this.feeling = o.feeling ?? 1;
-        this.all = [];
+        this.all = (o.kept ? o.kept.all.slice(-KEPT) : []).map((m) => ({ ...m, state: 'missed' }));
         this.waiting = [];
-        this.next = 1;
+        this.next = this.all.length ? this.all.at(-1).id + 1 : 1;
         this.busy = false;
     }
 
     /** @returns {{id: number, listeners: number, waiting: number}} */
-    add({ from, text, kind = 'note', mood } = {}) {
+    add({ from, text, kind = 'note', mood, show = [], quiet = false } = {}) {
         need(typeof from === 'string' && from.trim() && from.length <= 40, 'from is the computer you are on, up to 40 characters');
         need(typeof text === 'string' && text.trim(), 'text is what to say');
         need(text.length <= LONGEST, 'text is up to ' + LONGEST + ' characters: say less, and write the rest');
@@ -50,15 +52,20 @@ export class Said {
         const moods = this.o.moods || [];
         need(mood && typeof mood === 'object' && Object.entries(mood).every(([m, a]) => moods.includes(m) && a >= 0 && a <= MOST_MOOD) || !moods.length,
             'mood is one of ' + moods.join(', ') + ', or how much of each, 0 to ' + MOST_MOOD);
+        if (typeof show === 'string') show = [show];
+        need(Array.isArray(show) && show.length <= MOST_THINGS, 'show is up to ' + MOST_THINGS + ' files, by the names their upload gave them');
+        show = show.map((f) => { const t = this.o.kept && this.o.kept.thing(f); need(t, 'no such file: ' + f + ' (first: curl -T <file> http://…/file/)'); return t; });
+        need(typeof quiet === 'boolean', 'quiet is true for what is only to be written');
         from = this.who(from.trim());
-        const one = { id: this.next++, from, text: text.trim().replace(/\s+/g, ' '), kind, mood, at: Date.now(), state: 'waiting' };
+        const one = { id: this.next++, from, text: text.trim().replace(/\s+/g, ' '), kind, mood, at: Date.now(), state: 'waiting', ...(show.length ? { show } : {}), ...(quiet ? { quiet } : {}) };
         const listeners = this.o.listeners();
         this.voiceOf(one.from);
-        if (!listeners) one.state = 'missed';
+        if (!listeners || quiet) one.state = 'missed';
         this.all.push(one);
         if (this.all.length > KEPT) this.all.shift();
+        if (this.o.kept) this.o.kept.add(one);
         this.o.tell({ add: one, voices: this.given });
-        if (listeners) { this.waiting.push(one); this.work(); }
+        if (listeners && !quiet) { this.waiting.push(one); this.work(); }
         return { id: one.id, listeners, waiting: this.waiting.length + (this.busy ? 1 : 0) };
     }
 
@@ -97,8 +104,8 @@ export class Said {
 
     /** Say one again: one that was missed, or whose sound the listener no longer has. */
     again(id) {
-        const one = this.all.find((o) => o.id === id);
-        if (!one || one.state === 'waiting' || one.state === 'coming') return;
+        const old = this.o.kept && this.o.kept.find(id), one = this.all.find((o) => o.id === id) || (old && { ...old, state: 'missed' });
+        if (!one || this.waiting.some((o) => o.id === id) || one.state === 'waiting' || one.state === 'coming') return;
         this.state(one, 'waiting');
         this.waiting.push(one);
         this.work();

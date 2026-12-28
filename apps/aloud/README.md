@@ -21,6 +21,18 @@ voice, always the same. `kind` is `done`, `question`, `trouble` or `note` (the d
 whoever comes later, and said if they ask. `GET /` tells the listeners, the voices, the moods
 and who has which voice.
 
+Files can come with it: pictures, films, sounds, or anything else up to 300 MB each.
+
+    curl -s -T picture.png http://<computer>:8775/file/          answers {"file":"0a1b2c3d4e5f-picture.png"}
+    curl -s http://<computer>:8775/say -d '{"from":"halo","text":"This is how it looks now.","show":["0a1b2c3d4e5f-picture.png"]}'
+
+The app fetches each whole to the computer it runs on (`things` in its data folder) and shows or
+plays it there, full screen if asked. `"quiet":true` writes a message without saying it.
+
+"Clear" takes away what is on the list. "History" has everything there ever was, by day, the newest
+or the oldest first, by who said it or by a word in it. The service keeps it in its data folder
+(`said.jsonl`, `files`).
+
 The voices are designed: `voices.js` describes each in words, and `make-cast.js` makes
 `cast.json` of them with the voice design and base models. The moods are directions among
 voices derived from CAMEO recordings (SUBESCO, Emozionalmente, JL corpus and Oréau; CC BY 4.0
@@ -40,6 +52,8 @@ ceiling no voice gets above, after all are brought to the same loudness.
 | `said.js` | what waits and what was said: one at a time, stopped if a take does not end |
 | `cast.js`, `cast.json` | the voices and moods, as the model takes them |
 | `away.js` | what was said while nobody was there, and the mark that says so |
-| `server.js` | the model, HTTP on `--port` (8775) and the listeners' WebSocket on the port after it |
+| `server.js`, `serve.js` | the model and the listeners' WebSocket on the port after `--port`; HTTP on `--port` (8775) |
+| `kept.js` | every message there was, and the files |
 | `link.js`, `player.js`, `sound.js` | the listener's socket, its queue, and loudness and speed |
 | `main.js`, `settings.js` | the window, and what it remembers |
+| `past.js`, `things.js` | the history, and the files that came with a message |

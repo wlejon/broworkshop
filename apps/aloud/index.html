@@ -8,10 +8,15 @@
 <body>
   <header>
     <div id="line"><button id="mute" aria-label="Mute"></button><input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Volume"><output id="loud"></output></div>
-    <div id="acts"><button id="pause">Pause</button><button id="skip">Skip</button><span id="state"></span><button id="more" class="plain">Settings</button></div>
+    <div id="acts"><button id="pause">Pause</button><button id="skip">Skip</button><span id="state"></span><button id="clear" class="plain">Clear</button><button id="history" class="plain">History</button><button id="more" class="plain">Settings</button></div>
   </header>
   <div id="missed" hidden><span></span><button>Play all</button></div>
   <main id="log" aria-live="polite"></main>
+  <section id="past" hidden>
+    <div id="search"><input id="find" type="text" placeholder="Search" aria-label="Search" autocomplete="off"><select id="who" aria-label="Who"></select><select id="order" aria-label="Order"><option value="last">Newest first</option><option value="first">Oldest first</option></select></div>
+    <div id="days"></div>
+  </section>
+  <div id="large" hidden></div>
   <section id="setup" hidden>
     <h2>Who speaks</h2>
     <div id="people"></div>

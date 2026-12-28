@@ -6,18 +6,22 @@
 // It binds loopback unless told otherwise. Listeners (the app) use a
 // WebSocket on the port after it.
 //
-//   POST /say    { from, text, kind?, mood? }   -> { id, listeners, waiting }
+//   PUT  /file/<name>   a file to show           -> { file }
+//   GET  /file/<file>   it again
+//   POST /say    { from, text, kind?, mood?, show?: [file], quiet? }   -> { id, listeners, waiting }
 //   GET  /       { listeners, waiting, voices, moods, given }
-import { Said, Refused } from './said.js';
+import { Said } from './said.js';
 import { readCast, asVoice } from './cast.js';
-const http = require('http'), fs = require('fs');
+import { Kept } from './kept.js';
+import { serve } from './serve.js';
+const fs = require('fs');
 
 const argument = (name) => { const i = bro.app.argv.indexOf(name); return i < 0 ? '' : bro.app.argv[i + 1] || ''; };
 const host = argument('--host') || '127.0.0.1', port = Number(argument('--port')) || 8775;
 const device = argument('--device') || undefined, dir = argument('--model');
 if (!dir) throw new Error('--model <folder> is the Qwen3-TTS customvoice model');
 
-const kept = bro.app.dataDir + '/voices.json';
+const store = new Kept(bro.app.dataDir), kept = bro.app.dataDir + '/voices.json';
 let was = {};
 try { was = JSON.parse(fs.readFileSync(kept, 'utf8')); } catch { /* nobody has spoken yet */ }
 
@@ -39,7 +43,7 @@ function packed(id, samples) {
 
 const said = new Said({
     voices, moods, own, given: was.given, feeling: was.feeling,
-    listeners: () => door.clients.length,
+    kept: store, listeners: () => door.clients.length,
     keep: (given, feeling) => fs.writeFileSync(kept, JSON.stringify({ given, feeling })),
     tell: (m) => { const data = m.samples ? packed(m.id, m.samples) : JSON.stringify(m); for (const ws of door.clients) send(ws, data); },
     speak: (text, voice, mood, seed, onSound) => new Promise((ok, no) => {
@@ -57,25 +61,12 @@ door.on('connection', (ws) => {
         try {
             const m = JSON.parse(ev.data);
             if (m.again) said.again(m.again);
+            if (m.look) send(ws, JSON.stringify(store.look(m.look)));
             if (m.voice) { said.setVoice(m.from, m.voice); said.add({ from: m.from, text: 'This is how I sound now.' }); }
             if (m.feeling !== undefined) said.setFeeling(m.feeling);
         } catch (e) { send(ws, JSON.stringify({ error: e.message })); }
     };
 });
 
-http.createServer((req, res) => {
-    const json = (status, v) => { const b = Buffer.from(JSON.stringify(v)); res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': b.length }); res.end(b); };
-    const chunks = [];
-    let size = 0;
-    req.on('data', (c) => { size += c.length; if (size > 16384) { req.destroy(); return; } chunks.push(c); });
-    req.on('end', () => {
-        try {
-            if (req.method === 'POST' && req.url === '/say') return json(200, said.add(JSON.parse(Buffer.concat(chunks).toString())));
-            if (req.method === 'GET' && req.url === '/') return json(200, { listeners: door.clients.length, waiting: said.waiting.length, voices, moods, given: said.given });
-            json(404, { error: 'nothing here: POST /say { from, text, kind, mood }' });
-        } catch (e) {
-            if (!(e instanceof Refused) && !(e instanceof SyntaxError)) console.log('ERROR ' + (e.stack || e));
-            json(400, { error: e.message });
-        }
-    });
-}).listen(port, host, () => console.log('Aloud on ' + host + ':' + port + ', speaking on ' + model.device));
+serve({ said, store, about: () => ({ listeners: door.clients.length, waiting: said.waiting.length, voices, moods, given: said.given }) })
+    .listen(port, host, () => console.log('Aloud on ' + host + ':' + port + ', speaking on ' + model.device));

@@ -3,9 +3,11 @@ import settings, { volumeOf, keepVolume, isQuiet } from './settings.js';
 import { Link } from './link.js';
 import { Player } from './player.js';
 import { Away } from './away.js';
+import { Past } from './past.js';
+import { thing } from './things.js';
 
 const MOST = 60, KINDS = { done: 'Done', question: 'Asks you', trouble: 'Trouble', note: '' };
-const all = new Map();           // id -> message, with `sound`, `whole` and `card`
+const all = new Map();           // id -> message, with `sound`, `whole`, `card` in the list and `was` in the history
 let speakers = [], voices = {}, up = false;
 
 const percent = (v) => Math.round(v * 100) + '%';
@@ -16,11 +18,12 @@ const away = new Away({ settings, change: () => state() });
 const fresh = new Set();         // what came since the window was last looked at: these have a dot
 const link = new Link({
     up() { up = true; state(); },
-    down() { up = false; for (const m of all.values()) if (!m.whole) { m.failed = true; } player.look(); state(); },
+    down() { up = false; for (const m of all.values()) { m.wanted = ''; if (!m.whole && busy(m)) m.failed = true; } player.look(); state(); },
     message(m) {
         if (m.all) { player.rate = m.rate; speakers = m.speakers; feeling(m.feeling ?? 1); welcome(m.all); }
         if (m.add) add(m.add, true);
         if (m.voices) { voices = m.voices; people(); }
+        if (m.past) past.got(m);
         if (m.state) {
             const one = all.get(m.id);
             if (!one) return;
@@ -35,14 +38,43 @@ const link = new Link({
     sound(id, x) { const one = all.get(id); if (one) { one.sound.push(x); player.look(); } },
 });
 
+const past = new Past({ ask: (look) => link.send({ look }), card(m) {
+    if (!all.has(m.id)) all.set(m.id, { ...m, sound: [], whole: false, failed: false, how: 'past', hidden: true });
+    const one = all.get(m.id);
+    return (one.was = card(one, 'was'));
+} });
+const busy = (m) => player.now?.message === m || player.queue.includes(m);
+
+/** Off the list; the history has it still. */
+function hide(m) {
+    m.hidden = true;
+    if (m.card) m.card.remove();
+    m.card = null;
+    fresh.delete(m);
+    if (!busy(m)) { m.sound = []; m.whole = false; }
+}
+$('#clear').onclick = () => {
+    const them = [...all.values()].filter((m) => m.card && !busy(m));
+    if (!them.length) return;
+    old(them);
+    for (const m of them) hide(m);
+    settings.cleared = Math.max(settings.cleared, newest(them));
+    away.clear();
+    state();
+};
+$('#history').onclick = () => { past.show(!past.open); $('#history').textContent = past.open ? 'Close history' : 'History'; state(); };
+
 function add(m, now) {
     if (all.has(m.id)) return;
-    const one = { ...m, sound: [], whole: false, failed: false, how: now ? '' : 'missed' };
+    const one = { ...m, sound: [], whole: false, failed: false, how: now ? '' : m.quiet ? 'written' : m.at > settings.seen ? 'missed' : 'past', hidden: !now && m.at <= settings.cleared };
     all.set(one.id, one);
-    if (now) { if (silent()) one.how = 'silent'; else player.add(one); }
-    if (!now || silent()) away.miss(one);
+    if (one.hidden) return;
+    if (now) { if (m.quiet) one.how = 'written'; else if (silent()) one.how = 'silent'; else player.add(one); }
+    if (!now || m.quiet || silent()) away.miss(one);
     if (m.at > settings.looked) fresh.add(one);
-    if (all.size > MOST) { const [old] = all.values(); fresh.delete(old); if (old.card) old.card.remove(); all.delete(old.id); }
+    const listed = [...all.values()].filter((o) => o.card);
+    if (listed.length >= MOST) hide(listed[0]);
+    if (now && past.open) past.ask();
     draw(one);
     state();
 }
@@ -67,22 +99,34 @@ function again(m, when = 'next') {
     link.send({ again: m.id });
 }
 
-const SAYS = { silent: 'Not said aloud', skipped: 'Skipped', missed: 'You were not here', speaking: 'Speaking' };
-function draw(m) {
-    const log = $('#log'), low = log.scrollTop + log.clientHeight > log.scrollHeight - 40;
+const SAYS = { silent: 'Not said aloud', skipped: 'Skipped', missed: 'You were not here', speaking: 'Speaking', written: 'Not said aloud' };
+/** What a message looks like. Its files are made once for each `place`, so that a film goes on when the rest is drawn anew. */
+function card(m, place) {
     const at = new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const note = m.failed && !m.sound.length ? 'Could not be said' : SAYS[m.how] || '';
-    const card = h('div.one.' + m.kind, { dataset: { id: m.id } },
+    const things = (m.things ??= {})[place] ??= (m.show || []).map((t) => thing(settings.server, t, settings));
+    const box = h('div.one.' + m.kind, { dataset: { id: m.id } },
         h('div.top', null, h('b', null, m.from), h('span', null, [KINDS[m.kind], at, note].filter(Boolean).join(' · ')),
             m.how && m.how !== 'speaking' ? h('button', { onclick: () => again(m) }, m.how === 'said' ? 'Again' : 'Say it') : null),
-        h('p', null, m.text));
-    card.classList.toggle('speaking', m.how === 'speaking');
-    card.classList.toggle('fresh', fresh.has(m));
-    card.onpointerenter = () => old([m]);
-    if (m.card) m.card.replaceWith(card); else log.appendChild(card);
-    m.card = card;
+        h('p', null, m.text), things);
+    box.classList.toggle('speaking', m.how === 'speaking');
+    box.classList.toggle('fresh', fresh.has(m));
+    box.onpointerenter = () => old([m]);
+    return box;
+}
+const atEnd = () => { const log = $('#log'); return log.scrollTop + log.clientHeight > log.scrollHeight - 40; };
+function draw(m) {
+    if (m.was && m.was.isConnected) { const was = card(m, 'was'); m.was.replaceWith(was); m.was = was; }
+    if (m.hidden) return;
+    const log = $('#log'), low = atEnd(), box = card(m, 'card');
+    if (m.card) m.card.replaceWith(box); else log.appendChild(box);
+    m.card = box;
     if (low) log.scrollTop = log.scrollHeight;
 }
+// (A picture makes its card taller when it is here.)
+let follow = true;
+$('#log').addEventListener('scroll', () => { follow = atEnd(); });
+$('#log').addEventListener('here', () => { if (follow) requestAnimationFrame(() => { $('#log').scrollTop = $('#log').scrollHeight; }); });
 
 function state() {
     const waiting = player.queue.length, el = $('#state');
@@ -97,8 +141,10 @@ function state() {
     $('#missed').hidden = !fresh.size;
     $('#missed span').textContent = fresh.size + ' since you last looked';
     const none = $('#log').querySelector('#none');
-    if (all.size && none) none.remove();
-    if (!all.size && !none) $('#log').appendChild(h('p#none', null, 'Nothing has been said yet.'));
+    const listed = [...all.values()].some((m) => m.card);
+    $('#clear').disabled = past.open || !listed;
+    if (none) none.remove();
+    if (!listed) $('#log').appendChild(h('p#none', null, settings.cleared ? 'Nothing new.' : 'Nothing has been said yet.'));
 }
 
 function people() {
@@ -173,7 +219,7 @@ function catchUp() {
     const them = [...fresh].sort((x, y) => x.at - y.at);
     old(them);
     away.clear();
-    for (const m of them) if (m !== player.now?.message && !player.queue.includes(m)) again(m, 'after');
+    for (const m of them) if (!m.quiet && !busy(m)) again(m, 'after');
 }
 $('#missed button').onclick = catchUp;
 for (const type of ['pointermove', 'pointerdown', 'keydown']) addEventListener(type, look);
@@ -215,4 +261,4 @@ state();
 link.open(settings.server);
 setInterval(state, 30000);
 
-export const app = { all, player, link, settings, away, fresh };
+export const app = { all, player, link, settings, away, fresh, past };
