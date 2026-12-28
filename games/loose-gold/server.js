@@ -1,6 +1,0 @@
-// server.js — holds a table for Loose Gold, for whoever comes: bro-server --grant net games/loose-gold
-import { serve } from "/lib/together/room.js";
-import { game } from "./game.js";
-import { PORT } from "./port.js";
-
-serve(game, { port: PORT, log: (line) => console.log(line), onresult: (r, who) => console.log(`run ${r.at}: ${r.sum} gold, by ${who.filter(Boolean).join(', ') || 'nobody'}`) });
