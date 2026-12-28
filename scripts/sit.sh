@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sit.sh — a game somebody can play who only sees its picture: it runs off the
 # screen and without sound, one looks at it, points, drags and presses keys.
-#   scripts/sit.sh open  NAME games/hollowstair [minutes]   starts it; ends by itself (default 40)
+#   scripts/sit.sh open  NAME games/<name> [minutes]   starts it; ends by itself (default 40)
 #   scripts/sit.sh look  NAME picture.png                   what is on the screen now, 1920 by 1080
 #   scripts/sit.sh click NAME X Y                           also: rclick NAME X Y (the right button), move NAME X Y
 #   scripts/sit.sh drag  NAME X1 Y1 X2 Y2
