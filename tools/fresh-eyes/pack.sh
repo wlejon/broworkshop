@@ -22,15 +22,16 @@ if [[ -n "$KEY" ]]; then
     PLAIN=(--bro --update "http://$SERVER:8765/apps/fresh-eyes/" "$PUBLIC")
 fi
 
-NAMES="$(curl -sf "http://$SERVER:8765/all" | grep -oE '"app":"[^"]+"' | cut -d'"' -f4 | sort -u)" || { echo "error: nothing answers at $SERVER, or it has no apps" >&2; exit 1; }
+NAMES="$(curl -sf "http://$SERVER:8765/all" | { grep -oE '"app":"[^"]+"' || true; } | cut -d'"' -f4 | sort -u)" || { echo "error: nothing answers at $SERVER" >&2; exit 1; }
 APPS=() WITH=()
 while read -r app; do
+    [[ -n "$app" ]] || continue # (It may have none to try.)
     [[ -z "$(git status --porcelain -- "$app")" ]] || { echo "error: $app has changes that are not committed" >&2; exit 1; }
     APPS+=("'$app': '$(git rev-parse --short=12 "HEAD:$app")'")
     WITH+=(--with "$app")
 done <<< "$NAMES"
 
-(cd "$BRO" && scripts/bundle-app.sh "$OLDPWD/tools/fresh-eyes" --name "Fresh Eyes" --out "$OUT" --headless --no-zip "${PLAIN[@]}" "${WITH[@]}")
+(cd "$BRO" && scripts/bundle-app.sh "$OLDPWD/tools/fresh-eyes" --name "Fresh Eyes" --out "$OUT" --headless --no-zip ${PLAIN[@]+"${PLAIN[@]}"} ${WITH[@]+"${WITH[@]}"})
 PLACE="$(find "$OUT/Fresh Eyes" -path '*/tools/fresh-eyes/place.js')"
 {
     echo "// Written by pack.sh."
