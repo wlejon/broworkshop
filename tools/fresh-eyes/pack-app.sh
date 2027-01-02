@@ -11,6 +11,7 @@ cd "$(dirname "$0")/../.."
 BRO="$(cd "${BRO:-../bro}" && pwd)"
 APP="$1" URL="${2%/}/" KEY="$3" TO="$4"
 [[ -f "$APP/bro.json" ]] || { echo "error: no app '$APP'" >&2; exit 1; }
+APP="$(cd "$APP" && pwd)"
 [[ -f "$APP/shelf.jpg" ]] || { echo "error: $APP has no shelf.jpg, its picture" >&2; exit 1; }
 [[ -z "$(git -C "$APP" status --porcelain -- .)" ]] || { echo "error: $APP has changes that are not committed" >&2; exit 1; }
 ID="$(grep -m1 -oE '"id" *: *"[^"]+"' "$APP/bro.json" | cut -d'"' -f4)"
@@ -18,7 +19,7 @@ ID="$(grep -m1 -oE '"id" *: *"[^"]+"' "$APP/bro.json" | cut -d'"' -f4)"
 
 PUBLIC="$("$BRO/build/Release/bro.exe" --update-key "$KEY" | tail -1)"
 WORK="$(mktemp -d)"
-(cd "$BRO" && scripts/bundle-app.sh "$OLDPWD/$APP" --name "$ID" --out "$WORK" --no-engine --no-zip --update "$URL$ID/" "$PUBLIC")
+(cd "$BRO" && scripts/bundle-app.sh "$APP" --name "$ID" --out "$WORK" --no-engine --no-zip --update "$URL$ID/" "$PUBLIC")
 mkdir -p "$TO/$ID"
 "$BRO/build/Release/bro.exe" --publish-update "$(cygpath -m "$WORK/$ID")" --key "$KEY" --to "$(cygpath -m "$TO/$ID")"
 cp "$APP/shelf.jpg" "$TO/$ID/picture.jpg"
