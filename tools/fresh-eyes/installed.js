@@ -1,5 +1,6 @@
 // The apps somebody has installed from here. Each is kept with its versions in
-// this app's own folder and runs on this copy's engine; the system is told of
+// this app's own folder (everybody's on this computer: it is at the same path on
+// every one, which is what the compiled code that comes with an app needs) and runs on this copy's engine; the system is told of
 // none. What an app itself keeps (its drawings, its settings) lies in the app's
 // folder, not here, and stays when it is removed.
 //
@@ -8,6 +9,12 @@
 //   played                    beside apps/: what somebody says of one they played goes there (server.js)
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 
+/** Where they are kept: everybody's folder, or one's own where somebody else made that one. */
+function keptIn() {
+    const all = path.join(bro.app.sharedDir || bro.app.dataDir, 'apps');
+    const mine = (dir) => { const probe = path.join(dir, '.mine-' + process.pid); fs.writeFileSync(probe, ''); fs.unlinkSync(probe); };
+    try { fs.mkdirSync(all, { recursive: true }); mine(all); for (const id of fs.readdirSync(all)) mine(path.join(all, id)); return all; } catch { return path.join(bro.app.dataDir, 'apps'); }
+}
 /** Not reached, as against refused. */
 const away = Symbol('away');
 const read = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
@@ -18,7 +25,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { 
  *   Where the apps are served (http://…/apps/), the public key they are signed by, which engine this copy has;
  *   whose copy this is, for what is said of an app; and, for tests, where they are kept and what runs them.
  */
-export function installer({ url, key, engine, dir = path.join(bro.app.dataDir, 'apps'), exe = path.join(path.dirname(bro.app.exePath), 'bro.exe'), env, who = () => '' }) {
+export function installer({ url, key, engine, dir = keptIn(), exe = path.join(path.dirname(bro.app.exePath), 'bro.exe'), env, who = () => '' }) {
     const home = (id) => { if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error('no such app: ' + id); return path.join(dir, id); };
     const busy = new Map();
 
